@@ -1,0 +1,232 @@
+// layer: process
+// What a stage left that the daemon's end cut, told in the work item's record
+// (`src/daemon/cut-stage-files.ts`, #2031): what the chain says of the stage,
+// the decisions the reads owe and their sentences, and the act over a
+// repository and the acts of a daemon the case gives, for the chain's run and
+// for a merge: what is told, what keeps it back with nothing written, and
+// that two askers and a daemon that ended half way leave it told once. The
+// chain that tells it stands in `chain-cut-files.test.ts`, the merges in
+// `cut-files-merge.test.ts`, and what differs between two reads in
+// `run-files.test.ts` and `env-files.test.ts`.
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { routingText } from "../src/daemon/chain/routing";
+import { ENV_HEAVY } from "../src/daemon/chain/says";
+import { DAEMON_ENDED } from "../src/daemon/chain/store";
+import { CUT_ENV_GROUNDS, CUT_RUN_GROUNDS, CUT_UNREAD_GROUNDS, type CutReads, type CutSaid, CutStageFilesSubject, type CutStageFilesUses, cutDecisions, cutSaid, untold } from "../src/daemon/cut-stage-files";
+import { WordSubject } from "../src/daemon/daemon-word";
+import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
+import { envAround } from "../src/daemon/env-files";
+import type { Held } from "../src/daemon/repositories";
+import { RUN_HEAVY, readRunFiles } from "../src/daemon/run-files";
+import { type KeptReads, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
+import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import { MARKER } from "../src/shared/protocol-repository";
+import { DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { removeFolder } from "./remove-folder";
+import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+
+const removes: (() => void)[] = [];
+afterEach(() => {
+  vi.restoreAllMocks();
+  removes.splice(0).reverse().forEach((remove) => remove());
+});
+
+const DECISIONS = `${DIRECTORY}/decisions.md`;
+const CUT = { kind: "build", round: 1, state: "failed", failure: DAEMON_ENDED, startedAt: 5, endedAt: null, headlessId: null, refusals: 0, gate: null, runFiles: [".mcp.json"] } as ChainStage;
+const of = (stage: Partial<ChainStage>): { stages: ChainStage[] } => ({ stages: [CUT, { ...CUT, ...stage }] });
+const SAID: CutSaid = { stage: "The build of phase 1", allowed: [".mcp.json"] };
+const NONE: CutReads = { files: null, env: null };
+const READ = { is: "read", files: { head: "a", merging: null, files: new Map(), staged: new Map() }, env: { head: "a", hashes: new Map() } } as unknown as KeptReads;
+const says = (kept: KeptReads, said: CutSaid, reads: CutReads): string[] => cutDecisions(kept, said, reads).map(({ decided }) => decided);
+
+describe("what a cut stage's chain and the reads owe (#2031)", () => {
+  it("names the stage where the chain's newest is one the daemon's end cut and a read was kept before, and the files it was allowed to write, and neither of a stage at work", () => {
+    expect(cutSaid(of({}))).toEqual(SAID);
+    expect(cutSaid(of({ kind: "fix-pass", round: 2, runFiles: undefined }))).toEqual({ stage: "The fix pass of round 2", allowed: [] });
+    expect([of({ kind: "round" }), of({ failure: "the session failed" }), of({ endedAt: 6 })].map((chain) => cutSaid(chain).stage)).toEqual([null, null, null]);
+    expect([cutSaid(of({ state: "working" })), cutSaid({ stages: [] }), cutSaid(null)]).toEqual([{ stage: null, allowed: [] }, { stage: null, allowed: [] }, { stage: null, allowed: [] }]);
+  });
+
+  it("names each file that differs in the decision of its kind, heavy as after a stage that ended, with the cut stage and no writer, and none where nothing differs (T4, T5, H2)", () => {
+    const reads: CutReads = { files: { edits: [{ path: ".mcp.json", is: "changed", carried: "commit" }, { path: ".vscode/a", is: "made", carried: "ignored" }] }, env: { edits: [{ path: ".env", is: "made", carried: "commit" }, { path: "api/.env", is: "removed", carried: "none" }] } };
+    expect(cutDecisions(READ, SAID, reads)).toEqual([
+      { kind: "local", decided: "What differs since Owlery read the worktree before the build of phase 1, which the daemon's end cut: `.mcp.json` changed and `.vscode/a` made; the commits made since then change `.mcp.json`; git ignores `.vscode/a`, so no commit carries it.", grounds: CUT_RUN_GROUNDS, heavy: RUN_HEAVY, by: "owlery" },
+      { kind: "local", decided: "What differs since Owlery read the worktree before the build of phase 1, which the daemon's end cut: `.env` made and `api/.env` removed; a commit of the branch carries `.env`, and Owlery sends no such file; no commit carries `api/.env`.", grounds: CUT_ENV_GROUNDS, heavy: ENV_HEAVY, by: "owlery" },
+    ]);
+    for (const grounds of [CUT_RUN_GROUNDS, CUT_ENV_GROUNDS]) expect([grounds.includes("again after the daemon's end"), grounds.endsWith("The reads do not say who wrote a file: the stage, the person or another program.")]).toEqual([true, true]);
+    expect(says(READ, { stage: null, allowed: [] }, { files: { edits: [{ path: ".mcp.json", is: "made", carried: "none" }] }, env: null })).toEqual(["What differs since Owlery read the worktree before a stage that the daemon's end cut: `.mcp.json` made; no commit made since then changes it."]);
+    expect(says(READ, SAID, { files: { edits: [] }, env: { edits: [] } })).toEqual([]);
+  });
+
+  it("says that the files were not read, and names those the stage was allowed to write, where nothing kept reads or a read failed, and nothing where nothing is kept and no file was named (T6)", () => {
+    const both = "Owlery did not read what became of the files that another program runs and of the `.env` files since before the build of phase 1, which the daemon's end cut:";
+    expect(cutDecisions({ is: "unread" }, SAID, NONE)).toEqual([{ kind: "local", decided: `${both} the read of them it kept from before the stage does not read; that stage was allowed to write \`.mcp.json\`.`, grounds: CUT_UNREAD_GROUNDS, heavy: RUN_HEAVY, by: "owlery" }]);
+    expect(says({ is: "none" }, SAID, NONE)).toEqual([`${both} it kept no read of them from before the stage; that stage was allowed to write \`.mcp.json\`.`]);
+    expect(says({ is: "none" }, { stage: "The build of phase 1", allowed: [] }, NONE)).toEqual([]);
+    const cut = "since before the build of phase 1, which the daemon's end cut:";
+    expect(cutDecisions(READ, SAID, { files: null, env: { edits: [{ path: ".env", is: "made", carried: "none" }] } }).map(({ decided, heavy }) => [decided, heavy])).toEqual([
+      [`Owlery did not read what became of the files that another program runs ${cut} its read of them before the stage failed; that stage was allowed to write \`.mcp.json\`.`, RUN_HEAVY],
+      ["What differs since Owlery read the worktree before the build of phase 1, which the daemon's end cut: `.env` made; no commit carries it.", ENV_HEAVY],
+    ]);
+    expect(cutDecisions(READ, { ...SAID, allowed: [] }, { files: { unread: "after", why: "fatal: bad index." }, env: { unread: "fatal: bad index." } }).map(({ decided, heavy }) => [decided, heavy])).toEqual([
+      [`Owlery did not read what became of the files that another program runs ${cut} its read of them after the daemon's end failed: fatal: bad index.`, RUN_HEAVY],
+      [`Owlery did not read what became of the \`.env\` files ${cut} its read of them after the daemon's end failed: fatal: bad index.`, ENV_HEAVY],
+    ]);
+  });
+
+  it("holds told what the record says in the same words by Owlery, and nothing another wrote (T11)", () => {
+    const [told] = cutDecisions({ is: "unread" }, SAID, NONE);
+    expect(untold(withDecision("", told!), [told!])).toEqual([]);
+    expect(untold(withDecision("", { ...told!, by: "orchestrator" }), [told!])).toEqual([told]);
+    expect(untold(withDecision("", { ...told!, decided: "Another." }), [told!])).toEqual([told]);
+  });
+});
+
+/** A work item whose build was cut after the daemon kept its reads and `wrote` then changed the worktree, with git ignoring `.env`, and the subject over the acts of a daemon whose state the case sets. */
+async function cut(wrote: (repo: string) => void = (repo) => write(repo, ".mcp.json", "{}\n")) {
+  const { repo, remove } = temporaryRepository();
+  removes.push(remove);
+  const runDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-cut-files-")));
+  removes.push(() => removeFolder(runDir));
+  git(repo, "switch", "--quiet", "--create", "work");
+  write(repo, "agentory/README.md", `${MARKER}\n`);
+  write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, "work", TODAY));
+  write(repo, ".gitignore", ".env\n");
+  const from = commitAll(repo, "chore: declare the work item's routing");
+  const item = { id: 1, createdAt: 5, worktree: repo, branch: "work", baseBranch: "main", chain: { state: "stopped", says: "", since: 1, stages: [CUT] } as Chain };
+  const held = { item } as unknown as Held;
+  const keeps = async (): Promise<void> => keepRunFiles(runDir, item, { files: await readRunFiles(repo), env: await envAround(repo) });
+  await keeps();
+  wrote(repo);
+
+  const state = { gone: null as string | null, works: false, pane: null as unknown, closed: false, read: 0 };
+  const chains = new Map<number, unknown>();
+  // The turns alone, with no daemon around them.
+  const word = Object.create(WordSubject.prototype) as WordSubject;
+  Object.assign(word, { wordCommits: new Map(), recordCommits: new Map() });
+  const uses = {
+    store: { workItem: () => held, setWorkItem: (_id: number, fields: { chain: Chain }) => (Object.assign(item, fields), true) },
+    chains,
+    workItems: { whyNoRun: () => state.gone, works: () => state.works, paneStageOf: () => state.pane },
+    word,
+    record: { readRecord: () => ((state.read += 1), true), flushTimes: () => undefined },
+    commitBounds: () => ({}),
+    isClosed: () => state.closed,
+    broadcastInbox: () => undefined,
+  } as unknown as CutStageFilesUses;
+  const subject = new CutStageFilesSubject({ runDir }, uses);
+  return {
+    repo,
+    from,
+    runDir,
+    item,
+    state,
+    chains,
+    word,
+    keeps,
+    stage: () => subject.beforeStage(held),
+    merge: () => subject.beforeMerge(held),
+    kept: () => keptRunFiles(runDir, item).is,
+    names: () => item.chain.stages[0]?.runFiles,
+    decided: () => (existsSync(join(repo, DECISIONS)) ? readDecisionRecord(readFileSync(join(repo, DECISIONS), "utf8")).decisions.map(({ decided }) => decided) : []),
+    commits: () => commitsAfterMain(repo).slice(1).map(({ subject: of, paths }) => [of, paths]),
+  };
+}
+type On = Awaited<ReturnType<typeof cut>>;
+
+const MCP = "What differs since Owlery read the worktree before the build of phase 1, which the daemon's end cut: `.mcp.json` made; no commit made since then changes it.";
+const COMMIT = [FAILED_STAGE_SUBJECT, [DECISIONS]];
+const cannot = (why: string): string => `Owlery does not merge the pull request, since it first records what a stage that the daemon's end cut left, and could not now: ${why}.`;
+const RECORDED = "Owlery recorded what a stage that the daemon's end cut left as a heavy decision of the work item, in a commit on its branch, so it did not merge the pull request. Read it among the work item's decisions.";
+/** What stands where nothing was told and nothing let go of. */
+const untouched = (on: On): void => expect([head(on.repo), on.decided(), on.kept(), on.names()]).toEqual([on.from, [], "read", [".mcp.json"]]);
+
+describe("telling what a cut stage left (#2031)", () => {
+  it("writes the decision, commits the record alone, lets go of the read and of the names and reads the record again, and tells nothing more after it (T1, T8)", async () => {
+    const on = await cut();
+    expect([await on.stage(), on.decided(), on.commits(), on.kept(), on.names(), on.state.read, status(on.repo)]).toEqual([true, [MCP], [COMMIT], "none", undefined, 1, ["?? .mcp.json"]]);
+    expect([await on.stage(), await on.merge(), on.commits().length]).toEqual([false, null, 1]);
+  });
+
+  it("keeps a merge back with the sentence of what it recorded, and lets one go on where nothing differs, whose read and names go with no commit (T5, T7)", async () => {
+    const on = await cut();
+    expect([await on.merge(), on.decided(), on.commits()]).toEqual([RECORDED, [MCP], [COMMIT]]);
+    const none = await cut(() => undefined);
+    expect([await none.merge(), head(none.repo), none.decided(), none.kept(), none.names()]).toEqual([null, none.from, [], "none", undefined]);
+  });
+
+  it.each<[string, (on: On) => void, string]>([
+    ["the work item cannot run", (on) => void (on.state.gone = "the work item is archived"), "the work item is archived"],
+    ["a session of it works", (on) => void (on.state.works = true), "a session of the work item works"],
+    ["a pane of it runs a stage", (on) => void (on.state.pane = { kind: "round" }), "a pane of the work item runs a stage"],
+    ["a stage's commit is kept for the chain to finish", (on) => write(on.runDir, "stage-commits/1.json", "{"), "the work item's chain has the commit of a stage to finish first"],
+    ["an act holds the worktree's turn", (on) => void on.word.inWorktree(on.repo, () => new Promise<void>(() => {})), "something is under way in the worktree, such as a commit"],
+    ["the worktree stands on another branch", (on) => void git(on.repo, "switch", "--quiet", "--create", "other"), "the worktree is not on the branch work"],
+    ["a merge is under way", (on) => writeFileSync(join(on.repo, ".git", "MERGE_HEAD"), `${on.from}\n`), "a merge is under way in the worktree"],
+    ["the worktree holds no directory of the records", (on) => write(on.repo, `${DIRECTORY}/routing.md`, "# No routing\n"), "the worktree holds no directory of the work item's records"],
+    ["the daemon closed", (on) => void (on.state.closed = true), "the daemon closed"],
+  ])("writes nothing, lets go of nothing and says why the merge waits where %s (T9)", async (_where, holds, why) => {
+    const on = await cut();
+    holds(on);
+    expect(await on.merge()).toBe(cannot(why));
+    untouched(on);
+  });
+
+  it("touches nothing while the chain runs, whose read is that of the stage at work, also where it began while the merge asked for the turn (T12)", async () => {
+    const on = await cut();
+    on.chains.set(1, null);
+    expect(await on.merge()).toBeNull();
+    untouched(on);
+    on.chains.clear();
+    const asked = on.merge();
+    on.chains.set(1, null);
+    expect(await asked).toBeNull();
+    untouched(on);
+  });
+
+  it("tells it once for two askers at once, and once where a daemon ended before the commit or before it let go of the read (T11)", async () => {
+    const on = await cut();
+    expect(await Promise.all([on.stage(), on.stage()])).toEqual([true, false]);
+    expect([on.decided(), on.commits()]).toEqual([[MCP], [COMMIT]]);
+
+    // The daemon ended between the commit and the removal of the read.
+    const read = readFileSync(join(on.repo, DECISIONS), "utf8");
+    const later = await cut();
+    write(later.repo, DECISIONS, read);
+    commitAll(later.repo, "chore: keep the record");
+    // `.mcp.json` went into that commit too, so the sentence is taken from it as it stands.
+    git(later.repo, "reset", "--quiet", "--soft", "HEAD~1");
+    git(later.repo, "reset", "--quiet", "--", ".mcp.json");
+    git(later.repo, "commit", "--quiet", "-m", "chore: keep the record");
+    expect([await later.merge(), later.decided(), later.commits().length, later.kept()]).toEqual([null, [MCP], 1, "none"]);
+
+    // The daemon ended between the write and the commit.
+    const half = await cut();
+    write(half.repo, DECISIONS, read);
+    expect([await half.merge(), half.decided(), half.commits(), half.kept()]).toEqual([RECORDED, [MCP], [COMMIT], "none"]);
+  });
+
+  it("leaves the decision written where a hook refuses the commit, says so in the log or to the merge, and lets go of the read (T10)", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const asks of ["stage", "merge"] as const) {
+      const on = await cut();
+      standIn(join(on.repo, ".git", "hooks", "commit-msg"), 'echo "the hook refuses" >&2; exit 1');
+      expect(await on[asks]()).toBe(asks === "stage" ? true : `Owlery wrote what a stage that the daemon's end cut left as a heavy decision of the work item, and git did not commit it: ${DECISIONS} was written and not committed: the hook refuses, so it did not merge the pull request. Read it among the work item's decisions.`);
+      expect([head(on.repo), on.decided(), on.kept(), on.names()]).toEqual([on.from, [MCP], "none", undefined]);
+    }
+    expect(said.mock.calls.map(([line]) => String(line))).toEqual([`what a cut stage of work item 1 left was written into its record and not committed: ${DECISIONS} was written and not committed: the hook refuses`]);
+  });
+
+  it("stops the chain and holds the merge where the record cannot be written, with the read kept for the next try", async () => {
+    const on = await cut();
+    write(on.repo, `${DECISIONS}/in-the-way`, "");
+    await expect(on.stage()).rejects.toThrow("Owlery did not record what a stage that the daemon's end cut left: ");
+    expect(await on.merge()).toContain("and could not now: ");
+    expect([head(on.repo), on.kept(), on.names()]).toEqual([on.from, "read", [".mcp.json"]]);
+  });
+});

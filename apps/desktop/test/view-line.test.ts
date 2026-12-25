@@ -485,12 +485,6 @@ describe("runFilesMark", () => {
     expect(runFilesMark(holding({ runFiles: [".vscode/tasks.json", ".claude/settings.json"] }))).toEqual({ text: "Wrote a file that runs", says: "Wrote a file that runs: .vscode/tasks.json, .claude/settings.json" });
   });
 
-  it("says of a file that changed since before a stage the daemon's end cut that it changed and not that a stage wrote it, and beside a file the stage was allowed to write, in the words to a pointer alone and once for one file (#469, L7)", () => {
-    expect(runFilesMark(holding({ runFilesChanged: [".mcp.json", ".zshrc"] }))).toEqual({ text: "A file that runs changed", says: "A file that runs changed: .mcp.json, .zshrc" });
-    expect(runFilesMark(holding({ runFiles: [".mcp.json"], runFilesChanged: [".mcp.json", ".zshrc"] }))).toEqual({ text: "Wrote a file that runs", says: "Wrote a file that runs: .mcp.json; A file that runs changed: .zshrc" });
-    expect(runFilesMark(holding({ runFiles: [".mcp.json"], runFilesChanged: [".mcp.json"] }))).toEqual({ text: "Wrote a file that runs", says: "Wrote a file that runs: .mcp.json" });
-  });
-
   it("says nothing of a stage that holds none, as one of an earlier build, of a stage before the newest, and of a work item with no chain", () => {
     const none = { text: "", says: "" };
     expect([holding({}), holding({ runFiles: [".mcp.json"] }, { kind: "round" }), holding(), LOGIN].map(runFilesMark)).toEqual([none, none, none, none]);

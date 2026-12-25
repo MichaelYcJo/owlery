@@ -26,25 +26,18 @@ export function setupMark(workItem: WorkItem): string {
 
 /** What a line says where the newest stage of its chain was allowed to write a file that another program runs (`runFilesMark`). */
 export const RUN_FILES_WORDS = "Wrote a file that runs";
-/** What a line says of such a file that changed since before a stage the daemon's end cut, by whichever hand. */
-export const RUN_FILES_CHANGED_WORDS = "A file that runs changed";
 
 /**
  * What a work item's line says of the files that another program runs and
- * that the newest stage of its chain names. `text` stands in the second row:
- * `RUN_FILES_WORDS` where the stage was allowed to write one with a file tool
- * (`ChainStage.runFiles`), and otherwise `RUN_FILES_CHANGED_WORDS` where one
- * changed since before a stage the daemon's end cut
- * (`ChainStage.runFilesChanged`). `says` goes to a pointer and a screen
- * reader, and names each path under the words that are true of it. Both are
- * empty where the stage names none, as one of an earlier build does and every
- * stage that ended but by the daemon's end.
+ * that the newest stage of its chain was allowed to write with a file tool
+ * (`ChainStage.runFiles`). `text`, `RUN_FILES_WORDS`, stands in the second
+ * row, and `says`, which names each path too, goes to a pointer and a screen
+ * reader. Both are empty where the stage names none, as one of an earlier
+ * build does and every stage that ended but by the daemon's end.
  */
 export function runFilesMark(workItem: WorkItem): { text: string; says: string } {
-  const { runFiles = [], runFilesChanged = [] } = chainOf(workItem)?.stages.at(-1) ?? {};
-  const told = [[RUN_FILES_WORDS, runFiles], [RUN_FILES_CHANGED_WORDS, runFilesChanged.filter((path) => !runFiles.includes(path))]] as const;
-  const parts = told.filter(([, files]) => files.length > 0);
-  return { text: parts[0]?.[0] ?? "", says: parts.map(([words, files]) => `${words}: ${files.join(", ")}`).join("; ") };
+  const { runFiles = [] } = chainOf(workItem)?.stages.at(-1) ?? {};
+  return runFiles.length === 0 ? { text: "", says: "" } : { text: RUN_FILES_WORDS, says: `${RUN_FILES_WORDS}: ${runFiles.join(", ")}` };
 }
 
 /** What the place of a work item's branch says, and a line's last fact, where the work item has no branch yet. */

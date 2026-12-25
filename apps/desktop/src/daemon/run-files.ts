@@ -15,7 +15,7 @@ import { createReadStream } from "node:fs";
 import { lstat, readdir, readlink, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import type { ChainStageKind } from "../shared/protocol-chain";
-import { listedWords, stageName } from "./chain/says";
+import { type DiffersSays, listedWords, stageDiffers, stageName } from "./chain/says";
 import { commitNamed, ignoredAmong, worktreeHead } from "./commit-reads";
 import { foldedPart, placesOf } from "./role-grants";
 import type { LocalDecision } from "./stage-outcome";
@@ -248,7 +248,7 @@ export interface RunEdit {
 }
 
 /** Each path whose text differs between the trees of two commits, with whether the later one holds it, a rename as its two paths and none whose mode alone differs. */
-async function differs(worktree: string, from: string, to: string): Promise<Map<string, boolean>> {
+async function treesDiffer(worktree: string, from: string, to: string): Promise<Map<string, boolean>> {
   if (from === to) return new Map();
   const entries = rawEntries(await git(worktree, ["diff-tree", "-r", "-z", "--no-renames", from, to], BRANCH_OUTPUT_BYTES));
   return new Map(entries.flatMap(({ path, letter, modeAlone }): [string, boolean][] => (modeAlone ? [] : [[path, letter !== "D"]])));
@@ -287,8 +287,8 @@ export async function runFileEdits(worktree: string, before: RunFiles, after: Ru
     edits.set(path, was === undefined ? "made" : is === undefined ? "removed" : "changed");
   }
 
-  const moved = await differs(worktree, before.head, after.head);
-  const taken = before.merging === null ? null : await differs(worktree, before.merging, after.head);
+  const moved = await treesDiffer(worktree, before.head, after.head);
+  const taken = before.merging === null ? null : await treesDiffer(worktree, before.merging, after.head);
   const atOf = (path: string): readonly string[] => [...new Set([...(before.files.get(path)?.at ?? []), ...(after.files.get(path)?.at ?? []), path])];
   const committed = new Set([...moved].flatMap(([path, holds]) => (holds && taken?.has(path) !== false ? [path] : [])));
   for (const path of committed) if (isRunFile(path) && !edits.has(path)) edits.set(path, "committed");
@@ -319,14 +319,14 @@ const CARRIED_SAYS: Record<Exclude<RunCarried, "unsaid">, (them: string, it: str
   ignored: (them, it) => `git ignores ${them}, so no commit carries ${it}`,
 };
 
-/** The sentence that names a stage's edits: each file and what became of it since the read before the stage, then where they stand, where git could say it. Where every file stands one way, the files are `it` or `them` there. */
-function editsSaid(stage: string, edits: readonly RunEdit[]): string {
+/** The sentence that names what differs between two reads around a stage, which `differs` opens: each file and what became of it, then where they stand, where git could say it. Where every file stands one way, the files are `it` or `them` there. */
+export function editsSaid(differs: DiffersSays, edits: readonly RunEdit[]): string {
   const pronoun = (count: number): string => (count === 1 ? "it" : "them");
   const ways = (["commit", "none", "ignored"] as const).flatMap((way) => {
     const paths = edits.filter(({ carried }) => carried === way).map(({ path }) => pathSaid(path));
     return paths.length === 0 ? [] : [CARRIED_SAYS[way](paths.length === edits.length ? pronoun(paths.length) : listedWords(paths), pronoun(paths.length))];
   });
-  return `${[`${stage} ended with ${listedWords(edits.map(({ path, is }) => `${pathSaid(path)} ${is}`))} since Owlery read the worktree before it`, ...ways].join("; ")}.`;
+  return `${[differs(listedWords(edits.map(({ path, is }) => `${pathSaid(path)} ${is}`))), ...ways].join("; ")}.`;
 }
 
 /** What the two reads around a stage came to: what differs, or which of them failed, with why. */
@@ -359,7 +359,7 @@ export async function runFilesAfter(worktree: string, before: Awaited<ReturnType
 export function runFilesDecision(read: RunFilesRead | null, kind: ChainStageKind, round: number, by: string): LocalDecision | null {
   if (read === null || ("edits" in read && read.edits.length === 0)) return null;
   const stage = stageName(kind, round);
-  if ("edits" in read) return { kind: "local", decided: editsSaid(stage, read.edits), grounds: RUN_GROUNDS, heavy: RUN_HEAVY, by };
+  if ("edits" in read) return { kind: "local", decided: editsSaid(stageDiffers(stage), read.edits), grounds: RUN_GROUNDS, heavy: RUN_HEAVY, by };
   const decided = `${stage} ended, and Owlery names no edit of a file that another program runs, since its read of those files ${read.unread} the stage failed: ${read.why.replace(/\.+$/u, "")}.`;
   return { kind: "local", decided, grounds: "A stage with no such decision reads as one that edited no such file.", heavy: RUN_HEAVY, by };
 }

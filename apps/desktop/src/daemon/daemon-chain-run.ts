@@ -30,6 +30,7 @@ import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, blobIdAt, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { type CutActs, finishCut } from "./cut-commit";
+import type { CutStageFilesSubject } from "./cut-stage-files";
 import { type LeftGitActs, leftGitEnds } from "./left-git";
 import { chainBranch } from "./daemon-chain-branch";
 import { type Alone, fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
@@ -108,6 +109,8 @@ export interface ChainRunUses {
   commitBounds: () => CommitBounds;
   /** The acts of the chain's stage the run calls (`daemon-chain-stage.ts#ChainStageSubject`). */
   chainStage: Pick<ChainStageSubject, "runStage" | "launchReads" | "skeletonAt" | "inspectorUnchanged" | "inspectorAccepted" | "chainCommit" | "placeOf" | "turnOf" | "listing" | "pastHold">;
+  /** Tells what a stage left that the daemon's end cut (`cut-stage-files.ts#CutStageFilesSubject.beforeStage`). */
+  cutFiles: Pick<CutStageFilesSubject, "beforeStage">;
   /** The release a work item belongs to, which the frame stage's prompt reads (`daemon-releases.ts#ReleasesSubject.releaseOf`). */
   releases: Pick<ReleasesSubject, "releaseOf">;
   /** Runs the broad gate of a work item's chain (`daemon-gate.ts#GateSubject.runGate`). */
@@ -147,6 +150,7 @@ export class ChainRunSubject {
   private readonly pastHold: ChainStageSubject["pastHold"];
   private readonly runGate: ChainRunUses["runGate"];
   private readonly releases: ChainRunUses["releases"];
+  private readonly cutFiles: ChainRunUses["cutFiles"];
   private readonly prerequisites: ChainRunUses["prerequisites"];
   // What a judgment is recorded with (`record-judgment.ts`).
   private readonly acts: JudgmentActs;
@@ -186,6 +190,7 @@ export class ChainRunSubject {
     this.pastHold = uses.chainStage.pastHold;
     this.runGate = uses.runGate;
     this.releases = uses.releases;
+    this.cutFiles = uses.cutFiles;
     this.prerequisites = uses.prerequisites;
     this.acts = { decided: this.decided, record: this.record, chainCommit: this.chainCommit };
     this.rulings = { runStage: this.runStage, judgment: this.acts };
@@ -240,6 +245,8 @@ export class ChainRunSubject {
    * (`cut-commit.ts#finishCut`), with no session, and reads the records again. One it cannot finish it takes back, and commits the decision that says why, before the stage runs again. It then commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
    * and the branch's new name that none holds yet (`daemon-word.ts#WordSubject.commitName`), whose refusal stops the chain,
+   * and tells what a stage left that the daemon's end cut
+   * (`cut-stage-files.ts#CutStageFilesSubject.beforeStage`),
    * then, before each stage, it reads the step the records owe under the
    * skeleton of the work item's workflow at that head
    * (`chain/skeletons.ts#stepUnder`), whose refusal stops the chain, and runs that stage, the broad gate (`daemon-gate.ts#GateSubject.runGate`), or the pass on a failure of a check it owes in its place (`runFailurePass`), and the inspection
@@ -413,6 +420,8 @@ export class ChainRunSubject {
         // A directory declared now is committed, and the commit moves the head the read above gave.
         const declared = workItemDirectories(worktree, branch).length > 0;
         const directory = await this.chainDirectory(held);
+        // What a stage left that the daemon's end cut is told before the step is read, whichever step it is and whether it runs a stage or rests, and the commit moves the head.
+        if (await this.cutFiles.beforeStage(held)) continue;
         const head = stands !== null && declared ? stands.head : await worktreeHead(worktree);
         // The base follows the records: round 1's record names it once it stands, and the work item's stored base before that.
         const reads = baseReads(held.item, stands);

@@ -50,7 +50,7 @@ import { type CommitKeeper, commitKeeper, dropKeptCommit } from "./stage-commit-
 import { type BaseReads, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { envAround, stageEnvEdits } from "./env-files";
 import { runFilesAfter, runFilesBefore, runFilesDecision, runFilesOfCall, withRunFiles } from "./run-files";
-import { dropRunFiles, keepRunFiles, keptRunFiles } from "./run-files-kept";
+import { dropRunFiles, keepRunFiles } from "./run-files-kept";
 import { type LocalDecision, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, questionsOwed, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
 import { type NewStageQuestion, addedBlockIn, addedBlocks } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
@@ -214,13 +214,11 @@ export class ChainStageSubject {
    * with a block the reader refuses, and a session that ended other than
    * finished, leave no question. Each of these is decided from what the stage read
    * (`stage-outcome.ts`), and the stage is listed under the bound on a
-   * chain's stages (`chain/store.ts#withNewestStage`). A stage the daemon's
-   * end cut leaves its edits of a `.env` file unmarked, since that read ends
-   * with the daemon. The read of the files another program runs is kept in the
-   * run folder from the session's begin until the decision is written
-   * (`run-files-kept.ts`), so the work item's next stage whose grant writes is
-   * read against it, and holds from its start, as `ChainStage.runFilesChanged`, each
-   * path that differs from it. A
+   * chain's stages (`chain/store.ts#withNewestStage`). The
+   * reads before the session of both kinds of file are kept in the run folder
+   * from the session's begin until the decisions are written
+   * (`run-files-kept.ts`), so what a stage that the daemon's end cut left is
+   * told from them before the chain's next stage (`cut-stage-files.ts`). A
    * daemon that closed meanwhile throws too, and stores nothing. Before
    * anything else it reads the work item's pull request again where an
    * earlier stage of the chain's turn ran, and throws a `ChainStop`, listing
@@ -275,13 +273,8 @@ export class ChainStageSubject {
     if (writable === null) throw new ChainStop(NO_FRAME_FOLDER);
     // A role whose grant writes may edit a `.env` file, and commit it: its files and its head are read before the session and after it.
     const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree, () => envAround(worktree));
-    // It may edit a file that another program runs too, and the read after its session is held against this one: the one a stage the daemon's end cut left, where it is kept, whose edits no decision names yet, and otherwise a new one.
-    const runOf = { id: workItemId, createdAt: held.item.createdAt, worktree: held.item.worktree };
-    const runKept = grantOf(role).writes === "nowhere" ? null : keptRunFiles(this.options.runDir, runOf);
-    const runBefore = grantOf(role).writes === "nowhere" ? null : (runKept ?? (await runFilesBefore(worktree)));
-    // What differs from that read is named on this one from its start, by no writer.
-    const cutRead = runKept === null ? null : await runFilesAfter(worktree, runKept);
-    const cutFiles = cutRead !== null && "edits" in cutRead ? cutRead.edits.map(({ path }) => path) : [];
+    // It may edit a file that another program runs too, so those are read the same way. What an earlier stage that the daemon's end cut left was told before this one (`cut-stage-files.ts`).
+    const runBefore = grantOf(role).writes === "nowhere" ? null : await runFilesBefore(worktree);
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
     // A run that "Start now" lets past it is read past it (`pastHold`).
     const hold = this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
@@ -323,12 +316,12 @@ export class ChainStageSubject {
       if (error instanceof BudgetReached) throw new StageStopped(stoppedSays(kind, round, error.message));
       throw error;
     }
-    working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null, ...(cutFiles.length === 0 ? {} : { runFilesChanged: cutFiles }) };
+    working = { kind, round, state: "working", failure: null, startedAt: session.info.startedAt, endedAt: null, headlessId: session.info.id, refusals: 0, gate: null };
     this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
-    // The adapter starts after this turn, so the read is kept before anything of the session writes.
-    if (runKept === null && runBefore !== null && !("unread" in runBefore)) keepRunFiles(this.options.runDir, runOf, runBefore);
-    // A daemon that closed keeps the read: what it leaves of the stage may be written nowhere, and the next daemon's stage names it.
-    const runNamed = (): void => {
+    // The adapter starts after this turn, so the reads are kept before anything of the session writes.
+    if (runBefore !== null) keepRunFiles(this.options.runDir, { id: workItemId, createdAt: held.item.createdAt, worktree: held.item.worktree }, { files: "unread" in runBefore ? null : runBefore, env: envBefore });
+    // A daemon that closed keeps the reads: what it leaves of the stage may be written nowhere, and the next daemon tells it from them.
+    const readsNamed = (): void => {
       if (!this.closed) dropRunFiles(this.options.runDir, workItemId);
     };
     // A file that another program runs is named on the working stage before the daemon answers the call that writes it, so a window shows it before the file stands. The adapter starts after this turn, so no call comes before this stands.
@@ -351,10 +344,8 @@ export class ChainStageSubject {
     const runRead = runBefore === null ? null : await runFilesAfter(worktree, runBefore);
     if (this.closed) throw new ChainStop("the daemon closed");
     // The edits are read whether or not the stage finished: the next stage's reads before it already hold them.
-    const runDecision = runFilesDecision(runRead, kind, round, OWLERY_DECIDES);
-    const locals = [envDecision(envEdited, kind, round, OWLERY_DECIDES), runDecision].filter((each) => each !== null);
-    // A stage whose grant writes nothing was read against no read, and leaves a kept one to the next that writes.
-    if (runBefore !== null && runDecision === null) runNamed();
+    const locals = [envDecision(envEdited, kind, round, OWLERY_DECIDES), runFilesDecision(runRead, kind, round, OWLERY_DECIDES)].filter((each) => each !== null);
+    if (locals.length === 0) readsNamed();
     // Whether the stage's own commit took the decisions in: `after` may throw after that commit.
     let marked = false;
     let failure = sessionFailure(session.info.state, session.info.error);
@@ -382,13 +373,13 @@ export class ChainStageSubject {
         // The kept commit holds the questions, and the chain's next start makes it.
         if (error instanceof CommitKept) asks = [];
       }
-      // The stage's commit holds the decision, or what is kept of a refused one does.
-      if (marked) runNamed();
+      // The stage's commit holds the decisions, or what is kept of a refused one does.
+      if (marked) readsNamed();
     }
     if (left === undefined) {
       // A stage that failed may have committed nothing of its own, so what it asked and what it changed on the machine is recorded in a commit of its own, before the stage is listed as failed: a daemon that ends meanwhile leaves the commit kept.
       const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);
-      if (await this.recordFailed(held.item, { kind, asks, locals, marked, directory, stops: failure ?? SESSION_FAILED, keep: limited === null ? keep : null })) runNamed();
+      if (await this.recordFailed(held.item, { kind, asks, locals, marked, directory, stops: failure ?? SESSION_FAILED, keep: limited === null ? keep : null })) readsNamed();
       // A daemon that closed during that commit stores nothing of the stage, since the next one refuses a start over what a pass listed as failed left, and reads from the kept commit what the stage came to.
       if (this.closed) throw new ChainStop("the daemon closed");
     }

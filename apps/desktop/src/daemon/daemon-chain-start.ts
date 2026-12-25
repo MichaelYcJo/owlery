@@ -72,7 +72,7 @@ function withoutProcess(stage: ChainStage): ChainStage {
 
 /** A stage without what it holds only while it works, its process id, its session and the files another program runs that it names: one that ended. */
 export function withoutLive(stage: ChainStage): ChainStage {
-  const { runFiles: _runFiles, runFilesChanged: _runFilesChanged, ...rest } = withoutProcess(stage);
+  const { runFiles: _runFiles, ...rest } = withoutProcess(stage);
   return rest;
 }
 

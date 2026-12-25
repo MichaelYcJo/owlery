@@ -11,7 +11,9 @@
 // the base's rules on GitHub allow, the person's default among them where it
 // is (`merge-method.ts`), and asks the merge in its turn of the base, after
 // every merge into that base the daemon asked before it, the watch's among
-// them (`merge-turns.ts`). In that turn it asks the merge with the last look
+// them (`merge-turns.ts`). In that turn it first tells what a stage left that
+// the daemon's end cut, and refuses where that told something or could not
+// (`cut-stage-files.ts`). It then asks the merge with the last look
 // in the worktree's turn (`merge-ask.ts`), and refuses, with a sentence that
 // says why, where something is under way in the worktree, where the pull
 // request's base or the branch's head is not the one it read at the press,
@@ -44,6 +46,7 @@ import { commitMarks } from "./inspection-sheet-records";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { type GitHubCli, type Viewed, ghCall, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import { basePrefix, hotfixBranch } from "./hotfix-prefix";
+import type { CutStageFilesSubject } from "./cut-stage-files";
 import { type MergeAsked, askMerge } from "./merge-ask";
 import { readMergeMethod } from "./merge-method";
 import type { MergeTurns } from "./merge-turns";
@@ -77,6 +80,8 @@ export interface MergePullRequestUses {
   broadcastInbox: () => void;
   /** The turns of the daemon's merges into each base, which the watch's merges take too (`daemon-pull-request.ts#PullRequestSubject.mergeTurns`). */
   mergeTurns: Pick<MergeTurns, "take">;
+  /** Tells what a stage left that the daemon's end cut, before the merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
+  cutFiles: Pick<CutStageFilesSubject, "beforeMerge">;
   /** Runs an act in a worktree's turn where that turn is free (`daemon-word.ts#WordSubject.inFreeWorktree`). */
   inFreeWorktree: MergeAsked<never>["inFreeWorktree"];
 }
@@ -154,7 +159,9 @@ export class MergePullRequestSubject {
    * methods the repository allows and the person's default with `gh repo
    * view`, and the rules on the base with `gh api`, and refuses where no
    * method stands (`merge-method.ts#readMergeMethod`). It then waits for its
-   * turn of the base (`merge-turns.ts`), and merges with that method and
+   * turn of the base (`merge-turns.ts`), refuses there where what a stage
+   * left that the daemon's end cut had to be told first
+   * (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`), and merges with that method and
    * `--match-head-commit` at that head, with the last look in the worktree's
    * turn (`merge-ask.ts#askMerge`), ending its turn of the base once that act has
    * ended. It refuses where the act asked no merge: where something is under
@@ -225,6 +232,9 @@ export class MergePullRequestSubject {
     const turn = this.uses.mergeTurns.take(repository.folder, base);
     try {
       await turn.ready;
+      this.runnable(workItemId);
+      const untold = await this.uses.cutFiles.beforeMerge(held);
+      if (untold !== null) throw new Refused(untold);
       const pull = `pull request #${String(read.number)}`;
       const end = await askMerge({
         inFreeWorktree: this.uses.inFreeWorktree,

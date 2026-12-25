@@ -1,0 +1,242 @@
+// What a stage left that the daemon's end cut: the files another program runs
+// and the `.env` files that differ from the read the daemon kept from before
+// that stage's session (`run-files-kept.ts`), told to the person in heavy
+// decisions of the work item's record, in a commit of it. No later stage
+// carries it. The chain's run tells it before each stage
+// (`daemon-chain-run.ts#ChainRunSubject.runChain`), and each merge Owlery asks
+// of GitHub tells it first: the watch's
+// (`daemon-pull-request.ts#PullRequestSubject`) and a person's press of
+// "Merge" (`daemon-merge-pull-request.ts`), neither of which merges where it
+// told something or could not. The two reads say that a file differs, and not
+// who wrote it, so the decisions name no writer. The first half of the module
+// decides which decisions are owed, and the subject takes the reads, the
+// commit and the store's write, in the turn of the work item's worktree.
+import { join } from "node:path";
+import type { Chain, ChainStageKind } from "../shared/protocol-chain";
+import type { CommitBounds } from "./bounded-git";
+import { cutStage } from "./chain-restart";
+import { ChainStop, ENV_HEAVY, cutDiffers, cutNamed, envDecided, listedWords, stageName } from "./chain/says";
+import { worktreeHead } from "./commit-reads";
+import { chainBranch } from "./daemon-chain-branch";
+import { OWLERY_DECIDES } from "./daemon-chain-stage";
+import type { RecordSubject } from "./daemon-record";
+import type { WordSubject } from "./daemon-word";
+import type { WorkItemsSubject } from "./daemon-work-items";
+import { RECORD_FILE, workItemDirectory } from "./decision-record";
+import { oneLine, readDecisionRecord, withDecision } from "./decision-record-text";
+import { type EnvAround, envAround, stageEnvEdits } from "./env-files";
+import type { Held, RepositoryStore } from "./repositories";
+import { repositoryFileText } from "./repository-file";
+import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
+import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
+import { commitRecords, firstWords } from "./stage-commit";
+import { readKept } from "./stage-commit-kept";
+import { FAILED_STAGE_SUBJECT, type LocalDecision } from "./stage-outcome";
+import { pathSaid } from "./taken-back-copies";
+import { whyNoCommit } from "./worktree-stands";
+
+/** The grounds of the decision that names the files another program runs that differ. */
+export const CUT_RUN_GROUNDS = "Owlery read the files of the worktree and of its index that another program runs before the stage and again after the daemon's end, and what the commits made between the two reads change. The reads do not say who wrote a file: the stage, the person or another program.";
+
+/** The grounds of the decision that names the `.env` files that differ. */
+export const CUT_ENV_GROUNDS = "Owlery read the hash of each `.env` file of the worktree before the stage and again after the daemon's end, and the `.env` files that the commits made between the two reads add or change, and marks none the repository names as one it commits on purpose unless git ignores it. The reads do not say who wrote a file: the stage, the person or another program.";
+
+/** The grounds of a decision that says the files were not read. */
+export const CUT_UNREAD_GROUNDS = "With no such decision, a stage that the daemon's end cut reads as one that left no such file.";
+
+/** The kinds of a chain's stage whose role writes in the worktree, before whose session alone the daemon keeps a read. */
+const READ_BEFORE: readonly ChainStageKind[] = ["frame", "build", "fix-pass"];
+
+/** What a chain says of the stage the daemon's end cut: its name in a sentence, or null where the chain's newest stage is not one a read was kept before, and the files another program runs that the newest stage was allowed to write. */
+export interface CutSaid {
+  stage: string | null;
+  allowed: readonly string[];
+}
+
+/** What a chain says of the stage the daemon's end cut (`CutSaid`). A stage that works names nothing here, and one that ended holds no files (`ChainStage.runFiles`). */
+export function cutSaid(chain: Pick<Chain, "stages"> | null | undefined): CutSaid {
+  const newest = chain?.stages.at(-1);
+  const cut = cutStage(chain);
+  return { stage: cut !== undefined && READ_BEFORE.includes(cut.kind) ? stageName(cut.kind, cut.round) : null, allowed: newest === undefined || newest.state === "working" ? [] : (newest.runFiles ?? []) };
+}
+
+/** Whether something may have to be told: a kept read stands, whether or not it reads, or the cut stage names a file it was allowed to write. */
+export function mayOwe(kept: KeptReads, { allowed }: CutSaid): boolean {
+  return kept.is !== "none" || allowed.length > 0;
+}
+
+/** What the reads after the daemon's end gave against the kept one: each kind of file as it differs, or why it was not read, or null where nothing was kept of it to read against. */
+export interface CutReads {
+  files: Awaited<ReturnType<typeof runFilesAfter>> | null;
+  env: { edits: Awaited<ReturnType<typeof stageEnvEdits>> } | { unread: string } | null;
+}
+
+/**
+ * The decisions of the kind `local` that what a cut stage left owes, by Owlery:
+ * one for the files another program runs and one for the `.env` files, each
+ * where such a file differs. Where a kind was not read, its decision says so
+ * and why, and that of the files another program runs names those the stage
+ * was allowed to write, since saying nothing would read as nothing left. One
+ * decision says it of both kinds where no kept read reads. A
+ * `.env` file nothing was kept of, as where the read before the stage failed,
+ * is said nothing of, as it is after a stage that ended.
+ */
+export function cutDecisions(kept: KeptReads, said: CutSaid, reads: CutReads): LocalDecision[] {
+  if (!mayOwe(kept, said)) return [];
+  const local = (decided: string, grounds: string, heavy: string): LocalDecision => ({ kind: "local", decided, grounds, heavy, by: OWLERY_DECIDES });
+  const notRead = (which: string, why: string, allowed: readonly string[] = []): string =>
+    `Owlery did not read what became of ${which} since before ${cutNamed(said.stage)}: ${why.replace(/\.+$/u, "")}${allowed.length === 0 ? "" : `; that stage was allowed to write ${listedWords(allowed.map(pathSaid))}`}.`;
+  const runs = "the files that another program runs";
+  if (kept.is !== "read") return [local(notRead(`${runs} and of the \`.env\` files`, kept.is === "none" ? "it kept no read of them from before the stage" : "the read of them it kept from before the stage does not read", said.allowed), CUT_UNREAD_GROUNDS, RUN_HEAVY)];
+  const { files, env } = reads;
+  const owed: LocalDecision[] = [];
+  if (files === null) owed.push(local(notRead(runs, "its read of them before the stage failed", said.allowed), CUT_UNREAD_GROUNDS, RUN_HEAVY));
+  else if ("unread" in files) owed.push(local(notRead(runs, `its read of them after the daemon's end failed: ${files.why}`, said.allowed), CUT_UNREAD_GROUNDS, RUN_HEAVY));
+  else if (files.edits.length > 0) owed.push(local(editsSaid(cutDiffers(said.stage), files.edits), CUT_RUN_GROUNDS, RUN_HEAVY));
+  if (env !== null && "unread" in env) owed.push(local(notRead("the `.env` files", `its read of them after the daemon's end failed: ${env.unread}`), CUT_UNREAD_GROUNDS, ENV_HEAVY));
+  else if (env !== null && env.edits.length > 0) owed.push(local(envDecided(cutDiffers(said.stage), env.edits), CUT_ENV_GROUNDS, ENV_HEAVY));
+  return owed;
+}
+
+/** The decisions of `owed` that the text of a record of decisions does not hold in the same words: a daemon that ended between the write and the removal of the kept read left them there. */
+export function untold(text: string, owed: readonly LocalDecision[]): LocalDecision[] {
+  const { decisions } = readDecisionRecord(text);
+  return owed.filter((each) => !decisions.some(({ kind, by, decided }) => kind === each.kind && by === each.by && decided === oneLine(each.decided)));
+}
+
+/** What the act came to: nothing was owed, or nothing differs, and the caller goes on; it wrote the decisions and committed them, or git or a hook refused the commit, with why; or it could not tell them now, with why, and keeps the read. */
+export type Told = { is: "nothing" } | { is: "told"; refused: string | null } | { is: "cannot"; why: string };
+
+/** The state of the daemon the act reads and writes, and the acts of other subjects it calls, each by name. */
+export interface CutStageFilesUses {
+  store: Pick<RepositoryStore, "workItem" | "setWorkItem">;
+  /** The work items whose chain is running, by their ids. */
+  chains: ReadonlyMap<number, unknown>;
+  workItems: Pick<WorkItemsSubject, "whyNoRun" | "works" | "paneStageOf">;
+  word: Pick<WordSubject, "inWorktree" | "inFreeWorktree">;
+  record: Pick<RecordSubject, "readRecord" | "flushTimes">;
+  /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
+  commitBounds: () => CommitBounds;
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
+  /** Sends every client the lists, after any change of a work item. */
+  broadcastInbox: () => void;
+}
+
+export class CutStageFilesSubject {
+  constructor(
+    private readonly options: { runDir?: string },
+    private readonly uses: CutStageFilesUses,
+  ) {}
+
+  /**
+   * Tells what a cut stage left, in the chain's run, once the work item's
+   * directory stands and before the run reads the step it owes, and gives
+   * whether it wrote or committed anything, after which the run reads its
+   * turn again. A commit git or a hook refuses is logged: the decisions stand
+   * written in the worktree's record, for the next commit of it. It throws a
+   * `ChainStop` where the decisions could not be written.
+   */
+  async beforeStage({ item }: Held): Promise<boolean> {
+    if (!this.mayOwe(item)) return false;
+    const told = await this.uses.word.inWorktree(item.worktree, () => this.tells(item.id), true);
+    if (told.is === "cannot") throw new ChainStop(`Owlery did not record what a stage that the daemon's end cut left: ${told.why}`);
+    if (told.is === "told" && told.refused !== null) console.error(`what a cut stage of work item ${String(item.id)} left was written into its record and not committed: ${told.refused}`);
+    return told.is === "told";
+  }
+
+  /**
+   * Tells what a cut stage left before Owlery asks a merge of the work item's
+   * pull request, in the worktree's turn where that turn is free, and gives
+   * why the merge is not asked now, as a sentence, or null where nothing had
+   * to be told and the merge goes on. It touches nothing while the work
+   * item's chain runs, whose kept read is that of the stage at work, and
+   * writes nothing where a session, a pane's stage, a stage's commit the
+   * daemon keeps or the state of the worktree holds a commit. The caller may
+   * hold the turn of the pull request's base, so it never waits for the
+   * worktree's (`merge-ask.ts`).
+   */
+  async beforeMerge({ item }: Held): Promise<string | null> {
+    if (this.uses.chains.has(item.id) || !this.mayOwe(item)) return null;
+    const told = (await this.uses.word.inFreeWorktree(item.worktree, async (): Promise<Told> => {
+      if (this.uses.chains.has(item.id)) return { is: "nothing" };
+      const why = this.uses.workItems.whyNoRun(item.id) ?? (this.uses.workItems.works(item.id) ? "a session of the work item works" : this.uses.workItems.paneStageOf(item) !== null ? "a pane of the work item runs a stage" : readKept(this.options.runDir, item.id).is === "none" ? null : "the work item's chain has the commit of a stage to finish first");
+      return why === null ? this.tells(item.id) : { is: "cannot", why };
+    }, true)) ?? { is: "cannot", why: "something is under way in the worktree, such as a commit" };
+    if (told.is === "nothing") return null;
+    if (told.is === "cannot") return `Owlery does not merge the pull request, since it first records what a stage that the daemon's end cut left, and could not now: ${told.why.replace(/\.+$/u, "")}.`;
+    return `Owlery ${told.refused === null ? "recorded" : "wrote"} what a stage that the daemon's end cut left as a heavy decision of the work item, ${told.refused === null ? "in a commit on its branch" : `and git did not commit it: ${told.refused.replace(/\.+$/u, "")}`}, so it did not merge the pull request. Read it among the work item's decisions.`;
+  }
+
+  /** Whether something may have to be told of the work item (`mayOwe`), read before any turn is asked for. */
+  private mayOwe(item: Held["item"]): boolean {
+    return mayOwe(keptRunFiles(this.options.runDir, item), cutSaid(item.chain));
+  }
+
+  /** The act itself, in the worktree's turn: it reads what is kept again, reads the worktree against it, writes the decisions that owes and commits them, and lets go of the kept read and of the files the cut stage names, unless the decisions stand in no record. A daemon that closed meanwhile lets go of nothing. */
+  private async tells(workItemId: number): Promise<Told> {
+    const closed: Told = { is: "cannot", why: "the daemon closed" };
+    if (this.uses.isClosed()) return closed;
+    const held = this.uses.store.workItem(workItemId);
+    if (held === undefined) return { is: "cannot", why: "the daemon no longer keeps the work item" };
+    const { item } = held;
+    const { worktree } = item;
+    const kept = keptRunFiles(this.options.runDir, item);
+    const said = cutSaid(item.chain);
+    if (!mayOwe(kept, said)) return { is: "nothing" };
+    const branch = chainBranch(item);
+    const why = await whyNoCommit(worktree, branch);
+    if (why !== null) return { is: "cannot", why };
+    const directory = workItemDirectory(worktree, branch);
+    if (directory === null) return { is: "cannot", why: "the worktree holds no directory of the work item's records" };
+
+    const reads: CutReads = kept.is === "read" ? { files: kept.files === null ? null : await runFilesAfter(worktree, kept.files), env: kept.env === null ? null : await this.envSince(worktree, kept.env, item.baseBranch) } : { files: null, env: null };
+    const owed = cutDecisions(kept, said, reads);
+    let told: Told = { is: "nothing" };
+    if (owed.length > 0) {
+      const record = join(directory, RECORD_FILE);
+      const written = (): boolean => untold(repositoryFileText(record) ?? "", owed).length === 0;
+      try {
+        // A record that holds them already, as after a daemon that ended before it let go of the kept read, is written no second time, and the commit then holds what no commit does.
+        const [stood, before] = [written(), await worktreeHead(worktree)];
+        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left: (text) => untold(text, owed).reduce(withDecision, text) }, [record], FAILED_STAGE_SUBJECT);
+        if (!stood || (await worktreeHead(worktree)) !== before) told = { is: "told", refused: null };
+      } catch (error) {
+        if (this.uses.isClosed()) return closed;
+        if (!holds(written)) return { is: "cannot", why: firstWords(error) };
+        told = { is: "told", refused: firstWords(error) };
+      }
+    }
+    if (this.uses.isClosed()) return closed;
+    this.letGo(held);
+    return told;
+  }
+
+  /** What the `.env` files of the worktree differ by from the read before the stage, or why git could not say. */
+  private async envSince(worktree: string, before: EnvAround, baseBranch: string | null): Promise<CutReads["env"]> {
+    try {
+      return { edits: await stageEnvEdits(worktree, before, await envAround(worktree), baseBranch) };
+    } catch (error) {
+      return { unread: firstWords(error) };
+    }
+  }
+
+  /** Removes the kept read, takes the files off the stages that name them, and reads the record again, so the line of the work item counts the decisions and no longer says that a stage wrote a file that runs. */
+  private letGo(held: Held): void {
+    dropRunFiles(this.options.runDir, held.item.id);
+    const chain = this.uses.store.workItem(held.item.id)?.item.chain;
+    if (chain?.stages.some(({ runFiles }) => runFiles !== undefined)) this.uses.store.setWorkItem(held.item.id, { chain: { ...chain, stages: chain.stages.map(({ runFiles: _, ...stage }) => stage) } });
+    this.uses.record.readRecord(held);
+    this.uses.record.flushTimes();
+    this.uses.broadcastInbox();
+  }
+}
+
+/** Whether a read of the record says so, and not where the record cannot be read. */
+function holds(read: () => boolean): boolean {
+  try {
+    return read();
+  } catch {
+    return false;
+  }
+}

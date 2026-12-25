@@ -1,0 +1,127 @@
+// layer: daemon
+// What a stage left that the daemon's end cut, told before Owlery asks the
+// merge of the work item's pull request (`src/daemon/cut-stage-files.ts`,
+// #2031): by the watch, for a merge the person gave Owlery, and by a person's
+// press of "Merge", each of which then asks no merge, with what the pull
+// request or the press's answer says, what a later read or press does, and
+// what a worktree that can take no commit or a hook that refuses it leaves.
+// Each case puts the read of an earlier daemon into the run folder, and runs
+// a daemon on a world of real git with a stand-in for `gh` that notes every
+// call, so none reaches GitHub or starts an agent. What the act decides is
+// `cut-stage-files.test.ts`'s.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { DAEMON_ENDED } from "../src/daemon/chain/store";
+import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { repoView } from "./chain-delegated";
+import { PULL_REQUEST_URL, client } from "./chain-run";
+import { commitsAfterMain, head, write } from "./chain-work-item";
+import { pressing } from "./merge-pull-request-cases";
+import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { cleanups, delegated, urlOf } from "./watch-merge-cases";
+
+const TOLD = "chore: record what a failed stage changed on the machine";
+const TASKS = "What differs since Owlery read the worktree before the fix pass of round 1, which the daemon's end cut: `.vscode/tasks.json` made; git ignores it, so no commit carries it.";
+const RECORDED = "Owlery recorded what a stage that the daemon's end cut left as a heavy decision of the work item, in a commit on its branch, so it did not merge the pull request. Read it among the work item's decisions.";
+const OFF_BRANCH = (branch: string): string => `Owlery does not merge the pull request, since it first records what a stage that the daemon's end cut left, and could not now: the worktree is not on the branch ${branch}.`;
+
+interface Item {
+  id: number;
+  createdAt: number;
+  worktree: string;
+  branch: string | null;
+}
+
+/** Leaves what a daemon left that ended while a fix pass of the work item worked: the read from before its session, in the form of the build of #469, the file it wrote, which git ignores, and the stage in the store. */
+function cutPass(runDir: string, file: string, { id, createdAt, worktree }: Item): void {
+  writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), ".vscode/\n");
+  write(runDir, `run-files/${String(id)}.json`, JSON.stringify({ form: 1, createdAt, worktree, head: head(worktree), merging: null, files: [], staged: [] }));
+  write(worktree, ".vscode/tasks.json", "{}\n");
+  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: unknown }[] }[] };
+  store.repositories[0]!.workItems.find((item) => item.id === id)!.chain = { state: "stopped", says: "The daemon ended while the fix pass of round 1 ran.", since: 1, stages: [{ kind: "fix-pass", round: 1, state: "failed", failure: DAEMON_ENDED, startedAt: 1, endedAt: null, headlessId: null, refusals: 0, gate: null, runFiles: [".vscode/tasks.json"] }] };
+  writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+}
+
+/** The decisions the record of the work item's worktree holds, each by what it decided, and the subjects of its branch's commits after `from`. */
+function told({ worktree }: Item, from: string): { decided: string[]; commits: string[] } {
+  const threads = git(worktree, "ls-files", "--others", "--cached", "--", "agentory/threads").split("\n");
+  const record = threads.find((path) => path.endsWith("/decisions.md") && existsSync(join(worktree, path)));
+  return { decided: record === undefined ? [] : readDecisionRecord(readFileSync(join(worktree, record), "utf8")).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided), commits: git(worktree, "log", "--format=%s", `${from}..HEAD`).split("\n").filter((line) => line !== "") };
+}
+
+const kept = (runDir: string, { id }: Item): boolean => existsSync(join(runDir, "run-files", `${String(id)}.json`));
+
+describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
+  /** The first work item of two whose merge the person gave Owlery, cut as `cutPass` leaves it, and a daemon whose watch then reads its pull request; `before` changes the world first. */
+  async function watched(before: (item: Item) => void = () => undefined) {
+    const stood = await delegated((gh) => gh.set("behind", "0"));
+    const item = stood.workItems[0] as unknown as Item;
+    cutPass(stood.runDir, stood.file, item);
+    const from = head(item.worktree);
+    before(item);
+    const started = await stood.start({ gh: stood.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 });
+    const c = await client(started, cleanups);
+    await c.message("ready");
+    const held = (): string | undefined => c.workItem(item.id)?.pullRequest?.held ?? undefined;
+    const merges = (): string[] => stood.gh.calls().filter((call) => call.includes(` pr merge ${urlOf(item.id)} `));
+    return { ...stood, c, item, from, held, merges };
+  }
+
+  it("asks no merge at the read that finds it owed: it commits the heavy decision, and the pull request says that the merge waits because of it (T7)", async () => {
+    const w = await watched();
+    await w.c.until(() => (w.held() === undefined ? undefined : true));
+    expect([w.held(), w.merges(), told(w.item, w.from), kept(w.runDir, w.item)]).toEqual([RECORDED, [], { decided: [TASKS], commits: [TOLD] }, false]);
+    await w.c.until(() => (w.c.workItem(w.item.id)?.decisions?.some(({ says, heavy }) => says === TASKS && heavy !== null) ? true : undefined));
+    // GitHub's head follows the branch's in the stand-in, and no inspection is cleared there, so the next read asks no merge either.
+    await w.c.asked({ type: "readLists", requestId: 9 });
+    await w.c.until(() => (w.held() === RECORDED ? undefined : true));
+    expect([w.merges(), told(w.item, w.from).commits]).toEqual([[], [TOLD]]);
+  });
+
+  it("writes nothing and says why while the worktree stands on another branch, and tells it at the read after that (T9)", async () => {
+    const w = await watched(({ worktree }) => void git(worktree, "checkout", "--quiet", "--detach"));
+    await w.c.until(() => (w.held() === undefined ? undefined : true));
+    expect([w.held(), w.merges(), told(w.item, w.from), kept(w.runDir, w.item)]).toEqual([OFF_BRANCH(w.item.branch ?? ""), [], { decided: [], commits: [] }, true]);
+    git(w.item.worktree, "checkout", "--quiet", w.item.branch ?? "");
+    await w.c.asked({ type: "readLists", requestId: 9 });
+    await w.c.until(() => (w.held() === RECORDED ? true : undefined));
+    expect([w.merges(), told(w.item, w.from)]).toEqual([[], { decided: [TASKS], commits: [TOLD] }]);
+  });
+});
+
+describe("a press of Merge after a cut stage (#2031)", () => {
+  /** The cleared work item with its open pull request, cut as `cutPass` leaves it, whose stand-in for `gh` answers a press as GitHub would; `before` changes the worktree next. */
+  async function pressed(before: (worktree: string) => void = () => undefined) {
+    const p = await pressing();
+    await p.d.close();
+    const item = p.a as unknown as Item;
+    cutPass(p.runDir, p.file, item);
+    before(p.a.worktree);
+    p.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: p.at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+    p.gh.answer("repo", repoView("MERGE"));
+    const c = await client(await p.start(), cleanups);
+    await c.message("ready");
+    const press = (requestId: number) => c.asked({ type: "mergePullRequest", requestId, workItemId: item.id });
+    const merges = (): string[][] => p.gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
+    return { ...p, c, item, press, merges };
+  }
+
+  it("refuses the press with what it recorded and where that is read, and judges the next press as any, at a head no inspection cleared (T8)", async () => {
+    const p = await pressed();
+    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: RECORDED });
+    expect([p.merges(), told(p.item, p.at), kept(p.runDir, p.item), commitsAfterMain(p.item.worktree).at(-1)?.subject]).toEqual([[], { decided: [TASKS], commits: [TOLD] }, false, TOLD]);
+    const next = await p.press(2);
+    expect([next.type, "message" in next && next.message === RECORDED, p.merges()]).toEqual(["error", false, []]);
+  });
+
+  it("refuses the press where a hook refuses the commit, whose decision stands written, and the next press merges at the head that did not move (T10)", async () => {
+    const p = await pressed((worktree) => standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), 'echo "the hook refuses" >&2; exit 1'));
+    const first = await p.press(1);
+    expect(first).toMatchObject({ type: "error", message: expect.stringMatching(/^Owlery wrote what a stage .* and git did not commit it: .*the hook refuses, so it did not merge the pull request\./u) as unknown });
+    expect([p.merges(), told(p.item, p.at), kept(p.runDir, p.item)]).toEqual([[], { decided: [TASKS], commits: [] }, false]);
+    expect(await p.press(2)).toMatchObject({ type: "pullRequestMerged" });
+    expect(p.merges().length).toBe(1);
+  });
+});

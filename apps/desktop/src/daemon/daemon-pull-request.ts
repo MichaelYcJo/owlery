@@ -47,6 +47,7 @@ import type { BringUpSubject } from "./daemon-bring-up";
 import type { ReadsSubject } from "./daemon-reads";
 import type { RecordRead } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
+import type { CutStageFilesSubject } from "./cut-stage-files";
 import type { WordSubject } from "./daemon-word";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, ROUTING_FILE, workItemDirectory } from "./decision-record";
@@ -122,6 +123,8 @@ export interface PullRequestUses {
   /** The acts of other subjects the pull request calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun">;
   word: Pick<WordSubject, "recordText" | "inFreeWorktree">;
+  /** Tells what a stage left that the daemon's end cut, before a merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
+  cutFiles: Pick<CutStageFilesSubject, "beforeMerge">;
   repositories: Pick<RepositoriesSubject, "personMergesOf">;
   /** The hold of a release's close on the merges into `base`, as GitHub names it, in the repository of that id, from the releases as the store holds them when it is asked, or null (`release-hold.ts#mergeHold`). */
   releaseHold: (repositoryId: number, base: string) => MergeHold | null;
@@ -164,6 +167,7 @@ export class PullRequestSubject {
   private readonly isClosed: PullRequestUses["isClosed"];
   private readonly workItems: PullRequestUses["workItems"];
   private readonly word: PullRequestUses["word"];
+  private readonly cutFiles: PullRequestUses["cutFiles"];
   private readonly repositories: PullRequestUses["repositories"];
   private readonly releaseHold: PullRequestUses["releaseHold"];
   private readonly broadcastInbox: PullRequestUses["broadcastInbox"];
@@ -195,6 +199,7 @@ export class PullRequestSubject {
     this.isClosed = uses.isClosed;
     this.workItems = uses.workItems;
     this.word = uses.word;
+    this.cutFiles = uses.cutFiles;
     this.repositories = uses.repositories;
     this.releaseHold = uses.releaseHold;
     this.broadcastInbox = uses.broadcastInbox;
@@ -655,8 +660,11 @@ export class PullRequestSubject {
    * base the work item holds (`BringUpSubject.onRead`). The read cannot judge the
    * merge where the worktree's folder is gone, git gives no head of the
    * branch, the worktree holds no one directory of its records or an error
-   * ends the reads of the clone. Where the merge is owed, it asks it with the
-   * last look in the worktree's turn (`merge-ask.ts#askMerge`), where the
+   * ends the reads of the clone. Where the merge is owed, it first tells what a stage
+   * left that the daemon's end cut, and where that told something, or could
+   * not, it asks no merge and holds why
+   * (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). It then asks the
+   * merge with the last look in the worktree's turn (`merge-ask.ts#askMerge`), where the
    * chain that runs and any change of the route that waits for its commit
    * stand in the way. Once that call of the merge has ended, whatever it
    * answered, it reads the pull request again in the same turn of the base,
@@ -736,6 +744,9 @@ export class PullRequestSubject {
       }
       if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why, ...(owing.changes === undefined ? {} : { changesHold: owing.changes }), ...(owing.release === undefined ? {} : { releaseHold: owing.release }) } : read;
       if (waits !== null) return { ...read, held: `${waits} ${PRESS_ASKS}` };
+      // What a cut stage left is told before the merge is asked, which then waits for the person's read of it and for an inspection of the head its commit made.
+      const untold = await this.cutFiles.beforeMerge({ repository, item });
+      if (untold !== null) return { ...read, held: untold };
       const end = await askMerge({ inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), worktree: item.worktree, folder: repository.folder, branch: item.branch, cli, url: viewed.url, base: viewed.base, head, method: owing.method, inTheWay: () => (this.chains.has(item.id) || (this.store.workItem(item.id)?.item.routeChange ?? null) !== null ? "waits" : null), releaseHold });
       if (end.is === "base") return { ...read, held: end.why };
       if (end.is === "release") return { ...read, held: end.hold.says, releaseHold: end.hold.release };
