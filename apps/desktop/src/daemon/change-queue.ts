@@ -14,7 +14,9 @@
 // git for that of any other folder. A step asked for after such a folder's
 // waits for that answer, since it can be a step of the same repository, and
 // for nothing else of another repository's. The root (`daemon.ts#Daemon`)
-// builds the queue once, and its close waits for `ended`.
+// builds the queue of the changes, and its close waits for `ended`. The
+// presses that open a release or hand its issues over stand in a queue of
+// their own (`daemon-releases.ts`), since each waits for a change it asks for.
 import { basename } from "node:path";
 import { wholeFolder } from "./creation-checks";
 import type { RepositoryStore } from "./repositories";
