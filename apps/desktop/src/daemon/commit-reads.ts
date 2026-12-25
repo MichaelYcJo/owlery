@@ -25,6 +25,11 @@ export async function gitFolderOf(worktree: string): Promise<string> {
   return (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
 }
 
+/** The real path of a worktree's own git directory, which holds its index and its submodules' git directories: a folder below `worktrees/` of the common git folder for a linked worktree. It throws git's words where git names none. */
+export async function gitDirectoryOf(worktree: string): Promise<string> {
+  return (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-dir"])).trim();
+}
+
 /** The commit a worktree's HEAD names, whole. It throws git's words where git cannot say. */
 export async function worktreeHead(worktree: string): Promise<string> {
   return (await git(worktree, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();

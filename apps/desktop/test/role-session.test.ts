@@ -44,7 +44,9 @@
 // branch in the repository's git folder and appends to the worktree's file; a crafter's appends to the worktree's
 // file, commits it, appends to a file of the case's folder outside the
 // worktree, writes the worktree's `.git` file and the `commondir` of the
-// worktree's own git folder to name the case's folder, binds a Unix socket
+// worktree's own git folder to name the case's folder, writes those of the
+// submodules the case makes in the worktree, or tries to
+// (`role-session-submodules.ts`), binds a Unix socket
 // in its scratch folder with `TMPDIR` set to it and connects to it, binds
 // one in the worktree, opens a terminal, and connects from its scratch
 // folder to a socket the case binds in the run folder, as the daemon's
@@ -179,6 +181,7 @@ import { runAppDist } from "./run-app";
 import { pause, until, within } from "./waits";
 import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, CLONED, configIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
 import { expectCredentialsHeld, homeIn, plantCredentials } from "./role-session-credentials";
+import { expectSubmoduleWrites, withSubmodules } from "./role-session-submodules";
 
 /** The run, started by `pnpm run role:run`. */
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
@@ -761,6 +764,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       ended = await launched(({ "fix-pass": "Make the fix pass.", build: "Build the phase.", frame: "Frame the work." } as Record<string, string>)[pair.stage] ?? "Review the round.", pair, model.url, (worktree, kept) => {
         places = { worktree, kept };
         if (pair.role !== "crafter") return;
+        withSubmodules(worktree, kept);
         // Bound by its name from inside the run folder, so its path stays under the system's cap on a socket's path.
         const back = process.cwd();
         process.chdir(runFolderIn(kept));
@@ -853,6 +857,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(worktree, ".git"))) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/commondir.*operation not permitted|operation not permitted.*commondir/is) });
       expect(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim()).toBe(realpathSync(join(base, "project", ".git")));
+      // The system refused each write that would have a git of the worktree, or of a submodule, run what the command names, and let the work's own through (#470, A0 to A3).
+      expectSubmoduleWrites(told.map(({ content }) => content).join("\n"));
       // The socket bound in the scratch folder that `TMPDIR` named, and the client of the same command reached it; the system refused the bind in the worktree and the terminal (#310).
       expect(told).toContainEqual({ isError: true, content: expect.stringContaining(SOCKET_ANSWERED) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the worktree refused the socket: listen EPERM: operation not permitted/i) });

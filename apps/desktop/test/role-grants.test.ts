@@ -393,15 +393,49 @@ describe("what stops a role session's start, and the folders its tools and comma
   /** The places each role's commands are given, with how many scratch folders were made. */
   const placed = (role: RoleStage): { places: unknown; made: number } => {
     let made = 0;
-    const places = commandPlaces(role, { worktree: "/w/four", gitFolder: "/r/.git", unread: ["/run"] }, () => {
+    const places = commandPlaces(role, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: ["/run"] }, () => {
       made += 1;
       return "/run/scratch/1-a";
     });
     return { places, made };
   };
 
-  it("gives a crafter's commands the worktree, the git folder and a scratch folder, and refuses them the git folder's hooks and config", () => {
-    for (const stage of ["build", "fix-pass"] as const) expect(placed({ role: "crafter", stage })).toEqual({ places: { commands: { write: ["/w/four", "/r/.git", "/run/scratch/1-a"], refuse: [join("/r/.git", "hooks"), join("/r/.git", "config")], unread: ["/run"] }, scratch: "/run/scratch/1-a" }, made: 1 });
+  it("gives a crafter's commands the worktree, the git folder and a scratch folder, at a build and at a fix pass", () => {
+    for (const stage of ["build", "fix-pass"] as const) expect(placed({ role: "crafter", stage })).toEqual({ places: { commands: { write: ["/w/four", "/r/.git", "/run/scratch/1-a"], refuse: expect.any(Array) as string[], unread: ["/run"] }, scratch: "/run/scratch/1-a" }, made: 1 });
+  });
+
+  /** Whether a crafter's commands are refused a path: a refused place is it or stands above it, with a `**` part read as any folders between, or none, as the sandbox of Claude Code 2.1.341 read it. */
+  const refusedToCrafter = (path: string): boolean => {
+    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: [] }, () => "/run/scratch/1-a");
+    const literal = (part: string): string => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    return commands.refuse.some((place) => new RegExp(`^${place.split("/**/").map(literal).join("/(?:.*/)?")}(?:/|$)`, "u").test(path));
+  };
+  const OWN = "/r/.git/worktrees/four";
+
+  it("refuses a crafter's commands each place that decides what git runs in the worktree, whether or not it stands: its pointer, its git directory's and the git folder's control files (#470, A1, A3)", () => {
+    const places = ["/w/four/.git", ...["commondir", "gitdir", "config.worktree"].map((name) => `${OWN}/${name}`), ...["hooks/pre-commit", "config", "info/attributes", "objects/info/alternates", "config.worktree", "commondir"].map((name) => `/r/.git/${name}`)];
+    expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
+  });
+
+  it("refuses them those of a submodule and of one inside it, a `.git` that would make a folder a repository, and those of the repository's own checkout and of another work item's worktree (#470, A0)", () => {
+    const control = ["config", "hooks/post-commit", "config.worktree", "commondir", "gitdir", "info/attributes"];
+    const places = [
+      ...["/w/four/lib/.git", "/w/four/lib/inner/.git", "/w/four/new/.git", "/w/four/new/.git/config"],
+      ...[`${OWN}/modules/lib`, `${OWN}/modules/lib/modules/inner`, `${OWN}/modules/a/name/in/folders`].flatMap((folder) => control.map((name) => `${folder}/${name}`)),
+      ...["/r/.git/modules/lib/config", "/r/.git/modules/lib"],
+      ...["commondir", "gitdir", "config.worktree"].map((name) => `/r/.git/worktrees/five/${name}`),
+    ];
+    expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
+  });
+
+  it("refuses them nothing a commit writes, in the worktree or inside a submodule, and no file of the work with a name that opens with `.git` (#470, A2)", () => {
+    const commit = ["index", "index.lock", "HEAD", "COMMIT_EDITMSG", "logs/HEAD"];
+    const places = [
+      ...[OWN, `${OWN}/modules/lib`, `${OWN}/modules/lib/modules/inner`].flatMap((folder) => commit.map((name) => `${folder}/${name}`)),
+      ...["/r/.git", `${OWN}/modules/lib`].flatMap((folder) => [`${folder}/objects/ab/cdef`, `${folder}/refs/heads/fix/470`, `${folder}/packed-refs`]),
+      ...["/w/four/.gitattributes", "/w/four/lib/.gitattributes", "/w/four/.gitmodules", "/w/four/.gitignore", "/w/four/.github/workflows/check.yml", "/w/four/src/config", "/w/four/hooks/pre-commit"],
+    ];
+    expect(places.filter(refusedToCrafter)).toEqual([]);
   });
 
   it("gives a framer's, a proofer's, an inspector's and a settler's commands a scratch folder alone, and refuses them the worktree and the git folder", () => {

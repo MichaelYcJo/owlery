@@ -42,7 +42,7 @@ import { promptText } from "./chain/prompts";
 import { type LimitValue, stageWindows } from "./stage-windows";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import { type WorkflowReader, bundleWorkflow } from "./workflow-choice";
-import { gitFolderOf, worktreeHead } from "./commit-reads";
+import { gitDirectoryOf, gitFolderOf, worktreeHead } from "./commit-reads";
 
 /** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
 export const NO_FRAME_FOLDER = "the framer writes only in the frame/ folder of the work item's directory, and the worktree holds no directory whose routing.md names the work item's branch";
@@ -402,9 +402,13 @@ export class RoleSessionsSubject {
    * null where the grant names none. A crafter's commands write in the
    * worktree and the repository's git folder, which a commit in a linked
    * worktree writes, and in a scratch folder of the session's own, and are
-   * refused the git folder's `hooks` and `config`, so a command plants no
-   * hook through either. A framer's, a proofer's and an inspector's are given the
-   * scratch folder alone, and the orchestrator's no folder; each of those
+   * refused each place there that decides what git runs
+   * (`role-grants.ts#gitControl`), a submodule's among them. The sandbox of
+   * Claude Code 2.1.341 honoured the patterns among those places, with git
+   * 2.54.0 on macOS 26.6, and no earlier version was tried. Git names the
+   * worktree's own git directory here, before any command of the session
+   * runs, so none of them has moved the pointer it is read from. A framer's,
+   * a proofer's and an inspector's are given the scratch folder alone, and the orchestrator's no folder; each of those
    * is refused the worktree and the repository's git folder, which Claude
    * Code 2.1.332's sandbox let a command write by
    * default in a session of a linked worktree, and through which a command
@@ -427,13 +431,15 @@ export class RoleSessionsSubject {
     const worktree = realpathSync.native(cwd);
     const unread = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(this.options.homeFolder ?? homeOf(process.env), process.env), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
     let gitFolder: string;
+    let gitDirectory: string;
     try {
       gitFolder = await gitFolderOf(cwd);
+      gitDirectory = await gitDirectoryOf(cwd);
     } catch (error) {
       throw new Error(noGitFolderSays(session.role, error));
     }
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
-    const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, unread }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
+    const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
     return { commands: { ...commands, own: [worktree, gitFolder] }, scratch };
   }
 

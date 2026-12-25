@@ -268,23 +268,63 @@ export interface CommandPlaces {
   unread: string[];
 }
 
+/** What points a git directory at another, and the configuration of one worktree, by their names in the git directory. */
+const GIT_REDIRECTS = ["commondir", "gitdir", "config.worktree"];
+
+/** What decides which program git runs, by its name in a submodule's git directory. */
+const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECTS];
+
+/**
+ * The places that decide what a git run in the worktree runs, or in another
+ * checkout of the repository, as the sandbox takes them: a `**` stands for
+ * any folders between, or none (#470). `gitDirectory` is the worktree's own,
+ * below `worktrees/` of the repository's git folder `gitFolder`. A place is
+ * named whether or not anything stands there, and a submodule's by pattern,
+ * so one a command would make is refused too.
+ *
+ * - A `.git` at any depth of the worktree: its own pointer, a submodule's,
+ *   and one that would make a folder a repository.
+ * - The git folder's `hooks`, `config`, `info/attributes` and
+ *   `objects/info/alternates`, and its `modules` whole, which holds the
+ *   submodules of the repository's own checkout and none of a linked
+ *   worktree's.
+ * - `GIT_REDIRECTS` of the git folder and of each worktree's git directory,
+ *   the other work items' among them.
+ * - `SUBMODULE_CONTROL` of each submodule of the worktree, a nested one
+ *   among them. The rest of a submodule's git directory is not refused, so a
+ *   commit inside it is made.
+ *
+ * A move of a folder, a link to one and a commit write no such place, so a
+ * command still brings in a submodule by them.
+ */
+function gitControl(worktree: string, gitFolder: string, gitDirectory: string): string[] {
+  return [
+    join(worktree, ".git"),
+    join(worktree, "**", ".git"),
+    ...["hooks", "config", "info/attributes", "objects/info/alternates", "modules", ...GIT_REDIRECTS].map((name) => join(gitFolder, name)),
+    ...GIT_REDIRECTS.map((name) => join(gitDirectory, name)),
+    ...GIT_REDIRECTS.map((name) => join(gitFolder, "worktrees", "**", name)),
+    ...SUBMODULE_CONTROL.map((name) => join(gitDirectory, "modules", "**", name)),
+  ];
+}
+
 /**
  * The places a role session's commands write in and are refused, by the
- * role's grant, from the worktree's real path, the repository's git folder
- * and the places the commands may not read (`unread`), which it passes on
- * whole for every role, with the scratch folder `scratch` makes, which it
+ * role's grant, from the worktree's real path, the repository's git folder,
+ * the worktree's own git directory in it and the places the commands may not
+ * read (`unread`), which it passes on whole for every role, with the scratch folder `scratch` makes, which it
  * calls only for a grant that names one. A grant that writes the worktree
  * writes it, the git folder, which a commit in a linked worktree writes, and
- * the scratch folder, and is refused the git folder's `hooks` and `config`.
+ * the scratch folder, and is refused what `gitControl` names in them.
  * A grant of the scratch folder writes it alone, and one of no folder writes
  * none; each of those is refused the worktree and the git folder.
  */
-export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; unread: string[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
-  const { worktree, gitFolder, unread } = places;
+export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; gitDirectory: string; unread: string[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
+  const { worktree, gitFolder, gitDirectory, unread } = places;
   const { commands } = grantOf(role);
   if (commands === "nowhere") return { commands: { write: [], refuse: [worktree, gitFolder], unread }, scratch: null };
   const made = scratch();
-  if (commands === "worktree") return { commands: { write: [worktree, gitFolder, made], refuse: [join(gitFolder, "hooks"), join(gitFolder, "config")], unread }, scratch: made };
+  if (commands === "worktree") return { commands: { write: [worktree, gitFolder, made], refuse: gitControl(worktree, gitFolder, gitDirectory), unread }, scratch: made };
   return { commands: { write: [made], refuse: [worktree, gitFolder], unread }, scratch: made };
 }
 
