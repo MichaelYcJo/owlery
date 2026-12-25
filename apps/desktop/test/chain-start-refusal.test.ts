@@ -329,7 +329,8 @@ describe("what a press of the control that starts the chain starts", () => {
     expect(other).toEqual(["offer", "offer"]);
   });
 
-  it("refuses each start of the chain while a pane's session runs a stage of the work item's chain, so no second chain runs beside it (#927)", () => {
+  it("refuses each start of the chain while a pane's session runs a stage of the work item's chain, so no second chain runs beside it, and says what to do where the session left the stage (#927)", () => {
+    expect(PANE_STAGE_RUNS).toBe("A pane of the work item runs a stage of the chain, so Owlery starts no second chain beside it. Press again once that stage has ended. If the pane's session left the stage, close the pane first.");
     for (const offers of ["new", "first", "chain"] as const) expect(pressOffered(held("whole"), pressReads([], { offers }, [], { kind: "round" })), offers).toEqual({ refused: PANE_STAGE_RUNS });
   });
 });
