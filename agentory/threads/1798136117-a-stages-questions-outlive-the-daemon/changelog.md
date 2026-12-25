@@ -12,7 +12,7 @@ Issue #1969: an agent that builds, reviews or fixes a work item can end its stag
 ## What to know
 
 - You are asked nothing new: these are the agents' questions to the orchestrator, and the app shows its decisions where it did before.
-- A question asked after an inspection cleared the work lapses that inspection, as every later change of the decisions does, and the work is inspected again.
+- A question asked after an inspection cleared the work lapses that inspection, as a later decision, answer or reversal does, and the work is inspected again.
 - In a pane, a review round's questions are still handed to the session you work in, and Owlery keeps none of them. On a branch that holds an undecided question of Owlery's own chain, the pane's chain command says so and waits, until you start the work item's chain in Owlery.
 - Two passes that ask the same words for different reasons ask two questions, and each gets its decision.
 - An earlier version of Owlery does not read these questions. If you go back to one, it decides none of them.
