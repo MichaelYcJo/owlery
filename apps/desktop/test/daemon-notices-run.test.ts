@@ -285,7 +285,7 @@ describe("what happens while no window is connected (#1266)", () => {
     });
   });
 
-  it("is handed on before the daemon asks to exit with nothing left to do, which waits for the program's answer, and does not come where a window connected meanwhile", async () => {
+  it("is handed on before the daemon asks to exit with nothing left to do, which waits for the program's answer, and waits anew where a window connected and left meanwhile", async () => {
     let idle = 0;
     const s = await stood(openWork, { noticeGatherMs: 60_000, idleExitMs: 1_500, onIdle: () => idle++ }, HELD);
     s.checks(["build", null]);
@@ -299,11 +299,12 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(idle).toBe(0);
     const window = await client(s.url, cleanups);
     await window.message("ready");
-    writeFileSync(join(s.folder, "shown"), "");
-    // A wait that measures time on purpose: an exit asked for though a window is connected would have come within it.
-    await pause(NO_HAND, "no exit beside a window");
-    expect(idle).toBe(0);
+    // The window that left has the daemon wait anew, whatever the program answers.
     await leaves(window);
+    writeFileSync(join(s.folder, "shown"), "");
+    // A wait that measures time on purpose: the exit the program's answer alone would have asked for would have come within it.
+    await pause(NO_HAND, "no exit at the program's answer");
+    expect(idle).toBe(0);
     await until(() => (idle > 0 ? true : undefined), "the daemon's own request to exit");
     expect(s.program.runs()).toHaveLength(1);
   });
@@ -311,7 +312,7 @@ describe("what happens while no window is connected (#1266)", () => {
   it("keeps no exit of a daemon whose chain began while the program showed it, and none of one that was closed, whose program ends with it", async () => {
     for (const meanwhile of ["a chain", "a close"]) {
       let idle = 0;
-      const s = await stood(openWork, { noticeGatherMs: 60_000, idleExitMs: 1_500, onIdle: () => idle++, roleAdapter: roles({}, { delayMs: 60_000 }) }, `printf '%s' "$$" > "$(dirname "$0")/pid"; ${HELD}`);
+      const s = await stood(openWork, { noticeGatherMs: 60_000, noticeAnswerMs: 600_000, idleExitMs: 1_500, onIdle: () => idle++, roleAdapter: roles({}, { delayMs: 60_000 }) }, `printf '%s' "$$" > "$(dirname "$0")/pid"; ${HELD}`);
       s.checks(["build", null]);
       await s.read("pending");
       await readAgain(s.c);
