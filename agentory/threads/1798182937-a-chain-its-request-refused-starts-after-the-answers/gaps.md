@@ -5,7 +5,7 @@
 ```aicd
 unverified: 1
 item: The first work item of each of two requests starts by itself after the answers, S1's and S2's, in the built app with a real session
-answerer: before the preflight: the built app runs in the background on a run folder and a repository of its own, whose store holds two requests of two work items on a route that ends with nothing sent. The run answers them in S1's and S2's order, and ends once each first work item's chain lists its next stage; it then stops both chains. Its bound is 20 minutes
+answerer: before the preflight: the orchestrator: the built app runs in the background on a run folder and a repository of its own, whose store holds two requests of two work items on a route that ends with nothing sent. The run answers them in S1's and S2's order, and ends once each first work item's chain lists its next stage; it then stops both chains. Its bound is 20 minutes
 state: open
 ```
 
