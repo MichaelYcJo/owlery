@@ -78,7 +78,7 @@ export function usageHoldSays(): string {
 
 /** The sentence under the row of the disk kept free: its default, what waits for it, what counts with it, and what the free disk leaves out. */
 export function diskKeptFreeSays(): string {
-  return `The default is ${diskWords(keptFreeBytes(DISK_KEPT_FREE_DEFAULT))}. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. Space that macOS can clear by itself does not count as free here, so macOS may show more as available. 0 holds nothing back.`;
+  return `The default is ${diskWords(keptFreeBytes(DISK_KEPT_FREE_DEFAULT))}. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees, the worktree kept ready and the warning of a new work item count with it too. What macOS can clear by itself does not count as free, so macOS may show more. 0 holds nothing back.`;
 }
 
 /** The cores and the memory one heavy command is given by the proposal of the limit on heavy commands. */

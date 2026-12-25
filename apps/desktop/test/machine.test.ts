@@ -184,7 +184,7 @@ describe("the disk kept free", () => {
   });
 
   it("says its default, what counts with it, and that 0 holds nothing back (N1)", () => {
-    expect(diskKeptFreeSays()).toBe("The default is 10 GB. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees and the worktree kept ready leave this much free, and the form of a new work item warns where its worktree would not. Space that macOS can clear by itself does not count as free here, so macOS may show more as available. 0 holds nothing back.");
+    expect(diskKeptFreeSays()).toBe("The default is 10 GB. While less of the worktrees' disk is free, a chain's next stage that runs a session waits. The proposed number of worktrees, the worktree kept ready and the warning of a new work item count with it too. What macOS can clear by itself does not count as free, so macOS may show more. 0 holds nothing back.");
   });
 });
 
