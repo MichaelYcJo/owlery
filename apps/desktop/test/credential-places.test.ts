@@ -68,7 +68,7 @@ describe("the places where a person's credentials stand", () => {
     const { home } = homes();
     const missing = join(home, "missing");
     expect(credentialPlaces(missing)).toEqual(PLACES.map((place) => join(missing, place)));
-    expect(commandReads({ denyRead: [], allowRead: [] }, missing, null, []).denyRead).toEqual([join(missing, ".claude.json"), join(missing, ".claude")]);
+    expect(commandReads({ denyRead: [], allowRead: [] }, missing, [], []).denyRead).toEqual([join(missing, ".claude.json"), join(missing, ".claude")]);
   });
 
   it("takes the home `HOME` names, and the system's own for the user where it names none or an empty one", () => {
@@ -83,20 +83,30 @@ describe("the places where a person's credentials stand", () => {
 });
 
 describe("Claude Code's own places", () => {
-  it("refuses `.claude.json` and `.claude` of the home and the session's config folder wherever it stands, by their real paths, beside what the launch was given, and gives back the shell snapshots of each folder (H1 of #285)", () => {
+  it("refuses `.claude.json` and `.claude` of the home and a config folder it is given wherever it stands, by their real paths, beside what the launch was given, and gives back the shell snapshots of each folder (H1 of #285)", () => {
     const { home, real } = homes();
     const elsewhere = temporaryFolder();
     mkdirSync(join(elsewhere, "account"));
     symlinkSync(join(elsewhere, "account"), join(elsewhere, "via"));
     const given = { denyRead: ["/run"], allowRead: ["/run/scratch/1"] };
     const own = [join(real, ".claude.json"), join(real, ".claude")];
-    expect(commandReads(given, home, null, [])).toEqual({ denyRead: ["/run", ...own], allowRead: ["/run/scratch/1", join(real, ".claude/shell-snapshots")] });
-    expect(commandReads(given, home, join(elsewhere, "via"), [])).toEqual({
+    expect(commandReads(given, home, [], [])).toEqual({ denyRead: ["/run", ...own], allowRead: ["/run/scratch/1", join(real, ".claude/shell-snapshots")] });
+    expect(commandReads(given, home, [null, join(elsewhere, "via")], [])).toEqual({
       denyRead: ["/run", ...own, join(elsewhere, "account")],
       allowRead: ["/run/scratch/1", join(real, ".claude/shell-snapshots"), join(elsewhere, "account/shell-snapshots")],
     });
     // A session whose config folder is the home's own names it once.
-    expect(commandReads(given, home, join(home, ".claude"), []).denyRead).toEqual(["/run", ...own]);
+    expect(commandReads(given, home, [join(home, ".claude"), join(home, ".claude")], []).denyRead).toEqual(["/run", ...own]);
+  });
+
+  it("refuses the config folder the person's login shell names beside an account's, each less its shell snapshots, so a session under an account reads no file of the other login (H1 of #285)", () => {
+    const { home, real } = homes();
+    const elsewhere = temporaryFolder();
+    const reads = commandReads({ denyRead: [], allowRead: [] }, home, [join(elsewhere, "of-the-shell"), join(elsewhere, "account")], []);
+    expect(reads).toEqual({
+      denyRead: [join(real, ".claude.json"), join(real, ".claude"), join(elsewhere, "of-the-shell"), join(elsewhere, "account")],
+      allowRead: [join(real, ".claude/shell-snapshots"), join(elsewhere, "of-the-shell/shell-snapshots"), join(elsewhere, "account/shell-snapshots")],
+    });
   });
 
   it("gives back shell snapshots that are a link into another config folder both by the link's own path and where it leads (C5 of #285)", () => {
@@ -105,16 +115,16 @@ describe("Claude Code's own places", () => {
     mkdirSync(join(elsewhere, "own", "shell-snapshots"), { recursive: true });
     mkdirSync(join(elsewhere, "account"));
     symlinkSync(join(elsewhere, "own", "shell-snapshots"), join(elsewhere, "account", "shell-snapshots"));
-    expect(commandReads({ denyRead: [], allowRead: [] }, home, join(elsewhere, "account"), []).allowRead).toEqual([join(real, ".claude/shell-snapshots"), join(elsewhere, "account/shell-snapshots"), join(elsewhere, "own/shell-snapshots")]);
+    expect(commandReads({ denyRead: [], allowRead: [] }, home, [null, join(elsewhere, "account")], []).allowRead).toEqual([join(real, ".claude/shell-snapshots"), join(elsewhere, "account/shell-snapshots"), join(elsewhere, "own/shell-snapshots")]);
   });
 
   it("gives back the worktree and the git folder that a refused place holds, one of Claude Code's or one it was given, and keeps the place refused (C4 of #285)", () => {
     const { home, real } = homes();
     const worktree = join(real, ".claude/worktrees/w");
     const gitFolder = join(real, ".ssh/repo/.git");
-    const reads = commandReads({ denyRead: credentialPlaces(home), allowRead: [] }, home, null, [worktree, gitFolder]);
+    const reads = commandReads({ denyRead: credentialPlaces(home), allowRead: [] }, home, [], [worktree, gitFolder]);
     expect(reads.allowRead).toEqual([join(real, ".claude/shell-snapshots"), worktree, gitFolder]);
     expect(reads.denyRead).toEqual([...PLACES, ".claude.json", ".claude"].map((place) => join(real, place)));
-    expect(commandReads({ denyRead: credentialPlaces(home), allowRead: [] }, home, null, ["/w/tree", "/w/repo/.git"]).allowRead).toEqual([join(real, ".claude/shell-snapshots")]);
+    expect(commandReads({ denyRead: credentialPlaces(home), allowRead: [] }, home, [], ["/w/tree", "/w/repo/.git"]).allowRead).toEqual([join(real, ".claude/shell-snapshots")]);
   });
 });

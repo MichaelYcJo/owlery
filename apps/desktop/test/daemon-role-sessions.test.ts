@@ -291,6 +291,22 @@ describe("headless sessions", () => {
     expect(adapter.starts[0]?.commands?.unread).toEqual(CREDENTIAL_PLACES.map((place) => join(homeFolder, place)));
   });
 
+  it("names the folder of each account the daemon keeps among what a session's commands read nothing of, by its real path, the session's own account's and another's alike (H1 of #285)", async () => {
+    const adapter = fakeAdapter();
+    const folders = realpathSync(mkdtempSync(join(tmpdir(), "owlery-accounts-")));
+    cleanups.push(() => removeFolder(folders));
+    for (const name of ["work", "other"]) mkdirSync(join(folders, name));
+    symlinkSync(join(folders, "other"), join(folders, "via"));
+    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
+    c.send({ type: "addAccount", requestId: 1, folder: join(folders, "work") });
+    await c.message("done", (m) => m.requestId === 1);
+    c.send({ type: "addAccount", requestId: 2, folder: join(folders, "via") });
+    await c.message("done", (m) => m.requestId === 2);
+    await d.startRoleSession(workItem.id, "Q", PROOFER, 1);
+    await c.message("headless", (m) => m.headless.state === "finished");
+    expect(adapter.starts[0]?.commands?.unread.slice(CREDENTIAL_PLACES.length)).toEqual([join(folders, "work"), join(folders, "other")]);
+  });
+
   it("ends the prompt a framer's, a proofer's, a crafter's and an inspector's session give the adapter with one paragraph that names the session's scratch folder, says by the grant's place what goes there, that the system refuses a framer's, a proofer's and an inspector's write to the worktree, that a command binds a Unix socket in that folder alone and runs a test that binds one with `TMPDIR` quoted to it, and that the folder goes once the process has ended; the orchestrator's prompt holds none, and every session lists the prompt it was started with (scenario 7 of #127, scenarios 4 and 5 of #310)", async () => {
     const { adapter, seen } = watched(fakeAdapter({ delayMs: 60_000 }));
     // A run folder whose path holds a space, as the daemon's under `Application Support` does, so the `TMPDIR` form quotes the folder.

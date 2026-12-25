@@ -25,7 +25,7 @@ import { BudgetReached, type LaunchCap, accountUnit, capReached, launchHold, rea
 import type { BudgetsStore } from "./budgets";
 import type { RefusedCall } from "./chain/answers";
 import { ORCHESTRATOR } from "./chain/judgments";
-import { credentialPlaces, homeOf } from "./credential-places";
+import { credentialPlaces, homeOf, realPlace } from "./credential-places";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { END_WAIT_MS } from "./daemon-panes";
@@ -409,10 +409,11 @@ export class RoleSessionsSubject {
    * named, so the bound holds whatever the sandbox lets a command write by
    * default. Every role's commands read no file of the run folder, where
    * the daemon has one, and none of the places where the person's
-   * credentials stand (`credential-places.ts`), but of the session's scratch
-   * folder, of its worktree and git folder (`own`) where such a place holds
-   * them, and of what the adapter gives back for its agent's own start of
-   * each command (`RoleAdapter.start`). The run folder's `daemon.json` names
+   * credentials stand (`credential-places.ts`), the folder of each account
+   * the daemon keeps among them, but of the session's scratch folder, of its
+   * worktree and git folder (`own`) where such a place holds them, and of
+   * what the adapter gives back for its agent's own start of each command
+   * (`RoleAdapter.start`). The run folder's `daemon.json` names
    * the port and the token with which a client on the loopback, which the
    * sandbox lets a command reach, has the daemon act outside the sandbox as
    * a window would, and what a command prints of a credential reaches the
@@ -421,7 +422,7 @@ export class RoleSessionsSubject {
    */
   private async commandsOf(session: HeadlessSession, cwd: string): Promise<{ commands: NonNullable<RoleStart["commands"]>; scratch: string | null }> {
     const worktree = realpathSync.native(cwd);
-    const unread = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(this.options.homeFolder ?? homeOf(process.env))];
+    const unread = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(this.options.homeFolder ?? homeOf(process.env)), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
     let gitFolder: string;
     try {
       gitFolder = await gitFolderOf(cwd);

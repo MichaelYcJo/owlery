@@ -217,6 +217,16 @@ describe("the Claude adapter's role launch", () => {
     }
   });
 
+  it("refuses the commands of a session under an account the config folder the person's login shell names beside the account's own, less the shell snapshots of each (H1 of #285)", async () => {
+    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
+    const shell = script(folder, "shell-that-names", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${join(folder, "cli")}' '/usr/bin:/bin' '${join(folder, "of-the-shell")}'`);
+    await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir }), folder, PROOFER, { accountDir: join(folder, "account") });
+    const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+    const { filesystem } = (JSON.parse(args[args.indexOf("--settings") + 1]!) as { sandbox: { filesystem: { denyRead: string[]; allowRead: string[] } } }).sandbox;
+    expect(filesystem.denyRead).toEqual([...ownReads(folder).denyRead, join(folder, "of-the-shell"), join(folder, "account")]);
+    expect(filesystem.allowRead).toEqual([...ownReads(folder).allowRead, join(folder, "of-the-shell", "shell-snapshots"), join(folder, "account", "shell-snapshots")]);
+  });
+
   it("reports a role session's request for a tool its launch did not give it as a call of another kind that names no path, whatever the tool does, and a request for a tool of the launch as before", async () => {
     const CRAFTER: RoleStage = { role: "crafter", stage: "fix-pass" };
     const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(CRAFTER))] });

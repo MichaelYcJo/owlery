@@ -654,7 +654,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       // The account's folder, and under System default the folder the login shell names, as a pane of the work item would run under it.
       const folder = accountDir ?? configDir;
       // A role's commands are refused Claude Code's own places too, its login's among them, which no caller names.
-      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads(made.sandbox, homeOf(env), folder, commands?.own ?? []) } };
+      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads(made.sandbox, homeOf(env), [configDir, folder], commands?.own ?? []) } };
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
       const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: claudeEnv(env, path, folder), stdio: ["pipe", "pipe", "pipe"], detached: true });
