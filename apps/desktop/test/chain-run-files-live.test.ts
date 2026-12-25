@@ -156,6 +156,17 @@ describe("a file that another program runs, on the working stage that writes it 
     expect(existsSync(join(runDir, "run-files", "1.json"))).toBe(false);
   });
 
+  it("leaves the kept read of a cut stage to the next stage whose grant writes, over a round and an inspection, which write nothing (M8)", async () => {
+    const { c, worktree, runDir, item, starts } = await upTo(CUTS.round);
+    const of = { id: 1, createdAt: item.createdAt, worktree };
+    const read = { head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map() };
+    keepRunFiles(runDir, of, read);
+    await starts();
+    const chain = await ended(c);
+    expect([chain.state, chain.stages.map(({ kind }) => kind)]).toEqual(["rested", expect.arrayContaining(["round", "inspection"])]);
+    expect(keptRunFiles(runDir, of)).toEqual(read);
+  });
+
   it("marks a file once where the daemon ended during the commit that holds its decision, which the next daemon finishes and with which the kept read goes", async () => {
     const crafter = (cwd: string, prompt: string): string => {
       write(cwd, ".vscode/tasks.json", "{}\n");

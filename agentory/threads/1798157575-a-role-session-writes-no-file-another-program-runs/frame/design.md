@@ -94,10 +94,20 @@ The work changes no flow a user follows. The person reads the line's new part wh
   to: **단계는 저장소의 코드를 돌리라는 말 없이도 다른 프로그램이 실행하는 파일을 고칠 수 있습니다. 데몬은 거절하지 않고, 파일 도구가 쓰는 것은 호출에 답하기 전에 작업의 줄에, 고친 것 전부는 단계가 끝날 때 무거운 결정에 밝힙니다.** 그런 파일은 경로의 한 부분이, `.git` 부분을 읽는 방식으로 읽었을 때, 다음 가운데 하나인 파일입니다. Claude Code가 설정과 훅과 서버를 읽어 가는 `.claude`와 `.mcp.json`, `.vscode`와 `.idea`, Owlery가 워크트리를 만들 때 돌리는 `.worktreesetup`, 셸이 자기 홈에서 돌리는 `.bashrc`, `.bash_profile`, `.bash_login`, `.profile`, `.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`입니다. 거절하면 이슈가 부탁한 일이 멈추고, 데몬은 명령을 읽지 않으므로 거절은 파일 도구의 호출만 막습니다. 그래서 데몬은 체인의 단계 가운데 파일을 쓰도록 허락받은 단계의 세션 앞과 뒤에 그런 파일을 읽습니다. 두 번의 읽기 사이에 달라진 파일과, 그 사이의 커밋이 브랜치의 트리에서 바꾼 파일은 `heavy:` 줄이 있는 `local` 종류의 결정에 적히고, 읽지 못했으면 그 결정이 그렇다고 말합니다. 읽기만으로는 누가 썼는지 알 수 없으므로, 그 사이에 사람이나 다른 프로그램이 쓴 파일도 적히며, 결정은 누가 썼다고 말하지 않습니다. 세션 앞에서 읽은 것은 그 결정이 적힐 때까지 실행 폴더에 남으므로, 데몬이 끝나면서 끊긴 단계가 남긴 것은 그 작업에서 파일을 쓰도록 허락받은 다음 단계가 밝힙니다. 패키지 스크립트, 테스트, 훅 폴더의 파일은 적지 않습니다. 누군가 저장소의 명령을 돌려서 실행되고, 리뷰 회차가 읽기 때문입니다. `node_modules`처럼 git이 다른 이름으로 통째로 무시하는 폴더 아래의 파일도 적지 않습니다.
     check: apps/desktop/test/run-files.test.ts apps/desktop/test/chain-run-files.test.ts apps/desktop/test/chain-run-files-live.test.ts
 - change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: and so do a step, a question or a decision the head holds and the decision on an edit of a `.env` file:
+  to: and so do a step, a question or a decision the head holds and the decision on an edit of a `.env` file or of a file another program runs:
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: head에 있는 단계 블록과 질문과 결정, `.env` 파일을 고친 일을 적은 결정도 남습니다.
+  to: head에 있는 단계 블록과 질문과 결정, `.env` 파일이나 다른 프로그램이 실행하는 파일을 고친 일을 적은 결정도 남습니다.
+- change
   file: docs/design.md
   section: Components and their states
   from: the count of the decisions made without asking, the setup's words, the words of a spend expected past a budget, the badge of the commits since the person last looked and the inspection's place, and a part with no words takes no room.
-  to: the count of the decisions made without asking, the words of a file that another program runs, the setup's words, the words of a spend expected past a budget, the badge of the commits since the person last looked and the inspection's place, and a part with no words takes no room. Where the stage a chain runs, or the one the daemon's end cut, was allowed to write, with a file tool, a file that another program runs, those words read "Wrote a file that runs" in `--ink-muted`, and to a pointer and a screen reader they name each path.
+  to: the count of the decisions made without asking, the words of a file that another program runs, the setup's words, the words of a spend expected past a budget, the badge of the commits since the person last looked and the inspection's place, and a part with no words takes no room. Where the stage a chain runs, or the one the daemon's end cut, was allowed to write, with a file tool, a file that another program runs, or where the running stage follows a cut one that left such a file, those words read "Wrote a file that runs" in `--ink-muted`, and to a pointer and a screen reader they name each path.
 - change
   file: docs/design.md
   section: Components and their states
@@ -112,7 +122,7 @@ The work changes no flow a user follows. The person reads the line's new part wh
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 묻지 않고 내린 결정의 수, 작업 트리 준비(Setup)의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 사람이 마지막으로 본 뒤의 커밋 수를 담은 배지, 검수의 자리가 이 순서로 놓이고, 문구가 없는 부분은 자리를 차지하지 않습니다.
-  to: 묻지 않고 내린 결정의 수, 다른 프로그램이 실행하는 파일의 문구, 작업 트리 준비(Setup)의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 사람이 마지막으로 본 뒤의 커밋 수를 담은 배지, 검수의 자리가 이 순서로 놓이고, 문구가 없는 부분은 자리를 차지하지 않습니다. 체인이 돌리는 단계나 데몬이 끝나면서 끊긴 단계가 다른 프로그램이 실행하는 파일을 파일 도구로 쓰도록 허락받았으면, 그 문구는 `--ink-muted`로 "Wrote a file that runs"라고 쓰고, 포인터와 화면 낭독기에는 경로를 하나하나 밝힙니다.
+  to: 묻지 않고 내린 결정의 수, 다른 프로그램이 실행하는 파일의 문구, 작업 트리 준비(Setup)의 문구, 예산을 넘을 것으로 예상되는 지출의 문구, 사람이 마지막으로 본 뒤의 커밋 수를 담은 배지, 검수의 자리가 이 순서로 놓이고, 문구가 없는 부분은 자리를 차지하지 않습니다. 체인이 돌리는 단계나 데몬이 끝나면서 끊긴 단계가 다른 프로그램이 실행하는 파일을 파일 도구로 쓰도록 허락받았거나, 도는 단계보다 앞서 끊긴 단계가 그런 파일을 남겼으면, 그 문구는 `--ink-muted`로 "Wrote a file that runs"라고 쓰고, 포인터와 화면 낭독기에는 경로를 하나하나 밝힙니다.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태

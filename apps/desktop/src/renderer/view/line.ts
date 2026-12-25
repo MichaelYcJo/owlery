@@ -23,15 +23,17 @@ export function setupMark(workItem: WorkItem): string {
   return state === "running" ? "Setting up" : state === "failed" ? "Setup failed" : "";
 }
 
-/** What a line says where the newest stage of its chain was allowed to write a file that another program runs. */
+/** What a line says where the newest stage of its chain names a file that another program runs (`runFilesMark`). */
 export const RUN_FILES_WORDS = "Wrote a file that runs";
 
 /**
  * What a work item's line says of the files that another program runs and
- * that the newest stage of its chain was allowed to write with a file tool
- * (`ChainStage.runFiles`): `text` in the second row, and `says`, which names
- * each path, to a pointer and a screen reader. Both are empty where the stage
- * holds none, as every stage that ended and one of an earlier build does.
+ * that the newest stage of its chain names (`ChainStage.runFiles`): each it
+ * was allowed to write with a file tool, and each that a stage the daemon's
+ * end cut left before it. `text` stands in the second row, and `says`, which names
+ * each path, goes to a pointer and a screen reader. Both are empty where the
+ * stage holds none, as one of an earlier build does and every stage that ended
+ * but by the daemon's end.
  */
 export function runFilesMark(workItem: WorkItem): { text: string; says: string } {
   const files = chainOf(workItem)?.stages.at(-1)?.runFiles ?? [];

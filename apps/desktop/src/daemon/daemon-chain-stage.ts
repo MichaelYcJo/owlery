@@ -336,7 +336,8 @@ export class ChainStageSubject {
     // The edits are read whether or not the stage finished: the next stage's reads before it already hold them.
     const runDecision = runFilesDecision(runRead, kind, round, OWLERY_DECIDES);
     const locals = [envDecision(envEdited, kind, round, OWLERY_DECIDES), runDecision].filter((each) => each !== null);
-    if (runDecision === null) runNamed();
+    // A stage whose grant writes nothing was read against no read, and leaves a kept one to the next that writes.
+    if (runBefore !== null && runDecision === null) runNamed();
     // Whether the stage's own commit took the decisions in: `after` may throw after that commit.
     let marked = false;
     let failure = sessionFailure(session.info.state, session.info.error);
