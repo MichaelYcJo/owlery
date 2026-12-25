@@ -33,6 +33,12 @@ In `frame/plan.md` *Operational impact*, in place of "and one heavy decision on 
 and one heavy decision on each such work item, which a delegated merge waits for the person to read once it stands in the work item's record. Where the chain stopped before that commit, the decision comes when the person continues the chain, and a person who finishes the work in a pane instead is not told.
 ```
 
+```aicd
+verdict: fixed 254f8be989589a22e581e12e089ba4bf2bd90d43
+answer: both places say that the merge waits once the decision stands on the work item, and that it does not come where the person finishes the work without continuing a chain that stopped before that commit
+location: `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/changelog.md`, `agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/frame/plan.md`
+```
+
 ## Confirmations
 
 ```aicd
