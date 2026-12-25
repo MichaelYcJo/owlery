@@ -13,7 +13,8 @@ state: open
 unverified: 2
 item: The screenshot run over a diff that changes files under apps/desktop/src/renderer and apps/desktop/src/shared, with no view changed and no shot committed
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path, once the last phase is built
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run screenshots` at `439d5c176`: exit 0 on 2026-12-26, its three cases passed, and no shot is committed, since no view changed
 ```
 
 ```aicd
