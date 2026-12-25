@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-**The `left to the build` row on the shots: 20 views of the scene moved.** Each is committed under `screenshots/` in dark and light, 40 shots, as `night-watch-<appearance>-<view>.png`. They were taken of the source at `551124762`. The one later commit of the work that touches `apps/desktop` changes its cases alone.
+**The `left to the build` row on the shots: 21 views of the scene moved.** Each is committed under `screenshots/` in dark and light, 42 shots, as `night-watch-<appearance>-<view>.png`. Those of 20 views were taken of the source at `551124762`. The fix pass over round 3 then changed one more view, `batch`, and its two shots were taken at `de731b852` by the same command.
 
 | Views | What the foot or the pull request section now shows |
 |---|---|
@@ -10,10 +10,11 @@
 | `rename`, `setup-failed`, `tabs`, `tabs-more`, `took` | "First inspection", since the branch holds a build with no verdict |
 | `direct`, `judged-direct`, `reviewed` | No button, and the section names no pane, since the route takes no inspection. `direct` says nothing of records |
 | `conversations`, `disk-held`, `resume` | No button, and beside "Open pull request" that the chain is running already |
+| `batch` | No button, and the section names no pane, since the routing names a crafter and nothing is built |
 | `parked`, `usage` | No button, and that the chain waits for the answers to its questions |
 | `held` | No button, and that what the chain waits for starts it again |
 
-Each of the 40 shots was opened and read against H1, W17 and W18 of `frame/design.md`, and each shows what the row states.
+Each of the 42 shots was opened and read against H1, W17 and W18 of `frame/design.md`, and each shows what the row states.
 
 **How the views were found.** The screenshot run ran twice, once on this work and once on the base `fc2890d8a` in a clone, each in `apps/desktop`:
 
