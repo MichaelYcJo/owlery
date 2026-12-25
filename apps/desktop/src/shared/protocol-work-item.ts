@@ -149,13 +149,13 @@ export type SetupCommandFrom = "person" | "approved" | "unapproved";
  * What the daemon did to set up a work item's worktree, as the repository's
  * two files and the person's own setup (`protocol-repository.ts#Repository.setupOwn`)
  * named it when the setup began: the ignored paths that the patterns of
- * `.worktreeinclude` or the person's matched, copied from the main checkout,
+ * `.worktreeinclude` and the person's gave, copied from the main checkout,
  * and the person's command, or else the one of `.worktreesetup`, run
  * in a pane of the work item, or ahead, with no pane, in a worktree the
  * daemon kept ready and the work item took (`takenReady`).
  */
 export interface WorktreeSetup {
-  /** The ignored paths copied from the main checkout, a folder as one path, such as `node_modules/`, 500 at most. A path that stood in the worktree already is not copied and not listed. */
+  /** The ignored paths copied from the main checkout, 500 at most, a folder as one path, such as `node_modules/`, but by its parts where the person's patterns leave out something in it. A path that stood in the worktree already is not copied and not listed. */
   copied: string[];
   copiedCount: number;
   /** The paths that could not be copied, each with the error, 500 at most. Where the staging folder of a failed copy could not be removed, the error names that folder, which stays beside the path's place. */

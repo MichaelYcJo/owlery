@@ -15,7 +15,7 @@ import type { ChainStage } from "../shared/protocol-chain";
 import type { RoleAdapter } from "./adapters/adapter";
 import { BASE_NAMED_IN_A_PANE, BASE_RECORDED, type ChainBase } from "./chain/standing";
 import { DAEMON_ENDED } from "./chain/store";
-import { unruledQuestions } from "./chain/stage-questions";
+import { unruledQuestions } from "./chain/stage-rulings";
 import { failureAlone } from "./chain/taken-back";
 import { inFolder } from "./chain/step";
 import type { BaseReads } from "./commit-reads";

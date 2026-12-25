@@ -36,6 +36,7 @@ import { routeAt, workItemInspection } from "./inspection-state";
 import type { LateReversalsSubject } from "./late-reversals";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
+import type { HeldTold } from "./held-told";
 import { basePrefix } from "./hotfix-prefix";
 import { namedCheck, testRunnerAt } from "./test-runner";
 import { type RecordPlace, placePath, placeStood } from "./record-source";
@@ -104,8 +105,8 @@ export interface ReadsUses {
   record: Pick<RecordSubject, "readRecord" | "readAtHead" | "goneByHand" | "placeOf" | "flushTimes">;
   repositories: Pick<RepositoriesSubject, "readRecords">;
   word: Pick<WordSubject, "readOwedAt">;
-  /** Whether why a person's hand act is held in a work item reads otherwise now than in the list it was last given in (`daemon-work-items.ts#WorkItemsSubject.heldMoved`). */
-  workItems: { heldMoved: (held: Held) => boolean };
+  /** What the clients were told of why a person's hand act is held in a work item. */
+  heldTold: Pick<HeldTold, "moved">;
   /** Reads the merged commit of a work item with a reversed decision, and answers whether its late reversals read otherwise (`late-reversals.ts#LateReversalsSubject.read`). */
   lateReversals: Pick<LateReversalsSubject, "read">;
   /** Sends one client a message. */
@@ -143,7 +144,7 @@ export class ReadsSubject {
   private readonly record: ReadsUses["record"];
   private readonly repositories: ReadsUses["repositories"];
   private readonly word: ReadsUses["word"];
-  private readonly workItems: ReadsUses["workItems"];
+  private readonly heldTold: ReadsUses["heldTold"];
   private readonly startRequest: ReadsUses["startRequest"];
   private readonly lateReversals: ReadsUses["lateReversals"];
   private readonly send: ReadsUses["send"];
@@ -165,7 +166,7 @@ export class ReadsSubject {
     this.branchReads = uses.branchReads;
     this.isClosed = uses.isClosed;
     this.record = uses.record;
-    this.workItems = uses.workItems;
+    this.heldTold = uses.heldTold;
     this.startRequest = uses.startRequest;
     this.lateReversals = uses.lateReversals;
     this.repositories = uses.repositories;
@@ -223,7 +224,7 @@ export class ReadsSubject {
    * every client where a count changed, a branch's head moved, the facts of a head were read again, a record
    * reads otherwise, a repository's records place is another, what a
    * work item's owed commit waits for changed, its late reversals changed or why a person's hand act is
-   * held reads otherwise than in the list last given, as where the work
+   * held reads otherwise than a client was told (`held-told.ts#HeldTold.moved`), as where the work
    * item's folder went or came back (#1225). An archived
    * work item keeps what was last read of its branch and of its record, and its merged commit is asked for until it was read once. The
    * records on disk are read first and without a wait, so a `ready` that goes
@@ -263,7 +264,7 @@ export class ReadsSubject {
     // Every repository is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const placed = this.store.repositories().map((repository) => this.repositories.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
-    const held = open.map((each) => this.workItems.heldMoved(each));
+    const held = open.map((each) => this.heldTold.moved(each));
     // An archived work item is read too, until one read of it succeeded, since its preview says that the merged commit does not hold a reversal, or may not.
     const late = await Promise.all(this.store.workItems().map((each) => this.lateReversals.read(each)));
     if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true) || late.includes(true)) this.broadcastInbox();

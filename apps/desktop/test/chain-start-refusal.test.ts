@@ -12,7 +12,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BASE_NAMED_IN_A_PANE, BASE_RECORDED, type ChainBase } from "../src/daemon/chain/standing";
-import { stageRulingGrounds } from "../src/daemon/chain/stage-questions";
+import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { BATCH_WAITS, DIRECT_NO_CHAIN, DIRECT_NO_INSPECTION, PANE_STAGE_RUNS, type PressReads, type RefusedHeld, type RefusedItem, type StartReads, pressOffered, whyNoStart } from "../src/daemon/chain-start-refusal";
 import type { BaseReads } from "../src/daemon/commit-reads";
