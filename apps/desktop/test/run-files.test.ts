@@ -279,20 +279,26 @@ describe("what a stage did to the files of the class (#469)", () => {
     }
   });
 
-  it("runs no monitor of files that the configuration of a checkout below `.claude/worktrees/` names", async () => {
+  it("runs no command that the configuration of a checkout below `.claude/worktrees/` names: no monitor of files, and none that fetches an object the checkout lacks", async () => {
     const { base, repo } = repository();
     const folder = join(repo, ".claude/worktrees/a");
     writes(folder, { ".mcp.json": "{}\n" });
     git(folder, "init", "--quiet");
-    const ran = join(base, "ran");
-    writeFileSync(join(base, "monitor"), `#!/bin/sh\ntouch '${ran}'\n`);
-    chmodSync(join(base, "monitor"), 0o755);
-    git(folder, "config", "core.fsmonitor", join(base, "monitor"));
+    const command = (name: string): string => {
+      writeFileSync(join(base, name), `#!/bin/sh\ntouch '${join(base, name)}-ran'\nexit 1\n`);
+      chmodSync(join(base, name), 0o755);
+      return join(base, name);
+    };
+    const ran = (): boolean[] => ["monitor", "fetch"].map((name) => existsSync(join(base, `${name}-ran`)));
+    // Git reads the ignore file from the index, whose object only a fetch would give.
+    git(folder, "update-index", "--add", "--cacheinfo", `100644,${"1".repeat(40)},.gitignore`);
+    git(folder, "update-index", "--skip-worktree", ".gitignore");
+    for (const [key, value] of [["core.repositoryformatversion", "1"], ["extensions.partialClone", "origin"], ["remote.origin.url", repo], ["remote.origin.promisor", "true"], ["remote.origin.uploadpack", command("fetch")], ["core.fsmonitor", command("monitor")]] as const) git(folder, "config", key, value);
     expect([...(await readRunFiles(repo)).files.keys()]).toEqual([".claude/worktrees/a/.mcp.json"]);
-    expect(existsSync(ran)).toBe(false);
-    // The same listing without the guard runs it, so the file's absence says that the guard held.
-    git(folder, "ls-files", "--others");
-    expect(existsSync(ran)).toBe(true);
+    expect(ran()).toEqual([false, false]);
+    // The same listing without the guards runs both, so neither having run says that the guards held.
+    git(folder, "ls-files", "--others", "--exclude-standard");
+    expect(ran()).toEqual([true, true]);
   });
 
   it("leaves out the objects and the logs behind a link to the repository's git folder, and reads a link that leads to one of them (N6)", async () => {
