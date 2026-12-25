@@ -57,11 +57,11 @@ CLOSES = re.compile(r"[Cc]loses #")
 QUOTE = re.compile(r'- ".+" \(`[^`]+`.*\)')
 _LINK = r"(?:https?://\S+|\[[^\]]{1,60}\]\(https?://\S+\))"
 ATTRIBUTIONS = re.compile(
-    r"[^\w\[]*(?:"
+    r"(?:[^\w\[]|_)*(?:"
     rf"Generated (?:with|by) (?:{_LINK}|[A-Z]\w*(?: [A-Z]\w*)*)"
     rf"|[A-Za-z]+(?:-[A-Za-z]+)+: (?:{_LINK}|[^<>]{{1,60}} <[^<>\s]+@[^<>\s]+>)"
     rf"|{_LINK}"
-    r")\W*"
+    r")[\W_]*"
 )
 
 FORM = (
