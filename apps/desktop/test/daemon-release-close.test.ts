@@ -86,7 +86,8 @@ function environment(): Record<string, string> {
  * failing with the words `base-again-fails-<number>` holds; the repository's
  * methods, the rules on
  * a base that allow a merge commit alone, no workflow run, how many
- * commits of `main` the head lacks on the remote, and the reviews of a pull
+ * commits of `main` the head lacks on the remote with the tip of `main`
+ * there, and the reviews of a pull
  * request from `reviews`, or none; and `pr merge`, which
  * fails with the words `refuse-<number>` holds where it stands, and otherwise
  * makes the merge commit on the remote's `main` as GitHub's merge does and
@@ -133,7 +134,7 @@ function closeGh(base: string, remote: string) {
       `    graphql) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;;`,
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
       '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
-      '    */compare/*) printf \'{"behind_by":%s}\\n\' "$(git -C "$R" rev-list --count "${2##*...}..refs/heads/main")" ;;',
+      '    */compare/*) printf \'{"behind_by":%s,"base_commit":{"sha":"%s"}}\\n\' "$(git -C "$R" rev-list --count "${2##*...}..refs/heads/main")" "$(git -C "$R" rev-parse refs/heads/main)" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
       "  *) exit 97 ;;",

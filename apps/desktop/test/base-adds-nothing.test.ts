@@ -10,7 +10,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { baseChangeSays } from "../src/daemon/base-adds-nothing";
-import { releaseGit } from "../src/daemon/release-close-github";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -34,7 +33,7 @@ function world() {
   git(made.repo, "switch", "--quiet", "-c", "release/next");
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
   const ended = new AbortController();
-  const asked = releaseGit(made.repo, { gh: ["gh"], env, cwd: made.repo, limitMs: 30_000, ended: ended.signal });
+  const cli = { gh: ["gh"] as [string], env, cwd: made.repo, limitMs: 30_000, ended: ended.signal };
   const at = (ref: string): string => git(made.repo, "rev-parse", ref).trim();
   /** Commits files, each holding its own name, on the branch checked out, and gives the commit. */
   const commit = (...files: string[]): string => {
@@ -59,8 +58,10 @@ function world() {
     git(made.repo, "switch", "--quiet", "release/next");
     return tip;
   };
-  const says = (head = at("release/next")) => baseChangeSays(asked, { remote: "origin", base: "main", branch: "release/next", head });
-  return { ...made, remote, ended, at, commit, toMain, onMain, says };
+  /** The remote's `main`, as GitHub names it in its comparison. */
+  const named = (): string => git(remote, "rev-parse", "refs/heads/main").trim();
+  const says = ({ head = at("release/next"), tip = named() }: { head?: string; tip?: string | null } = {}) => baseChangeSays({ folder: made.repo, cli }, { remote: "origin", base: "main", branch: "release/next", head, tip: tip ?? undefined });
+  return { ...made, remote, ended, at, commit, toMain, onMain, named, says };
 }
 
 /** The tree of git's own merge of two commits, or a failure where they conflict. */
@@ -92,6 +93,37 @@ describe("what of the default branch holds a release's merge", () => {
     expect(await w.says()).toBeNull();
   });
 
+  it("is held where the clone fetches another tip than GitHub names, both named, as from a mirror that lags behind a change GitHub counts, and where GitHub names none", async () => {
+    const w = world();
+    const first = w.commit("first");
+    const release = w.toMain(first, "main", first);
+    w.commit("second");
+    const mirror = join(w.base, "mirror.git");
+    git(w.base, "clone", "--quiet", "--bare", w.remote, mirror);
+    const hotfix = w.onMain(() => w.commit("hotfix"));
+    git(w.repo, "config", `url.${mirror}.insteadOf`, w.remote);
+    const why = "so Owlery cannot tell what the commits `release/next` lacks change, does not merge the release's pull request, and reads it again.";
+    expect(await w.says()).toBe(`GitHub names ${hotfix.slice(0, 7)} as the newest commit of \`main\`, and the fetch from \`origin\` brought ${release.slice(0, 7)}, ${why} Where this stays, have \`origin\` fetch from GitHub itself, or merge the pull request on GitHub yourself.`);
+    expect(await w.says({ tip: null })).toBe(`GitHub did not name the newest commit of \`main\`, ${why}`);
+    // Once the two name one tip, it is judged.
+    expect(await w.says({ tip: release })).toBeNull();
+  });
+
+  it("is read from the commits as they were made, where a replacement ref or a grafts file of the clone hides a change of main", async () => {
+    const w = world();
+    const first = w.commit("first");
+    const release = w.toMain(first, "main", first);
+    w.commit("second");
+    const hotfix = w.onMain(() => w.commit("hotfix"));
+    // The hotfix with the tree of the release before it, under the hotfix's own name.
+    git(w.repo, "replace", hotfix, git(w.repo, "commit-tree", `${release}^{tree}`, "-p", release, "-m", "hides the hotfix").trim());
+    expect(await w.says()).toContain("it changed `hotfix` since");
+    git(w.repo, "replace", "--delete", hotfix);
+    // The release's branch made to hold the hotfix, so the shared commit is the hotfix itself.
+    writeFileSync(join(w.repo, ".git", "info", "grafts"), `${w.at("release/next")} ${first} ${hotfix}\n`);
+    expect(await w.says()).toContain("it changed `hotfix` since");
+  });
+
   it("names a release's files where it was squashed into main, though git merges the two with no conflict (S4)", async () => {
     const w = world();
     const first = w.commit("first");
@@ -121,9 +153,10 @@ describe("what of the default branch holds a release's merge", () => {
   it("carries git's words where the fetch fails, and where the clone does not hold the head (S7)", async () => {
     const w = world();
     const opening = "Owlery could not read what the commits of `main` that `release/next` lacks change, so it does not merge the release's pull request, and reads it again: ";
-    expect(await w.says("1".repeat(40))).toContain(`${opening}git rev-parse exited with code 128: `);
+    expect(await w.says({ head: "1".repeat(40) })).toContain(`${opening}git rev-parse exited with code 128: `);
+    const tip = w.named();
     rmSync(w.remote, { recursive: true });
-    const failed = await w.says();
+    const failed = await w.says({ tip });
     expect(failed).toContain(`${opening}git fetch exited with code 128: `);
     expect(failed).toContain("remote.git");
   });

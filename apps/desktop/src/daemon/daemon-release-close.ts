@@ -527,7 +527,7 @@ export class ReleaseCloseSubject {
    * where GitHub refused.
    */
   private async merge(release: Release, viewed: Viewed, reach: Reach): Promise<Viewed | null> {
-    const { folder, cli, git } = reach;
+    const { folder, cli } = reach;
     if ((await this.openClose(release, reach)) === null) return null;
     const [{ unsettled }, version] = await Promise.all([readSettledAt(folder, viewed.head), versionAt(folder, viewed.head, release.version)]);
     const given = { defaultBranch: release.defaultBranch, number: release.version, pullRequest: viewed, unsettled, version };
@@ -536,7 +536,7 @@ export class ReleaseCloseSubject {
       this.keep(release.id, { says: first.says });
       return null;
     }
-    const lacked = () => baseChangeSays(git, { remote: release.remote, base: release.defaultBranch, branch: release.branch, head: viewed.head });
+    const lacked = (tip: string | undefined) => baseChangeSays({ folder, cli }, { remote: release.remote, base: release.defaultBranch, branch: release.branch, head: viewed.head, tip });
     const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, pullRequest: viewed, judge: (reads) => closeMergeOwed({ ...given, reads }), lacked });
     if (!end.asked) {
       this.keep(release.id, { says: end.says });

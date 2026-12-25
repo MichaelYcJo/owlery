@@ -2,22 +2,22 @@
 
 The tree as read at `fefd26a74`.
 
-Words used below. The **head** is the head commit of a release's pull request, and the **tip** is the newest commit of the release's default branch on the remote. The **shared commit** is the one commit `git merge-base --all <head> <tip>` prints, where it prints one alone. The tip **adds nothing** where its tree is the shared commit's tree.
+Words used below. The **head** is the head commit of a release's pull request, and the **tip** is the newest commit of the release's default branch as GitHub names it in its comparison of the two (`base_commit`). The **shared commit** is the one commit `git merge-base --all <head> <tip>` prints, where it prints one alone. The tip **adds nothing** where its tree is the shared commit's tree.
 
 ## Scope
 
-1. **Owlery's merge of a release's pull request goes on where the head holds the tip, or where the tip adds nothing** (S1 to S8). GitHub's comparison answers the first half, as today. Where that comparison says the head lacks commits, git in the repository's folder answers the second, in the merge's turn, on the tip as a fetch in that turn reads it. The judgment and its reads are a new module, `apps/desktop/src/daemon/base-adds-nothing.ts`. `apps/desktop/src/daemon/release-merge.ts` takes it for the merge of the release's pull request alone, which `apps/desktop/src/daemon/daemon-release-close.ts` asks.
+1. **Owlery's merge of a release's pull request goes on where the head holds the tip, or where the tip adds nothing** (S1 to S8, S10). GitHub's comparison answers the first half, as today. Where that comparison says the head lacks commits, git in the repository's folder answers the second, in the merge's turn, on the tip GitHub names, which a fetch in that turn has to bring under the same name. The judgment and its reads are a new module, `apps/desktop/src/daemon/base-adds-nothing.ts`. `apps/desktop/src/daemon/release-merge.ts` takes it for the merge of the release's pull request alone, which `apps/desktop/src/daemon/daemon-release-close.ts` asks.
 2. **A release that is held says what the default branch holds and how it goes on** (S3, S4, S5, S7), in the release's row, where every sentence of the close stands.
 3. **The texts that state the old condition are rewritten in place**: the items of `## Rule changes`, and the rows of `## Statements of a rewritten fact`.
 
-Why the condition keeps the promise. Git merges two commits by what each changed since the commit they share. Where the tip's tree is the shared commit's tree, the default branch changed nothing, so the merge's tree is the head's tree, which is the tree the checks ran on. That holds for any merge algorithm, and git tells it by comparing two ids. So the commits the head lacks change nothing exactly where the tip adds nothing: the merge commits of earlier releases, each of which has the tree of the release it merged, and a change that was taken back on the default branch.
+Why the condition keeps the promise. Git merges two commits by what each changed since the commit they share. Where the tip's tree is the shared commit's tree, the default branch changed nothing, so the merge's tree is the head's tree, which is the tree the checks ran on. That holds for any merge algorithm, and git tells it by comparing two ids. It reads the commits as they were made, with no replacement ref and no grafts file of the clone, which show another tree or other parents under a commit's own name. So the commits the head lacks change nothing exactly where the tip adds nothing: the merge commits of earlier releases, each of which has the tree of the release it merged, and a change that was taken back on the default branch.
 
 What refuses the three cases the issue asks about is that same comparison:
 
 - **A change made on the default branch alone, a hotfix among them**, is in the tip's tree and not in the shared commit's.
 - **A release squashed or rebased into the default branch** leaves the head and the tip sharing only the commit before that release, so the tip's tree holds the release's changes and the shared commit's does not.
 
-GitHub's `behind_by` counts as git does, by the facts in `frame/grounding.md`. It says how many commits the head lacks and nothing of what they change, so it cannot be the condition alone.
+GitHub's `behind_by` counts as git does, by the facts in `frame/grounding.md`. It says how many commits the head lacks and nothing of what they change, so it cannot be the condition alone. Nor does the count hold the clone's fetch to GitHub's tip, since two tips can lack the same number of commits. The comparison also names the tip it counted to, and two equal names are one commit, so the name is what is compared.
 
 Out, with why:
 
@@ -41,6 +41,7 @@ In each scenario the person gave Owlery the release's merge, and every other con
 | S7 a read that fails | Given that the fetch or a call of git fails, then the merge is held with a sentence that carries git's words, the turn ends, and the next read of the close tries again. Where GitHub's comparison does not read, the sentence is today's | a case with a git that fails |
 | S8 the daemon ends | Given a fetch or a call of git of this judgment under way, when the daemon closes, then the call is ended, no merge is asked, and nothing of the read is kept | a case, or the one that holds it for the close's other calls where it reaches this one |
 | S9 other merges | Given a work item's pull request, or a settle's, whose head lacks a commit of its base, then the merge is held as today, whatever that commit changes | the cases that stand |
+| S10 the fetch brings another tip | Given that the fetch brings another tip than GitHub names, as from a mirror that lags, or that GitHub names none, then the merge is held with a sentence that names both tips or says that GitHub named none, and the next read of the close tries again. Given a replacement ref or a grafts file in the clone, the judgment is as without them | a case on real git with a mirror, and one with each of the two |
 
 ## User flow
 
@@ -61,7 +62,7 @@ The work has no handover: it has one phase, stores nothing new and sends clients
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: In that turn, as its last read of GitHub, it reads the pull request's base once more, and it merges nothing
-  to: The commits the head lacks change nothing where git finds one newest commit that the head and the default branch's tip share and the tip's tree is that commit's tree, as after earlier releases closed from the branch by merge commits, so the merge leaves the tree the checks ran on. A change made on the default branch alone and a release squashed into it hold the merge, and the release's row says how it goes on. In that turn, as its last read of GitHub, it reads the pull request's base once more, and it merges nothing
+  to: The commits the head lacks change nothing where GitHub's comparison and the daemon's fetch name one commit as the default branch's tip, git finds one newest commit that the head and that tip share, and the tip's tree is that commit's tree, as after earlier releases closed from the branch by merge commits, so the merge leaves the tree the checks ran on. A change made on the default branch alone and a release squashed into it hold the merge, and the release's row says how it goes on. In that turn, as its last read of GitHub, it reads the pull request's base once more, and it merges nothing
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -71,7 +72,7 @@ The work has no handover: it has one phase, stores nothing new and sends clients
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 그 차례에서 GitHub에서 하는 마지막 읽기로 PR의 base를 한 번 더 읽고,
-  to: head와 기본 브랜치의 끝 커밋이 함께 품은 가장 새 커밋을 git이 하나만 찾고 끝 커밋의 트리가 그 커밋의 트리와 같으면, head가 품지 않은 커밋은 바꾸는 것이 없습니다. 앞선 릴리스들이 그 브랜치에서 머지 커밋으로 닫힌 뒤가 그렇고, 그때 머지는 검사가 돈 트리를 그대로 남깁니다. 기본 브랜치에서만 한 변경과 기본 브랜치에 squash된 릴리스는 머지를 막고, 릴리스의 행이 어떻게 이어지는지 말합니다. 그 차례에서 GitHub에서 하는 마지막 읽기로 PR의 base를 한 번 더 읽고,
+  to: GitHub의 비교와 데몬의 fetch가 같은 커밋을 기본 브랜치의 끝 커밋으로 대고, head와 그 끝 커밋이 함께 품은 가장 새 커밋을 git이 하나만 찾고, 끝 커밋의 트리가 그 커밋의 트리와 같으면, head가 품지 않은 커밋은 바꾸는 것이 없습니다. 앞선 릴리스들이 그 브랜치에서 머지 커밋으로 닫힌 뒤가 그렇고, 그때 머지는 검사가 돈 트리를 그대로 남깁니다. 기본 브랜치에서만 한 변경과 기본 브랜치에 squash된 릴리스는 머지를 막고, 릴리스의 행이 어떻게 이어지는지 말합니다. 그 차례에서 GitHub에서 하는 마지막 읽기로 PR의 base를 한 번 더 읽고,
 - change
   file: docs/aicd.md
   section: What holds for every workflow
@@ -103,7 +104,7 @@ git grep -n -i -e "holds the base's tip" -e "holds the default branch's tip" -e 
 | `apps/desktop/src/daemon/release-close.ts`, "Whether the close owes Owlery's merge of the release's pull request" | rewritten |
 | `apps/desktop/src/daemon/chain/pull-request.ts`, "What the watch, for a work item's merge, and the close of a release" | rewritten |
 | `apps/desktop/src/daemon/chain/pull-request.ts`, "holds the base's tip as GitHub holds it" | stands, it is about a work item's merge |
-| `apps/desktop/src/daemon/base-tip.ts`, "Whether the head holds the base's tip", twice | stands, the read of GitHub's comparison stays as it is |
+| `apps/desktop/src/daemon/base-tip.ts`, "Whether the head holds the base's tip", twice | stands, the comparison is read as before and also gives the tip it names |
 | `apps/desktop/src/daemon/release-settle.ts`, "the head holds the base's tip and every newest run" | stands, it is about the settle's merge |
 | `apps/desktop/test/daemon-release-close.test.ts`, "merges two releases of one repository into main one at a time" | rewritten: the second release's branch, cut before the first merged, is still held, with the new sentence |
 | `apps/desktop/test/daemon-bring-up.test.ts`, "merges the base into the work item made first alone" | stands, it is about a work item's merge |

@@ -10,8 +10,9 @@
 // workflow at the head and whether the head holds the base's tip, all at once.
 // Where the head lacks commits of the base and the caller gave a read of what
 // they change, as the close gives one for the release's pull request
-// (`base-adds-nothing.ts`), it makes that read too, and a tip whose commits
-// change nothing stands as one the head holds. It hands the reads to the
+// (`base-adds-nothing.ts`), it makes that read too, of the tip GitHub's
+// comparison names, and a tip whose commits change nothing stands as one the
+// head holds. It hands the reads to the
 // caller's judgment, a request for changes first; it
 // reads the pull request's base again (`base-again.ts#readBaseAgain`), as its
 // last read of GitHub, against the base the caller judged; and it calls `gh pr
@@ -47,8 +48,8 @@ export interface DelegatedMerge {
   pullRequest: Pick<Viewed, "url" | "number" | "base" | "head">;
   /** Judges the reads of the turn. */
   judge: (reads: MergeReads) => MergeJudged;
-  /** What of the commits of the base that the head lacks holds the merge, as one sentence, or null where they change nothing and the merge goes on over them (`base-adds-nothing.ts#baseChangeSays`). It is asked in the turn, only where GitHub's comparison read and says the head lacks some, and never throws. A merge given none is held on any commit the head lacks. */
-  lacked?: () => Promise<string | null>;
+  /** What of the commits of the base that the head lacks holds the merge, as one sentence, or null where they change nothing and the merge goes on over them (`base-adds-nothing.ts#baseChangeSays`). It is asked in the turn, only where GitHub's comparison read and says the head lacks some, with the commit it names as the base's tip, or none where it names none, and never throws. A merge given none is held on any commit the head lacks. */
+  lacked?: (tip: string | undefined) => Promise<string | null>;
 }
 
 /** How a delegated merge ended: the merge went through, with the pull request as GitHub read it again after; or no merge went through, with the sentence of what held it or of GitHub's refusal, and null where nothing is to be said, as where the daemon's close ended the turn's wait. */
@@ -61,7 +62,7 @@ export async function delegatedMerge({ folder, cli, turns, pullRequest, judge, l
   const readTip = async (): Promise<BaseTip> => {
     const tip = await readBaseTip(ask, base, head);
     if (tip.holds || tip.behind === null || lacked === undefined) return tip;
-    const why = await lacked();
+    const why = await lacked(tip.tip);
     return why === null ? { holds: true, why: null } : { ...tip, why };
   };
   const turn = turns.take(folder, base);
