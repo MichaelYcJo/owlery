@@ -9,6 +9,14 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 2
+item: the runs of the person's own CLI in the real sandbox after the merge with #470, which changed the places a role's commands may write
+answerer: before the preflight: the orchestrator
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter` and `role:refusal:crafter:build` at `c62938c513ae8b3c65061703852a3488d30e6738`, after the merge `e48687650`: exit 0, one case passed in each. Nothing under `apps/desktop/src/daemon/adapters` changed since
+```
+
 ## Not done
 
 - A settle's commits of a release stay unsigned where the person's settings sign, since `git commit-tree` reads no such setting. They were so before this work, and *Scope* leaves Owlery's own commits as they are. It is a line of #2006.
