@@ -240,6 +240,12 @@ describe("telling what a cut stage left (#2031)", () => {
     git(on.repo, "reset", "--quiet");
     await reads(null);
     expect([await on.stage(), on.decided(), on.commits().at(-1), status(on.repo)]).toEqual([true, [UNSIGNED_DECIDED], COMMIT, []]);
+    // The head is that of the `.env` read where the other read failed.
+    const other = await cut(() => undefined);
+    signs(other.repo);
+    commitsUnsigned(other.repo);
+    keepRunFiles(other.runDir, other.item, { files: null, env: { head: other.from, hashes: new Map() } });
+    expect([await other.merge(), other.decided().at(-1)]).toEqual([RECORDED, UNSIGNED_DECIDED]);
     // A head that is no text is a file that does not read.
     await reads(null);
     const file = join(on.runDir, "run-files", "1.json");
