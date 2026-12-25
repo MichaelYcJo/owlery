@@ -1,0 +1,10 @@
+# Changelog: Owlery names each file a stage leaves that another program runs on its own
+
+Issue #469: a session Owlery runs for you could write a file that another program runs without anybody asking it to, such as `.vscode/tasks.json`, which an editor may run when you open the folder, or `.claude/settings.json`, whose hooks Claude Code runs. Nothing told you before you opened the folder or merged the branch.
+
+- **A stage that ends with such a file made, changed or removed records it as a heavy decision.** It says which file and what became of it since Owlery read the worktree before the stage, and whether a commit carries it. You see it on the work item's line, in its view and at the top of its pull request, and a merge you gave Owlery waits until you have seen it. This holds for the stages of Owlery's own chain that may write: the frame, a build and a fix pass, whether they finish or fail.
+- **While the stage works, its line says "Wrote a file that runs".** The words come before the file is written, where the session writes it with a file tool, and go when the stage ends. Point at them to read each path. A file that a command of the session writes shows only when the stage ends.
+- **The files are those of `.claude`, `.mcp.json`, `.vscode`, `.idea`, `.worktreesetup` and the files a shell runs from its home, such as `.zshrc`, in any folder of the worktree.** A package script, a test and a git hook are not named: they run because somebody runs the repository's command, and a review round reads them. A file inside a folder git ignores under another name, such as `node_modules`, is not named either.
+- **Owlery refuses none of these files.** An issue may ask for one.
+- **Owlery cannot tell who wrote a file.** One that you or another program change while a stage runs is named too, and the decision says that it does not know the writer.
+- **A daemon that ends during a stage does not lose the names.** The line keeps the words, and the next stage of that work item that may write records what the ended one left, with what changed in those files since.
