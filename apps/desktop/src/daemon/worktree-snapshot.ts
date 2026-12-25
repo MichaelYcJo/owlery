@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { whyNoGit } from "./planted-gitlinks-kept";
 
 /** How many snapshots this process has begun, which names each one's index file apart from another under way. */
 let begun = 0;
@@ -103,14 +104,17 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
  * hashes only the files that changed since that index was written; a
  * repository whose index git has not written yet starts from none. The copy
  * is removed once the tree is written or the write failed. It throws the
- * sentence a worktree that is gone is refused with, and git's words where
- * git fails. Where `ended` aborts, the git under way is ended with every
+ * sentence a worktree that is gone is refused with, the one where a stage
+ * planted a repository that `git add --all` could enter
+ * (`planted-gitlinks-kept.ts#whyNoGit`), and git's words where git fails. Where `ended` aborts, the git under way is ended with every
  * process it started that stays in its process group (`run`), and no later
  * git starts
  * (`turn-bounds.ts#SNAPSHOT_BOUND_MS`).
  */
 export async function snapshotWorktree(worktree: string, indexFolder: string, ended: AbortSignal = new AbortController().signal): Promise<string> {
   if (!existsSync(worktree)) throw new Error(`The worktree ${worktree} is gone, so Owlery cannot take a snapshot of it.`);
+  const planted = await whyNoGit(worktree);
+  if (planted !== null) throw new Error(planted);
   await mkdir(indexFolder, { recursive: true, mode: 0o700 });
   begun += 1;
   const index = join(indexFolder, `snapshot-${String(process.pid)}-${String(begun)}.index`);

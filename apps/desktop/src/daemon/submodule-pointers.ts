@@ -33,7 +33,8 @@
 // - `diff --no-index`, and every other command: nothing. Among them are
 //   commands that enter a submodule and take no such option: `add` of a
 //   submodule's path or of all, `rm` of one, and `merge`, which starts a
-//   `git stash create`.
+//   `git stash create`. Their callers ask `planted-gitlinks-kept.ts#whyNoGit`
+//   before them, by `CommitBounds.holds` or by themselves.
 //
 // `--ignore-submodules` stands directly after the command's name, and
 // `--submodule` after the command's other options and revisions, before `--`.

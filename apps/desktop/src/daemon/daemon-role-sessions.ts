@@ -407,7 +407,10 @@ export class RoleSessionsSubject {
    * Claude Code 2.1.341 honoured the patterns among those places, with git
    * 2.54.0 on macOS 26.6, and no earlier version was tried. Git names the
    * worktree's own git directory here, before any command of the session
-   * runs, so none of them has moved the pointer it is read from. A framer's,
+   * runs, so none of them has moved the pointer it is read from. A command
+   * can still move or link a folder with a ready git directory into the
+   * worktree, or commit a gitlink, so the daemon reads the repositories inside
+   * the worktree once the session ended (`planted-gitlinks-kept.ts`). A framer's,
    * a proofer's and an inspector's are given the scratch folder alone, and the orchestrator's no folder; each of those
    * is refused the worktree and the repository's git folder, which Claude
    * Code 2.1.332's sandbox let a command write by

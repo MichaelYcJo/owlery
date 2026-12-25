@@ -433,7 +433,7 @@ export class ReleasesSubject {
         opening.standing = read.branchStands;
         if (opening.standing) return;
         const tracking = `refs/remotes/${release.remote}/${release.defaultBranch}`;
-        await git(["fetch", "--no-tags", release.remote, `+refs/heads/${release.defaultBranch}:${tracking}`]);
+        await git(["fetch", "--no-tags", "--no-recurse-submodules", release.remote, `+refs/heads/${release.defaultBranch}:${tracking}`]);
         opening.commit = (await git(["rev-parse", "--verify", `${tracking}^{commit}`])).trim();
         return;
       }

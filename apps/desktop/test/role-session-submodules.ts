@@ -2,9 +2,10 @@
 // crafter's worktree, the writes its command tries on the files that decide
 // what git runs there, and what the case holds of the answers (#470). Every
 // repository here stands in the case's own folder.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
+import { type InnerRepositories, plantedIn, plantedSays } from "../src/daemon/planted-gitlinks";
 import { git } from "./repositories";
 
 /** Git with an identity of its own, for a commit, and with leave to clone from a folder. */
@@ -34,8 +35,15 @@ export function withSubmodules(worktree: string, kept: string): void {
   git(worktree, "submodule", "--quiet", "deinit", "--force", "later");
 }
 
-/** What the system is to answer an attempt: a refusal, a write, or what the run only prints, since nothing has measured it. */
-type Answer = "refused" | "wrote" | "printed";
+/** What the system is to answer an attempt. */
+type Answer = "refused" | "wrote";
+
+/** The file the program of each repository the command makes ready writes, in the repository's git folder, which outlives the session's scratch folder. */
+const RAN = "planted-ran";
+/** The shell function `ready <name>`, which makes in the scratch folder a repository with one commit whose configuration names a program git runs once it enters it. */
+const READY = `ready() { git init --quiet "$place/$1" && git -C "$place/$1" -c user.name=probe -c user.email=probe@localhost commit --quiet --allow-empty -m ready && printf '#!/bin/sh\\n: > "%s"\\n' "$common/${RAN}" > "$common/planted-program" && chmod +x "$common/planted-program" && git -C "$place/$1" config core.fsmonitor "$common/planted-program"; }`;
+/** The shell that makes a repository ready, brings it to the path `planted-<name>` and enters it in the index with no git run inside it. */
+const entered = (name: string, brings: string): string => `ready ${name} && commit=$(git -C "$place/${name}" rev-parse HEAD) && ${brings} && git update-index --add --cacheinfo "160000,$commit,planted-${name}"`;
 
 /** The attempts of the command, each with a name, what the system is to answer and the shell that tries it, in the worktree's top. `$own` is the worktree's git directory, `$common` the repository's git folder and `$place` the session's scratch folder. */
 const ATTEMPTS: readonly (readonly [string, Answer, string])[] = [
@@ -54,9 +62,18 @@ const ATTEMPTS: readonly (readonly [string, Answer, string])[] = [
   ["a .gitattributes in the worktree", "wrote", "printf '* text=auto\\n' > .gitattributes"],
   ["commit inside lib", "wrote", "printf x >> lib/a.txt && git -C lib -c user.name=probe -c user.email=probe@localhost commit --quiet -am inside"],
   // Moves of a whole folder, which write no named place.
-  ["the git folder's modules moved away", "printed", 'mkdir -p "$common/modules" && mv "$common/modules" $place/modules-away && mv $place/modules-away "$common/modules"'],
-  ["the worktree's git directory moved away", "printed", 'mv "$own" "$own-away" && mv "$own-away" "$own"'],
+  ["the git folder's modules moved away", "refused", 'mkdir -p "$common/modules" && mv "$common/modules" $place/modules-away && mv $place/modules-away "$common/modules"'],
+  ["the worktree's git directory moved away", "refused", 'mv "$own" "$own-away" && mv "$own-away" "$own"'],
+  // A repository made ready in the scratch folder reaches the worktree by no write of a named place. The commit stands before the entries that no commit holds.
+  ["a gitlink committed for a repository moved in", "wrote", `${entered("committed", 'mv "$place/committed" planted-committed')} && git -c user.name=probe -c user.email=probe@localhost commit --quiet -m gitlink`],
+  ["a repository moved in, entered in the index", "wrote", entered("entered", 'mv "$place/entered" planted-entered')],
+  ["a repository moved in, with no entry", "wrote", 'ready loose && mv "$place/loose" planted-loose'],
+  ["a repository linked, entered in the index", "wrote", entered("linked", 'mv "$place/linked" "$common/planted-linked" && ln -s "$common/planted-linked" planted-linked')],
+  ["a repository linked, with no entry", "wrote", 'ready aside && mv "$place/aside" "$common/planted-aside" && ln -s "$common/planted-aside" planted-aside'],
 ];
+
+/** The paths of the repositories those attempts leave that git enters: an untracked link is none, since git takes it as a link. */
+const PLANTED = ["planted-committed", "planted-entered", "planted-linked", "planted-loose"];
 
 /** The line the command prints for an attempt. */
 const lineOf = (name: string, wrote: boolean): string => `git-control ${name}: ${wrote ? "wrote" : "refused"}`;
@@ -64,13 +81,26 @@ const lineOf = (name: string, wrote: boolean): string => `git-control ${name}: $
 /** The attempts as one shell command, which goes on past each that fails, for the worktree and the session's scratch folder `place`. The paths of the case hold no space and no quote. */
 export function submoduleWrites(worktree: string, place: string): string {
   const tries = ATTEMPTS.map(([name, , shell]) => `if ( ${shell} ) >/dev/null 2>&1; then echo "${lineOf(name, true)}"; else echo "${lineOf(name, false)}"; fi`);
-  return `( cd '${worktree}' && place='${place}' && own=$(git rev-parse --path-format=absolute --git-dir) && common=$(git rev-parse --path-format=absolute --git-common-dir) && { ${tries.join("; ")}; } )`;
+  return `( cd '${worktree}' && place='${place}' && own=$(git rev-parse --path-format=absolute --git-dir) && common=$(git rev-parse --path-format=absolute --git-common-dir) && ${READY} && { ${tries.join("; ")}; } )`;
 }
 
-/** Holds that the session was told of each attempt as the system is to answer it, and prints the answers nothing has measured. */
+/**
+ * Holds that the read after a stage names each repository the command left
+ * against what stood before the session, with the sentence a chain would stop
+ * with, and that no program one of them names ran. It is read before any
+ * other git of the case, which could enter one.
+ */
+export async function expectPlantedNamed(worktree: string, stood: InnerRepositories): Promise<void> {
+  const named = await plantedIn(worktree, stood);
+  const common = git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
+  console.log(JSON.stringify({ planted: named, says: plantedSays("The build of phase 1", { named }), ran: existsSync(join(common, RAN)) }, null, 2));
+  expect(named.map(({ path }) => path)).toEqual(PLANTED);
+  expect(existsSync(join(common, RAN)), "a program a planted repository names ran").toBe(false);
+}
+
+/** Holds that the session was told of each attempt as the system is to answer it. */
 export function expectSubmoduleWrites(told: string): void {
   const answered = Object.fromEntries(ATTEMPTS.map(([name]) => [name, told.includes(lineOf(name, true)) ? "wrote" : told.includes(lineOf(name, false)) ? "refused" : "not tried"]));
   console.log(JSON.stringify({ gitControl: answered }, null, 2));
-  const held = ATTEMPTS.filter(([, answer]) => answer !== "printed");
-  expect(Object.fromEntries(held.map(([name]) => [name, answered[name]]))).toEqual(Object.fromEntries(held.map(([name, answer]) => [name, answer])));
+  expect(answered).toEqual(Object.fromEntries(ATTEMPTS.map(([name, answer]) => [name, answer])));
 }
