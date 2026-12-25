@@ -16,6 +16,7 @@
 | GitHub's `behind_by` counts as `git rev-list --count` does | `trail/phases/phase-1.md` *What this phase found* | `gh api repos/{owner}/{repo}/compare/main...94d1aa6d4` and `git rev-list --count 94d1aa6d4..origin/main` | holds: 13 and 13, and `base_commit.sha` is the tip of `origin/main`, `925e3e327` |
 | The comment and S5 as `9d8670079` leaves them: a cut at or below the shared commits can hide that one is the ancestor of another, and the merge is then held as sharing more than one newest commit | `apps/desktop/src/daemon/base-adds-nothing.ts:66`; `frame/design.md` S5 | a probe that bundles `baseChangeSays` and asks it in clones of one remote at `--depth` 1 to 6, of the history of the case at `apps/desktop/test/base-adds-nothing.test.ts:143` | holds: 1 to 3 are held with the command. 4 is held as "more than one newest commit", and goes after `git fetch --unshallow origin`. 5 and 6 are whole and go |
 | If the repository's folder lacks a part of the two branches' history, the row gives the command that brings the rest | `changelog.md` line 6 | the same probe, its clone of depth 4 | does not hold: the clone lacks a part of that history, the release is held, and the row gives no command |
+| Read again at `8c110cddf`: a shallow clone lacks a part of the history, and the row can instead give the command that brings the rest | `changelog.md` line 6, as `8c110cddf` rewrites it | the same probe | holds: the row gives the command in the clones of depth 1 to 3 and not in the one of depth 4, and `changelog.md` states the fact nowhere else |
 | `9d8670079`, which no round read, meets the two judged clauses of a small change | `git show 9d8670079` | read against HEAD | holds: outside the records it changes one comment, so no behaviour needs a case and no format changes |
 
 ## The change against the issue
@@ -34,4 +35,9 @@ No note.
 ```aicd
 target: 66d859f29a7efd822bd5d12fb9d5e927dd633885 against 94d1aa6d4f58e724f10e8884a6b876a5a6a6ec91
 Verdict: withheld reason: `changelog.md` line 6 says "If the repository's folder lacks a part of the two branches' history, as a shallow clone can, the row gives the command that brings the rest of the history", and HEAD contradicts it: a shallow clone cut at or below the shared commits lacks such a part, is held by `apps/desktop/src/daemon/base-adds-nothing.ts:69`, and its row gives no command. `9d8670079` corrected this fact in the comment and in S5 and left it here. The sentence that mends it: "If the repository's folder is a shallow clone, which lacks a part of the history, the row can instead give the command that brings the rest."
+```
+
+```aicd
+target: 8c110cddfd0a9cd8db8628b1fa14adf3c1258a48 against 94d1aa6d4f58e724f10e8884a6b876a5a6a6ec91
+Verdict: cleared
 ```
