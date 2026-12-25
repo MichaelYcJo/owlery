@@ -38,6 +38,12 @@ The import of `readKept` goes, and so does "a stage's commit the daemon keeps" i
   });
 ```
 
+```aicd
+verdict: fixed 601c697a4066c8997cb620a05292ae9c0fa34eb8
+answer: the round's fix: the clause that held a merge back while the daemon keeps a stage's commit is gone, with its import, and the round's case stands in place of the T9 row that held the opposite; the case is red with a clause put back. The clause handled one thing, a merge asked while a kept commit stands, and that is what the finding drops; each other state that holds a merge keeps its row of the T9 cases. A chain that finishes the kept commit later can name the same files a second time, and both decisions are true: run once from a case that is not committed, the record held "The fix pass of round 1 ended with `.vscode/tasks.json` made since Owlery read the worktree before it" and "What differs since Owlery read the worktree before a stage that the daemon's end cut: `.vscode/tasks.json` made", the chain finished the kept commit and went on to rest. Where the chain runs before the merge, the finished commit lets go of the kept read and the files are named once. The sentence of `trail/phases/phase-1.md` "A merge tells nothing while the daemon keeps a stage's commit" was true of its commit and is false of HEAD, which tells there; so is that record's paragraph on what the merge of #470 has to weigh, since HEAD asks #470's read before it writes. No mutant of the fix survived.
+location: `apps/desktop/src/daemon/cut-stage-files.ts`, `apps/desktop/test/cut-stage-files.test.ts`
+```
+
 ### 2. The field `runFilesChanged` of a stored chain stays in `repositories.json`, and the chain is written back as the earlier build held it
 
 ```aicd
@@ -56,6 +62,12 @@ const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged
 ```
 
 In `stages`, `runFilesChanged: "gone"` follows `runFiles: true`. The case that holds it stands beside the one of `reviewedAt`: a stopped chain with the field, one write of the store, and a file without the field.
+
+```aicd
+verdict: fixed 93bcfbb42f9dea4408808edddf94386f05679612
+answer: the round's fix: `runFilesChanged` is declared gone beside `reviewedAt`. The case beside the one of `reviewedAt` stores a stopped chain with the field, once with a field of a later build and once alone (the second in c50c4351b), and the file written next holds the field in neither and keeps the later build's. It is red with the field declared as known.
+location: `apps/desktop/src/daemon/repositories.ts`, `apps/desktop/test/repositories-file.test.ts`
+```
 
 ## Confirmations
 
