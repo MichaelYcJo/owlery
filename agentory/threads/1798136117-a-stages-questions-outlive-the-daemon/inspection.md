@@ -60,3 +60,33 @@ The items of `frame/design.md` *Rule changes* that give the sentences of reasons
 target: 633518405753ae6ce8318db878cde0d308db314f against 3b02cc64d87065c1999a4d1370f0df7c1629494c
 Verdict: withheld reason: (1) docs/aicd.md:171 and its Korean edition say a stage's question with no ruling leaves the pull request check cleared, and one committed after the inspected commit lapses it there; (2) docs/architecture.md:544 and its Korean edition say a build's question is answered by the person and the phase built again at the next start, where the orchestrator rules and the same run builds it again; (3) changelog.md:16 says the pane's chain command waits, where it prints the step and ends
 ```
+
+## Run 2: `6776a3610`
+
+The whole audit again, since a round record was written after the first block. After the first inspected commit only documents and records changed: `git diff 633518405..6776a3610 -- apps pr-check` is empty.
+
+### Claims re-run in run 2
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The cases of the change are green | `trail/phases/phase-3.md` | `<suite> test/stage-questions.test.ts test/chain-stage-questions.test.ts test/chain-start-refusal.test.ts test/chain-command-ruling.test.ts` | holds: 53 passed |
+| The four breaks of the first run, each with its case | `trail/phases/phase-2.md`, `trail/rounds/round-1.md` findings 1 and 3, `trail/rounds/round-2.md` finding 3 | the four rows of the first run, at this commit | holds: 1 failed in each, on the line that names the break |
+| A question the inspected commit held leaves the check cleared, and one committed after it lapses it there | `docs/aicd.md:171`, `docs/aicd.ko.md:171` | `chain_check.py --baseline origin/main` on two branches of a clone of the real run's: an `ask:` block before the commit the verdict names, and one after | holds: no lapse named for the first, "the inspection lapsed" for the second |
+| The removals of `## Removes` stand nowhere | `frame/design.md` *Removes* | the search of the first run | holds: no line |
+
+### The change against the issue in run 2
+
+| Item | Read against | Result |
+|---|---|---|
+| *Done when*: the questions get their ruling at the next start, held by a case | `apps/desktop/src/daemon/chain/step.ts#stepOwed`, `apps/desktop/src/daemon/daemon-ruling.ts#runOwedRuling`, the `SIGKILL` case of `apps/desktop/test/chain-stage-questions.test.ts` | holds |
+| Reason 1 of the first block | `docs/aicd.md:171`, `docs/aicd.ko.md:171` | mended, in both editions, by the run above |
+| Reason 2 of the first block | `docs/architecture.md:544`, `docs/architecture.ko.md:544`, against `stepOwed` and `apps/desktop/src/daemon/build-stages.ts#recordBuild` | mended, in both editions |
+| Reason 3 of the first block | `changelog.md:16`, against `apps/desktop/src/daemon/chain-command-stages.ts#RULING_IN_A_PANE` | mended |
+| Each other sentence of `changelog.md` | HEAD and the issue | holds |
+
+The gate's record holds a run that passed at this commit. The observations of the first run stay observations, and no new note was found.
+
+```aicd
+target: 6776a36104837ca76be6ca58d8fbb6077eb6c665 against 3b02cc64d87065c1999a4d1370f0df7c1629494c
+Verdict: cleared
+```
