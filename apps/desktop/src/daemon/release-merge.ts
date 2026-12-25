@@ -32,7 +32,7 @@ import { type BaseTip, readBaseTip } from "./base-tip";
 import type { MergeMethod, MergeReads } from "./chain/pull-request";
 import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
 import { readHeadRuns } from "./head-runs";
-import { type MergeCalls, asksAt, failedLine, mergeBecame, openAfter } from "./merge-end";
+import { CLOSE_ASKS_AGAIN, type MergeCalls, asksAt, failedLine, mergeBecame, openAfter } from "./merge-end";
 import { readMergeMethod } from "./merge-method";
 import { readMergeReviews } from "./merge-reviews";
 import { type MergeTurns, unreadSays } from "./merge-turns";
@@ -77,7 +77,7 @@ export async function delegatedMerge({ folder, cli, turns, of, calls, pullReques
   const asks = asksAt(head, pullRequest);
   calls.answered(url);
   turns.answered(url);
-  if (calls.took(url, asks)) return { asked: false, says: openAfter({ head, base, required: [], failed: null }, pullRequest, null).held };
+  if (calls.took(url, asks)) return { asked: false, says: openAfter({ head, base, required: [], failed: null }, pullRequest, CLOSE_ASKS_AGAIN).held };
   const closed = (): boolean => cli.ended?.aborted === true;
   const turn = turns.take(folder, base);
   try {
@@ -102,7 +102,7 @@ export async function delegatedMerge({ folder, cli, turns, of, calls, pullReques
     }
     // The daemon's close ended the call or comes before the read after it: the next daemon reads the pull request before any call.
     if (closed()) return { asked: false, says: null };
-    const became = await mergeBecame(() => viewPullRequest(cli, url), { head, base, required: method.why === null ? (method.required ?? []) : [], failed }, null);
+    const became = await mergeBecame(() => viewPullRequest(cli, url), { head, base, required: method.why === null ? (method.required ?? []) : [], failed }, CLOSE_ASKS_AGAIN);
     if (became.is === "merged") return { asked: true, after: became.after };
     if (became.is === "closed") return { asked: false, says: "GitHub reads the pull request closed without a merge after Owlery asked to merge it." };
     if (became.is === "unread") turns.leaveUnread(folder, base, { url, of });

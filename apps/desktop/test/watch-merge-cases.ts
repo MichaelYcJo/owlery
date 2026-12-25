@@ -89,7 +89,8 @@ const delegatedWork = world(delegatedCleared);
  * answers from files the case writes there. `pr view` gives the pull request
  * of the address's number, open into `release/x`, or into the base
  * `base-<number>` holds, until a `pr merge` of it
- * went through, at the head of the worktree it runs in, its check
+ * went through, at the head of the worktree it runs in, or at the one
+ * `head-<number>` holds, its check
  * `inspection` passed, or running where `running-<number>` stands, and
  * holds while `view-held-<number>` stands until
  * `view-released-<number>` does, and fails with exit 1 while `view-fails-<number>` stands, after that hold. The read of
@@ -148,7 +149,7 @@ function mergeGh(base: string) {
       '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$(git rev-parse HEAD)" "$b" "$r" ;;`,
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$(cat "$d/head-$n" 2>/dev/null || git rev-parse HEAD)" "$b" "$r" ;;`,
       '  "pr merge") n=${3##*/}',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',

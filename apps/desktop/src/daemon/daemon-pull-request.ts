@@ -663,7 +663,7 @@ export class PullRequestSubject {
    * and that read says what became of the merge (`merge-end.ts#mergeBecame`):
    * it gives the pull request merged or closed as that read gave it, or, where
    * it is still open, the hold that says so, with `personHold` where the call
-   * did not end with 0. Where that read fails, the hold says that Owlery does
+   * did not end with 0 and the head is still the one it named. Where that read fails, the hold says that Owlery does
    * not know, and the next read of the pull request that answers judges how
    * the call ended, before any merge is asked again (`askBefore`). Where the base moved or its read failed, the pull
    * request given holds that read's sentence in `held`, and where the act

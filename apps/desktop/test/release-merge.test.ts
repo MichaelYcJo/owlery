@@ -204,11 +204,11 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     const w = mergeGh();
     w.set("refuse", "GraphQL: Head branch was modified. Review and try the merge again.\n");
     const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads });
-    expect(end).toEqual({ asked: false, says: "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again." });
+    expect(end).toEqual({ asked: false, says: "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. Owlery asks again at each read of the release's close." });
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([BASE_AGAIN, MERGE, VIEW]);
     expect(await turnEnded(w.turns, w.folder)).toBe(true);
     w.set("rules", JSON.stringify([{ type: "pull_request", parameters: { allowed_merge_methods: ["merge"] } }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "check" }] } }]));
-    expect(await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads })).toEqual({ asked: false, says: `${end.asked ? "" : String(end.says)} The rules on main require \`check\`, of which GitHub lists no passed run at the head.` });
+    expect(await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads })).toEqual({ asked: false, says: "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. The rules on main require `check`, of which GitHub lists no passed run at the head. Owlery asks again at each read of the release's close." });
     expect(w.calls().filter((call) => call === MERGE)).toHaveLength(2);
   });
 

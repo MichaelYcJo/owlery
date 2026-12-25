@@ -51,7 +51,7 @@ describe("the end of the watch's merge (#1641)", () => {
     expect(w.callsIn(w.first).filter((line) => line === VIEW)).toHaveLength(2);
   });
 
-  it("holds the pull request for the person where GitHub did not merge it, names the check the base's rules require that its head lacks, asks no second merge at the same head and checks, and drops the hold at a person's press that merges it (M2, M3, M16)", async () => {
+  it("holds the pull request for the person where GitHub did not merge it, names the check the base's rules require that its head lacks, asks no second merge at the same head and checks, and keeps the hold through a person's press that GitHub refuses too, and drops it at one that merges it (M2, M3, M16)", async () => {
     const rules = [{ type: "pull_request", parameters: { allowed_merge_methods: ["squash"] } }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "inspection" }, { context: "check", integration_id: 15368 }] } }];
     const w = await alone(["refuse-1", REFUSAL], ["rules", JSON.stringify(rules)]);
     const says = `${DID_NOT} The rules on release/x require \`check\`, of which GitHub lists no passed run at the head. ${WATCH_ASKS_AGAIN}`;
@@ -65,10 +65,27 @@ describe("the end of the watch's merge (#1641)", () => {
     w.gh.unset("running-1");
     await readAgain(w, 9);
     expect([pull(w)?.held, pull(w)?.personHold, merges(w).length]).toEqual([says, "call", 1]);
+    // A press GitHub refuses too leaves the hold as it stood in every list, so the line does not leave the person and come back.
+    const from = w.c.messages.length;
+    expect(await w.c.asked({ type: "mergePullRequest", requestId: 2, workItemId: w.first.id })).toEqual({ type: "error", requestId: 2, message: `GitHub did not merge pull request #1: gh pr merge exited with code 1: ${REFUSAL}` });
+    await readAgain(w, 10);
+    const lists = w.c.messages.slice(from).flatMap((m) => (m.type === "inbox" ? m.workItems : [])).filter(({ id }) => id === w.first.id);
+    expect(lists.length).toBeGreaterThan(0);
+    expect(new Set(lists.map(({ pullRequest }) => JSON.stringify([pullRequest?.held, pullRequest?.personHold])))).toEqual(new Set([JSON.stringify([says, "call"])]));
     w.gh.unset("refuse-1");
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1 });
     const stored = await merged(w);
     expect([stored?.held, stored?.personHold]).toEqual([undefined, undefined]);
+  });
+
+  it("drops the hold at a person's press whose own read finds the pull request at another head, which that press refuses to merge (M16)", async () => {
+    const w = await alone(["refuse-1", REFUSAL]);
+    await heldAs(w, `${DID_NOT} ${WATCH_ASKS_AGAIN}`);
+    w.gh.set("head-1", "b".repeat(40));
+    const answer = await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
+    expect(answer).toMatchObject({ type: "error", message: expect.stringContaining("The head of pull request #1 on GitHub is bbbbbbb") as string });
+    const read = await w.c.until(() => (pull(w)?.head === "b".repeat(40) ? pull(w) : undefined));
+    expect([read?.held, read?.personHold]).toEqual([undefined, undefined]);
   });
 
   it("says GitHub took the merge where the call ended with 0 and the pull request is open, with no wait for the person, and asks no second one at the same head and checks (M7)", async () => {

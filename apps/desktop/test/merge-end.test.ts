@@ -7,7 +7,7 @@
 // `watch-merge-end.test.ts`, and a release's in `release-merge.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { Viewed } from "../src/daemon/github";
-import { type MergeCall, WATCH_ASKS_AGAIN, failedLine, mergeBecame, openAfter } from "../src/daemon/merge-end";
+import { CLOSE_ASKS_AGAIN, type MergeCall, WATCH_ASKS_AGAIN, failedLine, mergeBecame, openAfter } from "../src/daemon/merge-end";
 import type { PullRequestCheck } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
@@ -19,12 +19,12 @@ const view = (more: Partial<Viewed> = {}): Viewed => {
   return { number: 1, url: "https://github.com/owner/project/pull/1", state: "open", head: HEAD, base: "main", draft: false, checks: "passed", list, listCount: list.length, inspected: true, ...more };
 };
 /** The hold of a refused call after its first sentence, with nothing on when it is asked again. */
-const rest = (given: Partial<MergeCall>, after: Partial<Viewed> = {}): string => openAfter(call(given), view(after), null).held.slice(`Owlery's merge did not go through: ${REFUSED}.`.length);
+const rest = (given: Partial<MergeCall>, after: Partial<Viewed> = {}): string => openAfter(call(given), view(after), "Again.").held.slice(`Owlery's merge did not go through: ${REFUSED}.`.length, -" Again.".length);
 
 describe("what became of a merge Owlery asked for (#1641)", () => {
   it("is what the read after the call says, whatever the call answered: merged, or closed, as that read gave it (M1)", async () => {
     for (const failed of [REFUSED, null]) {
-      for (const state of ["merged", "closed"] as const) expect(await mergeBecame(() => Promise.resolve(view({ state })), call({ failed }), null), `${state} ${String(failed)}`).toEqual({ is: state, after: view({ state }) });
+      for (const state of ["merged", "closed"] as const) expect(await mergeBecame(() => Promise.resolve(view({ state })), call({ failed }), WATCH_ASKS_AGAIN), `${state} ${String(failed)}`).toEqual({ is: state, after: view({ state }) });
     }
   });
 
@@ -41,13 +41,23 @@ describe("what became of a merge Owlery asked for (#1641)", () => {
 
   it("names the app's checks where each required check holds a run and a rule counts it from one app, and says nothing where no rule does (M3)", () => {
     const list = checks(["check", "passed"], ["records", "passed"]);
-    expect(rest({ required: [{ context: "check", app: 15368 }, { context: "records", app: null }] }, { list })).toBe(" The rules on main count `check` from one GitHub App alone, and Owlery's read does not say which app a run came from.");
+    expect(rest({ required: [{ context: "check", app: 15368 }, { context: "records", app: null }] }, { list })).toBe(" The rules on main count `check` from one GitHub App alone, and Owlery's read does not say which app a run came from, so that may be a reason.");
     expect(rest({ required: [{ context: "check", app: null }] }, { list })).toBe("");
   });
 
-  it("names no check the reads do not show missing: at another head than the call's, and where GitHub counts more checks than the read lists (M3)", () => {
+  it("names no check the reads do not show missing: where GitHub counts more checks than the read lists (M3)", () => {
     const required = [{ context: "check", app: 1 }];
-    expect([rest({ required }, { head: "b".repeat(40) }), rest({ required }, { listCount: 51 })]).toEqual(["", ""]);
+    expect(rest({ required }, { listCount: 51 })).toBe("");
+  });
+
+  it("is a wait a read ends where the read after finds another head than the call named: it names no check, says Owlery judges the new head at its next read, and is not the person's (M2)", () => {
+    const required = [{ context: "check", app: null }];
+    expect(openAfter(call({ required }), view({ head: "b".repeat(40) }), WATCH_ASKS_AGAIN)).toEqual({ held: `Owlery's merge did not go through: ${REFUSED}. The pull request's head is no longer the one Owlery asked to merge, and Owlery judges the one it has now at its next read.` });
+  });
+
+  it("ends the hold of a release's merge with when the close asks again (M8)", () => {
+    expect(CLOSE_ASKS_AGAIN).toBe("Owlery asks again at each read of the release's close.");
+    expect(openAfter(call(), view(), CLOSE_ASKS_AGAIN).held).toBe(`Owlery's merge did not go through: ${REFUSED}. Owlery asks again at each read of the release's close.`);
   });
 
   it("is taken by GitHub where the call ended with 0 and the pull request is open, with a hold that is not the person's (M7)", () => {

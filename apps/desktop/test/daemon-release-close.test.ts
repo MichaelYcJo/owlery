@@ -94,7 +94,8 @@ function environment(): Record<string, string> {
  * until `view-fails-<number>` is taken away, and otherwise
  * makes the merge commit on the remote's `main` as GitHub's merge does and
  * notes `merged <number>`. A branch's name stands in a file's name with `_` for each
- * `/`. The next call fails with the words `fail` holds, once, and the next
+ * `/`. The list of the pull requests into a base fails with the words
+ * `fail-list` holds while it stands. The next call fails with the words `fail` holds, once, and the next
  * reviews read with the words `fail-reviews` holds, once. While `hold`
  * stands, each call, and while `hold-reviews` stands, each reviews read,
  * notes its process id in `held` and stands until a signal ends it or the
@@ -113,6 +114,7 @@ function closeGh(base: string, remote: string) {
       'if [ -e "$d/hold" ] || { [ "$1 $2" = "api graphql" ] && [ -e "$d/hold-reviews" ]; }; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.05; done; exit 0; fi',
       'case "$1 $2" in',
       '  "api repos/{owner}/{repo}/pulls?"*) b=$(printf \'%s\' "$2" | sed \'s/.*base=\\([^&]*\\).*/\\1/; s/%2F/_/g\')',
+      '    if [ -e "$d/fail-list" ]; then cat "$d/fail-list" >&2; exit 1; fi',
       '    if [ -e "$d/merges-$b" ]; then git -C "$R" update-ref "refs/heads/$(printf \'%s\' "$b" | tr _ /)" "$(cat "$d/merges-$b")"; fi',
       '    cat "$d/pulls-$b" 2>/dev/null ;;',
       '  "pr list") h=$(printf \'%s\' "$4" | tr / _); cat "$d/listed-$h" 2>/dev/null || echo "[]" ;;',
@@ -130,7 +132,7 @@ function closeGh(base: string, remote: string) {
       '    r=\'"status":"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/pending-$n" ] || r=\'"status":"IN_PROGRESS","conclusion":null\'',
       '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n\' "$n" "$3" "$s" "$tip" "$mc" "$r" ;;',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
-      '  "pr merge") n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
+      '  "pr merge") n=${3##*/}; [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi',
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")"); main=$(git -C "$R" rev-parse refs/heads/main)',
       '    t=$(git -C "$R" merge-tree --write-tree "$main" "$tip") && m=$(git -C "$R" commit-tree "$t" -p "$main" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref refs/heads/main "$m" && echo "$m" > "$d/merged-$n" && printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
       '  "api "*) case "$2" in',
@@ -388,7 +390,7 @@ describe("the daemon's close of a release", () => {
     expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("repo view") || call.startsWith("api graphql"))).toEqual([]);
     w.gh.set("refuse-80", "GraphQL: Head branch was modified. Review and try the merge again.");
     w.gh.drop("pending-80");
-    await w.release("0.8.0", (release) => release.close?.says === "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again.");
+    await w.release("0.8.0", (release) => release.close?.says === "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. Owlery asks again at each read of the release's close.");
     w.gh.drop("refuse-80");
     await w.release("0.8.0", (release) => release.state === "closed");
   });
@@ -405,6 +407,17 @@ describe("the daemon's close of a release", () => {
     const closed = await w.release("0.8.0", (release) => release.state === "closed");
     expect(closed.close).toMatchObject({ mergeCommit: w.remoteAt("refs/heads/main"), tagged: true, says: null });
     expect(w.gh.calls().filter((call) => call.startsWith("pr merge"))).toHaveLength(1);
+  });
+
+  it("says no more that Owlery does not know once a read finds the pull request open, though a later call of that same read fails, whose words the row then gives (#1641, M4, M8)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => (gh.set("lost-80"), gh.set("refuse-80", "GraphQL: Head branch was modified. Review and try the merge again.")) });
+    await w.release("0.8.0", (release) => release.close?.says?.startsWith("Owlery does not know whether GitHub merged the pull request") === true);
+    // The list of the pull requests into the branch, which the close reads after its view of the release's own, fails from here on.
+    w.gh.set("fail-list", "HTTP 502: Bad Gateway");
+    w.gh.drop("lost-80");
+    w.gh.drop("view-fails-80");
+    const read = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Owlery could not read the close of release 0.8.0") === true);
+    expect(read.close?.says).toContain("HTTP 502: Bad Gateway");
   });
 
   it("reads the release's work and the pull requests open into its branch again before its merge, and merges nothing while a pull request opened into the branch after the release's own is open (round 1's finding 4)", async () => {

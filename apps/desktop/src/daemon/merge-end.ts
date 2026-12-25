@@ -31,13 +31,16 @@ export type MergeBecame = { is: "merged"; after: Viewed } | { is: "closed"; afte
 /** What the hold of a work item's merge that GitHub did not make ends with: when Owlery asks again, and the person's own way before that. */
 export const WATCH_ASKS_AGAIN = `Owlery asks again once the head or the checks change, and "Merge" in the work item's view asks at once.`;
 
+/** What the hold of a release's merge that GitHub did not make ends with: the close asks again by itself, since a release's row holds no "Merge". */
+export const CLOSE_ASKS_AGAIN = "Owlery asks again at each read of the release's close.";
+
 /** What the hold of a work item's merge that waits for the end of another ends with (`merge-turns.ts#unreadSays`): the person's own way, which that wait does not hold. */
 export const PRESS_ASKS = `"Merge" in the work item's view asks at once.`;
 
 /** The first line of a thrown value, with no full stop at its end. */
 export const failedLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
 
-/** The head and the checks a merge is asked at, as a key: a merge that left the pull request open is asked again only once they change. */
+/** The head and the checks a merge is asked at, as a key: the watch asks a merge that left the pull request open again only once they change, and a release's close asks none again at them after GitHub took one. */
 export const asksAt = (head: string, viewed: Pick<PullRequest, "list" | "listCount">): string => JSON.stringify([head, viewed.list, viewed.listCount]);
 
 /** Names in backticks, one after the other. */
@@ -48,28 +51,32 @@ const named = (checks: readonly RequiredCheck[]): string => [...new Set(checks.m
  * or null where they show nothing: each required check that the pull request's
  * checks at the call's head hold no passed, skipped or neutral run of; and
  * where none is missing so, each that a rule counts from one app alone, since
- * the read of the checks does not say which app a run came from. A read at
- * another head shows nothing of the call's, and a list that GitHub's count
+ * the read of the checks does not say which app a run came from. That one
+ * stands beside any refusal, one for another reason among them, so it claims
+ * no more than that it may be a reason. `after` is a read at the call's own
+ * head, as a read at another shows nothing of the call's, and a list that GitHub's count
  * passes may leave a passed run out, so a check it does not hold is not
  * called missing.
  */
-function requiredSays({ head, base, required }: MergeCall, after: Pick<Viewed, "head" | "list" | "listCount">): string | null {
-  if (after.head !== head || required.length === 0) return null;
+function requiredSays({ base, required }: MergeCall, after: Pick<Viewed, "list" | "listCount">): string | null {
+  if (required.length === 0) return null;
   const lets = new Set(after.list.filter(({ state }) => state === "passed" || state === "skipped" || state === "neutral").map(({ name }) => name));
   const missing = required.filter(({ context }) => !lets.has(context));
   if (missing.length > 0) return after.listCount > after.list.length ? null : `The rules on ${base} require ${named(missing)}, of which GitHub lists no passed run at the head.`;
   const ofApp = required.filter(({ app }) => app !== null);
-  return ofApp.length === 0 ? null : `The rules on ${base} count ${named(ofApp)} from one GitHub App alone, and Owlery's read does not say which app a run came from.`;
+  return ofApp.length === 0 ? null : `The rules on ${base} count ${named(ofApp)} from one GitHub App alone, and Owlery's read does not say which app a run came from, so that may be a reason.`;
 }
 
-/** The hold of a pull request that a read after the call reads open (M2, M3 and M7): where the call ended with 0, that GitHub took it, which is no wait for the person; and otherwise `gh`'s line, what the reads show of the required checks, and `again`, when it is asked again, where the caller gives one. */
-export function openAfter(call: MergeCall, after: Pick<Viewed, "head" | "list" | "listCount">, again: string | null): OpenAfter {
+/** The hold of a pull request that a read after the call reads open (M2, M3 and M7): where the call ended with 0, that GitHub took it, which is no wait for the person; and otherwise `gh`'s line, what the reads show of the required checks, and `again`, when it is asked again. Where that read shows another head than the call named, GitHub refused a head that is no longer there, which the next read judges by itself: the hold says so in place of `again`, and is no wait for the person. */
+export function openAfter(call: MergeCall, after: Pick<Viewed, "head" | "list" | "listCount">, again: string): OpenAfter {
   if (call.failed === null) return { held: "GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks." };
-  return { held: [`Owlery's merge did not go through: ${call.failed}.`, requiredSays(call, after), again].filter((each) => each !== null).join(" "), personHold: "call" };
+  const failed = `Owlery's merge did not go through: ${call.failed}.`;
+  if (after.head !== call.head) return { held: `${failed} The pull request's head is no longer the one Owlery asked to merge, and Owlery judges the one it has now at its next read.` };
+  return { held: [failed, requiredSays(call, after), again].filter((each) => each !== null).join(" "), personHold: "call" };
 }
 
 /** What became of the call, from the read of the pull request after it, which `read` makes. A read that throws gives the sentence that Owlery does not know. */
-export async function mergeBecame(read: () => Promise<Viewed>, call: MergeCall, again: string | null): Promise<MergeBecame> {
+export async function mergeBecame(read: () => Promise<Viewed>, call: MergeCall, again: string): Promise<MergeBecame> {
   let after: Viewed;
   try {
     after = await read();

@@ -653,7 +653,7 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     await says("The pull request's base on GitHub is now main, and Owlery judged its merge into release/next, so it does not merge it.");
     w.set("refuse-91", "GraphQL: Base branch was modified. Review and try the merge again.");
     w.drop("base-again-91");
-    await says("Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Base branch was modified. Review and try the merge again.");
+    await says("Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Base branch was modified. Review and try the merge again. Owlery asks again at each read of the release's close.");
     // GitHub takes the merge and does not read the pull request merged after it, as where it queues the merge.
     w.set("accept-91", "");
     w.drop("refuse-91");

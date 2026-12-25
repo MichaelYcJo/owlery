@@ -36,6 +36,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
+import { unreadSays } from "../src/daemon/merge-turns";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { chainStoppedSays } from "../src/daemon/chain/says";
 import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up";
@@ -593,6 +594,35 @@ describe("the turn of a base among the delegated work items that wait on its tip
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
     await w.c.chain(w.second.id, "rested");
     expect([w.merged(w.second), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([[w.at.second, head(w.first.worktree)], ["merged 1"]]);
+  });
+
+  it("starts no second bring-up of the work item that holds the base's turn itself while no read says what became of the merge of another, says why on its pull request, and brings it up once a read has answered (#1641, *Scope* item 3)", async () => {
+    const w = await waiting("false", { "other.txt": "Other work\n" });
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    await w.c.chain(w.first.id, "rested");
+    // The first's failed check frees the turn, which the second takes with its bring-up and keeps while its own check runs.
+    w.gh.set("failing-1");
+    w.gh.set("pending-2");
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => w.merged(w.second));
+    await w.c.chain(w.second.id, "rested");
+    const brought = head(w.second.worktree);
+    w.c.send({ type: "readLists", requestId: 8 });
+    await w.c.message("done", (m) => m.requestId === 8);
+    // Then the first merges with no read to say so, and the second's check has passed at a head that lacks what that merge brought.
+    w.gh.set("lost-1");
+    w.gh.unset("failing-1");
+    w.gh.unset("pending-2");
+    for (const requestId of [9, 10]) {
+      w.c.send({ type: "readLists", requestId });
+      await w.c.message("done", (m) => m.requestId === requestId);
+    }
+    expect([w.c.workItem(w.second.id)?.pullRequest?.held?.endsWith(` ${unreadSays(BASE, { url: urlOf(w.first.id), of: `the work item "${TWO[0]!}"`, stands: () => true })}`), head(w.second.worktree)]).toEqual([true, brought]);
+    w.gh.unset("lost-1");
+    w.gh.unset("view-fails-1");
+    w.c.send({ type: "readLists", requestId: 11 });
+    await w.c.until(() => (head(w.second.worktree) === brought ? undefined : true));
+    expect(w.merged(w.second)).toEqual([brought, head(w.first.worktree)]);
   });
 
   it("frees the turn at the read that finds a check of the holder's merged head failed, and merges the base into the other at that read (A12)", async () => {
