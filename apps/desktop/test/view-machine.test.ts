@@ -1,6 +1,10 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, leftWorktreeRows, machineAhead, machineDialog, machineQueue, queuedAhead } from "../src/renderer/view/machine";
+import { capChanges, type CapRow, heavyQueue, heavyRanRows, keepAwakeControl, leftWorktreeRows, machineAhead, machineDialog, machineQueue, queuedAhead, queueLabel, stageAhead, stageDiskSays } from "../src/renderer/view/machine";
+import { chainSays } from "../src/renderer/view/facts";
+import { type HeadlessInfo, NO_WORK_ITEM } from "../src/shared/protocol-sessions";
+import { OPENED } from "../src/renderer/view/release";
+import { asked, proposalSays } from "../src/renderer/view/release-proposal";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { Cap, Machine } from "../src/shared/protocol-machine";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -22,7 +26,7 @@ describe("machineDialog", () => {
   /** The owner's Mac as the framer's probe read it, with one work item standing and nothing measured. */
   it("states the reading in one sentence, and gives each cap a row with its value, its default's sentence and whether it follows the default (scenario 1)", () => {
     expect(machineDialog(MACHINE)).toEqual({
-      reading: "36 GB of memory, 12 cores of which 6 are performance cores, a load of 3.9, and 25.1 GB free of 494.4 GB on the worktrees' disk.",
+      reading: "36 GB of memory, 12 cores of which 6 are performance cores, a load of 3.9, and 25 GB free of 494.4 GB on the worktrees' disk.",
       rows: [
         { cap: "agents", label: "Agents at once", value: 6, proposed: 6, isDefault: true, says: "The default is 6: the 6 performance cores, fewer than the 27 that half of 36 GB holds at 679 MB an agent (not measured on this Mac yet)." },
         { cap: "worktrees", label: "Worktrees", value: null, proposed: null, isDefault: true, says: "Nothing is proposed until a worktree is measured on this Mac." },
@@ -78,6 +82,17 @@ describe("machineDialog", () => {
     expect(machineDialog(MACHINE)?.rows.map(({ cap }) => cap)).not.toContain("usageHold");
   });
 
+  it("gives the disk kept free its row after the limit on heavy commands, in whole gigabytes, with the number a person set, 0 among them, and draws none against a daemon that sends no `diskKeptFree`, whose worktrees' sentence says 10 GB (N1, N4)", () => {
+    const measured: Machine = { ...MACHINE, worktrees: { ...MACHINE.worktrees, proposed: 35, perWorktreeBytes: 440_000_000 } };
+    const rows = machineDialog({ ...measured, diskKeptFree: { proposed: 10, set: null }, usageHold: { proposed: 90, set: null } })?.rows;
+    expect(rows?.map(({ cap }) => cap)).toEqual(["agents", "worktrees", "panes", "scrollback", "heavyCommands", "diskKeptFree", "usageHold"]);
+    expect(rows?.[5]).toEqual({ cap: "diskKeptFree", label: "Disk kept free", value: 10, proposed: 10, isDefault: true, says: expect.stringMatching(/^The default is 10 GB\. /) as unknown as string });
+    expect(machineDialog({ ...measured, diskKeptFree: { proposed: 10, set: 0 } })?.rows.at(-1)).toMatchObject({ cap: "diskKeptFree", value: 0, proposed: 10, isDefault: false });
+    const older = machineDialog(measured)?.rows;
+    expect(older?.map(({ cap }) => cap)).not.toContain("diskKeptFree");
+    expect(older?.[1]?.says).toMatch(/, with 10 GB kept free\.$/);
+  });
+
   it("shows nothing against a daemon that sent no `machine`: one of an earlier build, or one given no reader, and the Machine button is then hidden (scenario 10)", () => {
     expect(machineDialog(null)).toBeNull();
   });
@@ -126,6 +141,42 @@ describe("the queue of the agents", () => {
     expect(machineQueue({ ...QUEUED, agents: { ...QUEUED.agents, queue: [11] } }, HEADLESS, [LOGIN])).toEqual([{ title: "", waits: "Session 11" }]);
     expect(machineQueue(MACHINE, HEADLESS, [LOGIN, CHAINED])).toEqual([]);
     expect(machineQueue(null, HEADLESS, [LOGIN, CHAINED])).toEqual([]);
+  });
+
+  it("says that a session waits for disk space while the daemon says the disk holds the queue, whatever its place and whatever the cap leaves, in the line, at the foot and over the dialog's list, and says the machine where the daemon says so or is of an earlier build (D2, D6 of #1258)", () => {
+    const low = { ...QUEUED, reading: { ...QUEUED.reading, disk: { freeBytes: 9_960_000_000, totalBytes: 494_384_795_648 } } };
+    const held: Machine = { ...low, diskKeptFree: { proposed: 10, set: null, holds: true } };
+    expect([queuedAhead(1, HEADLESS, held), queuedAhead(3, HEADLESS, held)]).toEqual(["disk", null]);
+    expect(secondRow(LOGIN, undefined, false, machineAhead(LOGIN, HEADLESS, held))).toEqual({ says: "machine", text: "Waiting for disk space" });
+    // The person may have to end the wait for the disk, so it is said before a heavy command that waited first.
+    expect(machineAhead({ ...LOGIN, machineWait: { name: "test", since: 1, ahead: 2 } }, HEADLESS.map((info) => ({ ...info, queuedAt: 5 })), held)).toBe("disk");
+    expect(queueLabel(held)).toBe("Waiting for disk space");
+    // The free disk is rounded down, so the foot never says that what is kept free is free.
+    const says = 'Waiting for disk space: 9.9 GB of the worktrees\' disk is free, not counting what macOS can clear by itself, and 10 GB is kept free. Free some space, or lower "Disk kept free" in the Machine dialog, and the stage starts with no other press.';
+    expect(chainSays(CHAINED, stageAhead(CHAINED, held), stageDiskSays(CHAINED, held))).toBe(says);
+    for (const machine of [low, { ...low, diskKeptFree: { proposed: 10, set: null, holds: false } }]) {
+      expect([queuedAhead(1, HEADLESS, machine), queueLabel(machine), stageDiskSays(CHAINED, machine)]).toEqual([1, "Waiting for the machine", null]);
+      expect(chainSays(CHAINED, stageAhead(CHAINED, machine), stageDiskSays(CHAINED, machine))).toBe("Waiting for the machine");
+    }
+    // A chain whose stage works says its stage, though another session waits for the disk.
+    const working: Machine = { ...held, agents: { ...held.agents, queue: [7] } };
+    expect(chainSays(CHAINED, stageAhead(CHAINED, working), stageDiskSays(CHAINED, working))).toBe("Review round 2 is running.");
+  });
+
+  it("says for a session of a release what the foot says for a stage, to the ask or the release it was begun for alone, and nothing where it works, where the cap alone holds it, and of a daemon of an earlier build (D11 of #1258)", () => {
+    const begun = (id: number, releaseId: number | null, state: HeadlessInfo["state"] = "queued") => headless(id, { workItemId: NO_WORK_ITEM, state, begunFor: { repositoryId: 1, releaseId } });
+    // An earlier ask of the same repository ended, and is listed first.
+    const sessions = [begun(6, null, "finished"), begun(7, null), begun(8, 4), begun(9, 5, "working"), headless(3, { workItemId: NO_WORK_ITEM, state: "queued" })];
+    const held: Machine = { ...QUEUED, reading: { ...QUEUED.reading, disk: { freeBytes: 8.2e9, totalBytes: 494_384_795_648 } }, agents: { ...QUEUED.agents, queue: [3, 8, 7] }, diskKeptFree: { proposed: 10, set: null, holds: true } };
+    const says = (repositoryId: number, releaseId: number | null, machine: Machine | null = held) => stageDiskSays({ repositoryId, releaseId }, machine, sessions);
+    const words = stageDiskSays(CHAINED, held)?.replace("the stage starts", "the session starts");
+    expect(words).toContain("Waiting for disk space: 8.2 GB");
+    expect([says(1, null), says(1, 4)]).toEqual([words, words]);
+    expect([says(1, 5), says(1, 6), says(2, null), says(2, 4), says(1, null, null)]).toEqual([null, null, null, null, null]);
+    expect(says(1, null, { ...held, diskKeptFree: { proposed: 10, set: null, holds: false } })).toBeNull();
+    // The dialog says them in the place of what says that the session works.
+    expect(proposalSays(asked(OPENED, 21), says(1, null))).toEqual({ says: words, refusal: false });
+    expect(proposalSays(OPENED, says(1, null)).says).not.toBe(words);
   });
 
   it("counts how many go before a work item's first session that waits, and gives null for a work item none of whose sessions waits and against a daemon that keeps no cap", () => {
@@ -215,6 +266,7 @@ describe("capChanges", () => {
     panes: { text: text.panes ?? "8", toDefault: toDefault.includes("panes") },
     heavyCommands: { text: text.heavyCommands ?? "1", toDefault: toDefault.includes("heavyCommands") },
     scrollback: { text: text.scrollback ?? "5000", toDefault: toDefault.includes("scrollback") },
+    diskKeptFree: { text: text.diskKeptFree ?? "10", toDefault: toDefault.includes("diskKeptFree") },
     usageHold: { text: text.usageHold ?? "90", toDefault: toDefault.includes("usageHold") },
   });
 
@@ -237,6 +289,13 @@ describe("capChanges", () => {
     // Text a number is read from in another notation is no whole number as a person types one.
     expect(capChanges(rows({}), fields({ agents: "1e1" }))).toEqual({ refusal: "The cap on agents at once is a whole number from 1." });
     expect(capChanges(rows({}), fields({ panes: "17" }))).toEqual({ refusal: "The cap on panes side by side is a whole number from 1 to 16." });
+  });
+
+  it("sends the disk kept free a person typed, 0 among them, and refuses any other text in the daemon's sentence, with nothing of the Save sent (N3)", () => {
+    const kept: CapRow[] = [...rows({}), { cap: "diskKeptFree", label: "Disk kept free", value: 10, proposed: 10, isDefault: true, says: "" }];
+    expect(capChanges(kept, fields({ diskKeptFree: "0" }))).toEqual({ caps: { diskKeptFree: 0 } });
+    expect(capChanges(kept, fields({ diskKeptFree: "1000" }))).toEqual({ caps: { diskKeptFree: 1000 } });
+    for (const text of ["-1", "2.5", "10 GB", "9".repeat(400)]) expect(capChanges(kept, fields({ agents: "3", diskKeptFree: text })), text).toEqual({ refusal: "The disk kept free is a whole number of gigabytes from 0." });
   });
 
   it("sends the limit on heavy commands a person typed, and refuses one over the machine's cores in the daemon's sentence", () => {

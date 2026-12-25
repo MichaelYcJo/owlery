@@ -32,6 +32,9 @@ import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
 import { stopsSays } from "../src/daemon/version-files";
 import { releaseMergeWords } from "../src/shared/protocol-release";
 import { settled } from "./daemon-run";
+import { stageDiskSays } from "../src/renderer/view/machine";
+import { READING } from "./daemon-machine-cases";
+import { told } from "./daemon-role-sessions-cases";
 import { BRANCH, F, NOW, RELEASE, T, settling, write } from "./release-settle-world";
 import { git } from "./repositories";
 
@@ -334,6 +337,17 @@ describe("the settler's judgment of a release's settle", () => {
     const moved = tipWith(w, { "docs/rules.md": "# Rules\n\nMoved.\n" });
     await run.release((release) => release.close?.says === judgmentSays.unfinished("0.8.0", moved, "the fake adapter was told to fail"));
     expect(adapter.starts).toHaveLength(3);
+  });
+
+  it("lists the settler's session that waits for the disk with the release it settles, so the window says what holds the settle back (D11 of #1258)", async () => {
+    const w = await settling();
+    const tip = tipWith(w, DESIGNED);
+    const adapter = settler(w.remote, {});
+    const run = await w.start({ roleAdapter: adapter, machine: { read: () => ({ ...READING, disk: { freeBytes: 2e9, totalBytes: 494_384_795_648 } }), memoryOf: () => Promise.resolve(new Map()), sizeOf: () => Promise.resolve(null) } });
+    await run.release((release) => release.close?.says === judgmentSays.working("0.8.0", tip));
+    const { machine } = await run.c.message("machine", (m) => m.machine.diskKeptFree?.holds === true);
+    expect(stageDiskSays({ repositoryId: RELEASE.repositoryId, releaseId: RELEASE.id }, machine, told(run.c))).toContain("Waiting for disk space: 2 GB");
+    expect(adapter.starts).toEqual([]);
   });
 
   it("begins no second session beside one that works while the setting is turned off and on, and opens the settle once it ends (A7, A13)", async () => {
