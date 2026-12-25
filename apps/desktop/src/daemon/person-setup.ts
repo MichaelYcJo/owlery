@@ -1,9 +1,9 @@
 // What a new worktree's setup is, a subject of its own (#1094): the command
 // and the patterns the repository's two files hold (`worktree-setup.ts#readSetup`)
 // with the ones the person set for that repository. A command of the person's
-// runs in place of the repository's, and patterns of the person's are read
-// after the repository's, so git takes the two texts as one list. The person's
-// setup is the daemon's state: the store keeps it with the repository
+// runs in place of the repository's, and patterns of the person's add to what
+// the repository's give a new worktree, or, with `!` in front, keep a path out
+// of it whoever named it (`included-paths.ts`). The person's setup is the daemon's state: the store keeps it with the repository
 // (`repositories.ts#StoredRepository`'s `setupOwn`), only a client's
 // `setRepository` sets it, and neither text is written in the repository. No
 // text a repository's file holds becomes one of the person's here. Whether a
