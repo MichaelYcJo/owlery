@@ -145,10 +145,10 @@ describe("the questions a stage's answer asks", () => {
     expect(ruled(w.a.worktree)).toEqual(["On question 1: ", "On question 2: "]);
   });
 
-  it("are committed alone, with the step the answer left, where a build left no phase record; the phase is then built again, and a question it asks again in the same words gets no second block and no second ruling (Q2, Q9)", async () => {
+  it("are committed alone, with the step the answer left, where a build left no phase record; the phase is then built again, and a question it asks again as it asked it gets no second block and no second ruling, while the same words on other grounds are another question (Q2, Q9)", async () => {
     let built = 0;
-    // The second build asks the first question again for another reason, beside a new one.
-    const again = `${askBlock({ asks: STORE, grounds: "Still none." })}\n${askBlock({ asks: TITLE, grounds: "The frame names none." })}`;
+    // The second build asks the first question again as it was, the second on other grounds, and a new one.
+    const again = `${askBlock({ asks: STORE, grounds: "The frame names none." })}\n${askBlock({ asks: FLAG, grounds: "Its page is gone." })}\n${askBlock({ asks: TITLE, grounds: "The frame names none." })}`;
     const crafter = (cwd: string, prompt: string): string => ((built += 1) === 1 ? `${leavesBlock("Publish the page.", "`make`", "It leaves the machine.")}\n${ASKS}` : `${builds(cwd, prompt) ?? ""}\n${again}`);
     const { adapter, started } = noted(roles({ proofer: clean, crafter }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
@@ -161,8 +161,8 @@ describe("the questions a stage's answer asks", () => {
     expect(alone.map(({ paths }) => paths)).toEqual([[`${directoryOf(worktree)}/decisions.md`]]);
     const [commit = ""] = under(worktree, "chore: record the questions a stage asked");
     expect([questionsAt(worktree, commit).map(([, words]) => words), recordAt(worktree, commit).steps.length]).toEqual([[STORE, FLAG], 1]);
-    expect(questionsAt(worktree).map(([, words]) => words)).toEqual([STORE, FLAG, TITLE]);
-    expect(started.filter(({ role }) => role?.role === "orchestrator").map(({ prompt }) => given(prompt))).toEqual([[STORE, FLAG], [TITLE]]);
+    expect(questionsAt(worktree).map(([, words]) => words)).toEqual([STORE, FLAG, FLAG, TITLE]);
+    expect(started.filter(({ role }) => role?.role === "orchestrator").map(({ prompt }) => given(prompt))).toEqual([[STORE, FLAG], [FLAG, TITLE]]);
     expect(status(worktree)).toEqual([]);
   });
 

@@ -9,7 +9,7 @@
 // question of an inspector stands in `inspection.md` and is tied to its
 // ruling by `inspector-ruling.ts`.
 import type { ChainStageKind } from "../../shared/protocol-chain";
-import { type AskingStage, type DecisionRecord, type NewStageQuestion, type StageQuestion, oneLine, readDecisionRecord, withStageQuestion } from "../decision-record-text";
+import { type AskingStage, type DecisionRecord, type NewStageQuestion, type StageQuestion, readDecisionRecord, withStageQuestion } from "../decision-record-text";
 import { type Ask, asksOf } from "./answers";
 import { ORCHESTRATOR } from "./judgments";
 
@@ -28,14 +28,19 @@ export function questionsOfStage(kind: ChainStageKind, round: number, answer: st
 
 /**
  * The text with each question given at its end, but for one the record
- * already holds: the same words asked at the same stage, whatever its grounds
- * and its options. So a stage that runs again adds no second block, and a
- * question that has its ruling is not ruled on again.
+ * already holds: the same words at the same stage, on the same grounds and
+ * with the same options and default. So a stage that runs again and hands
+ * back the same question adds no second block, and that question is not
+ * ruled on again. Every pass under one round bears one stage, `fix-pass` and
+ * the round, so its grounds are what tell a question of one from the same
+ * words asked by another.
  */
 export function withStageQuestions(text: string, questions: readonly NewStageQuestion[]): string {
   return questions.reduce((next, question) => {
-    const { asks, at } = question;
-    const held = readDecisionRecord(next).stageQuestions.some((each) => each.asks === oneLine(asks) && each.at.stage === at.stage && each.at.number === at.number);
+    // Each side as the record writes and reads it, but for the id and the line its block takes.
+    const whole = (text: string): string[] => readDecisionRecord(text).stageQuestions.map((each) => JSON.stringify({ ...each, id: 0, line: 0 }));
+    const [given = ""] = whole(withStageQuestion("", question));
+    const held = whole(next).includes(given);
     return held ? next : withStageQuestion(next, question);
   }, text);
 }

@@ -68,9 +68,13 @@ describe("the questions of a stage's answer", () => {
     expect((["frame", "inspection", "judgment"] as const).flatMap((kind) => questionsOfStage(kind, 1, ANSWER))).toEqual([]);
   });
 
-  it("are added but for one the record holds in the same words at the same stage, whatever its grounds, its options and its ruling (Q9)", () => {
+  it("are added but for one the record holds whole at the same stage, whatever its ruling and the lines it was written on, and one asked in its words on other grounds, with other options or another default is another question (Q9)", () => {
     const ruled = decision(ASKED, stageRulingGrounds(1, "The frame."));
-    expect(withStageQuestions(ruled, [ask(" Rename\nthe file? ", { grounds: "Asked again.", default: null, options: [{ label: "yes", implies: "" }] })])).toBe(ruled);
+    expect(withStageQuestions(ruled, [ask(" Rename\nthe file? ", { grounds: "The frame\ndoes not say. " })])).toBe(ruled);
+    const options = [{ label: "yes", implies: "" }];
+    const others = [ask("Rename the file?", { grounds: "The case of failure 2 names it." }), ask("Rename the file?", { options }), ask("Rename the file?", { options, default: "yes" })];
+    const more = withStageQuestions(ruled, others);
+    expect([unruled(more), withStageQuestions(more, others) === more]).toEqual([[3, 4, 5], true]);
     const asked = withStageQuestions(ruled, [ask("Rename the file?", { at: { stage: "build", number: 2 } }), ask("Rename the file?", { at: { stage: "round", number: 1 } }), ask("Rename a file?"), ask("Rename a file?")]);
     expect(readDecisionRecord(asked).stageQuestions.map(({ id, asks, at }) => [id, asks, at.stage, at.number])).toEqual([[1, "Rename the file?", "build", 1], [3, "Rename the file?", "build", 2], [4, "Rename the file?", "round", 1], [5, "Rename a file?", "build", 1]]);
   });

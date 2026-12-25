@@ -319,7 +319,7 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
   return null;
 }
 
-/** Commits alone each question of the kept commit's blocks that the branch's head holds in no block, in the same words at the same stage, and gives null where the head then holds each, or why the commit was refused. A commit of this build holds its questions, so only one an earlier build kept, which had them beside its blocks (`stage-commit-kept.ts#keptCommitOf`), leaves any. */
+/** Commits alone each question of the kept commit's blocks that the branch's head holds in no block (`chain/stage-questions.ts#withStageQuestions`), and gives null where the head then holds each, or why the commit was refused. A commit of this build holds its questions, so only one an earlier build kept, which had them beside its blocks (`stage-commit-kept.ts#keptCommitOf`), leaves any. */
 async function commitsQuestions(place: Place, kept: KeptCommit): Promise<Unfinished | null> {
   const { worktree, directory } = place;
   const asked = kept.blocks.flatMap(({ is, text }) => (is === "ask" ? readDecisionRecord(text).stageQuestions : []));
