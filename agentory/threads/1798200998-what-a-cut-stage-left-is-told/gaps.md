@@ -1,0 +1,28 @@
+# Closing memo: 1798200998-what-a-cut-stage-left-is-told
+
+## Not verified
+
+```aicd
+unverified: 1
+item: T2 and the issue's Done when up to the merge, with a real session: `pnpm --filter @owlery/desktop run role:run:run-files`, whose second case closes the daemon while a real build works after it wrote `.vscode/tasks.json`, finishes the phases by a commit, starts a second daemon and reads that the decision's commit stands when round 1 is listed; its first case holds that a stage nothing cut is marked as before
+answerer: before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*; the run's bound is 45 minutes, as `frame/plan.md` *Phases* states it
+state: open
+```
+
+```aicd
+unverified: 2
+item: that no shot changes: `pnpm --filter @owlery/desktop run screenshots`, owed because the change touches paths of its entry in `Check inputs`
+answerer: before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*; no shot is expected to change, and none is committed
+state: open
+```
+
+```aicd
+unverified: 3
+item: the whole suite, the repository-wide lint and the typecheck, at the work item's first broad run
+answerer: the broad run
+state: open
+```
+
+## Not done
+
+nothing

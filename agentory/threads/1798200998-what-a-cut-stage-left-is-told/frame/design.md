@@ -84,6 +84,36 @@ The work changes no flow a user follows. The person meets the decision where the
   section: 부분과 그 상태
   from: 그렇지 않고 데몬이 끝나면서 끊긴 단계가 시작하기 전과 그다음 단계의 시작 사이에 그런 파일이 달라졌으면 "A file that runs changed"라고 씁니다. 끊긴 단계나 사람이나 다른 프로그램이 바꿨을 수 있기 때문입니다. 포인터와 화면 낭독기에는 경로를 하나하나, 그 경로에 맞는 문구 아래에 밝힙니다.
   to: 포인터와 화면 낭독기에는 경로를 하나하나 밝힙니다.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: A stage's edit of a file the key names is no heavy decision.
+  to: A file the key names that differs after a stage is no heavy decision.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 키가 이름 붙인 파일을 단계가 고친 것은 무거운 결정이 아닙니다.
+  to: 키가 이름 붙인 파일이 단계의 앞과 뒤에서 다른 것은 무거운 결정이 아닙니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A stage's edit of a `.env` file is marked heavy, whether or not git ignores the file
+  to: A `.env` file that differs after a stage is marked heavy, whoever changed it, whether or not git ignores the file
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 단계가 `.env` 파일을 고친 것은 git이 그 파일을 무시하든 아니든, 커밋이 그것을 담든 아니든 무거운 결정으로 표시하며
+  to: 단계의 앞과 뒤에서 다른 `.env` 파일은 누가 고쳤든, git이 그 파일을 무시하든 아니든, 커밋이 그것을 담든 아니든 무거운 결정으로 표시하며
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: check: apps/desktop/test/run-files.test.ts apps/desktop/test/chain-run-files.test.ts apps/desktop/test/chain-run-files-live.test.ts
+  to: check: apps/desktop/test/run-files.test.ts apps/desktop/test/chain-run-files.test.ts apps/desktop/test/chain-run-files-live.test.ts apps/desktop/test/cut-stage-files.test.ts apps/desktop/test/chain-cut-files.test.ts apps/desktop/test/cut-files-merge.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: check: apps/desktop/test/run-files.test.ts apps/desktop/test/chain-run-files.test.ts apps/desktop/test/chain-run-files-live.test.ts
+  to: check: apps/desktop/test/run-files.test.ts apps/desktop/test/chain-run-files.test.ts apps/desktop/test/chain-run-files-live.test.ts apps/desktop/test/cut-stage-files.test.ts apps/desktop/test/chain-cut-files.test.ts apps/desktop/test/cut-files-merge.test.ts
 
 ## Statements of a rewritten fact
 
