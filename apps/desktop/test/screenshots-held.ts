@@ -10,7 +10,7 @@
 // runs at usage", whole above the foot, opened after the view `machine` turned the ready worktree off.
 // `disk-held` is the view of the work item whose stage waits for the machine, while the
 // run keeps more of the disk free than the scene's reading has, so its line and its
-// foot say that the stage waits for disk space. Its leave lets the number follow its
+// foot say that the stage waits for disk space, and its session's line names the stage. Its leave lets the number follow its
 // default again, and the stage waits for the machine in every later view.
 import { app, HELD_ID, listed, QUEUED_ID } from "./screenshots-app";
 import { HANDED, HELD, HELD_AT, HOME, QUEUED } from "./screenshots-scene";
@@ -39,7 +39,7 @@ export function heldViews(inbox: () => Promise<void>): { show: Record<HeldView, 
         const line = `#repositories button[data-work-item="${String(QUEUED_ID)}"]`;
         await app.evaluate(`document.querySelector(${JSON.stringify(line)}).scrollIntoView({ block: "nearest" })`);
         await app.click(line);
-        await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && ${FOOT}.startsWith("Waiting for disk space: ") && ${FOOT}.includes("${String(KEPT_FREE)} GB is kept free")`, `the view of ${QUEUED}, whose foot says that its stage waits for disk space while ${String(KEPT_FREE)} GB is kept free`);
+        await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && ${FOOT}.startsWith("Waiting for disk space: ") && ${FOOT}.includes("${String(KEPT_FREE)} GB is kept free") && document.querySelector("#view-chain .session-name")?.textContent === "Proofer, round 1"`, `the view of ${QUEUED}, whose foot says that its stage waits for disk space while ${String(KEPT_FREE)} GB is kept free, and whose session's line names its stage`);
       },
       "machine-hold": async () => {
         await inbox();

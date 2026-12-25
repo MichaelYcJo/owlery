@@ -906,10 +906,12 @@
       #view-chain li:last-child { border-bottom: 0; }
       #view-chain .row { display: flex; gap: var(--space-3); align-items: center; }
       #view-chain .prompt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      /* A session's name, on one line: a session with no role has its prompt for a name, whose line breaks the line shows as spaces. */
+      #view-chain .session-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #view-chain .state { font-size: var(--size-caption); }
       #view-chain .answer { display: block; margin-top: var(--space-2); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      /* What a failed session's process printed on its error stream, under its error, as the process printed it. */
-      #view-chain .error-output { display: block; margin-top: var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      /* What a failed session's process printed on its error stream, under its error, as the process printed it, and a session's whole prompt under its line, above its answer. */
+      #view-chain .error-output, #view-chain .whole-prompt { display: block; margin-top: var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       /* The gate's line: its command in the fixed-width face after the words "Broad gate", or the name of the check the run is of, and, above what its command printed, which is drawn as a failed session's error output is, a note where the daemon kept the end alone. */
       #view-chain .gate .command { font-family: var(--font-mono); color: var(--ink-strong); }
       #view-chain .output-note { display: block; margin-top: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }

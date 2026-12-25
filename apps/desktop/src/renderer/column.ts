@@ -11,7 +11,7 @@ import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { keepKeyboard } from "./keyboard";
 import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
-import { chainList, chainSays, CHECK_OUTPUT_SHOWS, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, type PullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
+import { chainList, chainSays, CHECK_OUTPUT_SHOWS, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, type HeadlessLine, PROMPT_HIDES, PROMPT_SHOWS, pullRequestFacts, type PullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { askCheckOutput, checkOutputRead, initCheckOutput } from "./check-output";
 import { checkPickBox, initPullRequestComments, showPullRequestComments } from "./pull-request-comments";
 import { type CheckPick, commentsFacts } from "./view/pull-request-comments";
@@ -41,6 +41,8 @@ let checksDrawn: string | undefined;
 let gateRead: GateOutput | null = null;
 // The request a press of "Show output" is waiting on, with the work item and the run whose line was pressed.
 let gateRequest: { requestId: number; workItemId: number; startedAt: number } | undefined;
+// The sessions whose whole prompt stands under their line, each by its key (./view/facts, `promptKey`).
+const promptsOpened = new Set<string>();
 // What a press of "Answer the questions" does: it opens the question screen at the request it names.
 let openQuestions: (batch: number) => void = () => {};
 // The request "Answer the questions" opens the question screen at, while the section holds the button.
@@ -118,13 +120,48 @@ export function takeGateOutput(requestId: number, output: { text: string; cut: b
   return true;
 }
 
+/** A headless session's line of the list of the daemon's chain: the mark and the word of its state, its name on one line, "Stop" while it works or waits, "Show prompt" or "Hide prompt", its whole prompt while the person has it open, its answer or its error, and what a failed session's process printed on its error stream. */
+function sessionItem(line: HeadlessLine): HTMLLIElement {
+  const item = document.createElement("li");
+  const head = row(headlessIcon(line.mark, line.words), part("session-name", line.name), part(`state ${line.mark}`, line.words));
+  if (line.stop) {
+    const stop = document.createElement("button");
+    stop.className = "quiet";
+    stop.textContent = "Stop";
+    stop.title = "Stop this session";
+    stop.dataset.keyboard = `stop-session ${String(line.id)}`;
+    stop.addEventListener("click", () => send({ type: "stopHeadless", requestId: request(), id: line.id }));
+    head.append(stop);
+  }
+  const show = document.createElement("button");
+  show.type = "button";
+  show.className = "quiet";
+  show.textContent = line.opened ? PROMPT_HIDES : PROMPT_SHOWS;
+  show.title = line.opened ? "Hide what this session was asked" : "Show what this session was asked";
+  show.setAttribute("aria-expanded", String(line.opened));
+  show.dataset.keyboard = `session-prompt ${line.promptKey}`;
+  show.addEventListener("click", () => {
+    if (!promptsOpened.delete(line.promptKey)) promptsOpened.add(line.promptKey);
+    showChainList();
+  });
+  head.append(show);
+  item.append(head);
+  // The prompt, the answer and the error output are plain text, never markup, and their line breaks are kept by the style.
+  if (line.opened) item.append(part("whole-prompt", line.prompt));
+  item.append(part("answer", line.text));
+  if (line.errorOutput) item.append(part("error-output", line.errorOutput));
+  return item;
+}
+
 /**
  * Draws the list of the daemon's chain at the view's foot, above the inspection's
  * place (./view/facts, `chainList`): the line of the check the work item's
  * chain ran last, first, and the work item's headless sessions, or no list where it
- * holds no line. The line of a working session offers
+ * holds no line. The line of a session that works or waits offers
  * "Stop", which asks the daemon to stop it; the daemon answers
  * `done`, and the `headless` that follows carries the session as failed.
+ * Every session's line shows its whole prompt at a press of "Show prompt"
+ * and takes it away at the next.
  * The lines are drawn again only where the list's key is another (./view/facts,
  * `headlessKey`), so every `inbox` that changes nothing they show leaves
  * them, and the keyboard, as they are. Where they are drawn again while the
@@ -134,31 +171,14 @@ export function takeGateOutput(requestId: number, output: { text: string; cut: b
 export function showChainList(): void {
   const workItem = viewed();
   if (!workItem) return;
-  const { gate, lines, drawn } = chainList(held.headless, workItem, gateRead);
+  const { gate, lines, drawn } = chainList(held.headless, workItem, gateRead, promptsOpened);
   const key = headlessKey(workItem.id, lines, gate);
   if (key === chainDrawn) return;
   chainDrawn = key;
   chainListElement.hidden = !drawn;
   const items = [
     ...(gate ? [gateItem(workItem.id, gate)] : []),
-    ...lines.map((line) => {
-      const item = document.createElement("li");
-      const head = row(headlessIcon(line.mark, line.words), part("prompt", line.prompt), part(`state ${line.mark}`, line.words));
-      if (line.stop) {
-        const stop = document.createElement("button");
-        stop.className = "quiet";
-        stop.textContent = "Stop";
-        stop.title = "Stop this session";
-        stop.dataset.keyboard = `stop-session ${String(line.id)}`;
-        stop.addEventListener("click", () => send({ type: "stopHeadless", requestId: request(), id: line.id }));
-        head.append(stop);
-      }
-      item.append(head);
-      // The answer and the error output are plain text, never markup, and their line breaks are kept by the style.
-      item.append(part("answer", line.text));
-      if (line.errorOutput) item.append(part("error-output", line.errorOutput));
-      return item;
-    }),
+    ...lines.map(sessionItem),
   ];
   keepKeyboard(chainListElement, () => chainListElement.replaceChildren(...items));
 }

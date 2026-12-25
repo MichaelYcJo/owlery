@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, RUN_SETUP_SAYS, setupSection, TAKEN_READY_SAYS, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
+import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, promptKey, RUN_SETUP_SAYS, setupSection, TAKEN_READY_SAYS, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
 import { litBy } from "../src/renderer/view/inspection";
 import { setupMark, workItemEntries } from "../src/renderer/view/line";
 import { GATE_HEAD } from "../src/renderer/view/stages";
@@ -32,17 +32,17 @@ describe("withoutHeadless", () => {
 });
 
 describe("headlessLines", () => {
-  it("says each session's prompt, its state and its answer with the line breaks kept, the most recent first", () => {
+  it("says each session's name, its prompt apart, its state and its answer with the line breaks kept, the most recent first", () => {
     const sessions = [headless(1, { state: "finished", answer: "src/login/form.ts\nsrc/login/submit.ts" }), headless(2, { prompt: "And the tests?", answer: "test/" })];
     expect(headlessLines(sessions, LOGIN)).toEqual([
-      { id: 2, prompt: "And the tests?", state: "working", mark: "working", words: "working", text: "test/", errorOutput: "", stop: true },
-      { id: 1, prompt: "Which file holds the login form?", state: "finished", mark: "finished", words: "finished", text: "src/login/form.ts\nsrc/login/submit.ts", errorOutput: "", stop: false },
+      { id: 2, name: "Proofer, round", prompt: "And the tests?", promptKey: "2 1234", opened: false, state: "working", mark: "working", words: "working", text: "test/", errorOutput: "", stop: true },
+      { id: 1, name: "Proofer, round", prompt: "Which file holds the login form?", promptKey: "1 1234", opened: false, state: "finished", mark: "finished", words: "finished", text: "src/login/form.ts\nsrc/login/submit.ts", errorOutput: "", stop: false },
     ]);
   });
 
   it("shows a failed session's error in place of its answer", () => {
     const failed = headless(3, { state: "failed", answer: "src/lo", error: "the session exited with code 1 and gave no result" });
-    expect(headlessLines([failed], LOGIN)).toEqual([{ id: 3, prompt: "Which file holds the login form?", state: "failed", mark: "failed", words: "failed", text: "the session exited with code 1 and gave no result", errorOutput: "", stop: false }]);
+    expect(headlessLines([failed], LOGIN)).toEqual([{ id: 3, name: "Proofer, round", prompt: "Which file holds the login form?", promptKey: "3 1234", opened: false, state: "failed", mark: "failed", words: "failed", text: "the session exited with code 1 and gave no result", errorOutput: "", stop: false }]);
   });
 
   it("gives a failed session's error output after its error, with its line breaks kept, and none of a session that did not fail", () => {
@@ -55,7 +55,7 @@ describe("headlessLines", () => {
   });
 
   it("says Queued on the line of a session that waits for the machine, and offers Stop on it (scenario 4)", () => {
-    expect(headlessLines([headless(1, { state: "queued", queuedAt: 1234 })], LOGIN)).toEqual([{ id: 1, prompt: "Which file holds the login form?", state: "queued", mark: "no-agent", words: "Queued", text: "", errorOutput: "", stop: true }]);
+    expect(headlessLines([headless(1, { state: "queued", queuedAt: 1234 })], LOGIN)).toEqual([{ id: 1, name: "Proofer, round", prompt: "Which file holds the login form?", promptKey: "1 1234", opened: false, state: "queued", mark: "no-agent", words: "Queued", text: "", errorOutput: "", stop: true }]);
   });
 
   it("offers Stop on the line of a session that is working, and on no line of one that ended", () => {
@@ -65,6 +65,23 @@ describe("headlessLines", () => {
       { id: 2, stop: false },
       { id: 1, stop: true },
     ]);
+  });
+
+  it("names a session by its stage of the work item's chain and never by its prompt, one no stage of the chain names by its role and stage, and one with no role by the person's own words (A1 to A3 of #2004)", () => {
+    const stage: ChainStage = { kind: "round", round: 1, state: "working", failure: null, startedAt: 1000, endedAt: null, headlessId: 3, refusals: 0, gate: null };
+    const chained: WorkItem = { ...LOGIN, chain: { state: "running", says: "", stages: [stage], since: 1000 } };
+    const sessions = [headless(1, { role: null, prompt: "Read the form\nand say why it fails" }), headless(2), headless(3)];
+    expect(headlessLines(sessions, chained).map(({ name }) => name)).toEqual(["Proofer, round 1", "Proofer, round", "Read the form\nand say why it fails"]);
+  });
+
+  it("opens the prompt of the session it was asked for alone: through its wait and its start, and not of a session a new daemon gives the same id (A5 of #2004)", () => {
+    const waits = headless(1, { state: "queued", startedAt: 1234, queuedAt: 1234 });
+    const opened = new Set([promptKey(waits)]);
+    const of = (...sessions: HeadlessInfo[]): boolean[] => headlessLines(sessions, LOGIN, opened).map((line) => line.opened);
+    expect(of(waits, headless(2))).toEqual([false, true]);
+    expect(of(headless(1, { startedAt: 5678, queuedAt: 1234 }))).toEqual([true]);
+    expect(of(headless(1, { startedAt: 9999 }))).toEqual([false]);
+    expect(chainList([waits], LOGIN, null, opened).lines).toEqual(headlessLines([waits], LOGIN, opened));
   });
 
   it("gives the lines of the one work item alone", () => {
@@ -79,7 +96,7 @@ describe("headlessLines", () => {
     const key = (held: readonly HeadlessInfo[], workItem: WorkItem): string => headlessKey(workItem.id, headlessLines(held, workItem));
     const drawn = key(sessions, LOGIN);
     expect(key([...sessions], { ...LOGIN, pinned: true, newCommits: 3 })).toBe(drawn);
-    const others = [key([headless(3, { answer: "Reading" }), sessions[1]!], LOGIN), key([headless(3, { state: "failed", error: "stopped" }), sessions[1]!], LOGIN), key(sessions.map((info) => ({ ...info, workItemId: 2 })), SEARCH)];
+    const others = [key([headless(3, { answer: "Reading" }), sessions[1]!], LOGIN), key([headless(3, { state: "failed", error: "stopped" }), sessions[1]!], LOGIN), key(sessions.map((info) => ({ ...info, workItemId: 2 })), SEARCH), headlessKey(LOGIN.id, headlessLines(sessions, LOGIN, new Set([promptKey(sessions[0]!)])))];
     expect(new Set([drawn, ...others]).size).toBe(others.length + 1);
   });
 });
