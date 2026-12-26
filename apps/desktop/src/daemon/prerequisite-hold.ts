@@ -48,7 +48,7 @@ export interface HoldBase {
   fetchFailed?: string;
 }
 
-/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says, each issue that holds the build with what the sentence says of it, in the block's order, one the sentence names on a ring among them (`Chain.waitsFor`), the ids of the archived work items it waits for: of each named issue that has not merged, those that store no merged pull request, each of which lets its issue pass once it merged, and the issues GitHub's answer can move the judgment by (`asks`): each that holds the build, and each on the ring the sentence names but the work item's own. */
+/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says, each issue that holds the build with what the sentence says of it, in the block's order, one the sentence names on a ring among them (`Chain.waitsFor`), the ids of the archived work items it waits for: of each named issue that has not merged, those that store no merged pull request, each of which lets its issue pass once it merged, and the issues GitHub's answer can move the judgment by (`asks`): each that holds the build, and each other than the work item's own on the ring the sentence names or on a ring that marks an issue as the person's. */
 export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string; waitsFor: WaitedIssue[]; archived: number[]; asks: number[] };
 
 /** Where one work item of a named issue stands, the first passing the hold and each after it holding the build, in the order the hold prefers one of an issue's work items over another. */
@@ -121,28 +121,20 @@ function heldSays(issue: number, found: { item: Prerequisite; standing: Standing
   }
 }
 
-/** The issues of a ring the work item stands in, from its own issue through the issues each is built after back to it, or null where it stands in none. An issue that has merged, by a work item of it or by GitHub's answer, breaks the ring. */
-function ringOf(own: number, named: readonly number[], held: (issue: number) => readonly Prerequisite[], done: ReadonlyMap<number, IssueDone>): number[] | null {
+/** The issues of a ring of plans the issue given stands on, from it through the issues each is built after back to it, or null where it stands on none. `after` gives the issues the plans of an issue's work items name. */
+function ringOf(issue: number, after: (issue: number) => readonly number[]): number[] | null {
   const seen = new Set<number>();
-  const walk = (issue: number, path: readonly number[]): number[] | null => {
-    if (issue === own) return [...path];
-    if (seen.has(issue)) return null;
-    seen.add(issue);
-    const items = held(issue);
-    if (done.get(issue)?.is === "done" || items.some((item) => standingOf(item) === "merged")) return null;
-    for (const item of items) {
-      for (const next of item.after) {
-        const ring = walk(next, [...path, issue]);
-        if (ring !== null) return ring;
-      }
+  const walk = (at: number, path: readonly number[]): number[] | null => {
+    for (const next of after(at)) {
+      if (next === issue) return [...path];
+      if (seen.has(next)) continue;
+      seen.add(next);
+      const ring = walk(next, [...path, next]);
+      if (ring !== null) return ring;
     }
     return null;
   };
-  for (const issue of named) {
-    const ring = walk(issue, [own]);
-    if (ring !== null) return ring;
-  }
-  return null;
+  return walk(issue, [issue]);
 }
 
 /** Whether two work items share a base: both name one, and the two read the same without a remote's name, as `protocol-release.ts#ofRelease` reads a base. */
@@ -171,7 +163,7 @@ export function notStartedSays(why: string): string {
  * or null where it holds none, which `named` does not hold since the reader
  * refuses it, its base, `held`, the work items of an
  * issue as the caller looked them up, which it reads for each named issue
- * and, where `own` is one, for each issue the ring's walk reaches, and `done`,
+ * and for each issue a ring's walk reaches, and `done`,
  * what GitHub gave of each issue the caller asked it of. The build
  * starts where every named issue has merged, one whose work item's pull
  * request did or one of which the base holds a commit that closes it on
@@ -191,7 +183,11 @@ export function notStartedSays(why: string): string {
  * in a ring of plans, each built after the next, the sentence opens with the
  * ring's issues from its own, and leaves out the issue it is built after on
  * that ring. The list of the issues that hold the build (`Hold`) holds that
- * issue too, with what the sentence would say of it alone.
+ * issue too, with what the sentence would say of it alone. An issue of the
+ * list carries `person` where nothing on this machine ends its wait: every
+ * one but an issue whose work item goes on (`Standing` `waiting`) and that
+ * stands on no ring of plans, the work item's own or another. An issue that
+ * has merged, by a work item of it or by GitHub's answer, breaks a ring.
  */
 export function prerequisiteHold(named: readonly number[], own: number | null, base: HoldBase, held: (issue: number) => readonly Prerequisite[], done: ReadonlyMap<number, IssueDone> = new Map()): Hold {
   const commits: string[] = [];
@@ -208,12 +204,19 @@ export function prerequisiteHold(named: readonly number[], own: number | null, b
     } else holding.push({ issue, found });
   }
   if (holding.length === 0) return { waits: false, commits, unnamed };
-  const ring = own === null ? null : ringOf(own, named, held, done);
+  const after = (issue: number): readonly number[] => {
+    if (issue === own) return named;
+    const items = held(issue);
+    return done.get(issue)?.is === "done" || items.some((item) => standingOf(item) === "merged") ? [] : items.flatMap((item) => item.after);
+  };
+  const ring = own === null ? null : ringOf(own, after);
+  // An issue whose work item goes on is the person's only on a ring; any other that holds the build is the person's whatever its plan names.
+  const rings = new Map(holding.flatMap(({ issue, found }) => (found?.standing === "waiting" ? [[issue, ringOf(issue, after)] as const] : [])));
   const rest = holding.filter(({ issue }) => issue !== ring?.[1]);
   const ringSays = ring === null ? "" : `This work item is built after ${ring.slice(1).map((issue) => `#${String(issue)}`).join(", which is built after ")}, which is built after this work item's #${String(own)}, so none of ${joinedWithAnd(ring.map((issue) => `#${String(issue)}`))} can start.`;
   const restSays = rest.length === 0 ? "" : `${WAITS_FOR_WORK}: ${rest.map(({ issue, found }) => heldSays(issue, found, done.get(issue), base)).join("; ")}.`;
   const archived = holding.flatMap(({ issue }) => held(issue).filter((item) => item.archived && item.pullRequest?.state !== "merged").map(({ id }) => id));
-  const waitsFor = holding.map(({ issue, found }) => ({ issue, says: heldSays(issue, found, done.get(issue), base) }));
-  const asks = [...new Set([...holding.map(({ issue }) => issue), ...(ring ?? []).slice(1)])];
+  const waitsFor = holding.map(({ issue, found }): WaitedIssue => ({ issue, says: heldSays(issue, found, done.get(issue), base), ...(rings.get(issue) === null ? {} : { person: true }) }));
+  const asks = [...new Set([...holding.map(({ issue }) => issue), ...(ring ?? []), ...[...rings.values()].flatMap((each) => each ?? [])])].filter((issue) => issue !== own);
   return { waits: true, waitsFor, says: [ringSays, restSays].filter((said) => said !== "").join(" "), archived, asks };
 }

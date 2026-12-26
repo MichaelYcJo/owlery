@@ -172,8 +172,8 @@ describe("the issues a wait is for (#1248, H1, S1)", () => {
     const items = { 3: [item("Third")], 12: [item("Merged", merged())], 5: [item("Ring", { after: [917] })] };
     const judged = hold([5, 12, 34, 3], items);
     expect(listed(judged)).toEqual([
-      { issue: 5, says: "#5 (Ring) has not merged into `origin/main`" },
-      { issue: 34, says: "Owlery holds no work item for #34 on `origin/main`" },
+      { issue: 5, says: "#5 (Ring) has not merged into `origin/main`", person: true },
+      { issue: 34, says: "Owlery holds no work item for #34 on `origin/main`", person: true },
       { issue: 3, says: "#3 (Third) has not merged into `origin/main`" },
     ]);
     // The sentence names the ring apart from the rest, which it says with the list's own words.
@@ -181,7 +181,37 @@ describe("the issues a wait is for (#1248, H1, S1)", () => {
   });
 
   it("lists a merged issue whose merge commit the base does not hold yet, since it holds the build", () => {
-    expect(listed(hold([12], { 12: [item("First", merged({ baseHolds: false }))] }))).toEqual([{ issue: 12, says: "#12 (First) merged as 0123456, which `origin/main` does not hold yet" }]);
+    expect(listed(hold([12], { 12: [item("First", merged({ baseHolds: false }))] }))).toEqual([{ issue: 12, says: "#12 (First) merged as 0123456, which `origin/main` does not hold yet", person: true }]);
+  });
+
+  /** The issues of a judgment that waits whose wait is the person's. */
+  const persons = (judged: ReturnType<typeof prerequisiteHold>) => listed(judged)?.flatMap(({ issue, person }) => (person === true ? [issue] : []));
+
+  it("marks an issue as the person's where nothing on this machine ends its wait: one with no work item here, whatever GitHub gives of it short of a commit the base holds, and one whose work item stopped, was archived, had its pull request closed, rests at the end of a route with no pull request or merged as a commit the base does not hold; and not one whose work item goes on, beside an archived one too (#2017, H1)", () => {
+    for (const gave of [{ is: "open" }, { is: "closed" }, { is: "unread", why: "no" }, { is: "unheld", by: { pullRequest: 40, commit: MERGE } }] as IssueDone[]) expect(persons(hold([34], {}, REMOTE, 917, { 34: gave })), gave.is).toEqual([34]);
+    const ended = { state: "rested" as const, says: "Reviewed.", atEnd: true as const };
+    const theirs: Partial<Prerequisite>[] = [{ archived: true }, { archived: true, pullRequest: { number: 40, state: "open" } }, { pullRequest: { number: 40, state: "closed" } }, { chain: { state: "stopped", says: "It failed." } }, { chain: ended, opensPullRequest: false }, merged({ baseHolds: false })];
+    for (const facts of theirs) expect(persons(hold([12], { 12: [item("First", facts)] })), JSON.stringify(facts)).toEqual([12]);
+    const goesOn: Partial<Prerequisite>[] = [{}, { chain: null }, { chain: { state: "parked", says: "Asks." } }, { chain: ended }, { chain: { state: "rested", says: "The build waits." }, after: [34] }];
+    for (const facts of goesOn) expect(persons(hold([12, 34], { 12: [item("First", facts)] })), JSON.stringify(facts)).toEqual([34]);
+    expect(persons(hold([12], { 12: [item("Old try", { archived: true }), item("New try")] }))).toEqual([]);
+    expect(listed(hold([12], { 12: [item("First")] }))?.[0]).not.toHaveProperty("person");
+  });
+
+  it("marks each issue that stands on a ring of plans as the person's, on the work item's own ring, on a second one beside it and on one it stands outside, not one that only leads to a ring, and asks GitHub of each ring's issues, one of which done breaks it (#2017, H1, S4)", () => {
+    const done: IssueDone = { is: "done", commit: MERGE };
+    const goes = (...after: number[]) => [item("Goes on", { after })];
+    const asked = (judged: ReturnType<typeof prerequisiteHold>) => (judged.waits ? judged.asks : null);
+    const two = { 5: goes(917), 12: goes(56), 56: goes(917), 3: goes() };
+    expect([persons(hold([5, 3, 12], two)), asked(hold([5, 3, 12], two))]).toEqual([[5, 12], [5, 3, 12, 56]]);
+    expect(persons(hold([5, 3, 12], two, REMOTE, 917, { 56: done }))).toEqual([5]);
+    // #12 and #34 wait for each other, #7 waits for #12, and this work item stands on no ring, or has no issue of its own.
+    const outside = { 7: goes(12), 12: goes(34), 34: goes(12) };
+    for (const own of [917, null]) {
+      expect([persons(hold([12, 7], outside, REMOTE, own)), asked(hold([12, 7], outside, REMOTE, own))], String(own)).toEqual([[12], [12, 7, 34]]);
+      expect(persons(hold([12, 7], outside, REMOTE, own, { 34: done })), String(own)).toEqual([]);
+      expect(persons(hold([12, 7], { ...outside, 34: [item("Merged", merged({ after: [12] }))] }, REMOTE, own)), String(own)).toEqual([]);
+    }
   });
 
   it("reads a chain as resting on that work where it rests with that mark and its work item is not archived, and no other", () => {

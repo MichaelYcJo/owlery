@@ -366,9 +366,9 @@ export class PrerequisitesSubject {
    * throws a `ChainStop` with `planUnreadSays`; a head that holds no plan, and
    * a plan that names none, hold nothing. Otherwise each issue is looked up
    * among the work items `prerequisite-hold.ts#besideOn` gives, by the issue its record names
-   * (`issueOf`), and each is read as `prerequisiteOf` reads it. Where the work
-   * item holds no issue of its own, no ring can hold it, and only the work
-   * items of the named issues are read. The base is the work item's stored
+   * (`issueOf`), and each is read as `prerequisiteOf` reads it,
+   * those of an issue the block does not name among them, since a ring of plans
+   * can pass through them. The base is the work item's stored
    * base branch, local where git reads that name as a local branch
    * (`worktree-bases.ts#baseRef`), and one whose name git reads as no branch
    * holds no merge commit. Whether the base holds a merge commit is asked
@@ -404,7 +404,7 @@ export class PrerequisitesSubject {
     const found = new Map<number, Prerequisite[]>();
     for (const other of besideOn({ item, repository }, this.store.workItems())) {
       const { issue: its, inside: within } = await this.issueOf(other);
-      if (its === null || (own === null && !named.includes(its.number))) continue;
+      if (its === null) continue;
       found.set(its.number, [...(found.get(its.number) ?? []), await this.prerequisiteOf(other, its, within, holds)]);
     }
     const done = new Map<number, IssueDone>();

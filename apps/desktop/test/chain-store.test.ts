@@ -35,9 +35,11 @@ describe("a chain as the store reads it", () => {
   });
 
   it("keeps the issues a chain that rests on the work its build is built after waits for through a restart, each its own fields alone, and reads them as none on any other chain and where a value is no list this build writes (#1248, H1)", () => {
-    const waitsFor = [{ issue: 7, says: "#7 (Login) has not merged into `main`" }, { issue: 9, says: "Owlery holds no work item for #9 on `main`" }];
+    const waitsFor = [{ issue: 7, says: "#7 (Login) has not merged into `main`" }, { issue: 9, says: "Owlery holds no work item for #9 on `main`", person: true }];
     const read = (more: object) => chainRead({ ...chain({ waits: "prerequisites" }), ...more } as Chain, 9);
     expect(read({ waitsFor: waitsFor.map((each) => ({ ...each, extra: 1 })) })?.waitsFor).toEqual(waitsFor);
+    // A mark no build writes on an issue is read as none (#2017, H1).
+    for (const person of [false, "true", 1, null]) expect(read({ waitsFor: [{ issue: 7, says: "", person }] })?.waitsFor, String(person)).toStrictEqual([{ issue: 7, says: "" }]);
     for (const other of [{ waits: "request" }, { waits: undefined }, { state: "stopped" }, { waitsFor: [] }, { waitsFor: "#7" }, { waitsFor: [waitsFor[0], { issue: "9", says: "" }] }, { waitsFor: [{ issue: 7 }] }, { waitsFor: [{ issue: 0, says: "" }] }]) expect(read({ waitsFor, ...other }), JSON.stringify(other)).not.toHaveProperty("waitsFor");
   });
 

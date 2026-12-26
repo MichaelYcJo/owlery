@@ -76,6 +76,8 @@ export const WAITS_FOR_WORK = "The build waits for the work it is built after";
 export interface WaitedIssue {
   issue: number;
   says: string;
+  /** True where nothing on this machine ends the wait for the issue, so the work item's line waits for the person (`line-state.ts#lineState`), and absent otherwise: absent on an issue whose work item here goes on and that stands on no ring of plans (`daemon/prerequisite-hold.ts#prerequisiteHold`). A daemon of an earlier build sends no such field, and drops it at its load. */
+  person?: true;
 }
 
 /**

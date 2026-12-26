@@ -73,8 +73,11 @@ describe("a person's word that a build starts without work it waits for (#1248)"
   it("starts the chain once where the work left in the block merges after the word (S7)", async () => {
     const { c, made, gh, word, started } = await waiting(cleanups, { pullRequest: { ...MERGED, state: "open" }, restMs: 100 });
     await c.until(() => (c.workItem(1)?.chain?.waitsFor?.length === 3 ? true : undefined));
+    // The line waits for the person on the two issues no work item is of, and is at work on the one whose work item goes on (#2017, S12, S13).
+    expect(c.workItem(1)?.state).toMatchObject({ is: "waiting", why: "prerequisites" });
     expect(await word([7, 8])).toMatchObject({ type: "done" });
     await c.until(() => (JSON.stringify(c.workItem(1)?.chain?.waitsFor?.map(({ issue }) => issue)) === "[9]" ? true : undefined));
+    expect(c.workItem(1)?.state).toMatchObject({ is: "working", why: "prerequisites" });
     expect(started).toEqual([]);
     gh.answer("view", { out: JSON.stringify({ number: 1, url: MERGED.url, state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: git(made.repo, "rev-parse", "main").trim() }, statusCheckRollup: [] }) });
     await c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));

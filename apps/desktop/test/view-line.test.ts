@@ -349,12 +349,13 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
   const cleared: Inspection = { state: "cleared", commit: AT, why: null };
   const on = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, pullRequest: pullRequest("failed"), ...fields });
 
-  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again, with the release the merge waits for where it waits for one", () => {
+  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit or on the work its build is built after, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again, with the release the merge waits for where it waits for one", () => {
     const rows: [WorkItem, string, string, string][] = [
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [STAGE]) }), "working", "stage", "Check records came back (and 1 more) · Proofer, round 2"],
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }), "working", "stage", "Check records came back (and 1 more) · Between stages"],
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("stopped", [STAGE], "The pass of batch 1 failed.") }), "waiting", "chain", "Check records came back (and 1 more) · The pass of batch 1 failed."],
       [on({ inspection: lapsed, cameBack: back(null), chain: { ...chain("rested", [STAGE], "Fix pass of round 1 ended at the usage limit of Work."), waits: "usage", resumesAt: NOW + MINUTE } }), "working", "chain", "Check records came back (and 1 more) · Fix pass of round 1 ended at the usage limit of Work."],
+      [on({ inspection: lapsed, cameBack: back(null), chain: { ...chain("rested", [STAGE]), waits: "prerequisites", waitsFor: [{ issue: 7, says: "", person: true }] } }), "waiting", "chain", "Check records came back (and 1 more) · Build waits for #7"],
       [on({ inspection: lapsed, cameBack: back(null, false) }), "lapsed", "inspection", "Check records came back · Inspection lapsed, the batch waits for its pass"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), "working", "pull-request", "Check records came back (and 1 more) · Checks running on the new head"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("passed") }), "cleared", "inspection", "Check records came back (and 1 more) · Cleared again"],

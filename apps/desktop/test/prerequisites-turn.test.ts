@@ -38,7 +38,7 @@ const WAITS = "The build waits for the work it is built after: #7 (Issue 7) ";
 const OPEN = `${WAITS}has not merged into \`main\`.`;
 const ARCHIVED = `${WAITS}was archived, and its pull request #1 is still open.`;
 
-/** A chain that rests on the first work item's issue alone, with the sentence given and the list the hold gives with it. */
+/** A chain that rests on the first work item's issue alone, with the sentence given and the list the hold gives with it while that work item goes on. */
 const rested = (says: string): Chain => ({ state: "rested", says, stages: [], since: 1, waits: "prerequisites", waitsFor: [{ issue: 7, says: says.slice(WAITS.indexOf("#7"), -1) }] });
 
 /** The hold over the first work item, whose pull request is open, and those of the ids given, which rest on it, those from 11 on in a second repository whose first work item, 11, has its pull request open too, with each start it made, which throws what the case put in `refuses`, the runs of the chains the case names, the daemon's order of the changes, and `set`, which writes a work item as the store does. */
@@ -121,12 +121,30 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     // The turn those writes owed, for the third's chain, passes over the second's, which still runs.
     await settled();
     expect([item(2).chain?.says, item(3).chain?.says]).toEqual([OPEN, ARCHIVED]);
+    // The archive of the work item waited for makes the wait the person's (#2017, H1, S13).
+    expect([item(2), item(3)].map(({ chain }) => chain?.waitsFor?.map(({ person }) => person))).toEqual([[undefined], [true]]);
     chains.delete(2);
     ends();
     await until(() => (item(2).chain?.says === ARCHIVED ? true : undefined), "the sentence of the second, after its run");
     // With the third archived, the second alone waits for the first.
     set(3, { archivedAt: 6 });
     expect([...subject.waitedFor()]).toEqual([1]);
+  });
+
+  it("marks the issue it waits for as the person's where that one stands on a ring of plans through a work item the block does not name, also for a work item whose records name no issue (#2017, H1)", async () => {
+    const { item, settled, subject } = holding(2, 3);
+    await settled();
+    const commits = (id: number, ...args: string[]): void => {
+      git(item(id).worktree, ...args);
+      git(item(id).worktree, "commit", "--quiet", "-m", "docs: the records");
+    };
+    commits(2, "rm", "--quiet", "agentory/threads/2-work/issue.md");
+    // The first now waits for the third's issue, whose plan waits for the first's.
+    write(item(1).worktree, "agentory/threads/1-work/frame/plan.md", "# Plan\n\n```iadd\nbuild-after: #9\n```\n");
+    commits(1, "add", "--", "agentory");
+    subject.readAgain(1);
+    await settled();
+    expect(item(2).chain?.waitsFor).toEqual([{ issue: 7, says: "#7 (Issue 7) has not merged into `main`", person: true }]);
   });
 
   it("is asked for at the restore of the one work item that waits, archived while a turn read that its hold passes, though the store then holds what it held before the archive (#1884, M1)", async () => {

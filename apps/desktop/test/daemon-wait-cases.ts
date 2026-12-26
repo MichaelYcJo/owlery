@@ -32,8 +32,8 @@ const framed = world(async (): Promise<StandingWorld> => {
 });
 
 const says = (issue: number): string => `Owlery holds no work item for #${String(issue)} on \`main\``;
-/** The sentence and the list of a chain that waits for the issues given, none of which the daemon holds a work item for. */
-export const waitOn = (...issues: number[]) => ({ says: `The build waits for the work it is built after: ${issues.map(says).join("; ")}.`, waitsFor: issues.map((issue) => ({ issue, says: says(issue) })) });
+/** The sentence and the list of a chain that waits for the issues given, none of which the daemon holds a work item for, so each wait is the person's. */
+export const waitOn = (...issues: number[]) => ({ says: `The build waits for the work it is built after: ${issues.map(says).join("; ")}.`, waitsFor: issues.map((issue) => ({ issue, says: says(issue), person: true as const })) });
 
 /**
  * A daemon on a copy of `framed` whose store holds the first work item's chain

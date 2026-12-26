@@ -305,7 +305,7 @@ const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged
   atEnd: true,
   waits: true,
   resumesAt: true,
-  waitsFor: { issue: true, says: true },
+  waitsFor: { issue: true, says: true, person: true },
   stoppedByPerson: true,
   reviewedAt: "gone",
 };
