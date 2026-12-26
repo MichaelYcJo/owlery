@@ -57,8 +57,8 @@ function posted(text: string, folders: readonly string[]): string {
  * person comes to it with its places and whether it was run or read, as the
  * step holds them, and the branch the stage worked on. Null for every other
  * step, one that keeps a round's findings among them, which holds more than
- * one. No path of this machine stands in it (`posted`), with `folders` the
- * worktree and the repository's folder.
+ * one. Its title and its body hold the step's texts as `posted` writes them,
+ * with `folders` the worktree and the repository's folder.
  */
 export function findingIssue(step: Pick<LeftStep, "does" | "how">, branch: string | null, folders: readonly string[]): ProposedIssue | null {
   const happens = met(step);
