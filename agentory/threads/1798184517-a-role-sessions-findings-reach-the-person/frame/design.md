@@ -272,6 +272,121 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   section: 기록의 블록
   from: 그 단계는 그런 지적마다 후속 이슈를 하나씩 올립니다
   to: 단계 하나는 그런 지적 가운데 사람의 손해가 불편보다 큰 것마다 이슈를 올리고, 다른 하나는 나머지를 작업의 목록에 둡니다
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: an open `should` of a round goes to a follow-up issue unless its fix is small, so
+  to: an open `should` of a round is put off to the person unless its fix is small, so
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 회차의 열린 `should` 지적은 고치는 일이 작은 변경이 아니면 후속 이슈로 갑니다.
+  to: 회차의 열린 `should` 지적은 고치는 일이 작은 변경이 아니면 사람에게 넘어갑니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: so where such a round leaves only `should` findings open, Owlery sends each to a follow-up itself.
+  to: so where such a round leaves only `should` findings open, Owlery puts each off as a `follow-up` itself and asks the orchestrator only what each costs.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 그 회차에 `should`만 열려 있으면 Owlery가 모두 직접 후속 이슈로 보냅니다.
+  to: 그 회차에 `should`만 열려 있으면 Owlery가 모두 직접 `follow-up`으로 정하고, orchestrator에게는 저마다의 손해만 묻습니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 후속 이슈로 보낸 지적은 수렴 판단이
+  to: `follow-up`으로 보낸 지적은 수렴 판단이
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Where the round leaves no other finding open, no orchestrator session starts.
+  to: The same answer says what each `follow-up` finding costs a person, and where the round leaves no other finding open, that is all the orchestrator is asked.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 그 회차에 다른 열린 지적이 없으면 orchestrator 세션은 뜨지 않습니다.
+  to: 같은 답이 `follow-up` 지적마다 사람의 손해를 말하고, 그 회차에 다른 열린 지적이 없으면 orchestrator에게는 그것만 묻습니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The daemon records the settlement as one decision with each finding's grounds.
+  to: The daemon records the settlement as one decision with each finding's grounds, whose end says what each `follow-up` finding costs, as a weighing's does, and which the pull request's body gives without that end.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 데몬은 정리를 지적마다 근거를 단 결정 하나로 기록합니다.
+  to: 데몬은 정리를 지적마다 근거를 단 결정 하나로 기록합니다. 근거의 끝은 저울질의 결정에서처럼 `follow-up` 지적마다의 손해를 말하고, PR의 본문은 그 끝을 빼고 근거를 옮깁니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: No `heavy:` line names a `follow-up` finding, and its step holds no delegated merge: the issue it files changes nothing of the pull request.
+  to: No `heavy:` line names a `follow-up` finding, and neither of its steps holds a delegated merge, since what becomes of the finding changes nothing of the pull request.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 어떤 `heavy:` 줄도 `follow-up` 지적을 이름 대지 않고, 그 단계는 맡긴 머지를 붙들지 않습니다. 그 단계가 올리는 이슈는 PR을 바꾸지 않기 때문입니다.
+  to: 어떤 `heavy:` 줄도 `follow-up` 지적을 이름 대지 않고, 그 두 단계는 맡긴 머지를 붙들지 않습니다. 그 지적을 어떻게 하든 PR은 바뀌지 않기 때문입니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The daemon writes the decision and its step into `decisions.md` before the commit that carries them, so a daemon that ends between the two leaves them in the worktree.
+  to: The daemon writes the decision and its steps into `decisions.md` before the commit that carries them, so a daemon that ends before that commit leaves what it wrote in the worktree.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 데몬은 결정과 그 단계를 `decisions.md`에 쓴 다음 커밋하므로, 그 사이에 끝난 데몬은 둘을 워크트리에 남깁니다.
+  to: 데몬은 결정과 그 단계들을 `decisions.md`에 쓴 다음 커밋하므로, 커밋 전에 끝난 데몬은 쓴 것을 워크트리에 남깁니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: with what the person wrote on either block.
+  to: with what the person wrote on each block.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 사람이 두 블록에 남긴 말과
+  to: 사람이 그 블록들에 남긴 말과
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: its decision and its step stay in `decisions.md`
+  to: its decision and its steps stay in `decisions.md`
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 판단의 커밋이 실패하면 그 결정과 단계는
+  to: 판단의 커밋이 실패하면 그 결정과 단계들은
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: the fix pass fixes, and which go to a follow-up issue (the weighing)
+  to: the fix pass fixes, which are put off to the person, and what each of those costs (the weighing)
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 수정 단계가 고치고 무엇을 후속 이슈로 보낼지(저울질)
+  to: 수정 단계가 고치고 무엇을 사람에게 넘길지, 넘긴 것마다 사람의 손해가 무엇인지(저울질)
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: the fix pass fixes and which go to a follow-up issue, whether
+  to: the fix pass fixes and which are put off to the person, whether
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 수정 단계가 고치고 무엇을 후속 이슈로 보낼지, 리뷰
+  to: 수정 단계가 고치고 무엇을 사람에게 넘길지, 리뷰
+- change
+  file: docs/aicd.md
+  section: What is the Owl Chain's alone
+  from: and each open `should` goes to a follow-up issue. Before that round, the daemon's chain weighs each open `should`, and one whose fix is not small goes to a follow-up issue too,
+  to: and each open `should` is put off to the person, as an issue to file or a line of the work item's list. Before that round, the daemon's chain weighs each open `should`, and one whose fix is not small is put off so too,
+- change
+  file: docs/aicd.ko.md
+  section: Owl Chain에만 있는 것
+  from: 열린 `should`는 저마다 후속 이슈로 갑니다. 그 앞의 회차에서는 데몬의 체인이 열린 `should`를 하나하나 따져, 고치는 일이 작지 않은 것을 역시 후속 이슈로 보냅니다.
+  to: 열린 `should`는 저마다 올릴 이슈나 작업의 목록에 있는 한 줄로 사람에게 넘어갑니다. 그 앞의 회차에서는 데몬의 체인이 열린 `should`를 하나하나 따져, 고치는 일이 작지 않은 것을 역시 그렇게 넘깁니다.
 
 ## Statements of a rewritten fact
 

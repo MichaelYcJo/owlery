@@ -1,32 +1,35 @@
 // The settlement of a round's open findings, where the rounds stop fixing
 // every finding: why the order asks it and which values it offers after
 // which round, the open `should` findings Owlery settles `follow-up` itself
-// (`followUpsOf`) and the step it leaves the person for their follow-up
-// issues (`followUpStep`), the split of the open findings between Owlery
+// (`followUpsOf`) and the steps it leaves the person for them, by what each
+// costs (`putOffSteps`), the split of the open findings between Owlery
 // and the orchestrator and the whole settled in the order of the findings
 // (`settlementSplit`, `settledWhole`), the orchestrator's prompt for the others with
 // what the work item's stages have cost so far by the ledger, the reading of
 // its answer (`settlementOf`), and what the daemon records of it: one
 // decision, read back by `settlementsOf`, and the close blocks of the
-// findings it rejects, defers or sends to a follow-up issue
+// findings it rejects, defers or puts off as `follow-up`
 // (`withSettlementCloses`), which `settlementStands` reads at the branch's
-// head. The weighing of a round's open `should` findings, before the rounds
-// stop, takes the grounds, the closes, the step and that reading from here
-// (`should-weighing.ts`). The run of the stage and its commit stand in
+// head. What a finding put off costs is asked and read by
+// `put-off-costs.ts`. The weighing of a round's open `should` findings, before
+// the rounds stop, takes the grounds, the closes, the steps and that reading
+// from here (`should-weighing.ts`). The run of the stage and its commit stand in
 // `daemon-chain-run.ts#ChainRunSubject.runSettlement`. It starts no process
 // and reads no file.
 import { FILING_STEP_OPENS } from "../../shared/filing-step";
+import { KEPT_OPENS } from "../../shared/finding-step";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
 import { STATE_TEXT_CHARS } from "../daemon-text";
 import { RECORD_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
-import { SETTLEMENT_BLOCK, field } from "../record-blocks";
+import { COSTS, type Cost, SETTLEMENT_BLOCK, field } from "../record-blocks";
 import { type FindingsRecord, withCloses } from "../record-closes";
 import { type Finding, readRoundRecord } from "../round-record";
 import { blocksOf } from "./answers";
 import { type FindingChain, chainsSaid } from "./finding-chains";
 import { costsOf } from "./judgments";
 import { type StagePrompt, openingLine } from "./prompts";
+import { LEFT_BY_COST, PUT_OFF_SAYS, costsLine } from "./put-off-costs";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
 import { ChainStop, listed, listedWords } from "./says";
 import type { Settled, Settlement, Settles } from "./step";
@@ -42,7 +45,8 @@ const FOLLOW_UP: Settles = "follow-up";
  * of `open` whose `severity:` reads `should`, the lowest first. Each other
  * open finding, a `must` or a finding whose severity reads another word, is
  * the orchestrator's to settle. Once the rounds stop fixing every finding,
- * an open `should` goes to a follow-up issue (issue #801).
+ * an open `should` is put off to the person (issue #801), sorted by what it
+ * costs (issue #2015).
  */
 export function followUpsOf(findings: readonly Pick<Finding, "number" | "severity">[], open: readonly number[]): number[] {
   return findings.filter(({ number, severity }) => severity === "should" && open.includes(number)).map(({ number }) => number).sort((a, b) => a - b);
@@ -50,10 +54,10 @@ export function followUpsOf(findings: readonly Pick<Finding, "number" | "severit
 
 /** Owlery's settlement of each open `should` of `followUp`, with its grounds, which the decision's `grounds:` line and the close block's `answer:` carry. */
 export function followUpSettled(followUp: readonly number[]): Settled[] {
-  return followUp.map((finding) => ({ finding, settles: FOLLOW_UP, grounds: "a `should`, which goes to a follow-up issue once the rounds stop fixing every finding; Owlery leaves the person the step that files it." }));
+  return followUp.map((finding) => ({ finding, settles: FOLLOW_UP, grounds: `a \`should\`, which is put off once the rounds stop fixing every finding; ${PUT_OFF_SAYS}` }));
 }
 
-/** How a round's open findings are split before its settlement: the findings Owlery settles `follow-up` itself, its settlement of them, the findings the orchestrator is asked to settle in the order `open` gives them, and whether Owlery settles the round alone, which starts no session. */
+/** How a round's open findings are split before its settlement: the findings Owlery settles `follow-up` itself, its settlement of them, the findings the orchestrator is asked to settle in the order `open` gives them, and whether Owlery settles the round alone, which asks the orchestrator the cost of each alone (`put-off-costs.ts#costsPrompt`). */
 export interface SettlementSplit {
   followUp: number[];
   owlery: Settled[];
@@ -129,7 +133,7 @@ export function workItemCost(entries: readonly LedgerEntry[], repo: string, work
  * round record, whose close blocks hold the fix passes' answers, the
  * round's record with the open findings it asks the orchestrator to settle,
  * `open`, each open `should` Owlery settled `follow-up` itself where
- * `followUp` names any, the folders of the frame and of the phase records,
+ * `followUp` names any, with the block that says what each costs, the folders of the frame and of the phase records,
  * the path of the record of decisions where one stands, why the settlement
  * is asked, with each chain at its third finding where Owlery decided that
  * the rounds are not converging (`chains`), what the work item's stages
@@ -164,7 +168,19 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
     "grounds: <on one line: under fix, what the code or a policy says and how the finding is fixed; under reject, why the finding does not hold; under defer, why neither the code nor a policy settles it>",
     "```",
     "",
-    `Owlery records your settlement as one decision made without asking, closes each rejected finding \`rejected\` and each deferred one \`deferred decision <id>\` in the round's record, shows the deferred ones to the person at the top of the pull request as a heavy decision, and gives the fix pass the findings left to fix with your grounds.${followUp.length === 0 ? "" : " The same decision holds Owlery's `follow-up` of each `should`, which it closes `deferred decision <id>` too, and leaves the person one step that files a follow-up issue for each."} Write no file and run no command: read the files of that worktree.`,
+    ...(followUp.length === 0
+      ? []
+      : [
+          `Say too from the code what ${followUp.length === 1 ? "the `should` finding" : "each `should` finding"} Owlery settled costs, in one more block for ${followUp.length === 1 ? "it" : "each"}, written so:`,
+          "",
+          "```aicd",
+          `settles: <the finding's number> ${FOLLOW_UP}`,
+          "grounds: <on one line: what happens to that person, and where the code shows it>",
+          costsLine(),
+          "```",
+          "",
+        ]),
+    `Owlery records your settlement as one decision made without asking, closes each rejected finding \`rejected\` and each deferred one \`deferred decision <id>\` in the round's record, shows the deferred ones to the person at the top of the pull request as a heavy decision, and gives the fix pass the findings left to fix with your grounds.${followUp.length === 0 ? "" : ` The same decision holds Owlery's \`follow-up\` of each \`should\`, which it closes \`deferred decision <id>\` too, and ${LEFT_BY_COST}.`} Write no file and run no command: read the files of that worktree.`,
     "",
   ].join("\n");
   return { shown, diff: "" };
@@ -172,12 +188,13 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
 
 /**
  * The orchestrator's settlement of the open findings `open`, from its
- * answer's `settles:` blocks, the lowest finding first. It throws a
- * `ChainStop` where the reader refuses such a block, where a block settles
- * a finding as `follow-up`, which Owlery alone writes, as a value none of
+ * answer's `settles:` blocks, the lowest finding first. A block that gives
+ * a `should` Owlery settled `follow-up` itself (`followUp`) that same value
+ * says what the finding costs, and `put-off-costs.ts#costed` reads it. It
+ * throws a `ChainStop` where the reader refuses such a block, where a block
+ * settles another finding as `follow-up`, which Owlery alone writes, as a value none of
  * `SETTLES` or as one that is not among `offered`, where two settle one
- * finding, where one settles a `should` that Owlery settled `follow-up`
- * itself (`followUp`), where one settles another finding that is not among
+ * finding, where one gives such a `should` another value, where one settles another finding that is not among
  * `open`, and where a finding of `open` is settled by none.
  */
 export function settlementOf(answer: string, open: readonly number[], offered: readonly Settles[], followUp: readonly number[] = []): Settled[] {
@@ -185,6 +202,7 @@ export function settlementOf(answer: string, open: readonly number[], offered: r
   for (const block of blocksOf(answer, SETTLEMENT_BLOCK, "its settlement")) {
     const { finding: digits = "", settles: value = "" } = field(block, "settles:")?.groups ?? {};
     const finding = Number(digits);
+    if (value === FOLLOW_UP && followUp.includes(finding)) continue;
     if (value === FOLLOW_UP) throw new ChainStop(`its answer settles finding ${digits} as \`${value}\`, and Owlery alone settles a finding \`${FOLLOW_UP}\`: each open \`should\``);
     const settles = SETTLES.find((known) => known === value);
     if (settles === undefined) throw new ChainStop(`its answer settles finding ${digits} as \`${value}\`, and a finding is settled as ${offeredWords(SETTLES)}`);
@@ -222,21 +240,44 @@ export function settlementOpens(round: number, blob: string): string {
 /**
  * The decision's `grounds:` line: `settlementOpens` for the blob the record
  * was judged at, then each finding's grounds under its name,
- * joined by `; `. No `blob` gives the line an earlier build wrote, with no
+ * joined by `; `, then what each finding put off costs, where it was said
+ * (`costsTold`). No `blob` gives the line an earlier build wrote, with no
  * opening. Where the line would pass what the record of decisions
  * keeps of a text (`daemon-text.ts#STATE_TEXT_CHARS`), each finding's grounds
- * are cut to an even share of the room the opening and the names leave, so the record's cut
- * takes no finding's name off the line.
+ * are cut to an even share of the room the opening, the names and the costs leave, so the record's cut
+ * takes no finding's name and no cost off the line.
  */
 export function settlementGrounds(round: number, settled: readonly Settled[], blob?: string): string {
   const opens = blob === undefined ? "" : settlementOpens(round, blob);
   const names = settled.map(({ finding }) => `${named(round, finding)}: `);
-  const room = STATE_TEXT_CHARS - opens.length - names.reduce((sum, name) => sum + name.length, 0) - "; ".length * Math.max(0, settled.length - 1);
+  const told = costsTold(round, settled);
+  const room = STATE_TEXT_CHARS - opens.length - told.length - names.reduce((sum, name) => sum + name.length, 0) - "; ".length * Math.max(0, settled.length - 1);
   const share = Math.max(0, Math.floor(room / Math.max(1, settled.length)));
-  return `${opens}${settled.map(({ grounds }, at) => `${names[at] ?? ""}${grounds.length > share ? `${grounds.slice(0, Math.max(0, share - 1))}…` : grounds}`).join("; ")}`;
+  return `${opens}${settled.map(({ grounds }, at) => `${names[at] ?? ""}${grounds.length > share ? `${grounds.slice(0, Math.max(0, share - 1))}…` : grounds}`).join("; ")}${told}`;
 }
 
-/** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. A `follow-up` finding is named on no such line: the issue its step files changes nothing of the pull request, so a delegated merge waits for neither (`followUpStep`). */
+/** The end of a `grounds:` line that says what the findings put off cost, ` What each finding put off costs a person: round-<N>#<n> \`<word>\`, ...`, which `costsTaken` reads back, so a run that finds the decision and no step sorts the findings as the one that wrote it would have. Empty where no cost was said, as in a line an earlier build wrote. */
+const COSTS_TOLD = " What each finding put off costs a person: ";
+function costsTold(round: number, settled: readonly Settled[]): string {
+  const said = settled.flatMap(({ finding, costs }) => (costs === undefined ? [] : [`${named(round, finding)} \`${costs}\``]));
+  return said.length === 0 ? "" : `${COSTS_TOLD}${said.join(", ")}.`;
+}
+
+/** A `grounds:` line without the end `costsTold` writes, and the cost of each finding that end names, under the finding's name (`named`). A line whose end is not whole in that shape has none. A pull request's body takes the line alone (`github.ts#bodyRecords`), since it may be public, and that a finding `exposes` something nobody has mended is not for it. */
+export function costsTaken(line: string): { line: string; costs: ReadonlyMap<string, Cost> } {
+  const at = line.lastIndexOf(COSTS_TOLD);
+  const costs = new Map<string, Cost>();
+  if (at === -1 || !line.endsWith(".")) return { line, costs };
+  for (const item of line.slice(at + COSTS_TOLD.length, -1).split(", ")) {
+    const [, name = "", said = ""] = /^(round-[1-9][0-9]*#[1-9][0-9]*) `([a-z]+)`$/u.exec(item) ?? [];
+    const word = COSTS.find((cost) => cost === said);
+    if (word === undefined) return { line, costs: new Map() };
+    costs.set(name, word);
+  }
+  return { line: line.slice(0, at), costs };
+}
+
+/** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. A `follow-up` finding is named on no such line: what becomes of it changes nothing of the pull request, so a delegated merge waits for neither of its steps (`putOffSteps`). */
 export function settlementHeavy(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string | null {
   const deferred = settled.filter(({ settles }) => settles === "defer").map(({ finding }) => named(round, finding));
   if (deferred.length === 0) return null;
@@ -278,8 +319,8 @@ function groundsOf(round: number, findings: readonly number[], line: string): st
  * The settlements a record of decisions holds: each decision of the kind
  * `route` whose `decided:` line is in the shape `settlementDecided` writes,
  * each finding of its list named under the sentence's round with one of the
- * three values of `SETTLES` or `follow-up`, with each finding's grounds read from its `grounds:` line,
- * in the record's order. The order of the list is not read. A decision of
+ * three values of `SETTLES` or `follow-up`, with each finding's grounds, and the cost of one put off, read from its
+ * `grounds:` line, in the record's order. The order of the list is not read. A decision of
  * another sentence is none.
  */
 export function settlementsOf(decisions: readonly Pick<DecisionBlock, "id" | "kind" | "decided" | "grounds">[]): Settlement[] {
@@ -294,8 +335,18 @@ export function settlementsBy(sentence: RegExp, decisions: readonly Pick<Decisio
     const round = Number(said[1]);
     const items = decidedItems(round, said[2] ?? "");
     if (items === null) return [];
-    const each = groundsOf(round, items.map(({ finding }) => finding), grounds);
-    return [{ id, round, settled: items.map((item, at) => ({ ...item, grounds: each[at] ?? "" })) }];
+    const { line, costs } = costsTaken(grounds);
+    const each = groundsOf(round, items.map(({ finding }) => finding), line);
+    return [
+      {
+        id,
+        round,
+        settled: items.map((item, at) => {
+          const cost = item.settles === FOLLOW_UP ? costs.get(named(round, item.finding)) : undefined;
+          return { ...item, grounds: each[at] ?? "", ...(cost === undefined ? {} : { costs: cost }) };
+        }),
+      },
+    ];
   });
 }
 
@@ -308,7 +359,7 @@ function verdictOf(settled: Pick<Settled, "settles">, id: number): string | null
 /**
  * Whether a settlement stands on the round's findings as a record holds
  * them: each finding it rejects is closed `rejected`, and each it defers or
- * sends to a follow-up issue is closed `deferred decision <id>` with the
+ * puts off as `follow-up` is closed `deferred decision <id>` with the
  * settlement's id.
  */
 export function settlementStands(settlement: Settlement, findings: readonly Pick<Finding, "number" | "close">[]): boolean {
@@ -322,8 +373,8 @@ export function settlementStands(settlement: Settlement, findings: readonly Pick
 
 /**
  * The writer of a round record's text with a close block under each finding
- * the settlement `settled` rejects, defers or sends to a follow-up issue,
- * or each a weighing sends to one, whose close blocks a refusal names as
+ * the settlement `settled` rejects, defers or puts off as `follow-up`,
+ * or each a weighing puts off, whose close blocks a refusal names as
  * `whose`, given the id of the settlement's decision, through the one writer of close
  * blocks (`record-closes.ts#withCloses`): at the end of the finding's
  * section after its last line that is not blank, `verdict: rejected` or
@@ -352,27 +403,50 @@ export function withSettlementCloses(text: string, settled: readonly Settled[], 
 /** The round's record as the settlement's writer reads it, and what its sentences call the record and a finding. */
 const SETTLED_RECORD: FindingsRecord = { read: readRoundRecord, record: "the round's record", item: "finding" };
 
+/** A step left for the person, as the record takes it but for who left it. */
+type PutOffStep = { does: string; how: string; grounds: string };
+
 /**
- * The step a settlement or a weighing that names a `follow-up` finding
- * leaves the person, since an action that leaves the machine is the person's and no code of
- * Owlery writes an issue: what it does, naming each such finding of round
- * `round` as `round-<N>#<n>`, how the person takes it, with each finding's
- * heading, the path of the round's record from the worktree's top
- * (`record`), the branch, and that the record stands on the base once the
- * pull request merged, and why. Its `does:` opens with
+ * The steps a settlement or a weighing leaves the person for the findings of
+ * round `round` it puts off, those of `settled` whose value is `follow-up`,
+ * sorted by what each costs (`Settled.costs`): `files`, the one that files an
+ * issue for each finding but those that cost a `convenience`, one whose cost
+ * nobody said among them, and `keeps`, the one that keeps the others in the
+ * work item's list, each null where it would name no finding. Each names its
+ * findings as `round-<N>#<n>` in its `does:`, and in its `how:` each finding's
+ * heading, the path of the round's record from the worktree's top (`record`),
+ * the branch, and that the record stands on the base once the pull request
+ * merged, and in its `grounds:` what the orchestrator said each costs, which
+ * no reader compares. No code of Owlery writes an issue, since an action that leaves the
+ * machine is the person's. The `does:` of `files` opens with
  * `shared/filing-step.ts#FILING_STEP_OPENS`, by which `isFilingStep` tells it
- * from every other step. Null where `settled` names no `follow-up` finding.
- * A delegated merge does not wait for it, unlike every other step.
+ * from every other step, and that of `keeps` with
+ * `shared/finding-step.ts#KEPT_OPENS`. A delegated merge waits for neither.
  */
-export function followUpStep(round: number, settled: readonly Pick<Settled, "finding" | "settles">[], findings: readonly Pick<Finding, "number" | "heading">[], record: string, branch: string): { does: string; how: string; grounds: string } | null {
-  const followed = settled.filter(({ settles }) => settles === FOLLOW_UP).map(({ finding }) => finding);
-  if (followed.length === 0) return null;
-  const one = followed.length === 1;
-  const names = followed.map((finding) => named(round, finding));
-  const headings = followed.map((finding) => `${named(round, finding)}, ${JSON.stringify(findings.find(({ number }) => number === finding)?.heading ?? "")}`);
+export function putOffSteps(round: number, settled: readonly Omit<Settled, "grounds">[], findings: readonly Pick<Finding, "number" | "heading">[], record: string, branch: string): { files: PutOffStep | null; keeps: PutOffStep | null } {
+  const putOff = settled.filter(({ settles }) => settles === FOLLOW_UP);
+  const names = (of: typeof putOff): string => listedWords(of.map(({ finding }) => named(round, finding)));
+  const headings = (of: typeof putOff): string => of.map(({ finding }) => `${named(round, finding)}, ${JSON.stringify(findings.find(({ number }) => number === finding)?.heading ?? "")}`).join("; ");
+  const each = (of: typeof putOff): string => (of.length === 1 ? "the finding" : "each finding");
+  const said = (of: typeof putOff): string => of.map(({ finding, costs, costsWhy }) => `${named(round, finding)} ${costs === undefined ? "with no word" : `\`${costs}\``}${costsWhy === undefined ? "" : `: ${costsWhy}`}`).join("; ");
+  const filed = putOff.filter(({ costs }) => costs !== "convenience");
+  const kept = putOff.filter(({ costs }) => costs === "convenience");
   return {
-    does: `${FILING_STEP_OPENS} of round ${String(round)} that goes to one: ${listedWords(names)}.`,
-    how: `For ${one ? "the finding" : "each finding"}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: ${headings.join("; ")}. Then mark this step taken.`,
-    grounds: `An open \`should\` goes to a follow-up issue where its fix is not small, or once the rounds stop fixing every finding, and filing an issue leaves the machine, which is the person's (docs/architecture.md, "Code runs the order, the orchestrator judges").`,
+    files:
+      filed.length === 0
+        ? null
+        : {
+            does: `${FILING_STEP_OPENS} of round ${String(round)} that goes to one: ${names(filed)}.`,
+            how: `For ${each(filed)}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: ${headings(filed)}. Then mark this step taken.`,
+            grounds: `An open \`should\` is put off where its fix is not small, or once the rounds stop fixing every finding, and goes to an issue unless the orchestrator said that it costs a \`convenience\`. Filing an issue leaves the machine, which is the person's (docs/architecture.md, "Code runs the order, the orchestrator judges"). The orchestrator on what ${each(filed)} costs a person: ${said(filed)}`,
+          },
+    keeps:
+      kept.length === 0
+        ? null
+        : {
+            does: `${KEPT_OPENS}each open \`should\` of round ${String(round)} that costs a convenience: ${names(kept)}.`,
+            how: `Read ${each(kept)} in its section of \`${record}\` on the branch \`${branch}\`, which stands on the base once the pull request merged: ${headings(kept)}. File an issue for any you want done, and mark this step taken once you have read it.`,
+            grounds: `Owlery sorted ${each(kept)} to the list on the word of the orchestrator on what it costs a person: ${said(kept)}`,
+          },
   };
 }

@@ -840,7 +840,7 @@ describe("the role bundle", () => {
       "Defer only what no source settles",
       "No pane asks the settlement: there a `no` and the ceiling of rounds stop the chain for the person's word.",
     ]) expect(flat, said).toContain(said);
-    expect([...SETTLEMENT_BLOCK.keys.keys()]).toEqual(["settles:", "grounds:"]);
+    expect([...SETTLEMENT_BLOCK.keys.keys()]).toEqual(["settles:", "grounds:", "costs:"]);
     const blocks = [...definition.matchAll(/```aicd\n(settles: \d+ defer\n[\s\S]*?)\n```/gu)].map(([block]) => block);
     expect(settlementOf(blocks.join("\n"), [2], ["fix", "reject", "defer"]).map(({ finding, settles }) => [finding, settles])).toEqual([[2, "defer"]]);
     const inspector = read("agents/inspector.md").replace(/\s+/gu, " ");

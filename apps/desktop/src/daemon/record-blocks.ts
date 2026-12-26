@@ -537,10 +537,11 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
-/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, or its weighing of one open `should`, `fix` or `follow-up`, with its grounds. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`, `chain/should-weighing.ts#weighingOf`) names a value it refuses and one the prompt did not offer. */
+/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, or its weighing of one open `should`, `fix` or `follow-up`, with its grounds, and for a `follow-up` what the finding costs a person in a word of `COSTS`. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`, `chain/should-weighing.ts#weighingOf`) names a value it refuses and one the prompt did not offer. The cost is any text too, since one that is no such word refuses nothing (`chain/put-off-costs.ts#costOf`). */
 export const SETTLEMENT_BLOCK = kind("settlement", [
   ["settles:", spec(`(?<finding>${ID}) (?<settles>${TEXT})`, "one", `it is \`<finding> <value>\`: the finding's number, ${ID_SAYS}, and one of the values the prompt offers`)],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["costs:", spec(TEXT, "at most one", TEXT_SAYS)],
 ]);
 
 /** A pass's close of one finding of a round record, or of one comment of a batch, which the pass hands back in its answer and Owlery places in the record (`record-closes.ts#withCloses`): `closes:` with the finding's number, then the lines of the record's close block, with the keys, shapes and counts of `CLOSE_BLOCK`. That the number names a finding the record holds open is the reader's of the answer (`chain/answers.ts#closesOf`). */

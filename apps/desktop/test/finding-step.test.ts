@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { leftStepsOf } from "../src/daemon/chain/answers";
 import { rulingsOf } from "../src/daemon/chain/judgments";
 import { metFindingsOf } from "../src/daemon/chain/met-findings";
-import { followUpStep } from "../src/daemon/chain/settlement";
+import { putOffSteps } from "../src/daemon/chain/settlement";
 import { readDecisionRecord, withStep } from "../src/daemon/decision-record-text";
 import { FILES_OUTSIDE_OPENS, KEPT_OPENS, KEPT_OUTSIDE_OPENS, filesIssue, isFindingStep, isKeptFinding } from "../src/shared/finding-step";
 import type { LeftStep } from "../src/shared/protocol-decisions";
@@ -35,10 +35,10 @@ describe("which step left for the person holds a finding", () => {
     expect(kinds({ ...met("loses", "proofer"), state: "taken" })).toEqual([true, false]);
     // A block Owlery could not read is one to file.
     expect(kinds(met("minor", "proofer"))).toEqual([true, false]);
-    const filing = followUpStep(1, [{ finding: 2, settles: "follow-up" }], [{ number: 2, heading: "The reader takes any version" }], "agentory/threads/1-a/trail/rounds/round-1.md", "feature");
-    expect(kinds(written({ ...filing!, by: "owlery" }))).toEqual([true, false]);
+    const { files, keeps } = putOffSteps(1, [{ finding: 2, settles: "follow-up", costs: "loses" }, { finding: 3, settles: "follow-up", costs: "convenience" }], [{ number: 2, heading: "The reader takes any version" }, { number: 3, heading: "The label is hard to find" }], "agentory/threads/1-a/trail/rounds/round-1.md", "feature");
+    expect(kinds(written({ ...files!, by: "owlery" }))).toEqual([true, false]);
     // The step a round's findings are kept as names no finding outside the work, and is kept all the same.
-    expect(kinds(written({ does: "Kept in the list, each open `should` of round 1 that costs a convenience: round-1#2.", how: "Read it.", grounds: "It costs a convenience.", by: "owlery" }))).toEqual([false, true]);
+    expect(kinds(written({ ...keeps!, by: "owlery" }))).toEqual([false, true]);
     expect(kinds(written({ does: "Publish the page.", how: "`make`", grounds: "It leaves the machine.", by: "crafter" }))).toEqual([false, false]);
   });
 
