@@ -181,6 +181,45 @@ describe("a heavy decision the person is shown in the built app", () => {
     expect([cut, shown]).toEqual([true, true]);
   }, 180_000);
 
+  it("tells a daemon that sends no mark of a read nothing of the person's look while a heavy decision no view showed stands, and tells it once one did (S29)", async () => {
+    const { app } = await scene(["The drafts go to a file."]);
+    // The page reads each list without the mark, as a daemon of an earlier build sends it, and counts its looks from its load.
+    await app.cdp("Page.enable", {});
+    await app.cdp("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(() => {
+        const parse = JSON.parse;
+        JSON.parse = (text, reviver) => parse(text, function (key, value) {
+          if (key === "decisions" && Array.isArray(value)) for (const decision of value) delete decision.read;
+          return reviver === undefined ? value : reviver.call(this, key, value);
+        });
+        window.__looks = 0;
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (text) {
+          if (typeof text === "string" && parse(text).type === "looked") window.__looks += 1;
+          send.call(this, text);
+        };
+      })()`,
+    });
+    // The look of the page that goes would tell the daemon of the decision, and the next page reads that look in its hello.
+    await app.evaluate("WebSocket.prototype.send = () => {}");
+    await app.cdp("Page.reload", {});
+    await app.until(`document.readyState === "complete" && document.querySelector('${line(1)} .decided')?.textContent.startsWith("1 heavy")`, "the lists without the mark");
+    await inbox(app);
+    const looks = (): Promise<number> => app.evaluate("window.__looks");
+    await focus(app, false);
+    await stand(app);
+    expect(await looks()).toBe(0);
+    // Both work items hold one, so the look goes out once both views showed theirs.
+    await focus(app, true);
+    for (const id of [1, 2]) {
+      await open(app, id);
+      await app.until(`JSON.parse(sessionStorage.getItem("heavy-reads-owed") ?? "[]").some(({ workItemId }) => workItemId === ${String(id)})`, `the view ${String(id)} showed its decision`);
+      await inbox(app);
+    }
+    await focus(app, false);
+    await app.until("window.__looks > 0", "the look once every decision was shown");
+  }, 180_000);
+
   it("is not read where it came while the view stood open and nobody acted, and is at the person's next move", async () => {
     const { app, decide } = await scene(["The drafts go to a file."]);
     await open(app, 1);
