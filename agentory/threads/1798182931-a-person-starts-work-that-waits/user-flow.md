@@ -34,7 +34,7 @@ flowchart TD
     hook -->|"As Owlery wrote them, or with other white space alone"| back["The dialog gives git's reason. Both files stand as before"]
     hook -->|"The hook or you changed words in one, or one cannot be written back"| kept["The dialog gives the reason, names the file and says which line there is Owlery's. The file stays as it is"]
     back -->|"You take the hook's reason away"| ready
-    kept -->|"You take Owlery's line out and commit the rest, or take the file back, and take the hook's reason away"| ready
+    kept -->|"You undo Owlery's line and commit the rest, or take the file back, and take the hook's reason away"| ready
     taken -->|"Yes"| record["One commit takes the issues out of the plan and writes your word, the day and why into 'routing.md'"]
 
     record --> holds{"Does an issue still hold the build?"}
