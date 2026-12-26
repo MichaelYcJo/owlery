@@ -6,8 +6,9 @@
 // inspector's, a refused call names those no commit holds, and a judgment of
 // the route an earlier run left passes the file over. Each case calls the
 // subcommands in a temporary repository, in the case's own process, and reads
-// the commits they made. The words of a step are `answer-steps.test.ts`'s and
-// `met-findings.test.ts`'s. No case starts an agent or reaches a remote.
+// the commits they made, and one runs the pull request check over them. The
+// words of a step are `answer-steps.test.ts`'s and `met-findings.test.ts`'s. No
+// case starts an agent or reaches a remote.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
