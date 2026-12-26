@@ -1,7 +1,7 @@
 // The clients' connection, one subject of the daemon: a client's hello and
 // its token, the greeting and the lists it sends, the read again of what the
 // daemon holds from outside at a hello and at a `readLists`, the person's
-// last look, the adapter's notice, the send to one client and to every
+// last look and their read of a heavy decision, the adapter's notice, the send to one client and to every
 // client, the idle exit, and what the line of the daemon's stop counts. The root (`daemon.ts#Daemon`) builds it once,
 // and passes it by name the state it reads that other subjects share and the
 // acts of other subjects it calls (`ClientsUses`). What it alone reads and

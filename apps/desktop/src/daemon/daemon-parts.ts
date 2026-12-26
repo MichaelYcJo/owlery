@@ -205,7 +205,7 @@ export interface DaemonParts {
   usageHold: UsageHoldSubject;
   /** The handler of each kind of message a client sends after its hello. */
   handlers: Handlers;
-  /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit. */
+  /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look and their read of a heavy decision, the adapter's notice, the send to one client and to every client, and the idle exit. */
   clientsSubject: ClientsSubject;
   /** What happens while no window is connected: the comparison of the daemon's lists, the notices it gathers, and their hand to the program that shows them or to the window that connects. */
   notices: NoticesSubject;

@@ -114,6 +114,17 @@ describe("a delegated merge and the person's read of a heavy decision (#548)", (
     expect(other.messages.filter(({ type }) => type === "error")).toEqual([]);
   });
 
+  it("leaves no read of a work item the person deletes", async () => {
+    const w = await holding(["The drafts go to a file."]);
+    w.c.send(report(w.c, w));
+    await w.c.until(() => (heavyOf(w.c, w)[0]?.read === true ? true : undefined));
+    expect(existsSync(readsFile(w))).toBe(true);
+    const loss = await w.c.asked({ type: "readLoss", requestId: 1, id: w.first.id });
+    const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
+    expect(await w.c.asked({ type: "deleteWorkItem", requestId: 2, id: w.first.id, stamp, force: true, running: { panes: [], headless: [] } })).toMatchObject({ type: "done" });
+    expect(JSON.parse(readFileSync(readsFile(w), "utf8"))).toEqual({ workItems: [] });
+  });
+
   it("is held by a daemon that finds the decision in the last look alone, and is not by one that finds the read (S8)", async () => {
     const w = await holding(["The drafts go to a file."]);
     w.c.send({ type: "looked" });
