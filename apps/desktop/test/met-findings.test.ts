@@ -149,6 +149,9 @@ describe("what a stage met outside its work item", () => {
     const { steps, rest } = metFindingsOf(`${LOSES.replace("costs:", "\ncosts:")}\n${code}\n${leaves}`, "crafter");
     expect(steps.map(({ how }) => how.includes("costs: loses"))).toEqual([true]);
     expect(leftStepsOf(rest)).toHaveLength(1);
+    // A second finding that never closes below it is no plain fence, and a block whose first lines hand nothing over is not cut above its keys.
+    expect(metFindingsOf(`${LOSES.replace("costs:", "\ncosts:")}\n${open}`, "crafter").steps[0]?.how).toContain("costs: loses");
+    expect(metFindingsOf(`\`\`\`aicd\ntitle: x\n\n${INSIDE.join("\n")}\n\`\`\`\n\n\`\`\`\nnode archive.mjs\n`, "crafter").steps.map(({ does }) => does)).toEqual([`${FILES}The archive loses the last lines of a pane.`]);
   });
 
   it.each<[string, string]>([
