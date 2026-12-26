@@ -561,8 +561,8 @@ export interface BodyRecords {
   gate: string[] | null;
   /** Each decision of `decisions.md`: what was decided, its grounds and its state. */
   decisions: { decided: string; grounds: string; state: string }[];
-  /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: what was decided, why it is costly to undo, and its grounds. */
-  heavy: { decided: string; heavy: string; grounds: string }[];
+  /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which the composer sets over what `bodyRecords` reads (`pull-request-send.ts#clearedBody`). */
+  heavy: { id: number; decided: string; heavy: string; grounds: string; waits?: true }[];
   /** Each step of `decisions.md` that stands `left`: what it does, how the person takes it, and why. */
   steps: { does: string; how: string; grounds: string }[];
   /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
@@ -599,7 +599,7 @@ export async function bodyRecords(worktree: string, head: string, directory: str
     changelog: await at("changelog.md"),
     gate: run === undefined ? null : gfmLines(gateText).slice(run.line - 1, run.end),
     decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
-    heavy: (record?.decisions ?? []).flatMap(({ decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ decided, heavy, grounds }] : [])),
+    heavy: (record?.decisions ?? []).flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds }] : [])),
     steps: (record?.steps ?? []).flatMap(({ does, how, grounds, state }) => (state === "left" ? [{ does, how, grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
@@ -686,10 +686,14 @@ export function backBlocks(back: Back, directory: string, held = 0): string[] {
   return blocks;
 }
 
+/** What the body says under a heavy decision that a merge given to Owlery waits for (`BodyRecords.heavy`, `waits`). The body stands as it was written, so the sentence holds before the read, after it, once the pull request merged, and where the person takes the merge back. */
+const READ_IN_OWLERY = "While the merge is Owlery's, it waits until you have read this decision in the work item's view in Owlery. You can still merge by hand.";
+
 /**
  * What a person reads before a merge, above a new body's inspection section
  * and outside both of Owlery's pairs of markers: each heavy decision that
- * stands decided, with why it is costly to undo and its grounds, then each
+ * stands decided, with why it is costly to undo, its grounds and, where the
+ * merge given to Owlery waits for its read, where that is, then each
  * step left for the person, with how they take it and why, under
  * `## Read before merging`. Null where neither stands. Every line it writes
  * opens with `#` or `-`, is two spaces and a word, or is empty, so none is a
@@ -698,7 +702,7 @@ export function backBlocks(back: Back, directory: string, held = 0): string[] {
 export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">): string | null {
   if (records.heavy.length === 0 && records.steps.length === 0) return null;
   const parts = ["## Read before merging"];
-  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds }) => `- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}`).join("\n"));
+  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds, waits }) => `- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}${waits === true ? `\n  Merge: ${READ_IN_OWLERY}` : ""}`).join("\n"));
   if (records.steps.length > 0) parts.push("### Steps left for you", records.steps.map(({ does, how, grounds }) => `- ${does}\n  How: ${how}\n  Grounds: ${grounds}`).join("\n"));
   return parts.join("\n\n");
 }

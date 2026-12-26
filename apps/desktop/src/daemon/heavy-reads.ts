@@ -89,7 +89,8 @@ export class HeavyReads {
     if ([...ids].filter((id) => this.reads.delete(id)).length > 0) this.write();
   }
 
-  private holds(workItemId: number, { id, says, heavy }: Pick<Decision, "id" | "says" | "heavy">): boolean {
+  /** Whether the person read the decision with these texts. */
+  holds(workItemId: number, { id, says, heavy }: Pick<Decision, "id" | "says" | "heavy">): boolean {
     return (this.reads.get(workItemId) ?? []).some((read) => read.id === id && read.says === says && read.heavy === heavy);
   }
 
