@@ -57,7 +57,7 @@ The user is a person who handed work to Owlery and opens the view of a work item
 | H1 | `Chain.waitsFor`, an optional member of the chain every client is sent (`apps/desktop/src/shared/protocol-chain.ts`): a list of `{ issue: number; says: string }`, in the order of the plan's block, one entry for each issue of the block that holds the build. `says` is what the wait says of that issue alone, with no full stop. It is set with `waits: "prerequisites"` and absent from every other chain. The daemon writes it wherever it writes that rest's sentence, and the store keeps it with the chain, so a daemon that starts again sends it before its first read of the wait. A daemon of an earlier build sends none and drops it at its load. | Phase 3, the window; each other client of the daemon |
 | H2 | The client's message `{ type: "startBuildWithout"; requestId: number; workItemId: number; issues: number[]; grounds: string }`. The daemon answers `done` once the commit of H3 is made and the read of the wait is asked for, and `error` with a sentence where it refuses (S5) or the commit fails (S6). It starts no chain itself. | Phase 3, the window |
 | H3 | The record of the word, one commit made in the worktree's turn, which holds `frame/plan.md` and `routing.md` of the work item's directory and no other path, with the trailer `AICD-Routing:` that names the directory, as the commit of a route's change carries it. In `frame/plan.md` the block's one line holds the issues left, in their order, or `build-after: none`. In `routing.md` one line is added under *Why this way* through the writer that adds the line of a route's change, in that line's form: `Changed <YYYY-MM-DD> by the person, in the work item's view: <what>. Grounds: <grounds>`, where `<what>` says that the build starts without waiting for each issue taken out, each written `#<N>`. | The inspector, which reads `routing.md` whole; the pull request check, which reads the trailer; a person who reads the branch |
-| H4 | The client's message `{ type: "stopWaiting"; requestId: number; workItemId: number }`. Where the chain rests with `waits` `prerequisites` or `request` and no run of it stands, the daemon stores it `stopped`, with no `waits` and no `waitsFor`, with the sentence S10 gives, and answers `done`. Otherwise it answers `error` with a sentence and changes nothing. | Phase 3, the window |
+| H4 | The client's message `{ type: "stopWaiting"; requestId: number; workItemId: number }`. Where the chain rests with `waits` `prerequisites` or `request` the daemon stores it `stopped`, with no `waits` and no `waitsFor`, with the sentence S10 gives and with `stoppedByPerson: true`, and answers `done`. A run that stored the rest and has not ended yet is waited for first. `Chain.stoppedByPerson` is an optional member that stands on a chain a person stopped alone, and the window raises no notice for such a chain. A daemon of an earlier build drops it at its load. Otherwise it answers `error` with a sentence and changes nothing. | Phase 3, the window |
 
 ## Rule changes
 
@@ -91,6 +91,11 @@ The user is a person who handed work to Owlery and opens the view of a work item
   section: The record blocks
   from: The daemon alone reads it: at the frame's commit, which refuses a block that does not read, a second block and the work item's own issue, and at each step `build` of its chain.
   to: The daemon alone reads it: at the frame's commit, which refuses a block that does not read, a second block and the work item's own issue, and at each step `build` of its chain. It writes the block's line again where a person takes an issue out of it in the work item's view.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: and the sentence of the daemon's chain in `--ink` where such a chain stands.
+  to: and the sentence of the daemon's chain in `--ink` where such a chain stands and neither the hold on the usage limit nor the wait of a chain says it in a place of its own.
 - change
   file: docs/design.md
   section: Components and their states
@@ -137,6 +142,11 @@ The user is a person who handed work to Owlery and opens the view of a work item
   section: 기록의 블록
   from: 설계의 커밋에서 읽어서, 읽히지 않는 블록과 두 번째 블록과 작업 자신의 이슈를 거부하고, 체인의 `build` 단계마다 읽습니다.
   to: 설계의 커밋에서 읽어서, 읽히지 않는 블록과 두 번째 블록과 작업 자신의 이슈를 거부하고, 체인의 `build` 단계마다 읽습니다. 사람이 작업의 화면에서 이슈를 블록에서 빼면 데몬이 블록의 그 줄을 다시 씁니다.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 데몬의 체인이 있는 작업에서는 그 체인의 문장이 `--ink`로 옵니다.
+  to: 데몬의 체인이 있는 작업에서는 그 체인의 문장이 `--ink`로 옵니다. 사용 한도의 붙잡기나 체인의 기다림이 제자리에서 그 문장을 말하는 동안에는 여기에 오지 않습니다.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
