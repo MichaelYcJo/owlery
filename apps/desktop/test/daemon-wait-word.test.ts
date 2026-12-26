@@ -54,7 +54,7 @@ const waitOn = (...issues: number[]) => ({ says: `The build waits for the work i
 
 /**
  * A daemon on a copy of `framed` whose store holds the first work item's chain
- * at rest on that work and the second's pull request as given, merged where
+ * at rest on that work with no list, as a daemon of an earlier build stored it, and the second's pull request as given, merged where
  * none is, with a client, once the hold's turn of its start has written the
  * issues it waits for. `crafter` takes the place of the fake build. `started`
  * lists each session's start, and `restart` closes the daemon and starts the
@@ -68,7 +68,7 @@ async function waiting(options: { pullRequest?: PullRequest; crafter?: Parameter
   const stored = () => JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null; pullRequest: PullRequest | null }[] }[] };
   const items = stored();
   for (const item of items.repositories.flatMap(({ workItems }) => workItems)) {
-    if (item.id === 1) item.chain = { state: "rested", says: "The build waits.", stages: [], since: NOW, waits: "prerequisites" };
+    if (item.id === 1) item.chain = { state: "rested", says: waitOn(7, 8).says, stages: [], since: NOW, waits: "prerequisites" };
     else item.pullRequest = options.pullRequest ?? MERGED;
   }
   writeFileSync(file, JSON.stringify(items));
