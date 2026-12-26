@@ -148,7 +148,7 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     expect(item(2).chain?.waitsFor).toEqual([{ issue: 7, says: "#7 (Issue 7) has not merged into `main`", person: true }]);
   });
 
-  it("asks git of the record folders on an archived work item's branch once while that branch stands at one commit, whether or not one of them is the work item's, and finds its issue again after a new one (#2017, round 1)", async () => {
+  it("asks git of the record folders on an archived work item's branch once while that branch stands at one commit, whether or not one of them is the work item's, and searches again after a new commit and after a search git failed in (#2017, round 1)", async () => {
     const { base, repo, item, set, subject, settled } = holding(2, 3);
     await settled();
     // Two archived work items whose folders are gone: the first's branch holds its records among others', and the third's holds others' alone, as one archived before its records were committed.
@@ -162,7 +162,8 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     const calls = join(base, "git-calls.txt");
     const [bin, path] = [join(base, "noted-bin"), process.env.PATH ?? ""];
     mkdirSync(bin);
-    standIn(join(bin, "git"), `echo "$*" >> '${calls}'\nPATH='${path}' exec git "$@"`);
+    const failing = join(base, "ls-tree-fails");
+    standIn(join(bin, "git"), `echo "$*" >> '${calls}'\n[ "$1" = ls-tree ] && [ -f '${failing}' ] && exit 1\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
     /** How many calls of git a turn makes that read a record folder's routing or list the folders. */
@@ -177,6 +178,13 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     await settled();
     expect(item(2).chain?.says).toBe(ARCHIVED);
     expect([await searches(), await searches(), item(2).chain?.says]).toEqual([0, 0, ARCHIVED]);
+    // Git fails in the search of the branch's next commit, so neither the issue read at the last one stands for it nor the failure is kept.
+    const none = "The build waits for the work it is built after: Owlery holds no work item for #7 on `main`.";
+    git(repo, "branch", "--force", "owlery/1", git(repo, "commit-tree", "owlery/1^{tree}", "-p", "owlery/1", "-m", "docs: one more").trim());
+    writeFileSync(failing, "");
+    expect([(await searches()) > 0, item(2).chain?.says]).toEqual([true, none]);
+    rmSync(failing);
+    expect([(await searches()) > 0, item(2).chain?.says]).toEqual([true, ARCHIVED]);
     // The branch is given to other work, whose records name another issue.
     const index = { ...process.env, GIT_INDEX_FILE: join(base, "index") };
     execFileSync("git", ["read-tree", "owlery/1"], { cwd: repo, env: index });
@@ -184,7 +192,7 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     execFileSync("git", ["update-index", "--cacheinfo", `100644,${blob},agentory/threads/1-work/issue.md`], { cwd: repo, env: index });
     const tree = execFileSync("git", ["write-tree"], { cwd: repo, env: index, encoding: "utf8" }).trim();
     git(repo, "branch", "--force", "owlery/1", git(repo, "commit-tree", tree, "-p", "owlery/1", "-m", "docs: other work").trim());
-    expect([(await searches()) > 0, item(2).chain?.says]).toEqual([true, "The build waits for the work it is built after: Owlery holds no work item for #7 on `main`."]);
+    expect([(await searches()) > 0, item(2).chain?.says]).toEqual([true, none]);
     expect(await searches()).toBe(0);
   });
 
