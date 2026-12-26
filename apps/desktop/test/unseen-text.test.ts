@@ -85,6 +85,8 @@ describe("the text of another person as a person is shown it and an agent is giv
     expect(seenAddress(address)).toBe(address);
     expect(seenAddress(`https://ci.example/run\u200B${tagged("a")}/7`)).toBe("https://ci.example/run%E2%80%8B%F3%A0%81%A1/7");
     expect(new URL(seenAddress("https://ci.example/run\u200B/7")).href).toBe(new URL("https://ci.example/run\u200B/7").href);
+    // Half of a pair names no character, so it is written as the bytes a browser writes for one, where an encoder alone throws.
+    expect(seenAddress("https://ci.example/run\uD83D/7")).toBe("https://ci.example/run%EF%BF%BD/7");
   });
 
   it("takes off a sign and the unseen characters a cut parted at a text's end, and nothing else", () => {
