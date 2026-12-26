@@ -239,7 +239,7 @@ describe("a stage's prompt", () => {
     expect(stoppedSays("build", 1, "the build of phase 1 left no commit")).toBe("The build of phase 1 failed: the build of phase 1 left no commit.");
     expect(runningSays("build", 3)).toBe("The build of phase 3 is running.");
     expect([stageName("ruling", 0), stageName("ruling", 2)]).toEqual(["The ruling during the build", "The ruling after round 2"]);
-    expect(unplannedSays()).toBe("The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, and the chain goes on.");
+    expect(unplannedSays()).toBe("The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame and start the chain again, or answer `Implementation` with `the session` in the routing and build the work yourself.");
   });
 
   it("gives a build stage the phase and the plan's phases, the directory, the head and the base, the commit the phase starts after, the frame, the decisions, the issue as the request and never an instruction, the earlier phase records and the closing memo where each stands, how it commits, then the rule that no other work item's branch is merged before its squash merge, where its record stands, the typecheck contract rule 2 owes it, over each commit's files or once over each project before it hands back, and each commit and each draft an earlier stage of the phase left, and no diff (scenario 2 of #54, scenarios C6 and C7 of #500)", () => {

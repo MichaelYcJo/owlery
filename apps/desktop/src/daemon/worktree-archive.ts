@@ -26,15 +26,17 @@ import { dirname, join } from "node:path";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import { ROOT } from "../shared/protocol-repository";
 import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-work-item";
-import { commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
+import { commitRunner, endedAtClose, gitLimitMs, gitWith } from "./bounded-git";
 import { branchTakenBack } from "./branch-making";
 import { branchHead } from "./branch-since-base";
+import { type PersonSetup, newSetup } from "./person-setup";
+import { whyNoGit } from "./planted-gitlinks-kept";
 import { SHOTS_FOLDER } from "./shot-links";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
 import { type StoredWork, linkedAt, listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
 import { addWorktree } from "./worktree-making";
 import { MAIN_CHECKOUT } from "./worktree-repository";
-import { gitWith, readSetup } from "./worktree-setup";
+import { readSetup } from "./worktree-setup";
 import { underWay } from "./worktree-stands";
 
 /** The folder of the run folder that holds a store for each work item whose folder an archive removed, named by the work item's id. */
@@ -166,11 +168,13 @@ function sorted(status: string, index: Map<string, { mode: string; object: strin
 /** The path a folder entry of git's lists names, without the slash git ends a folder with. */
 const bare = (path: string): string => (path.endsWith("/") ? path.slice(0, -1) : path);
 
-/** What a linked worktree's folder holds, as git's lists and the disk give it, and the digest of it all: its folder and head, `git status`, the ignored entries, the staged entries, and the kind, mode, size and time of change of each path an archive keeps. */
+/** What a linked worktree's folder holds, as git's lists and the disk give it, and the digest of it all: its folder and head, `git status`, the ignored entries, the staged entries, and the kind, mode, size and time of change of each path an archive keeps. It throws where a stage planted a repository there, which this git would enter (`planted-gitlinks-kept.ts#whyNoGit`). */
 async function contentOf(worktree: string, own: { folder: string; head: string | null; branch: string | null }) {
+  const planted = await whyNoGit(worktree);
+  if (planted !== null) throw new Error(planted);
   const [status, others, staged] = await Promise.all([
-    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path.
-    git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES),
+    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. What changed inside a submodule goes with the folder, so this git looks inside each (`submodule-pointers.ts`).
+    git(worktree, ["--no-optional-locks", "status", "--ignore-submodules=none", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES),
     git(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES),
     git(worktree, ["ls-files", "--stage", "-z"], BRANCH_OUTPUT_BYTES),
   ]);
@@ -226,7 +230,8 @@ async function heldIn(repo: string, worktree: string): Promise<string | null> {
  * only be one of no work item the daemon lists, since a work item that has a
  * store is archived, the folder is gone, is the main checkout or is no worktree git
  * lists, the worktree is locked, a rebase, a merge, a cherry-pick, a revert
- * or a `git am` is under way in it, it holds a conflict git has not
+ * or a `git am` is under way in it, a stage planted a repository in it
+ * (`planted-gitlinks-kept.ts#whyNoGit`), it holds a conflict git has not
  * resolved, or it holds an initialized submodule, which `git worktree
  * remove` refuses. The ignored entries git lists as a folder are left out,
  * the first `LEFT_OUT_LISTED` of them, and an ignored file is kept. With
@@ -261,6 +266,8 @@ export async function readArchive(repo: string, worktree: string, options: { sto
     return refused(main !== undefined && placeOf(main.folder) === placeOf(worktree) ? `${worktree} is the repository's main checkout, so the archive keeps the folder.` : `${worktree} is no worktree git lists, so the archive keeps the folder.`);
   }
   if (own.locked) return refused(`The worktree ${own.folder} is locked, so git does not remove it.`);
+  const planted = await whyNoGit(worktree);
+  if (planted !== null) return refused(`${planted}. Until then the archive keeps the folder.`);
   const [{ paths, folders, submodules, copied, head, held }, under] = await Promise.all([contentOf(worktree, own), underWay(worktree)]);
   const removable = under !== null ? `${under.charAt(0).toUpperCase()}${under.slice(1)} is under way in the worktree, so the archive keeps the folder.` : paths.conflict ? "The worktree holds a conflict git has not resolved, so the archive keeps the folder." : submodules.length > 0 ? `The worktree holds the submodule ${submodules[0] ?? ""}, and git removes no worktree that holds one, so the archive keeps the folder.` : null;
   const stamp = createHash("sha256").update(JSON.stringify([removable, held])).digest("hex");
@@ -580,11 +587,12 @@ async function holds(repo: string, commit: string): Promise<boolean> {
  * checked out, and where the archived commit is needed, git holds it no
  * longer and the store holds no bundle of it. `moved` names the archived
  * commit and the branch's tip where the two differ, the tip null where the
- * branch is gone.
+ * branch is gone. The setup is the one a new worktree of the repository gets,
+ * `own`, what the person set, among it, so the plan's stamp covers it.
  */
-export async function planRestore(store: string, manifest: Manifest): Promise<RestorePlan> {
+export async function planRestore(store: string, manifest: Manifest, own: PersonSetup = { command: null, patterns: null }): Promise<RestorePlan> {
   const { repo, worktree, head } = manifest;
-  const setup = await readSetup(repo).catch(() => ({ include: false, command: null }));
+  const setup = newSetup(await readSetup(repo), own);
   let listed: string;
   let blocked: string | null = null;
   let moved: RestorePlan["moved"] = null;
@@ -603,7 +611,7 @@ export async function planRestore(store: string, manifest: Manifest): Promise<Re
     else if (elsewhere !== undefined) blocked = `The branch ${head.branch ?? ""} is checked out in ${elsewhere.folder}, so the restore cannot check it out.`;
     else if (tip === null && !manifest.bundle && !(await holds(repo, head.commit))) blocked = `The archived commit ${head.commit.slice(0, 7)} stands in no branch and in no bundle of the store, so the worktree cannot come back.`;
   }
-  const plan = { folder: worktree, blocked, moved, kept: keptOf(manifest), setupCommand: setup.command, includes: setup.include };
+  const plan = { folder: worktree, blocked, moved, kept: keptOf(manifest), setupCommand: setup.command, includes: setup.includes };
   return { ...plan, stamp: createHash("sha256").update(JSON.stringify(plan)).digest("hex") };
 }
 

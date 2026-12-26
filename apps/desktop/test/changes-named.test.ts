@@ -63,7 +63,7 @@ describe("the repository each step of the daemon's changes names", () => {
     const sent = (message: object) => () => c.send({ requestId: 100, ...message });
     const steps: Record<string, () => unknown> = {
       "a creation": sent({ type: "createWorkItem", repo: two, title: "Another", cols: 80, rows: 24 }),
-      "a release's hand-over": () => void parts.creation.handOverFrom({} as WebSocket, { repo: two, base: undefined, numbers: [7], route: null, setupCommand: null, cols: 80, rows: 24, release: null }).catch(() => undefined),
+      "a release's hand-over": () => void parts.creation.handOverFrom({} as WebSocket, { repo: two, base: undefined, numbers: [7], route: null, setupCommand: null, approves: null, cols: 80, rows: 24, release: null }).catch(() => undefined),
       "a rename with the branch": sent({ type: "renameWorkItem", id: 2, title: "Renamed", branch: true }),
       "a delete": sent({ type: "deleteWorkItem", id: 2, stamp: "read", force: false, running: NONE_RUNNING }),
       "an archive that removes the folder": sent({ type: "archiveWorkItem", id: 2, running: NONE_RUNNING, removeFolder: { stamp: "read", keep: [] } }),

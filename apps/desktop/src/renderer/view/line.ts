@@ -5,14 +5,16 @@
 // counts, in the inbox, the sidebar and the summary.
 import { openInBatch } from "../../shared/batch";
 import { NO_LOGIN } from "../../shared/changes-requested";
+import { mergeLeftSays } from "../../shared/merge-left";
 import { commentsHolding, lineSession, lineStateOf, pullRequestRow, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
 import type { CommentEvent, PullRequest, PullRequestCheck } from "../../shared/protocol-github";
 import type { AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
-import { BATCH_WAITS, BETWEEN_STAGES, CHECKS_ON_NEW_HEAD, CLEARED_AGAIN, wayBackLine, writerOf } from "./came-back";
-import { APART_LINE, inspectionApart } from "./inspection-apart";
-import { CLEARED_LINE, INSPECTION_LAPSED, reviewedLine } from "./inspection-words";
+import { BATCH_WAITS, BETWEEN_STAGES, CHECKS_ON_NEW_HEAD, CLEARED_AGAIN, wayBackLine, writerOf } from "../../shared/came-back";
+import { APART_LINE, inspectionApart } from "../../shared/inspection-apart";
+import { CLEARED_LINE, checkFailedSays, INSPECTION_LAPSED, stateHeading } from "../../shared/words";
+import { reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
 import { ageOf } from "./words";
 import { chainOf, parkedWith, pullRequestOf, questionsOf, runningStage } from "../../shared/work-item-reads";
@@ -21,6 +23,29 @@ import { chainOf, parkedWith, pullRequestOf, questionsOf, runningStage } from ".
 export function setupMark(workItem: WorkItem): string {
   const state = workItem.setup?.state;
   return state === "running" ? "Setting up" : state === "failed" ? "Setup failed" : "";
+}
+
+/** What a line says where the newest stage of its chain was allowed to write a file that another program runs (`runFilesMark`). */
+export const RUN_FILES_WORDS = "Wrote a file that runs";
+/** What a line says of such a file that changed since before a stage the daemon's end cut, by whichever hand. */
+export const RUN_FILES_CHANGED_WORDS = "A file that runs changed";
+
+/**
+ * What a work item's line says of the files that another program runs and
+ * that the newest stage of its chain names. `text` stands in the second row:
+ * `RUN_FILES_WORDS` where the stage was allowed to write one with a file tool
+ * (`ChainStage.runFiles`), and otherwise `RUN_FILES_CHANGED_WORDS` where one
+ * changed since before a stage the daemon's end cut
+ * (`ChainStage.runFilesChanged`). `says` goes to a pointer and a screen
+ * reader, and names each path under the words that are true of it. Both are
+ * empty where the stage names none, as one of an earlier build does and every
+ * stage that ended but by the daemon's end.
+ */
+export function runFilesMark(workItem: WorkItem): { text: string; says: string } {
+  const { runFiles = [], runFilesChanged = [] } = chainOf(workItem)?.stages.at(-1) ?? {};
+  const told = [[RUN_FILES_WORDS, runFiles], [RUN_FILES_CHANGED_WORDS, runFilesChanged.filter((path) => !runFiles.includes(path))]] as const;
+  const parts = told.filter(([, files]) => files.length > 0);
+  return { text: parts[0]?.[0] ?? "", says: parts.map(([words, files]) => `${words}: ${files.join(", ")}`).join("; ") };
 }
 
 /** What the place of a work item's branch says, and a line's last fact, where the work item has no branch yet. */
@@ -43,11 +68,6 @@ export interface InboxLine {
   since: number | null;
   /** How many commits the branch gained, or empty where it gained none or none were read. */
   commits: string;
-}
-
-/** The words that name a check that failed at a pull request's head, as a line's second row and a notification of its failure say them: "Check failed:" and the check's name. Where the check is `inspection` and the two answers stand apart (`inspection-apart.ts#inspectionApart`), both say `APART_LINE` in their place. */
-export function checkFailedSays(name: string): string {
-  return `Check failed: ${name}`;
 }
 
 /**
@@ -202,12 +222,6 @@ export function inboxSummary(lines: readonly Pick<InboxLine, "state">[]): string
     .join(", ");
 }
 
-/** A line's state in words: the heading of its group in the inbox, which the preview and a view say as well, with the state's age. */
-export function stateHeading(state: LineIs | null): string {
-  if (state === null) return "Asleep";
-  return { waiting: "Needs you", lapsed: INSPECTION_LAPSED, working: "Working", cleared: CLEARED_LINE, finished: "Finished" }[state];
-}
-
 export interface InboxGroup<Entry> {
   /** The state of every line of the group, or null for the lines with no state. */
   state: LineIs | null;
@@ -231,8 +245,12 @@ export function lineMarks(workItem: WorkItem): { mark: "pinned" | "muted"; words
   return [...(workItem.pinned ? [{ mark: "pinned" as const, words: "Pinned" }] : []), ...(workItem.muted ? [{ mark: "muted" as const, words: "Notifications muted" }] : [])];
 }
 
-/** What a line, and a chain's foot, say while a session or a heavy command of the work item waits for the machine, with how many go before it. */
-export function machineWaits(ahead: number): string {
+/** What a session that waits is behind: how many go before it in the daemon's queue, or the disk, which holds every session of the queue whatever its place. */
+export type Ahead = number | "disk";
+
+/** What a line, and a chain's foot, say while a session or a heavy command of the work item waits for the machine, with how many go before it, or where the disk holds the session, that it waits for disk space. */
+export function machineWaits(ahead: Ahead): string {
+  if (ahead === "disk") return "Waiting for disk space";
   return ahead > 0 ? `Waiting for the machine (${ahead} ahead)` : "Waiting for the machine";
 }
 
@@ -312,7 +330,8 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * sentence the daemon sends of it (`TakenWork.says`). Otherwise, where
  * `ahead` says a headless session or a heavy command of the work item waits
  * for the machine (`machineAhead`), "Waiting for the machine" and how many
- * go before it, as in "Waiting for the machine (2 ahead)". Then, by the
+ * go before it, as in "Waiting for the machine (2 ahead)", or "Waiting for
+ * disk space" where the disk holds the session. Then, by the
  * row: a stage its chain runs (`stage`), the stage in short, who runs it
  * and what it is, as in "Proofer, round 2", and "Broad gate" for the broad
  * gate; its request still framed (`framing`), "Its request is still being
@@ -321,7 +340,9 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * wrote the oldest of it and how many more people wrote (`wroteSays`); a
  * merge the person delegated that waits for changes a reviewer requested
  * (`changes`), who requested the oldest of them and how many more people
- * did (`changesSays`); its
+ * did (`changesSays`); a merge the person delegated that is left to them
+ * (`merge`), whether GitHub did not make it or the merge of the base is
+ * theirs (`merge-left.ts#mergeLeftSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`), or where GitHub's check `inspection`
  * failed at an open pull request's head that Owlery reads cleared, that the check failed though Owlery
@@ -350,7 +371,7 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * new writing on the pull request say what they say otherwise. While a search is typed it is
  * the branch, where the letters that match are marked.
  */
-export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, session: SessionInfo | undefined, searching: boolean, ahead: number | null = null): { says: "question" | "batch" | "chain" | "took" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
+export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, session: SessionInfo | undefined, searching: boolean, ahead: Ahead | null = null): { says: "question" | "batch" | "chain" | "took" | "machine" | "stage" | "state" | "pull-request" | "inspection" | "commit" | "branch"; text: string } {
   if (searching) return { says: "branch", text: workItem.branch ?? NO_BRANCH };
   const why = line.why;
   const open = why === "question" ? parkedWith(workItem) : null;
@@ -387,6 +408,8 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   if (holding.length > 0) return { says: "pull-request", text: wroteSays(holding) };
   const held = why === "changes" ? pullRequestOf(workItem)?.changesHold : undefined;
   if (held !== undefined && held.length > 0) return { says: "pull-request", text: changesSays(held) };
+  const left = why === "merge" ? mergeLeftSays(pulled) : null;
+  if (left !== null) return { says: "pull-request", text: left };
   const pullRequest = why === "checks" || why === "check" || why === "merged" || why === "closed" || why === "pull-request" ? pullRequestOf(workItem) : null;
   if (pullRequest) return { says: "pull-request", text: inspectionApart(workItem) === null ? pullRequestSays(pullRequest) : APART_LINE };
   const pane = paneText(workItem, session);

@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, RUN_SETUP_SAYS, setupSection, TAKEN_READY_SAYS, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
+import { ahead, chainList, commitLines, fileLines, GATE_OUTPUT_SHOWS, gateLine, headlessKey, headlessLines, lineCounts, promptKey, RUN_SETUP_SAYS, setupSection, TAKEN_READY_SAYS, UNAPPROVED_SAYS, viewFacts, withHeadless, withoutHeadless } from "../src/renderer/view/facts";
 import { litBy } from "../src/renderer/view/inspection";
 import { setupMark, workItemEntries } from "../src/renderer/view/line";
 import { GATE_HEAD } from "../src/renderer/view/stages";
@@ -32,17 +32,17 @@ describe("withoutHeadless", () => {
 });
 
 describe("headlessLines", () => {
-  it("says each session's prompt, its state and its answer with the line breaks kept, the most recent first", () => {
+  it("says each session's name, its prompt apart, its state and its answer with the line breaks kept, the most recent first", () => {
     const sessions = [headless(1, { state: "finished", answer: "src/login/form.ts\nsrc/login/submit.ts" }), headless(2, { prompt: "And the tests?", answer: "test/" })];
     expect(headlessLines(sessions, LOGIN)).toEqual([
-      { id: 2, prompt: "And the tests?", state: "working", mark: "working", words: "working", text: "test/", errorOutput: "", stop: true },
-      { id: 1, prompt: "Which file holds the login form?", state: "finished", mark: "finished", words: "finished", text: "src/login/form.ts\nsrc/login/submit.ts", errorOutput: "", stop: false },
+      { id: 2, name: "Proofer, round", prompt: "And the tests?", promptKey: "2 1234", opened: false, state: "working", mark: "working", words: "working", text: "test/", errorOutput: "", stop: true },
+      { id: 1, name: "Proofer, round", prompt: "Which file holds the login form?", promptKey: "1 1234", opened: false, state: "finished", mark: "finished", words: "finished", text: "src/login/form.ts\nsrc/login/submit.ts", errorOutput: "", stop: false },
     ]);
   });
 
   it("shows a failed session's error in place of its answer", () => {
     const failed = headless(3, { state: "failed", answer: "src/lo", error: "the session exited with code 1 and gave no result" });
-    expect(headlessLines([failed], LOGIN)).toEqual([{ id: 3, prompt: "Which file holds the login form?", state: "failed", mark: "failed", words: "failed", text: "the session exited with code 1 and gave no result", errorOutput: "", stop: false }]);
+    expect(headlessLines([failed], LOGIN)).toEqual([{ id: 3, name: "Proofer, round", prompt: "Which file holds the login form?", promptKey: "3 1234", opened: false, state: "failed", mark: "failed", words: "failed", text: "the session exited with code 1 and gave no result", errorOutput: "", stop: false }]);
   });
 
   it("gives a failed session's error output after its error, with its line breaks kept, and none of a session that did not fail", () => {
@@ -55,7 +55,7 @@ describe("headlessLines", () => {
   });
 
   it("says Queued on the line of a session that waits for the machine, and offers Stop on it (scenario 4)", () => {
-    expect(headlessLines([headless(1, { state: "queued", queuedAt: 1234 })], LOGIN)).toEqual([{ id: 1, prompt: "Which file holds the login form?", state: "queued", mark: "no-agent", words: "Queued", text: "", errorOutput: "", stop: true }]);
+    expect(headlessLines([headless(1, { state: "queued", queuedAt: 1234 })], LOGIN)).toEqual([{ id: 1, name: "Proofer, round", prompt: "Which file holds the login form?", promptKey: "1 1234", opened: false, state: "queued", mark: "no-agent", words: "Queued", text: "", errorOutput: "", stop: true }]);
   });
 
   it("offers Stop on the line of a session that is working, and on no line of one that ended", () => {
@@ -65,6 +65,23 @@ describe("headlessLines", () => {
       { id: 2, stop: false },
       { id: 1, stop: true },
     ]);
+  });
+
+  it("names a session by its stage of the work item's chain and never by its prompt, one no stage of the chain names by its role and stage, and one with no role by the person's own words (A1 to A3 of #2004)", () => {
+    const stage: ChainStage = { kind: "round", round: 1, state: "working", failure: null, startedAt: 1000, endedAt: null, headlessId: 3, refusals: 0, gate: null };
+    const chained: WorkItem = { ...LOGIN, chain: { state: "running", says: "", stages: [stage], since: 1000 } };
+    const sessions = [headless(1, { role: null, prompt: "Read the form\nand say why it fails" }), headless(2), headless(3)];
+    expect(headlessLines(sessions, chained).map(({ name }) => name)).toEqual(["Proofer, round 1", "Proofer, round", "Read the form\nand say why it fails"]);
+  });
+
+  it("opens the prompt of the session it was asked for alone: through its wait and its start, and not of a session a new daemon gives the same id (A5 of #2004)", () => {
+    const waits = headless(1, { state: "queued", startedAt: 1234, queuedAt: 1234 });
+    const opened = new Set([promptKey(waits)]);
+    const of = (...sessions: HeadlessInfo[]): boolean[] => headlessLines(sessions, LOGIN, opened).map((line) => line.opened);
+    expect(of(waits, headless(2))).toEqual([false, true]);
+    expect(of(headless(1, { startedAt: 5678, queuedAt: 1234 }))).toEqual([true]);
+    expect(of(headless(1, { startedAt: 9999 }))).toEqual([false]);
+    expect(chainList([waits], LOGIN, null, opened).lines).toEqual(headlessLines([waits], LOGIN, opened));
   });
 
   it("gives the lines of the one work item alone", () => {
@@ -79,7 +96,7 @@ describe("headlessLines", () => {
     const key = (held: readonly HeadlessInfo[], workItem: WorkItem): string => headlessKey(workItem.id, headlessLines(held, workItem));
     const drawn = key(sessions, LOGIN);
     expect(key([...sessions], { ...LOGIN, pinned: true, newCommits: 3 })).toBe(drawn);
-    const others = [key([headless(3, { answer: "Reading" }), sessions[1]!], LOGIN), key([headless(3, { state: "failed", error: "stopped" }), sessions[1]!], LOGIN), key(sessions.map((info) => ({ ...info, workItemId: 2 })), SEARCH)];
+    const others = [key([headless(3, { answer: "Reading" }), sessions[1]!], LOGIN), key([headless(3, { state: "failed", error: "stopped" }), sessions[1]!], LOGIN), key(sessions.map((info) => ({ ...info, workItemId: 2 })), SEARCH), headlessKey(LOGIN.id, headlessLines(sessions, LOGIN, new Set([promptKey(sessions[0]!)])))];
     expect(new Set([drawn, ...others]).size).toBe(others.length + 1);
   });
 });
@@ -133,6 +150,8 @@ describe("the list of the daemon's chain at the view's foot", () => {
   it("is the line of the chain's newest gate, wherever it stands among the stages", () => {
     const again = gate({ startedAt: 9000, gate: { ...RUN, command: "pnpm test" } });
     expect(gateLine(chained("running", ROUND, FAILED, again), null)).toMatchObject({ startedAt: 9000, command: "pnpm test", state: "working", stop: true });
+    // A character a person cannot see stands as its code, as in a setup's command.
+    expect(gateLine(chained("running", ROUND, gate({ gate: { ...RUN, command: "pnpm\u200b test\u202e" } })), null)?.command).toBe("pnpm⟨U+200B⟩ test⟨U+202E⟩");
     // An inspection and a ruling follow the gate that passed, and the line stays the gate's.
     expect(gateLine(chained("running", FAILED, PASSED, { ...ROUND, kind: "inspection", state: "working", endedAt: null }), null)).toMatchObject({ startedAt: 5000, state: "finished", output: true });
     expect(gateLine(chained("stopped", gate({ startedAt: 4000, state: "finished", endedAt: 4500 }), FAILED, ROUND), null)).toMatchObject({ state: "failed", text: "The command exited with code 3." });
@@ -474,9 +493,9 @@ describe("setupSection", () => {
   it("names the command the record holds, which a run again carries, and none where the record names none", () => {
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 3, endedAt: 2000 } }, 9000)).toMatchObject({ command: "pnpm install", runAgain: true });
     // A command the file held in place of the one shown did not run, and is the one the section names now.
-    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: "make\n", paneId: null, state: "failed", failure: ".worktreesetup changed after the setup was shown, so no command ran.", endedAt: 2000 } }, 9000)).toMatchObject({ says: ".worktreesetup changed after the setup was shown, so no command ran.", command: "make" });
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: "make\n", paneId: null, state: "failed", failure: "The setup's command changed after the setup was shown, so no command ran.", endedAt: 2000 } }, 9000)).toMatchObject({ says: "The setup's command changed after the setup was shown, so no command ran.", command: "make" });
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ command: "" });
-    expect(RUN_SETUP_SAYS).toBe("Copy what is missing from the main checkout and run the command this section names in a new pane. Where .worktreesetup holds another command now, none runs, and the section names the new one.");
+    expect(RUN_SETUP_SAYS).toBe("Copy what is missing from the main checkout and run the command this section names in a new pane, where it is your own or you have approved it in the repository's settings. Where a new worktree runs another command now, none runs, and the section names the new one.");
   });
 
   it("says how the command ended, and offers to run the setup again", () => {
@@ -484,7 +503,13 @@ describe("setupSection", () => {
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 3, endedAt: 2000 } }, 9000)).toMatchObject({ says: "The command ended with code 3.", runAgain: true });
     // Where the daemon says why, that sentence stands in place of the code.
     expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, state: "failed", exitCode: 0, failure: "The setup pane ended before its command did.", endedAt: 2000 } }, 9000)).toMatchObject({ says: "The setup pane ended before its command did.", runAgain: true });
-    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ says: "No command runs: .worktreesetup names none.", runAgain: true });
+    expect(setupSection({ ...LOGIN, setup: { ...RUNNING_SETUP, command: null, state: "succeeded", endedAt: 2000 } }, 9000)).toMatchObject({ says: "No command runs: the setup names none.", runAgain: true });
+  });
+
+  it("says of a command the person had not approved that it did not run and how it runs later, names it, and offers to run the setup again", () => {
+    const setup = { ...RUNNING_SETUP, paneId: null, state: "succeeded" as const, endedAt: 2000, unapproved: true as const };
+    expect(setupSection({ ...LOGIN, setup }, 9000)).toMatchObject({ says: UNAPPROVED_SAYS, command: "pnpm install", runAgain: true });
+    expect(UNAPPROVED_SAYS).toBe('The command did not run, since you had not approved it. Approve it in the repository\'s settings, then press "Run setup again".');
   });
 
   it("says first that a setup the work item took ready ran ahead in a worktree the repository kept, then how the command ended", () => {

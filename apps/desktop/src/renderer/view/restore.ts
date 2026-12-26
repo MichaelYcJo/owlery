@@ -4,6 +4,8 @@
 // folder, it draws nothing.
 import type { RestorePlan } from "../../shared/protocol-work-item";
 import { keptWords } from "./removal";
+import { unapproved } from "./setup-approval";
+import { COPIES_SAYS, shownText, whoseCommand } from "./shown-command";
 
 /** What the restore dialog says, from the plan the daemon answered with, or none while it is read (`restoreDialog`). */
 export interface RestoreDialog {
@@ -17,7 +19,7 @@ export interface RestoreDialog {
   moved: string | null;
   /** What the setup does before its command, or null where it does nothing. */
   setupSays: string | null;
-  /** The setup's command, last, in the fixed-width face, or null where the repository names none. */
+  /** The setup's command, last, in the fixed-width face, or null where the work item gets none. */
   setupCommand: string | null;
   /** Whether "Restore" can be pressed: the plan has arrived and does not block the restore. */
   enabled: boolean;
@@ -30,8 +32,10 @@ const short = (commit: string): string => commit.slice(0, 7);
  * What the restore dialog says, for the plan the daemon answered with, or
  * for none while it is read: the folder the worktree comes back to, what it
  * puts back, a branch that moved or is gone since the archive, and the
- * setup, which copies the ignored files `.worktreeinclude` names and runs the
- * command `.worktreesetup` holds, as the "New work item" form says it. Where
+ * setup, as the "New work item" form says it: the copy of the ignored files it
+ * names, and its command, with whether it is the person's own or the
+ * repository's, or one of the repository's the person has not approved, with
+ * the sentence that it does not run. Where
  * the restore cannot run, its sentence stands in the lead's place and
  * "Restore" is off.
  */
@@ -39,19 +43,19 @@ export function restoreDialog(plan: RestorePlan | null): RestoreDialog {
   if (plan === null) return { lead: "Reading what the restore puts back.", folder: null, puts: "", moved: null, setupSays: null, setupCommand: null, enabled: false };
   const kept = keptWords(plan.kept);
   const moved = plan.moved === null ? null : plan.moved.to === null ? `The branch is gone since the archive, so the restore makes it again at the archived commit ${short(plan.moved.from)}.` : `The branch moved since the archive, from ${short(plan.moved.from)} to ${short(plan.moved.to)}. The worktree comes back on ${short(plan.moved.to)}, with the kept files laid over it.`;
-  const setupSays = [plan.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, plan.setupCommand === null ? null : "Then runs:"].filter((sentence) => sentence !== null).join(" ");
+  const setupSays = [plan.includes ? COPIES_SAYS : null, plan.setupCommand === null ? null : unapproved(plan) ? "This command does not run, since you have not approved it. The repository's settings approve it:" : `Then runs ${whoseCommand(plan.setupCommandFrom)}:`].filter((sentence) => sentence !== null).join(" ");
   return {
     lead: plan.blocked ?? "The worktree comes back at the folder it had:",
     folder: plan.blocked === null ? plan.folder : null,
     puts: kept === "" ? "Puts back no file: the archive kept none, and the branch holds the work." : `Puts back ${kept}.`,
     moved,
     setupSays: setupSays === "" ? null : setupSays,
-    setupCommand: plan.setupCommand,
+    setupCommand: plan.setupCommand === null ? null : shownText(plan.setupCommand),
     enabled: plan.blocked === null,
   };
 }
 
-/** What a restore the dialog holds sends beside its work item: the stamp of the plan the person read, the setup's command the dialog showed, which the daemon runs only where `.worktreesetup` still holds it, and the size of the setup's pane. */
+/** What a restore the dialog holds sends beside its work item: the stamp of the plan the person read, the setup's command the dialog showed, which the daemon runs only where it is still the one a new worktree runs, and the person approved it or set it as their own, and the size of the setup's pane. */
 export function restoreRequest(plan: RestorePlan, size: { cols: number; rows: number }): { stamp: string; setupCommand: string | null; cols: number; rows: number } {
   return { stamp: plan.stamp, setupCommand: plan.setupCommand, ...size };
 }

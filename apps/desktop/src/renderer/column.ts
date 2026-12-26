@@ -3,15 +3,16 @@
 // questions of its batch, the hold on its account's usage limit
 // (./usage-hold), the list of the daemon's chain with the line of
 // the check its chain ran last, the inspection's place with the sentence of the work
-// item's chain and the control of the way back to a cleared inspection
+// item's chain and the control that starts the chain
 // (./new-inspection), and its pull request with a failed check's output (./check-output), what others wrote on it (./pull-request-comments), the control that retries its stopped pull request stage (./pull-request-retry) and its merge button. What each says is a function of a
 // module of ./view/. The column's facts and its detail above them are drawn
 // by ./work-item-view, `showView`.
 import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { keepKeyboard } from "./keyboard";
+import { draws } from "./draws";
 import { byId, drawMark, headlessIcon, held, part, request, row, markPlace, send } from "./shared";
-import { chainList, chainSays, CHECK_OUTPUT_SHOWS, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, pullRequestFacts, type PullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
+import { chainList, chainSays, CHECK_OUTPUT_SHOWS, GATE_OUTPUT_SHOWS, type GateLine, type GateOutput, headlessKey, type HeadlessLine, PROMPT_HIDES, PROMPT_SHOWS, pullRequestFacts, type PullRequestFacts, withHeadless, withoutHeadless } from "./view/facts";
 import { askCheckOutput, checkOutputRead, initCheckOutput } from "./check-output";
 import { checkPickBox, initPullRequestComments, showPullRequestComments } from "./pull-request-comments";
 import { type CheckPick, commentsFacts } from "./view/pull-request-comments";
@@ -19,11 +20,11 @@ import { initMerge, showMerge } from "./merge-pull-request";
 import { untakenSays } from "./view/inspection";
 import { showOpenPullRequest } from "./open-pull-request";
 import { initPullRequestRetry, showPullRequestRetry } from "./pull-request-retry";
-import { inspectionApartSays } from "./view/inspection-apart";
+import { inspectionApartSays } from "../shared/inspection-apart";
 import { inspectionShown } from "./view/inspection-words";
 import { drawNewInspection, newInspectionControl } from "./new-inspection";
 import { drawUsageHold, initUsageHold } from "./usage-hold";
-import { stageAhead } from "./view/machine";
+import { stageAhead, stageDiskSays } from "./view/machine";
 import { answersFor, askedSection, batchSection } from "./view/questions";
 import { viewed, screenOf, front } from "./screens";
 
@@ -41,6 +42,8 @@ let checksDrawn: string | undefined;
 let gateRead: GateOutput | null = null;
 // The request a press of "Show output" is waiting on, with the work item and the run whose line was pressed.
 let gateRequest: { requestId: number; workItemId: number; startedAt: number } | undefined;
+// The sessions whose whole prompt stands under their line, each by its key (./view/facts, `promptKey`).
+const promptsOpened = new Set<string>();
 // What a press of "Answer the questions" does: it opens the question screen at the request it names.
 let openQuestions: (batch: number) => void = () => {};
 // The request "Answer the questions" opens the question screen at, while the section holds the button.
@@ -118,13 +121,48 @@ export function takeGateOutput(requestId: number, output: { text: string; cut: b
   return true;
 }
 
+/** A headless session's line of the list of the daemon's chain: the mark and the word of its state, its name on one line, "Stop" while it works or waits, "Show prompt" or "Hide prompt", its whole prompt while the person has it open, its answer or its error, and what a failed session's process printed on its error stream. */
+function sessionItem(line: HeadlessLine): HTMLLIElement {
+  const item = document.createElement("li");
+  const head = row(headlessIcon(line.mark, line.words), part("session-name", line.name), part(`state ${line.mark}`, line.words));
+  if (line.stop) {
+    const stop = document.createElement("button");
+    stop.className = "quiet";
+    stop.textContent = "Stop";
+    stop.title = "Stop this session";
+    stop.dataset.keyboard = `stop-session ${String(line.id)}`;
+    stop.addEventListener("click", () => send({ type: "stopHeadless", requestId: request(), id: line.id }));
+    head.append(stop);
+  }
+  const show = document.createElement("button");
+  show.type = "button";
+  show.className = "quiet";
+  show.textContent = line.opened ? PROMPT_HIDES : PROMPT_SHOWS;
+  show.title = line.opened ? "Hide what this session was asked" : "Show what this session was asked";
+  show.setAttribute("aria-expanded", String(line.opened));
+  show.dataset.keyboard = `session-prompt ${line.promptKey}`;
+  show.addEventListener("click", () => {
+    if (!promptsOpened.delete(line.promptKey)) promptsOpened.add(line.promptKey);
+    showChainList();
+  });
+  head.append(show);
+  item.append(head);
+  // The prompt, the answer and the error output are plain text, never markup, and their line breaks are kept by the style.
+  if (line.opened) item.append(part("whole-prompt", line.prompt));
+  item.append(part("answer", line.text));
+  if (line.errorOutput) item.append(part("error-output", line.errorOutput));
+  return item;
+}
+
 /**
  * Draws the list of the daemon's chain at the view's foot, above the inspection's
  * place (./view/facts, `chainList`): the line of the check the work item's
  * chain ran last, first, and the work item's headless sessions, or no list where it
- * holds no line. The line of a working session offers
+ * holds no line. The line of a session that works or waits offers
  * "Stop", which asks the daemon to stop it; the daemon answers
  * `done`, and the `headless` that follows carries the session as failed.
+ * Every session's line shows its whole prompt at a press of "Show prompt"
+ * and takes it away at the next.
  * The lines are drawn again only where the list's key is another (./view/facts,
  * `headlessKey`), so every `inbox` that changes nothing they show leaves
  * them, and the keyboard, as they are. Where they are drawn again while the
@@ -134,31 +172,14 @@ export function takeGateOutput(requestId: number, output: { text: string; cut: b
 export function showChainList(): void {
   const workItem = viewed();
   if (!workItem) return;
-  const { gate, lines, drawn } = chainList(held.headless, workItem, gateRead);
+  const { gate, lines, drawn } = chainList(held.headless, workItem, gateRead, promptsOpened);
   const key = headlessKey(workItem.id, lines, gate);
   if (key === chainDrawn) return;
   chainDrawn = key;
   chainListElement.hidden = !drawn;
   const items = [
     ...(gate ? [gateItem(workItem.id, gate)] : []),
-    ...lines.map((line) => {
-      const item = document.createElement("li");
-      const head = row(headlessIcon(line.mark, line.words), part("prompt", line.prompt), part(`state ${line.mark}`, line.words));
-      if (line.stop) {
-        const stop = document.createElement("button");
-        stop.className = "quiet";
-        stop.textContent = "Stop";
-        stop.title = "Stop this session";
-        stop.dataset.keyboard = `stop-session ${String(line.id)}`;
-        stop.addEventListener("click", () => send({ type: "stopHeadless", requestId: request(), id: line.id }));
-        head.append(stop);
-      }
-      item.append(head);
-      // The answer and the error output are plain text, never markup, and their line breaks are kept by the style.
-      item.append(part("answer", line.text));
-      if (line.errorOutput) item.append(part("error-output", line.errorOutput));
-      return item;
-    }),
+    ...lines.map(sessionItem),
   ];
   keepKeyboard(chainListElement, () => chainListElement.replaceChildren(...items));
 }
@@ -306,10 +327,10 @@ function sendAnswers(): void {
  * `inspectionShown`; ./view/inspection, `untakenSays`), with the inspection's
  * sentence under its head where the inspection lapsed, or the sentence of
  * GitHub's check `inspection` that failed at the cleared head of the open
- * pull request (./view/inspection-apart, `inspectionApartSays`), and the sentence of the
+ * pull request (../shared/inspection-apart, `inspectionApartSays`), and the sentence of the
  * work item's chain (./view/facts, `chainSays`) under them, then, after
- * those words, "New inspection" or "First inspection" where the work item
- * offers one, with the refusal of its last press under it (./new-inspection),
+ * those words, "New inspection", "First inspection" or "Continue chain" where
+ * the work item offers a start of its chain, with the refusal of its last press under it (./new-inspection),
  * and the hold on its account's usage limit above the list of the daemon's
  * chain, where its chain rests on that limit (./usage-hold).
  */
@@ -319,7 +340,7 @@ export function showInspection(workItem: WorkItem): void {
   inspectionHead.textContent = shown.words;
   // The daemon's sentence and GitHub's title are plain text, never markup. A cleared inspection leaves the line empty, and the check's sentence stands there where the two answers part.
   inspectionWhy.textContent = shown.why === "" ? (inspectionApartSays(workItem) ?? "") : shown.why;
-  inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
+  inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine), stageDiskSays(workItem, held.machine));
   drawNewInspection(workItem);
   drawUsageHold(workItem.id);
 }
@@ -449,16 +470,16 @@ export function takeAnswers(requestId: number, refusal: string | null): boolean 
   return true;
 }
 
-/** Takes a headless session the daemon sent into the window's sessions and the list of the daemon's chain. */
+/** Takes a headless session the daemon sent into the window's sessions, and draws the list of the daemon's chain, once a press held in the window ended (./draws). */
 export function takeHeadless(headless: HeadlessInfo): void {
   held.headless = withHeadless(held.headless, headless);
-  showChainList();
+  draws.draw(showChainList);
 }
 
-/** Takes a headless session the daemon took off its list, as its bound keeps the sessions that ended last, out of the window's sessions and the list of the daemon's chain. */
+/** Takes a headless session the daemon took off its list, as its bound keeps the sessions that ended last, out of the window's sessions, and draws the list of the daemon's chain, once a press held in the window ended (./draws). */
 export function dropHeadless(id: number): void {
   held.headless = withoutHeadless(held.headless, id);
-  showChainList();
+  draws.draw(showChainList);
 }
 
 /** Takes the daemon's refusal of a request: where it was a press of "Show output", no answer is waited for. */
@@ -466,7 +487,7 @@ export function requestRefused(requestId: number): void {
   if (requestId === gateRequest?.requestId) gateRequest = undefined;
 }
 
-/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control of the way back after its words, and wires the buttons of the hold on the usage limit and its dialog, of the pull request, its merge button and the retry of its stopped stage among them, of the questions and of the batch. */
+/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control that starts the chain after its words, and wires the buttons of the hold on the usage limit and its dialog, of the pull request, its merge button and the retry of its stopped stage among them, of the questions and of the batch. */
 export function initColumn(answerBatch: (batch: number) => void): void {
   openQuestions = answerBatch;
   byId("view-inspection-place").replaceWith(viewMark);

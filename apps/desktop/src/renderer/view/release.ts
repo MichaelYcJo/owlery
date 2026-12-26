@@ -25,6 +25,8 @@ import { type AnswerReleaseNumber, type ListedRelease, type Milestone, type Open
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { releaseOfWorkItem } from "../../shared/release-members";
+import { unapproved } from "./setup-approval";
+import { shownText, whoseCommand } from "./shown-command";
 import { NO_PROPOSAL, type ProposalPart, carried } from "./release-proposal";
 
 /** What a closed release's row adds where a draft of its tag waits on GitHub (#1261): its build was made by the package workflow, and the person publishes it. */
@@ -228,9 +230,9 @@ function rowWord(release: ListedRelease, dialog: ReleaseDialog): RowWord | null 
 /** A sentence after another, where it is not empty. */
 const after = (says: string, more: string): string => (more === "" ? says : `${says} ${more}`);
 
-/** What a release row says of its close (#1107, `frame/design.md` A14): of an open release, the close's sentence where one stands; of a closing one, its pull request's number and what the close waits for; of a closed one, its tag and its merge commit's first seven characters, each between backticks, which the dialog draws in the fixed-width face. */
-function closeSays(release: ListedRelease): string {
-  const says = release.close?.says ?? null;
+/** What a release row says of its close (#1107, `frame/design.md` A14): of an open release, the close's sentence where one stands; of a closing one, its pull request's number and what the close waits for; of a closed one, its tag and its merge commit's first seven characters, each between backticks, which the dialog draws in the fixed-width face. `held`, what the window says where the disk holds back the session that judges the release's number or settle, stands in the place of the close's sentence, which says that the session works. */
+function closeSays(release: ListedRelease, held: string | null): string {
+  const says = held ?? release.close?.says ?? null;
   const waits = says === null ? "" : ` ${says}`;
   if (release.state === "open") return `open.${waits}`;
   if (release.state === "closing") {
@@ -247,7 +249,8 @@ export const RELEASE_MERGE_ASKED = "You gave Owlery this release's merge under w
 /**
  * The releases the daemon keeps for the repository of the folder `repo`, in
  * the daemon's order: an open, a closing and a closed one, each with what it
- * says of its close (`closeSays`), and an open or a closing one whose kept
+ * says of its close (`closeSays`), or with `heldBy`'s sentence where the disk
+ * holds back the session its close waits for (./machine, `stageDiskSays`), and an open or a closing one whose kept
  * answer gave Owlery its merge under words that do not grant it also says
  * so and offers the two answers again (`protocol-release.ts#releaseMergeOf`);
  * one whose opening runs now; one whose opening stopped, with its step and
@@ -265,14 +268,14 @@ export const RELEASE_MERGE_ASKED = "You gave Owlery this release's merge under w
  * takes the person's word on its number offers the field of the word
  * (`RowWord`, R2), which holds what the dialog holds of it.
  */
-export function releaseRows(releases: readonly ListedRelease[], repo: string, dialog: ReleaseDialog = OPENED, drafts: readonly DraftRelease[] = []): ReleaseRow[] {
+export function releaseRows(releases: readonly ListedRelease[], repo: string, dialog: ReleaseDialog = OPENED, drafts: readonly DraftRelease[] = [], heldBy: (release: ListedRelease) => string | null = () => null): ReleaseRow[] {
   return releases
     .filter((release) => release.repo === repo)
     .map((release) => {
       const head = `Release ${release.version}, on ${release.branch}`;
       const row = { id: release.id, version: release.version, continues: false, planned: "", sends: false, asks: [], draft: null, word: rowWord(release, dialog) };
       // What the close says, then what the release says of the number it took (issue #1699's R1).
-      const close = (): string => after(`${head}: ${closeSays(release)}`, numberSays(release));
+      const close = (): string => after(`${head}: ${closeSays(release, heldBy(release))}`, numberSays(release));
       if (release.state === "open" || release.state === "closing") {
         if (releaseMergeOf(release) !== "asked") return { ...row, says: close() };
         return { ...row, says: `${close()} ${RELEASE_MERGE_ASKED}`, asks: mergerOptionsInto(release.defaultBranch) };
@@ -350,12 +353,13 @@ export function releaseIssues(release: ListedRelease, releases: readonly ListedR
   return { lines, says };
 }
 
-/** What each work item of a hand-over copies and runs as its setup, from the plan the dialog asked (#1238, W1): that the dialog asks while the daemon has not answered, the plan's refusal, or the copy of the ignored files and the setup command, each where the plan names it. */
+/** What each work item of a hand-over copies and runs as its setup, from the plan the dialog asked (#1238, W1): that the dialog asks while the daemon has not answered, the plan's refusal, or the copy of the ignored files and the setup command, each where the plan names it, with whether the command is the person's own or the repository's, or that a command the person has not approved does not run and where it is approved. */
 export function handOverSays(setup: ReleaseDialog["setup"]): string {
   if (setup === null) return "Asking what a hand-over's work item runs…";
   if ("error" in setup) return setup.error;
-  const copies = setup.includes ? "copies the ignored files .worktreeinclude names from the main checkout" : "copies no ignored file";
-  return setup.setupCommand === null ? `A hand-over's work item ${copies} and runs no setup command.` : `A hand-over's work item ${copies}, then runs: ${setup.setupCommand.trim()}`;
+  const copies = setup.includes ? "copies the ignored files the setup names from the main checkout" : "copies no ignored file";
+  if (unapproved(setup)) return `A hand-over's work item ${copies}. Its setup command does not run, since you have not approved it, and the repository's settings approve it: ${shownText(setup.setupCommand ?? "")}`;
+  return setup.setupCommand === null ? `A hand-over's work item ${copies} and runs no setup command.` : `A hand-over's work item ${copies}, then runs ${whoseCommand(setup.setupCommandFrom)}: ${shownText(setup.setupCommand)}`;
 }
 
 /** The message of a press of "Hand over" for one issue of the release of that id, but its type and its request: the issue, and the setup command the row showed (W2). Or nothing while the dialog holds no plan of the setup, or one the daemon refused, so no setup runs that the row did not show (W1). */
@@ -456,7 +460,7 @@ export function planOf(dialog: ReleaseDialog): ReleasePlan | { error: string } |
   return dialog.plan !== null && dialog.plan.version === dialog.version.trim() ? dialog.plan.answer : null;
 }
 
-/** What the dialog says of an opening of the version typed, from the daemon's plan: the branch it cuts or takes, the milestone it makes or takes, and the setup each work item runs, or the plan's refusal, or nothing before the person typed a version. */
+/** What the dialog says of an opening of the version typed, from the daemon's plan: the branch it cuts or takes, the milestone it makes or takes, and the setup each work item runs, or once for the release that a command the person has not approved does not run, or the plan's refusal, or nothing before the person typed a version. */
 export function planSays(dialog: ReleaseDialog): string {
   if (dialog.version.trim() === "") return "";
   const plan = planOf(dialog);
@@ -465,7 +469,7 @@ export function planSays(dialog: ReleaseDialog): string {
   const remote = plan.remote ?? "the remote";
   const branch = plan.branchStands ? `Takes ${plan.branch}, which ${remote} already holds, as it stands.` : `Cuts ${plan.branch} on ${remote} from ${plan.defaultBranch ?? "its default branch"}.`;
   const milestone = plan.milestoneStands ? `Takes the open milestone "${plan.milestoneTitle}" and adds a paragraph to its description.` : `Makes the milestone "${plan.milestoneTitle}".`;
-  const setup = [plan.includes ? "Each work item copies the ignored files .worktreeinclude names from the main checkout." : null, plan.setupCommand === null ? null : `Each work item then runs: ${plan.setupCommand.trim()}`].filter((sentence) => sentence !== null);
+  const setup = [plan.includes ? "Each work item copies the ignored files the setup names from the main checkout." : null, plan.setupCommand === null ? null : unapproved(plan) ? `The repository's setup command runs in no work item of the release, since you have not approved it, and the repository's settings approve it: ${shownText(plan.setupCommand)}` : `Each work item then runs ${whoseCommand(plan.setupCommandFrom)}: ${shownText(plan.setupCommand)}`].filter((sentence) => sentence !== null);
   return [branch, milestone, ...setup].join(" ");
 }
 

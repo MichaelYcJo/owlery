@@ -25,6 +25,11 @@ export async function gitFolderOf(worktree: string): Promise<string> {
   return (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
 }
 
+/** The real path of a worktree's own git directory, which holds its index and its submodules' git directories: a folder below `worktrees/` of the common git folder for a linked worktree. It throws git's words where git names none. */
+export async function gitDirectoryOf(worktree: string): Promise<string> {
+  return (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-dir"])).trim();
+}
+
 /** The commit a worktree's HEAD names, whole. It throws git's words where git cannot say. */
 export async function worktreeHead(worktree: string): Promise<string> {
   return (await git(worktree, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();
@@ -59,7 +64,7 @@ export async function commitsNamed(worktree: string, names: readonly string[]): 
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });
-    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`worktree-setup.ts#gitWith`).
+    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`bounded-git.ts#gitWith`).
     child.stdin?.on("error", () => {});
     child.stdin?.end(asked.map((name) => `${name}^{commit}\n`).join(""));
   });
@@ -251,11 +256,11 @@ export async function sentPaths(worktree: string, from: string, to: string): Pro
   return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES));
 }
 
-/** The paths given that the repository's ignore rules ignore, as `git check-ignore --no-index --stdin` names them, tracked or not, in the order git names them. It throws git's words where `git check-ignore` fails other than by naming no path. */
-export async function ignoredAmong(worktree: string, paths: readonly string[]): Promise<string[]> {
+/** The paths given that the repository's ignore rules ignore, as `git check-ignore --no-index --stdin` names them, tracked or not, in the order git names them, and where `untracked` is given only those the index does not hold. It throws git's words where `git check-ignore` fails other than by naming no path. */
+export async function ignoredAmong(worktree: string, paths: readonly string[], untracked = false): Promise<string[]> {
   if (paths.length === 0) return [];
   const printed = await new Promise<string>((done, failed) => {
-    const child = execFile("git", ["check-ignore", "--no-index", "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    const child = execFile("git", ["check-ignore", ...(untracked ? [] : ["--no-index"]), "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
       // Exit code 1: no path given is ignored.
       if (error && error.code !== 1) failed(new Error(stderr.trim() || error.message));
       else done(stdout);

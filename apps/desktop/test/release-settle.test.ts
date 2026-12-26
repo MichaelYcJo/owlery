@@ -195,7 +195,6 @@ describe("the settle's sentences", () => {
     expect(settleSays.changesHeld(91, ["dana"])).toBe("Owlery holds the merge of the settle's pull request #91 while the changes dana requested stand: it merges once dana approves or the request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over it.");
     expect(settleSays.changesHeld(91, ["dana", "lee"])).toBe("Owlery holds the merge of the settle's pull request #91 while the changes dana and lee requested stand: it merges once each of them approves or their request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over them.");
     expect(settleSays.merged(91, "release/v0.12.0")).toBe("Owlery merged the settle's pull request #91 into `release/v0.12.0`, and the close goes on at its next read.");
-    expect(settleSays.unmerged(91)).toBe("GitHub does not read the settle's pull request #91 as merged after Owlery's merge, so the close reads it again.");
   });
 
   it("say what the settle waits for, why it stopped, and that a call failed with its words (A4, A10, A11, A14)", () => {

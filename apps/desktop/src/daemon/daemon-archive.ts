@@ -38,6 +38,8 @@ import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRest
 import { readAtStart } from "./start-reads";
 import { type StoredWork, placeOf } from "./worktree-loss";
 import { type PortsOptions, noBlockSaid } from "./worktree-ports";
+import { personSetupIn } from "./person-setup";
+import { commandFrom, keptIn } from "./setup-command";
 import { beginSetup } from "./worktree-setup";
 
 /** The options of the daemon the archive reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -381,7 +383,8 @@ export class ArchiveSubject {
         const manifest = this.stores.get(id);
         const store = this.storeOf(id);
         if (manifest === undefined || store === null) throw new Error(`No archive removed the folder of work item ${String(id)}.`);
-        this.send(socket, { type: "restorePlan", requestId: message.requestId, id, ...(await planRestore(store, manifest)) });
+        const planned = await planRestore(store, manifest, personSetupIn(this.store, held.repository.folder));
+        this.send(socket, { type: "restorePlan", requestId: message.requestId, id, ...planned, ...commandFrom(this.store, held.repository.folder, planned.setupCommand) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -426,7 +429,8 @@ export class ArchiveSubject {
    * the store, restores the work item with a block of ports, which may be
    * another than the one it held before the archive, or none where no block
    * is free, and runs the setup as a `runSetup` does, with that block and
-   * the command the request carries as the one shown. It chooses the block
+   * the command the request carries as the one shown, which runs only where
+   * the person approved it (`setup-command.ts`). It chooses the block
    * as a creation does (`port-claims.ts#PortClaims.claim`), once the folder
    * stands, so a restore that is refused or ended before then holds none.
    */
@@ -441,7 +445,7 @@ export class ArchiveSubject {
       const store = this.storeOf(id);
       // A restore that ran while this one waited put the folder back already.
       if (manifest === undefined || store === null || held.item.archivedAt === null) return this.send(socket, { type: "done", requestId: message.requestId });
-      const refused = restorePlanChecked(await planRestore(store, manifest), stamp);
+      const refused = restorePlanChecked(await planRestore(store, manifest, personSetupIn(this.store, held.repository.folder)), stamp);
       if (refused !== null) throw new Error(refused);
       await restoreFromStore(store, manifest, this.ending.signal);
       this.stores.delete(id);
@@ -455,7 +459,7 @@ export class ArchiveSubject {
       this.record.readRecord(held);
       this.record.flushTimes();
       let setup: WorktreeSetup | null = null;
-      const begun = await beginSetup(held.repository.folder, held.item.worktree, this.options.now ?? Date.now, shownCommand(message));
+      const begun = await beginSetup(held.repository.folder, held.item.worktree, this.options.now ?? Date.now, shownCommand(message), () => keptIn(this.store, held.repository.folder));
       if (begun !== null) setup = this.panes.startSetup(socket, { cols: cols ?? 80, rows: rows ?? 24 }, id, held.item.worktree, begun);
       const pane = setup?.paneId === null || setup?.paneId === undefined ? undefined : this.sessions.get(setup.paneId);
       // The answer first, so the client that asked knows the setup's pane as its own when the inbox lists it.

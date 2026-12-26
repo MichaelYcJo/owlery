@@ -132,42 +132,51 @@ export interface RestorePlan {
   /** The archived commit and the branch's tip now, `to` null where the branch is gone; null where the branch stands at the archived commit or the work item has no branch. */
   moved: { from: string; to: string | null } | null;
   kept: ArchiveKept;
-  /** The command the main checkout's `.worktreesetup` holds now, or null where it holds none. */
+  /** The command a new worktree of the repository runs now: the person's own where they set one, and the text the main checkout's `.worktreesetup` holds otherwise, or null where neither names one. */
   setupCommand: string | null;
-  /** Whether the main checkout holds a `.worktreeinclude` now. */
+  /** Whether a new worktree copies ignored paths now: the main checkout holds a `.worktreeinclude`, or the person set patterns of their own. */
   includes: boolean;
   /** A text that differs wherever anything above differs. A restore carries the stamp of the plan the person read. */
   stamp: string;
+  /** Where `setupCommand` stands to the person's approval. It is no part of the stamp: a restore whose approval changed since the plan is not refused, and runs the command only where it is approved then. */
+  setupCommandFrom?: SetupCommandFrom;
 }
+
+/** Whose the command a plan carries, `setupCommand`, is, and whether the act the plan is for would run it: `person`, the person's own (`protocol-repository.ts#Repository.setupOwn`), which it would; `approved`, the repository's, as the person approved it (`protocol-repository.ts#Repository.setupApproved`), which it would; or `unapproved`, the repository's, which it would not. It is absent where `setupCommand` is null and from a daemon of an earlier build, and a daemon of a build before the person's own setup sends no `person`. */
+export type SetupCommandFrom = "person" | "approved" | "unapproved";
 
 /**
  * What the daemon did to set up a work item's worktree, as the repository's
- * two files named it when the setup began: `.worktreeinclude`, the ignored
- * paths copied from the main checkout, and `.worktreesetup`, the command run
+ * two files and the person's own setup (`protocol-repository.ts#Repository.setupOwn`)
+ * named it when the setup began: the ignored paths that the patterns of
+ * `.worktreeinclude` and the person's gave, copied from the main checkout,
+ * and the person's command, or else the one of `.worktreesetup`, run
  * in a pane of the work item, or ahead, with no pane, in a worktree the
  * daemon kept ready and the work item took (`takenReady`).
  */
 export interface WorktreeSetup {
-  /** The ignored paths copied from the main checkout, a folder as one path, such as `node_modules/`, 500 at most. A path that stood in the worktree already is not copied and not listed. */
+  /** The ignored paths copied from the main checkout, 500 at most, a folder as one path, such as `node_modules/`, but by its parts where the person's patterns leave out something in it. A path that stood in the worktree already is not copied and not listed. */
   copied: string[];
   copiedCount: number;
   /** The paths that could not be copied, each with the error, 500 at most. Where the staging folder of a failed copy could not be removed, the error names that folder, which stays beside the path's place. */
   failedCopies: { path: string; why: string }[];
-  /** The command `.worktreesetup` held, whole, or null where it named none. */
+  /** The command a new worktree would run as the setup began, the person's own or the one `.worktreesetup` held, whole, whether or not it ran, or null where neither named one. */
   command: string | null;
-  /** The pane the command runs in, a pane of the kind `shell`, or null where no command stands, where its pane could not start, and once the daemon that started the pane has stopped, since the next daemon gives its id to another pane. */
+  /** The pane the command runs in, a pane of the kind `shell`, or null where no command stands or none ran, where its pane could not start, and once the daemon that started the pane has stopped, since the next daemon gives its id to another pane. */
   paneId: number | null;
-  /** `running` from the pane's start until its process exits. `succeeded` where the command exited with 0 and no signal ended it, or no command stands, and no copy failed, the daemon did not end the pane and `.worktreesetup` held the command shown; `failed` otherwise. A process a signal ended reports the code 0. */
+  /** `running` from the pane's start until its process exits. `succeeded` where the command exited with 0 and no signal ended it, or no command stands, or none ran for want of an approval (`unapproved`), and no copy failed, the daemon did not end the pane and the command to run was the one shown; `failed` otherwise. A process a signal ended reports the code 0. */
   state: "running" | "succeeded" | "failed";
   /** The code the command's process exited with, or null while it runs and where no process exited. A process a signal ended reports 0, and `failure` names the signal. */
   exitCode: number | null;
-  /** Why the setup failed where the exit code does not say it, as a sentence the window shows as it is: the pane ended before its command did, a signal ended the command, the daemon stopped, `.worktreesetup` changed after the setup was shown so no command ran, a git command failed, or the file or the shell could not be read or started. Null otherwise. */
+  /** Why the setup failed where the exit code does not say it, as a sentence the window shows as it is: the pane ended before its command did, a signal ended the command, the daemon stopped, `.worktreesetup` changed since the person approved its command, or the command to run changed after the setup was shown, so no command ran, a git command failed, or the file or the shell could not be read or started. Null otherwise. */
   failure: string | null;
   startedAt: number;
   /** When the setup ended, or null while it runs and where the daemon stopped before it ended. */
   endedAt: number | null;
   /** True on the setup of a work item whose creation took the worktree its repository kept ready (`protocol-repository.ts#Repository.readyWorktree`): the setup's other fields are that worktree's setup as it ended, with no pane and `succeeded`. Absent from every other setup, and from a daemon of an earlier build; a window of an earlier build shows the setup as one that succeeded. */
   takenReady?: true;
+  /** True where `command` did not run because the person had approved no command of the repository (`protocol-repository.ts#Repository.setupApproved`). The setup copied the included paths and has not failed for it. Absent from every other setup, one whose command differs from the approved one among them, which failed and says so in `failure`, and from a daemon of an earlier build. */
+  unapproved?: true;
 }
 
 /**
@@ -230,14 +239,18 @@ export interface WorkItem {
   behindBase: number | null;
   /** How many commits the branch holds after `baseCommit`, the base's own among them once the base was merged in, or null where the daemon has read none. */
   newCommits: number | null;
-  /** How many of the commits `newCommits` counts are not the records' alone, read at the same commit. A commit is the records' alone where it changes at least one path and every path it changes stands under the work item's directory, the one `daemon/record-source.ts#recordPlace` names: a merge is read against its first parent, and a moved file as the path it left and the path it took. It equals `newCommits` where the daemon found no such directory. Null where the daemon read the head and git could not give the commits' paths, which the log says. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build. A client reads an absent or null field as `newCommits`. The daemon reads it with the other facts of the head, where the head moved and where the daemon finds the work item's directory again or another one, keeps it in memory with them and stores none of it. An archived work item keeps the value of the last read. The look keeps none, and it is no change of the work item since a look. */
+  /** How many of the commits `newCommits` counts are not the records' alone, read at the same commit. A commit is the records' alone where it changes at least one path and every path it changes stands under the work item's directory, the one `daemon/record-source.ts#recordPlace` names: a merge is read against its first parent, and a moved file as the path it left and the path it took. It equals `newCommits` where the daemon found no such directory. Null where the daemon read the head and git could not give the commits' paths, which the log says. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build. A client reads an absent or null field as `newCommits`. It says nothing of whether the branch holds a build, since a merge of the base and the base's own commits are counted: `built` says that. The daemon reads it with the other facts of the head, where the head moved and where the daemon finds the work item's directory again or another one, keeps it in memory with them and stores none of it. An archived work item keeps the value of the last read. The look keeps none, and it is no change of the work item since a look. */
   buildCommits?: number | null;
+  /** Whether the branch's head holds a build: whether its tree differs from what it last shared with its base outside the work item's directory, by the reading the chain's order stands on (`daemon/chain/standing.ts#buildAt`), so a merge of the base is none, and where the name of its base branch is gone it is read against the commit the work started from. Null where the daemon read the head and git could not say, which the log says. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build. The offer of a start of the chain reads null as no build known, and an absent field as a daemon that takes only what an earlier build offered (`new-inspection.ts#inspectionOffer`). The daemon reads it with the other facts of the head, and again where the base moved, keeps it in memory with them and stores none of it. The look keeps none, and it is no change of the work item since a look. */
+  built?: boolean | null;
+  /** Whether a crafter's build is owed at the branch's head, by the records the chain's order reads it from (`daemon/chain/standing.ts#buildOwedAt`): the head holds no round record and a `frame/plan.md` with an open phase, or with one the plan's reader refuses, which a start of the chain then says. It says nothing of whether the routing names a crafter: `roles` says that. False where the daemon found no directory of the work item, and where git could not say, which the log says. Absent where the daemon holds no reading of the branch, as for `inspection`, and from a daemon of an earlier build, which a client reads as false. The daemon reads it with the other facts of the head, keeps it in memory with them and stores none of it. The look keeps none, and it is no change of the work item since a look. */
+  buildOwed?: boolean;
   /** The commits the branch holds after `baseCommit`, newest first, 20 at most, or null where the daemon has read none. */
   commits: CommitInfo[] | null;
   /** Null where the daemon has read none. */
   changes: Changes | null;
   pinned: boolean;
-  /** True where the window raises no notification for a session of the work item. */
+  /** True where no notification is raised for what happens in the work item, by the window or, while none is connected, by the daemon. */
   muted: boolean;
   /** The group of its repository it stands in, or null where it stands in none. */
   groupId: number | null;
@@ -307,6 +320,8 @@ export interface WorkItem {
   route?: WorkItemRoute | null;
   /** The branch's head commit, where the work item's route takes no inspection and the order owes the step `reviewed` there (`chain/step.ts#stepOwed`), read with the inspection at each read of the branch. Absent otherwise, and from a daemon of an earlier build: a client reads its absence as null. */
   reviewed?: string | null;
+  /** True where the branch's head commit holds no records root (`daemon/records-place.ts#rootlessAt`), read with the other facts of the head. Absent where the head holds one, where the daemon holds no reading of the branch or git could not say, and from a daemon of an earlier build: a client reads its absence as a branch that may hold one. A root in the earlier form (`daemon/records-migration.ts`) is none. The daemon stores none, so a look keeps none. */
+  noRecords?: true;
   /** Who plans and who builds the work item, as the routing at its branch's head says (`WorkItemRoles`), read with the route at each read of the branch and sent also while the person's change of the route waits for its commit and `route` is the stored answer. Null where the daemon read the head and found no routing there that declares the work item, where it found no directory of the work item (`daemon/record-source.ts#recordPlace`), and where git could not say. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent field as null, and a null field or a null row as a row that says nothing. The daemon stores none of it, and it is no change of the work item since a look. */
   roles?: WorkItemRoles | null;
   /** The name of the skeleton of the workflow the work item runs at its branch's head (`protocol-skeletons.ts#SKELETON_NAMES`), read with the route at each read of the branch (`daemon/inspection-state.ts#routeAt`). Null where the head holds no routing that declares the work item, where the daemon found no directory of the work item (`daemon/record-source.ts#recordPlace`), and where the choice of the workflow or the workflow file does not read. Absent where the daemon holds no reading of the branch, and from a daemon of an earlier build. A client reads an absent or null field as no skeleton, and draws the approval line as it drew it before a work item ran another skeleton. The daemon stores none of it. */
@@ -340,7 +355,7 @@ export interface ExpectedPast {
 export type LineIs = "waiting" | "lapsed" | "working" | "cleared" | "finished";
 
 /** The rows this build's rule of a line's state gives (`line-state.ts#lineState`), as that rule's order spells them. The look's reader keeps a `why` only where it is one of them. */
-export type LineWhy = "question" | "batch" | "request" | "stopped" | "took" | "pane" | "stage" | "between" | "usage" | "pane-stage" | "framing" | "lapsed" | "wrote" | "changes" | "checks" | "check" | "merged" | "closed" | "release" | "cleared" | "pull-request" | "reviewed";
+export type LineWhy = "question" | "batch" | "request" | "stopped" | "took" | "pane" | "stage" | "between" | "usage" | "pane-stage" | "framing" | "lapsed" | "wrote" | "changes" | "merge" | "checks" | "check" | "merged" | "closed" | "release" | "cleared" | "pull-request" | "reviewed";
 
 /** A work item's line state: what it shows, `is`, and the row that gave it, `why`, both null for a line asleep, and since when it has lasted, by the daemon's clock, `since`, null where nothing the daemon read gives a time. `why` is one of `LineWhy` from a daemon of this build; a daemon of a later build may name a row this build's rule does not hold, so a client reads a name it does not know as a row it has no words for. */
 export interface LineState {

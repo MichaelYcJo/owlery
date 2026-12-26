@@ -19,6 +19,7 @@ import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
 import { commandReads } from "./claude-login-places";
 import { homeOf } from "../credential-places";
+import { signingOff } from "../role-signing";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { usageLess } from "../usage-sums";
 import { loadWorkflow, type Stage, stageFor } from "../workflow";
@@ -186,7 +187,8 @@ function sandboxOf(places: RoleLaunch["sandbox"], scratch: string | null): unkno
  * System default the one the user's login shell names, so a pane and a role
  * session of one work item run under one login; with neither the CLI keeps
  * its default folder. A daemon the app started from the Finder has no LANG,
- * and the session then cannot read or print Korean.
+ * and the session then cannot read or print Korean. A role's launch adds the
+ * names that turn git's signing off (`../role-signing.ts#signingOff`).
  */
 export function claudeEnv(env: NodeJS.ProcessEnv, path: string, configDir?: string | null): Record<string, string> {
   const session: Record<string, string> = {};
@@ -282,6 +284,14 @@ export function controlRequestOf(line: string): { id: string; subtype: unknown; 
   if (record?.type !== "control_request" || typeof record.request_id !== "string") return undefined;
   const request = typeof record.request === "object" && record.request !== null ? (record.request as Record<string, unknown>) : {};
   return { id: record.request_id, subtype: request.subtype, request };
+}
+
+/** The ids of the tool calls that a line of the output stream says failed: those of the `tool_result` blocks of a `user` message that hold `is_error`. */
+export function failedCallsOf(line: string): string[] {
+  const record = recordOf(line);
+  const content = record?.type === "user" ? (record.message as { content?: unknown } | null | undefined)?.content : undefined;
+  if (!Array.isArray(content)) return [];
+  return content.map(recordOrNothing).flatMap((block) => (block?.type === "tool_result" && block.is_error === true && typeof block.tool_use_id === "string" ? [block.tool_use_id] : []));
 }
 
 /** What a call of each of Claude Code's tools does, and the name of the input's field that holds the file it reads or writes. A tool that is not here does something else. */
@@ -657,7 +667,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads(made.sandbox, homeOf(env), [configDir, folder], commands?.own ?? []) } };
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
-      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: claudeEnv(env, path, folder), stdio: ["pipe", "pipe", "pipe"], detached: true });
+      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, path, folder), ...(launch === "refresh" ? {} : signingOff()) }, stdio: ["pipe", "pipe", "pipe"], detached: true });
       await new Promise<void>((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
@@ -699,6 +709,8 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       child.stdin.write(promptLine(prompt));
       // The requests the session waits on, by their ids, each with the input of its call, which an allowance gives back unchanged.
       const waiting = new Map<string, unknown>();
+      // The requests made, by the id of the tool call each asked for, which the call's result names it by.
+      const requested = new Map<string, string>();
       const respond = (response: object): void => {
         child.stdin.write(`${JSON.stringify({ type: "control_response", response })}\n`);
       };
@@ -758,7 +770,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
           if (named) listener({ type: "session", ...named });
         }
         const control = controlRequestOf(line);
-        if (control?.subtype === "can_use_tool") waiting.set(control.id, control.request.input);
+        if (control?.subtype === "can_use_tool") {
+          waiting.set(control.id, control.request.input);
+          if (typeof control.request.tool_use_id === "string") requested.set(control.request.tool_use_id, control.id);
+        }
         // The CLI waits for an answer to every request it makes, so one the adapter does not take is answered as an error.
         else if (control) respond({ subtype: "error", request_id: control.id, error: `Owlery answers no control request of the subtype ${String(control.subtype)}` });
         for (const event of eventsForLine(line, launch === "refresh" ? undefined : launch.tools, keyed === true, open)) {
@@ -768,6 +783,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
           // A session that goes on with a conversation reports what the whole of it used, so what its earlier starts used is taken away.
           listener(event.type === "result" && event.usage !== null && resume !== undefined ? { ...event, usage: usageLess(event.usage, resume.used) } : event);
         }
+        for (const id of failedCallsOf(line)) if (requested.has(id)) listener({ type: "call-failed", id: requested.get(id)! });
       });
       // The CLI's own process, whose resident memory the daemon reads as the agent's.
       return { stop, answer, ...(child.pid === undefined ? {} : { pid: child.pid }), ...(launch === "refresh" || launch.rules === null ? {} : { rules: launch.rules }) };

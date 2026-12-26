@@ -65,7 +65,7 @@ describe("the keeper of ready worktrees", () => {
     await expect(k.keeper.setKeeping(k.repo, { setupCommand: null })).rejects.toThrow(`The main checkout of ${basename(k.repo)} could not be read, so no worktree is kept ready with no setup command. Nothing was changed.`);
     chmodSync(join(k.repo, ".worktreesetup"), 0o644);
     rmSync(join(k.repo, ".worktreeinclude"));
-    await expect(k.keeper.setKeeping(k.repo, { setupCommand: null })).rejects.toThrow(`${basename(k.repo)} holds a .worktreesetup and no .worktreeinclude at the top of its main checkout, so a worktree kept ready with no setup command would hold no setup. Nothing was changed.`);
+    await expect(k.keeper.setKeeping(k.repo, { setupCommand: null })).rejects.toThrow(`A new worktree of ${basename(k.repo)} runs a setup command and copies no files, so a worktree kept ready with no setup command would hold no setup. Nothing was changed.`);
     expect([k.keeper.shown(k.repo), readKeepings(k.runDir).keepings.get(k.repo)?.command, linked(k.repo).length]).toEqual([before, COMMAND, 1]);
   });
 
@@ -139,6 +139,7 @@ describe("the keeper of ready worktrees", () => {
     await k.keeper.refresh(k.repo);
     expect(k.keeper.shown(k.repo)).toMatchObject({ command: COMMAND, why: COMMAND_CHANGED_READY, commit: null });
     expect([linked(k.repo), k.keeper.readyPorts(), k.started.length]).toEqual([[], [], 1]);
+    k.approved.command = "npm ci\n";
     await k.keeper.setKeeping(k.repo, { setupCommand: "npm ci\n" });
     // Both setup files gone hold it too, with its own sentence.
     rmSync(join(k.repo, ".worktreesetup"));
@@ -227,6 +228,7 @@ describe("the keeper of ready worktrees", () => {
     const other = temporaryRepository("other");
     cleanups.push(other.remove);
     writeFileSync(join(other.repo, ".worktreesetup"), COMMAND);
+    k.repos.push(other.repo);
     await k.keeper.setKeeping(other.repo, { setupCommand: COMMAND });
     expect((await startOf(k.started, 1)).env).toMatchObject({ OWLERY_PORT: "41010" });
     expect(k.keeper.readyPorts()).toEqual([{ first: 41000, count: 10 }, { first: 41010, count: 10 }]);

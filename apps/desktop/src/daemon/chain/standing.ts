@@ -28,7 +28,7 @@ import { atThird, chainsOf } from "./finding-chains";
 import { holdsRuling } from "./inspector-ruling";
 import { convergedOf, foldsOf } from "./judgments";
 import { followUpsOf, settlementStands, settlementsOf } from "./settlement";
-import { unruledQuestions } from "./stage-questions";
+import { unruledQuestions } from "./stage-rulings";
 import { weighingsOf } from "./should-weighing";
 import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, MERGES_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, mergeNumber, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
@@ -77,6 +77,84 @@ export interface ChainBase {
 export async function recordedBase(worktree: string, directory: string, head: string): Promise<string | null> {
   const text = await fileAt(worktree, head, join(relative(worktree, directory), ROUNDS_FOLDER, roundFile(1)));
   return text === null ? null : (readRoundRecord(text).target?.base ?? null);
+}
+
+/**
+ * Whether the branch holds a build at `head`: whether the head's tree
+ * differs from the state it last shared with the base's commit `baseHead`
+ * at a path outside the work item's directory `directory`, from the
+ * worktree's top, or at any path where `directory` is null. So a merge of
+ * the base, and the base's own commits, are no build. It throws git's words,
+ * as `commit-reads.ts#pathsSinceFork` does.
+ */
+async function buildStands(worktree: string, baseHead: string, head: string, directory: string | null): Promise<boolean> {
+  const { paths } = await pathsSinceFork(worktree, baseHead, head);
+  return directory === null ? paths.length > 0 : paths.some((path) => !inFolder(path, directory));
+}
+
+/** What the first of the names that names a commit in the worktree gives: what `known` holds for it, the names the caller read already, each with what git reads the commit by or null where it names none, and otherwise the commit git gives. Null where none names one. */
+async function firstNamed(worktree: string, names: readonly (string | null)[], known: ReadonlyMap<string, string | null>): Promise<string | null> {
+  for (const name of new Set(names)) {
+    if (name === null) continue;
+    const read = known.get(name);
+    const commit = read === undefined ? await commitNamed(worktree, name) : read;
+    if (commit !== null) return commit;
+  }
+  return null;
+}
+
+/**
+ * Whether the branch holds a build at `head` as the chain reads it there
+ * (`buildStands`, which `standingOf` reads `Standing.built` by), whatever
+ * the routing names: against the base round 1's record names at `head`, where
+ * the head holds that record, and otherwise, or where that names no commit,
+ * against the first of `stored` that names one, the bases the caller holds as
+ * `standingOf` takes them. So a merge of a base branch whose name no `target:`
+ * line takes is no build (`roundBase` names such a base by a commit), and
+ * neither is a base branch that is gone. `directory` is the work item's, a folder of `worktree`, or null where none
+ * is found, so every path counts. `known` holds the bases the caller already
+ * read, as `firstNamed` takes them, which git is not asked of again. It
+ * throws where no base names a commit, and git's words.
+ */
+export async function buildAt(worktree: string, directory: string | null, head: string, stored: readonly (string | null)[], known: ReadonlyMap<string, string | null> = new Map()): Promise<boolean> {
+  const recorded = directory === null ? null : await recordedBase(worktree, directory, head);
+  const baseHead = await firstNamed(worktree, [recorded, ...stored], known);
+  if (baseHead === null) throw new Error(`no base of the branch names a commit at ${head}`);
+  return buildStands(worktree, baseHead, head, directory === null ? null : relative(worktree, directory));
+}
+
+/** The numbered round records `head` holds in the work item's directory, given from the worktree's top, in git's order. */
+async function roundsAt(worktree: string, head: string, directory: string): Promise<{ round: number; path: string }[]> {
+  return (await filesAt(worktree, head, join(directory, ROUNDS_FOLDER))).flatMap((path) => {
+    const round = roundNumber(path.slice(path.lastIndexOf("/") + 1));
+    return round === null ? [] : [{ round, path }];
+  });
+}
+
+/** The phases of the plan `head` holds in the work item's directory, given from the worktree's top, or null where it holds no plan. It throws `PhasesUnread` where the plan does not read. */
+async function phasesAt(worktree: string, head: string, directory: string): Promise<Phase[] | null> {
+  const plan = await fileAt(worktree, head, join(directory, FRAME_FOLDER, PLAN_FILE));
+  return plan === null ? null : readPhases(plan);
+}
+
+/**
+ * Whether a crafter's build is owed at `head` by the records the chain's
+ * order reads it from once the routing names a crafter
+ * (`step.ts#stepOwed`): the head holds no round record, and its
+ * `frame/plan.md` holds an open phase (`roundsAt` and `phasesAt`, which
+ * `standingOf` reads them by). True as well where the plan does not read, so
+ * a start of the chain says what the reader refuses. `directory` is the work
+ * item's, a folder of `worktree`. It throws git's words.
+ */
+export async function buildOwedAt(worktree: string, directory: string, head: string): Promise<boolean> {
+  const from = relative(worktree, directory);
+  if ((await roundsAt(worktree, head, from)).length > 0) return false;
+  try {
+    return (await phasesAt(worktree, head, from))?.some((phase) => phase.open) ?? false;
+  } catch (error) {
+    if (error instanceof PhasesUnread) return true;
+    throw error;
+  }
 }
 
 /**
@@ -270,10 +348,7 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
 export async function standingOf(worktree: string, directory: string, head: string, base: string, decisionsAt: "worktree" | "head", stored: readonly (string | null)[] = base === head ? [] : [base]): Promise<Standing> {
   const from = (path: string): string => relative(worktree, path);
   const folder = join(from(directory), ROUNDS_FOLDER);
-  const numbered = (await filesAt(worktree, head, folder)).flatMap((path) => {
-    const round = roundNumber(path.slice(path.lastIndexOf("/") + 1));
-    return round === null ? [] : [{ round, path }];
-  });
+  const numbered = await roundsAt(worktree, head, from(directory));
   numbered.sort((a, b) => a.round - b.round);
   const rounds: RoundStanding[] = [];
   for (const { round, path } of numbered) {
@@ -345,17 +420,17 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const implementation = route?.implementation ?? null;
   // The build is read where a step reads it: the judgment of a route left to the orchestrator, the frame and the build.
   const reads = left !== null || planning === "framer" || implementation === "crafter";
-  // A base that names no commit leaves the build unknown, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
-  const built = reads && (baseHead === null || (await pathsSinceFork(worktree, baseHead, head)).paths.some((path) => !inFolder(path, from(directory))));
+  // The build is read against the bases `buildAt` reads it against, and never first against `base`, a commit where the `target:` line takes no such branch's name (`roundBase`), from which the base's own commits would count. `base` comes last, for a caller that stores none. Where none names a commit, git could not say whether a build stands, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
+  const builtFrom = reads ? await firstNamed(worktree, [first, ...stored, base], new Map([...asked, [against, baseHead]])) : null;
+  const built = reads && (builtFrom === null || (await buildStands(worktree, builtFrom, head, from(directory))));
   const design = planning === "framer" ? await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE)) : null;
   const framed = design !== null;
   // The rounds a reframe followed, by the lines the pull request check reads under the mark.
   const reframed = design === null ? [] : frameFoot(design).reframes.flatMap(({ round }) => (/^[1-9][0-9]*$/u.test(round) ? [Number(round)] : []));
   const planFile = join(from(directory), FRAME_FOLDER, PLAN_FILE);
-  const plan = implementation === "crafter" && rounds.length === 0 ? await fileAt(worktree, head, planFile) : null;
   let phases: Phase[] | null = null;
   try {
-    phases = plan === null ? null : readPhases(plan);
+    phases = implementation === "crafter" && rounds.length === 0 ? await phasesAt(worktree, head, from(directory)) : null;
   } catch (error) {
     if (!(error instanceof PhasesUnread)) throw error;
     throw new ChainStop(`the reader refuses ${error.line === 0 ? "" : `line ${String(error.line)} of `}${planFile}: ${error.why}`);

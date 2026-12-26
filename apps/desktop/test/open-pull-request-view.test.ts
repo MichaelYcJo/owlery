@@ -10,6 +10,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { NO_RECORDS } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -121,8 +122,9 @@ describe("the control that opens a work item's pull request in the built app", (
 
   it("keeps the control pressable beside the refusal's sentence, and shows the daemon's refusal of a press under it, with nothing pushed (acceptance rows 3 and 9)", async () => {
     await openView(3, "Plain work");
-    const refusal = "The head commit holds no inspection, so the pull request does not open. The work item's pane takes the inspection through its chain.";
-    await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(refusal)}`, "the control beside the refusal");
+    // The branch holds no records root, so no chain runs for it: the sentence says to set the records up, and no start of a chain stands beside it (W17 of #927).
+    const refusal = `The head commit holds no inspection, so the pull request does not open. ${NO_RECORDS}`;
+    await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(refusal)} && document.querySelector("#pull-request-offer [data-way-back] .new-inspection:not([hidden])") === null`, "the control beside the refusal, with no start of a chain");
     const calls = gh.calls().length;
     await app.click('[data-pull-request-act="open"]');
     await app.until(`document.getElementById("pull-request-refused").textContent === ${JSON.stringify(refusal)} && !document.querySelector('[data-pull-request-act="open"]').disabled`, "the daemon's refusal under the control");

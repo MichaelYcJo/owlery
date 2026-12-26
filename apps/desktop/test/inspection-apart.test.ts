@@ -1,19 +1,19 @@
 // layer: logic
 // Whether the daemon's reading of a work item's inspection and GitHub's check
 // `inspection` stand apart at its pull request's head
-// (`src/renderer/view/inspection-apart.ts`, #1387 S1 to S5, S7 and S9), and
+// (`src/shared/inspection-apart.ts`, #1387 S1 to S5, S7 and S9), and
 // what each surface of the window says where they do (#1542 S1 to S13, S15 to
 // S17), from the values the daemon sends alone. The merge that stays offered
 // there stands in `merge-offer.test.ts`, its press in
 // `daemon-merge-pull-request.test.ts`, and the surfaces the built app draws in
 // `pull-request-comments-view.test.ts`.
 import { describe, expect, it } from "vitest";
-import { checkFailedSays, inspectionApartSays } from "../src/renderer/view/inspection-apart";
+import { checkFailedSays, inspectionApartSays } from "../src/shared/inspection-apart";
 import { approvalPlaces, placeWords } from "../src/renderer/view/approval-line";
 import { placeShown } from "../src/renderer/view/inspection";
 import { inboxLine } from "../src/renderer/view/line";
 import { mergeShown } from "../src/renderer/view/merge-pull-request";
-import { pullRequestNotifications } from "../src/renderer/view/notifications";
+import { pullRequestNotifications } from "../src/shared/notices";
 import { changesSince, summarySentence } from "../src/renderer/view/summary";
 import { STAGE_STOPPED_SAYS } from "../src/shared/merge-offer";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";

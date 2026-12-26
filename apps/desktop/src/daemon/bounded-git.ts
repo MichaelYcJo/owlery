@@ -4,7 +4,8 @@
 // (`github.ts#runProcess`), a fetch (`worktree-bases.ts`) and a snapshot
 // (`worktree-snapshot.ts`) have starts and limits of their own. Git waits for such a
 // program for as long as it runs, so what waits for git needs an end of its
-// own. `execGit` runs one git and gives what `execFile` gives of it.
+// own. `execGit` runs one git and gives what `execFile` gives of it, and
+// `gitWith` one with a text on its input, as its exit code and what it printed.
 // `commitRunner` runs the commands of one act under one limit and the
 // caller's signal, and says whether git was ended.
 import { type ChildProcessByStdio, spawn } from "node:child_process";
@@ -48,6 +49,8 @@ export interface CommitBounds {
   aborted?: (args: readonly string[]) => string;
   /** How long an ended git may take to exit before it is killed, `COMMIT_END_GRACE_MS` where none is given: a git that takes back the files it wrote needs longer. */
   graceMs?: number;
+  /** Why a git does not start in a folder, asked before each git the runner starts there, or null where it does: a repository a stage planted stands inside it (`planted-gitlinks-kept.ts#whyNoGit`), which a `merge` and an `add` enter, and a hook of any commit may. */
+  holds?: (folder: string) => Promise<string | null>;
   /** The environment of each git the runner starts. A person's own commit from the view runs with the `PATH` of their login shell (`hand-commit.ts`), and every commit of Owlery's with the daemon's environment. */
   env?: Record<string, string>;
 }
@@ -221,15 +224,18 @@ function start(args: readonly string[], options: Start, done: (over: Over) => vo
  * The limit is counted from the call that makes the runner, so the commands
  * it runs share it. Each git is started and ended as `start` states, where
  * the limit passes or `ended` fires while it runs. A git whose turn comes
- * after `ended` fired is not started, and one whose turn comes after the
- * limit is ended as it starts.
+ * after `ended` fired is not started, nor is one `holds` gives a reason
+ * against, which it then gives as why it was ended, and one whose turn comes
+ * after the limit is ended as it starts.
  */
 export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: string[], input?: string) => Promise<BoundedGit> {
   const limitMs = bounds.limitMs ?? COMMIT_LIMIT_MS;
   const until = Date.now() + limitMs;
-  const { ended, env, aborted = () => "the commit was ended", graceMs = COMMIT_END_GRACE_MS } = bounds;
-  return (cwd, args, input) =>
-    new Promise((resolve) => {
+  const { ended, env, holds, aborted = () => "the commit was ended", graceMs = COMMIT_END_GRACE_MS } = bounds;
+  return async (cwd, args, input) => {
+    const held = (await holds?.(cwd)) ?? null;
+    if (held !== null) return { code: null, said: "", ended: held };
+    return new Promise((resolve) => {
       if (ended?.aborted) {
         resolve({ code: null, said: "", ended: aborted(args) });
         return;
@@ -239,6 +245,7 @@ export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: 
         resolve({ code: over.code, said: `${stderr}${over.stdout.toString("utf8")}`.trim(), ended: over.ended });
       });
     });
+  };
 }
 
 /** Where and how `execGit` runs git: the options of `execFile` by the same names, but `input`, the text git reads on its input, and `limitMs`, `gitLimitMs` where none is given. */
@@ -275,5 +282,16 @@ export function execGit(args: readonly string[], options: ExecOptions & { encodi
     if (error !== null) return give(Object.assign(error, { code: (error as NodeJS.ErrnoException).code ?? null }), stdout, stderr);
     if (ended !== null && !exitedFirst) return give(Object.assign(new Error(ended), { code: null }), Buffer.alloc(0), Buffer.from(ended));
     give(code === 0 ? null : Object.assign(new Error(`Command failed: git ${args.join(" ")}\n${stderr.toString("utf8")}`), { code }), stdout, stderr);
+  });
+}
+
+/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed, under the limit `execGit` states: a git ended at it gives no exit code, and says so as its error output. The reading of the paths to copy (`included-paths.ts`) and the restore of an archive (`worktree-archive.ts`) run it. */
+export function gitWith(cwd: string, args: string[], input: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    execGit(args, { cwd, encoding: "utf8", maxBuffer: Infinity, input }, (error, stdout, stderr) => {
+      // A code that is no number is the name of why git did not start, which its message says.
+      if (typeof error?.code === "string") resolve({ code: null, stdout, stderr: error.message });
+      else resolve({ code: error === null ? 0 : error.code, stdout, stderr });
+    });
   });
 }

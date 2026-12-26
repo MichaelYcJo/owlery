@@ -1,5 +1,5 @@
-// Why a work item's chain cannot start, and why a person's press of the way
-// back to a cleared inspection is refused, decided from what the chain's
+// Why a work item's chain cannot start, and why a person's press of the
+// control that starts it is refused, decided from what the chain's
 // start (`daemon-chain-start.ts#ChainStartSubject`) reads. Each function takes
 // each read of the store, the files and git as a function it calls at the
 // point and in the order the subject read it before the decisions stood here,
@@ -15,7 +15,7 @@ import type { ChainStage } from "../shared/protocol-chain";
 import type { RoleAdapter } from "./adapters/adapter";
 import { BASE_NAMED_IN_A_PANE, BASE_RECORDED, type ChainBase } from "./chain/standing";
 import { DAEMON_ENDED } from "./chain/store";
-import { unruledQuestions } from "./chain/stage-questions";
+import { unruledQuestions } from "./chain/stage-rulings";
 import { failureAlone } from "./chain/taken-back";
 import { inFolder } from "./chain/step";
 import type { BaseReads } from "./commit-reads";
@@ -28,7 +28,7 @@ import type { Stands } from "./worktree-stands";
 /** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
 export const DIRECT_NO_CHAIN = "The work item's route makes no AICD records, so no chain runs for it.";
 
-/** Why a press of the way back to a cleared inspection is refused for a work item whose person chose the direct route and whose branch no directory of the records names: the route keeps no records an inspection could stand in, and "Route…" in the view declares them. */
+/** Why a press of "New inspection", "First inspection" or "Continue chain" is refused for a work item whose person chose the direct route and whose branch no directory of the records names: the route keeps no records an inspection could stand in, and "Route…" in the view declares them. */
 export const DIRECT_NO_INSPECTION = "The work item's route makes no AICD records, so it takes no inspection. Choose a route that makes them in \"Route…\" first, which declares the work item's records.";
 
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
@@ -36,6 +36,26 @@ export const BATCH_WAITS = "The work item waits for the answers of its batch, on
 
 /** Why no chain starts for a work item whose record holds an open question outside its batch. */
 export const QUESTIONS_WAIT = "The work item waits for the answers to its open questions. Answer them first.";
+
+/**
+ * A refusal of a chain's start that is a wait, which the answers end: what
+ * the start waits for, and the sentence a window shows. `request`: another
+ * work item of the request holds an open question of its batch or no batch yet
+ * (`StartReads.batchHeld`). `questions`: the work item's own record holds an
+ * open question (`BATCH_WAITS`, `QUESTIONS_WAIT`). A reader tells a wait from
+ * any other refusal by this value, and not by the sentence.
+ */
+export interface StartWait {
+  waits: "request" | "questions";
+  says: string;
+}
+
+/** What a start that a wait refuses throws (`daemon-chain-start.ts#ChainStartSubject.beginChain`), with the wait's sentence as its message. */
+export class StartWaits extends Error {
+  constructor(readonly wait: StartWait) {
+    super(wait.says);
+  }
+}
 
 /** A work item as the refusal of its chain's start reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface RefusedItem {
@@ -102,7 +122,8 @@ export interface StartReads<H extends RefusedHeld> {
 /**
  * Why a chain cannot start for a work item something can run in
  * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), as a sentence a window
- * shows as it is, or null where it can. The first of these that holds is
+ * shows as it is, or as a `StartWait` with that sentence where the reason is
+ * a wait, or null where it can. The first of these that holds is
  * the reason: a chain of the work item is running; a session of it is
  * working; its pull request merged, which leaves no step of its route to run;
  * the person chose the direct route for it, in the "New work item"
@@ -150,7 +171,7 @@ export interface StartReads<H extends RefusedHeld> {
  * check before it passed, and the head is read on its own only where the
  * read of where the worktree stands gave none.
  */
-export async function whyNoStart<H extends RefusedHeld>(workItemId: number, reads: StartReads<H>): Promise<string | null> {
+export async function whyNoStart<H extends RefusedHeld>(workItemId: number, reads: StartReads<H>): Promise<string | StartWait | null> {
   const held = reads.workItem(workItemId);
   if (!held) return `no work item ${String(workItemId)}`;
   const { worktree, branch } = held.item;
@@ -202,36 +223,43 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   const record = directory === undefined ? null : reads.record(directory);
   // Only a work item that holds its batch waits for its request: one that holds none yet runs the step that writes it.
   if (record !== null && (record.noBatch !== null || record.questions.some((question) => question.asked === "batch"))) {
-    if (record.questions.some((question) => question.asked === "batch" && question.state.is === "open")) return BATCH_WAITS;
+    if (record.questions.some((question) => question.asked === "batch" && question.state.is === "open")) return { waits: "questions", says: BATCH_WAITS };
     const requestWaits = reads.batchHeld(workItemId);
-    if (requestWaits !== null) return requestWaits;
+    if (requestWaits !== null) return { waits: "request", says: requestWaits };
   }
-  if (record !== null && record.questions.some((question) => question.state.is === "open")) return QUESTIONS_WAIT;
+  if (record !== null && record.questions.some((question) => question.state.is === "open")) return { waits: "questions", says: QUESTIONS_WAIT };
   return null;
 }
 
-/** What the refusal of a press of the way back to a cleared inspection reads, each where `pressOffered` asks for it. */
+/** What the refusal of a press of the control that starts the chain reads, each where `pressOffered` asks for it. */
 export interface PressReads<H extends RefusedHeld> {
   /** What the work item offers, as the lists carry it at the press's turn (`shared/new-inspection.ts#inspectionOffer` of `daemon-work-items.ts#WorkItemsSubject.workItemOf`). */
   offer: (held: H) => Offered;
   /** Every directory of the worktree's records that names the branch (`decision-record.ts#workItemDirectories`). */
   directories: (worktree: string, branch: string | null) => string[];
+  /** The stage a pane's session runs in the work item, or null (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`). */
+  paneStage: (held: H) => object | null;
 }
 
+/** Why a press is refused while a stage of a pane's chain stands in the work item (`WorkItem.paneStage`), which the reads of a start do not see: both chains would run the branch's next step. A stage that a live pane's session left stands until that pane closes, so the sentence names that too. */
+export const PANE_STAGE_RUNS = "A pane of the work item runs a stage of the chain, so Owlery starts no second chain beside it. Press again once that stage has ended. If the pane's session left the stage, close the pane first.";
+
 /**
- * What a press of the way back to a cleared inspection of a work item the
+ * What a press of the control that starts the chain of a work item the
  * daemon keeps and something can run in starts, or the sentence it is
  * refused with: where the work item offers nothing as the lists carry it,
  * the offer's own sentence, so a second press after a first that started the
- * chain is refused because the chain runs; and for a work item on the direct
- * route whose branch no directory of its records names, `DIRECT_NO_INSPECTION`.
+ * chain is refused because the chain runs; for a work item on the direct
+ * route whose branch no directory of its records names, `DIRECT_NO_INSPECTION`;
+ * and while a pane's session runs a stage there, `PANE_STAGE_RUNS`.
  * The directories are read only for a work item on the direct route that
- * offers an inspection. A press it takes can still be refused by the start
+ * offers a start of its chain. A press it takes can still be refused by the start
  * (`whyNoStart`).
  */
 export function pressOffered<H extends RefusedHeld>(held: H, reads: PressReads<H>): Offered {
   const offer = reads.offer(held);
   if ("refused" in offer) return offer;
   if (held.item.route?.route === "direct" && reads.directories(held.item.worktree, held.item.branch).length === 0) return { refused: DIRECT_NO_INSPECTION };
+  if (reads.paneStage(held) !== null) return { refused: PANE_STAGE_RUNS };
   return offer;
 }

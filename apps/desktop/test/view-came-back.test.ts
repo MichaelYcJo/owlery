@@ -1,12 +1,12 @@
 // layer: logic
 // The words of what came back from a work item's pull request on its way
-// back (`src/renderer/view/came-back.ts`, #72 H4, W6 and W7), from values:
+// back (`src/shared/came-back.ts`, #72 H4, W6 and W7), from values:
 // who or what came back, whether a lapse is the one the person's hand made,
 // and whether a way back ended between two lists. The line's second row
 // stands in `view-line.test.ts`, the notifications in
 // `view-notifications.test.ts` and the summary in `view-summary.test.ts`.
 import { describe, expect, it } from "vitest";
-import { cameBackSays, clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "../src/renderer/view/came-back";
+import { cameBackSays, clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "../src/shared/came-back";
 import type { CameBackEvent } from "../src/shared/protocol-back-records";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { CameBack, WorkItem } from "../src/shared/protocol-work-item";

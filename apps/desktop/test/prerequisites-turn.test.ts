@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChangeQueue } from "../src/daemon/change-queue";
+import { StartWaits } from "../src/daemon/chain-start-refusal";
 import { PrerequisitesSubject, type PrerequisitesUses } from "../src/daemon/daemon-prerequisites";
 import type { Held } from "../src/daemon/repositories";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -38,7 +39,7 @@ const ARCHIVED = `${WAITS}was archived, and its pull request #1 is still open.`;
 
 const rested = (says: string): Chain => ({ state: "rested", says, stages: [], since: 1, waits: "prerequisites" });
 
-/** The hold over the first work item, whose pull request is open, and those of the ids given, which rest on it, those from 11 on in a second repository whose first work item, 11, has its pull request open too, with each start it made, the runs of the chains the case names, the daemon's order of the changes, and `set`, which writes a work item as the store does. */
+/** The hold over the first work item, whose pull request is open, and those of the ids given, which rest on it, those from 11 on in a second repository whose first work item, 11, has its pull request open too, with each start it made, which throws what the case put in `refuses`, the runs of the chains the case names, the daemon's order of the changes, and `set`, which writes a work item as the store does. */
 function holding(...ids: number[]) {
   const base = mkdtempSync(join(tmpdir(), "owlery-prerequisites-turn-"));
   cleanups.push(() => rmSync(base, { recursive: true, force: true }));
@@ -70,6 +71,7 @@ function holding(...ids: number[]) {
   };
   const chains = new Map<number, Promise<void>>();
   const started: number[] = [];
+  const refuses = new Map<number, Error>();
   const store = { repositories: () => [], repository: (id: number) => [1, 11].map(repositoryOf).find((repository) => repository.id === id), workItems: () => all, workItem: (id: number) => all.find((held) => held.item.id === id), onWrite: (listener: () => void) => (written = listener) } as unknown as PrerequisitesUses["store"];
   const changes = new ChangeQueue({ store: () => store, repositoryOf: () => Promise.reject(new Error("the hold names no folder")), isClosed: () => false });
   const subject = new PrerequisitesSubject(
@@ -81,7 +83,11 @@ function holding(...ids: number[]) {
       isClosed: () => false,
       queueChange: changes.queue,
       chainSet: (id, chain) => set(id, { chain }),
-      startResting: (id) => Promise.resolve(void started.push(id)),
+      startResting: (id) => {
+        started.push(id);
+        const refused = refuses.get(id);
+        return refused === undefined ? Promise.resolve() : Promise.reject(refused);
+      },
       scheduleWatch: () => {},
       fetches: { fetch: () => Promise.reject(new Error("no case fetches")) },
     },
@@ -92,7 +98,7 @@ function holding(...ids: number[]) {
     await subject.turning;
     await changes.ended();
   };
-  return { base, repo, item, set, chains, started, subject, all, changes, settled };
+  return { base, repo, item, set, chains, started, refuses, subject, all, changes, settled };
 }
 
 describe("the turn of the hold of a build on the work it is built after", () => {
@@ -184,5 +190,16 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     end();
     await settled();
     expect(started).toEqual([12, 2]);
+  });
+
+  it("rests a chain on its request where that is what refuses its start once the work merged, and not `stopped` (#1987, S3)", async () => {
+    const { repo, item, set, started, refuses, settled } = holding(2);
+    await settled();
+    const says = "The work item waits for its request's answers: Second.";
+    refuses.set(2, new StartWaits({ waits: "request", says }));
+    set(1, { pullRequest: { number: 1, url: PULL_REQUEST_URL, state: "merged", mergeCommit: git(repo, "rev-parse", "main").trim() } as PullRequest });
+    await until(() => (item(2).chain?.waits === "request" ? true : undefined), "the second's chain at rest on its request");
+    await settled();
+    expect([item(2).chain, started]).toEqual([{ state: "rested", says, stages: [], since: expect.any(Number) as number, waits: "request" }, [2]]);
   });
 });
