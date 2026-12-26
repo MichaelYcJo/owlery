@@ -23,4 +23,8 @@ The reader of `decisions.md` names no line for a decision written as plain text,
 
 A reversal of a decision that is not heavy, which no commit holds yet, holds no merge, as before this work. The merge can go out at the head that still holds the decision. A reversal of a heavy one holds it.
 
-In a page narrower than about 1200 points the buttons that open a pane still reach over the head of the column beside them. A decision is not told as read while it stands under them, and is once the person scrolls it down.
+While GitHub does not answer, a hold on what the last commit holds keeps its words after the file is back, though the counts of the worktree's decisions beside it go on. No merge can go out then, and the next read that answers says the hold anew.
+
+In a page narrower than about 1200 points the header's buttons scroll sideways with no scroll bar, so the last of them, "Conversations…", is out of sight until the strip is scrolled or the keyboard comes to it. Narrower than about 800 points, as at text of 180% in a window of 1440, the panes keep less than 60 points and no button is seen whole.
+
+In a page about 200 points high the column beside the panes shows a few lines at a time, and a coarse scroll can pass each one in less than the second a read takes. The view then goes on saying "Not read yet" (round 2's probe 5).

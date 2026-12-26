@@ -184,6 +184,26 @@ describe("a heavy decision the person is shown in the built app", () => {
     expect([cut, shown]).toEqual([true, true]);
   }, 180_000);
 
+  it("is read in a page so low and narrow that the header's buttons would stand over it, and each of those buttons is still reached by the keyboard at every width (round 2)", async () => {
+    const { app } = await scene(["The drafts go to a file."]);
+    await app.until(`document.querySelector('${line(1)} .says')?.textContent === ${JSON.stringify(WAITS)}`, "the line that waits for the read");
+    await size(app, 945, 330);
+    await open(app, 1);
+    await app.until("window.__reads.length > 0", "the read of the decision beside the buttons");
+    for (const width of [860, 945, 1173, 1440]) {
+      await size(app, width, 571);
+      expect(await app.evaluate(`(() => {
+        const edge = document.getElementById("view-main").getBoundingClientRect().right;
+        return [...document.querySelectorAll("#view-actions button")].filter((button) => button.offsetParent !== null).flatMap((button) => {
+          button.focus();
+          const { left, right, top, bottom } = button.getBoundingClientRect();
+          const over = [left + 2, (left + right) / 2, right - 2].map((x) => [x, button.contains(document.elementFromPoint(x, (top + bottom) / 2))]);
+          return over.some(([x, hit]) => hit && x > edge) || !over.some(([, hit]) => hit) ? [button.textContent || button.title] : [];
+        });
+      })()`), `the buttons at ${String(width)}`).toEqual([]);
+    }
+  }, 180_000);
+
   it("says under its grounds that it is not read yet, and that it is once the view showed it, with no line moved, and nothing of a decision that is not heavy (round 1)", async () => {
     const { app, decide } = await scene(["The drafts go to a file."]);
     await focus(app, false);
