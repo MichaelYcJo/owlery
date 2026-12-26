@@ -340,13 +340,15 @@ describe("a kept commit at the chain's next start", () => {
     unread(on);
     expect(await on.finish()).toBe(false);
     expect([again(on), readKept(on.runDir, 1), said.mock.calls]).toEqual([["The daemon's end or a refusal kept its commit from standing, and what Owlery kept of that commit does not read."], { is: "none" }, []]);
-    // A judgment keeps its commit too, of what it left where it failed (#2021).
-    const judged = cut();
-    write(judged.repo, "agentory/README.md", `${MARKER}\n`);
-    write(judged.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "work", TODAY));
-    unread(judged);
-    judged.state.chain = { stages: [{ ...STAGE, kind: "judgment" }] } as Chain;
-    expect([await judged.finish(), judged.recorded().decisions.at(-1)?.decided, said.mock.calls]).toEqual([false, expect.stringMatching(/^The judgment .* runs again whole, since its first answer was not committed\.$/u), []]);
+    // A stage the orchestrator answers keeps its commit too, of what it left where it failed (#2021).
+    for (const [kind, name] of [["route", "The orchestrator's judgment of the route"], ["judgment", "The judgment after round 1"], ["ruling", "The ruling after round 1"]] as const) {
+      const judged = cut();
+      write(judged.repo, "agentory/README.md", `${MARKER}\n`);
+      write(judged.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "work", TODAY));
+      unread(judged);
+      judged.state.chain = { stages: [{ ...STAGE, kind }] } as Chain;
+      expect([await judged.finish(), judged.recorded().decisions.at(-1)?.decided, said.mock.calls]).toEqual([false, `${name} runs again whole, since its first answer was not committed.`, []]);
+    }
     for (const stage of [{ state: "finished" }, { kind: "gate" }] as Partial<ChainStage>[]) {
       const other = cut();
       write(other.repo, "agentory/README.md", `${MARKER}\n`);
