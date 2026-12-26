@@ -178,7 +178,7 @@ describe("the issues a wait is for (#1248, H1, S1)", () => {
     expect(listed(judged)).toEqual([
       { issue: 5, says: "#5 (Ring) has not merged into `origin/main`", person: true },
       { issue: 34, says: "Owlery holds no work item for #34 on `origin/main`", person: true },
-      { issue: 3, says: "#3 (Third) has not merged into `origin/main`" },
+      { issue: 3, says: "#3 (Third) has not merged into `origin/main`", workItems: [1] },
     ]);
     // The sentence names the ring apart from the rest, which it says with the list's own words.
     expect(says(judged)).toBe("This work item is built after #5, which is built after this work item's #917, so none of #917 and #5 can start. The build waits for the work it is built after: Owlery holds no work item for #34 on `origin/main`; #3 (Third) has not merged into `origin/main`.");
@@ -191,15 +191,17 @@ describe("the issues a wait is for (#1248, H1, S1)", () => {
   /** The issues of a judgment that waits whose wait is the person's. */
   const persons = (judged: ReturnType<typeof prerequisiteHold>) => listed(judged)?.flatMap(({ issue, person }) => (person === true ? [issue] : []));
 
-  it("marks an issue as the person's where nothing on this machine ends its wait: one with no work item here, whatever GitHub gives of it short of a commit the base holds, and one whose work item stopped, was archived, had its pull request closed, rests at the end of a route with no pull request or merged as a commit the base does not hold; and not one whose work item goes on, beside an archived one too (#2017, H1)", () => {
+  it("marks an issue as the person's where nothing on this machine ends its wait: one with no work item here, whatever GitHub gives of it short of a commit the base holds, and one whose work item stopped, was archived, had its pull request closed, rests at the end of a route with no pull request or merged as a commit the base does not hold; and gives of any other the work items whose lines say whether one goes on, and no archived one beside them (#2017, H1)", () => {
     for (const gave of [{ is: "open" }, { is: "closed" }, { is: "unread", why: "no" }, { is: "unheld", by: { pullRequest: 40, commit: MERGE } }] as IssueDone[]) expect(persons(hold([34], {}, REMOTE, 917, { 34: gave })), gave.is).toEqual([34]);
     const ended = { state: "rested" as const, says: "Reviewed.", atEnd: true as const };
     const theirs: Partial<Prerequisite>[] = [{ archived: true }, { archived: true, pullRequest: { number: 40, state: "open" } }, { pullRequest: { number: 40, state: "closed" } }, { chain: { state: "stopped", says: "It failed." } }, { chain: ended, opensPullRequest: false }, merged({ baseHolds: false })];
     for (const facts of theirs) expect(persons(hold([12], { 12: [item("First", facts)] })), JSON.stringify(facts)).toEqual([12]);
-    const goesOn: Partial<Prerequisite>[] = [{}, { chain: null }, { chain: { state: "parked", says: "Asks." } }, { chain: ended }, { chain: { state: "rested", says: "The build waits." }, after: [34] }];
-    for (const facts of goesOn) expect(persons(hold([12, 34], { 12: [item("First", facts)] })), JSON.stringify(facts)).toEqual([34]);
-    expect(persons(hold([12], { 12: [item("Old try", { archived: true }), item("New try")] }))).toEqual([]);
-    expect(listed(hold([12], { 12: [item("First")] }))?.[0]).not.toHaveProperty("person");
+    const theirLines: Partial<Prerequisite>[] = [{}, { chain: null }, { chain: { state: "parked", says: "Asks." } }, { chain: ended }, { chain: { state: "rested", says: "The build waits." }, after: [34] }];
+    for (const facts of theirLines) expect(listed(hold([12, 34], { 12: [item("First", facts)] })), JSON.stringify(facts)).toMatchObject([{ issue: 12, workItems: [1] }, { issue: 34, person: true }]);
+    const [first] = listed(hold([12], { 12: [item("Old try", { archived: true }), item("New try", { id: 2 }), item("Another", { id: 3 })] })) ?? [];
+    expect(first).toEqual({ issue: 12, says: "#12 (New try) has not merged into `origin/main`", workItems: [2, 3] });
+    // A mark leaves no work item to ask, on a ring among them.
+    for (const items of [{ 12: [item("First", { after: [917] })] }, { 12: [item("First", { archived: true })] }]) expect(listed(hold([12], items))?.[0]).not.toHaveProperty("workItems");
   });
 
   it("marks each issue that stands on a ring of plans as the person's, on the work item's own ring, on a second one beside it and on one it stands outside, not one that only leads to a ring, and asks GitHub of each ring's issues, one of which done breaks it (#2017, H1, S4)", () => {

@@ -37,6 +37,7 @@ import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import type { NoticesSubject } from "./daemon-notices";
+import { mergeChosen } from "./pull-request-watch";
 import type { HeldTold } from "./held-told";
 import type { HoldAwake } from "./keep-awake";
 import type { HeavyReads } from "./heavy-reads";
@@ -392,10 +393,11 @@ export class ClientsSubject {
     return [...this.headless.values()].map((s) => s.info);
   }
 
-  /** Every work item, archived or not, each with the state of its line, read beside the others and the sessions given (`line-state.ts#withLineStates`), and then with the budgets its spend is expected to pass, which its line's state decides whether it says (`daemon-expected-spend.ts#ExpectedSpendSubject.withExpected`). */
+  /** Every work item, archived or not, each with the state of its line, read beside the others, the sessions given and which merges the person gave Owlery (`line-state.ts#withLineStates`, `pull-request-watch.ts#mergeChosen`), and then with the budgets its spend is expected to pass, which its line's state decides whether it says (`daemon-expected-spend.ts#ExpectedSpendSubject.withExpected`). */
   private linedWorkItems(sessions: readonly SessionInfo[]): WorkItem[] {
     const held = this.store.workItems();
-    const lined = withLineStates(held.map((each) => this.workItems.workItemOf(each)), sessions, this.options.paneKinds);
+    const merges = new Set(held.filter(({ item }) => mergeChosen(item)).map(({ item }) => item.id));
+    const lined = withLineStates(held.map((each) => this.workItems.workItemOf(each)), sessions, this.options.paneKinds, merges);
     return this.expectedSpend.withExpected(lined.map((workItem, index) => ({ workItem, repository: { accountId: held[index]?.repository.accountId ?? null } })));
   }
 

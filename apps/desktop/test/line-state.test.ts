@@ -234,4 +234,52 @@ describe("withLineStates", () => {
     const archived: WorkItem = { ...ASKING, archivedAt: NOW };
     expect(withLineStates([archived, ANSWERING], [working], KINDS).map((item) => item.state)).toEqual([state("working", "pane", NOW - 40 * MINUTE), state(null, null)]);
   });
+
+  /** The line of a build that waits for issue #7 beside the work items made from it, and whether that issue is then the person's. */
+  const behind = (firsts: WorkItem[], sessions: SessionInfo[] = [], merges?: Set<number>): [LineState["is"], boolean] => {
+    const waited = { issue: 7, says: "", workItems: firsts.map(({ id }) => id) };
+    const build: WorkItem = { ...SEARCH, id: 9, chain: { ...onWork(), waitsFor: [waited] } };
+    const last = withLineStates([...firsts, build], sessions, KINDS, merges).at(-1);
+    return [last?.state?.is ?? null, last?.chain?.waitsFor?.[0]?.person === true];
+  };
+  const PERSONS = ["waiting", true];
+  const GOES_ON = ["working", false];
+
+  it("has a build that waits for a work item here wait for the person where that one's own line is asleep, lapsed, finished or cleared with the merge the person's, since only the person moves it (#2017, H1, S13)", () => {
+    const opened: WorkItem = { ...LOGIN, chain: { ...chain("rested", [ENDED]), atEnd: true }, pullRequest: pullRequest("open") };
+    // The four of round 1: the default route's end, no act at all, a frame whose builder is the person's own session, and a pull request opened with no chain.
+    expect([{ ...opened, inspection: CLEARED }, LOGIN, { ...LOGIN, chain: chain("rested", [ENDED]) }, { ...LOGIN, pullRequest: pullRequest("open") }].map((first) => behind([first]))).toEqual([PERSONS, PERSONS, PERSONS, PERSONS]);
+    expect([behind([{ ...opened, inspection: LAPSED }], [], new Set([LOGIN.id])), behind([LOGIN], [finished]), behind([{ ...LOGIN, reviewed: "1a2b3c4" }])]).toEqual([PERSONS, PERSONS, PERSONS]);
+    // The merge given to Owlery moves a cleared inspection's open pull request alone.
+    const given = new Set([LOGIN.id]);
+    expect([behind([{ ...LOGIN, inspection: CLEARED }], [], given), behind([opened], [], given)]).toEqual([PERSONS, PERSONS]);
+    // A work item the list no longer holds moves nothing.
+    expect(withLineStates([{ ...SEARCH, chain: { ...onWork(), waitsFor: [{ issue: 7, says: "", workItems: [77] }] } }], [], KINDS)[0]?.state).toEqual(state("waiting", "prerequisites", NOW - 4 * MINUTE));
+  });
+
+  it("keeps such a build at work while that one goes on: its line works or waits for the person by itself, its chain rests on a hold that starts it again, or Owlery makes its merge; also where one of an issue's two work items does (#2017, H1, S13)", () => {
+    const opened: WorkItem = { ...LOGIN, pullRequest: pullRequest("open"), inspection: CLEARED };
+    const goes: [WorkItem, SessionInfo[]?][] = [
+      [{ ...LOGIN, chain: chain("running", [STAGE]) }],
+      [{ ...LOGIN, chain: { ...chain("rested", [ENDED]), waits: "usage", resumesAt: NOW } }],
+      [{ ...LOGIN, chain: { ...chain("rested", [ENDED]), waits: "request" } }],
+      [{ ...LOGIN, chain: onWork([5, false]) }],
+      [{ ...LOGIN, chain: onWork([5, true]) }],
+      [{ ...LOGIN, chain: chain("parked", [ENDED]), questions: [QUESTION] }],
+      [LOGIN, [working]],
+      [LOGIN, [waiting]],
+      [{ ...opened, pullRequest: pullRequest("open", "pending") }],
+      [{ ...opened, pullRequest: pullRequest("open", "failed") }],
+    ];
+    expect(goes.map(([first, sessions]) => behind([first], sessions))).toEqual(goes.map(() => GOES_ON));
+    const given = new Set([LOGIN.id]);
+    expect([behind([opened], [], given), behind([{ ...opened, pullRequest: { ...pullRequest("open"), releaseHold: "0.8.0" } }], [], given), behind([opened], [], new Set([9]))]).toEqual([GOES_ON, GOES_ON, PERSONS]);
+    expect(behind([{ ...LOGIN, id: 5 }, { ...LOGIN, chain: chain("running", [STAGE]) }])).toEqual(GOES_ON);
+  });
+
+  it("leaves the mark of the hold on an issue no work item here can end the wait for, and marks the other beside it by its work item's line (#2017, H1)", () => {
+    const build: WorkItem = { ...SEARCH, chain: { ...onWork(), waitsFor: [{ issue: 5, says: "", person: true }, { issue: 7, says: "", workItems: [LOGIN.id] }] } };
+    const marks = (first: WorkItem) => withLineStates([first, build], [], KINDS)[1]?.chain?.waitsFor?.map(({ person }) => person);
+    expect([marks(LOGIN), marks({ ...LOGIN, chain: chain("running", [STAGE]) })]).toEqual([[true, true], [true, undefined]]);
+  });
 });

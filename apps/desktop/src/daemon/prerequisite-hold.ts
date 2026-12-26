@@ -185,9 +185,11 @@ export function notStartedSays(why: string): string {
  * ring's issues from its own, and leaves out the issue it is built after on
  * that ring. The list of the issues that hold the build (`Hold`) holds that
  * issue too, with what the sentence would say of it alone. An issue of the
- * list carries `person` where nothing on this machine ends its wait: every
- * one but an issue whose work item goes on (`Standing` `waiting`) and that
- * stands on no ring of plans, the work item's own or another. An issue that
+ * list carries `workItems`, its work items whose standing is `waiting`, where
+ * the one read stands so and the issue stands on no ring of plans, the work
+ * item's own or another: whether one of them goes on is their lines' to say
+ * (`line-state.ts#withLineStates`). Every other carries `person`, since
+ * nothing on this machine ends its wait. An issue that
  * has merged, by a work item of it or by GitHub's answer, breaks a ring.
  */
 export function prerequisiteHold(named: readonly number[], own: number | null, base: HoldBase, held: (issue: number) => readonly Prerequisite[], done: ReadonlyMap<number, IssueDone> = new Map()): Hold {
@@ -211,13 +213,13 @@ export function prerequisiteHold(named: readonly number[], own: number | null, b
     return done.get(issue)?.is === "done" || items.some((item) => standingOf(item) === "merged") ? [] : items.flatMap((item) => item.after);
   };
   const ring = own === null ? null : ringOf(own, after);
-  // An issue whose work item goes on is the person's only on a ring; any other that holds the build is the person's whatever its plan names.
+  // An issue a work item here can still end the wait for is the person's on a ring; any other that holds the build is the person's whatever its plan names.
   const rings = new Map(holding.flatMap(({ issue, found }) => (found?.standing === "waiting" ? [[issue, ringOf(issue, after)] as const] : [])));
   const rest = holding.filter(({ issue }) => issue !== ring?.[1]);
   const ringSays = ring === null ? "" : `This work item is built after ${ring.slice(1).map((issue) => `#${String(issue)}`).join(", which is built after ")}, which is built after this work item's #${String(own)}, so none of ${joinedWithAnd(ring.map((issue) => `#${String(issue)}`))} can start.`;
   const restSays = rest.length === 0 ? "" : `${WAITS_FOR_WORK}: ${rest.map(({ issue, found }) => heldSays(issue, found, done.get(issue), base)).join("; ")}.`;
   const archived = holding.flatMap(({ issue }) => held(issue).filter((item) => item.archived && item.pullRequest?.state !== "merged").map(({ id }) => id));
-  const waitsFor = holding.map(({ issue, found }): WaitedIssue => ({ issue, says: heldSays(issue, found, done.get(issue), base), ...(rings.get(issue) === null ? {} : { person: true }) }));
+  const waitsFor = holding.map(({ issue, found }): WaitedIssue => ({ issue, says: heldSays(issue, found, done.get(issue), base), ...(rings.get(issue) === null ? { workItems: held(issue).filter((item) => standingOf(item) === "waiting").map(({ id }) => id) } : { person: true }) }));
   const asks = [...new Set([...holding.map(({ issue }) => issue), ...(ring ?? []), ...[...rings.values()].flatMap((each) => each ?? [])])].filter((issue) => issue !== own);
   return { waits: true, waitsFor, says: [ringSays, restSays].filter((said) => said !== "").join(" "), archived, asks };
 }

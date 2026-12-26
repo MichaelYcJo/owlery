@@ -8,18 +8,18 @@
 // Every stage runs on the fake adapter, so no case starts an agent or reaches
 // GitHub. What the word decides from values stands in `wait-word.test.ts`,
 // and a person's stop of the chain in `daemon-wait-stop.test.ts`.
-import { chmodSync, readFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { START_WITHOUT_SUBJECT } from "../src/daemon/chain/record-names";
 import { NOT_WAITING_SAYS } from "../src/daemon/wait-word";
-import { builds } from "./chain-roles";
+import { builds, commitInspection } from "./chain-roles";
 import { heldGit } from "./chain-run";
 import { type Cleanups, TODAY, TRAILER, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { commitsIn, newest } from "./daemon-route-commit-cases";
 import { heldGit as heldAnswer } from "./daemon-run";
 import { GROUNDS, MERGED, PLAN, ROUTING, planNaming, waitOn, waiting } from "./daemon-wait-cases";
-import { git } from "./repositories";
+import { branchOf, git } from "./repositories";
 import { until } from "./waits";
 
 const cleanups: Cleanups = [];
@@ -73,15 +73,33 @@ describe("a person's word that a build starts without work it waits for (#1248)"
   it("starts the chain once where the work left in the block merges after the word (S7)", async () => {
     const { c, made, gh, word, started } = await waiting(cleanups, { pullRequest: { ...MERGED, state: "open" }, restMs: 100 });
     await c.until(() => (c.workItem(1)?.chain?.waitsFor?.length === 3 ? true : undefined));
-    // The line waits for the person on the two issues no work item is of, and is at work on the one whose work item goes on (#2017, S12, S13).
     expect(c.workItem(1)?.state).toMatchObject({ is: "waiting", why: "prerequisites" });
     expect(await word([7, 8])).toMatchObject({ type: "done" });
     await c.until(() => (JSON.stringify(c.workItem(1)?.chain?.waitsFor?.map(({ issue }) => issue)) === "[9]" ? true : undefined));
-    expect(c.workItem(1)?.state).toMatchObject({ is: "working", why: "prerequisites" });
+    // Once the word took out the issues no work item is of, the line waits on for the one whose pull request only the person merges (#2017, S13).
+    expect([c.workItem(1)?.state, c.workItem(1)?.chain?.waitsFor, c.workItem(2)?.state?.is]).toMatchObject([{ is: "waiting", why: "prerequisites" }, [{ issue: 9, workItems: [2], person: true }], "finished"]);
     expect(started).toEqual([]);
     gh.answer("view", { out: JSON.stringify({ number: 1, url: MERGED.url, state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: git(made.repo, "rev-parse", "main").trim() }, statusCheckRollup: [] }) });
     await c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
     expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "proofer"]);
+  });
+
+  it("waits for the person where the work item the build waits for is cleared with the merge the person's, and is at work once the person gives Owlery that merge (#2017, H1, S13)", async () => {
+    const { c, runDir, workItems, word, close, restart } = await waiting(cleanups, { pullRequest: { ...MERGED, state: "open" } });
+    const other = workItems[1]!;
+    expect(await word([7, 8])).toMatchObject({ type: "done" });
+    commitInspection(other.worktree, { workItem: "1795388700-merged-work", branch: branchOf(other), base: other.baseCommit });
+    await c.until(() => (c.workItem(2)?.state?.is === "cleared" ? true : undefined));
+    expect(c.workItem(1)).toMatchObject({ state: { is: "waiting", why: "prerequisites" }, chain: { waitsFor: [{ issue: 9, person: true }] } });
+    // The next daemon finds the person's choice of the merge in its store, as the change of the route in the work item's view leaves it.
+    await close();
+    const file = join(runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; route: unknown }[] }[] };
+    for (const item of stored.repositories.flatMap((repository) => repository.workItems)) if (item.id === 2) item.route = { route: "inspection", destination: "merge", answeredAt: 1 };
+    writeFileSync(file, JSON.stringify(stored));
+    const next = await restart();
+    await next.until(() => (next.workItem(2)?.state?.is === "cleared" ? true : undefined));
+    expect([next.workItem(1)?.state?.is, next.workItem(1)?.chain?.waitsFor]).toEqual(["working", [{ issue: 9, says: "#9 (Issue 9) has not merged into `main`", workItems: [2] }]]);
   });
 
   it("refuses a word with no grounds, with an issue the block does not name or the build does not wait for, and on a work item whose chain waits for nothing, and writes nothing (S5)", async () => {

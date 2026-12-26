@@ -202,7 +202,33 @@ export function lineStateOf(workItem: WorkItem, workItems: readonly WorkItem[], 
   return workItem.state ?? lineState(workItem, workItems, sessions, paneKinds);
 }
 
-/** The work items given, each with the state of its line (`lineState`), read beside the others given, in the order given. */
-export function withLineStates(workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): WorkItem[] {
-  return workItems.map((workItem) => ({ ...workItem, state: lineState(workItem, workItems, sessions, paneKinds) }));
+/**
+ * The work items given, each with the state of its line (`lineState`), read
+ * beside the others given, in the order given. A build that waits for an
+ * issue of a work item here (`WaitedIssue.workItems`) carries `person` on
+ * that issue where none of its work items goes on, read from the same rule
+ * that gives their own lines, so the two say one thing in every list. A work
+ * item goes on where its line works, or waits for the person by itself; where
+ * its chain rests on a hold that starts it again (`Chain.waits`); and where
+ * its line is cleared, its pull request is open and `merges`, the ids of the
+ * work items whose merge the person gave Owlery, holds it. One whose line is
+ * asleep, lapsed or finished, or cleared with the merge the person's, moves
+ * only by the person, and no line under "Needs you" is its own.
+ */
+export function withLineStates(workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[], merges: ReadonlySet<number> = new Set()): WorkItem[] {
+  const lined = workItems.map((workItem) => ({ ...workItem, state: lineState(workItem, workItems, sessions, paneKinds) }));
+  const goesOn = (id: number): boolean =>
+    lined.some((workItem) => {
+      if (workItem.id !== id) return false;
+      const { is } = workItem.state;
+      const chain = chainOf(workItem);
+      return is === "working" || is === "waiting" || (chain?.state === "rested" && chain.waits !== undefined) || (is === "cleared" && merges.has(id) && pullRequestOf(workItem)?.state === "open");
+    });
+  return lined.map((workItem) => {
+    const chain = chainOf(workItem);
+    if (!chain?.waitsFor?.some(({ workItems: its }) => its !== undefined)) return workItem;
+    const waitsFor = chain.waitsFor.map((waited) => (waited.workItems === undefined || waited.workItems.some(goesOn) ? waited : { ...waited, person: true as const }));
+    const marked = { ...workItem, chain: { ...chain, waitsFor } };
+    return { ...marked, state: lineState(marked, workItems, sessions, paneKinds) };
+  });
 }

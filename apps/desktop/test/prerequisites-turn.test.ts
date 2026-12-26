@@ -39,8 +39,8 @@ const WAITS = "The build waits for the work it is built after: #7 (Issue 7) ";
 const OPEN = `${WAITS}has not merged into \`main\`.`;
 const ARCHIVED = `${WAITS}was archived, and its pull request #1 is still open.`;
 
-/** A chain that rests on the first work item's issue alone, with the sentence given and the list the hold gives with it while that work item goes on. */
-const rested = (says: string): Chain => ({ state: "rested", says, stages: [], since: 1, waits: "prerequisites", waitsFor: [{ issue: 7, says: says.slice(WAITS.indexOf("#7"), -1) }] });
+/** A chain that rests on issue #7 alone, which the work item `first` is of, with the sentence given and the list the hold gives with it. */
+const rested = (says: string, first = 1): Chain => ({ state: "rested", says, stages: [], since: 1, waits: "prerequisites", waitsFor: [{ issue: 7, says: says.slice(WAITS.indexOf("#7"), -1), ...(says === OPEN ? { workItems: [first] } : { person: true as const }) }] });
 
 /** The hold over the first work item, whose pull request is open, and those of the ids given, which rest on it, those from 11 on in a second repository whose first work item, 11, has its pull request open too, with each start it made, which throws what the case put in `refuses`, the runs of the chains the case names, the daemon's order of the changes, and `set`, which writes a work item as the store does. */
 function holding(...ids: number[]) {
@@ -63,7 +63,7 @@ function holding(...ids: number[]) {
     git(worktree, "add", "--", "agentory");
     git(worktree, "commit", "--quiet", "-m", "docs: the records");
     const pullRequest = id % 10 === 1 ? ({ number: 1, url: PULL_REQUEST_URL, state: "open" } as PullRequest) : null;
-    return { id, branch, worktree, baseBranch: "main", baseCommit: null, archivedAt: null as number | null, chain: id % 10 === 1 ? null : rested(OPEN), pullRequest };
+    return { id, branch, worktree, baseBranch: "main", baseCommit: null, archivedAt: null as number | null, chain: id % 10 === 1 ? null : rested(OPEN, id < 11 ? 1 : 11), pullRequest };
   });
   const all = items.map((item) => ({ item, repository: repositoryOf(item.id) })) as unknown as Held[];
   const item = (id: number) => items.find((each) => each.id === id) as (typeof items)[number];
@@ -116,7 +116,7 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     let ends = (): void => {};
     chains.set(2, new Promise((resolve) => (ends = resolve)));
     const read = await subject.builtAfterAt(all[1] as Held, "agentory/threads/2-work", "owlery/2");
-    expect(read).toEqual({ is: "waits", says: OPEN, waitsFor: [{ issue: 7, says: "#7 (Issue 7) has not merged into `main`" }] });
+    expect(read).toEqual({ is: "waits", says: OPEN, waitsFor: [{ issue: 7, says: "#7 (Issue 7) has not merged into `main`", workItems: [1] }] });
     set(1, { archivedAt: 5 });
     set(2, { chain: rested(OPEN) });
     // The turn those writes owed, for the third's chain, passes over the second's, which still runs.
