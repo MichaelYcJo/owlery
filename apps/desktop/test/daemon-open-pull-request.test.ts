@@ -28,7 +28,7 @@ import { COMMENTS_CALL, HANG_MS, PULL_REQUEST_URL, client, heldGit, standing, st
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, head, write } from "./chain-work-item";
 import { READ_OF_THE_BRANCHES } from "./daemon-run";
 import { recordReading } from "./recorded-times";
-import { branchOf, git } from "./repositories";
+import { branchOf, git, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { baseNames } from "./test-runner-merge-cases";
 import { until } from "./waits";
@@ -124,13 +124,12 @@ describe("a person's press that opens a work item's pull request", () => {
 
   it.each([["the person gave Owlery the merge", "merge", 1], ["the person kept the merge, though the routing at the head names Owlery", "pull-request", 0]] as const)("opens the pull request where %s with the wait for the read of its heavy decision said as often (#548)", async (_says, destination, times) => {
     const built = await clearedWork.copy(cleanups);
+    const item = built.workItems[0]!;
+    writeStore(built.runDir, built.made.repo, [item]);
     const store = join(built.runDir, "repositories.json");
-    const kept = JSON.parse(readFileSync(store, "utf8")) as { repositories: { workItems: { worktree: string; route: unknown }[] }[] };
-    const item = kept.repositories[0]!.workItems[0]!;
-    item.route = { route: "whole", destination, answeredAt: NOW };
-    writeFileSync(store, JSON.stringify(kept));
+    writeFileSync(store, readFileSync(store, "utf8").replace('"route":null', JSON.stringify({ route: { route: "whole", destination, answeredAt: NOW } }).slice(1, -1)));
     const { worktree } = item;
-    write(worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf({ worktree }), TODAY, null, { route: "whole", destination: "merge", answered: TODAY }));
+    write(worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(item), TODAY, null, { route: "whole", destination: "merge", answered: TODAY }));
     write(worktree, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "chosen", decided: "The key is optional.", grounds: "No document names the format.", heavy: "A record format.", by: "crafter" }));
     const decided = commitAll(worktree, "chore: record a decision");
     write(worktree, `${DIRECTORY}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${NAME}`, `${decided} against main`));
