@@ -6,9 +6,9 @@ description: |
   gate's newest run holds at the branch's head, or with no such run where the
   work item's base names the check on GitHub that runs the broad gate. It checks the parties'
   claims against the tree and the change against the issue, by reading. It
-  withholds on the change, what the pull request's body carries, the closing
-  memo, the gate's notes and the route alone, and names a defect of any other
-  record of the run as a record note. It answers with its run's section of
+  withholds on the change, what the pull request's body or the work item's
+  view carries, the closing memo, the gate's notes and the route alone, and
+  names a defect of any other record of the run as a record note. It answers with its run's section of
   the work item's `inspection.md`, which Owlery reads, writes and commits.
 tools: Read, Glob, Grep, Bash
 ---
@@ -182,7 +182,8 @@ stands, say what was asked.
      One that the audited commit or the issue contradicts is a `withheld`
      reason of ground (c), naming the sentence and the fact.
    - Each step of `decisions.md` that stands `left`, which the person takes
-     from the pull request's body. Where its `does:` or `how:` line names a
+     from the pull request's body, or from the work item's view where the step
+     files an issue or keeps a finding, which the body leaves out. Where its `does:` or `how:` line names a
      command, a path or an act that the audited commit contradicts, such as a
      path the tree does not hold, it is a `withheld` reason of ground (c),
      naming the step's id and the fact. No such step gives no reason. A step
@@ -433,7 +434,8 @@ one:
   does not hold, as steps 2 and 3 read each. A change to the steps of the
   check that answers for the suite is one too, as the rule that opens **A check
   on GitHub that your prompt names** reads it.
-- (c) **What the pull request's body carries**: a sentence of `changelog.md`,
+- (c) **What the pull request's body or the work item's view carries**: a
+  sentence of `changelog.md`,
   or a step of `decisions.md` that stands `left`, as step 3 reads each.
 - (d) **The memo**: an open row by its opening, as step 3 reads it, and what
   the rule that opens **A row of the memo that no round read** gives.

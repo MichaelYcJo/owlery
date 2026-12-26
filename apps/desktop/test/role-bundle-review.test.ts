@@ -277,7 +277,7 @@ describe("the role bundle", () => {
     for (const named of [
       `${GROUNDS_LEAD} A \`withheld\` reason names one of six grounds, and nothing else is one: - (a) **The change against the issue**: an item or a decision that step 3 finds the audited commit does not do.`,
       "- (b) **A defect of the tree** outside the work item's directory: a close whose fix the tree does not hold or that you do not confirm, a removal that still stands, a sentence the change ships that the code contradicts, a case a record claims that is absent or cannot fail, and a commit no round read that does not hold, as steps 2 and 3 read each.",
-      "- (c) **What the pull request's body carries**: a sentence of `changelog.md`, or a step of `decisions.md` that stands `left`, as step 3 reads each.",
+      "- (c) **What the pull request's body or the work item's view carries**: a sentence of `changelog.md`, or a step of `decisions.md` that stands `left`, as step 3 reads each.",
       `- (d) **The memo**: an open row by its opening, as step 3 reads it, and what the rule that opens ${MEMO_RULE_LEAD} gives.`,
       "- (e) **A note above a run block of `trail/gate.md`**, as the rule of that name reads it.",
       "- (f) **The route**: a diff that the grounds of a route the orchestrator chose do not describe, as step 3 reads them.",

@@ -183,6 +183,16 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   from: PR의 본문이 그 단계를 보이고, 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 그것을 보입니다.
   to: PR의 본문은 발견한 것을 담은 단계를 보이지 않습니다. 그런 단계는 머지를 붙들지 않고, 그 글이 아무도 고치지 않은 결함을 말할 수 있기 때문입니다. 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 이 단계를 보입니다.
 - change
+  file: docs/aicd.md
+  section: The inspection and its check
+  from: The third is what the pull request's body carries to the person:
+  to: The third is what the pull request's body or the work item's view carries to the person:
+- change
+  file: docs/aicd.ko.md
+  section: 검수와 그 검사
+  from: 셋째는 PR 본문이 사람에게 실어 가는 것입니다.
+  to: 셋째는 PR 본문이나 작업 화면이 사람에게 실어 가는 것입니다.
+- change
   file: docs/architecture.md
   section: Records are committed to the repository
   from: A `reversed` decision, an `open` question and a stage's question with no ruling are open rows of the record, and so is a block the daemon cannot read
