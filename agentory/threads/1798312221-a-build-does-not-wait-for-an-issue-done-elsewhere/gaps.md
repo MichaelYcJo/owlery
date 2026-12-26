@@ -13,13 +13,21 @@ state: open
 unverified: 2
 item: The list of calls in apps/desktop/test/screenshots.test.ts, which now expects the read of the two issues the scene's build waits for: no run of the screenshots took it in phase 1.
 answerer: before the preflight: the builder of phase 2, whose Verified by cell names pnpm --filter @owlery/desktop run screenshots
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run screenshots` at `226e496399d151a85341e7665c329b43964c3999`: exit 0, 3 cases passed, the list of calls with the reads of #51 and #52 among them
 ```
 
 ```aicd
 unverified: 3
 item: The whole suite and the repository-wide lint.
 answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 4
+item: The line of phase 2 on the real path, inside the run and the bound of row 1: in the inbox of the built app, the work item that names #2006 stands under "Needs you" and its line reads "Build waits for #2006".
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
 state: open
 ```
 
