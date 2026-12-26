@@ -37,7 +37,7 @@ Out, each with why:
 | S3 A person takes every listed issue out | When the person takes out each issue the place lists, then no issue of the block holds the build, and the chain starts once. A block left with no issue reads `build-after: none`. An issue of the block that had merged stays in it. | `apps/desktop/test/wait-word.test.ts`, `apps/desktop/test/daemon-wait-word.test.ts` |
 | S4 The record says what the person did | After S2 or S3, `routing.md` holds under *Why this way* one new line that names each issue taken out, the day and the person's grounds, as H3 gives it. The inspector's definition has it read `routing.md` whole. | `apps/desktop/test/wait-word.test.ts`; a case that reads `apps/desktop/role-bundle/agents/inspector.md` in the tree |
 | S5 A word the daemon refuses | The daemon answers with a sentence that says why, and nothing is written, where: the grounds are empty; the word names no issue, or an issue the block at the branch's head does not name; the chain does not rest on the wait, as where it runs, stopped, or its work item is archived; nothing can run in the work item, as where its folder is gone; a session of the work item works, or a pane's stage or a gate of its worktree stands; the worktree cannot take a commit; `frame/plan.md` or `routing.md` holds a change no commit holds; or `routing.md` cannot take the line. | `apps/desktop/test/wait-word.test.ts`, `apps/desktop/test/daemon-wait-word.test.ts` |
-| S6 The commit fails | Where git refuses the commit, both files stand as they stood before the word, the daemon answers with git's reason, and no chain starts. Where a hook or a person wrote other words in a file while the commit ran, the word's own words alone leave it and the answer names the file. Where the word's words cannot be found there, the file stays and the answer says that it can still hold them. | `apps/desktop/test/daemon-wait-word.test.ts` |
+| S6 The commit fails | Where git refuses the commit, both files stand as they stood before the word, the daemon answers with git's reason, and no chain starts. Where white space alone changed in a file while the commit ran, that goes back too. Where a hook or a person wrote other words in it, or it cannot be written back, the file stays as it stands, and the answer names it with the word's change in it, which the person takes out. | `apps/desktop/test/daemon-wait-word.test.ts` |
 | S7 The wait ended meanwhile | Given the dialog open, when the last issue merges and the daemon starts the chain before the person presses, then the press is refused as S5 gives it for a chain that runs, and the chain has started once. Where the merge comes after the commit, the chain starts once too. | `apps/desktop/test/daemon-wait-word.test.ts` |
 | S8 The daemon ends after the commit | Where the daemon ends after the commit and before the wait is read again, the next daemon reads the wait at its start and starts the chain where nothing holds the build. | `apps/desktop/test/daemon-wait-word.test.ts` |
 | S9 The start after the word is refused | Where nothing holds the build after the word and the chain's start is refused, as for a change outside the work item's directory that no commit holds, the chain stops with a sentence that gives the refusal and does not say that other work merged. | `apps/desktop/test/daemon-wait-word.test.ts` |
@@ -86,6 +86,11 @@ The user is a person who handed work to Owlery and opens the view of a work item
   section: Code runs the order, the orchestrator judges
   from: and while a pane of the work item runs a stage of its own chain. A work item that is archived,
   to: and while a pane of the work item runs a stage of its own chain. Where the chain stopped and its request's hold alone keeps it from starting, the press rests the chain on that hold instead, whose end starts it. A work item that is archived,
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Where the file was edited otherwise meanwhile, it stands as edited and the change is tried again over it.
+  to: Where the file's words were edited otherwise meanwhile, it stands as edited and the change is tried again over it. An edit of its white space alone goes back with the change.
 - change
   file: docs/aicd.md
   section: The record blocks
@@ -142,6 +147,11 @@ The user is a person who handed work to Owlery and opens the view of a work item
   section: 순서는 코드가, 판단은 orchestrator가
   from: 작업의 칸이 제 체인의 단계를 돌리는 동안에도 거절합니다.
   to: 작업의 칸이 제 체인의 단계를 돌리는 동안에도 거절합니다. 멈춘 체인이 시작하지 못하는 까닭이 요청의 붙잡기뿐이면, 누름은 거절되지 않고 체인을 그 붙잡기에 쉬게 하며, 붙잡기가 끝나면 체인이 시작합니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 그 사이에 다른 편집이 있었으면 파일을 그대로 두고 다시 시도합니다.
+  to: 그 사이에 파일의 낱말이 달리 편집되었으면 파일을 그대로 두고 다시 시도합니다. 공백만 바뀐 편집은 그 바뀜과 함께 되돌아갑니다.
 - change
   file: docs/aicd.ko.md
   section: 기록의 블록

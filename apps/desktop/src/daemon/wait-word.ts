@@ -88,21 +88,18 @@ export function looseSays(paths: readonly string[]): string {
 }
 
 /**
- * The refusal of a word whose commit git refused, with git's reason. The
- * files stand as they stood before the word but for those another program or
- * a person wrote in while the commit ran, as a hook that rewrites a file
- * before it refuses. `changed` names those the word was taken out of, which
- * hold what the other wrote, and `unsure` those it could not be found in, or
- * not once, so what they say of the word is the person's to read.
+ * The refusal of a word whose commit git refused, with git's reason. Each file
+ * stands as it stood before the word but for those of `left`: a file another
+ * program or a person wrote in while the commit ran, as a hook that rewrites
+ * it before it refuses, and one that could not be written back. Such a file
+ * can still hold the word's change, so the refusal names it with that change
+ * (`wordWritten`), which the person takes out.
  */
-export function commitRefusedSays(why: string, changed: readonly string[] = [], unsure: readonly string[] = []): string {
-  const them = (paths: readonly string[]): string => (paths.length === 1 ? "it" : "them");
-  const said = [
-    ...(changed.length === 0 ? [] : [`${joinedWithAnd(changed)} changed while the commit that records it ran. Owlery took its own change out of ${them(changed)} and left the rest. Commit the rest or take it back before the next try.`]),
-    ...(unsure.length === 0 ? [] : [`${joinedWithAnd(unsure)} changed while the commit that records it ran, and Owlery could not take its own change out of ${them(unsure)}. Read ${them(unsure)} before you commit: ${unsure.length === 1 ? "it" : "they"} can still say that the build starts without that work.`]),
-  ];
+export function commitRefusedSays(why: string, left: readonly { path: string; holds: string }[] = []): string {
+  if (left.length === 0) return `The build was not started without that work, since the commit that records it failed: ${why.trim()}`;
+  const [them, stand, files] = left.length === 1 ? ["it", "it stands", "the file"] : ["them", "they stand", "the files"];
   // Git's reason stands last, since it can take several lines and end with no full stop.
-  return said.length === 0 ? `The build was not started without that work, since the commit that records it failed: ${why.trim()}` : `The build was not started without that work. ${said.join(" ")} The commit failed: ${why.trim()}`;
+  return `The build was not started without that work. ${joinedWithAnd(left.map(({ path }) => path))} changed while the commit that records it ran, or could not be written back, so Owlery left ${them} as ${stand}. Owlery's own change can still stand there: ${left.map(({ path, holds }) => `in ${path}, ${holds}`).join("; ")}. Take that change out, or take ${files} back, before you commit. The commit failed: ${why.trim()}`;
 }
 
 /** The two files of a work item's directory a word writes, each with its path from the worktree's top. */
@@ -122,9 +119,10 @@ export interface WordFiles {
  * it names one the chain's list (`Chain.waitsFor`) no longer holds, as one
  * that merged since the person read the list, since the record would then say
  * that the build did not wait for work it holds; and where the routing cannot
- * take the line.
+ * take the line. `holds` says of each file what the word changes in it, in
+ * the file's own words.
  */
-export function wordWritten(word: Pick<StartWithout, "issues" | "grounds">, files: WordFiles, waitsFor: Chain["waitsFor"], day: string): Refused | { plan: string; routing: string } {
+export function wordWritten(word: Pick<StartWithout, "issues" | "grounds">, files: WordFiles, waitsFor: Chain["waitsFor"], day: string): Refused | { plan: string; routing: string; holds: { plan: string; routing: string } } {
   let named: number[];
   try {
     named = readPrerequisites(files.plan.text);
@@ -138,8 +136,14 @@ export function wordWritten(word: Pick<StartWithout, "issues" | "grounds">, file
   const passed = waitsFor === undefined ? [] : word.issues.filter((issue) => !waitsFor.some((each) => each.issue === issue));
   if (passed.length > 0) return { refused: `${NOTHING_WRITTEN}: the build does not wait for ${listed(passed)}.` };
   const freed = named.filter((issue) => word.issues.includes(issue));
+  const words = `the build starts without waiting for ${listed(freed)}`;
+  const block = (issues: readonly number[]): string => `"build-after: ${issues.length === 0 ? "none" : issues.map((issue) => `#${String(issue)}`).join(" ")}"`;
+  const holds = {
+    plan: `the line ${block(named.filter((issue) => !freed.includes(issue)))}, which read ${block(named)} before`,
+    routing: `the line that opens "Changed ${day} by the person, in the work item's view: ${words}."`,
+  };
   try {
-    return { plan: withoutPrerequisites(files.plan.text, freed), routing: withWordInView(files.routing.text, `the build starts without waiting for ${listed(freed)}`, word.grounds, day) };
+    return { plan: withoutPrerequisites(files.plan.text, freed), routing: withWordInView(files.routing.text, words, word.grounds, day), holds };
   } catch (error) {
     return { refused: `${NOTHING_WRITTEN}: ${files.routing.path} cannot take the word: ${(error instanceof Error ? error.message : String(error)).replace(/[.\s]+$/u, "")}.` };
   }

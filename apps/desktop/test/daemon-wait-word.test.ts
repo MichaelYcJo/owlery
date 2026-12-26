@@ -8,7 +8,7 @@
 // Every stage runs on the fake adapter, so no case starts an agent or reaches
 // GitHub. What the word decides from values stands in `wait-word.test.ts`,
 // and a person's stop of the chain in `daemon-wait-stop.test.ts`.
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { START_WITHOUT_SUBJECT } from "../src/daemon/chain/record-names";
@@ -139,30 +139,59 @@ describe("a person's word that a build starts without work it waits for (#1248)"
     expect(newest(stood.worktree).subject).toBe(START_WITHOUT_SUBJECT);
   });
 
-  it("takes the word alone out of both files where a hook wrote in them before it refused: the text before where it changed white space alone, and the hook's own words left and named where it wrote some, or the file named as one to read where the word's words are not found (S6)", async () => {
+  it("puts both files back where a hook changed their white space alone before it refused, staged or not, and gives git's reason alone (S6)", async () => {
     const stood = await waiting(cleanups);
     const text = (path: string): string => readFileSync(join(stood.worktree, path), "utf8");
-    const [plan, routing] = [text(PLAN), text(ROUTING)];
-    const failed = "The commit failed: the hook refuses";
-    // Each hook takes about 2 s in the slowed run, and the word's answer comes after it.
+    const before = [text(PLAN), text(ROUTING)];
+    // The hook takes about 2 s in the slowed run, and the word's answer comes after it.
     const slow = process.env.OWLERY_TEST_SLOW === "1" ? "sleep 2; " : "";
-    const edit = (from: string, to: string, path: string): string => `perl -0pi -e 's/${from}/${to}/' ${path}`;
-    const wrapped = `${edit("without waiting for", "without\\n  waiting for", ROUTING)}; printf '\\n\\n' >> ${PLAN}`;
-
-    refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${slow}${wrapped}; git add -- ${PLAN} ${ROUTING}; grep -c 'waiting for' ${ROUTING} >&2`);
+    refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${slow}perl -0pi -e 's/without waiting for/without\\n  waiting for/' ${ROUTING}; printf '\\n\\n' >> ${PLAN}; git add -- ${PLAN} ${ROUTING}; grep -c '^  waiting for' ${ROUTING} >&2`);
     expect(await stood.word([7])).toMatchObject({ type: "error", message: "The build was not started without that work, since the commit that records it failed: 1\nthe hook refuses" });
-    expect([text(PLAN), text(ROUTING), status(stood.worktree)]).toEqual([plan, routing, []]);
+    expect([text(PLAN), text(ROUTING), status(stood.worktree)]).toEqual([...before, []]);
+  });
 
-    refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${slow}${wrapped}; for each in ${PLAN} ${ROUTING}; do printf 'The hook wrote this.\\n' >> $each; done`);
-    expect(await stood.word([7])).toMatchObject({ type: "error", message: `The build was not started without that work. ${PLAN} and ${ROUTING} changed while the commit that records it ran. Owlery took its own change out of them and left the rest. Commit the rest or take it back before the next try. ${failed}` });
-    expect([text(PLAN), text(ROUTING)]).toEqual([`${plan}\n\nThe hook wrote this.\n`, `${routing.trimEnd()}\nThe hook wrote this.\n`]);
-    git(stood.worktree, "checkout", "--quiet", "--", PLAN, ROUTING);
-
-    refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${slow}${edit("without waiting for", "with no wait for", ROUTING)}`);
-    expect(await stood.word([7])).toMatchObject({ type: "error", message: `The build was not started without that work. ${ROUTING} changed while the commit that records it ran, and Owlery could not take its own change out of it. Read it before you commit: it can still say that the build starts without that work. ${failed}` });
-    expect([text(PLAN), text(ROUTING).includes("the build starts with no wait for #7."), stood.started]).toEqual([plan, true, []]);
-    git(stood.worktree, "checkout", "--quiet", "--", ROUTING);
-    expect(await stood.word([7])).toMatchObject({ type: "done" });
+  it("leaves a file that holds other words once the commit is refused, or that cannot be written back, byte for byte as it stands, and names it with the word's change and git's reason (S6)", async () => {
+    const stood = await waiting(cleanups);
+    const text = (path: string): string => readFileSync(join(stood.worktree, path), "utf8");
+    const hooks = git(stood.worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
+    const frame = join(stood.worktree, PLAN, "..");
+    cleanups.push(() => chmodSync(frame, 0o755));
+    const [waits, routing] = [planNaming("#7 #8"), text(ROUTING)];
+    const twin = (line: string): string => `${waits}\n~~~\nbuild-after: ${line}\n~~~\n`;
+    const wrote = (path: string): string => `printf 'The hook wrote this.\\n' >> ${path}`;
+    const holds: Record<string, string> = {
+      [PLAN]: `in ${PLAN}, the line "build-after: #7", which read "build-after: #7 #8" before`,
+      [ROUTING]: `in ${ROUTING}, the line that opens "Changed ${TODAY} by the person, in the work item's view: the build starts without waiting for #8."`,
+    };
+    // What each row is, the plan and the routing the branch holds, what the hook does before it refuses, and the files left as the hook left them.
+    const rows: { is: string; plan: string; routing: string; hook: string; left: string[] }[] = [
+      { is: "both files with a line of the hook's", plan: waits, routing, hook: `${wrote(PLAN)}; ${wrote(ROUTING)}`, left: [PLAN, ROUTING] },
+      { is: "a plan that quotes the block's old line", plan: twin("#7 #8"), routing, hook: wrote(PLAN), left: [PLAN] },
+      { is: "a plan whose block the hook put back", plan: waits, routing, hook: `perl -pi -e 's/^build-after: #7$/build-after: #7 #8/' ${PLAN}; ${wrote(PLAN)}`, left: [PLAN] },
+      { is: "a plan that quotes the word's new line, whose block the hook changed", plan: twin("#7"), routing, hook: `perl -0pi -e 's/build-after: #7\\n/build-after: #12\\n/' ${PLAN}`, left: [PLAN] },
+      { is: "a routing with no grounds, where the word writes their heading too", plan: waits, routing: routing.replace(/\n## Why this way[\s\S]*$/u, ""), hook: wrote(ROUTING), left: [ROUTING] },
+      { is: "a plan whose folder takes no write", plan: waits, routing, hook: `chmod 555 '${frame}'`, left: [PLAN] },
+      { is: "files the hook put back itself", plan: waits, routing, hook: [PLAN, ROUTING].map((path) => `git show HEAD:${path} > ${path}`).join("; "), left: [] },
+    ];
+    for (const row of rows) {
+      write(stood.worktree, PLAN, row.plan);
+      write(stood.worktree, ROUTING, row.routing);
+      if (status(stood.worktree).length > 0) commitAll(stood.worktree, `docs: ${row.is}`);
+      refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${row.hook}; cp ${PLAN} "${hooks}/plan-left"; cp ${ROUTING} "${hooks}/routing-left"`);
+      const answer = await stood.word([8]);
+      chmodSync(frame, 0o755);
+      const [them, files] = row.left.length === 1 ? ["it as it stands", "the file"] : ["them as they stand", "the files"];
+      const message =
+        row.left.length === 0
+          ? "The build was not started without that work, since the commit that records it failed: the hook refuses"
+          : `The build was not started without that work. ${row.left.join(" and ")} changed while the commit that records it ran, or could not be written back, so Owlery left ${them}. Owlery's own change can still stand there: ${row.left.map((path) => holds[path]).join("; ")}. Take that change out, or take ${files} back, before you commit. The commit failed: the hook refuses`;
+      expect(answer, row.is).toMatchObject({ type: "error", message });
+      const kept = (path: string, name: string, before: string): string => (row.left.includes(path) ? readFileSync(join(hooks, name), "utf8") : before);
+      expect([text(PLAN), text(ROUTING)], row.is).toEqual([kept(PLAN, "plan-left", row.plan), kept(ROUTING, "routing-left", row.routing)]);
+      git(stood.worktree, "checkout", "--quiet", "--", PLAN, ROUTING);
+    }
+    expect(stood.started).toEqual([]);
+    expect(await stood.word([8])).toMatchObject({ type: "done" });
   });
 
   it("asks for the read of the wait by itself, where no read of the branch finds the commit", async () => {

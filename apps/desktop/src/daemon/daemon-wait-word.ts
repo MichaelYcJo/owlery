@@ -161,15 +161,13 @@ export class WaitWordSubject {
    * among those, or was edited while git answered. It then writes both files
    * (`wait-word.ts#wordWritten`) and commits those two alone, with the trailer
    * that names the work item's directory. Where a write or the commit fails,
-   * the word leaves both files again. Each is put back as
-   * `route-change.ts#takenBack` gives it, so a name a rename of the branch
-   * wrote there meanwhile stays, and white space a hook changed goes back.
-   * Where the file holds other words by then, a hook's or a person's, the
-   * word's own words alone go, found whatever white space stands between
-   * them: the line of the routing, and the block's line of the plan, which
-   * gives its place to the line before. The refusal names that file. It also
-   * names one the word's words are not in, or not once, which is left as it
-   * stands, since nothing then tells them from what another wrote.
+   * each file is put back as `route-change.ts#takenBack` gives it, so a name a
+   * rename of the branch wrote there meanwhile stays, and white space a hook
+   * changed goes back. A file that holds other words by then, a hook's or a
+   * person's, is left as it stands, and so is one the write back fails on. The
+   * word takes no line of its own out of such a file, since nothing tells its
+   * lines for sure from what another wrote. The refusal names the file with
+   * the word's change in it, for the person to take out.
    */
   private async committed(word: StartWithout): Promise<Refused | null> {
     const turn = () => startWithoutTurn({ whyNoRun: () => this.uses.whyNoRun(word.workItemId), workItem: () => this.uses.store.workItem(word.workItemId), chainRuns: () => this.uses.chains.has(word.workItemId), whatRuns: (item) => this.uses.whatRuns(item) });
@@ -204,29 +202,22 @@ export class WaitWordSubject {
       writeRecordFile(worktree, routing, texts.routing);
       await commitPaths(worktree, again.branch, [paths.plan, paths.routing], START_WITHOUT_SUBJECT, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.uses.commitBounds());
     } catch (error) {
-      const [changed, unsure]: [string[], string[]] = [[], []];
+      const left: ("plan" | "routing")[] = [];
       for (const each of ["plan", "routing"] as const) {
-        const [file, before, written] = [join(worktree, paths[each]), files[each].text, texts[each]];
+        const [file, before] = [join(worktree, paths[each]), files[each].text];
         const now = textOrNone(file);
         // Nothing was written yet, or a hook put the file back itself.
         if (now === before) continue;
-        const back = takenBack(before, written, now);
-        if (back !== null) {
-          writeRecordFile(worktree, file, back);
-          continue;
-        }
-        const [had, has] = [before.split(/\r?\n/u), written.split(/\r?\n/u)];
-        const [gone = "", own = ""] = [had.find((line) => !has.includes(line)), has.find((line) => !had.includes(line))];
-        const words = own.trim().split(/\s+/u).map((word) => word.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")).join("\\s+");
-        const found = own === "" || now === null ? [] : [...now.matchAll(new RegExp(`${gone === "" ? "\\s*" : ""}(?<!\\S)${words}(?!\\S)`, "gu"))];
-        const [one] = found;
-        if (now === null || one === undefined || found.length > 1) unsure.push(paths[each]);
-        else {
-          writeRecordFile(worktree, file, `${now.slice(0, one.index)}${gone}${now.slice(one.index + one[0].length)}`);
-          changed.push(paths[each]);
+        const back = takenBack(before, texts[each], now);
+        try {
+          if (back === null) left.push(each);
+          else writeRecordFile(worktree, file, back);
+        } catch {
+          // The file keeps the word, and the person is told so beside git's reason, which says more of the refusal.
+          left.push(each);
         }
       }
-      return { refused: commitRefusedSays(error instanceof Error ? error.message : String(error), changed, unsure) };
+      return { refused: commitRefusedSays(error instanceof Error ? error.message : String(error), left.map((each) => ({ path: paths[each], holds: texts.holds[each] }))) };
     }
     return null;
   }
