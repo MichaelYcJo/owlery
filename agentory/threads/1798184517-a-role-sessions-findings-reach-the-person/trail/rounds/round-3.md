@@ -60,6 +60,12 @@ The case, above the table that opens with `["above its heading"`:
   });
 ```
 
+```aicd
+verdict: fixed 32ef5de80
+answer: Both states read as the finding asks: a finding with a key below its first blank line keeps each line, and one that never closes ends at that line where its closer, or the closer of a plain fence below, is longer than its opener. Written differently from the paste: the block is judged once as a finding, and one loop then walks its own fence and the plain fences below it, so the second judgment of the lines above the blank one and the two helpers are gone. Over the round's 41,356 generated answers and the 14 of one part, its steps and its rest equal the paste's in every one. The round's case is taken, and aaf4450e3 adds a finding with no blank line whose last line bears no key, and one whose blank line stands last, for two conditions that no case watched. What is left, a second fence the role left open and a key below the blank line of a finding that never closes, is in `gaps.md`.
+location: `agentory/threads/1798184517-a-role-sessions-findings-reach-the-person/gaps.md`
+```
+
 ### 2. The changelog says that no finding's words stand in a body, and the body lists each finding of a review round by its title
 
 ```aicd
@@ -77,6 +83,12 @@ In place of the paragraph's first sentence, and of the one that opens "A changel
 **Owlery adds nothing a role met outside its work to the body of a pull request it opens, and the branch still shows it.**
 
 A changelog, a commit message, an open row of a closing memo and the account of a settle are a role's own text, which Owlery posts as the role wrote it. What a review round found in the work itself stands by its title in the body's inspection sheet, as before.
+```
+
+```aicd
+verdict: fixed 5250acff7
+answer: The first sentence is the paste's in substance and speaks of what a role met outside its work. The review's findings are named by where they stand, and the list of a role's own texts also names a decision, an open question, an action left for the person and an inspector's verdict, which the bodies give as written too. The same claim is corrected in `gaps.md`, in the frame's judgment and in *Out* of the frame's design. A last commit has the changelog say that the committed record holds each finding a role handed over, since a failed stage's is not there.
+location: `agentory/threads/1798184517-a-role-sessions-findings-reach-the-person/gaps.md`, `agentory/threads/1798184517-a-role-sessions-findings-reach-the-person/frame/plan.md`, `agentory/threads/1798184517-a-role-sessions-findings-reach-the-person/frame/design.md`
 ```
 
 ## Confirmations
