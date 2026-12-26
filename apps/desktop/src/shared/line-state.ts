@@ -221,8 +221,7 @@ export function withLineStates(workItems: readonly WorkItem[], sessions: readonl
     lined.some((workItem) => {
       if (workItem.id !== id) return false;
       const { is } = workItem.state;
-      const chain = chainOf(workItem);
-      return is === "working" || is === "waiting" || (chain?.state === "rested" && chain.waits !== undefined) || (is === "cleared" && merges.has(id) && pullRequestOf(workItem)?.state === "open");
+      return is === "working" || is === "waiting" || chainOf(workItem)?.waits !== undefined || (is === "cleared" && merges.has(id) && pullRequestOf(workItem)?.state === "open");
     });
   return lined.map((workItem) => {
     const chain = chainOf(workItem);
