@@ -137,6 +137,20 @@ describe("what a stage met outside its work item", () => {
     expect([asksOf(rest).length, leftStepsOf(rest).length]).toEqual([1, 1]);
   });
 
+  it("ends a finding that never closes at its first blank line where a plain fence stands below it, so an action under that fence is left and a finding that does close keeps each line (S3)", () => {
+    const [open, leaves] = [LOSES.replace(/```\n$/u, ""), leavesBlock("Publish the page.", "`make`", "It leaves the machine.")];
+    const code = "```\nnode archive.mjs\n```\n";
+    for (const below of [code, `${code}\n${code}`]) {
+      const { steps, rest } = metFindingsOf(`Done.\n\n${open}\nIt runs so:\n\n${below}\n${leaves}`, "crafter");
+      expect(steps).toEqual([only(LOSES)].map((step) => ({ ...step, grounds: step.grounds.replace("proofer", "crafter") })));
+      expect(leftStepsOf(rest).map(({ does }) => does)).toEqual(["Publish the page."]);
+    }
+    // The fence closes, and the plain fences below are whole.
+    const { steps, rest } = metFindingsOf(`${LOSES.replace("costs:", "\ncosts:")}\n${code}\n${leaves}`, "crafter");
+    expect(steps.map(({ how }) => how.includes("costs: loses"))).toEqual([true]);
+    expect(leftStepsOf(rest)).toHaveLength(1);
+  });
+
   it.each<[string, string]>([
     ["above its heading", `${LOSES}\n${RECORD}`],
     ["above its heading, in a fence that never closes", `${LOSES.replace(/```\n$/u, "")}\n${RECORD}`],

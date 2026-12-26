@@ -39,8 +39,8 @@ const ruledBy = (...state: string[]): string[] => ["decision: 2 chosen", "decide
 /** Steps that file an issue: one for a finding a stage met outside its work, and the one an earlier build left for a round's follow-up issues. */
 const FILES = ["step: 1", "does: File an issue for a finding outside this work: The archive loses a line.", "how: Archive a work item while its pane writes.", "grounds: Owlery sorted it to an issue.", "by: proofer"];
 const FOLLOWS = ["step: 2", "does: File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", "how: File it.", "grounds: Its fix is not small.", "by: owlery"];
-const FILES_ROW = { line: 3, why: "step 1, which files an issue, is not marked taken; does: File an issue for a finding outside this work: The archive loses a line." };
-const FOLLOWS_ROW = { line: 12, why: "step 2, which files an issue, is not marked taken; does: File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2." };
+const FILES_ROW = { line: 3, why: "step 1, which files an issue, is not marked taken; does: File an issue for a finding outside this work: The archive loses a line.", posts: "step 1, which files an issue, is not marked taken" };
+const FOLLOWS_ROW = { line: 12, why: "step 2, which files an issue, is not marked taken; does: File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", posts: "step 2, which files an issue, is not marked taken" };
 /** A finding kept in the list, and an action left for the person, neither of which files an issue. */
 const KEPT = ["step: 3", "does: Kept in the list, a finding outside this work: The list scrolls to its top.", "how: Press a row twice.", "grounds: Owlery sorted it to the list.", "by: crafter", "state: left"];
 const PUBLISHES = ["step: 4", "does: Publish the page.", "how: `make`", "grounds: It leaves the machine.", "by: crafter", "state: left"];
@@ -165,7 +165,7 @@ describe("the directories a settle keeps", () => {
   it("keeps a directory whose step that files an issue does not read, by the refusal, and names the steps beside it that do (#2015 S23)", () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record([...FILES, "state: filed"], [...FOLLOWS, "state: left"]));
-    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 9, why: expect.stringContaining("the reader refuses the line: `state: filed`") as string }, FOLLOWS_ROW] }]);
+    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 9, why: expect.stringContaining("the reader refuses the line: `state: filed`") as string, posts: "the reader refuses the line" }, FOLLOWS_ROW] }]);
   });
 
   it("keeps a directory whose record holds a block the reader refuses, and names the refusal's line and reason", () => {
@@ -178,6 +178,7 @@ describe("the directories a settle keeps", () => {
           {
             line: 7,
             why: "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, or `carried <home>`",
+            posts: "the reader refuses the line",
           },
         ],
       },

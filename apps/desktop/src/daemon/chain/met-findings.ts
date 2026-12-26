@@ -127,6 +127,21 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
     let next = at + 1;
     if (opener !== null) {
       const extent = extentOf(lines, at, opener);
+      // A finding whose fence never closes is closed by the first line of a plain fence below it, whose last line then opens one over the blocks after it. So where a fence with no word below would stay open, the finding ends at its first blank line.
+      const blank = lines.findIndex((each, index) => index > at && index < extent.end && stripped(each) === "");
+      if (extent.closed && blank !== -1 && handsOver(lines.slice(at + 1, blank).map(bare), wordOf(line, opener), role)) {
+        let from = extent.next;
+        while (from < lines.length && fenceOpener(bare(lines[from] ?? "")) === null) from += 1;
+        for (let below = fenceOpener(bare(lines[from] ?? "")); below !== null && wordOf(bare(lines[from] ?? ""), below) === ""; below = fenceOpener(bare(lines[from] ?? ""))) {
+          const { closed, next: after } = extentOf(lines, from, below);
+          if (!closed) {
+            Object.assign(extent, { end: blank, next: blank, closed: false });
+            break;
+          }
+          from = after;
+          while (from < lines.length && fenceOpener(bare(lines[from] ?? "")) === null) from += 1;
+        }
+      }
       const content = lines.slice(at + 1, extent.end).map(bare);
       if (handsOver(content, wordOf(line, opener), role)) {
         steps.push(stepOf(content, role));

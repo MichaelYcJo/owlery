@@ -67,7 +67,9 @@ export function settleSubject(number: string, { removes, moves }: { removes: rea
  * and, where the settle keeps one, the heading
  * `## Directories it keeps` and a line for each directory of `keeps`, with a
  * line under it for each row that keeps it: `Line <n> of decisions.md:` first
- * where the row names a line of the directory's record, then the row's words.
+ * where the row names a line of the directory's record, then the row's words,
+ * without those of a finding or of a line that did not read, which the record
+ * holds (`shared/protocol-settle.ts#SettleRow.posts`).
  * Each path and each row's words stand as a code span (`release-close.ts#codeSpan`),
  * so GitHub reads no closing keyword, no reference and no markup in what a
  * record holds.
@@ -106,7 +108,7 @@ export function settleDirectories(removes: readonly string[], keeps: readonly Se
   if (keeps.length > 0) {
     lines.push(...(lines.length === 0 ? [] : [""]), "## Directories it keeps", "");
     for (const { directory, rows } of keeps) {
-      lines.push(`- ${codeSpan(directory)}`, ...rows.map(({ line, why }) => `  - ${line === null ? "" : `Line ${String(line)} of ${codeSpan(RECORD_FILE)}: `}${codeSpan(why)}`));
+      lines.push(`- ${codeSpan(directory)}`, ...rows.map(({ line, why, posts }) => `  - ${line === null ? "" : `Line ${String(line)} of ${codeSpan(RECORD_FILE)}: `}${codeSpan(posts ?? why)}`));
     }
   }
   return lines;

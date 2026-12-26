@@ -29,10 +29,10 @@ Out:
 - **A new kind of block in `decisions.md`, and any change of the pull request check.** `frame/plan.md` *Alternatives considered* row 1 says why a finding is a step.
 - **The chain command in a pane records no finding.** It records no `leaves:` block of a stage's answer either, and the pane's session, which the person sits at, reads the answer. Item 6 has that session show the block.
 - **Owlery files no issue and writes no issue's number into the record.** The issue says nothing is filed without the person, as today. "Copy issue" is the surface the inbox's group "Failing on this machine" already has.
-- **A stage that failed leaves no finding**, as it leaves no `leaves:` step today. The commit of a failed stage holds the questions its answer asked and Owlery's decisions of the kind `local`, and no step. The stage runs again over the same code.
+- **A stage that failed leaves no finding**, as it leaves no `leaves:` step today. The commit of a failed stage holds the questions its answer asked and Owlery's decisions of the kind `local`, and no step. The stage runs again over the same code. One whose own commit git or a hook held back is listed as failed too, and leaves its findings once the chain's next start makes that commit.
 - **A kept finding at a settle.** It leaves the tree with its work item's directory, as every step does today.
 - **A press in the settle's plan that marks a step taken.** The person's mark is written in the work item's worktree, so a mark made after the merge is not in the record the settle reads. S25 says what the person does then; *What the daemon could do beyond the issue* names the press.
-- **A finding in the pull request's body.** A new body lists each step that stands `left` but those that hold a finding, of either kind and the step that files follow-up issues among them. A finding holds no merge, so it is nothing to read before one, and one that costs `exposes` would tell a public repository of a hole nobody has mended. The check that reads the body (`pr-check/skills/code-review/scripts/chain_check.py`) asks for no step in it.
+- **A finding in the pull request's body.** A new body lists each step that stands `left` but those that hold a finding, of either kind and the step that files follow-up issues among them. A finding holds no merge, so it is nothing to read before one, and one that costs `exposes` would tell a public repository of a hole nobody has mended. The check that reads the body (`pr-check/skills/code-review/scripts/chain_check.py`) asks for no step in it. The body of a settle's pull request names a step that keeps a directory by its id, its line and its record, and gives none of its words.
 - **The names, the milestones and the issue of ideas of this repository's own process.** `docs/roadmap.md` *How a finding becomes an issue* stays the rule of this repository's sessions, and nothing of it goes into the app.
 
 ## User scenarios & acceptance *(mandatory)*
@@ -130,8 +130,8 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
 - change
   file: docs/product.ko.md
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
-  from: 후속 이슈를 올리는 단계는 사람이 끝냈다고 표시할 때까지 줄에 남습니다.
-  to: 이슈를 올리는 단계는 사람이 끝냈다고 표시할 때까지 줄에 남습니다. 목록에 둔 것은 줄에 나오지 않고 작업 화면이 보입니다.
+  from: 후속 이슈를 올리는 단계는 사람이 끝냈다고 표시할 때까지 줄에 남습니다. 맡긴 머지가 그 단계를 기다리지 않기 때문입니다.
+  to: 이슈를 올리는 단계는 사람이 끝냈다고 표시할 때까지 줄에 남습니다. 맡긴 머지가 그 단계를 기다리지 않기 때문입니다. 목록에 둔 것은 줄에 나오지 않고 작업 화면이 보입니다.
 - change
   file: docs/design.md
   section: Components and their states
@@ -192,6 +192,16 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   section: 검수와 그 검사
   from: 셋째는 PR 본문이 사람에게 실어 가는 것입니다.
   to: 셋째는 PR 본문이나 작업 화면이 사람에게 실어 가는 것입니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: whose body names each directory removed, each kept with the rows that keep it, and why the settle started.
+  to: whose body names each directory removed, each kept with the rows that keep it, and why the settle started. Of the row of a step that files an issue, and of one of a line the reader refuses, the body gives the line and not the record's words, since they may tell of a defect nobody has mended.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: PR의 본문은 지운 디렉터리와, 남긴 디렉터리를 그것을 남긴 줄과 함께 밝히고, settle이 시작된 까닭을 말합니다.
+  to: PR의 본문은 지운 디렉터리와, 남긴 디렉터리를 그것을 남긴 줄과 함께 밝히고, settle이 시작된 까닭을 말합니다. 이슈를 올리는 단계의 줄과 리더가 거부한 줄은, 아무도 고치지 않은 결함을 말할 수 있으므로 본문이 줄의 자리만 밝히고 기록의 글은 옮기지 않습니다.
 - change
   file: docs/architecture.md
   section: Records are committed to the repository

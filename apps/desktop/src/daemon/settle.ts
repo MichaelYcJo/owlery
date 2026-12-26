@@ -47,11 +47,12 @@ import { ROOT } from "../shared/protocol-repository";
 import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
-/** One row of a record that keeps its directory: a reversed decision, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. */
+/** One row of a record that keeps its directory: a reversed decision, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
 export interface KeptRow {
   line: number;
   why: string;
   decision?: number;
+  posts?: string;
 }
 
 /** A directory the settle keeps, relative to the folder, such as `agentory/threads/<id>`, with each row that keeps it. */
@@ -191,9 +192,11 @@ function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
   }
   for (const question of unruledQuestions(got)) rows.push({ line: question.line, why: `question ${question.id}, which a stage asked, has no ruling; asks: ${question.asks}` });
   for (const step of got.steps) {
-    if (step.state === "left" && filesIssue(step)) rows.push({ line: step.line, why: `step ${step.id}, which files an issue, is not marked taken; does: ${step.does}` });
+    const says = `step ${step.id}, which files an issue, is not marked taken`;
+    if (step.state === "left" && filesIssue(step)) rows.push({ line: step.line, why: `${says}; does: ${step.does}`, posts: says });
   }
-  for (const refusal of got.refusals) rows.push({ line: refusal.line, why: `the reader refuses the line: ${refusal.why}` });
+  // The reader's reason quotes the line, which may be one of a finding's step.
+  for (const refusal of got.refusals) rows.push({ line: refusal.line, why: `the reader refuses the line: ${refusal.why}`, posts: "the reader refuses the line" });
   return rows.sort((a, b) => a.line - b.line);
 }
 
