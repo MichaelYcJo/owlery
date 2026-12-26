@@ -223,7 +223,7 @@ describe("the setup a person sets for a repository", () => {
     const answer = await answerTo(c, { type: "setRepository", id: 1, setupOwn: { patterns } });
     expect(answer).toMatchObject({ type: "done", said: expect.stringMatching(/^The settings are saved\. [^]*\n"!\.env\.prdo"\n" !\.env"\n/u) as unknown });
     // The lists came before the answer, which waits for the reading.
-    expect(c.messages.findIndex((m) => m.type === "inbox" && m.repositories[0]?.setupOwn?.patterns === patterns)).toBeLessThan(c.messages.indexOf(answer));
+    expect(c.messages.slice(0, c.messages.indexOf(answer)).some((m) => m.type === "inbox" && m.repositories[0]?.setupOwn?.patterns === patterns)).toBe(true);
     expect([await listed(url), stored(repo.runDir).setupOwn]).toEqual([[{ command: null, patterns }], { patterns }]);
     for (const setupOwn of [{ patterns: "!.env\n" }, { command: OWN }, { patterns: null }, { patterns: " \n" }]) expect(await answerTo(c, { type: "setRepository", id: 1, setupOwn })).not.toHaveProperty("said");
     // An answer that sets no patterns names no line, whatever the kept ones hold.

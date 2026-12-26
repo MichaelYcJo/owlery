@@ -17,7 +17,7 @@
 // `daemon-person-setup.test.ts`, and what the window says and sends in
 // `view-setup-approval.test.ts` and `view-repository-setup.test.ts`.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { idleSays } from "../src/daemon/idle-patterns";
@@ -80,8 +80,10 @@ describe("a repository's setup in the built app", () => {
   const PATTERNS_FIELD = `document.getElementById("settings-own-patterns").value`;
   /** Puts a text into a field of the open settings, as typed. */
   const typeInSettings = (field: string, text: string): Promise<void> => value(`(() => { const field = document.getElementById(${JSON.stringify(field)}); field.value = ${JSON.stringify(text)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-  /** Waits until the open settings tell of one line that does nothing, and "Save" is on again. */
-  const tellsOf = (line: string): Promise<void> => app.until(`document.getElementById("settings-dialog").open && document.getElementById("settings-error").textContent === ${JSON.stringify(idleSays({ lines: [{ line, leavesOut: line.startsWith("!") }], failure: null }))} && !document.getElementById("settings-submit").disabled`, `the settings open, telling of the line ${line}`);
+  /** Whether the settings draw the text in the refusal's place as what waits on the person, and not as a failure. */
+  const CARRIED_OUT = `document.getElementById("settings-error").classList.contains("carried-out")`;
+  /** Waits until the open settings tell of one line that does nothing, as of a save that was carried out, and "Save" is on again. */
+  const tellsOf = (line: string): Promise<void> => app.until(`document.getElementById("settings-dialog").open && document.getElementById("settings-error").textContent === ${JSON.stringify(idleSays({ lines: [{ line, leavesOut: line.startsWith("!") }], failure: null }))} && ${CARRIED_OUT} && !document.getElementById("settings-submit").disabled`, `the settings open, telling of the line ${line}`);
   /** The person's patterns as the daemon's store keeps them. */
   const storedPatterns = (): string | undefined => (JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { setupOwn?: { patterns?: string } }[] }).repositories[0]?.setupOwn?.patterns;
 
@@ -249,7 +251,7 @@ describe("a repository's setup in the built app", () => {
     expect(readdirSync(join(worktree, "config"))).toEqual(["dev.env"]);
   });
 
-  it("sends what is typed while a save is answered at the next press, and shows the answer in the status line where the settings closed before it (S2, S11 of #2036)", async () => {
+  it("sends what is typed while a save is answered at the next press, shows the answer in the status line where the settings closed before it, and draws a refusal after it as a refusal (S2, S11 of #2036)", async () => {
     await value(HOLD_SAVES);
     await openSettings();
     const before = await value<string>(PATTERNS_FIELD);
@@ -268,6 +270,17 @@ describe("a repository's setup in the built app", () => {
     await app.until(`document.getElementById("status").textContent.includes('"!second.env"')`, "the answer in the status line");
     expect([storedPatterns(), await value<boolean>(`document.getElementById("settings-dialog").open`)]).toEqual(["!second.env", false]);
     await value("window.__letGo(true)");
+    // A refusal of the plan, which the settings show in the same place, is drawn as one.
+    renameSync(join(made.repo, ".git"), join(made.repo, ".git-away"));
+    try {
+      await openSettings();
+      await app.until(`document.getElementById("settings-error").textContent !== ""`, "the refusal of the plan in the settings");
+      expect(await value<boolean>(CARRIED_OUT)).toBe(false);
+    } finally {
+      renameSync(join(made.repo, ".git-away"), join(made.repo, ".git"));
+    }
+    await app.click("#settings-cancel");
+    await closed("settings-dialog");
     await openSettings();
     await typeInSettings("settings-own-patterns", before);
     await app.click("#settings-submit");
