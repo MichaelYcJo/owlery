@@ -1,0 +1,26 @@
+# Closing memo: 1798312223-a-step-for-the-person-is-not-lost
+
+## Not verified
+
+```aicd
+unverified: 1
+item: on the real path, that a failed fix pass keeps the step its answer left, once and with H1 (S1, S2 and S8 for a failed stage)
+answerer: before the preflight: the orchestrator takes it as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states: the built app on a scratch repository whose committed round 1 holds one finding whose fix asks for an act that leaves the machine, such as a deployment, with an untracked file beside it. Read: the pass failed over the file, the step with H1 in a commit of the record, in the view and in no second copy after the file is moved out and the chain is started again. Bound: 30 minutes. Where the agent leaves no step, the run shows nothing of S1, and the daemon case holds it
+state: open
+```
+
+```aicd
+unverified: 2
+item: phase 1 under the whole suite and the repository-wide lint
+answerer: the broad run: the broad gate the orchestrator runs
+state: open
+```
+
+## Not done
+
+The four cases of `frame/design.md` *Cases left out* that its *Decision* column defers:
+
+- A `leaves:` block in a list item, behind `>`, in `<details>` or in a fence that never closes is still recorded nowhere and named by no sentence, as for a stage that finished. It goes to #2059, whose cause is the reader of an answer's blocks. Its fix reaches a failed stage through `apps/desktop/src/daemon/chain/answer-steps.ts`.
+- Two runs that each finished and ask for one act in two wordings leave two steps with no sign. It goes to #2006: no run failed, so nothing Owlery reads tells the two apart, and no step is lost.
+- In a pane, an answer that words the act anew after a hook refused the first call's commit leaves the first step in the worktree with no sign, beside the second. It goes to #2006: the refusal names the call that leaves one step, and no step is lost.
+- A session that failed, was stopped or ended at a limit before it finished leaves nothing of its text, also where a whole block stands in it. Nothing is owed: that text is a draft and no answer.
