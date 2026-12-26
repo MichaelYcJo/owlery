@@ -31,6 +31,12 @@ export const isEmpty = (pattern: string): boolean => /^[ \r]*$/u.test(pattern);
     ["an exclamation mark with a space or a line end alone after it, beside a folder that is kept out (S8)", "!config/deep/\n! \n!\r\n", ["! ", "!"]],
 ```
 
+```aicd
+verdict: fixed ee064e0c4
+answer: The fix of the round, taken after reading it: `apps/desktop/src/daemon/idle-patterns.ts#idleAmong` calls a line idle where `included-paths.ts#isEmpty` holds of its pattern, the test by which `included-paths.ts#stepsOf` passes over a pattern, so a line the copy passes over is a line that is named, whatever spaces and line ends it holds. A probe in the pass ran 29 odd lines beside a folder that is kept out, `!/`, `! /`, `!//`, `!.`, `!\` and `!\ ` with a space escaped among them: before the fix, the lines that kept nothing out and were not named were `! `, `!   `, `!` before a Windows line end, `! ` before one, and `! ` after the mark some editors write at a file's start. The case "names an exclamation mark with spaces or a line end alone after it, beside a folder that is kept out (S8)" holds them, red with the test taken out and red with it narrowed to a pattern with no character at all. Cases that drive another program: none in `apps/desktop/test/idle-patterns.test.ts`: units of the daemon called in the case's own process, whose git ends before the call returns
+location: `apps/desktop/src/daemon/included-paths.ts:110`
+```
+
 ### 2. The settings and the view say that a file was copied which was not
 
 ```aicd
@@ -56,6 +62,12 @@ The search printed the two texts, the two editions of `docs/design.md`, and the 
 
 // docs/design.ko.md:529, in place of "그 줄로 막으려던 파일이 있었으면 복사했다는 것과"
 "그 줄로 막으려던 파일도 패턴이 적은 다른 파일처럼 복사했다는 것과"
+```
+
+```aicd
+verdict: fixed ee064e0c4
+answer: The pass wrote its own words, since "is copied like any other the patterns name" still says of an unnamed `.env` that it is copied. The settings say "A file such a line was meant to keep out may be copied into new worktrees.", and the view "A file such a line was meant to keep out may have been copied into this worktree." Both hold where the patterns name the file, where no pattern names it, where git does not ignore it, and where another line keeps it out; the paths copied stand below the view's text. S1 and S13 of `frame/design.md` and both editions of `docs/design.md` follow. Both texts are pinned, each seen red with the old promise put back. The finding's command, run again, prints the two texts, their cases at `apps/desktop/test/idle-patterns.test.ts` and `apps/desktop/test/view-facts.test.ts`, and the row of both editions of `docs/design.md`, each with the new words. Cases that drive another program: none in `apps/desktop/test/idle-patterns.test.ts` and `apps/desktop/test/view-facts.test.ts`: texts, units with no program
+location: `apps/desktop/test/idle-patterns.test.ts:104`, `apps/desktop/test/view-facts.test.ts:525`, `agentory/threads/1798314459-a-keep-out-line-that-matches-nothing-says-so/frame/design.md:42`
 ```
 
 ### 3. What a person types while a Save is read is dropped when the answer has no text
@@ -110,6 +122,12 @@ const typedTexts = (): string => JSON.stringify([settingsName.value, settingsMer
   });
 ```
 
+```aicd
+verdict: fixed ee064e0c4
+answer: The settings stay open at an answer with no text where the person changed a field since the press, and say "The settings are saved as they were when you pressed Save. Press it again to save what you changed since." The pass did not take the patch, which compares four text fields and would lose a base, an account or a box changed meanwhile, and adds module-level names the frame does not hold. `apps/desktop/src/renderer/repository-dialogs.ts#saveSettings` listens for the dialog's `input` event from the press on, which each of the dialog's fields, menus and boxes sends at a person's change and no draw of the window sends. `Asking.said` of `apps/desktop/src/renderer/dialog.ts` now takes the answer's text and gives what the dialog stays open with, and the module's `ownSent` is gone. What the replaced lines handled is kept: an answer with a text (the case "stays open at a save whose line keeps nothing out"), a refusal ("refuses there a command that moved on"), a field set back after a text (the first case again), a dialog closed before its answer ("sends what is typed while a save is answered at the next press"), and a dialog with no `said`, which closes at each answer (`apps/desktop/test/dialog-keeps-place.test.ts` and `apps/desktop/test/menu-dialogs.test.ts`). S9 of `frame/design.md`, its row of `## Rule changes` and both editions of `docs/design.md` say it. A person who changes a field and sets it back meanwhile meets the text too, and the next press closes the settings. The sentence of `trail/phases/phase-1.md` that what the person types while the daemon reads is sent at the next press holds at HEAD for an answer with a text and for one without. Breaks seen red: the text never given, the listener on the person's own two fields alone, the field's last saved text not taken, the daemon's text dropped, and `said` not asked. Cases that drive another program: `apps/desktop/test/setup-approval-window.test.ts` "stays open at an answer with no text where the person changed a field meanwhile": the texts typed over a Save (269 and 276) stand on that Save sent and unanswered, shown reached by the waits for the message held in the page (268 and 274); the reads of the field and of the store (272 and 279) and the next presses (273 and 282) stand on the answer drawn and the button on again, shown reached by the waits for the text (271 and 278); the read of the store at the end (284) stands on the settings closed, shown reached by `closed` (283)
+location: `apps/desktop/src/renderer/dialog.ts:71`, `apps/desktop/src/renderer/repository-dialogs.ts:217`, `docs/design.md:527`, `docs/design.ko.md:527`, `agentory/threads/1798314459-a-keep-out-line-that-matches-nothing-says-so/frame/design.md:50`
+```
+
 ### 4. The changelog says that a Save takes as long as a new worktree's reading, and it takes one more walk for each line that adds
 
 ```aicd
@@ -129,6 +147,11 @@ A save that changes these lines now waits while Owlery reads the folders they na
 
 <!-- frame/plan.md, Operational impact, the second item; the Failure scenario and the Verdict of C5 follow it -->
 - A Save that changes "Your files to copy" waits for the reading of the folders the patterns name that each creation of a work item makes, and for one more walk of the checkout for each line without `!`. A creation asks git one question more for each line that starts with `!`.
+```
+
+```aicd
+verdict: fixed b620081a0
+answer: `changelog.md`, and in `frame/plan.md` the row C5 and the second item of *Operational impact*, say that a Save waits for the reading each creation makes and for one more walk for each line that does not start with `!`, with the round's measurement. A line with a space before its `!` is walked for too, so the words name the line's start. The reading itself is as it was. The finding's command, run again, prints lines of this record alone, which quote the old words
 ```
 
 ### 5. The README and the changelog promise the view's word for a line the view does not name
@@ -153,6 +176,12 @@ The setup kept with a work item holds the lines that open with `!` and kept noth
 - **The work item's view names a line that starts with `!` and kept nothing out.** It stands under "Setup", above the copied files. So you also learn of such a line that you saved before this release, or whose file was renamed since. A line with a space before its `!` is named at the save alone.
 ```
 
+```aicd
+verdict: fixed ee064e0c4
+answer: `README.md`, both editions of `docs/architecture.md` and `changelog.md` name a line that starts with `!`, and `changelog.md` adds that a line with a space before its `!` is named only at a save. Both editions of `docs/product.md` said "keep-out line" in two paragraphs, which such a line also is to a person, and say the same now, as do the rows of `## Rule changes` in `frame/design.md`. The finding's command, run again, prints `README.md:53`, `docs/architecture.md:361`, `docs/design.md:529`, `docs/product.md:40`, `docs/product.md:46` and the title and the second bullet of `changelog.md`, each of which names the line by its start or states the subject alone, and `docs/design.md:666`, which tells of the scene's own line, one that starts with `!`
+location: `docs/architecture.ko.md:361`, `docs/product.md:46`, `docs/product.ko.md:46`
+```
+
 ### 6. The view shows a line without the tab that makes it idle
 
 ```aicd
@@ -172,6 +201,12 @@ This was tried in the clone: the changed case is green.
 
 // apps/desktop/test/view-facts.test.ts:530, the second line of the pair
 idleKeepOuts: ["!a​.env", "!b\t"]   // and "!b\t" between the marks in the text expected
+```
+
+```aicd
+verdict: fixed ee064e0c4
+answer: The fix of the round: the view puts the quotation marks on before `shownText`, so a tab or a space at the line's end stands inside them. Both editions of `docs/design.md` say so, the row of `gaps.md` is gone, and the changed case is red with the marks put on after. The sentence of `trail/phases/phase-2.md` that a line idle for a tab at its end reads there as one without it was true of its commit and is not of HEAD, where the tab is shown. Cases that drive another program: none in `apps/desktop/test/view-facts.test.ts`: a unit with no program
+location: `apps/desktop/src/renderer/view/facts.ts:548`, `docs/design.md:529`, `docs/design.ko.md:529`
 ```
 
 ### 7. No case holds that a setup judges the lines its files were copied by
@@ -194,6 +229,11 @@ Why it matters: `beginSetup` reads the person's setup twice, before the copy for
     const saved = () => keeping(null, { patterns: reads++ === 0 ? "!nothing\n" : "!later\n" })();
     expect(await beginSetup(repo, worktree, clock(5), null, saved)).toMatchObject({ copied: [".env"], idleKeepOuts: ["!nothing"] });
   });
+```
+
+```aicd
+verdict: fixed ee064e0c4
+answer: The case of the round, with one line more that holds that the person's setup was read a second time, stands in `apps/desktop/test/worktree-setup.test.ts` as "names the idle keep-out lines of the patterns the files were copied by, where the person saved others during the copy". It is red with the lines judged by the second reading, on `!later` in place of `!nothing`. Cases that drive another program: none in `apps/desktop/test/worktree-setup.test.ts`: a unit of the daemon called in the case's own process, which ends before the reads
 ```
 
 ## Confirmations
