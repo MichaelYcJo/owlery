@@ -15,7 +15,7 @@ import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
 import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
-import { frontDraws } from "./draws";
+import { draws, frontDraws } from "./draws";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
 
 export const removeDialog = byId<HTMLDialogElement>("remove-dialog");
@@ -130,19 +130,22 @@ export function forgetRemoveLosses(): void {
   removeForce.checked = false;
 }
 
-/** Takes the daemon's answer to a read the removal's dialog asked for: a loss, which the dialog then names, or a refusal, which it shows. A read of a work item the dialog no longer names, such as one a removal deleted before it was refused, is dropped: its answer is "no work item", which would take the place of the removal's own refusal. It answers whether the read was the dialog's. */
+/** Takes the daemon's answer to a read the removal's dialog asked for: a loss, which the dialog then names, or a refusal, which it shows. A read of a work item the dialog no longer names, such as one a removal deleted before it was refused, is dropped: its answer is "no work item", which would take the place of the removal's own refusal. The answer is taken once no press is held (./draws), since it moves the dialog's buttons, and the read stands as asked until then, so a removal pressed meanwhile carries the losses the person read. It answers whether the read was the dialog's. */
 export function takeRemoveLoss(requestId: number, answered: { loss: WorkItemLoss } | { error: string }): boolean {
-  const id = removeLossAsked.get(requestId);
-  if (id === undefined) return false;
-  removeLossAsked.delete(requestId);
-  // A read the choice to delete asked for, which was taken back since, left the reads asked when it was (`forgetRemoveLosses`), so the answer of every read still asked is one the dialog shows.
-  if (!removeDialog.open || !removal?.workItems.some((workItem) => workItem.id === id)) return true;
-  if ("error" in answered) {
-    REMOVE.error.textContent = answered.error;
-    return true;
-  }
-  removeLosses.set(id, answered.loss);
-  showRemove();
+  if (!removeLossAsked.has(requestId)) return false;
+  draws.draw(() => {
+    const id = removeLossAsked.get(requestId);
+    // A read the choice to delete asked for, which was taken back since, left the reads asked when it was (`forgetRemoveLosses`), so the answer of every read still asked is one the dialog shows.
+    if (id === undefined) return;
+    removeLossAsked.delete(requestId);
+    if (!removeDialog.open || !removal?.workItems.some((workItem) => workItem.id === id)) return;
+    if ("error" in answered) {
+      REMOVE.error.textContent = answered.error;
+      return;
+    }
+    removeLosses.set(id, answered.loss);
+    showRemove();
+  });
   return true;
 }
 
@@ -235,17 +238,20 @@ export function readDeleteLoss(): void {
   showDelete();
 }
 
-/** Takes the daemon's answer to the read the delete dialog waits on: a loss, which the dialog then names, or a refusal, which it shows. It answers whether the read was the dialog's. */
+/** Takes the daemon's answer to the read the delete dialog waits on: a loss, which the dialog then names, or a refusal, which it shows. The answer is taken once no press is held (./draws), since it moves the dialog's buttons, and only where the dialog waits on that read still. It answers whether the read was the dialog's. */
 export function takeDeleteLoss(requestId: number, answered: { loss: WorkItemLoss } | { error: string }): boolean {
   if (requestId !== deleteLossRequest) return false;
-  deleteLossRequest = undefined;
-  if (!deleteDialog.open) return true;
-  if ("error" in answered) {
-    DELETE.error.textContent = answered.error;
-    return true;
-  }
-  deleteLoss = answered.loss;
-  showDelete();
+  draws.draw(() => {
+    if (requestId !== deleteLossRequest) return;
+    deleteLossRequest = undefined;
+    if (!deleteDialog.open) return;
+    if ("error" in answered) {
+      DELETE.error.textContent = answered.error;
+      return;
+    }
+    deleteLoss = answered.loss;
+    showDelete();
+  });
   return true;
 }
 
@@ -375,7 +381,7 @@ export function archive(workItemId: number): void {
   send({ type: "planArchive", requestId, id: workItemId });
 }
 
-/** Takes the daemon's answer to a read of an archive's plan: the dialog open on its work item draws it, and the menu's press opens the dialog on it or archives at once (`archive`). The answer to the menu's press is taken once no press is held (./draws), where no later press of the item asked for another plan by then, and judged against the lists as they are then. It answers whether the read was one of these. */
+/** Takes the daemon's answer to a read of an archive's plan: the dialog open on its work item draws it, and the menu's press opens the dialog on it or archives at once (`archive`). Either answer is taken once no press is held (./draws), where no later read of a plan was asked by then, and the menu's is judged against the lists as they are then. It answers whether the read was one of these. */
 export function takeArchivePlan(requestId: number, plan: ArchivePlan): boolean {
   if (archivePlanAsked?.requestId !== requestId) return false;
   const { id } = archivePlanAsked;
@@ -387,11 +393,13 @@ export function takeArchivePlan(requestId: number, plan: ArchivePlan): boolean {
     });
     return true;
   }
-  archivePlanAsked = undefined;
-  if (archiving === id) {
+  draws.draw(() => {
+    if (archivePlanAsked?.requestId !== requestId) return;
+    archivePlanAsked = undefined;
+    if (!sessionsDialog.open || archiving !== id) return;
     archivePlan = plan;
     showArchive();
-  }
+  });
   return true;
 }
 
@@ -414,13 +422,16 @@ function openArchive(id: number, plan: ArchivePlan): void {
   byId("sessions-cancel").focus();
 }
 
-/** Takes the daemon's refusal of a read of an archive's plan: the dialog open on it shows it, and a press of the menu's item has it said in the status line. Where the daemon, of an earlier build, does not know the read (`unknown`), the refusal is taken as a plan that keeps the folder (`view/removal.ts#keptFolderPlan`), so the archive runs as that daemon archives. It answers whether the read was one of these. */
+/** Takes the daemon's refusal of a read of an archive's plan: the dialog open on it shows it, and a press of the menu's item has it said in the status line. Where the daemon, of an earlier build, does not know the read (`unknown`), the refusal is taken as a plan that keeps the folder (`view/removal.ts#keptFolderPlan`), so the archive runs as that daemon archives. The refusal is taken once no press is held (./draws), as the plan is. It answers whether the read was one of these. */
 export function takeArchivePlanRefused(requestId: number, refusal: string, unknown: boolean): boolean {
   if (archivePlanAsked?.requestId !== requestId) return false;
   if (unknown) return takeArchivePlan(requestId, keptFolderPlan(refusal));
-  archivePlanAsked = undefined;
-  if (sessionsDialog.open) SESSIONS.error.textContent = refusal;
-  else tell(refusal);
+  draws.draw(() => {
+    if (archivePlanAsked?.requestId !== requestId) return;
+    archivePlanAsked = undefined;
+    if (sessionsDialog.open) SESSIONS.error.textContent = refusal;
+    else tell(refusal);
+  });
   return true;
 }
 

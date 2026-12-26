@@ -14,7 +14,7 @@ No choice is left to the build.
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | the four dialogs keep a press over the daemon's answer and over an agent's begin or end; *Scope* 1 to 4, R1, R2 | `node scripts/test-in-electron.mjs --project app test/dialog-headless-hold.test.ts test/menu-dialogs.test.ts test/archive-dialogs.test.ts` in `apps/desktop`; `node scripts/documents-check.mjs` | open |
+| 1 | nothing | the four dialogs keep a press over the daemon's answer and over an agent's begin or end; *Scope* 1 to 4, R1, R2 | `node scripts/test-in-electron.mjs --project app test/dialog-headless-hold.test.ts test/menu-dialogs.test.ts test/archive-dialogs.test.ts` in `apps/desktop`; `node scripts/documents-check.mjs` | done |
 
 ## Overlap with the release
 
@@ -31,3 +31,4 @@ None.
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-27 | Which prefix the pull request's title takes: `fix:`. A click a person makes was lost and now arrives. | `git diff --stat origin/release/next`: two modules of the window beside #1925's | the plugin's `skills/commit-pr-convention/SKILL.md`, *Commit messages* |
+| 2026-12-27 | Can the two cases fail? Yes. With the change of `removal.ts` and `restore.ts` taken out both fail, at "the last click aimed at #delete-cancel and its press arrived on it, its release landed on form#delete-form" and at the same words for "#remove-cancel"; with `restore.ts` alone taken out the second fails at "#restore-cancel"; with #1925's change of `renderer.ts` taken out the first fails with every list drawn again. | `node scripts/test-in-electron.mjs --project app test/dialog-headless-hold.test.ts` in each of the three states, and 2 passed with the whole change | the plugin's `skills/agent-contract/SKILL.md`, rule 15 |
