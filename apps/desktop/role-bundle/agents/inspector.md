@@ -185,7 +185,12 @@ stands, say what was asked.
      from the pull request's body. Where its `does:` or `how:` line names a
      command, a path or an act that the audited commit contradicts, such as a
      path the tree does not hold, it is a `withheld` reason of ground (c),
-     naming the step's id and the fact. No such step gives no reason.
+     naming the step's id and the fact. No such step gives no reason. A step
+     whose `does:` opens with `File an issue for a finding outside this work:`
+     or `Kept in the list, a finding outside this work:` says what a stage
+     read at an earlier commit: a path or a command of it that a commit the
+     branch holds held gives no reason, though the audited commit no longer
+     holds it.
    - Each open row of the memo, by the opening of its `answerer:` line alone,
      its `item:` line aside, which you read as above. One that opens with
      `the broad gate`, `a later act, phase <N>`,

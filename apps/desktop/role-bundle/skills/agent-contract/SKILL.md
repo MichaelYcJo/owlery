@@ -396,3 +396,43 @@ forms below, and you read the whole of what a form prints.
   list of a fact's statements that rules 12 and 19 ask for, the absence search
   of a keep file and a finding's `evidence:` command; a diff a round or an
   inspection reads; and a probe's figures.
+
+## 25 Hand over what you met outside the work
+
+In a stage of a work item, a defect, a limit or a proposal that you meet in
+code or a record the work item neither changes nor owes goes into your answer
+as one `aicd` block, and Owlery keeps it for the person:
+
+```aicd
+met: Archiving a work item loses the last lines its pane printed.
+costs: loses
+how: Archive a work item while its pane still writes.
+where: `src/archive.ts:12-20`, `src/pane.ts`
+shown: read
+```
+
+Each line stands once, in that order: what happens and to whom, one word for
+what it costs a person, how a person comes to it, one place or more in the
+tree, and `read`, or `run ` and the command that showed it. A person is
+whoever uses the repository's software or works in the repository. The words
+are:
+
+- `loses`: work, data or an answer a person gave is lost.
+- `stops`: a run or a flow a person started stops and does not go on by itself.
+- `misstates`: something shown or recorded says what is not so.
+- `exposes`: a secret is exposed, or a permission or an approval is passed by.
+- `convenience`: none of those four, and the cost is time or effort.
+- `unsettled`: you could not tell which.
+
+That a finding is minor, an idea or rare is no cost: say what it does to the
+person who meets it.
+
+Write the block at the start of a line, in no list, no quote and no other
+fence. A proofer writes it before the heading of the round record and an
+inspector before the heading of its run's section, and neither inside.
+
+A defect of the work's own is never one: the crafter mends or reports it, the
+proofer writes it as a finding of the round, the inspector gives it as a
+reason or a record note, and the framer frames it. Nor is a finding that a
+step of `decisions.md` already holds. Where you met nothing, write no block:
+nothing counts them.
