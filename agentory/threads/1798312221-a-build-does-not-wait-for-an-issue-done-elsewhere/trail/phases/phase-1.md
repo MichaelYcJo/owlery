@@ -11,7 +11,7 @@ Counted over `daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt` with a 
 | 1 | 8 | 10 |
 | 50 | 204 | 206 |
 
-- Each archived work item costs 4 calls: `ls-tree`, `show` of its `routing.md`, `show` of its `issue.md`, and `merge-base --is-ancestor` where its pull request merged, or `show` of its plan where the pull request was closed.
+- Each archived work item whose branch carries one record folder costs 4 calls: `ls-tree`, `show` of its `routing.md`, `show` of its `issue.md`, and `merge-base --is-ancestor` where its pull request merged, or `show` of its plan where the pull request was closed. Each further record folder on the branch costs one more `show`, of its `routing.md`.
 - Each further closing commit the base is asked of costs 2 calls. A base of a remote adds one fetch where it does not hold a commit.
 - The read of the issue on GitHub adds no call of git where nothing closes the issue.
 - The calls run one after another. With 50 archived work items one read took 15 to 25 s at a load average near 40.

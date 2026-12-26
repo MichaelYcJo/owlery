@@ -35,7 +35,7 @@ import type { QueueChange } from "./change-queue";
 import { type GitHubCli, PR_REST_POLL_MS } from "./github";
 import type { IssueDone } from "./issue-done";
 import { IssueDoneReads } from "./issue-done-reads";
-import { commitNamed, fileAt, filesAt, holdsCommit, worktreeHead } from "./commit-reads";
+import { commitNamed, fileAt, fileReadAt, filesAt, holdsCommit, worktreeHead } from "./commit-reads";
 import type { RecordRead } from "./daemon-record";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
@@ -89,6 +89,8 @@ export class PrerequisitesSubject {
   private readonly turns = new Map<number, Promise<void>>();
   // The next turn of each repository that comes by itself, by its id, where a chain of it rested on the hold as its last turn ended (`arm`).
   private readonly timers = new Map<number, NodeJS.Timeout>();
+  // The issue and the directory the search of a branch found for a work item with no folder, by its id, with the commit the branch stood at, since the search asks git of each record folder the branch holds (`issueOf`). None is kept while no chain rests on the hold (`changed`).
+  private readonly searched = new Map<number, { at: string; issue: WorkItemIssue | null; inside: string | null }>();
   // What GitHub gave of the issues the builds wait for.
   private readonly issues: IssueDoneReads;
   // Fired at the daemon's close, which ends the calls of `gh` under way.
@@ -224,8 +226,12 @@ export class PrerequisitesSubject {
   private changed(): void {
     const waiting = new Set(this.resting().map(({ repository }) => repository.id));
     for (const id of this.seen.keys()) if (!waiting.has(id)) this.seen.delete(id);
-    if (waiting.size === 0) return;
+    if (waiting.size === 0) {
+      this.searched.clear();
+      return;
+    }
     const all = this.store.workItems();
+    for (const id of this.searched.keys()) if (!all.some(({ item }) => item.id === id)) this.searched.delete(id);
     for (const id of waiting) {
       const now = this.readOf(all.filter(({ repository }) => repository.id === id));
       if (now === this.seen.get(id)) continue;
@@ -430,10 +436,12 @@ export class PrerequisitesSubject {
    * the folder, the directory is the one under the records root's `threads/`
    * at the branch, read through the clone's git, whose `routing.md` names the
    * branch, where exactly one does, as `decision-record.ts#workItemDirectory`
-   * finds one on disk, and the issue is its `issue.md` at the branch. Where
-   * that is another issue than the one the lists carry for the work item, the
-   * lists' issue is the work item's, and no directory is found, since the
-   * branch may hold other work by then. Where
+   * finds one on disk, and the issue is its `issue.md` at the branch. What
+   * that search found is kept while the branch stands at the commit it was
+   * read at (`searched`), and nothing of a search git failed in, which finds
+   * neither. Where that is another issue than the one the lists carry for the
+   * work item, the lists' issue is the work item's, and no directory is found,
+   * since the branch may hold other work by then. Where
    * neither gives an issue, it is the one the lists carry for the work item
    * (`PrerequisitesUses.recordsRead`), as after an archive that removed the
    * folder and a delete of the branch, and null where they carry none.
@@ -451,14 +459,25 @@ export class PrerequisitesSubject {
         // The record last read stands for a file that cannot be read.
       }
     } else if (branch !== null) {
-      const naming: string[] = [];
-      for (const path of await filesAt(repository.folder, branch, `${ROOT}/threads`).catch(() => [])) {
-        const routing = await fileAt(repository.folder, branch, `${path}/${ROUTING_FILE}`);
-        if (routing !== null && declaredBranch(routing) === branch) naming.push(path);
+      const at = await commitNamed(repository.folder, branch);
+      let found = this.searched.get(item.id);
+      if (at !== null && found?.at !== at) {
+        found = undefined;
+        try {
+          const naming: string[] = [];
+          for (const path of await filesAt(repository.folder, at, `${ROOT}/threads`)) {
+            const routing = await fileReadAt(repository.folder, at, `${path}/${ROUTING_FILE}`);
+            if (routing !== null && declaredBranch(routing) === branch) naming.push(path);
+          }
+          const one = naming.length === 1 ? (naming[0] ?? null) : null;
+          const text = one === null ? null : await fileReadAt(repository.folder, at, `${one}/${ISSUE_FILE}`);
+          found = { at, issue: text === null ? null : readIssueRecord(text), inside: one };
+          this.searched.set(item.id, found);
+        } catch {
+          // Git could not read the branch, so the next read of the hold searches it again.
+        }
       }
-      inside = naming.length === 1 ? (naming[0] ?? null) : null;
-      const text = inside === null ? null : await fileAt(repository.folder, branch, `${inside}/${ISSUE_FILE}`);
-      issue = text === null ? null : readIssueRecord(text);
+      if (at !== null && found !== undefined) ({ issue, inside } = found);
       // A branch whose records name another issue than the lists carry may have been given to other work since, as after a delete of the branch and a new work item of the same title, so its records are not read as this work item's.
       const carried = this.recordsRead.get(item.id)?.issue ?? null;
       if (carried !== null && issue !== null && issue.number !== carried.number) {

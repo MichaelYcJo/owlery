@@ -7,7 +7,8 @@
 // reads the turns of both (#1981), and holds the window
 // open: the first by the promise of the run, the second by a git command that
 // waits. GitHub reads each issue as open, with nothing that closes it. The same hold in a daemon stands in `daemon-prerequisites.test.ts`.
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -145,6 +146,46 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     subject.readAgain(1);
     await settled();
     expect(item(2).chain?.waitsFor).toEqual([{ issue: 7, says: "#7 (Issue 7) has not merged into `main`", person: true }]);
+  });
+
+  it("asks git of the record folders on an archived work item's branch once while that branch stands at one commit, whether or not one of them is the work item's, and finds its issue again after a new one (#2017, round 1)", async () => {
+    const { base, repo, item, set, subject, settled } = holding(2, 3);
+    await settled();
+    // Two archived work items whose folders are gone: the first's branch holds its records among others', and the third's holds others' alone, as one archived before its records were committed.
+    for (const id of [1, 3]) for (const other of ["a", "b", "c", "d"]) write(item(id).worktree, `agentory/threads/9-${other}/routing.md`, routing(`9-${other}`, `owlery/9-${other}`));
+    git(item(3).worktree, "rm", "--quiet", "-r", "agentory/threads/3-work");
+    for (const id of [1, 3]) {
+      git(item(id).worktree, "add", "--", "agentory");
+      git(item(id).worktree, "commit", "--quiet", "-m", "docs: the records of others");
+      git(repo, "worktree", "remove", "--force", item(id).worktree);
+    }
+    const calls = join(base, "git-calls.txt");
+    const [bin, path] = [join(base, "noted-bin"), process.env.PATH ?? ""];
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `echo "$*" >> '${calls}'\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => void (process.env.PATH = path));
+    /** How many calls of git a turn makes that read a record folder's routing or list the folders. */
+    const searches = async (): Promise<number> => {
+      writeFileSync(calls, "");
+      subject.readAgain(1);
+      await settled();
+      return readFileSync(calls, "utf8").split("\n").filter((line) => line.startsWith("ls-tree") || line.includes("/routing.md")).length;
+    };
+    set(3, { archivedAt: 5 });
+    set(1, { archivedAt: 5 });
+    await settled();
+    expect(item(2).chain?.says).toBe(ARCHIVED);
+    expect([await searches(), await searches(), item(2).chain?.says]).toEqual([0, 0, ARCHIVED]);
+    // The branch is given to other work, whose records name another issue.
+    const index = { ...process.env, GIT_INDEX_FILE: join(base, "index") };
+    execFileSync("git", ["read-tree", "owlery/1"], { cwd: repo, env: index });
+    const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, input: issueText(12), encoding: "utf8" }).trim();
+    execFileSync("git", ["update-index", "--cacheinfo", `100644,${blob},agentory/threads/1-work/issue.md`], { cwd: repo, env: index });
+    const tree = execFileSync("git", ["write-tree"], { cwd: repo, env: index, encoding: "utf8" }).trim();
+    git(repo, "branch", "--force", "owlery/1", git(repo, "commit-tree", tree, "-p", "owlery/1", "-m", "docs: other work").trim());
+    expect([(await searches()) > 0, item(2).chain?.says]).toEqual([true, "The build waits for the work it is built after: Owlery holds no work item for #7 on `main`."]);
+    expect(await searches()).toBe(0);
   });
 
   it("is asked for at the restore of the one work item that waits, archived while a turn read that its hold passes, though the store then holds what it held before the archive (#1884, M1)", async () => {
