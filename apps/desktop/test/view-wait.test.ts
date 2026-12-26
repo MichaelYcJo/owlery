@@ -27,6 +27,15 @@ describe("the place of a chain's wait", () => {
     for (const workItem of [waits(7), REQUEST]) expect([chainSays(workItem), newInspectionShown(workItem, null)]).toEqual(["", null]);
   });
 
+  it("leaves what the sentence says of each issue to the list under it, and keeps a ring of plans and the whole sentence wherever no list stands", () => {
+    const list = [7, 9].map((each) => issue(each).says).join("; ");
+    const ring = "This work item is built after #5, which is built after this work item's #917, so none of #917 and #5 can start.";
+    const says = `The build waits for the work it is built after: ${list}.`;
+    const over = (sentence: string) => waitPlace({ ...item({ waits: "prerequisites", waitsFor: [issue(7), issue(9)], says: sentence }) })?.says;
+    expect([says, `${ring} ${says}`, ring].map(over)).toEqual([SAYS, `${ring} ${SAYS}`, ring]);
+    expect(chainSays(item({ waits: "prerequisites", says }))).toBe(says);
+  });
+
   it("is not drawn for a chain on another rest or in another state, nor for a wait with no list, whose sentence stands at the foot as before (S12)", () => {
     for (const chain of [{ waits: "prerequisites" as const }, { waits: "usage" as const }, {}, { state: "stopped" as const }, { state: "running" as const, waits: "request" as const }]) {
       expect(waitPlace(item(chain)), JSON.stringify(chain)).toBeNull();

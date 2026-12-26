@@ -1,7 +1,7 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with twenty-eight work items, one in each state a work item has, one
+// repository with twenty-nine work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose
 // pull request merged, so its view offers "Archive", one whose inspection
 // a later commit lapsed, one whose line carries the count of its
@@ -22,7 +22,9 @@
 // base does not hold, so its line waits and says how to take that work,
 // one cleared whose merge the person gave Owlery and which waits for the
 // scene's closing release, so its line names that release, one cleared whose
-// merge the stand-in for `gh` refuses, so its line waits and says so, and
+// merge the stand-in for `gh` refuses, so its line waits and says so, one
+// framed whose plan names two issues no work item holds, so its chain rests
+// on the work its build is built after, and
 // two handed over together from two invented issues as one request, whose
 // questions wait for the person's answers, beside one more made through
 // the form and archived with its folder removed before the look,
@@ -56,6 +58,8 @@
 // (./screenshots-comments.ts), each taken
 // back after its shot, the view of the one whose merge the stand-in refuses
 // and the inbox with its line picked (./screenshots-merge-left.ts),
+// the view of the one whose build waits for other work with the dialog of
+// "Start without…" open over it (./screenshots-wait.ts),
 // once GitHub reads the work item's check `inspection`
 // failed at its cleared head, its view and the inbox with its line picked
 // (./screenshots-check.ts), each taken back after its shot, the inbox with the line of the work item cleared with
@@ -215,7 +219,7 @@
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
 // daemon resumes waits for the machine until the views of a release's
-// proposal start it, which the stand-in for the CLI fails at once. Once the twenty-eight
+// proposal start it, which the stand-in for the CLI fails at once. Once the twenty-nine
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -266,7 +270,8 @@
 // ./screenshots-views.ts, but the usage panel's, which stands in
 // ./screenshots-usage.ts, the hold on the usage limit's, which stand in
 // ./screenshots-held.ts, those of a merge left to the person, which stand in
-// ./screenshots-merge-left.ts, and the update's, which stand in
+// ./screenshots-merge-left.ts, that of a build that waits for other work,
+// which stands in ./screenshots-wait.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. Each view waits for
 // what its shot shows, and the run then takes the shot once each pane on
@@ -296,6 +301,7 @@ import { releaseHoldViews } from "./screenshots-release";
 import { takenAtRest } from "./screenshots-rest";
 import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
+import { waitViews } from "./screenshots-wait";
 import { leave as leaveViews, show as showViews } from "./screenshots-views";
 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
@@ -306,8 +312,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const update = updateViews(() => showViews.summary());
   const held = heldViews(() => showViews.inbox());
   const behind = releaseHoldViews(() => showViews.inbox());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...mergeLeftViews.show, ...behind.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...mergeLeftViews.leave, ...behind.leave };
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...behind.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...behind.leave };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>

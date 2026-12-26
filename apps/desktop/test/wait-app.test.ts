@@ -126,7 +126,7 @@ describe("the wait of a chain in the built app", () => {
   it("lists what the build waits for, and takes one issue out with grounds typed before another window took a second one, in one commit of the plan and the routing (S1, S2)", async () => {
     await openView(FREED);
     await listed(3);
-    expect(await place()).toEqual({ says: `The build waits for the work it is built after: ${[7, 8, 9].map(says).join("; ")}.`, issues: [7, 8, 9].map(says), buttons: ["Start without…", "Stop"], refusal: "" });
+    expect(await place()).toEqual({ says: "The build waits for the work it is built after.", issues: [7, 8, 9].map(says), buttons: ["Start without…", "Stop"], refusal: "" });
     // The place says the chain's sentence, so the inspection's foot does not say it twice.
     expect(await app.evaluate(`document.getElementById("inspection-says").textContent`)).toBe("");
     await openDialog();

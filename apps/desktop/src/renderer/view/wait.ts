@@ -5,9 +5,10 @@
 // whose issues it sends, and a list the daemon sends while it stands open
 // changes them (`withoutRows`), so the person never sends an issue they did
 // not read. The daemon words the chain's sentence and what the wait says of
-// each issue, so the window shows them as they are. Like every module of this
+// each issue, so the window shows them as they are, but for the issues in the
+// sentence, which it leaves to the list under it. Like every module of this
 // folder, it draws nothing.
-import type { Chain, WaitedIssue } from "../../shared/protocol-chain";
+import { type Chain, type WaitedIssue, WAITS_FOR_WORK } from "../../shared/protocol-chain";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { chainOf } from "../../shared/work-item-reads";
 
@@ -32,10 +33,17 @@ export interface WaitPlace {
   issues: readonly WaitedIssue[];
 }
 
+/** The chain's sentence over the list of its issues: without what it says of each after `WAITS_FOR_WORK`, which the list's rows say. What the sentence says before those words, as of a ring of plans, stays, and a sentence that does not hold them stays whole. */
+function overList(says: string): string {
+  const at = says.indexOf(`${WAITS_FOR_WORK}: `);
+  return at === -1 ? says : `${says.slice(0, at)}${WAITS_FOR_WORK}.`;
+}
+
 /**
  * The place at a view's foot while the work item's chain rests on its
  * request's hold (`Chain.waits` `request`) or on the work its build is built
- * after (`prerequisites`), with that wait's list (`Chain.waitsFor`). Null for
+ * after (`prerequisites`), with that wait's list (`Chain.waitsFor`), which the
+ * sentence then does not repeat (`overList`). Null for
  * every other chain, for a work item with none, and for a wait for other work
  * with no list, as a daemon of an earlier build sends it: the view then shows
  * the chain's sentence under the inspection's words (`facts.ts#chainSays`).
@@ -44,7 +52,7 @@ export function waitPlace(workItem: WorkItem): WaitPlace | null {
   const chain = chainOf(workItem);
   if (chain?.state !== "rested") return null;
   if (chain.waits === "request") return { says: chain.says, issues: [] };
-  return chain.waits === "prerequisites" && chain.waitsFor !== undefined ? { says: chain.says, issues: chain.waitsFor } : null;
+  return chain.waits === "prerequisites" && chain.waitsFor !== undefined ? { says: overList(chain.says), issues: chain.waitsFor } : null;
 }
 
 /** The window's last press of "Stop" on a work item: the request it waits on, or null once the daemon answered, the refusal, and when the chain it was pressed on came to its rest (`Chain.since`). */

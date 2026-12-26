@@ -69,6 +69,9 @@ export interface ChainStage {
   reached?: "usage";
 }
 
+/** The words that open the sentence of a build that waits for other work (`daemon/prerequisite-hold.ts#prerequisiteHold`): after them come a colon and what the wait says of each issue, to the sentence's end, or, where the view lists the issues under it, a full stop (`renderer/view/wait.ts#waitPlace`). */
+export const WAITS_FOR_WORK = "The build waits for the work it is built after";
+
 /** One issue a chain's build waits for (`Chain.waitsFor`): its number, and what the wait says of it alone, as a clause with no full stop. */
 export interface WaitedIssue {
   issue: number;

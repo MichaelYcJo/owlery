@@ -13,7 +13,7 @@
 // function reads no file, starts nothing and
 // writes nothing: the caller looks each issue's work items up and reads what
 // each holds, and the base's hold of a merge commit after its fetch.
-import type { Chain, WaitedIssue } from "../shared/protocol-chain";
+import { type Chain, type WaitedIssue, WAITS_FOR_WORK } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
 import { ofRelease } from "../shared/protocol-release";
 import { joinedWithAnd } from "./daemon-text";
@@ -175,7 +175,7 @@ export function prerequisiteHold(named: readonly number[], own: number | null, b
   const ring = own === null ? null : ringOf(own, named, held);
   const rest = holding.filter(({ issue }) => issue !== ring?.[1]);
   const ringSays = ring === null ? "" : `This work item is built after ${ring.slice(1).map((issue) => `#${String(issue)}`).join(", which is built after ")}, which is built after this work item's #${String(own)}, so none of ${joinedWithAnd(ring.map((issue) => `#${String(issue)}`))} can start.`;
-  const restSays = rest.length === 0 ? "" : `The build waits for the work it is built after: ${rest.map(({ issue, found }) => heldSays(issue, found, base)).join("; ")}.`;
+  const restSays = rest.length === 0 ? "" : `${WAITS_FOR_WORK}: ${rest.map(({ issue, found }) => heldSays(issue, found, base)).join("; ")}.`;
   const archived = holding.flatMap(({ issue }) => held(issue).filter((item) => item.archived && item.pullRequest?.state !== "merged").map(({ id }) => id));
   const waitsFor = holding.map(({ issue, found }) => ({ issue, says: heldSays(issue, found, base) }));
   return { waits: true, waitsFor, says: [ringSays, restSays].filter((said) => said !== "").join(" "), archived };
