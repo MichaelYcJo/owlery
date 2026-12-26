@@ -29,7 +29,8 @@ import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from 
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositorySettings } from "./repository-settings";
 import { repositoryOf } from "./worktree-repository";
-import { changedPersonSetup, personSetupOf } from "./person-setup";
+import { idleLines, idleSays } from "./idle-patterns";
+import { changedPersonSetup, personSetupOf, textOrNone } from "./person-setup";
 import { refuseMovedApproval } from "./worktree-setup";
 import { planWorktree, worktreesRoot } from "./worktrees";
 
@@ -161,7 +162,7 @@ export class RepositoriesSubject {
     void add();
   }
 
-  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases, the setup command the person approves, the setup of their own and whether it keeps a worktree ready at a client's `setRepository`, and answers it. An approval of a command `.worktreesetup` does not hold now is refused first, then a switch the setup does not allow, as the message leaves that setup, and a refusal of either sets nothing of the message. No other message sets the person's own setup. */
+  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases, the setup command the person approves, the setup of their own and whether it keeps a worktree ready at a client's `setRepository`, and answers it. An approval of a command `.worktreesetup` does not hold now is refused first, then a switch the setup does not allow, as the message leaves that setup, and a refusal of either sets nothing of the message. No other message sets the person's own setup. A message that sets the person's patterns to a text is carried out first, and its answer then says which of their lines do nothing now, or why they could not be read (`idle-patterns.ts#idleSays`). */
   setRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "setRepository" }>): void {
     const set = async (): Promise<void> => {
       try {
@@ -184,8 +185,17 @@ export class RepositoriesSubject {
         // The keeper holds the command a new worktree runs once the person's is another. An approval given lets it make the ready worktree, one taken back ends its setup and removes it, and patterns of the person's that changed have it made again.
         if (personSetupOf(repository.setupOwn).command !== ownBefore.command) this.ready.followPerson(repository.folder);
         else if (settings.setupApproved !== undefined || settings.setupOwn !== undefined) void this.ready.refresh(repository.folder);
+        const done: Extract<ServerMessage, { type: "done" }> = { type: "done", requestId: message.requestId };
+        const patterns = textOrNone(settings.setupOwn?.patterns);
+        if (patterns !== null) {
+          // The lists go before the reading, which walks the folders the patterns name, so settings opened again meanwhile hold what this Save set.
+          if (changed) this.broadcastInbox();
+          const said = idleSays(await idleLines(repository.folder, patterns));
+          this.send(socket, said === undefined ? done : { ...done, said });
+          return;
+        }
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the change.
-        this.send(socket, { type: "done", requestId: message.requestId });
+        this.send(socket, done);
         if (changed) this.broadcastInbox();
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });

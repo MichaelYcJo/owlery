@@ -139,7 +139,7 @@ function nameSetup(setup: (typeof WORK_ITEMS)[number]["setup"]): void {
 }
 
 /** Hands the daemon one message as a second client of it, and gives the daemon's answer to it, the message that carries its `requestId`. */
-async function answerTo(told: ClientMessage & { requestId: number }): Promise<ServerMessage> {
+export async function answerTo(told: ClientMessage & { requestId: number }): Promise<ServerMessage> {
   const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
   try {

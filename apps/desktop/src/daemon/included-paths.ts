@@ -4,7 +4,10 @@
 // of it. The copy into a new worktree and into one kept ready
 // (`worktree-setup.ts#copyIncluded`) and the reading of what a ready one was
 // made from (`ready-made-from.ts#filesNow`) take their paths from here, and
-// none of them reads a pattern itself. Git decides what each line matches,
+// so does the judgment of which of the person's lines do nothing
+// (`idle-patterns.ts`), which asks git of one line at a time by the two
+// questions that make the list, `takenIn` and `withMatcher`. None of them
+// reads a pattern itself. Git decides what each line matches,
 // never Owlery's own reading of it, and git runs with arguments, never
 // through a shell. Nothing here writes in the repository.
 import type { Dirent } from "node:fs";
@@ -93,22 +96,42 @@ async function named(repo: string, file: string, ignored: ReadonlySet<string>): 
   return [...[...names].filter((path) => covers(ignored, path)), ...[...ignored].filter((path) => covers(names, path))];
 }
 
+/** A line of the person's patterns that git is given. */
+export interface PersonLine {
+  /** The line as the person wrote it, without its line end. */
+  line: string;
+  /** Whether it opens with `!` and leaves out what it matches. */
+  leavesOut: boolean;
+  /** The pattern git is given for it: a line that leaves out without its `!`. */
+  pattern: string;
+}
+
+/** Whether git reads a pattern as an empty line: it trims the spaces, and matches the empty pattern that is left with the end of each folder's name. */
+const isEmpty = (pattern: string): boolean => /^[ \r]*$/u.test(pattern);
+
+/** The lines of the person's patterns in their order, without the comments and the empty lines; a `!` with nothing after it is among them. Without its `!`, a line that goes on with `#` or `!` would be a comment or would take back, so it gets the backslash with which git reads the character as itself. */
+export function linesOf(own: string): PersonLine[] {
+  return own.split("\n").flatMap((written, index) => {
+    // Git passes over the mark some editors write at the start of a file, which would hide a first line's `!`.
+    const read = index === 0 ? written.replace(/^\uFEFF/u, "") : written;
+    const leavesOut = read.startsWith("!");
+    if (!leavesOut && (isEmpty(read) || read.startsWith("#"))) return [];
+    return [{ line: written.replace(/\r$/u, ""), leavesOut, pattern: leavesOut ? asRead(read.slice(1)).replace(/^(?=[!#])/u, "\\") : read }];
+  });
+}
+
 /** Lines of the person's patterns that stand together and do the same: they add what they match, or leave it out. */
 interface Step {
   leavesOut: boolean;
-  /** The patterns, one a line, without the `!` of a line that leaves out. */
+  /** The patterns, one a line, as `PersonLine` holds each. */
   patterns: string;
 }
 
-/** The person's patterns as steps, in their order. Without its `!`, a line that goes on with `#` or `!` would be a comment or would take back, so it gets the backslash with which git reads the character as itself. */
+/** The person's patterns as steps, in their order. */
 function stepsOf(own: string): Step[] {
   const steps: Step[] = [];
-  // Git passes over the mark some editors write at the start of a file, which would hide a first line's `!`.
-  for (const line of own.replace(/^﻿/u, "").split("\n")) {
-    const leavesOut = line.startsWith("!");
-    const pattern = leavesOut ? asRead(line.slice(1)).replace(/^(?=[!#])/u, "\\") : line;
-    // Git trims the spaces, and matches the empty pattern that is left with the end of each folder's name.
-    if (/^[ \r]*$/u.test(pattern) || (!leavesOut && line.startsWith("#"))) continue;
+  for (const { leavesOut, pattern } of linesOf(own)) {
+    if (isEmpty(pattern)) continue;
     const last = steps.at(-1);
     if (last?.leavesOut === leavesOut) last.patterns += `${pattern}\n`;
     else steps.push({ leavesOut, patterns: `${pattern}\n` });
@@ -154,24 +177,6 @@ function partsLeft(at: Standing, out: ReadonlySet<string>): string[] {
   return parts.every(({ held, left }) => left.length === 1 && left[0] === held.path) ? [at.path] : parts.flatMap(({ left }) => left);
 }
 
-/**
- * `paths` without what the patterns of `file` match, a folder with all it
- * holds. Git is asked about each path that stands in them, by its name, in
- * `asked`, a repository that holds no file, so `file` is the one list of
- * patterns git reads: no ignore file of the repository or of the person's
- * account has a say. Case counts as it does for git in `repo`.
- */
-async function without(repo: string, paths: string[], file: string, asked: string): Promise<string[]> {
-  if (paths.length === 0) return paths;
-  await answer(asked, "init", "--quiet", "--template=");
-  const ignoresCase = (await answer(repo, "config", "--type=bool", "--default=false", "--get", "core.ignorecase")).trim();
-  const stands: Standing[] = [];
-  for (const path of paths) stands.push(await standing(repo, path));
-  const names = stands.flatMap((at) => [...pathsIn(at)].map(asRead));
-  const out = await ignoredOf(asked, names, ["-c", `core.ignorecase=${ignoresCase}`, "-c", `core.excludesFile=${file}`]);
-  return topmost(stands.flatMap((at) => partsLeft(at, out)));
-}
-
 /** Runs `act` with a folder outside the repository, readable by the user alone, that holds the file `patterns` and the empty folder `asked`, and removes it once `act` ended. Git reads patterns from a file as it reads those of `.worktreeinclude`, its comments and its spaces at a line's end among them, and an argument it reads otherwise. */
 async function withPatterns<T>(patterns: string, act: (file: string, asked: string) => Promise<T>): Promise<T> {
   const folder = await mkdtemp(join(tmpdir(), "owlery-patterns-"));
@@ -183,6 +188,83 @@ async function withPatterns<T>(patterns: string, act: (file: string, asked: stri
     await rm(folder, { recursive: true, force: true }).catch(() => {});
   }
 }
+
+/** What `patterns`, lines of the person's that add, name of `repo` and `ignored`, its `ignoredPaths`, holds. */
+export function takenIn(repo: string, patterns: string, ignored: ReadonlySet<string>): Promise<string[]> {
+  return withPatterns(patterns, (file) => named(repo, file, ignored));
+}
+
+/** Those of `names`, paths as `asRead` gives them, that `patterns` match, or that stand below one they match. */
+export type Matcher = (patterns: string, names: string[]) => Promise<Set<string>>;
+
+/**
+ * Runs `act` with a matcher of patterns that leave out. Git is asked about
+ * each path by its name in a repository that holds no file, so the patterns
+ * handed over are the one list git reads: no ignore file of the repository or
+ * of the person's account has a say. Case counts as it does for git in
+ * `repo`. The matcher makes that repository at the first question that names
+ * a path, and `act` asks one question after another, since each is handed
+ * over in the same file.
+ */
+export function withMatcher<T>(repo: string, act: (matched: Matcher) => Promise<T>): Promise<T> {
+  return withPatterns("", (file, asked) => {
+    let ignoresCase: string | undefined;
+    return act(async (patterns, names) => {
+      if (names.length === 0) return new Set();
+      if (ignoresCase === undefined) {
+        await answer(asked, "init", "--quiet", "--template=");
+        ignoresCase = (await answer(repo, "config", "--type=bool", "--default=false", "--get", "core.ignorecase")).trim();
+      }
+      await writeFile(file, patterns);
+      return ignoredOf(asked, names, ["-c", `core.ignorecase=${ignoresCase}`, "-c", `core.excludesFile=${file}`]);
+    });
+  });
+}
+
+/** `paths` without what `patterns` match, a folder with all it holds, and the names of what was matched. */
+async function without(repo: string, paths: string[], patterns: string): Promise<{ left: string[]; out: Set<string> }> {
+  const stands: Standing[] = [];
+  for (const path of paths) stands.push(await standing(repo, path));
+  const names = stands.flatMap((at) => [...pathsIn(at)].map(asRead));
+  const out = await withMatcher(repo, (matched) => matched(patterns, names));
+  return { left: topmost(stands.flatMap((at) => partsLeft(at, out))), out };
+}
+
+/** One reading of which paths a new worktree gets. */
+export interface Included {
+  /** The paths it gets, as `includedPaths` gives them. */
+  paths: string[];
+  /** The names, as `asRead` gives them, of what a line of the person's leaves out and no later one takes in again. A folder of which something is copied is not among them. */
+  keptOut: string[];
+  /** The paths of the repository git ignores, as `ignoredPaths` gives them. */
+  ignored: ReadonlySet<string>;
+}
+
+/** Those of `out` that no path of `paths` gives, by itself, by a folder above it or by something in it. */
+function notCopied(out: ReadonlySet<string>, paths: string[]): string[] {
+  const copied = new Set(paths.map(asRead));
+  const parted = new Set([...copied].flatMap((path) => [...above(path)]));
+  return [...out].filter((path) => !covers(copied, path) && !parted.has(path));
+}
+
+/** Reads which paths of the main checkout `repo` a new worktree gets and what the person's lines keep out of it, by the rule `includedPaths` states. It throws where git fails or a folder cannot be read now. */
+export async function readIncluded(repo: string, own: string | null): Promise<Included> {
+  const include = join(repo, INCLUDE_FILE);
+  const ignored = await ignoredPaths(repo);
+  let paths = own === null || (await isFile(include)) ? topmost(await named(repo, include, ignored)) : [];
+  const out = new Set<string>();
+  for (const { leavesOut, patterns } of own === null ? [] : stepsOf(own)) {
+    if (leavesOut) {
+      const step = await without(repo, paths, patterns);
+      paths = step.left;
+      for (const name of step.out) out.add(name);
+    } else paths = topmost([...paths, ...(await takenIn(repo, patterns, ignored))]);
+  }
+  return { paths, keptOut: notCopied(out, paths), ignored };
+}
+
+/** Why a reading failed, from what it threw. */
+export const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * The paths of the main checkout `repo` that a new worktree gets, each as git
@@ -200,16 +282,9 @@ async function withPatterns<T>(patterns: string, act: (file: string, asked: stri
  * made without one line, or one folder, could copy what a line leaves out.
  */
 export async function includedPaths(repo: string, own: string | null = null): Promise<{ paths: string[]; failure: null } | { paths: []; failure: string }> {
-  const include = join(repo, INCLUDE_FILE);
   try {
-    const ignored = await ignoredPaths(repo);
-    let paths = own === null || (await isFile(include)) ? topmost(await named(repo, include, ignored)) : [];
-    for (const { leavesOut, patterns } of own === null ? [] : stepsOf(own)) {
-      const before = paths;
-      paths = await withPatterns(patterns, async (file, asked) => (leavesOut ? without(repo, before, file, asked) : topmost([...before, ...(await named(repo, file, ignored))])));
-    }
-    return { paths, failure: null };
+    return { paths: (await readIncluded(repo, own)).paths, failure: null };
   } catch (error) {
-    return { paths: [], failure: error instanceof Error ? error.message : String(error) };
+    return { paths: [], failure: whyOf(error) };
   }
 }

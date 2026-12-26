@@ -36,7 +36,7 @@ import { sayingWhatStood } from "./screenshots-rest";
 import { settleViews } from "./screenshots-settle";
 import { publishDraftViews } from "./screenshots-publish-draft";
 import { recordsViews } from "./screenshots-records";
-import { keepNoneReady, ownSettings, readySettings } from "./screenshots-ready";
+import { keepNoneReady, ownNone, ownSettings, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { HeldView } from "./screenshots-held";
 import type { MergeLeftView } from "./screenshots-merge-left";
@@ -869,9 +869,10 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     await app.click("#settings-cancel");
     await dialogClosed("settings-dialog");
   },
-  // The setup typed is saved nowhere, so every other view draws the scene's own.
+  // The pattern it saved is cleared, and the command it typed is saved nowhere, so every other view draws the scene's own.
   "settings-setup": async () => {
     await leave.settings?.();
+    await ownNone();
   },
   accounts: async () => {
     await app.click("#accounts-close");

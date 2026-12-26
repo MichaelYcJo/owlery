@@ -10,7 +10,8 @@
 // command that moved on, after which "Run setup again" runs the command for
 // the work item made without it. Then the settings show both files of the
 // repository and take a command and patterns of the person's own, which a new
-// worktree gets with nothing written in the main checkout. The app's login shell is `/bin/sh`, and the
+// worktree gets with nothing written in the main checkout, and stay open at a
+// save of a pattern that does nothing (#2036). The app's login shell is `/bin/sh`, and the
 // commands write one file in the worktree, whose lines the cases read. What
 // the daemon runs on each path stands in `daemon-setup-approval.test.ts` and
 // `daemon-person-setup.test.ts`, and what the window says and sends in
@@ -19,12 +20,25 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { idleSays } from "../src/daemon/idle-patterns";
 import { APPROVAL_MOVED } from "../src/daemon/setup-command";
 import { UNAPPROVED_SAYS } from "../src/renderer/view/facts";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { temporaryRepository } from "./repositories";
 import { until } from "./waits";
+
+/** The page's script that holds each save of a repository's settings in `window.__saves` until `window.__letGo` sends it, and holds none once that is called with true. */
+const HOLD_SAVES = `void (() => {
+  window.__saves = [];
+  const send = WebSocket.prototype.send;
+  let socket;
+  WebSocket.prototype.send = function (data) {
+    if (/"type":"setRepository"/.test(String(data))) { socket = this; window.__saves.push(data); }
+    else send.call(this, data);
+  };
+  window.__letGo = (last) => { if (last) WebSocket.prototype.send = send; for (const data of window.__saves.splice(0)) send.call(socket, data); };
+})()`;
 
 const FIRST = "echo first >> setup-ran.txt";
 const SECOND = "echo second >> setup-ran.txt";
@@ -62,6 +76,14 @@ describe("a repository's setup in the built app", () => {
     await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settings").click()`);
     await app.until(`document.getElementById("settings-dialog").open`, "the repository's settings");
   };
+
+  const PATTERNS_FIELD = `document.getElementById("settings-own-patterns").value`;
+  /** Puts a text into a field of the open settings, as typed. */
+  const typeInSettings = (field: string, text: string): Promise<void> => value(`(() => { const field = document.getElementById(${JSON.stringify(field)}); field.value = ${JSON.stringify(text)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  /** Waits until the open settings tell of one line that does nothing, and "Save" is on again. */
+  const tellsOf = (line: string): Promise<void> => app.until(`document.getElementById("settings-dialog").open && document.getElementById("settings-error").textContent === ${JSON.stringify(idleSays({ lines: [{ line, leavesOut: line.startsWith("!") }], failure: null }))} && !document.getElementById("settings-submit").disabled`, `the settings open, telling of the line ${line}`);
+  /** The person's patterns as the daemon's store keeps them. */
+  const storedPatterns = (): string | undefined => (JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { setupOwn?: { patterns?: string } }[] }).repositories[0]?.setupOwn?.patterns;
 
   /** Presses the settings' box, scrolled to as a person does, since the dialog is taller than the window. */
   const tickInSettings = async (): Promise<void> => {
@@ -151,14 +173,13 @@ describe("a repository's setup in the built app", () => {
     mkdirSync(join(made.repo, "config"));
     for (const name of [".env", "local.key", "other.key", "left.key", "config/dev.env", "config/prod.env"]) writeFileSync(join(made.repo, name), `${name}\n`);
     const before = status();
-    const type = (field: string, text: string): Promise<void> => value(`(() => { const field = document.getElementById(${JSON.stringify(field)}); field.value = ${JSON.stringify(text)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     const PATTERNS = "local.key\n!left.key\n!config/prod.env";
     const FIELDS = `[document.getElementById("settings-own-command").value, document.getElementById("settings-own-patterns").value]`;
     await openSettings();
     await says(SHOWN, [true, FIRST, true], "the repository's command, approved");
     expect(await value<unknown[]>(`[document.getElementById("settings-patterns-part").hidden, document.getElementById("settings-patterns-text").textContent, ...${FIELDS}]`)).toEqual([false, ".env\nleft.key\nconfig/", "", ""]);
-    await type("settings-own-command", OWN);
-    await type("settings-own-patterns", PATTERNS);
+    await typeInSettings("settings-own-command", OWN);
+    await typeInSettings("settings-own-patterns", PATTERNS);
     await says(SHOWN, [true, FIRST, false], "the repository's command, its box clear");
     expect(await value<boolean>(`document.getElementById("settings-command").disabled`)).toBe(true);
     await app.click("#settings-submit");
@@ -178,14 +199,14 @@ describe("a repository's setup in the built app", () => {
     await says(SHOWN, [true, FIRST, false], "the repository's command, not run");
     expect(await value<string[]>(FIELDS)).toEqual([OWN, PATTERNS]);
     // A text typed and not saved is gone at the next opening.
-    await type("settings-own-command", "echo unsaved");
-    await type("settings-own-patterns", "other.key");
+    await typeInSettings("settings-own-command", "echo unsaved");
+    await typeInSettings("settings-own-patterns", "other.key");
     await app.click("#settings-cancel");
     await closed("settings-dialog");
     await openSettings();
     await says(SHOWN, [true, FIRST, false], "the settings opened again");
     expect(await value<string[]>(FIELDS)).toEqual([OWN, PATTERNS]);
-    await type("settings-own-command", "");
+    await typeInSettings("settings-own-command", "");
     await says(SHOWN, [true, FIRST, true], "the repository's command, its approval standing");
     await app.click("#settings-submit");
     await closed("settings-dialog");
@@ -193,6 +214,64 @@ describe("a repository's setup in the built app", () => {
     await app.until(`document.getElementById("work-item-setup").textContent.endsWith(${JSON.stringify(`Then runs the repository's setup command: ${FIRST}`)})`, "the repository's command in the form");
     await app.click("#work-item-cancel");
     await closed("work-item-dialog");
+  });
+
+  it("stays open at a save whose line keeps nothing out, names the line and says that the settings are saved; keeps the line at a second press; and stores the line set back to what it was at the opening, closes, and copies no such file into a new worktree (S1, S2 of #2036)", async () => {
+    await openSettings();
+    const before = await value<string>(PATTERNS_FIELD);
+    expect(before).toContain("\n!config/prod.env");
+    const mistyped = before.replace("!config/prod.env", "!config/prdo.env");
+    await typeInSettings("settings-own-patterns", mistyped);
+    await app.click("#settings-submit");
+    await tellsOf("!config/prdo.env");
+    expect([await value<boolean>(`document.getElementById("settings-dialog").open`), storedPatterns()]).toEqual([true, mistyped]);
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+    expect(storedPatterns()).toBe(mistyped);
+    // Opened on a line that does something, mistyped, and set back.
+    await openSettings();
+    await typeInSettings("settings-own-patterns", before);
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+    await openSettings();
+    await typeInSettings("settings-own-patterns", mistyped);
+    await app.click("#settings-submit");
+    await tellsOf("!config/prdo.env");
+    await typeInSettings("settings-own-patterns", before);
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+    expect(storedPatterns()).toBe(before);
+    const worktree = await openForm();
+    await app.click("#work-item-create");
+    await closed("work-item-dialog");
+    // The command runs once the files are copied.
+    await until(() => (ran(worktree) === "first\n" ? true : undefined), "the command's line in the new worktree", { read: () => ran(worktree) });
+    expect(readdirSync(join(worktree, "config"))).toEqual(["dev.env"]);
+  });
+
+  it("sends what is typed while a save is answered at the next press, and shows the answer in the status line where the settings closed before it (S2, S11 of #2036)", async () => {
+    await value(HOLD_SAVES);
+    await openSettings();
+    const before = await value<string>(PATTERNS_FIELD);
+    await typeInSettings("settings-own-patterns", "!first.env");
+    await app.click("#settings-submit");
+    await app.until(`window.__saves.length === 1`, "the save held in the page");
+    await typeInSettings("settings-own-patterns", "!second.env");
+    await value("window.__letGo()");
+    await tellsOf("!first.env");
+    await app.click("#settings-submit");
+    await app.until(`window.__saves.length === 1`, "the save of what was typed meanwhile");
+    await app.click("#settings-cancel");
+    await closed("settings-dialog");
+    // The status line still says the first answer, so the wait is for the second line.
+    await value("window.__letGo()");
+    await app.until(`document.getElementById("status").textContent.includes('"!second.env"')`, "the answer in the status line");
+    expect([storedPatterns(), await value<boolean>(`document.getElementById("settings-dialog").open`)]).toEqual(["!second.env", false]);
+    await value("window.__letGo(true)");
+    await openSettings();
+    await typeInSettings("settings-own-patterns", before);
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
   });
 
   it("shows the code of a character a person cannot see in the form and in the settings, says on the box how many lines the command has, and approves the file's own text (S11)", async () => {

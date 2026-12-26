@@ -3,7 +3,9 @@
 // running daemon: their command runs in place of the repository's on each
 // path that begins a setup, under no approval, their patterns join the
 // repository's or keep a path from being copied, only the settings' save sets either, and each is kept with
-// the repository, reaches every client and is forgotten with it. No case
+// the repository, reaches every client and is forgotten with it, and the
+// answer to that save names each line of the patterns that does nothing
+// (#2036, `idle-patterns.test.ts`). No case
 // starts a pane, a pty or an agent (`daemon-setup-cases.ts`). The two texts'
 // joining stands in `person-setup.test.ts`, git's read of the two in
 // `included-paths.test.ts`, the ready worktree in
@@ -211,6 +213,31 @@ describe("the setup a person sets for a repository", () => {
     expect(await listed(next.url)).toEqual([{ command: OWN, patterns: "!.env\n" }]);
     expect((await made(next.c, repo.repo, { setupCommand: OWN })).setup).toMatchObject({ command: OWN, copied: [] });
     expect(next.asked).toEqual([OWN]);
+  });
+
+  it("answers a save whose patterns hold a line that does nothing with the line once the save is kept and told, and any other save with no word (#2036)", async () => {
+    const repo = repositoryWithCommand();
+    const { c, url } = await added(repo);
+    // A mistyped line, one that keeps its file out, and one with a space before its mark.
+    const patterns = "!.env.prdo\n!.env\n !.env\n";
+    const answer = await answerTo(c, { type: "setRepository", id: 1, setupOwn: { patterns } });
+    expect(answer).toMatchObject({ type: "done", said: expect.stringMatching(/^The settings are saved\. [^]*\n"!\.env\.prdo"\n" !\.env"\n/u) as unknown });
+    // The lists came before the answer, which waits for the reading.
+    expect(c.messages.findIndex((m) => m.type === "inbox" && m.repositories[0]?.setupOwn?.patterns === patterns)).toBeLessThan(c.messages.indexOf(answer));
+    expect([await listed(url), stored(repo.runDir).setupOwn]).toEqual([[{ command: null, patterns }], { patterns }]);
+    for (const setupOwn of [{ patterns: "!.env\n" }, { command: OWN }, { patterns: null }, { patterns: " \n" }]) expect(await answerTo(c, { type: "setRepository", id: 1, setupOwn })).not.toHaveProperty("said");
+    // An answer that sets no patterns names no line, whatever the kept ones hold.
+    await save(c, { patterns });
+    expect(await answerTo(c, { type: "setRepository", id: 1, name: "Renamed" })).not.toHaveProperty("said");
+  });
+
+  it("keeps a save whose lines cannot be read, and says why in the answer (#2036)", async () => {
+    const repo = repositoryWithCommand();
+    const { c, url } = await added(repo);
+    rmSync(join(repo.repo, ".git", "HEAD"));
+    const answer = await answerTo(c, { type: "setRepository", id: 1, setupOwn: { patterns: "!.env\n" } });
+    expect(answer).toMatchObject({ type: "done", said: expect.stringMatching(/^The settings are saved\. Owlery could not tell what .* name: fatal: /u) as unknown });
+    expect([await listed(url), stored(repo.runDir).setupOwn]).toEqual([[{ command: null, patterns: "!.env\n" }], { patterns: "!.env\n" }]);
   });
 
   it("forgets the person's setup with a repository it removes, so the repository added again holds none (S10)", async () => {
