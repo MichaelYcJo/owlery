@@ -116,6 +116,11 @@ In `changelog.md`, in place of "It counts once you moved the pointer in the wind
 It counts once you moved the pointer in the window, pressed or scrolled. So does one that comes into sight by itself, as where a sentence under it goes away: it waits for your next move.
 ```
 
+```aicd
+verdict: fixed 691dbfc39
+answer: the finding's change stands, an act counts for `ACT_MS`, five seconds. It asks about the act and not about what brought the words into sight, so it holds a hold's sentence that goes, a dialog, menu or card that closes, another part that changes its height and a window that is resized alike. One thing was added for a person who is there: a drag of the column's scroll bar sends the page the press, the scrolls and the release and no move, measured in the built app, so a scroll while a button is down is an act. The merge case of `heavy-decision-view.test.ts` takes the way in of probe 1, with the merge not asked until the next act. Each of the four conditions taken out fails a case. What is left within the five seconds stands in `gaps.md`. The nit in `user-flow.md` is mended
+```
+
 ## Confirmations
 
 ```aicd
