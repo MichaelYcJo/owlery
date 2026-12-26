@@ -21,6 +21,16 @@ Out, with why:
 - **A work item whose chain never runs again and whose merge nobody asks of Owlery.** Its line keeps what #469 shows of a cut stage. `frame/plan.md` *Alternatives considered* weighs a telling at the daemon's start.
 - **A stage a pane's session runs.** #469 reads none of those, and this work adds none.
 - **The wait of a delegated merge for a heavy decision to be read.** It stands today, and #548 changes when one counts as read.
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: where the work item's chain runs, or where the person changed the route meanwhile (#705).
+  to: where the work item's chain runs, or where the person changed the route meanwhile (#705). Right before the call, with nothing awaited after it, the daemon judges a delegated merge again by what it holds itself: the person's choice of the merge, the branches the person merges, a release's hold, the heavy decisions the person has not read and the steps left. A change of one of these moves no head, so one that came in an earlier wait would pass unseen (#2031).
+- change
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  from: 그사이 사람이 경로를 바꿨으면 아무것도 머지하지 않습니다(#705).
+  to: 그사이 사람이 경로를 바꿨으면 아무것도 머지하지 않습니다(#705). 맡긴 머지는 GitHub에 요청하기 바로 전에, 그 뒤로 아무것도 기다리지 않는 자리에서 데몬이 스스로 쥔 것으로 한 번 더 판단합니다. 사람이 머지를 맡겼는지, 사람이 직접 머지하는 브랜치, 릴리스가 붙든 것, 사람이 읽지 않은 무거운 결정, 남은 단계입니다. 이런 것은 바뀌어도 head가 움직이지 않으므로, 앞서 기다리는 동안 바뀌면 드러나지 않습니다(#2031).
 
 ## User scenarios & acceptance *(mandatory)*
 
@@ -33,8 +43,8 @@ In each row a build or a fix pass was cut after its session wrote `.vscode/tasks
 | T3 the stage runs again | Given a chain that runs the cut stage again. Then the decision stands before that stage's session starts, and the stage's own commit marks only what changed after that | the daemon case of #469 that closes the daemon during the session, rewritten |
 | T4 a `.env` file | Given a cut stage that made or changed a `.env` file which the repository does not name as one it commits on purpose, or which git ignores. Then T1 to T3 hold for it, in the `.env` files' own heavy decision | a daemon case, red at the commit above |
 | T5 nothing differs | Given a cut stage that wrote no such file, or whose file was put back since. When the chain runs next. Then no decision is written, no commit is made, and the line's words are gone | a daemon case |
-| T6 there is nothing to read against | Given a kept read that does not read, or none though the cut stage names a file it was allowed to write. Then the decision says that Owlery did not read what became of the files, and names those the stage was allowed to write. Where neither stands, nothing is told | cases of the new module |
-| T7 a delegated merge | Given a cut fix pass, a chain that has not run since, and a pull request that is owed its merge on every other condition, as after a person who fixed, inspected in a pane and pushed by hand. When the watch reads the pull request. Then Owlery commits the decision, calls no `gh pr merge`, and the pull request says that the merge waits because of it. The head moved, so a later merge also waits for a cleared inspection there, and for the decision to be read | a daemon case over the suite's stand-in for `gh`, which holds every call, red at the commit above |
+| T6 there is nothing to read against | Given a kept read that does not read, or none though the cut stage names a file it was allowed to write. Then the decision says that Owlery did not read what became of the files, and names those the stage was allowed to write. Where neither stands, nothing is told, and both documents and the changelog say so | cases of the new module |
+| T7 a delegated merge | Given a cut fix pass, a chain that has not run since, and a pull request that is owed its merge on every other condition, as after a person who fixed, inspected in a pane and pushed by hand. When the watch reads the pull request. Then Owlery commits the decision, calls no `gh pr merge`, and the pull request says that the merge waits because of it. The head moved, so a later merge also waits for a cleared inspection there, and for the decision to be read. Where the head did not move, as after a commit a hook refused, the merge still waits for that read: what the daemon itself holds of a delegated merge, the unread decisions among it, is judged again right before the call, with nothing awaited between (`apps/desktop/src/daemon/daemon-pull-request.ts#PullRequestSubject.mergeStands`) | a daemon case over the suite's stand-in for `gh`, which holds every call, red at the commit above |
 | T8 a press of "Merge" | Given T7's work item, whose merge is not delegated. When the person presses "Merge". Then the same happens, and the press is refused with a sentence that says what was recorded and where it is read. A press after that is judged as any is | a daemon case |
 | T9 Owlery cannot commit now | Given T7 or T8 where the worktree stands on another branch, holds a merge under way, is busy with an act, runs a pane's stage, or holds a repository that is new or changed since the stage began (#470). Then nothing is written, no merge is asked, the sentence says why, and of such a repository its name and what to do with it, and the next read or press tries again | a daemon case for one of them; cases of the new module |
 | T10 git or a hook refuses the commit | Then the decision stands written in the worktree's record, where the line counts it, the log says so, the next commit of the record carries it, and the chain goes on, as for a failed stage's mark today. No merge is asked at that read or press | a daemon case with a hook that refuses once |
@@ -42,7 +52,7 @@ In each row a build or a fix pass was cut after its session wrote `.vscode/tasks
 | T12 a stage at work | Given a chain that runs. Then no read of the watch and no press reads against the kept read of the stage at work, or lets go of it | a daemon case |
 | T13 a cut commit | Given a stage whose session ended and whose commit was cut. Then the chain's run finishes its commit first, and what it says is not told again. A merge asked before that run is T15 | the daemon case of #469 for it, which stays; a case of the new module for the merge |
 | T15 a commit that waits | Given a stage whose commit the daemon keeps and has not made, as where a repository the stage left holds it back (#470) or the daemon ended before it was written, and a person who finished in a pane without continuing the chain. When the watch or a press would merge. Then Owlery commits each decision, question and step of that commit that the worktree's record lacks, in the commit's own words, and asks no merge that time. The sentence says what waited and where it is read. Of the files that run and the `.env` files nothing else is said, and the kept read is let go of. The commit made later finds those blocks standing and says none of them again. Where the record holds each of them already, the commit that waits holds no merge back. Where that commit does not read and the chain's newest stage has not finished, one heavy decision says that it does not and names the stage, no merge is asked that time, and what the kept read owes is told beside it. The file is left where it stands, with the ids of the decisions that stood before that telling, so it is told once | two daemon cases from the stage up to the press, red at the head of round 2; a case of the new module |
-| T16 unsigned commits | Given a cut stage whose session made a commit without a signature where git's settings sign commits (#2008). When the chain runs next, or the watch or a press would merge. Then the heavy decision of #2008 is told with what else the stage left, in the same commit, once for the work item, whether or not a file differs. A commit made after the session ended is not counted, where the daemon lived to keep the head the session left. Where it was killed during the session, every commit up to the branch's head counts. A commit the daemon keeps that holds this decision is T15's | daemon cases of the chain's next stage, of a rest and of a press, and of a person's own unsigned commit; cases of the new module |
+| T16 unsigned commits | Given a cut stage whose session made a commit without a signature where git's settings sign commits (#2008). When the chain runs next, or the watch or a press would merge. Then the heavy decision of #2008 is told with what else the stage left, in the same commit, once for the work item, whether or not a file differs. A commit made after the session ended is not counted, where the daemon lived to keep the head the session left. Where it was killed during the session, every commit up to the branch's head counts. Where the kept read does not read, or git no longer holds the head it names, nothing is told of the commits. A commit the daemon keeps that holds this decision is T15's | daemon cases of the chain's next stage, of a rest and of a press, and of a person's own unsigned commit; cases of the new module |
 | T14 other builds | Given a kept read written by the build of #469, also one that a round or an inspection of that build already passed over. Then this build tells it by T1 or T7. Given a stored stage that holds `runFilesChanged`. Then the field is dropped | a case of the kept read; a case of `apps/desktop/test/chain-store.test.ts` |
 | D1 the rule is written | Given the tree after the build. Then the items of `## Rule changes` stand in both editions | `node scripts/documents-check.mjs`; review reads the items against the diff |
 
@@ -70,12 +80,12 @@ The work changes no flow a user follows. The person meets the decision where the
   file: docs/architecture.md
   section: Agent adapters
   from: The read before the session stands in the run folder until the decision is written, so what a stage left that the daemon's end cut is named by the work item's next stage whose grant writes.
-  to: The read before the session stands in the run folder, with the read of the `.env` files, until the decision is written. What differs after a stage that the daemon's end cut is named in such a decision before the chain's next stage, whichever that is, and before Owlery asks a merge of the work item's pull request.
+  to: The read before the session stands in the run folder, with the read of the `.env` files, until the decision is written. What differs after a stage that the daemon's end cut is named in such a decision before the chain's next stage, whichever that is, and before Owlery asks a merge of the work item's pull request. Where the daemon kept no read at all, such a decision comes only where the stage was allowed to write a file of the list, and says that the files were not read.
 - change
   file: docs/architecture.ko.md
   section: 에이전트 어댑터
   from: 세션 앞에서 읽은 것은 그 결정이 적힐 때까지 실행 폴더에 남으므로, 데몬이 끝나면서 끊긴 단계가 남긴 것은 그 작업에서 파일을 쓰도록 허락받은 다음 단계가 밝힙니다.
-  to: 세션 앞에서 읽은 것은 `.env` 파일을 읽은 것과 함께 그 결정이 적힐 때까지 실행 폴더에 남습니다. 데몬이 끝나면서 단계가 끊긴 뒤에 달라져 있는 것은, 체인의 다음 단계가 무엇이든 그 단계보다 먼저, 그리고 Owlery가 작업의 풀 리퀘스트를 머지하기 전에 그런 결정으로 밝힙니다.
+  to: 세션 앞에서 읽은 것은 `.env` 파일을 읽은 것과 함께 그 결정이 적힐 때까지 실행 폴더에 남습니다. 데몬이 끝나면서 단계가 끊긴 뒤에 달라져 있는 것은, 체인의 다음 단계가 무엇이든 그 단계보다 먼저, 그리고 Owlery가 작업의 풀 리퀘스트를 머지하기 전에 그런 결정으로 밝힙니다. 데몬이 앞서 읽은 것을 전혀 남기지 못했으면, 그 단계가 위 목록의 파일을 쓰도록 허락받았을 때만 그런 결정이 오고, 그 결정은 파일을 읽지 못했다고 말합니다.
 - change
   file: docs/design.md
   section: Components and their states
@@ -140,7 +150,7 @@ The work changes no flow a user follows. The person meets the decision where the
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: since neither `git config --get` nor `git log --format=raw` enters one.
-  to: since neither `git config --get` nor `git log --format=raw` enters one. Those of a stage that the daemon's end cut are read before the chain's next stage, and before Owlery asks a merge of the work item's pull request, up to the head the session left, where the daemon kept it.
+  to: since neither `git config --get` nor `git log --format=raw` enters one. Those of a stage that the daemon's end cut are read before the chain's next stage, and before Owlery asks a merge of the work item's pull request, up to the head the session left, where the daemon kept it. Where the daemon cannot read the head from before that stage, or git no longer holds one of the two, nothing is said of them.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -150,7 +160,7 @@ The work changes no flow a user follows. The person meets the decision where the
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: `git config --get`도 `git log --format=raw`도 그 저장소에 들어가지 않기 때문입니다.
-  to: `git config --get`도 `git log --format=raw`도 그 저장소에 들어가지 않기 때문입니다. 데몬이 끝나면서 끊긴 단계의 커밋은 체인의 다음 단계보다 먼저, 그리고 Owlery가 작업의 풀 리퀘스트를 머지하기 전에 읽습니다. 세션이 남긴 head를 데몬이 적어 두었으면 그 head까지만 읽습니다.
+  to: `git config --get`도 `git log --format=raw`도 그 저장소에 들어가지 않기 때문입니다. 데몬이 끝나면서 끊긴 단계의 커밋은 체인의 다음 단계보다 먼저, 그리고 Owlery가 작업의 풀 리퀘스트를 머지하기 전에 읽습니다. 세션이 남긴 head를 데몬이 적어 두었으면 그 head까지만 읽습니다. 그 단계 앞의 head를 데몬이 읽지 못하거나 git에 두 head 가운데 하나가 더는 없으면, 그 커밋에 대해서는 아무 말도 하지 않습니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
