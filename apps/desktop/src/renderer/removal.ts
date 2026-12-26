@@ -39,7 +39,7 @@ let removal: Removal | undefined;
 let archiving: number | undefined;
 let archival: ReturnType<typeof archivalOf> | undefined;
 // The read of an archive's plan that the menu's press or the dialog waits on, with its work item; the plan the dialog draws, or null while it is read; and the ignored folders whose "Keep" the person checked.
-let archivePlanAsked: { requestId: number; id: number } | undefined;
+let archivePlanAsked: { requestId: number; id: number; byDialog: boolean } | undefined;
 let archivePlan: ArchivePlan | null = null;
 const archiveKept = new Set<string>();
 const archiveRemove = byId<HTMLInputElement>("archive-remove");
@@ -359,7 +359,7 @@ export function readArchivePlan(): void {
   }
   archivePlan = null;
   const requestId = request();
-  archivePlanAsked = { requestId, id };
+  archivePlanAsked = { requestId, id, byDialog: true };
   send({ type: "planArchive", requestId, id });
   showArchive();
 }
@@ -376,16 +376,16 @@ export function archive(workItemId: number): void {
   const workItem = held.workItems.find((known) => known.id === workItemId);
   if (!workItem) return;
   const requestId = request();
-  archivePlanAsked = { requestId, id: workItemId };
+  archivePlanAsked = { requestId, id: workItemId, byDialog: false };
   tell(`Reading what an archive of ${workItem.title} keeps.`);
   send({ type: "planArchive", requestId, id: workItemId });
 }
 
-/** Takes the daemon's answer to a read of an archive's plan: the dialog open on its work item draws it, and the menu's press opens the dialog on it or archives at once (`archive`). Either answer is taken once no press is held (./draws), where no later read of a plan was asked by then, and the menu's is judged against the lists as they are then. It answers whether the read was one of these. */
+/** Takes the daemon's answer to a read of an archive's plan: a read the dialog asked for is drawn by it, and dropped where the person closed it meanwhile, and one the menu's press asked for opens the dialog on it or archives at once (`archive`). Either answer is taken once no press is held (./draws), where no later read of a plan was asked by then, and the menu's is judged against the lists as they are then. It answers whether the read was one of these. */
 export function takeArchivePlan(requestId: number, plan: ArchivePlan): boolean {
   if (archivePlanAsked?.requestId !== requestId) return false;
-  const { id } = archivePlanAsked;
-  if (!sessionsDialog.open) {
+  const { id, byDialog } = archivePlanAsked;
+  if (!byDialog) {
     frontDraws.draw(() => {
       if (archivePlanAsked?.requestId !== requestId) return;
       archivePlanAsked = undefined;
@@ -422,15 +422,16 @@ function openArchive(id: number, plan: ArchivePlan): void {
   byId("sessions-cancel").focus();
 }
 
-/** Takes the daemon's refusal of a read of an archive's plan: the dialog open on it shows it, and a press of the menu's item has it said in the status line. Where the daemon, of an earlier build, does not know the read (`unknown`), the refusal is taken as a plan that keeps the folder (`view/removal.ts#keptFolderPlan`), so the archive runs as that daemon archives. The refusal is taken once no press is held (./draws), as the plan is. It answers whether the read was one of these. */
+/** Takes the daemon's refusal of a read of an archive's plan: a read the dialog asked for is shown in it, and dropped where the person closed it meanwhile, and one the menu's press asked for is said in the status line. Where the daemon, of an earlier build, does not know the read (`unknown`), the refusal is taken as a plan that keeps the folder (`view/removal.ts#keptFolderPlan`), so the archive runs as that daemon archives. The refusal is taken once no press is held (./draws), as the plan is. It answers whether the read was one of these. */
 export function takeArchivePlanRefused(requestId: number, refusal: string, unknown: boolean): boolean {
   if (archivePlanAsked?.requestId !== requestId) return false;
   if (unknown) return takeArchivePlan(requestId, keptFolderPlan(refusal));
   draws.draw(() => {
     if (archivePlanAsked?.requestId !== requestId) return;
+    const { byDialog } = archivePlanAsked;
     archivePlanAsked = undefined;
-    if (sessionsDialog.open) SESSIONS.error.textContent = refusal;
-    else tell(refusal);
+    if (!byDialog) tell(refusal);
+    else if (sessionsDialog.open) SESSIONS.error.textContent = refusal;
   });
   return true;
 }

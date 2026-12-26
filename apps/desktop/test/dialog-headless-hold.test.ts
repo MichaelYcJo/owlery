@@ -11,7 +11,8 @@
 // drew before the press must still stand during it, and the release must
 // reach Cancel and close the dialog. A second case holds the press over the
 // daemon's answer that the removal, archive, delete and restore dialogs wait
-// for once they are open, which the page holds back until the press.
+// for once they are open, which the page holds back until the press. A third
+// has the plan the archive dialog reads again come once the person left it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -192,5 +193,44 @@ describe("the dialogs that the window draws at an agent's begin or end, in the b
     seen.restore = await pressedOverAnswer("restore-dialog", "#restore-cancel", 1);
 
     for (const [dialog, [before, during]] of Object.entries(seen)) expect(during, dialog).toBe(before);
+  });
+
+  it("drops the answer to the plan the archive dialog reads again where the person left the dialog, a refusal that came during the press on Cancel and a plan that came after it", async () => {
+    await told({ type: "headless", headless: working(3_000) });
+    /** Opens the archive dialog, has its archive refused, and gives the request of the plan the dialog then reads, which the page holds back. */
+    const readAgain = async (): Promise<number> => {
+      await openArchive();
+      await app.evaluate(holdBack(["archiveWorkItem", "planArchive"]));
+      await app.click("#sessions-submit");
+      await app.until(`window.__held.length === 1`, "the archive held back");
+      const { requestId } = JSON.parse(await value<string>("window.__held.pop()")) as { requestId: number };
+      await told({ type: "error", requestId, message: "The archive was refused." });
+      await app.until(`window.__held.length === 1`, "the plan's read held back");
+      return (JSON.parse(await value<string>("window.__held[0]")) as { requestId: number }).requestId;
+    };
+    /** What stands in the window once each draw a press held has run: such a draw is put on a timer at the release, before this one. */
+    const after = async (): Promise<unknown> => {
+      await app.evaluate("void setTimeout(() => { window.__drawn = true; }, 0)");
+      await app.until("window.__drawn === true", "the draws the press held");
+      await app.evaluate("window.__drawn = false");
+      return value(`({ open: document.getElementById("sessions-dialog").open, status: document.getElementById("status").textContent })`);
+    };
+    const left = { open: false, status: await value<string>(`document.getElementById("status").textContent`) };
+
+    const refused = await readAgain();
+    const held = await app.press("#sessions-cancel");
+    await told({ type: "error", requestId: refused, message: "The plan was refused." });
+    expect(await value<string>(`document.getElementById("sessions-error").textContent`)).toBe("The archive was refused.");
+    await held.release();
+    await dialogClosed("sessions-dialog");
+    expect(await after()).toEqual(left);
+
+    await app.evaluate("window.__letGo()");
+    await readAgain();
+    await app.click("#sessions-cancel");
+    await dialogClosed("sessions-dialog");
+    await app.evaluate("window.__letGo()");
+    await app.until("window.__came === 1", "the plan");
+    expect(await after()).toEqual(left);
   });
 });
