@@ -131,3 +131,39 @@ No note.
 target: a0d250d8d7ed849b08948d6f3ba44395e2a4c202 against e48f916388d32a2716ef117586fc134ecea7df11
 Verdict: withheld reason: no broad run at HEAD, since the run at a0d250d8d failed twice in citations.test.ts and merge-ask.test.ts; the crafter's citation at apps/desktop/test/cut-stage-files.test.ts:368 names nothing; the case at apps/desktop/test/merge-ask.test.ts:139 expects a read that beforeMerge now holds back; daemon-pull-request.ts#mergeRead asks a delegated merge over a heavy decision told in a refused commit while it waited, which agentory/threads/1798183522-a-role-session-commits-where-commits-are-signed/changelog.md:6 and docs/architecture.md:511 say waits to be read; changelog.md:10 and docs/architecture.md:153 say a failed comparison is told, and with nothing kept and no file allowed none is; changelog.md:7, that other changelog:6 and docs/architecture.md:511 say a cut stage's unsigned commit is told, and with a kept read that does not read or a head git no longer holds none is
 ```
+
+## The run at 07ba3ce16: the reasons of the block above
+
+The runs were made in the same clone, moved to `07ba3ce16`.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| reason 1: the suite passes at the audited commit | `trail/gate.md`, its last block | read, once the broad run beside this inspection had ended | holds: the run at `07ba3ce16` against `dd8f45a04` passed, with exit 0 |
+| reasons 2 and 3: the citation resolves, and #705's case holds what the act before the look does | `apps/desktop/test/cut-stage-files.test.ts:368`, `apps/desktop/test/merge-ask.test.ts` | the diff of `7f2cfb977` read; the broad run ran both files | holds |
+| reason 4: a delegated merge waits until the person has read a decision told in a refused commit | `apps/desktop/src/daemon/daemon-pull-request.ts#mergeStands` | launcher over the probe of the first inspection, with a look of the person after it | holds: no merge was asked and the pull request named the heavy decisions; once the person had looked, the next read asked one merge and the pull request merged |
+| the same where a press tells it while the watch waits for the base | the finding 4 above, which had read it and not run it | launcher over a second probe: the press held in the hook, a read of the watch judged and waiting for the base, then the refusal | holds: the press said what it wrote and that git refused it, the watch asked no merge and named the heavy decision, and one merge went out after the look |
+| reason 5: the states in which nothing is said of the files | `changelog.md:11`, `docs/architecture.md`, `docs/architecture.ko.md` | launcher over a probe with nothing kept, with and without a file the stage was allowed to write | holds: told with one, silent without, as the texts say |
+| reason 6: the states in which nothing is said of an unsigned commit | `changelog.md:7`, the changelog of `1798183522-a-role-session-commits-where-commits-are-signed`, both editions | launcher over a probe with a kept read that does not read, a start git does not hold and an end git does not hold | holds: none of the three said anything of signatures |
+| each part of the last judgement has a case | `apps/desktop/test/merge-ask.test.ts` | launcher over `test/merge-ask.test.ts test/cut-files-merge.test.ts` with the last judgement, `whyNoRun` and the press's last offer taken out | holds: 4 of 24 failed, one for each value they name |
+| the merge of the base lost no sentence | `2baa83ea3` | each sentence of both editions of `docs/architecture.md` compared with both parents and their merge base | holds: none lost and none new |
+| each sentence of both changelogs | the two files | read against the code and the probes above | holds, but for the note below |
+| no merge is held with no way on | `daemon-pull-request.ts#mergeWaits`, `#mergeRead`, `daemon-merge-pull-request.ts#press` | read, and the two probes with a look after them | holds: the hold notes no merge as asked, so the next read of the watch judges it anew |
+
+## The change against the issue at 07ba3ce16
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| The names stay on the line until a heavy decision tells them | `daemon-chain-run.ts#runChain`, unchanged by the repair | holds |
+| No merge Owlery makes goes out while such names stand untold | `cut-stage-files.ts#beforeMerge`, `daemon-pull-request.ts#mergeStands`, `cut-files-merge.test.ts` | holds, and a delegated merge now waits for the read of the decision too |
+
+## Notes at 07ba3ce16
+
+| Record | What HEAD or the issue gives |
+|---|---|
+| the changelog of `1798183522-a-role-session-commits-where-commits-are-signed`, line 6, "where Owlery cannot read what it kept from before the stage" | It holds as well where Owlery could keep nothing, as `changelog.md:7` of this work says with "cannot read the start". A later edit may write "where Owlery kept nothing it can read from before the stage" |
+| `docs/architecture.md`, "A change of one of these moves no head", and its Korean twin | It is so of the change itself. The commit of a decision or of a change of the route, made after it, does move the head, and the look holds the merge there too. "Need not move the head" would say both |
+
+```aicd
+target: 07ba3ce16164acb771df27ce4304a175dd34e6ed against dd8f45a047091e42c3b7e1c07eda85f66d8c9d5a
+Verdict: cleared
+```
