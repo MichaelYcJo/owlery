@@ -11,9 +11,9 @@
 // reads them. An untracked file is read here, from disk, into the entry and
 // the hunk git prints for it once it is taken into the index with intent to
 // add.
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { lstat, open, readlink } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSide, DiffSource } from "../shared/protocol-diff";
 import { execGit } from "./bounded-git";
 import { branchHead, changesFrom } from "./branch-since-base";
@@ -81,9 +81,71 @@ function gitBytes(cwd: string, args: string[], bound: number): Promise<Buffer> {
   });
 }
 
+/** The sentence a read of a worktree that is gone is refused with, which names `what` was asked of it. */
+const goneSays = (worktree: string, what: string): string => `The worktree ${worktree} is gone, so Owlery cannot read ${what}.`;
+
+/** What a read asks of a worktree where its caller names nothing else. */
+const CHANGES = "its changes";
+
 /** Throws the sentence a read of a worktree that is gone is refused with, which names `what` was asked of it. */
-export function standing(worktree: string, what = "its changes"): void {
-  if (!existsSync(worktree)) throw new Error(`The worktree ${worktree} is gone, so Owlery cannot read ${what}.`);
+export function standing(worktree: string, what = CHANGES): void {
+  if (!existsSync(worktree)) throw new Error(goneSays(worktree, what));
+}
+
+/** When the worktree's own entry on the disk last changed, and that of the folder it stands in, or null where no worktree stands. */
+interface Placed {
+  own: bigint;
+  above: bigint;
+}
+
+/** Reads when a worktree was last placed (`Placed`). */
+function placedAt(worktree: string): Placed | null {
+  try {
+    return { own: statSync(worktree, { bigint: true }).ctimeNs, above: statSync(dirname(worktree), { bigint: true }).ctimeNs };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the worktree may have moved between two readings of its place. A move changes both times. A new entry at the worktree's top, as a build makes, changes its own alone, and a worktree made or removed beside it changes the folder's above alone, so neither has a read made again. */
+function placedAnew(before: Placed | null, after: Placed): boolean {
+  return before === null || (before.own !== after.own && before.above !== after.above);
+}
+
+/** How many times a read whose worktree moved under it is made again, so a folder whose times keep changing holds no answer back. */
+const READS_AGAIN = 2;
+
+/**
+ * What `read` gives of a worktree that stood through the whole of it. A git
+ * that starts while the worktree is away fails, and a read can answer that
+ * failure as what a file is, so the worktree's place is read before and after,
+ * from the disk alone and with no process.
+ *
+ * Where the worktree is gone once the read ended, the read is refused as one
+ * of a worktree that is gone, whatever it gave. `tellGone` tells every client
+ * so first, and answers whether the lists say it: where they do not, the
+ * worktree was back as they were composed, and the read is made again, since
+ * no later list would take the refusal back. Where the worktree moved and
+ * stands again, the read is made again, `READS_AGAIN` times at most, and the
+ * last one is the answer. A move of a folder further above the worktree, away
+ * and back within one read, changes neither time and is not seen.
+ */
+export async function whileStanding<T>(worktree: string, read: () => Promise<T>, tellGone: () => boolean): Promise<T> {
+  for (let again = READS_AGAIN; ; ) {
+    const before = placedAt(worktree);
+    const ended = await read().then((value) => ({ value }), (error: unknown) => ({ error }));
+    const after = placedAt(worktree);
+    if (after === null) {
+      if (tellGone()) throw new Error(goneSays(worktree, CHANGES));
+      continue;
+    }
+    if (again > 0 && placedAnew(before, after)) {
+      again -= 1;
+      continue;
+    }
+    if ("error" in ended) throw ended.error;
+    return ended.value;
+  }
 }
 
 /** The commit a client's hash names in the worktree, whole. It throws the sentence a name that is no hash, one git reads no commit at, and one git reads as a branch's or a tag's name, is refused with. */
