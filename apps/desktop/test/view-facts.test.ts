@@ -522,12 +522,12 @@ describe("setupSection", () => {
     expect(setupSection({ ...LOGIN, setup }, 9000)).toEqual({ says: "The command ended with code 0.", command: "pnpm install", keptNothing: "", copied: ["a.log", "b.log"], more: "and 5 more", failed: [{ path: ".env.secret", why: "EACCES: permission denied" }], runAgain: true });
   });
 
-  it("names each of the person's keep-out lines that kept nothing out, with the code of a character a person cannot see, says that its file was copied where one stood and that correcting the line takes nothing out of the worktree, and leaves every other word of the section as it is (S13, S15 of #2036)", () => {
+  it("names each of the person's keep-out lines that kept nothing out, with the code of a character a person cannot see and the white space at its end, says that a file it was meant to keep out may have been copied and that correcting the line takes nothing out of the worktree, and leaves every other word of the section as it is (S13, S15 of #2036)", () => {
     const setup = { ...RUNNING_SETUP, state: "succeeded" as const, exitCode: 0, endedAt: 2000 };
     const without = setupSection({ ...LOGIN, setup }, 9000);
-    const after = "A file such a line was meant to keep out was copied where one stood. Correcting the line takes nothing out of this worktree.";
+    const after = "A file such a line was meant to keep out may have been copied into this worktree. Correcting the line takes nothing out of this worktree.";
     expect(setupSection({ ...LOGIN, setup: { ...setup, idleKeepOuts: ["!config/prod.env"] } }, 9000)).toEqual({ ...without, keptNothing: `This line of "Your files to copy" kept nothing out:\n"!config/prod.env"\n${after}` });
-    expect(setupSection({ ...LOGIN, setup: { ...setup, idleKeepOuts: ["!a\u200b.env", "!b"] } }, 9000)?.keptNothing).toBe(`These lines of "Your files to copy" kept nothing out:\n"!a\u27e8U+200B\u27e9.env"\n"!b"\n${after}`);
+    expect(setupSection({ ...LOGIN, setup: { ...setup, idleKeepOuts: ["!a\u200b.env", "!b\t"] } }, 9000)?.keptNothing).toBe(`These lines of "Your files to copy" kept nothing out:\n"!a\u27e8U+200B\u27e9.env"\n"!b\t"\n${after}`);
   });
 
   it("is nothing for a work item whose repository named no setup, and for one a daemon of an earlier build sent without the field", () => {

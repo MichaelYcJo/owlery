@@ -14,7 +14,7 @@
 // (`worktree-setup.ts#beginSetup`), or by the one a ready worktree was taken
 // by (`ready-worktree.ts#ReadyKeeper.take`).
 import type { WorktreeSetup } from "../shared/protocol-work-item";
-import { type Included, linesOf, type PersonLine, readIncluded, takenIn, whyOf, withMatcher } from "./included-paths";
+import { type Included, isEmpty, linesOf, type PersonLine, readIncluded, takenIn, whyOf, withMatcher } from "./included-paths";
 
 /** An idle line of the person's patterns. */
 export interface IdleLine {
@@ -39,7 +39,8 @@ export async function idleAmong(repo: string, lines: PersonLine[], included: Pic
     const idle: IdleLine[] = [];
     for (const { line, leavesOut, pattern } of lines) {
       if (line.trim() === "") continue;
-      const acts = leavesOut ? (await matched(`${pattern}\n`, included.keptOut)).size > 0 : (await takenIn(repo, `${pattern}\n`, included.ignored)).length > 0;
+      // The copy passes over an empty pattern (`included-paths.ts#stepsOf`), which git would match with the name of each folder kept out.
+      const acts = isEmpty(pattern) ? false : leavesOut ? (await matched(`${pattern}\n`, included.keptOut)).size > 0 : (await takenIn(repo, `${pattern}\n`, included.ignored)).length > 0;
       if (!acts) idle.push({ line, leavesOut });
     }
     return idle;
@@ -81,5 +82,5 @@ export function idleSays({ lines, failure }: IdleLines): string | undefined {
   if (failure !== null) return `The settings are saved. Owlery could not tell what the lines of "Your files to copy" name: ${failure}`;
   if (lines.length === 0) return undefined;
   const head = lines.length === 1 ? 'This line of "Your files to copy" does nothing now:' : 'These lines of "Your files to copy" do nothing now:';
-  return [`The settings are saved. ${head}`, ...lines.map(({ line }) => `"${line}"`), "A file such a line was meant to keep out is copied where one stands. The line can stay for a file that does not exist yet."].join("\n");
+  return [`The settings are saved. ${head}`, ...lines.map(({ line }) => `"${line}"`), "A file such a line was meant to keep out may be copied into new worktrees. The line can stay for a file that does not exist yet."].join("\n");
 }

@@ -541,11 +541,11 @@ export const UNAPPROVED_SAYS = "The command did not run, since you had not appro
 /** What the "Setup" section says first of a work item that took the worktree its repository kept ready (`WorktreeSetup.takenReady`), before how the command ended. */
 export const TAKEN_READY_SAYS = "The setup ran ahead, in a worktree the repository kept ready.";
 
-/** What the "Setup" section says of the person's lines that were to keep a file out and kept nothing out, each on a line of its own between quotation marks, as the window shows a setup's text. */
+/** What the "Setup" section says of the person's lines that were to keep a file out and kept nothing out, each on a line of its own as the window shows a setup's text, between quotation marks, which keep in sight the white space at its end. */
 function keptNothingSays(lines: string[]): string {
   if (lines.length === 0) return "";
   const head = lines.length === 1 ? 'This line of "Your files to copy" kept nothing out:' : 'These lines of "Your files to copy" kept nothing out:';
-  return [head, ...lines.map((line) => `"${shownText(line)}"`), "A file such a line was meant to keep out was copied where one stood. Correcting the line takes nothing out of this worktree."].join("\n");
+  return [head, ...lines.map((line) => shownText(`"${line}"`)), "A file such a line was meant to keep out may have been copied into this worktree. Correcting the line takes nothing out of this worktree."].join("\n");
 }
 
 /**

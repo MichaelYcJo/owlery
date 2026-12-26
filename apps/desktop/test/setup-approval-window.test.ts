@@ -12,7 +12,7 @@
 // repository and take a command and patterns of the person's own, which a new
 // worktree gets with nothing written in the main checkout, and stay open at a
 // save of a pattern that does nothing, which the view of a work item made
-// with it names (#2036). The app's login shell is `/bin/sh`, and the
+// with it names, and at one the person typed over (#2036). The app's login shell is `/bin/sh`, and the
 // commands write one file in the worktree, whose lines the cases read. What
 // the daemon runs on each path stands in `daemon-setup-approval.test.ts` and
 // `daemon-person-setup.test.ts`, and what the window says and sends in
@@ -256,6 +256,32 @@ describe("a repository's setup in the built app", () => {
     // The command runs once the files are copied.
     await until(() => (ran(worktree) === "first\n" ? true : undefined), "the command's line in the new worktree", { read: () => ran(worktree) });
     expect(readdirSync(join(worktree, "config"))).toEqual(["dev.env"]);
+  });
+
+  it("stays open at an answer with no text where the person changed a field meanwhile, and saves that at the next press (S9 of #2036)", async () => {
+    const SAVED = `document.getElementById("settings-error").textContent.startsWith("The settings are saved as they were when you pressed Save.") && ${CARRIED_OUT} && !document.getElementById("settings-submit").disabled`;
+    await value(holdEach("setRepository"));
+    await openSettings();
+    const before = await value<string>(PATTERNS_FIELD);
+    await typeInSettings("settings-own-patterns", `${before}\n# one`);
+    await app.click("#settings-submit");
+    await app.until(`window.__held.length === 1`, "the save held in the page");
+    await typeInSettings("settings-own-patterns", `${before}\n# two`);
+    await value("window.__letGo()");
+    await app.until(SAVED, "the settings open, saying that the save holds what stood at the press");
+    expect([await value<string>(PATTERNS_FIELD), storedPatterns()]).toEqual([`${before}\n# two`, `${before}\n# one`]);
+    await app.click("#settings-submit");
+    await app.until(`window.__held.length === 1`, "the save of what was typed meanwhile");
+    // Another field than those of the person's own setup.
+    await typeInSettings("settings-name", "Typed");
+    await value("window.__letGo(true)");
+    await app.until(SAVED, "the settings open for the name typed meanwhile");
+    expect([await value<string>(`document.getElementById("settings-name").value`), storedPatterns()]).toEqual(["Typed", `${before}\n# two`]);
+    await typeInSettings("settings-name", "");
+    await typeInSettings("settings-own-patterns", before);
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+    expect(storedPatterns()).toBe(before);
   });
 
   it("sends what is typed while a save is answered at the next press, shows the answer in the status line where the settings closed before it, and draws a refusal after it as a refusal (S2, S11 of #2036)", async () => {

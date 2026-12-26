@@ -18,8 +18,8 @@ export interface Asking {
   error: HTMLElement;
   button: HTMLButtonElement;
   code?: true;
-  /** What the dialog does once a request was carried out and the daemon's answer carries a text for the person: the dialog then stays open with that text in the refusal's place. A dialog without it closes at every such answer. */
-  said?: () => void;
+  /** What the dialog says once the request was carried out, given the text the daemon's answer carries for the person, where it carries one: the dialog then stays open with that in the refusal's place, or closes where it is undefined. A dialog without it closes at every such answer. */
+  said?: (text: string | undefined) => string | undefined;
 }
 
 // The requests a dialog waits on, each with its dialog. An opening forgets the requests of the opening before it, so an answer that arrives late closes no dialog that opened since.
@@ -56,25 +56,24 @@ export function ask(of: Asking, message: (requestId: number) => ClientMessage): 
   send(message(requestId));
 }
 
-/** Shows a text in the place of a dialog's refusal: a refusal, or, where `carriedOut`, what the daemon said of a request it carried out, which stands in the colour of what waits on the person and not in a failure's. */
+/** Shows a text in the place of a dialog's refusal: a refusal, or, where `carriedOut`, what is said of a request the daemon carried out, which stands in the colour of what waits on the person and not in a failure's. */
 export function showAnswer(of: Asking, text: string, carriedOut = false): void {
   of.error.classList.toggle("carried-out", carriedOut);
   of.error.replaceChildren(...(of.code === true ? codeNodes(text) : [text]));
 }
 
-/** Takes the daemon's answer to a dialog's request: a refusal is shown in the dialog, and `done` closes it, unless it carries the text `said` and the dialog stays for one (`Asking.said`), which it then shows in the refusal's place. It answers whether the dialog took the answer: one that closed meanwhile takes none. */
+/** Takes the daemon's answer to a dialog's request: a refusal is shown in the dialog, and `done`, with the text `said` it may carry, closes it, unless the dialog has something to say of it (`Asking.said`), which it then shows in the refusal's place. It answers whether the dialog took the answer: one that closed meanwhile takes none. */
 export function answered(requestId: number, refusal: string | null, said?: string): boolean {
   const of = asking.get(requestId);
   if (!of) return false;
   asking.delete(requestId);
   if (!of.dialog.open) return false;
-  const text = refusal ?? (of.said === undefined ? undefined : said);
+  const text = refusal ?? of.said?.(said);
   if (text === undefined) {
     of.dialog.close();
   } else {
     showAnswer(of, text, refusal === null);
     of.button.disabled = false;
-    if (refusal === null) of.said?.();
   }
   return true;
 }

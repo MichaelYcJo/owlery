@@ -60,6 +60,7 @@ describe("idleLines", () => {
     ["a folder's line where later ones take in again, file by file, all the folder holds", "!config/deep/\nconfig/deep/a.txt\n!nothing\nconfig/deep/b.txt\n", ["!config/deep/", "!nothing"]],
     ["a line that adds a file git tracks, one git does not ignore or one that does not stand, and not one the repository names too (S8)", "tracked.txt\nseen.txt\nlocal.key\n.env\nconfig/dev.env\n", ["tracked.txt", "seen.txt", "local.key"]],
     ["an exclamation mark alone, and no blank line and no comment (S8)", "\n  \n\t\n# !config/prdo.env\n!\n", ["!"]],
+    ["an exclamation mark with spaces or a line end alone after it, beside a folder that is kept out (S8)", "\ufeff! \n!config/deep/\n! \n!\r\n!  \r\n", ["\ufeff! ", "! ", "!", "!  "]],
     ["lines of both kinds in the order they were written, without their line ends", "!config/prdo.env\r\nlocal.key\r\n!config/prod.env\r\n!nothing\r\n", ["!config/prdo.env", "local.key", "!nothing"]],
   ])("names %s", async (_, own, expected) => {
     expect(await idle(own)).toEqual(expected);
@@ -100,9 +101,9 @@ describe("idleKeepOuts", () => {
 describe("idleSays", () => {
   const line = (text: string) => ({ line: text, leavesOut: text.startsWith("!") });
 
-  it("says that the settings are saved and names each line whole between quotation marks, and that its file is copied where one stands and that it can stay (S1, S3)", () => {
-    expect(idleSays({ lines: [line(" !config/prod.env")], failure: null })).toBe('The settings are saved. This line of "Your files to copy" does nothing now:\n" !config/prod.env"\nA file such a line was meant to keep out is copied where one stands. The line can stay for a file that does not exist yet.');
-    expect(idleSays({ lines: [line("!a"), line("b")], failure: null })).toBe('The settings are saved. These lines of "Your files to copy" do nothing now:\n"!a"\n"b"\nA file such a line was meant to keep out is copied where one stands. The line can stay for a file that does not exist yet.');
+  it("says that the settings are saved and names each line whole between quotation marks, that a file it was meant to keep out may be copied, and that the line can stay (S1, S3)", () => {
+    expect(idleSays({ lines: [line(" !config/prod.env")], failure: null })).toBe('The settings are saved. This line of "Your files to copy" does nothing now:\n" !config/prod.env"\nA file such a line was meant to keep out may be copied into new worktrees. The line can stay for a file that does not exist yet.');
+    expect(idleSays({ lines: [line("!a"), line("b")], failure: null })).toBe('The settings are saved. These lines of "Your files to copy" do nothing now:\n"!a"\n"b"\nA file such a line was meant to keep out may be copied into new worktrees. The line can stay for a file that does not exist yet.');
   });
 
   it("says that the settings are saved and why the lines could not be read (S10), and nothing where each line does something (S9)", () => {

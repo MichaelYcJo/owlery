@@ -107,7 +107,7 @@ export interface PersonLine {
 }
 
 /** Whether git reads a pattern as an empty line: it trims the spaces, and matches the empty pattern that is left with the end of each folder's name. */
-const isEmpty = (pattern: string): boolean => /^[ \r]*$/u.test(pattern);
+export const isEmpty = (pattern: string): boolean => /^[ \r]*$/u.test(pattern);
 
 /** The lines of the person's patterns in their order, without the comments and the empty lines; a `!` with nothing after it is among them. Without its `!`, a line that goes on with `#` or `!` would be a comment or would take back, so it gets the backslash with which git reads the character as itself. */
 export function linesOf(own: string): PersonLine[] {
