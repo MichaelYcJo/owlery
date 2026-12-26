@@ -12,6 +12,6 @@ Issue #1248: a work item can wait for other work to merge before its build start
 What to know:
 
 - "Start without…" is refused, for instance, while an agent works in the work item, while its broad gate runs or waits its turn, or while `frame/plan.md` or `routing.md` holds a change that is not committed. The dialog then says why, and nothing is written.
-- A commit hook of yours can refuse the commit. Nothing starts then, and Owlery puts both files back. If the hook changed words in one of them first, or you did, Owlery leaves that file alone. The dialog then names it and says which line there is Owlery's, so you can take that line out, or take the file back, before you commit.
+- A commit hook of yours can refuse the commit. Nothing starts then, and Owlery puts both files back. If the hook changed words in one of them first, or you did, Owlery leaves that file alone. The dialog then names it and says which line there is Owlery's, and what a line it changed read before. Undo that line, or take the file back, before you commit.
 - The work item's line in the inbox does not say that its build waits. Only its view does.
 - If Owlery is killed in the moment between writing the two files and committing them, the change stays there uncommitted, and the next "Start without…" is refused and names the files. Commit them or take the change back.

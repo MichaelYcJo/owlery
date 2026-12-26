@@ -167,7 +167,7 @@ export class WaitWordSubject {
    * person's, is left as it stands, and so is one the write back fails on. The
    * word takes no line of its own out of such a file, since nothing tells its
    * lines for sure from what another wrote. The refusal names the file with
-   * the word's change in it, for the person to take out.
+   * the word's change in it, for the person to undo.
    */
   private async committed(word: StartWithout): Promise<Refused | null> {
     const turn = () => startWithoutTurn({ whyNoRun: () => this.uses.whyNoRun(word.workItemId), workItem: () => this.uses.store.workItem(word.workItemId), chainRuns: () => this.uses.chains.has(word.workItemId), whatRuns: (item) => this.uses.whatRuns(item) });

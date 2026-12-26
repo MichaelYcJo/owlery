@@ -184,7 +184,7 @@ describe("a person's word that a build starts without work it waits for (#1248)"
       const message =
         row.left.length === 0
           ? "The build was not started without that work, since the commit that records it failed: the hook refuses"
-          : `The build was not started without that work. ${row.left.join(" and ")} changed while the commit that records it ran, or could not be written back, so Owlery left ${them}. Owlery's own change can still stand there: ${row.left.map((path) => holds[path]).join("; ")}. Take that change out, or take ${files} back, before you commit. The commit failed: the hook refuses`;
+          : `The build was not started without that work. ${row.left.join(" and ")} changed while the commit that records it ran, or could not be written back, so Owlery left ${them}. Owlery's own change can still stand there: ${row.left.map((path) => holds[path]).join("; ")}. Undo that change, or take ${files} back, before you commit. The commit failed: the hook refuses`;
       expect(answer, row.is).toMatchObject({ type: "error", message });
       const kept = (path: string, name: string, before: string): string => (row.left.includes(path) ? readFileSync(join(hooks, name), "utf8") : before);
       expect([text(PLAN), text(ROUTING)], row.is).toEqual([kept(PLAN, "plan-left", row.plan), kept(ROUTING, "routing-left", row.routing)]);

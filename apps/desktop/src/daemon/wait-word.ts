@@ -93,13 +93,13 @@ export function looseSays(paths: readonly string[]): string {
  * program or a person wrote in while the commit ran, as a hook that rewrites
  * it before it refuses, and one that could not be written back. Such a file
  * can still hold the word's change, so the refusal names it with that change
- * (`wordWritten`), which the person takes out.
+ * (`wordWritten`), which the person undoes.
  */
 export function commitRefusedSays(why: string, left: readonly { path: string; holds: string }[] = []): string {
   if (left.length === 0) return `The build was not started without that work, since the commit that records it failed: ${why.trim()}`;
   const [them, stand, files] = left.length === 1 ? ["it", "it stands", "the file"] : ["them", "they stand", "the files"];
   // Git's reason stands last, since it can take several lines and end with no full stop.
-  return `The build was not started without that work. ${joinedWithAnd(left.map(({ path }) => path))} changed while the commit that records it ran, or could not be written back, so Owlery left ${them} as ${stand}. Owlery's own change can still stand there: ${left.map(({ path, holds }) => `in ${path}, ${holds}`).join("; ")}. Take that change out, or take ${files} back, before you commit. The commit failed: ${why.trim()}`;
+  return `The build was not started without that work. ${joinedWithAnd(left.map(({ path }) => path))} changed while the commit that records it ran, or could not be written back, so Owlery left ${them} as ${stand}. Owlery's own change can still stand there: ${left.map(({ path, holds }) => `in ${path}, ${holds}`).join("; ")}. Undo that change, or take ${files} back, before you commit. The commit failed: ${why.trim()}`;
 }
 
 /** The two files of a work item's directory a word writes, each with its path from the worktree's top. */
