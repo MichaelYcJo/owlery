@@ -9,8 +9,8 @@
 // through that client. The page's socket is wrapped: it
 // notes each read of the tab that waits for its answer and what the daemon
 // last said holds the work item, and it can hold the reads of the list, those
-// of a file's lines or the acts of the staging controls back and let them go one by one, and send one request under a type the daemon
-// does not know, which the daemon refuses.
+// of a file's lines or the acts of the staging controls back and let them go one by one, give the page the daemon's last lists once more, and send
+// one request under a type the daemon does not know, which the daemon refuses.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
