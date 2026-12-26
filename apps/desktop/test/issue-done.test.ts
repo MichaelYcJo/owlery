@@ -33,7 +33,7 @@ describe("the read of an issue a build waits for, by one page of its mentions", 
     expect([at("2026-12-20T09:59:59Z"), at("2026-12-20T10:00:00Z"), at("2026-12-20T10:00:01Z")]).toEqual([0, 0, 1]);
   });
 
-  it("gives what GitHub names as what closed a closed issue, a merged pull request's merge commit or the commit, and nothing where a person closed it, where the pull request did not merge, or where the issue was opened again since (S1, S3, S6)", () => {
+  it("gives what GitHub names as what closed a closed issue, a merged pull request's merge commit or the commit, with its repository where that is another, and nothing where a person closed it, where the pull request did not merge, or where the issue was opened again since (S1, S3, S6)", () => {
     const pull = { __typename: "PullRequest", number: 40, merged: true, mergeCommit: { oid: commit(40) } };
     const closer = (by: unknown, state = "CLOSED") => {
       const { closed, closer: named } = read(issuePage([], { state, closer: by }));
@@ -41,6 +41,11 @@ describe("the read of an issue a build waits for, by one page of its mentions", 
     };
     expect(closer(pull)).toEqual([true, { pullRequest: 40, commit: commit(40) }]);
     expect(closer({ __typename: "Commit", oid: commit(9) })).toEqual([true, { pullRequest: null, commit: commit(9) }]);
+    const [here, other] = ["owner/project", "owner/other"].map((nameWithOwner) => ({ repository: { nameWithOwner } }));
+    expect([pull, { __typename: "Commit", oid: commit(9) }].map((by) => [closer({ ...by, ...here })[1], closer({ ...by, ...other })[1]])).toEqual([
+      [{ pullRequest: 40, commit: commit(40) }, { pullRequest: 40, commit: commit(40), of: "owner/other" }],
+      [{ pullRequest: null, commit: commit(9) }, { pullRequest: null, commit: commit(9), of: "owner/other" }],
+    ]);
     expect(closer(null)).toEqual([true, null]);
     expect(closer({ __typename: "ProjectV2" })).toEqual([true, null]);
     expect(closer({ ...pull, merged: false, mergeCommit: null })).toEqual([true, null]);

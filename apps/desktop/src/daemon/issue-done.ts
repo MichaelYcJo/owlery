@@ -16,15 +16,15 @@ import { closingIssues } from "./release-close";
 export const MENTIONS_PAGE = 100;
 
 /** The query of one page: the issue's state, its last close with what closed it, when it was last opened again, and `MENTIONS_PAGE` of its mentions before the cursor given, the newest where none is given, with how many it has and the cursor of the page before. It holds no `mutation`, and its name tells it from Owlery's other reads of `gh api graphql`. */
-export const ISSUE_DONE_QUERY = `query IssueDone($owner: String!, $name: String!, $number: Int!, $cursor: String) { repository(owner: $owner, name: $name) { nameWithOwner issue(number: $number) { state closed: timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { closer { __typename ... on Commit { oid } ... on PullRequest { number merged mergeCommit { oid } } } } } } reopened: timelineItems(last: 1, itemTypes: [REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt } } } mentions: timelineItems(last: ${String(MENTIONS_PAGE)}, before: $cursor, itemTypes: [CROSS_REFERENCED_EVENT]) { totalCount pageInfo { hasPreviousPage startCursor } nodes { ... on CrossReferencedEvent { source { __typename ... on PullRequest { number mergedAt body mergeCommit { oid } repository { nameWithOwner } } } } } } } } }`;
+export const ISSUE_DONE_QUERY = `query IssueDone($owner: String!, $name: String!, $number: Int!, $cursor: String) { repository(owner: $owner, name: $name) { nameWithOwner issue(number: $number) { state closed: timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { closer { __typename ... on Commit { oid repository { nameWithOwner } } ... on PullRequest { number merged mergeCommit { oid } repository { nameWithOwner } } } } } } reopened: timelineItems(last: 1, itemTypes: [REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt } } } mentions: timelineItems(last: ${String(MENTIONS_PAGE)}, before: $cursor, itemTypes: [CROSS_REFERENCED_EVENT]) { totalCount pageInfo { hasPreviousPage startCursor } nodes { ... on CrossReferencedEvent { source { __typename ... on PullRequest { number mergedAt body mergeCommit { oid } repository { nameWithOwner } } } } } } } } }`;
 
 /** The arguments after `gh api graphql` of the read of the issue's page before `cursor`, or of its newest page where it is null: the owner and the name are `gh`'s own placeholders, which it fills from the remotes of the folder it runs in. */
 export function issueDoneArgs(issue: number, cursor: string | null): string[] {
   return ["-F", "owner={owner}", "-F", "name={repo}", "-F", `number=${String(issue)}`, ...(cursor === null ? [] : ["-f", `cursor=${cursor}`]), "-f", `query=${ISSUE_DONE_QUERY}`];
 }
 
-/** What closes the issue: a merged pull request by its number, with the commit of its merge, or null where GitHub names none, or a commit alone. */
-export type Closing = { pullRequest: number; commit: string | null } | { pullRequest: null; commit: string };
+/** What closes the issue: a merged pull request by its number, with the commit of its merge, or null where GitHub names none, or a commit alone; and in `of` the repository it stands in, by its owner and name, only where that is not the issue's. */
+export type Closing = ({ pullRequest: number; commit: string | null } | { pullRequest: null; commit: string }) & { of?: string };
 
 /** One page of the answer: whether the issue reads closed, what GitHub names as what closed it while it does, or null, the merged pull requests on the page whose descriptions close it, the newest mention first, how many mentions the issue has in all, and the cursor of the page's oldest mention, with whether an older page stands before it. */
 export interface IssuePage {
@@ -45,12 +45,14 @@ const oidOf = (node: unknown): string | null => (isRecord(node) && typeof node.o
 /** The nodes of a connection of the answer, or null where the value is no connection. GitHub gives null in the place of a node it does not show the person. */
 const nodesOf = (connection: unknown): unknown[] | null => (isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes : null);
 
-/** What closed the issue by its last close, or null where a person closed it by hand or something that is no merged pull request and no commit did. */
-function closerOf(event: unknown): Closing | null {
+/** What closed the issue of the repository `own` by its last close, or null where a person closed it by hand or something that is no merged pull request and no commit did. A pull request or a commit of another repository closes it too, where its text names the issue with this repository. */
+function closerOf(event: unknown, own: string): Closing | null {
   const closer = isRecord(event) ? event.closer : null;
   if (!isRecord(closer)) return null;
-  if (closer.__typename === "Commit" && typeof closer.oid === "string") return { pullRequest: null, commit: closer.oid };
-  return closer.__typename === "PullRequest" && closer.merged === true && typeof closer.number === "number" ? { pullRequest: closer.number, commit: oidOf(closer.mergeCommit) } : null;
+  const stands = isRecord(closer.repository) ? closer.repository.nameWithOwner : undefined;
+  const of = typeof stands === "string" && stands !== own ? { of: stands } : {};
+  if (closer.__typename === "Commit" && typeof closer.oid === "string") return { pullRequest: null, commit: closer.oid, ...of };
+  return closer.__typename === "PullRequest" && closer.merged === true && typeof closer.number === "number" ? { pullRequest: closer.number, commit: oidOf(closer.mergeCommit), ...of } : null;
 }
 
 /**
@@ -87,5 +89,5 @@ export function issuePageOf(text: string, issue: number): IssuePage {
   }
   const closed = read.state === "CLOSED";
   // GitHub gives a page's mentions the oldest first.
-  return { closed, closer: closed ? closerOf(closes[0]) : null, closings: closings.reverse(), mentions: totalCount, cursor, older: pageInfo.hasPreviousPage };
+  return { closed, closer: closed ? closerOf(closes[0], repository.nameWithOwner) : null, closings: closings.reverse(), mentions: totalCount, cursor, older: pageInfo.hasPreviousPage };
 }

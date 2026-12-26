@@ -86,6 +86,7 @@ function elsewhereSays(issue: number, done: IssueDone | undefined, base: HoldBas
   switch (done?.is) {
     case "unheld": {
       const { by } = done;
+      if (by.of !== undefined) return `${named} was closed on GitHub by ${by.pullRequest === null ? `the commit ${by.commit.slice(0, 7)}` : `the pull request #${String(by.pullRequest)}`} of another repository, \`${by.of}\`, so nothing says that its work is in \`${base.name}\``;
       if (by.pullRequest === null) return unheldSays(`${named} was closed on GitHub by the commit`, by.commit, base);
       const merged = `${named}'s pull request #${String(by.pullRequest)} merged`;
       return by.commit === null ? `${merged}, and GitHub names no commit of that merge` : unheldSays(`${merged} as`, by.commit, base);
