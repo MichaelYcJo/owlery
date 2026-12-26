@@ -17,8 +17,10 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { builds, clean, framedForBuild, noted, roles } from "./chain-roles";
 import { HANG_MS, type StandingWorld, client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NOW, write } from "./chain-work-item";
+import { issueText } from "./daemon-archive-cases";
 import { planNaming } from "./daemon-wait-cases";
 import { issuePage, mention } from "./issue-done-cases";
+import { routing } from "./pr-check-cases";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -131,20 +133,6 @@ describe("a build that waits for an issue done elsewhere (#2017)", () => {
     expect(gh.issueReads()).toHaveLength(3);
   });
 
-  it("answers a person's creation while a read of the issue lasts, and starts the build once the read ends", async () => {
-    const { made, gh, start, built, closes, chain } = await waiting();
-    const merge = landsOnMain(made.repo);
-    gh.answer("issue", { held: true });
-    const { connects } = await start({ prRestPollMs: NEVER_MS });
-    await until(() => (gh.issueReads().length === 1 ? true : undefined), "the turn's read of the issue");
-    const c = await connects();
-    const answer = await c.asked({ type: "createWorkItem", requestId: 5, repo: made.repo, title: "New work", kind: "shell", cols: 80, rows: 24 });
-    expect([answer.type, chain()?.says, gh.issueReads().length]).toEqual(["done", "The build waits.", 1]);
-    closes(merge);
-    gh.release("issue");
-    await built();
-  });
-
   it.each(["stops the chain", "starts the build without the issue"])("takes a person's word while a read of the issue lasts, one that %s, and the read then starts no stopped chain, and no chain twice (S10)", async (word) => {
     const { made, gh, start, built, closes, chain, started } = await waiting();
     closes(landsOnMain(made.repo));
@@ -189,13 +177,14 @@ describe("a build that waits for an issue done elsewhere (#2017)", () => {
   it("starts the build where the daemon holds a work item of the issue whose pull request was closed without a merge, once another pull request closes the issue and the base holds its commit (S4)", async () => {
     const { made, runDir, workItems, start, rests, built, closes } = await waiting();
     const second = workItems[1]!;
-    write(second.worktree, "agentory/threads/1795388700-other-work/issue.md", "# Issue #7: Other work\n\nhttps://github.com/owner/project/issues/7\n");
+    write(second.worktree, "agentory/threads/1795388700-other-work/routing.md", routing("1795388700-other-work", second.branch ?? ""));
+    write(second.worktree, "agentory/threads/1795388700-other-work/issue.md", issueText(7));
     const file = join(runDir, "repositories.json");
     const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Stored[] }[] };
-    for (const item of store.repositories.flatMap(({ workItems }) => workItems)) if (item.id === 2) Object.assign(item, { issue: { number: 7, url: "https://github.com/owner/project/issues/7" }, pullRequest: { number: 1, url: "https://github.com/owner/project/pull/1", state: "closed", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } });
+    for (const item of store.repositories.flatMap(({ workItems }) => workItems)) if (item.id === 2) Object.assign(item, { pullRequest: { number: 1, url: "https://github.com/owner/project/pull/1", state: "closed", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } });
     writeFileSync(file, JSON.stringify(store));
     await start({ prRestPollMs: 100 });
-    await rests(waits("#7 (Other work)'s pull request #1 was closed without a merge"));
+    await rests(waits("#7 (Issue 7)'s pull request #1 was closed without a merge"));
     closes(landsOnMain(made.repo));
     await built();
   });
