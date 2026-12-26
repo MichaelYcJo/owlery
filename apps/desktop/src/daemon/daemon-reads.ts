@@ -358,14 +358,14 @@ export class ReadsSubject {
     // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read. An inspection can lapse at such a move too (`base-gained.ts`), so where the count ahead changed it is read again with what is read by it.
     if (change.head.kind === "same" || change.head.kind === "count") {
       const inspected = held !== undefined && place !== null && held.inspection !== null && distance?.ahead !== this.aheadCounts.get(item.id)?.ahead ? this.inspectedOf(item, held.head, place) : null;
-      const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected, place === null && held.directory !== null ? held.built : this.builtOf(item, repo, baseCommit, held.head, place)]) : null;
+      const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected, place === null && held.directory !== null ? held.built : this.builtOf(item, repo, baseCommit, held.head, distance !== null, place)]) : null;
       return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1], built: based[3], ...based[2] }) && (change.distance || change.head.kind === "count");
     }
     // A branch that is gone takes what was read of it with it.
     if (change.head.kind === "gone") return take(undefined);
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, committed, prefix, rootless, built, buildOwed] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.buildCommitsOf(item, repo, baseCommit, moved, count, place), basePrefix(repo, item.baseBranch), rootlessAt(repo, moved), this.builtOf(item, repo, baseCommit, moved, place), this.buildOwedOf(item, moved, place)]);
+    const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, committed, prefix, rootless, built, buildOwed] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.buildCommitsOf(item, repo, baseCommit, moved, count, place), basePrefix(repo, item.baseBranch), rootlessAt(repo, moved), this.builtOf(item, repo, baseCommit, moved, distance !== null, place), this.buildOwedOf(item, moved, place)]);
     // The counts are kept here, with what was read at their head, and not before the reading: a client told of another change while git answered is sent the counts and the reading of one head.
     if (!take({ head: moved, commits, changes, ...inspected, route, reviewed, rootless, roles, skeleton, workflow, took, buildCommits: committed, built, buildOwed, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
     if (inspected.inspection?.state === "cleared") this.noteCleared(item, repo, inspected.inspection.commit);
@@ -402,11 +402,13 @@ export class ReadsSubject {
    * Whether a head of the work item's branch holds a build, by the reading
    * the chain's order stands on (`chain/standing.ts#buildAt`), in the work
    * item's own directory, the one `place` names, and at any path where there
-   * is no place. Null where git could not say, which the log then says.
+   * is no place. `baseNamed` says that the read of where the branch stands
+   * found the stored base, so no process asks for its commit again. Null where
+   * git could not say, which the log then says.
    */
-  private async builtOf(item: Held["item"], repo: string, baseCommit: string, head: string, place: RecordPlace | null): Promise<boolean | null> {
+  private async builtOf(item: Held["item"], repo: string, baseCommit: string, head: string, baseNamed: boolean, place: RecordPlace | null): Promise<boolean | null> {
     try {
-      return await buildAt(place?.folder ?? repo, place?.directory ?? null, head, roundBase(item.baseBranch, baseCommit, head), [item.baseBranch, baseCommit]);
+      return await buildAt(place?.folder ?? repo, place?.directory ?? null, head, roundBase(item.baseBranch, baseCommit, head), [item.baseBranch, baseCommit], [baseCommit, ...(baseNamed && item.baseBranch !== null ? [item.baseBranch] : [])]);
     } catch (error) {
       console.error(`whether work item ${String(item.id)} holds a build was not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;

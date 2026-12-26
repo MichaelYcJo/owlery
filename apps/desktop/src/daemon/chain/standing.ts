@@ -92,9 +92,10 @@ async function buildStands(worktree: string, baseHead: string, head: string, dir
   return directory === null ? paths.length > 0 : paths.some((path) => !inFolder(path, directory));
 }
 
-/** The commit that the first of the names that names one in the worktree gives, or null where none does. */
-async function firstNamed(worktree: string, names: readonly (string | null)[]): Promise<string | null> {
-  for (const name of names) {
+/** The first of the names that names a commit in the worktree, as that commit, or as the name itself where `known` holds it, the names the caller read as naming one, for which git is not asked. Null where none names one. */
+async function firstNamed(worktree: string, names: readonly (string | null)[], known: readonly string[] = []): Promise<string | null> {
+  for (const name of new Set(names)) {
+    if (name !== null && known.includes(name)) return name;
     const commit = name === null ? null : await commitNamed(worktree, name);
     if (commit !== null) return commit;
   }
@@ -109,11 +110,13 @@ async function firstNamed(worktree: string, names: readonly (string | null)[]): 
  * against the first of `stored` that names one, the bases the caller holds as
  * `standingOf` takes them. So a base branch that is gone makes no build.
  * `directory` is the work item's, a folder of `worktree`, or null where none
- * is found, so every path counts. It throws where no base names a commit.
+ * is found, so every path counts. `known` holds the bases whose names the
+ * caller already read as naming a commit, which git is not asked of again. It
+ * throws where no base names a commit, and git's words.
  */
-export async function buildAt(worktree: string, directory: string | null, head: string, base: string, stored: readonly (string | null)[]): Promise<boolean> {
+export async function buildAt(worktree: string, directory: string | null, head: string, base: string, stored: readonly (string | null)[], known: readonly string[] = []): Promise<boolean> {
   const recorded = directory === null ? null : await recordedBase(worktree, directory, head);
-  const baseHead = await firstNamed(worktree, [recorded ?? base, ...stored]);
+  const baseHead = await firstNamed(worktree, [recorded ?? base, ...stored], known);
   if (baseHead === null) throw new Error(`no base of the branch names a commit at ${head}`);
   return buildStands(worktree, baseHead, head, directory === null ? null : relative(worktree, directory));
 }
