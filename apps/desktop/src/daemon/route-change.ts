@@ -263,9 +263,8 @@ export function commitPlan(due: { worktree: string; branch: string; route: Route
 export function takenBack(before: string, written: string, now: string | null): string | null {
   if (now === null) return null;
   const branch = declaredBranch(now);
-  // A plan declares no branch, and a routing that no longer reads as one was edited otherwise.
-  if (branch === null && declaredBranch(written) !== null) return null;
-  const named = (text: string): string => (branch === null ? text : withBranch(text, branch));
+  // A plan declares no branch, and nor does a routing whose row a hook broke across lines.
+  const named = (text: string): string => (branch === null || declaredBranch(written) === null ? text : withBranch(text, branch));
   const words = (text: string): string => text.trim().split(/\s+/u).join(" ");
   return words(named(written)) === words(now) ? named(before) : null;
 }
