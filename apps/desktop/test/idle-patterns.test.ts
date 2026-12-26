@@ -31,7 +31,7 @@ const project = world(() => {
   git(made.repo, "add", ".");
   git(made.repo, "commit", "--quiet", "-m", "ignore");
   git(made.repo, "config", "core.ignorecase", "true");
-  for (const path of ["config/prod.env", "config/dev.env", "config/비밀.env", "config/ét.env", "config/deep/a.txt", ".env", "seen.txt"]) write(path);
+  for (const path of ["config/prod.env", "config/dev.env", "config/비밀.env", "config/ét.env", "config/deep/a.txt", "config/deep/b.txt", ".env", "seen.txt"]) write(path);
   symlinkSync("deep", join(made.repo, "config", "sec"));
   return { base: made.base, repo: made.repo };
 });
@@ -55,7 +55,7 @@ describe("idleLines", () => {
     ["neither of two lines that keep one file out, the narrower one first (S7)", "!config/prod.env\n!config/\n", []],
     ["a line whose file a later line takes in again (S7)", "!config/prod.env\nconfig/\n", ["!config/prod.env"]],
     ["neither a folder's line nor the later one that takes a part of it in again (S7)", "!config/\nconfig/dev.env\n", []],
-    ["a folder's line where a later one takes in again all the folder holds", "!config/deep/\nconfig/deep/a.txt\n", ["!config/deep/"]],
+    ["a folder's line where later ones take in again, file by file, all the folder holds", "!config/deep/\nconfig/deep/a.txt\n!nothing\nconfig/deep/b.txt\n", ["!config/deep/", "!nothing"]],
     ["a line that adds a file git tracks, one git does not ignore or one that does not stand, and not one the repository names too (S8)", "tracked.txt\nseen.txt\nlocal.key\n.env\nconfig/dev.env\n", ["tracked.txt", "seen.txt", "local.key"]],
     ["an exclamation mark alone, and no blank line and no comment (S8)", "\n  \n\t\n# !config/prdo.env\n!\n", ["!"]],
     ["lines of both kinds in the order they were written, without their line ends", "!config/prdo.env\r\nlocal.key\r\n!config/prod.env\r\n!nothing\r\n", ["!config/prdo.env", "local.key", "!nothing"]],
