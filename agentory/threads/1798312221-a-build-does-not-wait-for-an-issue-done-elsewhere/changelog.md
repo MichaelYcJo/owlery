@@ -11,6 +11,8 @@ Issue #2017: a work item's plan can name issues whose work has to be in the base
 
 **A pull request that says it closes an issue ends the wait, even where it did a part of the work.**
 
+**A merge that was taken back still ends the wait.** Owlery asks whether the base holds the commit, and a revert leaves that commit in place. Press "Stop" on a build that has to wait for the work to come back. Where a pull request made elsewhere had closed the issue on GitHub, opening the issue again before the build starts keeps it waiting too.
+
 **"Needs you" can stand on a build that waits for another machine at work.** Owlery cannot see that machine.
 
 **Nothing starts while Owlery's background part does not run.** It ends a minute after the last window, agent and running chain, and a waiting build does not keep it. The build then starts once you open Owlery again.
