@@ -401,7 +401,7 @@ forms below, and you read the whole of what a form prints.
 
 In a stage of a work item, a defect, a limit or a proposal that you meet in
 code or a record the work item neither changes nor owes goes into your answer
-as one `aicd` block, and Owlery keeps it for the person:
+as one `aicd` block, which is how it reaches the person:
 
 ```aicd
 met: Archiving a work item loses the last lines its pane printed.
