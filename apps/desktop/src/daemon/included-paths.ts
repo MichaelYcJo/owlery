@@ -1,8 +1,8 @@
 // Which paths of a repository's main checkout a new worktree gets, a subject
 // of its own (#2033): what the patterns of `.worktreeinclude` name and git
 // ignores, and then what the person's own patterns add to that and keep out
-// of it. The copy into a new worktree and into one kept ready
-// (`worktree-setup.ts#copyIncluded`) and the reading of what a ready one was
+// of it. The copy into a new worktree (`worktree-setup.ts#beginSetup`) and
+// into one kept ready (`worktree-setup.ts#copyIncluded`) and the reading of what a ready one was
 // made from (`ready-made-from.ts#filesNow`) take their paths from here, and
 // so does the judgment of which of the person's lines do nothing
 // (`idle-patterns.ts`), which asks git of one line at a time by the two

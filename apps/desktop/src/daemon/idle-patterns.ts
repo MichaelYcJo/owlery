@@ -59,7 +59,7 @@ export async function idleLines(repo: string, own: string): Promise<IdleLines> {
  * The field a setup holds of the idle lines of `own`, the person's patterns
  * for the repository whose main checkout is `repo`, that open with `!`, by
  * `included`, the reading the setup's files were copied or taken by; no field
- * where no such line is idle. Git is asked once more for each such line.
+ * where no such line is idle. Git is asked about each such line by itself.
  * Where git fails there, the field is absent too and the daemon's log says
  * why: the copy stands, and no setup fails for a line that could not be
  * judged. Nothing is thrown.
