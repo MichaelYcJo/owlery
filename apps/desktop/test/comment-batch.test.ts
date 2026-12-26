@@ -7,6 +7,7 @@
 // records the reader refuses, and the comments a pass leaves open.
 import { describe, expect, it } from "vitest";
 import { type BatchComment, HANDED_WORDS_LINE, HEADING_CHARS, type HandedCheck, type HandedComment, WORDS_LINE, batchRecordText, checkSays, handedAuthor, handedSays, openComments, readBatchRecord } from "../src/daemon/comment-batch";
+import { SIGN_SAYS, seenText } from "../src/shared/unseen-text";
 
 const HEAD = "c".repeat(40);
 const F = "```";
@@ -255,6 +256,38 @@ describe("the record of a batch of line comments", () => {
     expect(readBatchRecord(text.replace("\n\nThe check `check (macos-14)`", "\n\nA note.\n\nThe check `check (macos-14)`")).comments[1]?.check).toEqual({ name: "check (macos-14)", head: HEAD, address: "https://github.com/o/p/actions/runs/7/job/21" });
     // The line of a check inside a comment's fenced words is no check.
     expect(readBatchRecord(written([{ ...review, text: checkSays(build.check) }])).comments[0]?.check).toBeNull();
+  });
+
+  it("holds a sign in the place of each run of characters a person cannot see in a handed comment's heading, words and hunk and in a handed check's name, percent-encodes one of its address, says once what a sign stands for, and reads back so (#2044 S1, S4, H3)", () => {
+    const hidden = "\u{E0072}\u{E0075}\u{E006E}";
+    const place = { path: "src/greet.ts", lines: { first: 3, last: 3 }, side: "new" as const, commit: HEAD, outdated: false, resolved: false };
+    const line: HandedComment = { event: { kind: "line", author: "kim", bot: true, review: null, place, url: "https://github.com/o/p/pull/1#discussion_r7" }, text: `Rename it.${hidden}\r\nThanks\u200B.\r\n`, hunk: "@@ -1 +1 @@\r\n+a\u202Eb\n" };
+    const build: HandedCheck = { check: { name: `bu${hidden}ild`, head: HEAD, link: "https://ci.example/7\u200B" } };
+    const text = written([line, build]);
+    expect(seenText(text)).toBe(text);
+    expect(text).toContain("\n### 1. Rename it.⟨U+E0072 and 2 more⟩\n");
+    expect(text).toContain(`\n${F}text\nRename it.⟨U+E0072 and 2 more⟩\nThanks⟨U+200B⟩.\n${F}\n`);
+    expect(text).toContain(`\n${F}diff\n@@ -1 +1 @@\n+a⟨U+202E⟩b\n${F}\n`);
+    expect(text).toContain("\n### 2. The check bu⟨U+E0072 and 2 more⟩ild failed\n");
+    expect(text.split(`\n\n${SIGN_SAYS}\n\n## Findings\n`)).toHaveLength(2);
+    expect(text.split(SIGN_SAYS)).toHaveLength(2);
+    const record = readBatchRecord(text);
+    expect([record.refusals, record.notices, record.signed]).toEqual([[], [], true]);
+    expect(record.comments[1]?.check).toEqual({ name: "bu⟨U+E0072 and 2 more⟩ild", head: HEAD, address: "https://ci.example/7%E2%80%8B" });
+    // Each of the words, the hunk and the name alone has the record say it.
+    const plain: HandedComment = { ...line, text: "Rename it.", hunk: "@@ -1 +1 @@\n+ab" };
+    for (const comment of [{ ...plain, text: line.text }, { ...plain, hunk: line.hunk }, { check: { ...build.check, link: null } }]) expect(readBatchRecord(written([comment])).signed, JSON.stringify(comment)).toBe(true);
+    // Neither a text that spells a sign itself nor the sentence inside a comment's fence has it say so, and the person's own words stand as typed.
+    const mine = { ...COMMENTS[1]!, text: "Keep\u200B it." };
+    const none = written([{ ...plain, text: `It shows \`⟨U+200B⟩\`.\n${SIGN_SAYS}` }, mine]);
+    expect([readBatchRecord(none).signed, none.includes("\nKeep\u200B it.\n")]).toEqual([false, true]);
+    expect(readBatchRecord("# Findings\n").signed).toBe(false);
+  });
+
+  it("cuts a heading's first line past a joined emoji without leaving its joiner at the end (#2044 S1)", () => {
+    const joined = `${"x".repeat(HEADING_CHARS - 2)}\u{1F468}\u200D\u{1F469}`;
+    const review: HandedComment = { event: { kind: "review", author: "lee", bot: false, review: "commented", place: null, url: "https://github.com/o/p/pull/1#pullrequestreview-9" }, text: joined, hunk: null };
+    expect(readBatchRecord(written([review])).comments[0]?.heading).toBe(`### 1. ${"x".repeat(HEADING_CHARS - 2)}\u{1F468}…`);
   });
 
   it("refuses to write a failed check its record cannot hold: a name that is empty or holds a line end, a head that is no whole commit, and an address that holds a line end or white space", () => {

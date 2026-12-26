@@ -30,6 +30,7 @@ import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { DiffSource } from "../src/shared/protocol-diff";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { LINE_COMMENT_CHARS, type LineComment } from "../src/shared/protocol-line-comments";
+import { SIGN_SAYS, seenText } from "../src/shared/unseen-text";
 import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
 import { writeAlone } from "./chain-command-run";
 import { COMMENTS_CALL, PULL_REQUEST_URL, client, heldGit, stageWorld, standing } from "./chain-run";
@@ -530,9 +531,11 @@ describe("the hand of what others wrote on the pull request to the crafter over 
    * request, and a second daemon on the same run folder reads it at its start
    * through the stand-in for gh, then reads what others wrote on it. Where
    * `rollup` names checks, the read gives them, and the case waits for the
-   * events of those that failed, build's text kept and lint's none.
+   * events of those that failed, build's text kept and lint's none. `writing`
+   * and `log` stand in the place of what others wrote and of the log of
+   * build's failed steps.
    */
-  async function followed(adapter?: ReturnType<typeof roles>, rollup: unknown[] = []) {
+  async function followed(adapter?: ReturnType<typeof roles>, rollup: unknown[] = [], { writing = WRITING, log = "FAIL test/a.test.ts\n" } = {}) {
     const { c, d, gh, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, ...(adapter === undefined ? {} : { roleAdapter: adapter }) });
     const a = workItems[0]!;
     withRecords(a.worktree, branchOf(a));
@@ -547,9 +550,9 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     /** Has gh pr view give the pull request at the head with the rollup and the fields given, with the answer's options given, as `held`. */
     const view = (more: Record<string, unknown> = {}, fields: Record<string, unknown> = {}) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup, updatedAt: "2026-12-16T10:00:00Z", ...fields }), ...more });
     view();
-    gh.answer(COMMENTS_CALL, { out: WRITING(at) });
+    gh.answer(COMMENTS_CALL, { out: writing(at) });
     gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: CHECK_LINK, html_url: null, app: { slug: "github-actions" }, output: { title: "Tests failed", summary: null, text: null, annotations_count: 0 } }] }) });
-    gh.answer("log", { out: "FAIL test/a.test.ts\n" });
+    gh.answer("log", { out: log });
     const again = await client(await start(), cleanups);
     await again.message("ready");
     const failed = (rollup as { conclusion?: string }[]).filter(({ conclusion }) => conclusion === "FAILURE").length;
@@ -658,6 +661,30 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     expect(prompt).toContain(FAILURES_FOLLOW);
     expect(prompt).toContain(`The failure of the check \`build\` at \`${at}\`, as GitHub gave it:\n\n\`\`\`text\n${BUILD_FAILURE}\`\`\`\n`);
     expect(readBatchRecord(git(a.worktree, "show", `HEAD~1:${RECORD}`)).comments.map(({ close: closedBy }) => closedBy?.verdict)).toEqual(["fixed"]);
+    expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("gives the crafter a sign in the place of what a person cannot see in a handed comment, its hunk and a handed check, in the batch's record and in the prompt, which each say once what a sign stands for, and finds the check's failure by the record's name (#2044 S1, S4)", async () => {
+    const closing = (number: number, ...lines: string[]): string => ["```iadd", `closes: ${String(number)}`, ...lines, "```", ""].join("\n");
+    const { adapter, started } = noted(roles({ proofer: clean, crafter: (cwd) => [closing(1, `verdict: fixed ${commitFix(cwd)}`), closing(2, "verdict: rejected", "answer: The case fails on the base too.")].join("\n") }));
+    const hidden = "\u{E0072}\u{E006D}";
+    const writing = (at: string): string => WRITING(at).replace("Why two lines?", `Why two${hidden} lines?`).replace("The greeting greets.", "The greeting\u202E greets.");
+    const { c, a, at } = await followed(adapter, [{ ...run("build"), name: `bu${hidden}ild` }], { writing, log: "FAIL\u200B test/a.test.ts\n" });
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (c.workItem(a.id)?.chain?.says === reviewedSays(1) ? true : undefined));
+    const answer = await handed(c, a.id, [{ kind: "line", id: 2 }, { kind: "check", name: `bu${hidden}ild` }]);
+    expect(answer).toMatchObject({ type: "lineCommentsSent", batch: 1, to: "chain", started: null });
+    await c.until(() => (c.workItem(a.id)?.chain?.says === reviewedSays(2) ? true : undefined));
+    const record = git(a.worktree, "show", `${typeof answer === "string" ? "HEAD" : answer.commit}:${RECORD}`);
+    const prompt = started.find(({ role }) => role?.role === "crafter")?.prompt ?? "";
+    for (const text of [record, prompt]) {
+      expect(seenText(text)).toBe(text);
+      expect(text).toContain("```diff\n@@ -0,0 +1,2 @@\n+# Notes\n+The greeting⟨U+202E⟩ greets.\n```");
+      expect(text).toContain("```text\nWhy two⟨U+E0072 and 1 more⟩ lines?\n```");
+      expect(text).toContain(`The check \`bu⟨U+E0072 and 1 more⟩ild\` failed on the pull request at its head \`${at}\`: ${CHECK_LINK}\n`);
+      expect(text.split(SIGN_SAYS)).toHaveLength(2);
+    }
+    expect(prompt).toContain("```text\nTests failed\n\nFAIL⟨U+200B⟩ test/a.test.ts\n```\n");
     expect(status(a.worktree)).toEqual([]);
   });
 
