@@ -135,7 +135,7 @@ describe("a build that waits for an issue done elsewhere (#2017)", () => {
 
   it.each(["stops the chain", "starts the build without the issue"])("takes a person's word while a read of the issue lasts, one that %s, and the read then starts no stopped chain, and no chain twice (S10)", async (word) => {
     const { made, gh, start, built, closes, chain, started } = await waiting();
-    closes(landsOnMain(made.repo));
+    const merge = landsOnMain(made.repo);
     gh.answer("issue", { out: "{}" });
     const { d, connects } = await start({ prRestPollMs: NEVER_MS });
     // The first turn gives the wait its list, which a word is taken against, before the read the case holds.
@@ -146,7 +146,7 @@ describe("a build that waits for an issue done elsewhere (#2017)", () => {
     const stops = word === "stops the chain";
     const answered = c.asked(stops ? { type: "stopWaiting", requestId: 1, workItemId: 1 } : { type: "startBuildWithout", requestId: 1, workItemId: 1, issues: [7], grounds: "It is done." });
     expect((await answered).type).toBe("done");
-    closes(git(made.repo, "rev-parse", "main").trim());
+    closes(merge);
     gh.release("issue");
     if (!stops) await built();
     await d["parts"].prerequisites.turning;
