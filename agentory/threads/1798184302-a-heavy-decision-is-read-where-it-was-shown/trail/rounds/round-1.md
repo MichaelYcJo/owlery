@@ -46,6 +46,11 @@ if (given.unread.gone !== 0) return held(recordGoneSays(given.unread.gone));   /
 
 Cases owed: one of `pull-request-watch.test.ts` for each of the two answers, and one of the layer `daemon` that deletes the committed record.
 
+```aicd
+verdict: fixed ee2ec5809
+answer: each judgment, the one right before the call among them, counts the record at the head and the one in the worktree together. A record that is missing, emptied, unreadable or in a folder that cannot be told holds the merge where the head holds a decision nobody read, and the hold says how it ends. Steps left and lines not read had the same fault and are counted the same way. The states stand in a table of `frame/design.md` S31, held by cases of `pull-request-watch.test.ts` and `heavy-merge-head.test.ts`. A decision read with the head's own words is read, whatever became of the file
+```
+
 ### 2. A heavy decision in a fence that only looks like an `aicd` block still lets the merge go, though the changelog says a line Owlery cannot read holds it
 
 ```aicd
@@ -71,6 +76,11 @@ export function refusedLines(unread: readonly Unread[]): Unread[] {
 
 `Unread.notice` then has no reader. The fix takes out the field, its comment, its write in `records-sent.ts#recordSent` with that function's comment, and the statements that a named fence holds nothing: *Scope* item 8 and H5 of `frame/design.md`, and the cases of `records-sent.test.ts`, `pull-request-watch.test.ts` and `heavy-reads.test.ts`. The two sentences of `docs/architecture.md` and its Korean twin on a refused line hold as they stand.
 
+```aicd
+verdict: fixed ee2ec5809
+answer: a fence the reader names holds the merge as a refused line does, and `Unread.notice` is gone. The search of the evidence line, run again, prints the changelog's sentence, now true, and no statement that such a fence holds nothing outside `trail/`; `trail/phases/phase-2.md` still says so as what that phase did. What the reader names by no line is a block with another or a misspelt name, one inside another block, and plain text, which the changelog says
+```
+
 ### 3. With the window's text enlarged, the tabs of the view's middle lie over the decision, so a person who reads it stays held
 
 ```aicd
@@ -94,6 +104,11 @@ With the one line below, no row was covered at any of the 20 sizes, and the read
 ```
 
 The case it owes belongs in `apps/desktop/test/heavy-decision-view.test.ts`: the view opened at a page of 760 by 475 reports the read.
+
+```aicd
+verdict: fixed 5aa2dc1b0
+answer: the tabs and the sheet are cut at the edge of the panes' area, `#pane-area`, and not of `#view-main`, whose clip would have cut the buttons that open a pane in a page narrower than about 1200 points. The strip of tabs then scrolls, so the keyboard reaches each. No menu, card, dialog or sticky head is drawn past that edge. A built-app case reads the decision at 760 by 475
+```
 
 ### 4. While GitHub does not answer, the hold goes on with a count that is no longer true
 
@@ -119,6 +134,11 @@ It lasts a few seconds where GitHub answers, and as long as the person is offlin
 if (hold === "read") return { ...pullRequest, held: recordHoldSays({ heavy: decisions.filter(heavyUnread).length, steps: pullRequest.heldSteps ?? 0, refused: refusedLines(unread) }) };
 ```
 
+```aicd
+verdict: fixed ee2ec5809
+answer: the store keeps `PullRequest.recordHold` beside the hold, and `holdShown` says the sentence from the record at each send, so the counts follow a read or a change while GitHub does not answer
+```
+
 ### 5. A new pull request goes on saying that the merge waits for the read of a decision the person has taken back
 
 ```aicd
@@ -135,6 +155,11 @@ const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands as 
 ```
 
 The comment above the constant and the pin of `pull-request.test.ts` take the same words.
+
+```aicd
+verdict: fixed 5a613e6a5
+answer: the sentence now says the wait holds while the decision stands as written there, with its comment, its pin and S30
+```
 
 ### 6. No case fails where the window sends an earlier daemon the look that lets its merge go
 
@@ -157,6 +182,11 @@ it("tells a daemon that sends no mark of a read nothing of the person's look whi
   await app.evaluate(FRAMES_PAST);
   expect(await app.evaluate("window.__looks")).toBe(0);
 });
+```
+
+```aicd
+verdict: fixed 6447aee74
+answer: a built-app case takes the mark out of every list the page reads and expects no `looked` until both views showed their decision. It fails with the call of `withholdsLook` taken out of `looked()`
 ```
 
 ## Confirmations
