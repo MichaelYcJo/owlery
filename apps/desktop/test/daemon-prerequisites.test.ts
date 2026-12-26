@@ -292,7 +292,7 @@ describe("a build waits for the work it is built after, and starts once that wor
   it("builds the second of two work items handed over from a remote's base on a branch that took that base, once the first's pull request reads merged and the remote's base holds its merge commit, after a fetch that failed held it with git's reason and a start fetched again (P20, P2, P3, P4, P14)", async () => {
     const builds: { cwd: string; holds: boolean }[] = [];
     const { adapter } = noted(framesAfterFirst((cwd) => builds.push({ cwd, holds: existsSync(join(cwd, "first.txt")) })));
-    const { c, gh, made, remote, handMany, turned, still } = await handing(adapter);
+    const { c, gh, made, remote, daemon, handMany, turned, still } = await handing(adapter);
     git(made.repo, "push", "--quiet", "origin", "main");
     const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number], "origin/main");
     const rested = await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `origin/main`.");
@@ -314,7 +314,8 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(await c().startChain(second)).toBe("done");
     const held = await heldAgain();
     expect([kinds(held), builds.length]).toEqual([["frame"], 1]);
-    // The turn that run's end asked for read the hold before the remote is back, so the next start is the person's.
+    // The turn that run's end asks for reads the hold before the remote is back, so the next start is the person's.
+    await until(() => (daemon()["chains"].has(second) ? undefined : true), "the end of that start's run");
     await turned();
     renameSync(`${remote}-gone`, remote);
     expect(await c().startChain(second)).toBe("done");
