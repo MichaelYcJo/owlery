@@ -103,6 +103,9 @@ const DECISION_KIND: Record<DecisionKind, string> = { route: "Route", default: "
 /** A decision of the kind `local` that holds no `heavy:` line marks no change of the machine: it says of a stage that its first answer was not committed, and why (`src/daemon/cut-commit.ts`). */
 const NOT_COMMITTED = "Answer not committed";
 
+/** What a heavy decision says under its grounds of the person's read, in the words the hold of a merge counts it by. Each takes one line, so the read moves no line under the person's eyes. */
+export const READ_SAYS = { unread: "Not read yet", read: "Read" } as const;
+
 export interface DecisionLine {
   id: number;
   /** The decision's kind in words. */
@@ -115,6 +118,8 @@ export interface DecisionLine {
   by: string;
   /** Why the decision is costly to undo, after "Heavy: ", or empty where its record holds no `heavy:` line. */
   heavy: string;
+  /** Whether the person read a heavy decision that stands as made, in words, or empty. A merge given to Owlery waits for that read, so the view names the decision the hold counts (`daemon/chain/says.ts#heavyUnreadSays`). Empty for a daemon of an earlier build, which does not say. */
+  read: string;
   /** How long the decision has been in its state, in the words of an age: since the daemon first read it as made, or as reversed, applied or carried. Empty where the daemon sent no time. */
   age: string;
   /** For a decision that no longer stands as made: that a person reversed it, that a commit took the reversal in or that it was carried to another home, and the message the person gave. Null while it stands. A work item's view offers "Reverse" on a line that stands. */
@@ -133,13 +138,14 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
   const latest = [...decisionsOf(workItem)].reverse();
   const late = workItem.lateReversals;
   const weighs = (decision: Decision): boolean => (decision.heavy ?? null) !== null;
-  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since }) => ({
+  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since, read }) => ({
     id,
     kind: kind === "local" && (heavy ?? null) === null ? NOT_COMMITTED : (DECISION_KIND[kind] ?? kind),
     says,
     grounds: `Grounds: ${grounds}`,
     by: by ? `Decided by ${by}` : "",
     heavy: heavy ? `Heavy: ${heavy}` : "",
+    read: heavy && state === "decided" && read !== undefined ? READ_SAYS[read ? "read" : "unread"] : "",
     age: since === null ? "" : ageOf(since, now),
     reversed: state === "decided" ? null : { head: state === "applied" ? `Applied in ${landed ?? ""}` : state === "carried" ? `Carried to ${landed ?? ""}` : "Reversed", message: reversal ?? "" },
     late: state === "reversed" && late?.decisions.includes(id) ? { says: late.known ? LATE_SAYS : LATE_UNKNOWN_SAYS, directory: late.directory } : null,

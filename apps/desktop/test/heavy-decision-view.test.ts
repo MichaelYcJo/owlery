@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
+import { READ_SAYS } from "../src/renderer/view/decisions";
 import { SHOWN_MS } from "../src/renderer/view/sight";
 import { BuiltApp } from "./built-app";
 import { pressRefresh } from "./refresh-press";
@@ -179,6 +180,21 @@ describe("a heavy decision the person is shown in the built app", () => {
       return [!before, inside()];
     })()`);
     expect([cut, shown]).toEqual([true, true]);
+  }, 180_000);
+
+  it("says under its grounds that it is not read yet, and that it is once the view showed it, with no line moved, and nothing of a decision that is not heavy (round 1)", async () => {
+    const { app, decide } = await scene(["The drafts go to a file."]);
+    await focus(app, false);
+    decide(1, "The list keeps its order.", null);
+    await open(app, 1);
+    await app.until(`document.querySelectorAll("#view-detail .decision").length === 2`, "both decisions drawn");
+    const says = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#view-detail .decision")].map((each) => each.querySelector(".what").textContent + " " + (each.querySelector(".read")?.textContent ?? "none"))`);
+    const place = (): Promise<number> => app.evaluate(`(() => { const item = document.querySelector("#view-detail [data-heavy]"); return item.getBoundingClientRect().height; })()`);
+    expect(await says()).toEqual([`The drafts go to a file. ${READ_SAYS.unread}`, "The list keeps its order. none"]);
+    const stood = await place();
+    await focus(app, true);
+    await app.until(`document.querySelector("#view-detail .decision .read")?.textContent === ${JSON.stringify(READ_SAYS.read)}`, "the words of the read");
+    expect(await place()).toBe(stood);
   }, 180_000);
 
   it("tells a daemon that sends no mark of a read nothing of the person's look while a heavy decision no view showed stands, and tells it once one did (S29)", async () => {
