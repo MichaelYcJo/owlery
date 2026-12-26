@@ -86,11 +86,13 @@ describe("a delegated merge and the person's read of a heavy decision (#548)", (
     await w.c.until(() => (merges(w).length === 1 ? true : undefined));
   });
 
-  it("is held on what is left unread where a report names one decision of two, and says how many", async () => {
+  it("is held on what is left unread where a report names one decision of two, and says how many, though GitHub does not answer", async () => {
     const w = await holding(["The drafts go to a file.", "The page keeps its address."]);
     w.gh.unset("running-1");
     await readAgain(w.c);
     expect(line(w.c, w).held).toBe(heavyUnreadSays({ heavy: 2, steps: 0 }));
+    // GitHub answers no read from here on, so the sentence of the last one would stand with its count.
+    w.gh.set("view-fails-1");
     w.c.send(report(w.c, w, "The drafts go to a file."));
     await w.c.until(() => (line(w.c, w).held === UNREAD_1 ? true : undefined));
     expect([heavyOf(w.c, w).map(({ read }) => read), line(w.c, w).personHold, merges(w)]).toEqual([[true, false], "read", []]);
