@@ -45,7 +45,7 @@ describe("a person's stop of a chain that waits for the work its build is built 
     const [at, stands] = [head(worktree), status(worktree)];
     expect(await stop()).toMatchObject({ type: "done" });
     const stopped = await c.chain(1, "stopped");
-    expect(stopped).toEqual({ state: "stopped", says: SAYS, stages: [], since: NOW });
+    expect(stopped).toEqual({ state: "stopped", says: SAYS, stages: [], since: NOW, stoppedByPerson: true });
     expect([head(worktree), status(worktree)]).toEqual([at, stands]);
     expect(await stop()).toMatchObject({ type: "error", message: NOTHING_TO_STOP_SAYS });
     // The wait ends by a commit that names nothing, which the daemon reads as the branch's new head.
@@ -116,11 +116,30 @@ describe("a person's stop of a chain that waits for the work its build is built 
     expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "proofer"]);
   });
 
+  it("waits for the run that brought the chain to its rest to end, where it has not yet, as a word on that wait does, and then stops the chain", async () => {
+    const { c, stop, word, daemon } = await waiting(cleanups);
+    let ended = (): void => {};
+    /** A run that stored the chain's rest and has not ended, whose end takes it off the running ones as `ChainRunSubject.runChain` does. */
+    const runs = (): void => {
+      daemon["chains"].set(1, new Promise<void>((resolve) => (ended = () => (daemon["chains"].delete(1), resolve()))));
+    };
+    for (const press of [() => word([7]), () => stop()]) {
+      runs();
+      let answered = false;
+      const answer = press().finally(() => (answered = true));
+      expect(await c.asked({ type: "stopWaiting", requestId: 90, workItemId: 99 })).toMatchObject({ type: "error" });
+      expect(answered).toBe(false);
+      ended();
+      expect(await answer).toMatchObject({ type: "done" });
+    }
+    await c.chain(1, "stopped");
+  });
+
   it("refuses a stop of a chain that waits for nothing, of one that runs and of a work item it does not hold, and leaves the chain as it stands (S11)", async () => {
     let finish = (): void => {};
     const building = new Promise<void>((resolve) => (finish = resolve));
     cleanups.push(() => finish());
-    const { c, stop, word, daemon, started } = await waiting(cleanups, {
+    const { c, stop, word, started } = await waiting(cleanups, {
       crafter: async (cwd, prompt) => {
         await building;
         return builds(cwd, prompt);
@@ -128,11 +147,6 @@ describe("a person's stop of a chain that waits for the work its build is built 
     });
     expect(await stop(2)).toMatchObject({ type: "error", message: NOTHING_TO_STOP_SAYS });
     expect(await stop(99)).toMatchObject({ type: "error", message: "no work item 99" });
-    // A run that stored the chain's rest and has not ended yet still writes the chain.
-    daemon["chains"].set(1, Promise.resolve());
-    expect(await stop()).toMatchObject({ type: "error", message: NOTHING_TO_STOP_SAYS });
-    daemon["chains"].delete(1);
-    expect(c.workItem(1)?.chain).toMatchObject({ state: "rested", waits: "prerequisites" });
     expect(await word([7, 8])).toMatchObject({ type: "done" });
     await until(() => (started.length > 0 ? true : undefined), "the build's session");
     expect(await stop()).toMatchObject({ type: "error", message: NOTHING_TO_STOP_SAYS });
@@ -214,7 +228,7 @@ describe("a person's stop of a chain that rests on its request's hold (#1248)", 
     const [at, stands] = [head(worktree), status(worktree)];
     expect(await stop()).toMatchObject({ type: "done" });
     const stopped = await c.chain(1, "stopped");
-    expect(stopped).toEqual({ state: "stopped", says: `A person stopped the chain on ${TODAY}. It waited for its request's other work items to be framed: Second work.`, stages: [], since: NOW });
+    expect(stopped).toEqual({ state: "stopped", says: `A person stopped the chain on ${TODAY}. It waited for its request's other work items to be framed: Second work.`, stages: [], since: NOW, stoppedByPerson: true });
     frees();
     await thirdRan();
     expect([c.workItem(1)?.chain, ran(), head(worktree), status(worktree)]).toEqual([stopped, [], at, stands]);

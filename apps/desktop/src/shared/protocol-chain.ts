@@ -105,6 +105,8 @@ export interface Chain {
   resumesAt?: number;
   /** Set with `waits: "prerequisites"` alone: each issue of the plan's `build-after:` block that holds the build, in the block's order, with what the wait says of it (`daemon/prerequisite-hold.ts#prerequisiteHold`). The daemon writes it wherever it writes that rest's sentence. The issues a client may take out of the block with `startBuildWithout` are these. A start of a run and a stop take it away. A daemon of an earlier build sends no such field, and drops it at its load. */
   waitsFor?: WaitedIssue[];
+  /** Set on a chain a person stopped while it waited (`stopWaiting`), so the notice of a chain that stopped is not sent for the person's own press (`notices.ts#chainNotifications`). A start of a run and a rest take it away. A daemon of an earlier build sends no such field, and drops it at its load. */
+  stoppedByPerson?: true;
 }
 
 /** What a work item's records say of its chain, as the daemon last read them in its worktree, committed or not, in the copy the store of an archive that removed its folder holds, or, where its folder is gone and no such store gives anything, as after a person removed it by hand, at a commit of its branch. */

@@ -267,6 +267,9 @@ describe("a work item's chain", () => {
     expect(chainNotifications([RUNNING], [{ ...STOPPED, muted: true }], undefined)).toEqual([]);
     expect(chainNotifications([RUNNING], [STOPPED], 1)).toEqual([]);
     expect(chainNotifications([STOPPED], [STOPPED], undefined)).toEqual([]);
+    // The person who stopped a chain that waits pressed it themselves (#1248).
+    const byPerson: WorkItem = { ...LOGIN, chain: chain("stopped", { stoppedByPerson: true }) };
+    expect(chainNotifications([RESTED, SEARCH], [byPerson, { ...SEARCH, chain: chain("stopped") }], undefined)).toEqual([{ ...told, workItemId: 2, title: SEARCH.title }]);
     // A chain in another state tells nothing, whatever the window held of it.
     for (const rests of [RUNNING, RESTED, PARKED, LOGIN]) {
       expect(chainNotifications([STOPPED], [rests], undefined)).toEqual([]);
@@ -286,8 +289,8 @@ describe("a work item's chain", () => {
     const ended: ChainStage = { ...FIX, failure: "the usage limit of Work was reached, and it resets at 14:30", reached: "usage" };
     const held: WorkItem = { ...LOGIN, chain: chain("rested", { says: "Fix pass of round 1 ended at the usage limit of Work.", stages: [ROUND, ended], waits: "usage", resumesAt: NOW + 60 * MINUTE }) };
     expect(chainSays(held)).toBe("");
-    // A chain that rests on another hold keeps its sentence at the foot.
-    expect(chainSays({ ...held, chain: { ...chain("rested", { says: "Waits for its request.", waits: "request" }) } })).toBe("Waits for its request.");
+    // A chain at rest on no hold keeps its sentence at the foot.
+    expect(chainSays({ ...held, chain: chain("rested", { says: "Review round 1 left nothing open." }) })).toBe("Review round 1 left nothing open.");
     const sessions = [headless(3, { state: "finished" }), headless(4, { state: "failed", error: "Claude AI usage limit reached" })];
     expect(headlessLines(sessions, held).map(({ id, mark, words, text }) => [id, mark, words, text])).toEqual([
       [4, "waiting", "Usage limit", "Claude AI usage limit reached"],

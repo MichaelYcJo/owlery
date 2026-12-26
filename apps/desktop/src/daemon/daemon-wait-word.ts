@@ -44,7 +44,7 @@ export interface WaitWordUses {
   /** The repositories and their work items. */
   store: Pick<RepositoryStore, "workItem">;
   /** The work items whose chain is running, by their ids. */
-  chains: ReadonlyMap<number, unknown>;
+  chains: ReadonlyMap<number, Promise<void>>;
   /** Why nothing starts in a work item now, or null where something can. */
   whyNoRun: WorkItemsSubject["whyNoRun"];
   /** What runs in a work item: its chain, a working session of it, and a pane's stage or its worktree's gate. */
@@ -80,6 +80,18 @@ export class WaitWordSubject {
     private readonly uses: WaitWordUses,
   ) {}
 
+  /**
+   * Waits for the run that stored a chain's rest on a wait to end, where it has
+   * not yet: a chain that just came to rest is shown at its wait, and a press
+   * in that moment is of the wait and not of a run. A chain that runs is not
+   * waited for. How the run ended is its own to say.
+   */
+  private async restSettled(workItemId: unknown): Promise<void> {
+    if (typeof workItemId !== "number") return;
+    const chain = this.uses.store.workItem(workItemId)?.item.chain;
+    if (chain?.state === "rested") await this.uses.chains.get(workItemId)?.catch(() => undefined);
+  }
+
   /** Takes a person's word that a build starts without work it waits for, at a client's `startBuildWithout` (`written`), and answers it: `done` once its commit is made and the read of the wait is asked for, or an `error` with the sentence that refused it. */
   startWithout(socket: WebSocket, message: Extract<ClientMessage, { type: "startBuildWithout" }>): void {
     const { requestId } = message;
@@ -102,13 +114,16 @@ export class WaitWordSubject {
    * that queue. A stop in the worktree's turn alone could fall between the
    * hold's turn and the start it asks for, which first waits for a word being
    * written in the worktree. So a stop finds the chain at rest and no start
-   * follows it, or finds it running and is refused. A press whose turn comes
+   * follows it, or finds it running and is refused. Where the run that
+   * stored the rest has not ended yet, the stop waits for that end first
+   * (`restSettled`), outside the queue, which the run's end may take. A press whose turn comes
    * after the daemon's close is answered with nothing.
    */
   stopWaiting(socket: WebSocket, message: Extract<ClientMessage, { type: "stopWaiting" }>): void {
     const { requestId, workItemId } = message as { requestId: number; workItemId: unknown };
-    this.uses
-      .queueChange({ workItem: workItemId }, async () => {
+    const take = async (): Promise<void> => {
+      await this.restSettled(workItemId);
+      await this.uses.queueChange({ workItem: workItemId }, async () => {
         const asked = typeof workItemId === "number" ? this.uses.store.workItem(workItemId) : undefined;
         if (asked === undefined) throw new Error(`no work item ${String(workItemId)}`);
         const { id, worktree } = asked.item;
@@ -121,12 +136,14 @@ export class WaitWordSubject {
         });
         if (refused !== null) throw new Error(refused.refused);
         this.uses.send(socket, { type: "done", requestId });
-      })
-      .catch((error: unknown) => this.uses.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
+      });
+    };
+    take().catch((error: unknown) => this.uses.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
   }
 
   /** Writes and commits the word in its worktree's turn (`committed`), then has the wait read again and the branch, or gives why it was refused, with nothing written. */
   private async written(word: StartWithout): Promise<Refused | null> {
+    await this.restSettled(word.workItemId);
     const asked = this.uses.store.workItem(word.workItemId);
     if (asked === undefined) return { refused: `no work item ${String(word.workItemId)}` };
     const refused = await this.uses.inWorktree(asked.item.worktree, () => this.committed(word));

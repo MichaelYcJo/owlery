@@ -73,6 +73,7 @@ import { takeMerged, takeMergeRefusal } from "./merge-pull-request";
 import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takePullRequestRetryDone, takePullRequestRetryRefusal } from "./pull-request-retry";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
+import { drawDialog as drawWithout, takeStopAnswer } from "./wait";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
 import { takeLedgerExport, takeLedgerExportRefusal } from "./ledger-export";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
@@ -301,8 +302,9 @@ function onMenuKey(event: KeyboardEvent): void {
   openWorkItemMenu(of.workItem, { x: box.left + box.height, y: box.bottom }, within);
 }
 
-/** After a refusal of what a dialog sent: the delete dialog and the removal's dialog each read anew what a delete would lose, since a refusal says the loss the person read may no longer stand. The dialog of the records place, that of the shared workflows, the archive dialog and the restore dialog ask for their plans anew, for the same reason. */
+/** After a refusal of what a dialog sent: the delete dialog and the removal's dialog each read anew what a delete would lose, since a refusal says the loss the person read may no longer stand. The dialog of the records place, that of the shared workflows, the archive dialog and the restore dialog ask for their plans anew, for the same reason, and the dialog of "Start without…" draws the lists that came while its request was on its way. */
 function readAgain(): void {
+  drawWithout();
   if (recordsPlaceDialog.open) askRecordsPlan();
   if (sessionsDialog.open) readArchivePlan();
   if (restoreDialogElement.open) readRestorePlan();
@@ -633,8 +635,8 @@ const HANDLERS: Handlers = {
     if (takeSettled(message.requestId, null)) return;
     if (answered(message.requestId, null)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
-    // A press of "Retry pull request" started the chain, which the `inbox` that follows carries running.
-    if (takePullRequestRetryDone(message.requestId)) return;
+    // A press of "Retry pull request" started the chain, or one of "Stop" stopped it, which the `inbox` that follows carries.
+    if (takePullRequestRetryDone(message.requestId) || takeStopAnswer(message.requestId, null)) return;
     // A press of "Set aside" on what others wrote on a pull request was taken, and the lists that follow carry it.
     if (takePullRequestCommentsDone(message.requestId)) return;
     if (takeAccountsAnswer(message.requestId, null)) return;
@@ -740,8 +742,8 @@ const HANDLERS: Handlers = {
     if (takeArchivePlanRefused(message.requestId, said, message.unknown === true) || takeRestorePlanRefused(message.requestId, said)) return;
     // The refusal of the answers to a parked work item's questions is its view's section's to show, the refusal of a pane's new name the rename dialog's, and the refusal of a press of "New inspection", "First inspection" or "Continue chain" stands under its button.
     if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said) || takeInspectionRefusal(message.requestId, said)) return;
-    // The refusal of a press of "Merge" stands under the button, and so does the refusal of a press of "Retry pull request" under its own.
-    if (takeMergeRefusal(message.requestId, said) || takePullRequestRetryRefusal(message.requestId, said)) return;
+    // The refusal of a press of "Merge" stands under the button, and so do those of "Retry pull request" and of a waiting chain's "Stop" under their own.
+    if (takeMergeRefusal(message.requestId, said) || takePullRequestRetryRefusal(message.requestId, said) || takeStopAnswer(message.requestId, said)) return;
     // The refusal of a read of the records or of the ledger is the back's to show, in its place.
     if (takeBackRefusal(message.requestId, said)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.

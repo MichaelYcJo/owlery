@@ -903,6 +903,18 @@
       #view-usage-hold .says { flex: 1; min-width: 0; font-size: var(--size-second); line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
       #view-usage-hold button { flex: none; }
 
+      /* The wait of the work item's chain, above the list of the daemon's chain, while the chain rests on its request's hold or on the work its build is built after: the chain's sentence in the ink of the text and each issue the build waits for in the ink of a note, both wrapped, which scroll by themselves where they are long, then the buttons at the right, which stay. A refused press of "Stop" says why under them, and stands alone where the wait has ended. */
+      #view-wait { flex: none; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--rule); font-size: var(--size-second); line-height: 1.4; }
+      #wait-stands .words { max-height: calc(10 * var(--detail-line)); overflow: auto; overflow-wrap: anywhere; user-select: text; }
+      #wait-says { color: var(--ink); }
+      #wait-issues { margin-top: var(--space-2); color: var(--ink-muted); }
+      #wait-issues li { padding: var(--space-1) 0; }
+      #wait-stands .acts { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-3); }
+      #wait-refusal { margin: 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
+      #wait-stands:not([hidden]) + #wait-refusal:not(:empty) { margin-top: var(--space-2); }
+      /* The column takes the keyboard from a control of it that a draw took away, and is no control itself. */
+      #view-facts:focus { outline: none; }
+
       /* The list of the daemon's chain, above the inspection's place, with no heading of its own: the line of the check the work item's chain ran last, then a line for each headless session the daemon lists for the work item, each a row of a list of records. It scrolls past 40% of the column, and is hidden while it holds no line. */
       #view-chain { flex: none; box-sizing: border-box; min-height: 0; max-height: 40%; overflow: auto; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--rule); font-size: var(--size-second); }
       #view-chain li { padding: var(--space-3) 0; border-bottom: 1px solid var(--rule-soft); }
@@ -996,6 +1008,11 @@
       #records-dialog { width: min(720px, 92vw); }
       #records-dialog .says { overflow-wrap: anywhere; }
       /* The repository's settings and the dialog of the records place open before the daemon answers their plan, so each keeps one height whatever it holds, or the greatest the engine gives a dialog in the window where that is less, and its buttons stand still under a press (issue #1645): a longer content scrolls behind the foot, and a shorter one leaves its room above the foot, which the form's column pushes to the dialog's lower edge. Where the system draws scroll bars that take room, that room is kept from the first frame. */
+      /* What of the work a build waits for the dialog of "Start without…" lists: each issue a choice, its words wrapped, and the sentence of what changed since it opened. */
+      #without-issues label.check { align-items: flex-start; margin: 0; padding: var(--space-1) 0; overflow-wrap: anywhere; }
+      #without-issues li > label > span { min-width: 0; }
+      #without-changed { color: var(--ink); }
+      #without-changed:empty { display: none; }
       #settings-dialog { height: 920px; scrollbar-gutter: stable; }
       #records-dialog { height: 680px; scrollbar-gutter: stable; }
       #settings-form, #records-form { display: flex; flex-direction: column; min-height: 100%; }
@@ -1449,6 +1466,20 @@
           <span id="usage-hold-says" class="says"></span>
           <button type="button" id="usage-hold-start" class="quiet"></button>
         </section>
+        <!-- Drawn while the work item's chain rests on its request's hold or on the work its build is built after, and for the refusal of a press of "Stop" (./view/wait.ts, `waitShown`). -->
+        <section id="view-wait" aria-label="What the chain waits for" hidden>
+          <div id="wait-stands">
+            <div class="words">
+              <p id="wait-says"></p>
+              <ul id="wait-issues" aria-label="The work the build waits for"></ul>
+            </div>
+            <div class="acts">
+              <button type="button" id="wait-without" class="quiet" data-keyboard="wait/without"></button>
+              <button type="button" id="wait-stop" class="quiet" data-keyboard="wait/stop"></button>
+            </div>
+          </div>
+          <p id="wait-refusal" role="alert"></p>
+        </section>
         <!-- Hidden while it holds no line (./view/facts.ts, `chainList`). -->
         <ul id="view-chain" aria-label="The daemon's chain" hidden></ul>
         <section id="view-inspection">
@@ -1838,6 +1869,24 @@
         <div class="row end">
           <button type="button" id="usage-hold-cancel" class="quiet">Cancel</button>
           <button type="submit" id="usage-hold-submit" class="primary"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="without-dialog" aria-labelledby="without-head">
+      <form id="without-form">
+        <h2 id="without-head" class="head"></h2>
+        <ul id="without-issues" class="named whole" aria-labelledby="without-head"></ul>
+        <p id="without-changed" class="says" role="status"></p>
+        <label>
+          Why
+          <!-- As many characters as the daemon keeps of the grounds (../daemon/daemon-text.ts, `STATE_TEXT_CHARS`). -->
+          <span class="row"><input id="without-why" autocomplete="off" maxlength="2000" /></span>
+        </label>
+        <p class="field-hint">Owlery writes this into routing.md with the change.</p>
+        <p id="without-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="without-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="without-submit" class="primary"></button>
         </div>
       </form>
     </dialog>

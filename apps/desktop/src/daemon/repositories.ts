@@ -306,6 +306,7 @@ const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged
   waits: true,
   resumesAt: true,
   waitsFor: { issue: true, says: true },
+  stoppedByPerson: true,
   reviewedAt: "gone",
 };
 const PULL_REQUEST_FIELDS: Known<PullRequest> = {

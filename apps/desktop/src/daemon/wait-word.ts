@@ -147,7 +147,8 @@ export const NOTHING_TO_STOP_SAYS = "Nothing was stopped: the chain waits neithe
  * works, and that rests on the work its build is built after
  * (`prerequisite-hold.ts#restsOnWork`) or on its request's hold
  * (`request-hold.ts#restingOnHold`). The chain is `stopped`, at the time
- * given, and keeps its stages and no mark of the rest, so neither hold's turn
+ * given, and keeps its stages, the mark of a person's stop
+ * (`Chain.stoppedByPerson`) and no mark of the rest, so neither hold's turn
  * finds it. Its sentence says that a person stopped it, the day, and what it
  * waited for: each issue of `Chain.waitsFor`, or what the request's hold
  * said. What works in the worktree is not asked, since the stop writes the
@@ -160,5 +161,5 @@ export function waitStopped(item: { archivedAt: number | null; chain: Chain | nu
   if (!onWork && restingOnHold(chain) === undefined) return { refused: NOTHING_TO_STOP_SAYS };
   const issues = (chain.waitsFor ?? []).map(({ issue }) => `#${String(issue)}`);
   const waited = onWork ? `It waited for the work its build is built after${issues.length === 0 ? "" : `: ${joinedWithAnd(issues)}`}.` : waitedSays(chain.says);
-  return { state: "stopped", says: `A person stopped the chain on ${day}. ${waited}`, stages: chain.stages, since: now };
+  return { state: "stopped", says: `A person stopped the chain on ${day}. ${waited}`, stages: chain.stages, since: now, stoppedByPerson: true };
 }

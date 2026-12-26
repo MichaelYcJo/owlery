@@ -121,9 +121,9 @@ describe("a person's stop of a chain that waits", () => {
   const stop = (chain: Chain | null, more: { archivedAt?: number; runs?: boolean } = {}) => waitStopped({ archivedAt: more.archivedAt ?? null, chain }, more.runs ?? false, 50, DAY);
 
   it("stores the chain stopped with its stages and no mark of the rest, and says that a person stopped it, the day and what it waited for (S10)", () => {
-    expect(stop(onWork)).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for the work its build is built after: #7 and #9.", stages, since: 50 });
-    expect(stop({ ...onWork, waitsFor: undefined })).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for the work its build is built after.", stages, since: 50 });
-    expect(stop(onRequest)).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for its request's answers: Second.", stages, since: 50 });
+    expect(stop(onWork)).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for the work its build is built after: #7 and #9.", stages, since: 50, stoppedByPerson: true });
+    expect(stop({ ...onWork, waitsFor: undefined })).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for the work its build is built after.", stages, since: 50, stoppedByPerson: true });
+    expect(stop(onRequest)).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for its request's answers: Second.", stages, since: 50, stoppedByPerson: true });
   });
 
   it("refuses a stop of a chain that rests on neither wait, runs, or belongs to an archived or unknown work item (S11)", () => {

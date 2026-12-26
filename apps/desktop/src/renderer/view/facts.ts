@@ -20,6 +20,7 @@ import { ageOf, asSentence, counted } from "./words";
 import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
 import { issueMark } from "./work-item";
 import { usageHoldPlace } from "./usage-hold";
+import { waitPlace } from "./wait";
 
 /**
  * How far a work item's branch is ahead of its base and behind it: as the
@@ -344,11 +345,13 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
  * that no stage of its chain names leaves the stage's sentence. It is empty
  * too while the chain rests on its account's usage limit, whose place above
  * the list of the daemon's chain says the sentence with "Start now"
- * (./usage-hold, `usageHoldPlace`).
+ * (./usage-hold, `usageHoldPlace`), and while it rests on its request's hold
+ * or on the work its build is built after, whose place there says it with
+ * "Stop" (./wait, `waitPlace`).
  */
 export function chainSays(workItem: WorkItem, ahead: Ahead | null = null, disk: string | null = null): string {
   const chain = chainOf(workItem);
-  if (usageHoldPlace(workItem) !== null) return "";
+  if (usageHoldPlace(workItem) !== null || waitPlace(workItem) !== null) return "";
   return chain?.state === "running" && ahead !== null ? (disk ?? machineWaits(ahead)) : (chain?.says ?? "");
 }
 

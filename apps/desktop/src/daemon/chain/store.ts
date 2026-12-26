@@ -119,7 +119,8 @@ function waitsForOf(value: unknown): Pick<Chain, "waitsFor"> {
  * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
  * `waits` where it is `request` or `prerequisites`, `waits` with `resumesAt`
  * where they are `usage` and a finite number, `waitsFor` beside `waits`
- * `prerequisites` on a `rested` chain where it lists issues (`waitsForOf`), a stage's `pid` where it is a
+ * `prerequisites` on a `rested` chain where it lists issues (`waitsForOf`),
+ * `stoppedByPerson` on a `stopped` chain where it is true, a stage's `pid` where it is a
  * whole number above 0, its `session` where it names one (`sessionOf`), its `runFiles` where
  * they are texts, none left out, and a stage's `reached` where it is `usage` on a
  * failed stage, and any other value of each is read as none. A chain an
@@ -143,6 +144,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
     ...(chain.waits === "request" || chain.waits === "prerequisites" ? { waits: chain.waits } : {}),
     ...(chain.state === "rested" && chain.waits === "prerequisites" ? waitsForOf(chain.waitsFor) : {}),
     ...(chain.waits === "usage" && Number.isFinite(chain.resumesAt) ? { waits: chain.waits, resumesAt: chain.resumesAt } : {}),
+    ...(chain.state === "stopped" && chain.stoppedByPerson === true ? { stoppedByPerson: true } : {}),
   };
 }
 

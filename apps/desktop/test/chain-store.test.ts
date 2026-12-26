@@ -41,6 +41,12 @@ describe("a chain as the store reads it", () => {
     for (const other of [{ waits: "request" }, { waits: undefined }, { state: "stopped" }, { waitsFor: [] }, { waitsFor: "#7" }, { waitsFor: [waitsFor[0], { issue: "9", says: "" }] }, { waitsFor: [{ issue: 7 }] }, { waitsFor: [{ issue: 0, says: "" }] }]) expect(read({ waitsFor, ...other }), JSON.stringify(other)).not.toHaveProperty("waitsFor");
   });
 
+  it("keeps that a person stopped a chain through a restart, on a stopped chain alone and where the value is true (#1248)", () => {
+    const read = (more: object) => chainRead({ ...chain({ state: "stopped" }), ...more } as Chain, 9);
+    expect(read({ stoppedByPerson: true })).toHaveProperty("stoppedByPerson", true);
+    for (const other of [{ stoppedByPerson: "yes" }, { stoppedByPerson: true, state: "rested" }, {}]) expect(read(other), JSON.stringify(other)).not.toHaveProperty("stoppedByPerson");
+  });
+
   it("keeps a chain that rests on its account's usage limit, with the time it goes on, and a stage that ended at that limit, through a restart, and reads a value no build writes as none (#74, H1, H2, S13)", () => {
     const limited = stage({ kind: "fix-pass", state: "failed", failure: "the usage limit of System default was reached, and it resets at 14:30", reached: "usage" });
     const held = chain({ waits: "usage", resumesAt: 1000, stages: [limited] });
