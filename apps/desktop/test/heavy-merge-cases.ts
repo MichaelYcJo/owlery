@@ -1,6 +1,7 @@
-// What the two files on a delegated merge whose head holds a heavy decision
-// share: the world of `watch-merge-cases.ts` with that decision committed, each
-// state of the worktree's record beside it, and what the hold says of it.
+// What the files on a delegated merge whose head holds a heavy decision share:
+// the world of `watch-merge-cases.ts` with that decision committed, each state
+// of the worktree's record beside it, what the hold says of it, and the walk of
+// a person who does what the hold says.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
