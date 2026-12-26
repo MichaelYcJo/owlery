@@ -12,6 +12,7 @@ import { RouteSubject } from "./daemon-route";
 export function wireWord(root: Wiring): void {
   const { options, parts } = root;
   parts.record = new RecordSubject(options, {
+    pullRequestDue: root.pullRequestDue,
     store: parts.store,
     recordsRead: root.recordsRead,
     times: parts.times,

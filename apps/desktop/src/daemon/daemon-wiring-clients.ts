@@ -13,7 +13,7 @@ import { storeNoticeOf } from "./state-file";
 export function wireClients(root: Wiring): void {
   const { options, parts } = root;
   // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-  parts.handlers = handlerTable({ machine: parts.machine, accounts: parts.accountsSubject, panes: parts.panes, resume: parts.resume, conversations: parts.conversations, roleSessions: parts.roleSessions, word: parts.word, route: parts.route, budgets: parts.budgets, repositories: parts.repositories, adoptions: parts.adoptions, settle: parts.settle, carry: parts.carry, sharedGitHub: parts.sharedGitHub, workItems: parts.workItems, archive: parts.archive, creation: parts.creation, releases: parts.releases, releaseProposal: parts.releaseProposal, releaseNumber: parts.releaseNumber, gate: parts.gate, openPullRequest: parts.openPullRequest, chainStart: parts.chainStart, usageHold: parts.usageHold, waitWord: parts.waitWord, reads: parts.reads, ledgerExport: parts.ledgerExport, diffs: parts.diffs, mergePullRequest: parts.mergePullRequest, publishDraft: parts.publishDraft, pullRequest: { readCheckOutput: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerCheckOutput(message)), readPullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerComments(message)), setAsidePullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.setAsideComments(message)) }, lineComments: parts.lineComments, handGit: parts.handGit, unsavedEdits: parts.unsavedEdits, workflowDrafts: parts.workflowDrafts, clients: { looked: () => parts.clientsSubject.looked(), readLists: (socket, message) => parts.clientsSubject.readLists(socket, message), send: (socket, message) => parts.clientsSubject.send(socket, message) } });
+  parts.handlers = handlerTable({ machine: parts.machine, accounts: parts.accountsSubject, panes: parts.panes, resume: parts.resume, conversations: parts.conversations, roleSessions: parts.roleSessions, word: parts.word, route: parts.route, budgets: parts.budgets, repositories: parts.repositories, adoptions: parts.adoptions, settle: parts.settle, carry: parts.carry, sharedGitHub: parts.sharedGitHub, workItems: parts.workItems, archive: parts.archive, creation: parts.creation, releases: parts.releases, releaseProposal: parts.releaseProposal, releaseNumber: parts.releaseNumber, gate: parts.gate, openPullRequest: parts.openPullRequest, chainStart: parts.chainStart, usageHold: parts.usageHold, waitWord: parts.waitWord, reads: parts.reads, ledgerExport: parts.ledgerExport, diffs: parts.diffs, mergePullRequest: parts.mergePullRequest, publishDraft: parts.publishDraft, pullRequest: { readCheckOutput: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerCheckOutput(message)), readPullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerComments(message)), setAsidePullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.setAsideComments(message)) }, lineComments: parts.lineComments, handGit: parts.handGit, unsavedEdits: parts.unsavedEdits, workflowDrafts: parts.workflowDrafts, clients: { looked: () => parts.clientsSubject.looked(), decisionsRead: (message) => parts.clientsSubject.decisionsRead(message), readLists: (socket, message) => parts.clientsSubject.readLists(socket, message), send: (socket, message) => parts.clientsSubject.send(socket, message) } });
   parts.notices = new NoticesSubject(options, { windowStands: () => parts.clientsSubject.windowStands(), run: runNotifier, log: (line) => console.log(line) });
   parts.clientsSubject = new ClientsSubject(options, {
     store: parts.store,
@@ -23,6 +23,8 @@ export function wireClients(root: Wiring): void {
     chains: root.chains,
     idleWaits: root.idleWaits,
     lastLook: parts.lastLook,
+    heavyReads: parts.heavyReads,
+    recordsRead: root.recordsRead,
     pullRequestDue: root.pullRequestDue,
     turnWaits: root.turnWaits,
     handlers: parts.handlers,
@@ -57,6 +59,7 @@ export function wireClients(root: Wiring): void {
       parts.machine.setAsides().keepAwake,
       parts.ready.setAside(),
       parts.lastLook.setAside(),
+      parts.heavyReads.setAside(),
       parts.times.setAside(),
       parts.machine.setAsides().memory,
     ]),

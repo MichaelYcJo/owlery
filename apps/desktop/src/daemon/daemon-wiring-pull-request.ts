@@ -42,7 +42,7 @@ export function wirePullRequest(root: Wiring): void {
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
-    lastLook: parts.lastLook,
+    heavyReads: parts.heavyReads,
     recordsRead: root.recordsRead,
     record: parts.record,
     chains: root.chains,
@@ -61,7 +61,7 @@ export function wirePullRequest(root: Wiring): void {
     releaseHold: (repositoryId, base) => mergeHold(parts.releases.releases.releases(), { repositoryId, base, closes: options.releaseClose === true }),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(), broadcast: (message) => parts.clientsSubject.broadcast(message),
     chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain),
-    inspectionOf: (item, head) => parts.reads.inspectionOf(item, head),
+    inspectionOf: (item, head, place) => parts.reads.inspectionOf(item, head, place),
     bringUp: parts.bringUp,
   });
   parts.releaseNumber =

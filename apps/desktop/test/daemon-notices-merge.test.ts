@@ -6,10 +6,12 @@
 // notice to a stand-in for the program that shows it. A client here is a
 // window. Which refusals are told is held by `merge-left.test.ts` and
 // `daemon-notices.test.ts`.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
+import { withDecision } from "../src/daemon/decision-record-text";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { client } from "./chain-run";
 import { noticeStandIn } from "./notice-stand-in";
@@ -79,6 +81,20 @@ describe("a merge GitHub refuses, and the window (#1266, #1641)", () => {
     await leaves(later);
     // A wait that measures time on purpose: a second hand of the refusal would have come within it.
     await pause(NO_HAND, "no second hand of the refusal");
+    expect(s.program.runs()).toHaveLength(1);
+  });
+
+  it("is handed to the program once while no window is connected where a heavy decision the person has not read holds it (#548, S21)", async () => {
+    const s = await stood();
+    const record = join(workItemDirectory(s.first.worktree, s.c.workItem(s.first.id)!.branch)!, RECORD_FILE);
+    writeFileSync(record, withDecision(existsSync(record) ? readFileSync(record, "utf8") : "", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" }));
+    await s.c.until(() => (s.c.workItem(s.first.id)?.decisions?.some(({ read }) => read === false) ? true : undefined));
+    await leaves(s.c);
+    s.gh.unset("running-1");
+    await until(() => (s.program.runs().length > 0 ? true : undefined), "the program's run");
+    expect(s.program.said()).toEqual([[{ ...TOLD, body: "A heavy decision waits for your read before the merge" }]]);
+    // A wait that measures time on purpose: the reads that find the same hold again would have handed a second within it.
+    await pause(NO_HAND, "no second hand of the hold");
     expect(s.program.runs()).toHaveLength(1);
   });
 

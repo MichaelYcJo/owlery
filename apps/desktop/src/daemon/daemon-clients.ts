@@ -1,7 +1,7 @@
 // The clients' connection, one subject of the daemon: a client's hello and
 // its token, the greeting and the lists it sends, the read again of what the
 // daemon holds from outside at a hello and at a `readLists`, the person's
-// last look, the adapter's notice, the send to one client and to every
+// last look and their read of a heavy decision, the adapter's notice, the send to one client and to every
 // client, the idle exit, and what the line of the daemon's stop counts. The root (`daemon.ts#Daemon`) builds it once,
 // and passes it by name the state it reads that other subjects share and the
 // acts of other subjects it calls (`ClientsUses`). What it alone reads and
@@ -30,6 +30,7 @@ import type { Session } from "./daemon-panes";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
+import type { RecordRead } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
@@ -37,6 +38,7 @@ import type { WorkItemsSubject } from "./daemon-work-items";
 import type { NoticesSubject } from "./daemon-notices";
 import type { HeldTold } from "./held-told";
 import type { HoldAwake } from "./keep-awake";
+import type { HeavyReads } from "./heavy-reads";
 import type { LastLook } from "./last-look";
 import type { RepositoryStore } from "./repositories";
 import type { StopCounts } from "./stop-record";
@@ -71,6 +73,10 @@ export interface ClientsUses {
   idleWaits: ReadonlySet<() => void>;
   /** The person's last look. */
   lastLook: LastLook;
+  /** Which heavy decisions the person read, which a client's report adds to. */
+  heavyReads: Pick<HeavyReads, "record">;
+  /** What was last read of each work item's record, by the work item's id. */
+  recordsRead: ReadonlyMap<number, Pick<RecordRead, "decisions">>;
   /** When the watch next reads each work item's open pull request, by the work item's id. */
   pullRequestDue: Map<number, number>;
   /** What waits on the watch's next turn. */
@@ -128,6 +134,8 @@ export class ClientsSubject {
   private readonly chains: ClientsUses["chains"];
   private readonly idleWaits: ClientsUses["idleWaits"];
   private readonly lastLook: ClientsUses["lastLook"];
+  private readonly heavyReads: ClientsUses["heavyReads"];
+  private readonly recordsRead: ClientsUses["recordsRead"];
   private readonly pullRequestDue: ClientsUses["pullRequestDue"];
   private readonly turnWaits: ClientsUses["turnWaits"];
   private readonly handlers: ClientsUses["handlers"];
@@ -158,6 +166,8 @@ export class ClientsSubject {
     this.chains = uses.chains;
     this.idleWaits = uses.idleWaits;
     this.lastLook = uses.lastLook;
+    this.heavyReads = uses.heavyReads;
+    this.recordsRead = uses.recordsRead;
     this.pullRequestDue = uses.pullRequestDue;
     this.turnWaits = uses.turnWaits;
     this.handlers = uses.handlers;
@@ -340,6 +350,14 @@ export class ClientsSubject {
       // The message has no answer to carry an error, and the look is held in memory whether or not it was written.
       console.error(`the last look was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  /** Records the heavy decisions a client says the person read (`heavy-reads.ts#HeavyReads.record`). Where the record gained one, every client is sent the lists, and the work item's pull request is due now, so a delegated merge that waited for the read is judged again at once: a read of it under way judged the merge before the report, and leaves it due. */
+  decisionsRead({ workItemId, decisions }: Extract<ClientMessage, { type: "decisionsRead" }>): void {
+    if (!this.heavyReads.record(workItemId, this.recordsRead.get(workItemId)?.decisions ?? [], decisions)) return;
+    this.pullRequestDue.set(workItemId, Date.now());
+    // The send of the lists arranges the watch's next turn.
+    this.broadcastInbox();
   }
 
   /** Reads again what a hello reads, and answers the client that asked, at its `readLists`. */

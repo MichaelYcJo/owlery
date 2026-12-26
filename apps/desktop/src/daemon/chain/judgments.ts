@@ -168,7 +168,7 @@ const DEFER_SHOWN = [
   "grounds: <why neither the code nor a policy settles it, on one line>",
   "```",
   "",
-  "Owlery records it as a heavy decision, which the person reads at the top of the pull request before the merge, and the inspector's later runs answer `cleared` or `withheld` alone.",
+  "Owlery records it as a heavy decision, which the person reads in the work item's view before the merge, and the inspector's later runs answer `cleared` or `withheld` alone.",
   "",
 ];
 

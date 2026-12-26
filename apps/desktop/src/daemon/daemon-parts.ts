@@ -18,6 +18,7 @@ import type { StageRangesStore } from "./stage-ranges";
 import type { BudgetsSubject } from "./daemon-budgets";
 import type { ExpectedSpendSubject } from "./daemon-expected-spend";
 import type { WorkflowReader } from "./workflow-choice";
+import type { HeavyReads } from "./heavy-reads";
 import type { LastLook } from "./last-look";
 import type { MachineSubject } from "./daemon-machine";
 import type { Handlers } from "./daemon-handlers";
@@ -96,6 +97,8 @@ export interface DaemonParts {
   /** The chain's start: the start of a work item's chain, after a creation and by a hand-over among it, the resume of a chain that rests, the start again of a chain the daemon's end cut, the hold of a request's batch, why a chain cannot start, and the write of a chain's state. */
   chainStart: ChainStartSubject;
   lastLook: LastLook;
+  /** Which heavy decisions the person read, which each judgment of a delegated merge and the lists read. */
+  heavyReads: HeavyReads;
   /** The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch. */
   fetches: BaseFetches;
   stageModels: StageModelsStore;
@@ -205,7 +208,7 @@ export interface DaemonParts {
   waitWord: WaitWordSubject;
   /** The handler of each kind of message a client sends after its hello. */
   handlers: Handlers;
-  /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit. */
+  /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look and their read of a heavy decision, the adapter's notice, the send to one client and to every client, and the idle exit. */
   clientsSubject: ClientsSubject;
   /** What happens while no window is connected: the comparison of the daemon's lists, the notices it gathers, and their hand to the program that shows them or to the window that connects. */
   notices: NoticesSubject;

@@ -6,6 +6,7 @@ import { isFilingStep } from "../../shared/filing-step";
 import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
 import { madeButSays, type WorkItem } from "../../shared/protocol-work-item";
+import { heavyUnread } from "../../shared/heavy-decision";
 import { ageOf } from "./words";
 import { mergedWorkItem } from "../../shared/work-item-reads";
 import { lookedAt } from "./work-item";
@@ -18,25 +19,29 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
 /**
  * The mark a work item's line carries for the steps left for the person and
  * the decisions made for it in place of asking: first how many heavy
- * decisions the person has not seen, "1 heavy", then how many steps of its
+ * decisions the person has not read, "1 heavy", then how many steps of its
  * record stand `left`, "1 step for you", then how many other decisions the person
  * has not seen, and how many reversals wait for a stage, with the words of
  * `wordOwedMark` after them. `text` is what the line shows, each a count with
  * words after it as the window counts, "1 heavy, 1 step for you, 2 decided, 1
  * reversed", and `title` is what it says to a pointer, "1 heavy decision, 1 step for you, 2
  * decisions without asking, 1 reversed": on a crowded line the shown words
- * are cut from their end. A step `taken` is in no count. A decision the person has not seen is one that
+ * are cut from their end. A step `taken` is in no count. A heavy decision is one whose record holds a `heavy:` line, and it is unread
+ * by the mark the daemon sends with it, the one a delegated merge is held on
+ * (`shared/heavy-decision.ts#heavyUnread`), whatever the look holds. Another
+ * decision the person has not seen is one that
  * stands as made, its state `decided`, and that the look does not hold for
  * the work item, told by its id; where no look is recorded the person has
- * seen none. A heavy decision is one whose record holds a `heavy:` line, and
- * a decision a daemon of an earlier build sent holds none. A reversal waits while its decision's state is `reversed`,
+ * seen none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
  * neither count. No count where all are zero. A work item whose pull request
  * merged counts its filing steps left alone (`shared/filing-step.ts`), since a
  * merge the person delegated does not wait for one, and no decision and no
  * other step, which its view still lists; `text`
  * and `title` are empty where there is no count and no such words. No
- * step and no decision changes the line's state or its group.
+ * step and no decision changes the line's state or its group by itself: a
+ * merge the person delegated that waits for the read of a heavy one does
+ * (`PullRequest.personHold`).
  */
 export function decisionMark(workItem: WorkItem, look: Look | null): { text: string; title: string } {
   const owed = wordOwedMark(workItem);
@@ -47,9 +52,8 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   }
   const before = lookedAt(workItem, look);
   const seen = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);
-  const unread = decisionsOf(workItem).filter((decision) => decision.state === "decided" && !seen.has(decision.id));
-  const weighed = unread.filter((decision) => (decision.heavy ?? null) !== null).length;
-  const unseen = unread.length - weighed;
+  const weighed = decisionsOf(workItem).filter(heavyUnread).length;
+  const unseen = decisionsOf(workItem).filter((decision) => decision.state === "decided" && (decision.heavy ?? null) === null && !seen.has(decision.id)).length;
   const reversed = decisionsOf(workItem).filter((decision) => decision.state === "reversed").length;
   const waits = reversed === 0 ? "" : `${reversed} reversed`;
   const steps = stepsForYou(stepsOf(workItem));
@@ -99,6 +103,9 @@ const DECISION_KIND: Record<DecisionKind, string> = { route: "Route", default: "
 /** A decision of the kind `local` that holds no `heavy:` line marks no change of the machine: it says of a stage that its first answer was not committed, and why (`src/daemon/cut-commit.ts`). */
 const NOT_COMMITTED = "Answer not committed";
 
+/** What a heavy decision says under its grounds of the person's read, in the words the hold of a merge counts it by. Each takes one line, so the read moves no line under the person's eyes. */
+export const READ_SAYS = { unread: "Not read yet", read: "Read" } as const;
+
 export interface DecisionLine {
   id: number;
   /** The decision's kind in words. */
@@ -111,6 +118,8 @@ export interface DecisionLine {
   by: string;
   /** Why the decision is costly to undo, after "Heavy: ", or empty where its record holds no `heavy:` line. */
   heavy: string;
+  /** Whether the person read a heavy decision that stands as made, in words, or empty. A merge given to Owlery waits for that read, so the view names the decision the hold counts (`daemon/chain/says.ts#heavyUnreadSays`). Empty for a daemon of an earlier build, which does not say. */
+  read: string;
   /** How long the decision has been in its state, in the words of an age: since the daemon first read it as made, or as reversed, applied or carried. Empty where the daemon sent no time. */
   age: string;
   /** For a decision that no longer stands as made: that a person reversed it, that a commit took the reversal in or that it was carried to another home, and the message the person gave. Null while it stands. A work item's view offers "Reverse" on a line that stands. */
@@ -129,13 +138,14 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
   const latest = [...decisionsOf(workItem)].reverse();
   const late = workItem.lateReversals;
   const weighs = (decision: Decision): boolean => (decision.heavy ?? null) !== null;
-  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since }) => ({
+  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since, read }) => ({
     id,
     kind: kind === "local" && (heavy ?? null) === null ? NOT_COMMITTED : (DECISION_KIND[kind] ?? kind),
     says,
     grounds: `Grounds: ${grounds}`,
     by: by ? `Decided by ${by}` : "",
     heavy: heavy ? `Heavy: ${heavy}` : "",
+    read: heavy && state === "decided" && read !== undefined ? READ_SAYS[read ? "read" : "unread"] : "",
     age: since === null ? "" : ageOf(since, now),
     reversed: state === "decided" ? null : { head: state === "applied" ? `Applied in ${landed ?? ""}` : state === "carried" ? `Carried to ${landed ?? ""}` : "Reversed", message: reversal ?? "" },
     late: state === "reversed" && late?.decisions.includes(id) ? { says: late.known ? LATE_SAYS : LATE_UNKNOWN_SAYS, directory: late.directory } : null,

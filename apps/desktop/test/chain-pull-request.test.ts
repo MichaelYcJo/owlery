@@ -625,12 +625,13 @@ describe("the pull request stage of a work item's chain", () => {
     const at = head(a.worktree);
     stood.gh.answer("view", viewAt(at));
     const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
-    // Before the look, the heavy decision unread and the step left, which the daemon reads in the worktree's record, hold the merge across the watch's reads of a cleared head with every check passed.
+    // Before the person's read, the heavy decision unread and the step left, which the daemon reads in the worktree's record, hold the merge across the watch's reads of a cleared head with every check passed.
     const unread = views();
     await c.until(() => (views() >= unread + 2 ? true : undefined));
     expect(merges(stood.gh)).toEqual([]);
     // The person reads the decision. What of the record holds the merge, the heavy decision unread, the step left and the step marked taken that no commit holds, is counted by `pull-request-watch.ts#unreadBeforeMerge`, whose cases read each.
-    c.send({ type: "looked" });
+    c.send({ type: "decisionsRead", workItemId: a.id, decisions: (c.workItem(a.id)?.decisions ?? []).map(({ id, says, heavy }) => ({ id, says, heavy })) });
+    await c.until(() => (c.workItem(a.id)?.decisions?.some(({ read }) => read === true) ? true : undefined));
     // The commit of the mark is held open, as a repository's slow pre-commit hook holds it: until it lands, the branch's head is the one the pull request carries and the inspection cleared, and the mark no commit holds yet still holds the merge, which no read of the open pull request makes at that head.
     const committing = heldGit(cleanups, stood.made.base, `[ "$1" = commit ] && case "$3" in *"took step"*) true ;; *) false ;; esac`);
     const ran = c.workItem(a.id)?.chain?.stages.length ?? 0;

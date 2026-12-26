@@ -44,6 +44,7 @@ import { unsavedIn } from "./file-edit";
 import { startSize, stage, stageShows, showOffers, showSize, initStage } from "./stage";
 import { initOpenPullRequest } from "./open-pull-request";
 import { openCarry } from "./carry";
+import { viewDrawn } from "./decisions-in-sight";
 import { tell } from "./sidebar";
 import type { CarryTarget } from "./view/carry";
 
@@ -246,6 +247,7 @@ export function showView(): void {
   showSize();
   showPaneButtonTitles(workItem);
   showChainList();
+  viewDrawn(workItem);
 }
 
 /** The press "Carry to an issue…" of a decision's row in the view on screen, or null where the row offers none. */
