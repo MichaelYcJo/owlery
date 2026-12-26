@@ -94,11 +94,17 @@ describe("the hold on an unread heavy decision as the lists carry it (H5, S22)",
 
   it("carries the hold and its sentence while one stands unread, and neither once each is read or no longer stands as made", () => {
     const held: PullRequest = { ...PULL, personHold: "read", held: "Read it." };
-    expect(holdShown(held, [heavy(1, { read: true }), heavy(2, { read: false })])).toBe(held);
-    for (const decisions of [[heavy(1, { read: true })], [heavy(1, { read: false, state: "reversed" })], []]) expect(holdShown(held, decisions)).toEqual(PULL);
+    expect(holdShown(held, [heavy(1, { read: true }), heavy(2, { read: false })], [])).toBe(held);
+    for (const decisions of [[heavy(1, { read: true })], [heavy(1, { read: false, state: "reversed" })], []]) expect(holdShown(held, decisions, [])).toEqual(PULL);
+  });
+
+  it("carries the hold on a refused line of the record while one stands, and neither it nor its sentence once none does (S26)", () => {
+    const held: PullRequest = { ...PULL, personHold: "record", held: "Mend it." };
+    expect(holdShown(held, [], [{ line: 3, why: "No line." }])).toBe(held);
+    for (const unread of [[], [{ line: 3, why: "A fence.", notice: true as const }], [{ line: 3, why: "A route.", file: "routing.md" as const }]]) expect(holdShown(held, [heavy(1, { read: false })], unread)).toEqual(PULL);
   });
 
   it("carries every other hold as it stands", () => {
-    for (const other of [null, PULL, { ...PULL, held: "A hold." }, { ...PULL, personHold: "call" as const, held: "Refused." }]) expect(holdShown(other, [heavy(1, { read: true })])).toBe(other);
+    for (const other of [null, PULL, { ...PULL, held: "A hold." }, { ...PULL, personHold: "call" as const, held: "Refused." }]) expect(holdShown(other, [heavy(1, { read: true })], [])).toBe(other);
   });
 });

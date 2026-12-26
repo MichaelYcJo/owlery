@@ -80,4 +80,6 @@ export interface Unread {
   why: string;
   /** The file of the work item's directory the line is of, `routing.md` for a `route` block, and absent for a line of `decisions.md`, as a daemon of an earlier build sends every line. */
   file?: "routing.md";
+  /** Set on a line of `decisions.md` the reader names and refuses nothing of: a fence that looks like a block's and is none. Every other line of that file is one it refused, and holds a delegated merge (`heavy-decision.ts#refusedLines`). A daemon of an earlier build sends no such field. */
+  notice?: true;
 }

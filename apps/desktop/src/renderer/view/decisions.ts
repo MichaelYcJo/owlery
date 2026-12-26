@@ -6,6 +6,7 @@ import { isFilingStep } from "../../shared/filing-step";
 import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
 import { madeButSays, type WorkItem } from "../../shared/protocol-work-item";
+import { heavyUnread } from "../../shared/heavy-decision";
 import { ageOf } from "./words";
 import { mergedWorkItem } from "../../shared/work-item-reads";
 import { lookedAt } from "./work-item";
@@ -18,25 +19,29 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
 /**
  * The mark a work item's line carries for the steps left for the person and
  * the decisions made for it in place of asking: first how many heavy
- * decisions the person has not seen, "1 heavy", then how many steps of its
+ * decisions the person has not read, "1 heavy", then how many steps of its
  * record stand `left`, "1 step for you", then how many other decisions the person
  * has not seen, and how many reversals wait for a stage, with the words of
  * `wordOwedMark` after them. `text` is what the line shows, each a count with
  * words after it as the window counts, "1 heavy, 1 step for you, 2 decided, 1
  * reversed", and `title` is what it says to a pointer, "1 heavy decision, 1 step for you, 2
  * decisions without asking, 1 reversed": on a crowded line the shown words
- * are cut from their end. A step `taken` is in no count. A decision the person has not seen is one that
+ * are cut from their end. A step `taken` is in no count. A heavy decision is one whose record holds a `heavy:` line, and it is unread
+ * by the mark the daemon sends with it, the one a delegated merge is held on
+ * (`shared/heavy-decision.ts#heavyUnread`), whatever the look holds. Another
+ * decision the person has not seen is one that
  * stands as made, its state `decided`, and that the look does not hold for
  * the work item, told by its id; where no look is recorded the person has
- * seen none. A heavy decision is one whose record holds a `heavy:` line, and
- * a decision a daemon of an earlier build sent holds none. A reversal waits while its decision's state is `reversed`,
+ * seen none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
  * neither count. No count where all are zero. A work item whose pull request
  * merged counts its filing steps left alone (`shared/filing-step.ts`), since a
  * merge the person delegated does not wait for one, and no decision and no
  * other step, which its view still lists; `text`
  * and `title` are empty where there is no count and no such words. No
- * step and no decision changes the line's state or its group.
+ * step and no decision changes the line's state or its group by itself: a
+ * merge the person delegated that waits for the read of a heavy one does
+ * (`PullRequest.personHold`).
  */
 export function decisionMark(workItem: WorkItem, look: Look | null): { text: string; title: string } {
   const owed = wordOwedMark(workItem);
@@ -47,9 +52,8 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   }
   const before = lookedAt(workItem, look);
   const seen = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);
-  const unread = decisionsOf(workItem).filter((decision) => decision.state === "decided" && !seen.has(decision.id));
-  const weighed = unread.filter((decision) => (decision.heavy ?? null) !== null).length;
-  const unseen = unread.length - weighed;
+  const weighed = decisionsOf(workItem).filter(heavyUnread).length;
+  const unseen = decisionsOf(workItem).filter((decision) => decision.state === "decided" && (decision.heavy ?? null) === null && !seen.has(decision.id)).length;
   const reversed = decisionsOf(workItem).filter((decision) => decision.state === "reversed").length;
   const waits = reversed === 0 ? "" : `${reversed} reversed`;
   const steps = stepsForYou(stepsOf(workItem));

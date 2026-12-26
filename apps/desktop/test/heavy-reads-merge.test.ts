@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { heavyUnreadSays } from "../src/daemon/chain/says";
+import { heavyUnreadSays, recordHoldSays } from "../src/daemon/chain/says";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { withDecision, withStep } from "../src/daemon/decision-record-text";
 import { HEAVY_READS_FILE } from "../src/daemon/heavy-reads";
@@ -112,6 +112,27 @@ describe("a delegated merge and the person's read of a heavy decision (#548)", (
     await readAgain(other);
     expect(JSON.parse(readFileSync(readsFile(w), "utf8"))).toEqual({ workItems: [{ id: w.first.id, decisions: [read] }] });
     expect(other.messages.filter(({ type }) => type === "error")).toEqual([]);
+  });
+
+  it("is held while the reader refuses a block of decisions.md, names the line and why, and is asked at the next read once the text is mended, or taken out (S25, S26)", async () => {
+    const w = await holding([]);
+    const record = join(workItemDirectory(w.first.worktree, w.c.workItem(w.first.id)!.branch)!, RECORD_FILE);
+    const before = existsSync(record) ? readFileSync(record, "utf8") : "";
+    writeFileSync(record, `${before}\n\`\`\`aicd\ndecision: 90 chosen\ngrounds: None names it.\nheavy: A later change moves every draft.\n\`\`\`\n`);
+    await w.c.until(() => (w.c.workItem(w.first.id)?.unread?.length === 1 ? true : undefined));
+    w.gh.unset("running-1");
+    await readAgain(w.c);
+    const [refused] = w.c.workItem(w.first.id)!.unread;
+    expect([line(w.c, w), merges(w)]).toEqual([{ personHold: "record", held: recordHoldSays({ heavy: 0, steps: 0, refused: [refused!] }), is: "waiting", why: "merge" }, []]);
+    // Mended, the block is a heavy decision like any other, which waits for its read.
+    writeFileSync(record, readFileSync(record, "utf8").replace("decision: 90 chosen\n", "decision: 90 chosen\ndecided: The drafts go to a file.\n").replace("moves every draft.\n", "moves every draft.\nstate: decided\n"));
+    await w.c.until(() => (line(w.c, w).personHold === undefined && heavyOf(w.c, w).length === 1 ? true : undefined));
+    await readAgain(w.c);
+    expect([line(w.c, w).personHold, merges(w)]).toEqual(["read", []]);
+    writeFileSync(record, before);
+    await w.c.until(() => (line(w.c, w).personHold === undefined ? true : undefined));
+    await readAgain(w.c);
+    expect(merges(w)).toHaveLength(1);
   });
 
   it("leaves no read of a work item the person deletes", async () => {

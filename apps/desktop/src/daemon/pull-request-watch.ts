@@ -11,11 +11,12 @@
 // skipped stays skipped. None of them calls git or `gh`, stores, logs or
 // sends a message: the subject keeps each of those acts, and their order.
 import { isFilingStep } from "../shared/filing-step";
-import { heavyUnread } from "../shared/heavy-decision";
-import type { Decision, LeftStep } from "../shared/protocol-decisions";
+import { heavyUnread, refusedLines } from "../shared/heavy-decision";
+import type { Decision, LeftStep, Unread } from "../shared/protocol-decisions";
 import type { PersonHold, PullRequest } from "../shared/protocol-github";
 import type { RouteChoice } from "../shared/protocol-route";
 import type { MergeOwed } from "./chain/pull-request";
+import type { UnreadCounts } from "./chain/says";
 import { type MergeCall, type OpenAfter, asksAt } from "./merge-end";
 import type { BranchReading } from "./daemon-work-items";
 import { owedWords, readDecisionRecord } from "./decision-record-text";
@@ -165,7 +166,7 @@ export function unrewrittenSays(read: Pick<PullRequest, "state" | "head" | "push
 /** What `unreadBeforeMerge` counts from: the record as the daemon last read it in the worktree, and the record's text at the branch's head and in the worktree. */
 export interface UnreadReads {
   /** The record of the work item as the daemon last read it in the worktree (`daemon-record.ts#RecordRead`), each heavy decision with whether the person read it (`heavy-reads.ts#HeavyReads.marked`), or undefined where it holds none. */
-  read: { decisions: readonly Pick<Decision, "state" | "heavy" | "read">[]; steps: readonly Pick<LeftStep, "does" | "by" | "state">[] } | undefined;
+  read: { decisions: readonly Pick<Decision, "state" | "heavy" | "read">[]; steps: readonly Pick<LeftStep, "does" | "by" | "state">[]; unread: readonly Unread[] } | undefined;
   /** The record's text at the branch's head, or null where the head holds none. */
   committed: string | null;
   /** The record's text in the worktree, or null where the worktree holds none. */
@@ -177,6 +178,8 @@ export interface UnreadReads {
  * merge Owlery makes, which `chain/pull-request.ts#mergeOwed` takes as
  * `unread`: how many heavy decisions stand `decided` in the record the daemon
  * last read that the person has not read (`shared/heavy-decision.ts#heavyUnread`),
+ * `refused`, the lines of `decisions.md` the reader refused, since what stands
+ * there may be such a decision (`shared/heavy-decision.ts#refusedLines`);
  * and how many steps but filing steps
  * (`shared/filing-step.ts#isFilingStep`) stand `left`, counting as left too each
  * such step the worktree's record holds taken and the record at the head does not,
@@ -190,13 +193,14 @@ export interface UnreadReads {
  * A heavy decision with no mark counts as unread, and where the worktree
  * holds no record no step is counted as marked.
  */
-export function unreadBeforeMerge(given: UnreadReads): { heavy: number; steps: number } {
+export function unreadBeforeMerge(given: UnreadReads): UnreadCounts {
   const holding = (given.read?.steps ?? []).filter((step) => step.state === "left" && !isFilingStep(step)).length;
   const filing = new Set(given.text === null ? [] : readDecisionRecord(given.text).steps.filter(isFilingStep).map((step) => step.id));
   const marked = given.text === null ? 0 : owedWords(given.committed, given.text).taken.filter((id) => !filing.has(id)).length;
   return {
     heavy: (given.read?.decisions ?? []).filter(heavyUnread).length,
     steps: holding + marked,
+    refused: refusedLines(given.read?.unread ?? []),
   };
 }
 
@@ -207,7 +211,7 @@ export interface MergeAsk extends Pick<OpenAfter, "personHold"> {
   unread?: MergeCall;
 }
 
-/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null, and with the version of the release that holds the merge, `release`, only where one does, and `personHold` only where the hold is that of a call GitHub did not make (`merge-end.ts#openAfter`) or that of an unread heavy decision; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */
+/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null, and with the version of the release that holds the merge, `release`, only where one does, and `personHold` only where the hold is that of a call GitHub did not make (`merge-end.ts#openAfter`) or that of an unread heavy decision or a refused line of the record; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */
 export type MergeTurn = { holds: string | null; release?: string; personHold?: PersonHold } | { reads: string };
 
 /** Whether a merge of the pull request at `url` whose end no read has said still holds the merges into its base, from the work item as the store holds it (`merge-turns.ts#UnreadMerge.stands`): it stands listed and not archived, and does not store that pull request merged or closed. */

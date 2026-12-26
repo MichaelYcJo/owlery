@@ -45,9 +45,10 @@ import { initKeepAwake, showKeepAwake } from "./keep-awake";
 import { drawMachineDialog, initMachine, MACHINE, openMachine, showMachine, showMachineEntry } from "./machine";
 import { menuOpen } from "./menu";
 import { chooseNotifier, type Kept } from "./notifier";
+import { initDecisionsInSight, listsTaken, viewOpened } from "./decisions-in-sight";
 import { draws, frontDraws } from "./draws";
 import { refresher } from "./refresh";
-import { byId, connected, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
+import { byId, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
 import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
@@ -167,6 +168,7 @@ function openView(workItemId: number, pane?: number): void {
   enterView(workItemId, pane);
   bringToFront("view");
   showView();
+  viewOpened();
 }
 
 /** Puts the inbox screen or the history screen in front. A work item whose view the person leaves is the selected one, and the keyboard is on its line. */
@@ -416,6 +418,7 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
   // An inspection the daemon read after `ready` joins the changed set once, where it cleared or lapsed since the look. No other change after `ready` joins it.
   if (held.lastLook) held.changed = changedSetAfter(held.lastLook, held.changed, held.workItems);
   takeRepositories(next);
+  listsTaken();
   // What is in front of a focused window is what the person is looking at: a pane on the stage, whether or not it has the keyboard, and the work item whose view is in front.
   const inFront = document.hasFocus() ? { workItem: front === "view" ? held.viewing : undefined, panes: new Set(held.sessions.map(({ id }) => id).filter((id) => onStage(id))) } : null;
   raise(noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold, mergesLeftTold: held.mergesLeftTold }));
@@ -452,6 +455,7 @@ const HANDLERS: Handlers = {
     held.workItems = message.workItems;
     takeRepositories(message);
     held.headless = message.headless;
+    listsTaken();
     // A daemon of an earlier build sends no look.
     held.lastLook = message.lastLook ?? null;
     // A daemon of an earlier build, and one that can hold nothing, send no such choice, and the control is then hidden.
@@ -837,11 +841,6 @@ function onMessage(message: ServerMessage): void {
   (HANDLERS[message.type] as (message: ServerMessage) => void)(message);
 }
 
-/** Tells the daemon that the person looked at what the window shows, as the window stops being in front of them. The daemon keeps the look. */
-function looked(): void {
-  if (connected()) send({ type: "looked" });
-}
-
 async function connect(): Promise<void> {
   const answer = await window.owlery.daemon();
   if ("error" in answer) {
@@ -924,11 +923,7 @@ document.addEventListener("keydown", onKey);
 // The key that comments on the lines selected in the Changes tab (./line-comments).
 document.addEventListener("keydown", (event) => void takeCommentKey(event, MAC));
 initMenus(openArchived);
-window.addEventListener("blur", looked);
-window.addEventListener("pagehide", looked);
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) looked();
-});
+initDecisionsInSight();
 initForm();
 initWorkItemDialogs();
 initRepositoryDialogs(draws);

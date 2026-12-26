@@ -5,11 +5,11 @@
 // lists of the daemon can run them. Like every module of this folder, it
 // draws nothing.
 import type { PersonHold, PullRequest } from "./protocol-github";
-import { heavyUnread } from "./heavy-decision";
+import { heavyUnread, refusedLines } from "./heavy-decision";
 import type { WorkItem } from "./protocol-work-item";
 import { pullRequestOf } from "./work-item-reads";
 
-const SAYS: Readonly<Record<PersonHold, string>> = { call: "GitHub did not merge the pull request", base: "The merge of the base is yours", read: "A heavy decision waits for your read before the merge" };
+const SAYS: Readonly<Record<PersonHold, string>> = { call: "GitHub did not merge the pull request", base: "The merge of the base is yours", read: "A heavy decision waits for your read before the merge", record: "The merge waits, since a line of decisions.md was not read" };
 
 /** What a line says of the merge left to the person, which its notification says too, or null where the pull request leaves none, or one for a reason only a daemon of a later build knows. */
 export function mergeLeftSays(pullRequest: PullRequest | null): string | null {
@@ -25,13 +25,15 @@ export function mergeLeftSays(pullRequest: PullRequest | null): string | null {
  * that GitHub refuses for another reason is another refusal. For one that waits
  * for a read it is the first heavy decision unread, by its id, so a decision
  * made after the person read the earlier ones is another refusal, and one that
- * joins an unread one is not.
+ * joins an unread one is not. For one that waits for the record to be mended it
+ * is the reader's reason for the first refused line, since a line's number moves
+ * with every block above it.
  */
 function refusalOf(workItem: WorkItem | undefined): string | null {
   const pullRequest = workItem === undefined ? null : pullRequestOf(workItem);
   if (workItem === undefined || pullRequest === null || mergeLeftSays(pullRequest) === null) return null;
   const { url, head, personHold, held } = pullRequest;
-  const apart = { call: () => held ?? null, base: () => null, read: () => workItem.decisions.find(heavyUnread)?.id ?? null };
+  const apart = { call: () => held ?? null, base: () => null, read: () => workItem.decisions.find(heavyUnread)?.id ?? null, record: () => refusedLines(workItem.unread)[0]?.why ?? null };
   return JSON.stringify([url, head, personHold, personHold === undefined ? null : apart[personHold]()]);
 }
 

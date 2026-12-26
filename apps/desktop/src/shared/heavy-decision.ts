@@ -5,9 +5,14 @@
 // (`merge-left.ts`). Each asks it of a decision that carries the daemon's mark
 // of a read (`Decision.read`), so the merge and what a client says of it
 // count the same decisions.
-import type { Decision } from "./protocol-decisions";
+import type { Decision, Unread } from "./protocol-decisions";
 
 /** Whether a decision is heavy, stands as made and is not marked read. A decision that carries no mark, as every one a daemon of an earlier build sends, is unread. */
 export function heavyUnread({ state, heavy, read }: Pick<Decision, "state" | "heavy" | "read">): boolean {
   return state === "decided" && typeof heavy === "string" && read !== true;
+}
+
+/** The lines of a work item's `decisions.md` the reader refused, in the order the daemon gives them. A heavy decision may stand on one, and nobody was shown it as one, so a merge the person delegated waits for the text to be mended or taken out. What the reader only names, and a line of `routing.md`, are none. */
+export function refusedLines(unread: readonly Unread[]): Unread[] {
+  return unread.filter(({ file, notice }) => file === undefined && notice !== true);
 }

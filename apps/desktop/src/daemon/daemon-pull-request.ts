@@ -688,7 +688,7 @@ export class PullRequestSubject {
    * in the worktree, the head moved or the merge waits; and
    * in `changesHold` whose request for changes held it, only where one did,
    * in `releaseHold` the version of the release that held it, only where one did, and
-   * `read` in `personHold` where a heavy decision the person has not read held it. A read of git that
+   * `read` in `personHold` where a heavy decision the person has not read held it, or `record` where a refused line of the record did. A read of git that
    * fails is logged, and the pull request is not merged, as where
    * `pushTarget` names no remote.
    */
@@ -785,7 +785,7 @@ export class PullRequestSubject {
    * What the daemon itself holds of a delegated merge into `base`, as it stands
    * when this is asked: whether the person chose the merge, the branches the
    * person merges, the hold of a release, and the heavy decisions the person has
-   * not read (`heavy-reads.ts`) and the steps left, for which it reads the worktree's record again beside
+   * not read (`heavy-reads.ts`), the steps left and the lines of the record its reader refused, for which it reads the worktree's record again beside
    * `committed`, the record at the head. Each can change in any wait, and none
    * of them moves the head, so `mergeRead` takes them here for every judgement
    * of the merge and keeps none of them, and the last judgement comes right
@@ -795,14 +795,14 @@ export class PullRequestSubject {
   private mergeStands(asked: Held["item"], base: string, committed: string | null): MergeStands {
     const held = this.store.workItem(asked.id);
     // A work item the store holds no more is delegated by nobody.
-    if (held === undefined) return { chosen: false, personMerges: [], releaseHold: null, unread: { heavy: 0, steps: 0 } };
+    if (held === undefined) return { chosen: false, personMerges: [], releaseHold: null, unread: { heavy: 0, steps: 0, refused: [] } };
     const { repository, item } = held;
     if (this.record.readRecord(held)) {
       this.record.flushTimes();
       this.broadcastInbox();
     }
     const read = this.recordsRead.get(item.id);
-    const unread = unreadBeforeMerge({ read: read && { decisions: this.heavyReads.marked(item.id, read.decisions), steps: read.steps }, committed, text: this.word.recordText(held) });
+    const unread = unreadBeforeMerge({ read: read && { decisions: this.heavyReads.marked(item.id, read.decisions), steps: read.steps, unread: read.unread }, committed, text: this.word.recordText(held) });
     return { chosen: mergeChosen(item), personMerges: this.repositories.personMergesOf(repository.folder), releaseHold: this.releaseHold(repository.id, base), unread };
   }
 

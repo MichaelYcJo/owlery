@@ -6,9 +6,9 @@
 // showed in front of the person (`ClientMessage`, `decisionsRead`), and the
 // person's last look (`last-look.ts`), which holds what a window listed, says
 // nothing of it.
-import type { Decision, HeavyRead } from "../shared/protocol-decisions";
+import type { Decision, HeavyRead, Unread } from "../shared/protocol-decisions";
 import type { PullRequest } from "../shared/protocol-github";
-import { heavyUnread } from "../shared/heavy-decision";
+import { heavyUnread, refusedLines } from "../shared/heavy-decision";
 import { type AsideWords, type SetAside, StateFile, asideSays } from "./state-file";
 
 /** The name of the store's file in the run directory. */
@@ -106,13 +106,17 @@ export class HeavyReads {
 /**
  * A work item's pull request as the lists carry it, given its decisions with
  * their marks (`HeavyReads.marked`): without the hold on an unread heavy
- * decision, `personHold` `read` and its sentence, once none stands unread. The
+ * decision, `personHold` `read` and its sentence, once none stands unread, and
+ * without the one on a refused line of the record, `record`, once none stands
+ * among `unread`. The
  * stored one keeps both until the watch reads the pull request again, and a
  * read that judged the merge before the person's read may store them after it,
  * so they are left out here, at each send, and not taken off the store.
  */
-export function holdShown(pullRequest: PullRequest | null, decisions: readonly Decision[]): PullRequest | null {
-  if (pullRequest?.personHold !== "read" || decisions.some(heavyUnread)) return pullRequest;
+export function holdShown(pullRequest: PullRequest | null, decisions: readonly Decision[], unread: readonly Unread[]): PullRequest | null {
+  const hold = pullRequest?.personHold;
+  if (pullRequest === null || (hold !== "read" && hold !== "record")) return pullRequest;
+  if (hold === "read" ? decisions.some(heavyUnread) : refusedLines(unread).length > 0) return pullRequest;
   const { personHold: _, held: __, ...rest } = pullRequest;
   return rest;
 }

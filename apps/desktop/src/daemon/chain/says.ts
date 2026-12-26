@@ -3,7 +3,15 @@
 // decision a `.env` file that differs after a stage is recorded as, with the
 // errors that carry a stop and the lists a sentence names.
 import { BROAD_GATE, type ChainStageKind } from "../../shared/protocol-chain";
+import type { Unread } from "../../shared/protocol-decisions";
 import type { RoundRecord } from "../round-record";
+
+/** What of a work item's record holds a merge the person delegated (`pull-request-watch.ts#unreadBeforeMerge`): how many heavy decisions they have not read, how many steps they have not taken, and each line of `decisions.md` its reader refused, in the file's order. */
+export interface UnreadCounts {
+  heavy: number;
+  steps: number;
+  refused: readonly Unread[];
+}
 
 /** What stops a chain: a sentence's second half, which says why, with no capital and no full stop. */
 export class ChainStop extends Error {}
@@ -180,7 +188,7 @@ export function gateNotRunSays(why: string, check: string = BROAD_GATE): string 
  * marking a filing step taken for the merge's sake, whose commit would move the
  * head for nothing.
  */
-export function heavyUnreadSays({ heavy, steps }: { heavy: number; steps: number }): string {
+export function heavyUnreadSays({ heavy, steps }: Pick<UnreadCounts, "heavy" | "steps">): string {
   const count = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? "" : "s"}`;
   const waits = [...(heavy === 0 ? [] : [`have not read ${count(heavy, "heavy decision")}`]), ...(steps === 0 ? [] : [`have not taken ${count(steps, "step")}`])];
   return [
@@ -188,6 +196,18 @@ export function heavyUnreadSays({ heavy, steps }: { heavy: number; steps: number
     ...(heavy === 0 ? [] : [`Read ${heavy === 1 ? "it" : "them"} under "Decided without asking" in the work item's view.`]),
     ...(steps === 0 ? [] : ["Owlery does not wait for a step that files follow-up issues."]),
   ].join(" ");
+}
+
+/** Why Owlery holds a merge the person delegated while its reader refused a line of the work item's `decisions.md`: the first such line with the reader's reason, how many more there are, and what ends the hold. */
+export function recordRefusedSays([first, ...more]: readonly [Unread, ...Unread[]]): string {
+  const others = more.length === 0 ? "" : ` ${String(more.length)} more ${more.length === 1 ? "line was" : "lines were"} not read either.`;
+  return `Owlery holds the merge, since line ${String(first.line)} of the work item's decisions.md was not read, and a heavy decision may stand there: ${first.why.replace(/\.+$/u, "")}.${others} Mend ${more.length === 0 ? "that text" : "each"} or take it out, and Owlery judges the merge anew at its next read of the pull request.`;
+}
+
+/** Why Owlery holds a merge the person delegated on the work item's record: what the person has still to read and take, and then what its reader refused, each only where it holds the merge (`mergeOwed`). */
+export function recordHoldSays({ refused, ...left }: UnreadCounts): string {
+  const [first, ...more] = refused;
+  return [...(left.heavy > 0 || left.steps > 0 ? [heavyUnreadSays(left)] : []), ...(first === undefined ? [] : [recordRefusedSays([first, ...more])])].join(" ");
 }
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */

@@ -56,6 +56,12 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(OPEN, READ(unread), on({}, { decisions: [read] }), READ(read, decided(2, false)))).toEqual([[READ_SAYS], [], [READ_SAYS]]);
   });
 
+  it("is raised once for a merge that waits for a line of the record its reader refused, though the line moves, and again for another reason (#548, S25)", () => {
+    const refused = (line: number, why: string) => on({ personHold: "record", held: "Mend it." }, { unread: [{ line, why }] });
+    const says = { ...CALL_SAYS, body: "The merge waits, since a line of decisions.md was not read" };
+    expect(run(OPEN, refused(9, "No line."), refused(12, "No line."), OPEN, refused(12, "No line."), OPEN, refused(12, "A fence."))).toEqual([[says], [], [], [], [], [says]]);
+  });
+
   it("is not raised for a muted work item, for the one in front of a focused window, whose refusal then counts as told, nor for a pull request that is not open or that a daemon of an earlier build sent", () => {
     expect(mergeLeftNotifications([OPEN], [{ ...CALL, muted: true }], undefined, new Map())).toEqual([]);
     const told = new Map<number, string>();

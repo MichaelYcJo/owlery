@@ -335,7 +335,7 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * (`changes`), who requested the oldest of them and how many more people
  * did (`changesSays`); a merge the person delegated that is left to them
  * (`merge`), whether GitHub did not make it, the merge of the base is
- * theirs or a heavy decision waits for their read
+ * theirs, a heavy decision waits for their read or a line of its record was not read
  * (`merge-left.ts#mergeLeftSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`), or where GitHub's check `inspection`

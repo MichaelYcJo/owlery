@@ -1,0 +1,223 @@
+// layer: app
+// The view of a work item that shows a heavy decision is what reads it (#548),
+// in the built app. The first cases run the merges two work items were
+// delegated, each on a heavy decision, through a stand-in for `gh`: the one
+// the person only sees listed waits, and the one whose view they open is
+// asked. The others tell what counts as in sight: the page keeps each
+// `decisionsRead` it sends, and a case that awaits none looks well past the
+// time a decision must stand. The page's focus is a
+// stand-in (`focus`), so no window comes to the front. The world is that of the daemon's cases
+// (`watch-merge-cases.ts`), and the login shell is a stand-in, so nothing
+// reaches GitHub and no shell of the person's starts.
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { heavyUnreadSays } from "../src/daemon/chain/says";
+import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
+import { withDecision } from "../src/daemon/decision-record-text";
+import { SHOWN_MS } from "../src/renderer/view/sight";
+import { BuiltApp } from "./built-app";
+import { pressRefresh } from "./refresh-press";
+import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { until } from "./waits";
+import { cleanups, delegated, urlOf } from "./watch-merge-cases";
+
+const HEAVY = "A later change moves every draft.";
+const WAITS = "A heavy decision waits for your read before the merge";
+const line = (id: number): string => `#inbox-lines button[data-work-item="${String(id)}"]`;
+
+/** The built app on the two cleared work items whose merge the person gave Owlery, the first's record holding the heavy decisions given by their texts and the second's one. The page is focused and keeps each report of a read it sends. */
+async function scene(first: string[]) {
+  const { gh, file, made } = await delegated();
+  const items = (JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; worktree: string }[] }[] }).repositories[0]!.workItems;
+  const recordOf = (id: number): string => {
+    const { worktree } = items.find((item) => item.id === id)!;
+    return join(workItemDirectory(worktree, git(worktree, "rev-parse", "--abbrev-ref", "HEAD").trim())!, RECORD_FILE);
+  };
+  const decide = (id: number, decided: string, heavy: string | undefined = HEAVY): void => {
+    const record = recordOf(id);
+    writeFileSync(record, withDecision(existsSync(record) ? readFileSync(record, "utf8") : "", { kind: "local", decided, grounds: "The frame names no store.", by: "crafter", heavy }));
+  };
+  for (const decided of first) decide(1, decided);
+  // The second waits too, so no merge of it moves the base the first merges into.
+  decide(2, "The page keeps its address.");
+  const shell = join(made.base, "login-shell");
+  standIn(shell, `if [ ! -t 0 ]; then printf '\\n__owlery_path=%s\\n' '${dirname(gh.gh[0])}:/usr/bin:/bin'; exit 0; fi\nexec sleep 3600`);
+  const app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { gh: gh.gh[0], writeRun: (runDir) => copyFileSync(file, join(runDir, "repositories.json")) });
+  cleanups.push(async () => {
+    await app.stop();
+  });
+  await app.evaluate(`(() => {
+    window.__reads = [];
+    window.__looks = 0;
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (text) {
+      const message = typeof text === "string" ? JSON.parse(text) : {};
+      if (message.type === "looked") window.__looks += 1;
+      if (message.type === "decisionsRead") {
+        window.__reads.push(...message.decisions.map(({ says }) => says));
+        if (window.__lose) return;
+      }
+      send.call(this, text);
+    };
+  })()`);
+  await inbox(app);
+  await app.until(`document.querySelector('${line(1)} .decided')?.textContent.startsWith("${String(first.length)} heavy")`, "the first work item's heavy decisions on its line");
+  const merges = (id: number): string[] => gh.calls().filter((call) => call.includes(` pr merge ${urlOf(id)} `));
+  return { app, decide, merges };
+}
+
+/** Takes the window from the front, or gives it back: what the page answers of its focus and the event the window gets then, since the inspector keeps every page of the suite focused. */
+const focus = (app: BuiltApp, front: boolean): Promise<void> => app.evaluate(`(() => { document.hasFocus = () => ${String(front)}; window.dispatchEvent(new Event("${front ? "focus" : "blur"}")); })()`);
+const reads = (app: BuiltApp): Promise<string[]> => app.evaluate("window.__reads");
+const height = (app: BuiltApp, px: number) => app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: px, deviceScaleFactor: 0, mobile: false });
+/** Lets the page stand for well past the time a decision must be in sight, on the page's own clock. */
+const stand = (app: BuiltApp): Promise<void> => app.evaluate(`new Promise((done) => setTimeout(done, ${String(3 * SHOWN_MS)}))`);
+
+async function inbox(app: BuiltApp): Promise<void> {
+  await app.click("#nav-inbox");
+  await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector('${line(1)}') !== null`, "the inbox");
+}
+async function open(app: BuiltApp, id: number): Promise<void> {
+  await app.click(line(id));
+  await app.until(`!document.getElementById("work-item-view").hidden`, "the work item's view");
+}
+/** Where the words of the first heavy decision drawn stand to the column's box. */
+const stands = (app: BuiltApp): Promise<"above" | "below" | "cut" | "in"> =>
+  app.evaluate(`(() => {
+    const box = document.getElementById("view-scroll").getBoundingClientRect();
+    const item = document.querySelector("#view-detail [data-heavy]");
+    const [top, bottom] = [item.querySelector(".what").getBoundingClientRect().top, item.querySelector(".heavy").getBoundingClientRect().bottom];
+    return bottom <= box.top ? "above" : top >= box.bottom ? "below" : top < box.top || bottom > Math.min(box.bottom, innerHeight) ? "cut" : "in";
+  })()`);
+
+describe("a heavy decision the person is shown in the built app", () => {
+  it("lets go the delegated merge of the work item whose view showed it, and of no work item whose line alone was listed, though the window left the front (S1, S2, S3, S5, S19)", async () => {
+    const { app, merges } = await scene(["The drafts go to a file."]);
+    for (const id of [1, 2]) await app.until(`document.querySelector('${line(id)} .says')?.textContent === ${JSON.stringify(WAITS)}`, `the line ${String(id)} that waits for the read`);
+    await focus(app, false);
+    await app.until("window.__looks > 0", "the look told to the daemon as the window left the front");
+    await pressRefresh(app, "page");
+    expect([merges(1), merges(2), await reads(app)]).toEqual([[], [], []]);
+    await focus(app, true);
+    await open(app, 1);
+    expect(await app.evaluate(`document.getElementById("pull-request-held").textContent`)).toBe(heavyUnreadSays({ heavy: 1, steps: 0 }));
+    await until(() => (merges(1).length === 1 ? true : undefined), "the merge the read lets go");
+    expect(await reads(app)).toEqual(["The drafts go to a file."]);
+    await inbox(app);
+    await app.until(`!document.querySelector('${line(1)} .decided').textContent.includes("heavy")`, "the first line without the count of a decision that is read");
+    expect(await app.evaluate(`[document.querySelector('${line(2)} .decided').textContent, document.querySelector('${line(2)} .says').textContent]`)).toEqual(["1 heavy", WAITS]);
+    await pressRefresh(app);
+    expect(merges(2)).toEqual([]);
+  }, 180_000);
+
+  it("is told again where the report was lost and the daemon went away, with no press and no view opened", async () => {
+    const { app, merges } = await scene(["The drafts go to a file."]);
+    await app.evaluate("window.__lose = true");
+    await open(app, 1);
+    await app.until("window.__reads.length > 0", "the report the socket loses");
+    expect(merges(1)).toEqual([]);
+    const daemon = app.daemonPid()!;
+    process.kill(daemon, "SIGKILL");
+    await until(() => (merges(1).length === 1 ? true : undefined), "the merge the report told again lets go");
+    expect(app.daemonPid()).not.toBe(daemon);
+  }, 180_000);
+
+  it("is not read in a window behind another, under a dialog, scrolled out of the column or in a view passed through, and is once it stands whole in sight", async () => {
+    const { app } = await scene(["The drafts go to a file."]);
+    const none = async (where: string): Promise<void> => {
+      await stand(app);
+      expect(await reads(app), where).toEqual([]);
+    };
+    // Passed through again and again, each time for less than the time a line must stand, and all together for longer.
+    await app.evaluate(`(async () => {
+      for (let pass = 0; pass < 12; pass += 1) {
+        document.querySelector('${line(1)}').click();
+        await new Promise((done) => setTimeout(done, ${String(SHOWN_MS / 4)}));
+        document.getElementById("nav-inbox").click();
+      }
+    })()`);
+    await none("a view passed through");
+    await focus(app, false);
+    await open(app, 1);
+    expect(await stands(app)).toBe("in");
+    await none("a window behind another");
+    // The dialog comes before the focus, so the decision stands under it from the window's first moment in front.
+    await app.evaluate(`document.getElementById("settings-dialog").showModal()`);
+    await focus(app, true);
+    await none("under a dialog");
+    await focus(app, false);
+    await app.evaluate(`document.getElementById("settings-dialog").close()`);
+    await height(app, 420);
+    await app.evaluate(`document.getElementById("view-scroll").scrollTop = document.getElementById("view-scroll").scrollHeight`);
+    if ((await stands(app)) === "in") await app.evaluate(`document.getElementById("view-scroll").scrollTop = 0`);
+    expect(["above", "below", "cut"]).toContain(await stands(app));
+    await focus(app, true);
+    await none("scrolled out of the column");
+    await app.evaluate(`document.querySelector("#view-detail [data-heavy]").scrollIntoView({ block: "center" })`);
+    await app.until("window.__reads.length > 0", "the read of the decision in sight");
+    expect(await reads(app)).toEqual(["The drafts go to a file."]);
+  }, 180_000);
+
+  it("is not read where it came while the view stood open and nobody acted, and is at the person's next move", async () => {
+    const { app, decide } = await scene(["The drafts go to a file."]);
+    await open(app, 1);
+    await app.until("window.__reads.length === 1", "the read of the first decision");
+    decide(1, "The page keeps its address.");
+    await app.until(`document.querySelectorAll("#view-detail [data-heavy]").length === 2`, "the new decision drawn");
+    await stand(app);
+    expect(await reads(app)).toHaveLength(1);
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 700, y: 300 });
+    await app.until("window.__reads.length === 2", "the read after the person moved");
+    expect(await reads(app)).toEqual(["The drafts go to a file.", "The page keeps its address."]);
+  }, 180_000);
+
+  it("is read where it is taller than the column only once the person scrolled through the whole of it", async () => {
+    const tall = Array.from({ length: 90 }, (_, at) => `Part ${String(at)} of what was decided.`).join(" ");
+    const { app } = await scene([tall]);
+    await height(app, 420);
+    await open(app, 1);
+    expect(await stands(app)).toBe("cut");
+    await stand(app);
+    expect(await reads(app)).toEqual([]);
+    // Straight to the foot leaves the middle unshown.
+    await app.evaluate(`document.querySelector("#view-detail [data-heavy] .heavy").scrollIntoView({ block: "end" })`);
+    await stand(app);
+    expect(await reads(app)).toEqual([]);
+    await app.evaluate(`(async () => {
+      const [column, item] = [document.getElementById("view-scroll"), document.querySelector("#view-detail [data-heavy]")];
+      item.scrollIntoView({ block: "start" });
+      while (window.__reads.length === 0) {
+        await new Promise((done) => setTimeout(done, ${String(2 * SHOWN_MS)}));
+        const at = column.scrollTop;
+        column.scrollTop += column.clientHeight / 2;
+        if (column.scrollTop === at) break;
+      }
+    })()`);
+    await app.until("window.__reads.length === 1", "the read of a decision scrolled through");
+  }, 240_000);
+
+  it("is brought into sight as the view opens, once, and takes neither the keyboard nor the place the person left in the view, nor does a redraw", async () => {
+    const { app } = await scene(Array.from({ length: 12 }, (_, at) => `Decision ${String(at)}.`));
+    await height(app, 420);
+    // Out of focus nothing is read, so the first unread decision stays the same one.
+    await focus(app, false);
+    await open(app, 1);
+    expect(await stands(app)).toBe("in");
+    const place = () => app.evaluate<number>(`document.getElementById("view-scroll").scrollTop`);
+    const keyboard = () => app.evaluate<boolean>(`document.getElementById("view-scroll").contains(document.activeElement)`);
+    expect([(await place()) > 0, await keyboard()]).toEqual([true, false]);
+    await app.evaluate(`document.getElementById("view-scroll").scrollTop = document.getElementById("view-scroll").scrollHeight`);
+    const left = await place();
+    await app.evaluate(`(() => { window.__drawn = document.querySelector("#view-detail [data-heavy]"); document.querySelector("#view-detail .decision button[data-keyboard]").focus({ preventScroll: true }); window.__on = document.activeElement.dataset.keyboard; })()`);
+    await pressRefresh(app, "page");
+    await app.until("!window.__drawn.isConnected", "the view drawn anew");
+    expect([await place(), await app.evaluate("document.activeElement.dataset.keyboard === window.__on")]).toEqual([left, true]);
+    await inbox(app);
+    await open(app, 2);
+    await inbox(app);
+    await open(app, 1);
+    expect([await place(), await stands(app), await keyboard()]).toEqual([left, "above", false]);
+  }, 180_000);
+});

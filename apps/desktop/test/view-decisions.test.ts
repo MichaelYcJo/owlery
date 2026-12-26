@@ -54,12 +54,14 @@ describe("the decisions made without asking", () => {
     expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
   });
 
-  it("puts first on a line how many heavy decisions the person has not read, before the steps and the decided count, which counts them no more; a heavy decision the look holds, or one that no longer stands as made, is in no count (#55, Scope item 10, scenario 9)", () => {
+  it("puts first on a line how many heavy decisions the person has not read, before the steps and the decided count, which counts them no more; a heavy decision marked read, whatever the look holds (#548, S7), or one that no longer stands as made, is in no count (#55, Scope item 10, scenario 9)", () => {
     const HEAVY = { kind: "chosen", heavy: "A record format that a later build reads." } as const;
     expect(decisionMark({ ...LOGIN, decisions: [decision(1, HEAVY)] }, null)).toEqual({ text: "1 heavy", title: "1 heavy decision" });
     expect(decisionMark({ ...LOGIN, steps: [step(5)], decisions: [decision(1, HEAVY), decision(2, HEAVY), decision(3)] }, null)).toEqual({ text: "2 heavy, 1 step for you, 1 decided", title: "2 heavy decisions, 1 step for you, 1 decision without asking" });
     const seen: Look = { at: 1000, sessions: [], workItems: [{ ...LOGIN, decisions: [decision(1, HEAVY)] }] };
-    expect(decisionMark({ ...LOGIN, decisions: [decision(1, HEAVY), decision(2, { ...HEAVY, ...REVERSAL })] }, seen)).toEqual({ text: "1 reversed", title: "1 reversed" });
+    // A look that listed it reads nothing of it, and neither does a daemon of an earlier build, which sends no mark.
+    for (const mark of [{}, { read: false }]) expect(decisionMark({ ...LOGIN, decisions: [decision(1, { ...HEAVY, ...mark })] }, seen)).toEqual({ text: "1 heavy", title: "1 heavy decision" });
+    for (const look of [seen, null]) expect(decisionMark({ ...LOGIN, decisions: [decision(1, { ...HEAVY, read: true }), decision(2, { ...HEAVY, ...REVERSAL, read: false })] }, look)).toEqual({ text: "1 reversed", title: "1 reversed" });
     // A daemon of an earlier build sends no weight, which reads as none.
     expect(decisionMark({ ...LOGIN, decisions: [decision(1, { heavy: undefined })] }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
   });
