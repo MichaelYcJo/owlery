@@ -35,9 +35,9 @@ async function scene(first: string[]) {
     const { worktree } = items.find((item) => item.id === id)!;
     return join(workItemDirectory(worktree, git(worktree, "rev-parse", "--abbrev-ref", "HEAD").trim())!, RECORD_FILE);
   };
-  const decide = (id: number, decided: string, heavy: string | undefined = HEAVY): void => {
+  const decide = (id: number, decided: string, heavy: string | null = HEAVY): void => {
     const record = recordOf(id);
-    writeFileSync(record, withDecision(existsSync(record) ? readFileSync(record, "utf8") : "", { kind: "local", decided, grounds: "The frame names no store.", by: "crafter", heavy }));
+    writeFileSync(record, withDecision(existsSync(record) ? readFileSync(record, "utf8") : "", { kind: "local", decided, grounds: "The frame names no store.", by: "crafter", heavy: heavy ?? undefined }));
   };
   for (const decided of first) decide(1, decided);
   // The second waits too, so no merge of it moves the base the first merges into.
@@ -71,7 +71,8 @@ async function scene(first: string[]) {
 /** Takes the window from the front, or gives it back: what the page answers of its focus and the event the window gets then, since the inspector keeps every page of the suite focused. */
 const focus = (app: BuiltApp, front: boolean): Promise<void> => app.evaluate(`(() => { document.hasFocus = () => ${String(front)}; window.dispatchEvent(new Event("${front ? "focus" : "blur"}")); })()`);
 const reads = (app: BuiltApp): Promise<string[]> => app.evaluate("window.__reads");
-const height = (app: BuiltApp, px: number) => app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: px, deviceScaleFactor: 0, mobile: false });
+const size = (app: BuiltApp, width: number, px: number) => app.cdp("Emulation.setDeviceMetricsOverride", { width, height: px, deviceScaleFactor: 0, mobile: false });
+const height = (app: BuiltApp, px: number) => size(app, 1440, px);
 /** Lets the page stand for well past the time a decision must be in sight, on the page's own clock. */
 const stand = (app: BuiltApp): Promise<void> => app.evaluate(`new Promise((done) => setTimeout(done, ${String(3 * SHOWN_MS)}))`);
 
@@ -158,6 +159,26 @@ describe("a heavy decision the person is shown in the built app", () => {
     await app.evaluate(`document.querySelector("#view-detail [data-heavy]").scrollIntoView({ block: "center" })`);
     await app.until("window.__reads.length > 0", "the read of the decision in sight");
     expect(await reads(app)).toEqual(["The drafts go to a file."]);
+  }, 180_000);
+
+  it("is read where large text leaves the middle of the view so little room that its tabs would run over the decision, and each tab is still reached by the keyboard", async () => {
+    const { app } = await scene(["The drafts go to a file."]);
+    // The page of a window of 1440 by 900 points whose text is drawn at 189%.
+    await size(app, 760, 475);
+    await open(app, 1);
+    expect(await stands(app)).toBe("in");
+    await app.until("window.__reads.length > 0", "the read of the decision beside the tabs");
+    await size(app, 914, 571);
+    // The strip scrolls to the tab the keyboard is on, so the middle's edge cuts none for good.
+    const [cut, shown] = await app.evaluate<[boolean, boolean]>(`(() => {
+      const [area, tabs] = [document.getElementById("pane-area"), document.querySelectorAll("#place-tabs button")];
+      const last = tabs[tabs.length - 1];
+      const inside = () => last.getBoundingClientRect().right <= area.getBoundingClientRect().right;
+      const before = inside();
+      last.focus();
+      return [!before, inside()];
+    })()`);
+    expect([cut, shown]).toEqual([true, true]);
   }, 180_000);
 
   it("is not read where it came while the view stood open and nobody acted, and is at the person's next move", async () => {
