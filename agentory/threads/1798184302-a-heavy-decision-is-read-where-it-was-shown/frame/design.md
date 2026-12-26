@@ -199,6 +199,16 @@ The work changes a flow the person follows, so it owes `user-flow.md`. The perso
   section: 에이전트 어댑터
   from: 어느 역할의 명령도 실행 폴더 안의 파일은 읽지 못합니다(`filesystem.denyRead`).
   to: 어느 역할의 명령도 실행 폴더 안의 파일은 읽지 못합니다(`filesystem.denyRead`). pane의 세션은 그 샌드박스 밖에서 사람의 권한으로 돌아가므로, 그 안의 명령은 둘 다 읽을 수 있고, 아무도 열지 않은 무거운 결정을 사람이 읽었다고 데몬에 알릴 수도 있습니다.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: A decision holds nothing.
+  to: A decision holds nothing, except that a heavy one the person has not read holds a merge they delegated.
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 결정은 아무것도 멈추지 않습니다.
+  to: 결정은 아무것도 멈추지 않습니다. 사람이 읽지 않은 무거운 결정이 맡긴 머지를 붙드는 것만 다릅니다.
 
 ## Statements of a rewritten fact
 
