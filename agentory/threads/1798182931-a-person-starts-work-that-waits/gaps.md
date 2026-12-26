@@ -9,6 +9,15 @@ answerer: the broad run: phase 1 ran the test files that name what it changed, a
 state: open
 ```
 
+```aicd
+unverified: 2
+item: The whole suite, the lint and the typecheck of the repository over phase 2
+answerer: the broad run: phase 2 ran the test files that name what it changed, and the desktop app's typecheck
+state: open
+```
+
 ## Not done
 
 Phase 1 leaves one limit in place. A daemon killed between the word's write of the two files and their commit leaves both changed with no commit, and the next word is refused with a sentence that names them. A person takes the change back or commits it. The daemon's own close waits for the commit, so only a kill reaches this, and a repair at the daemon's start is outside the frame.
+
+Phase 2 leaves two limits in place. The wait's list after a commit made by hand is written again at the read of the branch, which runs while a window is connected, so with no window it waits for the next one or for the hold's next turn. A person who stops a chain and turns to another view before the window hears of it is sent the notice "Needs you" for their own press.
