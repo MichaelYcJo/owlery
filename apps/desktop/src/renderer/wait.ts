@@ -164,7 +164,9 @@ export function initWait(): void {
   byId("without-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     state = null;
-    if (document.activeElement === null || document.activeElement === document.body) keyboardColumn().focus({ preventScroll: true });
+    // Right after the close Chromium can still name the dialog's own button, which no longer shows.
+    const on = document.activeElement;
+    if (on === null || on === document.body || !on.checkVisibility()) keyboardColumn().focus({ preventScroll: true });
   });
   byId<HTMLFormElement>("without-form").addEventListener("submit", (event) => {
     event.preventDefault();

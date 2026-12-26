@@ -212,7 +212,7 @@ describe("the wait of a chain in the built app", () => {
     await app.click("#without-cancel");
     await app.until(`!document.getElementById("without-dialog").open`, "the dialog closed");
     // The button that opened the dialog is gone, so the keyboard stands in the column it was in.
-    expect(await app.evaluate(`document.activeElement.id`)).toBe("view-facts");
+    await app.until(`document.activeElement.id === "view-facts"`, "the keyboard in the right column");
     await app.click("#view-inspection .new-inspection button");
     await listed(1);
     // The window holds its draws while the mouse is down, so the press reaches a button whose wait another window ended meanwhile.
