@@ -583,9 +583,10 @@ describe("a release's branch read as settled at a commit", () => {
     expect([(await readSettledAt(repo, "release/0.1.1")).since, await waits(repo, "release/0.1.1")]).toEqual(["v0.3.0", ["4-fix"]]);
   });
 
-  it("takes a directory a release on another line shipped out of this one's, names the highest version of the two and not the last by its letters, and reads a tag that shares no commit, or stands on none, as no earlier release (#1744's S5)", async () => {
+  it("takes a directory a release on another line shipped out of this one's, names the highest version of the two and not the last by its letters, whatever columns the person's git prints lists in, and reads a tag that shares no commit, or stands on none, as no earlier release (#1744's S5)", async () => {
     const repo = repository();
     const { first } = secondRelease(repo, "merge");
+    git(repo, "config", "column.ui", "always");
     git(repo, "tag", "v0.2.0", "v0.1.0^{}");
     // The release's branch holds `2-new`, which a hotfix cut from the first release's tip ships too.
     git(repo, "switch", "--quiet", "-c", "hotfix", first);
