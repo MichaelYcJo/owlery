@@ -918,7 +918,7 @@ describe("the chain command", () => {
     expect(judged).toEqual({ recorded: "route", route: "direct", commit: head(on.repo), says: "The orchestrator judged the route: direct, and your look decides that the work is done." });
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/routing.md`] });
     expect(routeRows(read(join(on.repo, DIRECTORY, "routing.md")))).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request" });
-    expect(readDecisionRecord(read(join(on.repo, DIRECTORY, "decisions.md"))).steps).toEqual([
+    expect(readDecisionRecord(read(join(on.repo, DIRECTORY, "decisions.md"))).steps).toMatchObject([
       { id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Read the greeting in `feature.txt`.", grounds: "Done is the person's eye.", by: "orchestrator", state: "left" },
     ]);
     expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 0 });

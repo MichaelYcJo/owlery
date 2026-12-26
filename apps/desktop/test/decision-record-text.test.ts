@@ -123,11 +123,13 @@ describe("the reader of a work item's record", () => {
 
   it("returns each step left for the person, left and taken, with its fields, beside the decisions and the questions, from the one sequence of ids", () => {
     const text = `${RECORD}${LOOK}${TAKEN}`;
+    /** The line of the block's opener, which its first key stands under. */
+    const lineOf = (key: string): number => text.split("\n").indexOf(key);
     const record = readDecisionRecord(text);
     expect(record.refusals).toEqual([]);
     expect(record.steps).toEqual([
-      { id: 7, does: LOOK_DOES, how: LOOK_HOW, grounds: LOOK_GROUNDS, by: "orchestrator", state: "left" },
-      { id: 8, does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: null, state: "taken" },
+      { id: 7, does: LOOK_DOES, how: LOOK_HOW, grounds: LOOK_GROUNDS, by: "orchestrator", state: "left", line: lineOf("step: 7") },
+      { id: 8, does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: null, state: "taken", line: lineOf("step: 8") },
     ]);
     expect(record.decisions.map((decision) => decision.id)).toEqual([1, 3, 4, 5]);
     expect(record.questions.map((question) => question.id)).toEqual([2, 6]);

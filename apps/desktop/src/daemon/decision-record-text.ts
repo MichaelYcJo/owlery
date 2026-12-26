@@ -88,6 +88,11 @@ export interface StageQuestion extends NewStageQuestion {
   line: number;
 }
 
+/** One step left for the person, as `LeftStep` gives it. `line` is the 1-based line of its block's opener. */
+export interface StepBlock extends LeftStep {
+  line: number;
+}
+
 /** What a record holds: its decisions, its questions, the questions its stages asked and its steps left for the person, each in the file's order, the grounds of its `batch: none` block, each refusal of the reader at its line, and each thing named as not read. */
 export interface DecisionRecord {
   decisions: DecisionBlock[];
@@ -96,7 +101,7 @@ export interface DecisionRecord {
   noBatch: string | null;
   /** The questions the work item's stages asked, apart from `questions`: none waits for the person, and none is parked on. */
   stageQuestions: StageQuestion[];
-  steps: LeftStep[];
+  steps: StepBlock[];
   refusals: { line: number; why: string }[];
   notices: { line: number; why: string }[];
 }
@@ -242,9 +247,9 @@ function stageQuestionOf(block: Block): StageQuestion {
   return { id: idOf(block), asks: value("asks:"), grounds: value("grounds:"), by: value("by:") as StageQuestion["by"], at: { stage: stage as AskingStage["stage"], number: Number(number) }, ...optionsOf(block), line: block.line };
 }
 
-function stepOf(block: Block): LeftStep {
+function stepOf(block: Block): StepBlock {
   const value = (key: string): string => field(block, key)?.value ?? "";
-  return { id: idOf(block), does: value("does:"), how: value("how:"), grounds: value("grounds:"), by: field(block, "by:")?.value ?? null, state: value("state:") === "taken" ? "taken" : "left" };
+  return { id: idOf(block), does: value("does:"), how: value("how:"), grounds: value("grounds:"), by: field(block, "by:")?.value ?? null, state: value("state:") === "taken" ? "taken" : "left", line: block.line };
 }
 
 /**

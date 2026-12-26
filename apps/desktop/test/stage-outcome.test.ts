@@ -73,7 +73,7 @@ describe("what a chain's stage decides", () => {
     expect(taken).toBe(0);
     const record = readDecisionRecord(both?.("") ?? "");
     expect(taken).toBe(1);
-    expect(record.steps).toEqual([
+    expect(record.steps).toMatchObject([
       { id: 1, ...STEP, by: "crafter", state: "left" },
       { id: 2, ...STEP, does: "Tell the team.", by: "crafter", state: "left" },
     ]);
@@ -81,7 +81,7 @@ describe("what a chain's stage decides", () => {
     expect(record.decisions).toEqual([expect.objectContaining({ id: 5, ...LOCAL, state: { is: "decided" } }), expect.objectContaining({ id: 6, ...RUNS, state: { is: "decided" } })]);
 
     // A stage that left only steps takes no decision in.
-    expect(readDecisionRecord(stageChange([STEP], [], "proofer", [], note)?.("") ?? "").steps).toEqual([{ id: 1, ...STEP, by: "proofer", state: "left" }]);
+    expect(readDecisionRecord(stageChange([STEP], [], "proofer", [], note)?.("") ?? "").steps).toMatchObject([{ id: 1, ...STEP, by: "proofer", state: "left" }]);
     expect(taken).toBe(1);
     const alone = readDecisionRecord(stageChange([], [], "crafter", [LOCAL], note)?.("") ?? "");
     expect([alone.steps, alone.decisions, taken]).toEqual([[], [expect.objectContaining({ id: 1, ...LOCAL })], 2]);

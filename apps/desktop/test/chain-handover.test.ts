@@ -388,7 +388,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     expect([kinds(chain), chain.says]).toEqual([["frame", "build", "gate", "inspection", "pull-request"], "Pull request #1 is open."]);
     const worktree = c.workItem(id)?.worktree ?? "";
     const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
-    expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).steps).toEqual([{ id: 1, does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: "crafter", state: "left" }]);
+    expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).steps).toMatchObject([{ id: 1, does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: "crafter", state: "left" }]);
     expect(await c.until(() => (c.workItem(id)?.steps?.length === 1 ? c.workItem(id)?.steps : undefined))).toMatchObject([{ id: 1, state: "left" }]);
     const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
     expect(body.split("\n").slice(0, 7)).toEqual(["## Read before merging", "", "### Steps left for you", "", "- Publish the page.", "  How: `pnpm run deploy` after the merge.", "  Grounds: A publication leaves the machine."]);

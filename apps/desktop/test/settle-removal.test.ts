@@ -299,6 +299,32 @@ describe("the plan of a settle", () => {
     expect(await readRemoval(repo, "HEAD", null)).toMatchObject({ removes: [`${T}/1-x`], keeps: [] });
   });
 
+  it("keeps a directory whose released record holds a step that files an issue and stands `left`, whatever the work item's own worktree marks after the merge, reads the release settled with it kept, and removes it once the released record holds the mark (#2015 S23 to S25)", async () => {
+    const { base, repo } = repository();
+    const does = "File an issue for a finding outside this work: The archive loses a line.";
+    const step = (state: string): string[] => ["step: 1", `does: ${does}`, "how: Archive a work item while its pane writes.", "grounds: Owlery sorted it to an issue.", "by: proofer", `state: ${state}`];
+    write(repo, `${T}/1-x/decisions.md`, record(step("left")));
+    write(repo, `${T}/2-x/decisions.md`, record(DECIDED));
+    commitAll(repo, "feat: two released work items");
+    const own = join(base, "own");
+    git(repo, "worktree", "add", "--quiet", "-b", "work", own);
+    write(own, `${T}/1-x/decisions.md`, record(step("taken")));
+    commitAll(own, "chore: record that the person took step 1");
+
+    const keeps = [{ directory: `${T}/1-x`, rows: [{ line: 3, why: `step 1, which files an issue, is not marked taken; does: ${does}` }] }];
+    const plan = await planSettle(repo);
+    expect(plan).toMatchObject({ removes: [`${T}/2-x`], keeps, blocked: null });
+    expect(await readRemoval(repo, "HEAD", null)).toMatchObject({ removes: [`${T}/2-x`], keeps });
+    await settleRecords(repo, plan.stamp);
+    // The close waits for nothing, and the finding stands in the tree.
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([]);
+    expect(git(repo, "show", `HEAD:${T}/1-x/decisions.md`)).toBe(record(step("left")));
+
+    write(repo, `${T}/1-x/decisions.md`, record(step("taken")));
+    commitAll(repo, "docs: the issue is filed");
+    expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/1-x`], keeps: [] });
+  });
+
   it("removes a directory the newest release tag holds too, one an earlier settle kept for a reversal since carried among them (A4)", async () => {
     const { repo } = repository();
     write(repo, `${T}/1-old/decisions.md`, record(REVERSED));

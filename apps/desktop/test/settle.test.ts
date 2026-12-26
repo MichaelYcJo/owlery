@@ -36,6 +36,15 @@ const ASKED_ROW = { line: 3, why: "question 1, which a stage asked, has no rulin
 /** The orchestrator's ruling on it, a decision in the state given. */
 const ruledBy = (...state: string[]): string[] => ["decision: 2 chosen", "decided: The kept file.", "grounds: On question 1: It is there.", "by: orchestrator", ...state];
 
+/** Steps that file an issue: one for a finding a stage met outside its work, and the one an earlier build left for a round's follow-up issues. */
+const FILES = ["step: 1", "does: File an issue for a finding outside this work: The archive loses a line.", "how: Archive a work item while its pane writes.", "grounds: Owlery sorted it to an issue.", "by: proofer"];
+const FOLLOWS = ["step: 2", "does: File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", "how: File it.", "grounds: Its fix is not small.", "by: owlery"];
+const FILES_ROW = { line: 3, why: "step 1, which files an issue, is not marked taken; does: File an issue for a finding outside this work: The archive loses a line." };
+const FOLLOWS_ROW = { line: 12, why: "step 2, which files an issue, is not marked taken; does: File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2." };
+/** A finding kept in the list, and an action left for the person, neither of which files an issue. */
+const KEPT = ["step: 3", "does: Kept in the list, a finding outside this work: The list scrolls to its top.", "how: Press a row twice.", "grounds: Owlery sorted it to the list.", "by: crafter", "state: left"];
+const PUBLISHES = ["step: 4", "does: Publish the page.", "how: `make`", "grounds: It leaves the machine.", "by: crafter", "state: left"];
+
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -134,6 +143,29 @@ describe("the directories a settle keeps", () => {
     // A ruling the person reversed keeps the directory as any reversed decision does, and the question adds no row.
     write(repo, file, record(ASKED, ruledBy("state: reversed", "reversal: Another file.")));
     expect(readSettle(repo).kept.map(({ rows }) => rows.map(({ decision }) => decision))).toEqual([[2]]);
+  });
+
+  it("keeps a directory whose record holds a step that files an issue and stands `left`, one an earlier build left for a round's findings too, and names the step's id and what it does; one the person marked taken, a kept finding and any other step keep nothing (#2015 S23)", () => {
+    const repo = repository();
+    const file = "agentory/threads/1-a/decisions.md";
+    write(repo, file, record([...FILES, "state: left"], [...FOLLOWS, "state: left"], KEPT, PUBLISHES));
+    commit(repo, "docs: the findings");
+    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [FILES_ROW, FOLLOWS_ROW] }]);
+    const got = run(repo);
+    expect([got.code, got.out.includes(`kept agentory/threads/1-a/\n  ${file}:3: ${FILES_ROW.why}\n  ${file}:12: ${FOLLOWS_ROW.why}\n`)]).toEqual([1, true]);
+    write(repo, file, record([...FILES, "state: taken"], [...FOLLOWS, "state: left"], KEPT, PUBLISHES));
+    expect(readSettle(repo).kept.map(({ rows }) => rows)).toEqual([[FOLLOWS_ROW]]);
+    write(repo, file, record([...FILES, "state: taken"], [...FOLLOWS, "state: taken"], KEPT, PUBLISHES));
+    expect([readSettle(repo).kept, run(repo).code]).toEqual([[], 0]);
+    // A record git holds decides where the working tree lacks it, as a settle that was stopped leaves it.
+    rmSync(join(repo, "agentory/threads/1-a"), { recursive: true });
+    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [FILES_ROW, FOLLOWS_ROW] }]);
+  });
+
+  it("keeps a directory whose step that files an issue does not read, by the refusal, and names the steps beside it that do (#2015 S23)", () => {
+    const repo = repository();
+    write(repo, "agentory/threads/1-a/decisions.md", record([...FILES, "state: filed"], [...FOLLOWS, "state: left"]));
+    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 8, why: expect.stringContaining("the reader refuses the line: `state: filed`") as string }, FOLLOWS_ROW] }]);
   });
 
   it("keeps a directory whose record holds a block the reader refuses, and names the refusal's line and reason", () => {
@@ -508,7 +540,7 @@ describe("a release's branch read as settled at a commit", () => {
     expect((await readSettledAt(repo, head)).since).toBeNull();
   });
 
-  it("lets a directory a settle keeps stand, a reversed decision, an open question or a stage's question with no ruling among them, and holds on one whose record holds no row, whatever else the record says", async () => {
+  it("lets a directory a settle keeps stand, a reversed decision, an open question, a stage's question with no ruling or a step that files an issue among them, and holds on one whose record holds no row, whatever else the record says", async () => {
     const { repo, head } = unsettled();
     write(repo, "agentory/threads/2-a/decisions.md", record(REVERSED));
     write(repo, "agentory/threads/3-b/decisions.md", record(["decision: 1 route", "decided: No framer.", "grounds: Small.", "state: decided"]));
@@ -518,8 +550,12 @@ describe("a release's branch read as settled at a commit", () => {
     write(repo, "agentory/threads/5-d/decisions.md", record(ASKED));
     write(repo, "agentory/threads/6-e/routing.md", "# Routing: 6-e\n");
     write(repo, "agentory/threads/6-e/decisions.md", record(ASKED, ruledBy("state: decided")));
+    write(repo, "agentory/threads/7-f/routing.md", "# Routing: 7-f\n");
+    write(repo, "agentory/threads/7-f/decisions.md", record([...FILES, "state: left"], KEPT));
+    write(repo, "agentory/threads/8-g/routing.md", "# Routing: 8-g\n");
+    write(repo, "agentory/threads/8-g/decisions.md", record([...FILES, "state: taken"], KEPT));
     commit(repo, "chore: record the decisions");
-    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: "agentory/threads/3-b", why: null }, { directory: "agentory/threads/6-e", why: null }]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual(["3-b", "6-e", "8-g"].map((id) => ({ directory: `agentory/threads/${id}`, why: null })));
     expect((await readSettledAt(repo, head)).unsettled).toHaveLength(2);
   });
 

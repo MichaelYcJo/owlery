@@ -144,6 +144,16 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   to: 작업 폴더는 그 `decisions.md`에 `reversed`인 결정이나 `open`인 질문, 판단을 받지 못한 단계의 질문, `left`로 남은 이슈를 올리는 단계, 리더가 읽지 못한 블록이 있는 동안 남고,
 - change
   file: docs/architecture.md
+  section: Records are committed to the repository
+  from: No chain rules on a stage's question once the work item has merged, so a person who has read it removes the directory in a commit of their own.
+  to: No chain rules on a stage's question once the work item has merged, and a step the person marks taken after the merge is marked in the work item's worktree alone, so a person who has read the question or filed the issue removes the directory in a commit of their own.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 작업이 머지된 뒤에는 단계의 질문을 판단하는 체인이 없으므로, 질문을 읽은 사람이 그 폴더를 자신의 커밋으로 지웁니다.
+  to: 작업이 머지된 뒤에는 단계의 질문을 판단하는 체인이 없고, 머지된 뒤에 끝냈다고 표시한 단계는 그 작업의 worktree에만 표시되므로, 질문을 읽었거나 이슈를 올린 사람이 그 폴더를 자신의 커밋으로 지웁니다.
+- change
+  file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The daemon records the weighing as one decision, closes each finding sent on `deferred decision <id>`, and leaves the person one step that files the issues.
   to: The daemon records the weighing as one decision and closes each finding sent on `deferred decision <id>`. The orchestrator says what each finding sent on costs a person, in the words a stage's `met:` block takes: the daemon leaves the person one step that files an issue for each that costs more than a convenience or whose cost nobody said, and one step that keeps the others in the work item's list.
