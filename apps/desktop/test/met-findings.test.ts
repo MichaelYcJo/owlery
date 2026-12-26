@@ -154,6 +154,18 @@ describe("what a stage met outside its work item", () => {
     expect(metFindingsOf(`\`\`\`aicd\ntitle: x\n\n${INSIDE.join("\n")}\n\`\`\`\n\n\`\`\`\nnode archive.mjs\n`, "crafter").steps.map(({ does }) => does)).toEqual([`${FILES}The archive loses the last lines of a pane.`]);
   });
 
+  it("keeps each line of a finding that closes above a plain fence that never does, and reads no action out of an example below a finding that never closes (S3)", () => {
+    const leaves = leavesBlock("Publish the page.", "`make`", "It leaves the machine.");
+    const blank = metFindingsOf(`${LOSES.replace("costs:", "\ncosts:")}\n\`\`\`\nnode archive.mjs\n`, "crafter");
+    expect(blank.steps.map(({ how }) => how.includes("costs: loses"))).toEqual([true]);
+    const open = LOSES.replace(/```\n$/u, "");
+    for (const between of ["", "```\nnode archive.mjs\n```\n\n"]) {
+      const { steps, rest } = metFindingsOf(`${open}\n${between}\`\`\`\`\n${leavesBlock("An example.", "`x`", "It is quoted.")}\`\`\`\`\n\n${leaves}`, "crafter");
+      expect(steps).toHaveLength(1);
+      expect(leftStepsOf(rest).map(({ does }) => does)).toEqual(["Publish the page."]);
+    }
+  });
+
   it.each<[string, string]>([
     ["above its heading", `${LOSES}\n${RECORD}`],
     ["above its heading, in a fence that never closes", `${LOSES.replace(/```\n$/u, "")}\n${RECORD}`],

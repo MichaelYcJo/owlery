@@ -126,29 +126,28 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
     const opener = kinds[at] === "comment" ? null : fenceOpener(line);
     let next = at + 1;
     if (opener !== null) {
-      const extent = extentOf(lines, at, opener);
-      // A finding whose fence never closes is closed by the first line of a plain fence below it, whose last line then opens one over the blocks after it. So where a fence with no word below would stay open, the finding ends at its first blank line.
-      const blank = lines.findIndex((each, index) => index > at && index < extent.end && stripped(each) === "");
-      if (extent.closed && blank !== -1 && handsOver(lines.slice(at + 1, blank).map(bare), wordOf(line, opener), role)) {
-        let from = extent.next;
-        while (from < lines.length && fenceOpener(bare(lines[from] ?? "")) === null) from += 1;
-        for (let below = fenceOpener(bare(lines[from] ?? "")); below !== null && wordOf(bare(lines[from] ?? ""), below) === ""; below = fenceOpener(bare(lines[from] ?? ""))) {
-          const { closed, next: after } = extentOf(lines, from, below);
-          if (!closed) {
-            Object.assign(extent, { end: blank, next: blank, closed: false });
+      const { end, next: after, closed } = extentOf(lines, at, opener);
+      const content = lines.slice(at + 1, end).map(bare);
+      if (handsOver(content, wordOf(line, opener), role)) {
+        next = after;
+        // A finding whose fence never closes takes for its closer the first line of a fence below it that no word follows. So one with no key below its first blank line ends there, where its closer is longer than its opener, as the opener of a quotation is, or where one of the fences with no word that follow it then stays open or closes on a longer one.
+        const blank = content.findIndex((each) => stripped(each) === "");
+        let from = blank === -1 || content.slice(blank).some((each) => KEYED.test(each)) ? lines.length : at;
+        for (let fence: Fence | null = opener; from < lines.length && fence !== null && (from === at || wordOf(bare(lines[from] ?? ""), fence) === ""); fence = fenceOpener(bare(lines[from] ?? ""))) {
+          const extent = extentOf(lines, from, fence);
+          if (!extent.closed || (fenceOpener(bare(lines[extent.end] ?? ""))?.length ?? 0) > fence.length) {
+            content.length = blank;
+            next = at + 1 + blank;
             break;
           }
-          from = after;
+          from = extent.next;
           while (from < lines.length && fenceOpener(bare(lines[from] ?? "")) === null) from += 1;
         }
-      }
-      const content = lines.slice(at + 1, extent.end).map(bare);
-      if (handsOver(content, wordOf(line, opener), role)) {
         steps.push(stepOf(content, role));
-        at = extent.next;
+        at = next;
         continue;
       }
-      if (extent.closed) next = extent.next;
+      if (closed) next = after;
     }
     rest.push(...raw.slice(at, next));
     at = next;
