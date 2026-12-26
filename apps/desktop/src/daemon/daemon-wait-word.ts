@@ -163,7 +163,7 @@ export class WaitWordSubject {
    * that names the work item's directory. Where a write or the commit fails,
    * the word leaves both files again. Each is put back as
    * `route-change.ts#takenBack` gives it, so a name a rename of the branch
-   * wrote there meanwhile stays, and so does no white space a hook changed.
+   * wrote there meanwhile stays, and white space a hook changed goes back.
    * Where the file holds other words by then, a hook's or a person's, the
    * word's own words alone go, found whatever white space stands between
    * them: the line of the routing, and the block's line of the plan, which
