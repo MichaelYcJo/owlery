@@ -90,6 +90,16 @@ describe("the two texts a word writes", () => {
     expect(written("#7 #9", [7, 9])).toMatchObject({ plan: plan("none") });
   });
 
+  it("says of each file what the word changes there in words that file holds, the block's line as it reads and as it read, and how the routing's line opens (S6)", () => {
+    for (const [after, issues, now] of [["#7 #9", [7, 9], "none"], ["#7 #8 #9", [9, 7], "#8"]] as const) {
+      const texts = written(after, [...issues]);
+      if ("refused" in texts) throw new Error(texts.refused);
+      const opens = "Changed 2026-12-26 by the person, in the work item's view: the build starts without waiting for #7 and #9.";
+      expect(texts.holds).toEqual({ plan: `the line "build-after: ${now}", which read "build-after: ${after}" before`, routing: `the line that opens "${opens}"` });
+      expect([texts.plan.split("\n").includes(`build-after: ${now}`), plan(after).split("\n").includes(`build-after: ${after}`), texts.routing.includes(`\n${opens}`)]).toEqual([true, true, true]);
+    }
+  });
+
   it("adds to the routing one line at the end of *Why this way* that names each issue in the block's order, the day and the grounds, and leaves what it declares (S4)", () => {
     const texts = written("#7 #8 #9", [9, 7], { grounds: "It is done\nelsewhere" });
     if ("refused" in texts) throw new Error(texts.refused);
