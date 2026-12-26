@@ -155,10 +155,10 @@ describe("what the daemon holds of a merge, judged again as the last thing befor
     const w = await looking("base-again-held", "running-2");
     await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));
     const archived = w.c.asked({ type: "archiveWorkItem", requestId: 1, id: w.first.id, running: { panes: [], headless: [] } });
-    // The daemon takes one client's messages in their order, so the archive has begun once a later message is answered.
-    await w.c.asked({ type: "setRepository", requestId: 2, id: 1, name: "login" });
-    w.gh.set("base-again-released");
     expect(await archived).toMatchObject({ type: "done", requestId: 1 });
+    w.gh.set("base-again-released");
+    // The answer comes once the read of every pull request under way has ended.
+    expect(await w.c.asked({ type: "readLists", requestId: 2 })).toEqual({ type: "done", requestId: 2 });
     expect(merges(w, w.first)).toEqual([]);
   });
 

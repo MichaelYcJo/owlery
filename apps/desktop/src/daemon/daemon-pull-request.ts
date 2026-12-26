@@ -804,10 +804,10 @@ export class PullRequestSubject {
     return { chosen: mergeChosen(item), personMerges: this.repositories.personMergesOf(repository.folder), releaseHold: this.releaseHold(repository.id, base), unread };
   }
 
-  /** Whether a delegated merge waits for the next read, with nothing said: nothing starts in the work item now, as while it is archived, its chain runs, a change of its route waits for its commit, or the store holds no open pull request. */
+  /** Whether a delegated merge waits for the next read, with nothing said: nothing starts in the work item now, as once it is archived, its chain runs, or a change of its route waits for its commit. The store may hold no open pull request of it yet, as at the read that adopts one the look found (`adopt`). */
   private mergeWaits(workItemId: number): boolean {
     const item = this.store.workItem(workItemId)?.item;
-    return item === undefined || this.workItems.whyNoRun(workItemId) !== null || !watches(item, this.watchReads) || item.routeChange !== null;
+    return item === undefined || this.workItems.whyNoRun(workItemId) !== null || this.chains.has(workItemId) || item.routeChange !== null;
   }
 
   /** The merge the watch asked of the work item before, judged now by the read `viewed`, which found the pull request open, where no read had answered since its call (`merge-end.ts#openAfter`), or undefined where it asked none. */
