@@ -25,7 +25,7 @@ Excluded by runs: a read that is never answered (422 asks over 60 renames, each 
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | *Scope* items 1 to 3, S1 to S6, R1 and the row of *Rule changes* | in `apps/desktop`: `node scripts/test-in-electron.mjs test/<file>` for each file `node apps/desktop/scripts/tests-reading.mjs <the changed paths>` prints, the built-app files `test/workflow-edit.test.ts` and `test/file-edit.test.ts` among them; a loop of S12 and S16 in their steps, 24 rounds with none that stands still, outside the tree; `pnpm run typecheck`; `node scripts/documents-check.mjs` | |
+| 1 | nothing | *Scope* items 1 to 3, S1 to S6, R1 and the row of *Rule changes* | in `apps/desktop`: `node scripts/test-in-electron.mjs test/<file>` for each file `node apps/desktop/scripts/tests-reading.mjs <the changed paths>` prints, the built-app files `test/workflow-edit.test.ts` and `test/file-edit.test.ts` among them; a loop of S12 and S16 in their steps, 24 rounds with none that stands still, outside the tree; `pnpm run typecheck`; `node scripts/documents-check.mjs` | d119c8a55 |
 
 ## Overlap with the release
 
