@@ -357,7 +357,7 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
     expect(long.length).toBeLessThanOrEqual(STATE_TEXT_CHARS);
     expect(settlementsOf([{ ...block, grounds: cutText(long) }])[0]?.settled.map(({ costs }) => costs)).toEqual([undefined, "loses", "convenience", undefined]);
     // An end that is not whole in that shape is a finding's own grounds.
-    for (const other of [line.replace("`loses`", "`minor`"), line.replace("round-3#3 `", "three `"), line.slice(0, -1)]) expect(settlementsOf([{ ...block, grounds: other }])[0]?.settled.map(({ costs }) => costs), other).toEqual([undefined, undefined, undefined, undefined]);
+    for (const other of [line.replace("`loses`", "`minor`"), line.replace("round-3#3 `", "three `"), line.slice(0, -1), `${line.slice(0, -1)}!`]) expect(settlementsOf([{ ...block, grounds: other }])[0]?.settled.map(({ costs }) => costs), other).toEqual([undefined, undefined, undefined, undefined]);
     // A cost said of a finding left to fix, by a hand that rewrote the value, is none.
     expect(settlementsOf([{ ...block, decided: block.decided.replace("round-3#2 follow-up", "round-3#2 fix") }])[0]?.settled[1]).toEqual({ finding: 2, settles: "fix", grounds: two!.grounds });
   });
