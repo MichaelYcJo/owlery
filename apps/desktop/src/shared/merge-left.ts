@@ -5,10 +5,11 @@
 // lists of the daemon can run them. Like every module of this folder, it
 // draws nothing.
 import type { PersonHold, PullRequest } from "./protocol-github";
+import { heavyUnread } from "./heavy-decision";
 import type { WorkItem } from "./protocol-work-item";
 import { pullRequestOf } from "./work-item-reads";
 
-const SAYS: Readonly<Record<PersonHold, string>> = { call: "GitHub did not merge the pull request", base: "The merge of the base is yours" };
+const SAYS: Readonly<Record<PersonHold, string>> = { call: "GitHub did not merge the pull request", base: "The merge of the base is yours", read: "A heavy decision waits for your read before the merge" };
 
 /** What a line says of the merge left to the person, which its notification says too, or null where the pull request leaves none, or one for a reason only a daemon of a later build knows. */
 export function mergeLeftSays(pullRequest: PullRequest | null): string | null {
@@ -16,11 +17,22 @@ export function mergeLeftSays(pullRequest: PullRequest | null): string | null {
   return hold !== undefined && Object.hasOwn(SAYS, hold) ? SAYS[hold] : null;
 }
 
-/** Which refusal left the merge to the person, as text, or null where the pull request leaves none: the pull request's address, its head and the hold, and for a merge GitHub did not make also the sentence, which says why, so a second call at one head that GitHub refuses for another reason is another refusal. */
-function refusalOf(pullRequest: PullRequest | null): string | null {
-  if (pullRequest === null || mergeLeftSays(pullRequest) === null) return null;
+/**
+ * Which refusal left the work item's merge to the person, as text, or null
+ * where its pull request leaves none: the pull request's address, its head and
+ * the hold, and what tells two holds of one kind at one head apart. For a merge
+ * GitHub did not make that is the sentence, which says why, so a second call
+ * that GitHub refuses for another reason is another refusal. For one that waits
+ * for a read it is the first heavy decision unread, by its id, so a decision
+ * made after the person read the earlier ones is another refusal, and one that
+ * joins an unread one is not.
+ */
+function refusalOf(workItem: WorkItem | undefined): string | null {
+  const pullRequest = workItem === undefined ? null : pullRequestOf(workItem);
+  if (workItem === undefined || pullRequest === null || mergeLeftSays(pullRequest) === null) return null;
   const { url, head, personHold, held } = pullRequest;
-  return JSON.stringify([url, head, personHold, personHold === "call" ? (held ?? null) : null]);
+  const apart = { call: () => held ?? null, base: () => null, read: () => workItem.decisions.find(heavyUnread)?.id ?? null };
+  return JSON.stringify([url, head, personHold, personHold === undefined ? null : apart[personHold]()]);
 }
 
 /**
@@ -45,11 +57,11 @@ export function mergeLeftNotifications(before: readonly WorkItem[], workItems: r
   return workItems.flatMap((workItem) => {
     const earlier = before.find(({ id }) => id === workItem.id);
     const was = earlier ? pullRequestOf(earlier) : null;
-    const stood = refusalOf(was);
+    const stood = refusalOf(earlier);
     if (stood !== null) told.set(workItem.id, stood);
     const pullRequest = pullRequestOf(workItem);
     const body = mergeLeftSays(pullRequest);
-    const refusal = refusalOf(pullRequest);
+    const refusal = refusalOf(workItem);
     if (body === null || refusal === null) return [];
     const known = told.get(workItem.id) === refusal || (stood !== null && was?.personHold === pullRequest?.personHold && was?.head === pullRequest?.head);
     told.set(workItem.id, refusal);

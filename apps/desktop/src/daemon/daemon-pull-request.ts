@@ -68,7 +68,7 @@ import { type MergeTurn, MergeTurns, mergeOrder, unreadSays } from "./merge-turn
 import { clearedBody, followCleared, sendHead } from "./pull-request-send";
 import { type BaseTestRunner, baseTestRunner, namedCheck, testRunnerAt } from "./test-runner";
 import { type MergeAsk, type RewriteReads, type SaidRewrite, type WatchReads, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadStands, unrewrittenSays, watches } from "./pull-request-watch";
-import type { LastLook } from "./last-look";
+import type { HeavyReads } from "./heavy-reads";
 import type { Ledger } from "./ledger";
 import { ArchivedPullRequest } from "./archived-pull-request";
 import { MergedMeanwhile } from "./merged-meanwhile";
@@ -102,8 +102,8 @@ export interface PullRequestUses {
   store: RepositoryStore;
   /** The cost ledger, whose entries of a work item the pull request's body carries. */
   ledger: Pick<Ledger, "readSettled">;
-  /** The person's last look, which says which heavy decisions the person has read. */
-  lastLook: Pick<LastLook, "get">;
+  /** Which heavy decisions the person has read. */
+  heavyReads: Pick<HeavyReads, "marked">;
   /** What was last read of each work item's record, by the work item's id. */
   recordsRead: ReadonlyMap<number, RecordRead>;
   /** Reads a work item's record in its worktree again, so what is counted before a merge is what stands there now (`daemon-record.ts#RecordSubject.readRecord`). */
@@ -162,7 +162,7 @@ export class PullRequestSubject {
   private turn: Promise<void> | undefined;
   private readonly store: PullRequestUses["store"];
   private readonly ledger: PullRequestUses["ledger"];
-  private readonly lastLook: PullRequestUses["lastLook"];
+  private readonly heavyReads: PullRequestUses["heavyReads"];
   private readonly recordsRead: PullRequestUses["recordsRead"];
   private readonly record: PullRequestUses["record"];
   private readonly chains: PullRequestUses["chains"];
@@ -195,7 +195,7 @@ export class PullRequestSubject {
   constructor(private readonly options: PullRequestOptions, uses: PullRequestUses) {
     this.store = uses.store;
     this.ledger = uses.ledger;
-    this.lastLook = uses.lastLook;
+    this.heavyReads = uses.heavyReads;
     this.recordsRead = uses.recordsRead;
     this.record = uses.record;
     this.chains = uses.chains;
@@ -686,8 +686,9 @@ export class PullRequestSubject {
    * or that the worktree's folder is gone, before any read of git,
    * and holds none where nothing was asked of Owlery, something is under way
    * in the worktree, the head moved or the merge waits; and
-   * in `changesHold` whose request for changes held it, only where one did, and
-   * in `releaseHold` the version of the release that held it, only where one did. A read of git that
+   * in `changesHold` whose request for changes held it, only where one did,
+   * in `releaseHold` the version of the release that held it, only where one did, and
+   * `read` in `personHold` where a heavy decision the person has not read held it. A read of git that
    * fails is logged, and the pull request is not merged, as where
    * `pushTarget` names no remote.
    */
@@ -736,7 +737,7 @@ export class PullRequestSubject {
       // `mergeOwed` answers `read` only where `repositoryFacts` gave the facts.
       const reads = await readForMerge((group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd), viewed, head, (given.facts as RepositoryFacts).methods);
       const judged = (): MergeOwed => mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, committed), reads });
-      const heldBy = (by: MergeOwed): PullRequest => (by.owed === false && by.tip !== true && by.why !== null ? { ...read, held: by.why, ...(by.changes === undefined ? {} : { changesHold: by.changes }), ...(by.release === undefined ? {} : { releaseHold: by.release }) } : read);
+      const heldBy = (by: MergeOwed): PullRequest => (by.owed === false && by.tip !== true && by.why !== null ? { ...read, held: by.why, ...(by.changes === undefined ? {} : { changesHold: by.changes }), ...(by.release === undefined ? {} : { releaseHold: by.release }), ...(by.personHold === undefined ? {} : { personHold: by.personHold }) } : read);
       const owing = judged();
       // In this turn of the base, so a holder held on the tip again takes back at its bring-up a turn this read frees before another work item's read of the base.
       await this.bringUp.onRead(item.id, found, owing.owed === false && owing.tip === true ? null : at);
@@ -783,8 +784,8 @@ export class PullRequestSubject {
   /**
    * What the daemon itself holds of a delegated merge into `base`, as it stands
    * when this is asked: whether the person chose the merge, the branches the
-   * person merges, the hold of a release, and the heavy decisions unread and
-   * the steps left, for which it reads the worktree's record again beside
+   * person merges, the hold of a release, and the heavy decisions the person has
+   * not read (`heavy-reads.ts`) and the steps left, for which it reads the worktree's record again beside
    * `committed`, the record at the head. Each can change in any wait, and none
    * of them moves the head, so `mergeRead` takes them here for every judgement
    * of the merge and keeps none of them, and the last judgement comes right
@@ -800,7 +801,8 @@ export class PullRequestSubject {
       this.record.flushTimes();
       this.broadcastInbox();
     }
-    const unread = unreadBeforeMerge({ workItemId: item.id, read: this.recordsRead.get(item.id), look: this.lastLook.get(), committed, text: this.word.recordText(held) });
+    const read = this.recordsRead.get(item.id);
+    const unread = unreadBeforeMerge({ read: read && { decisions: this.heavyReads.marked(item.id, read.decisions), steps: read.steps }, committed, text: this.word.recordText(held) });
     return { chosen: mergeChosen(item), personMerges: this.repositories.personMergesOf(repository.folder), releaseHold: this.releaseHold(repository.id, base), unread };
   }
 

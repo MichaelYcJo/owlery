@@ -391,7 +391,7 @@ describe("RepositoryStore", () => {
     const store = new RepositoryStore(dir, () => 1);
     const { item } = store.addWorkItem(PLACE);
     const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, held: "Owlery's merge did not go through: no." };
-    for (const personHold of ["base", "call"] as const) {
+    for (const personHold of ["base", "read", "call"] as const) {
       expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold } })).toBe(true);
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });
     }

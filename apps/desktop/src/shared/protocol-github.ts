@@ -100,8 +100,8 @@ export interface ListedIssue {
   updatedAt: string;
 }
 
-/** Which hold of a delegated merge the person ends: `"call"` where the read after Owlery's call of the merge found the pull request still open at the head the call named, and the call had not ended with 0, and no later read judged the merge otherwise; and `"base"` where git cannot merge the base into the branch alone and no pass of the crafter makes that merge (`daemon/base-bring-up.ts#conflictHold`). */
-export type PersonHold = "call" | "base";
+/** Which hold of a delegated merge the person ends: `"call"` where the read after Owlery's call of the merge found the pull request still open at the head the call named, and the call had not ended with 0, and no later read judged the merge otherwise; `"base"` where git cannot merge the base into the branch alone and no pass of the crafter makes that merge (`daemon/base-bring-up.ts#conflictHold`); and `"read"` where a heavy decision of the work item stands unread and nothing the merge is judged by before it holds it (`daemon/chain/pull-request.ts#mergeOwed`). */
+export type PersonHold = "call" | "base" | "read";
 
 /**
  * A work item's pull request, as the daemon last stored it from a read of
@@ -143,7 +143,7 @@ export interface PullRequest {
   changesHold?: (string | null)[];
   /** The version of the release whose close held Owlery's delegated merge at the watch's last read of the pull request that succeeded (`daemon/release-hold.ts#mergeHold`). It stands only where that read held the merge for the release, beside `held`, whose sentence then says so, and the watch's read and a person's press drop it where they drop `held`. A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as no such hold. */
   releaseHold?: string;
-  /** Whether the hold of an open pull request is one the person ends (`PersonHold`), set beside `held` by a read of the watch. Each read that stores sets it again or leaves it out, a read that failed keeps it, and a person's press of "Merge" drops it with `held` where it merges, or reads the pull request merged, closed or at another head, and leaves both otherwise. A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as no such hold. */
+  /** Whether the hold of an open pull request is one the person ends (`PersonHold`), set beside `held` by a read of the watch. Each read that stores sets it again or leaves it out, a read that failed keeps it, and a person's press of "Merge" drops it with `held` where it merges, or reads the pull request merged, closed or at another head, and leaves both otherwise. The lists carry `read`, with its sentence in `held`, only while a heavy decision of the work item stands unread (`daemon/heavy-reads.ts#holdShown`). A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as no such hold. */
   personHold?: PersonHold;
   /** What GitHub said of whether the pull request can merge, at the last read that gave it. A daemon of an earlier build, a store it wrote, and a read whose `gh` did not send both fields hold none, which a client reads as nothing said. */
   mergeState?: MergeState;

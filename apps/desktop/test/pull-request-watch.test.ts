@@ -163,19 +163,13 @@ describe("the sentence a read stores where the rewrite it owed at GitHub's head 
 });
 
 describe("what of the record the person has still to read or take before a merge", () => {
-  const decision = (id: number, more: Partial<Decision> = {}): Pick<Decision, "id" | "state" | "heavy"> => ({ id, state: "decided", heavy: "A record format.", ...more });
-  const given = (more: Partial<UnreadReads> = {}): UnreadReads => ({ workItemId: 7, read: { decisions: [], steps: [] }, look: null, committed: null, text: null, ...more });
+  const decision = (id: number, more: Partial<Decision> = {}): Pick<Decision, "id" | "state" | "heavy" | "read"> => ({ id, state: "decided", heavy: "A record format.", ...more });
+  const given = (more: Partial<UnreadReads> = {}): UnreadReads => ({ read: { decisions: [], steps: [] }, committed: null, text: null, ...more });
   const step = { does: "Publish the page.", how: "`pnpm run deploy`", grounds: "A publication leaves the machine.", by: "crafter" };
 
-  it("counts each heavy decision that stands decided where no look is recorded, and none that is not heavy or no longer stands decided", () => {
-    const decisions = [decision(1), decision(2, { heavy: null }), decision(3, { heavy: undefined }), decision(4, { state: "reversed" }), decision(5, { state: "applied" }), decision(6)];
-    expect(unreadBeforeMerge(given({ read: { decisions, steps: [] } }))).toEqual({ heavy: 2, steps: 0 });
-  });
-
-  it("counts no heavy decision the person's last look holds for the work item, and each one the look holds only for another work item", () => {
-    const read = { decisions: [decision(1), decision(2)], steps: [] };
-    expect(unreadBeforeMerge(given({ read, look: { workItems: [{ id: 7, decisions: [{ id: 1 }] }] } }))).toEqual({ heavy: 1, steps: 0 });
-    expect(unreadBeforeMerge(given({ read, look: { workItems: [{ id: 8, decisions: [{ id: 1 }, { id: 2 }] }] } }))).toEqual({ heavy: 2, steps: 0 });
+  it("counts each heavy decision that stands decided and is not marked read, one with no mark among them, and none that is read, is not heavy or no longer stands decided", () => {
+    const decisions = [decision(7, { read: true }), decision(8, { read: false }), decision(1), decision(2, { heavy: null }), decision(3, { heavy: undefined }), decision(4, { state: "reversed" }), decision(5, { state: "applied" }), decision(6)];
+    expect(unreadBeforeMerge(given({ read: { decisions, steps: [] } }))).toEqual({ heavy: 3, steps: 0 });
   });
 
   it("counts each step that stands left, and none that is taken", () => {
@@ -230,6 +224,10 @@ describe("what a read of the watch does with the merge's answer", () => {
 
   it("gives the release whose close holds the merge beside its sentence, over a merge asked before at the same head and checks (#1739, H3)", () => {
     expect(mergeTurn({ owed: false, why: "Release 0.8.0 is closing.", release: "0.8.0" }, HEAD, viewed, { asked, held: "Owlery's merge did not go through: no." })).toEqual({ holds: "Release 0.8.0 is closing.", release: "0.8.0" });
+  });
+
+  it("gives with the hold on an unread heavy decision that it is the person's, and that of no other hold (#548, H5)", () => {
+    expect(mergeTurn({ owed: false, why: "Read it.", personHold: "read" }, HEAD, viewed, { asked, held: "Refused.", personHold: "call" })).toEqual({ holds: "Read it.", personHold: "read" });
   });
 
   it("reads for a merge owed on every condition but the reads of GitHub, at the head and the checks it read", () => {

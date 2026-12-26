@@ -138,7 +138,7 @@ describe("what the daemon holds of a merge, judged again as the last thing befor
         const record = join(workItemDirectory(w.first.worktree, w.c.workItem(w.first.id)!.branch)!, RECORD_FILE);
         writeFileSync(record, withDecision(existsSync(record) ? readFileSync(record, "utf8") : "", HEAVY));
       },
-      heavyUnreadSays,
+      heavyUnreadSays({ heavy: 1, steps: 0 }),
     ],
     ["the person took the base for merges of their own", (w) => w.c.asked({ type: "setRepository", requestId: 1, id: 1, personMerges: ["release/*"] }), "Owlery never merges into release/x, which matches release/* of the branches you merge."],
   ])("asks no merge of the watch, and says why, where %s while GitHub answered the look's own read of the base, and the head did not move", async (_what, meanwhile, says) => {

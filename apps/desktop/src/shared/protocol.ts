@@ -58,6 +58,7 @@ import type { ReadWorkflowDraft, WorkflowDraftRead } from "./protocol-workflow-d
 import type { ArchivePlan, RestorePlan, SetupCommandFrom, WorkItem, WorkItemLoss } from "./protocol-work-item";
 import type { Budgets } from "./budgets";
 import type { Notice } from "./notices";
+import type { HeavyRead } from "./protocol-decisions";
 import type { ModelChoice, StageModels, StageName } from "./stage-models";
 import type { InspectionOffer } from "./new-inspection";
 
@@ -271,6 +272,8 @@ export type ClientMessage =
   | ReadWorkflowDraft
   // Says that a person looked at what the client shows, now. The daemon records the look and answers nothing.
   | { type: "looked" }
+  // Says that the person read the heavy decisions given, each with its `says` and `heavy` as the client drew them. The daemon records each that the record it last read holds with the same two texts as a heavy decision that stands as made (`daemon/heavy-reads.ts`), drops each other, and answers nothing: where it recorded any, every client is sent the lists, and the work item's pull request is read again now. A daemon of an earlier build drops the message, since it holds no `requestId`.
+  | { type: "decisionsRead"; workItemId: number; decisions: HeavyRead[] }
   // Sets the daemon's choice of when to keep its machine awake. It has no answer of its own: the `keepAwake` message that follows a change is the answer. The daemon ignores a value that is none of the three, and a daemon that can hold nothing ignores them all.
   | { type: "setKeepAwake"; choice: KeepAwakeChoice }
   // Sets the person's default model of one stage, or clears it at null, so the stage runs on its workflow's model again, and the ends of the stage's range (src/shared/stage-ranges.ts): `lowest` and `highest` each set that end at a model, open it at null, and keep the stored end where absent, as a client of an earlier build sends neither. The daemon refuses with a sentence, and changes nothing, a stage that is none of `protocol-roles.ts#ROLE_STAGES`, a model or an end that is none of `MODEL_CHOICES` (src/shared/stage-models.ts), and a range that cannot hold the stage's model after the change, its default or else its workflow's (`stage-ranges.ts#rangeRefusal`). It answers with `done`, before the `stageModels` that carries the change.

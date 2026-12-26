@@ -334,8 +334,9 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * merge the person delegated that waits for changes a reviewer requested
  * (`changes`), who requested the oldest of them and how many more people
  * did (`changesSays`); a merge the person delegated that is left to them
- * (`merge`), whether GitHub did not make it or the merge of the base is
- * theirs (`merge-left.ts#mergeLeftSays`); its
+ * (`merge`), whether GitHub did not make it, the merge of the base is
+ * theirs or a heavy decision waits for their read
+ * (`merge-left.ts#mergeLeftSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`), or where GitHub's check `inspection`
  * failed at an open pull request's head that Owlery reads cleared, that the check failed though Owlery

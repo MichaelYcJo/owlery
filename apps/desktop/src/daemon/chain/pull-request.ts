@@ -56,8 +56,8 @@ export interface MergeReads {
   tip: BaseTip;
 }
 
-/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it, `release`, the version of the release whose close holds the merge, only where it does (`release-hold.ts`), and `tip`, only where the head lacks commits of the base's tip and nothing judged before the tip holds the merge, so the watch asks the bring-up of the branch to its base (`daemon-bring-up.ts`, #683 *Scope* item 4) without reading the sentence; or, where `reads` was not given, that the merge waits on `MergeReads`, being owed on every other condition or held only on a needed check GitHub does not list, or on both, for a pull request in conflict with its base. */
-export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[]; release?: string; tip?: undefined } | { owed: false; why: string; tip: true } | { owed: "read" };
+/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it, `release`, the version of the release whose close holds the merge, only where it does (`release-hold.ts`), `personHold`, only where a heavy decision the person has not read holds the merge, and `tip`, only where the head lacks commits of the base's tip and nothing judged before the tip holds the merge, so the watch asks the bring-up of the branch to its base (`daemon-bring-up.ts`, #683 *Scope* item 4) without reading the sentence; or, where `reads` was not given, that the merge waits on `MergeReads`, being owed on every other condition or held only on a needed check GitHub does not list, or on both, for a pull request in conflict with its base. */
+export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[]; release?: string; personHold?: "read"; tip?: undefined } | { owed: false; why: string; tip: true } | { owed: "read" };
 
 /**
  * Whether the watch owes a pull request Owlery's merge (`docs/aicd.md` *What
@@ -104,10 +104,11 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * inspected, which `github.ts#viewPullRequestUpdated` gives where it could
  * not read a status's description; and
  * `unread` counts no heavy decision that stands decided and that the
- * person's look does not hold, and no step that stands left but a filing
+ * person has not read (`heavy-reads.ts`), and no step that stands left but a filing
  * step (`pull-request-watch.ts#unreadBeforeMerge`), so a decision
  * costly to undo, or an action that leaves the machine, is read by the
- * person before the merge (`heavyUnreadSays`); and no release's close holds
+ * person before the merge (`heavyUnreadSays`), and the answer says in
+ * `personHold` that an unread heavy decision holds it; and no release's close holds
  * the merges into the base (`releaseHold`, `release-hold.ts#mergeHold`,
  * #1739), so a work item that waits for something of its own says that first,
  * and the answer names in `release` which release holds it. Where all of those hold and
@@ -197,7 +198,7 @@ export function mergeOwed(given: {
     if (pullRequest.inspectionCheck !== undefined || !conflicts) return held(says);
     missing ??= says;
   }
-  if (given.unread.heavy > 0 || given.unread.steps > 0) return held(heavyUnreadSays);
+  if (given.unread.heavy > 0 || given.unread.steps > 0) return { owed: false, why: heavyUnreadSays(given.unread), ...(given.unread.heavy > 0 ? { personHold: "read" as const } : {}) };
   if (given.releaseHold !== null) return { owed: false, why: given.releaseHold.says, release: given.releaseHold.release };
   const { reads } = given;
   if (reads === null) return { owed: "read" };

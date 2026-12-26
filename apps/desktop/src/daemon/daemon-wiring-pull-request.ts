@@ -42,7 +42,7 @@ export function wirePullRequest(root: Wiring): void {
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
-    lastLook: parts.lastLook,
+    heavyReads: parts.heavyReads,
     recordsRead: root.recordsRead,
     record: parts.record,
     chains: root.chains,

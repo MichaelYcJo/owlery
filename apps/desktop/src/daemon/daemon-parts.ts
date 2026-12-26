@@ -18,6 +18,7 @@ import type { StageRangesStore } from "./stage-ranges";
 import type { BudgetsSubject } from "./daemon-budgets";
 import type { ExpectedSpendSubject } from "./daemon-expected-spend";
 import type { WorkflowReader } from "./workflow-choice";
+import type { HeavyReads } from "./heavy-reads";
 import type { LastLook } from "./last-look";
 import type { MachineSubject } from "./daemon-machine";
 import type { Handlers } from "./daemon-handlers";
@@ -95,6 +96,8 @@ export interface DaemonParts {
   /** The chain's start: the start of a work item's chain, after a creation and by a hand-over among it, the resume of a chain that rests, the start again of a chain the daemon's end cut, the hold of a request's batch, why a chain cannot start, and the write of a chain's state. */
   chainStart: ChainStartSubject;
   lastLook: LastLook;
+  /** Which heavy decisions the person read, which each judgment of a delegated merge and the lists read. */
+  heavyReads: HeavyReads;
   /** The fetches of the bases work items start from: a form's and a creation's of one branch are one fetch. */
   fetches: BaseFetches;
   stageModels: StageModelsStore;

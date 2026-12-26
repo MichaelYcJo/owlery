@@ -49,6 +49,7 @@ export function wireWorkItems(root: Wiring): void {
     branchOwed: root.branchOwed,
     ending: root.ending,
     recordsRead: root.recordsRead,
+    heavyReads: parts.heavyReads,
     times: parts.times,
     chains: root.chains,
     isClosed: root.isClosed,

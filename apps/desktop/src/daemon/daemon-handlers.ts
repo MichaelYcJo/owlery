@@ -100,7 +100,7 @@ export interface Subjects {
   unsavedEdits: UnsavedEditsSubject;
   workflowDrafts: Pick<WorkflowDraftsSubject, "readWorkflowDraft">;
   /** The clients' connection's handlers, which the root builds after the table, and its send of a message to one client. */
-  clients: Pick<ClientsSubject, "looked" | "readLists" | "send">;
+  clients: Pick<ClientsSubject, "looked" | "decisionsRead" | "readLists" | "send">;
 }
 
 /** The table of the subjects' handlers. */
@@ -223,6 +223,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     readUnsavedEdit: (socket, message) => unsavedEdits.readUnsavedEdit(socket, message),
     readWorkflowDraft: (socket, message) => workflowDrafts.readWorkflowDraft(socket, message),
     looked: () => clients.looked(),
+    decisionsRead: (_socket, message) => clients.decisionsRead(message),
     readLists: (socket, message) => clients.readLists(socket, message),
   };
 }

@@ -4,6 +4,7 @@
 // of the line stand in `view-line-state.test.ts`.
 import { describe, expect, it } from "vitest";
 import { mergeLeftNotifications } from "../src/shared/merge-left";
+import type { Decision } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LOGIN, SEARCH } from "./view-fixtures";
@@ -22,6 +23,10 @@ const run = (first: WorkItem, ...later: WorkItem[]) => {
   const told = new Map<number, string>();
   return later.map((now, place) => mergeLeftNotifications([[first, ...later][place]!], [now], undefined, told));
 };
+
+const decided = (id: number, read: boolean): Decision => ({ id, kind: "chosen", says: `Decision ${String(id)}.`, grounds: "The frame names none.", by: "crafter", state: "decided", reversal: null, landed: null, since: null, heavy: "It moves every draft.", read });
+const READ = (...decisions: Decision[]) => on({ personHold: "read", held: "Read it." }, { decisions });
+const READ_SAYS = { ...CALL_SAYS, body: "A heavy decision waits for your read before the merge" };
 
 describe("the notification of a merge left to the person (#1641, M12)", () => {
   it("is raised once, with the work item's title and its line's words, where the lists before held no such merge or held the other one, and not at a later read of the same", () => {
@@ -42,6 +47,13 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(OPEN, CALL, OPEN, on({ personHold: "call", held: REFUSED, head: "9".repeat(40) }))).toEqual([[CALL_SAYS], [], [CALL_SAYS]]);
     // The first lists a window finds are its first `before`, so what they hold is told by none, nor is the same refusal later.
     expect(run(CALL, OPEN, CALL)).toEqual([[], []]);
+  });
+
+  it("is raised once for a merge that waits for the person's read: not for a second decision that joins it, for one of two read, or for the same one after a check ran, and again for a decision made after the read, at the same head (#548, S21, S23)", () => {
+    const [unread, read] = [decided(1, false), decided(1, true)];
+    expect(run(OPEN, READ(unread), READ(unread, decided(2, false)), READ(read, decided(2, false)), READ(read, decided(2, false)))).toEqual([[READ_SAYS], [], [], []]);
+    expect(run(OPEN, READ(unread), on({ checks: "pending" }, { decisions: [unread] }), READ(unread))).toEqual([[READ_SAYS], [], []]);
+    expect(run(OPEN, READ(unread), on({}, { decisions: [read] }), READ(read, decided(2, false)))).toEqual([[READ_SAYS], [], [READ_SAYS]]);
   });
 
   it("is not raised for a muted work item, for the one in front of a focused window, whose refusal then counts as told, nor for a pull request that is not open or that a daemon of an earlier build sent", () => {

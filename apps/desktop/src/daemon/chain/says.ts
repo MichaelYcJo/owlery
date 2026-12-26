@@ -170,8 +170,25 @@ export function gateNotRunSays(why: string, check: string = BROAD_GATE): string 
   return `${gateName(check)} did not run: ${why.replace(/\.+$/u, "")}.`;
 }
 
-/** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step but a filing step (`shared/filing-step.ts#isFilingStep`) stands left (`mergeOwed`): the second sentence keeps the person from marking a filing step taken for the merge's sake, whose commit would move the head for nothing. */
-export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps. It does not wait for a step that files follow-up issues.";
+/**
+ * Why Owlery holds a merge the person delegated while a heavy decision they
+ * have not read stands decided, or a step but a filing step
+ * (`shared/filing-step.ts#isFilingStep`) stands left (`mergeOwed`): how many of
+ * each, naming none of a kind that holds nothing, and where the decisions are
+ * read, under the head `renderer/view/decisions.ts#DECISIONS_HEAD` of the work
+ * item's view. Where steps hold it, the last sentence keeps the person from
+ * marking a filing step taken for the merge's sake, whose commit would move the
+ * head for nothing.
+ */
+export function heavyUnreadSays({ heavy, steps }: { heavy: number; steps: number }): string {
+  const count = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? "" : "s"}`;
+  const waits = [...(heavy === 0 ? [] : [`have not read ${count(heavy, "heavy decision")}`]), ...(steps === 0 ? [] : [`have not taken ${count(steps, "step")}`])];
+  return [
+    `Owlery holds the merge, since you ${waits.join(" and ")} of the work item.`,
+    ...(heavy === 0 ? [] : [`Read ${heavy === 1 ? "it" : "them"} under "Decided without asking" in the work item's view.`]),
+    ...(steps === 0 ? [] : ["Owlery does not wait for a step that files follow-up issues."]),
+  ].join(" ");
+}
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */
 export const bodyUnwrittenSays = "The pull request's body does not carry the inspection cleared at its head, so Owlery does not merge it until it has written that inspection there.";

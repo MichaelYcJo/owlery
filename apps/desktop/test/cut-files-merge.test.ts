@@ -116,7 +116,7 @@ describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
     w.gh.set("compare-released");
     // The answer comes once the read of every pull request under way has ended.
     await w.c.asked({ type: "readLists", requestId: 9 });
-    await w.says(heavyUnreadSays);
+    await w.says(heavyUnreadSays({ heavy: 1, steps: 0 }));
     expect([w.merges(), told(w.item, w.from)]).toEqual([[], { decided: [TASKS], commits: [] }]);
   });
 });
