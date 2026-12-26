@@ -26,14 +26,15 @@ export function mergeLeftSays(pullRequest: PullRequest | null): string | null {
  * for a read it is the first heavy decision unread, by its id, so a decision
  * made after the person read the earlier ones is another refusal, and one that
  * joins an unread one is not. For one that waits for the record to be mended it
- * is the reader's reason for the first refused line, since a line's number moves
- * with every block above it.
+ * is the reason of the first line that was not read, since a line's number moves
+ * with every block above it, and the hold's sentence where the worktree's record
+ * has no such line, as where the branch's head alone holds what holds it.
  */
 function refusalOf(workItem: WorkItem | undefined): string | null {
   const pullRequest = workItem === undefined ? null : pullRequestOf(workItem);
   if (workItem === undefined || pullRequest === null || mergeLeftSays(pullRequest) === null) return null;
   const { url, head, personHold, held } = pullRequest;
-  const apart = { call: () => held ?? null, base: () => null, read: () => workItem.decisions.find(heavyUnread)?.id ?? null, record: () => refusedLines(workItem.unread)[0]?.why ?? null };
+  const apart = { call: () => held ?? null, base: () => null, read: () => workItem.decisions.find(heavyUnread)?.id ?? null, record: () => refusedLines(workItem.unread)[0]?.why ?? held ?? null };
   return JSON.stringify([url, head, personHold, personHold === undefined ? null : apart[personHold]()]);
 }
 

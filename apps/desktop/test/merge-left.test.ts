@@ -56,6 +56,12 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(OPEN, READ(unread), on({}, { decisions: [read] }), READ(read, decided(2, false)))).toEqual([[READ_SAYS], [], [READ_SAYS]]);
   });
 
+  it("is raised again for a hold on what the head alone holds once it is another, and not for the same one after a check ran (#548, round 1)", () => {
+    const apart = (held: string) => on({ personHold: "record", held });
+    const says = { ...CALL_SAYS, body: "The merge waits for you to put the work item's records right" };
+    expect(run(OPEN, apart("Bring the file back."), OPEN, apart("Bring the file back."), OPEN, apart("Two folders."))).toEqual([[says], [], [], [], [says]]);
+  });
+
   it("is raised once for a merge that waits for a line of the record its reader refused, though the line moves, and again for another reason (#548, S25)", () => {
     const refused = (line: number, why: string) => on({ personHold: "record", held: "Mend it." }, { unread: [{ line, why }] });
     const says = { ...CALL_SAYS, body: "The merge waits for you to put the work item's records right" };
