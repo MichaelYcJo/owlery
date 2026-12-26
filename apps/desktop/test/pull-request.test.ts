@@ -593,7 +593,7 @@ describe("the body of a pull request", () => {
     const heavy = { kind: "chosen", grounds: "No document names the format.", heavy: "A record format." } as const;
     const decisions = withDecision(withDecision(DECISIONS, { ...heavy, decided: "The key is optional.", by: "crafter" }), { ...heavy, decided: "The file moves.", by: "crafter" });
     const routed = (merge: string): string => records(made, { decisions, routing: `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | feat/x |\n| Merge | ${merge} |\n` });
-    const says = "  Merge: While the merge is Owlery's, it waits until you have read this decision in the work item's view in Owlery. You can still merge by hand.";
+    const says = "  Merge: While the merge is Owlery's and this decision stands as written here, the merge waits until you have read the decision in the work item's view in Owlery. You can still merge by hand.";
     const items = async (head: string, unread: Parameters<typeof clearedBody>[5]): Promise<string[]> => {
       const { records: read, back } = await clearedBody(made.repo, join(made.repo, DIRECTORY), head, { entries: [], unread: 0 }, null, unread);
       return pullRequestBody(read, back).split("\n").slice(4, 12).filter((line) => line.startsWith("- ") || line === says);

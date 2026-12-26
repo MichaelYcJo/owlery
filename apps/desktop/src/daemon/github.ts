@@ -686,8 +686,8 @@ export function backBlocks(back: Back, directory: string, held = 0): string[] {
   return blocks;
 }
 
-/** What the body says under a heavy decision that a merge given to Owlery waits for (`BodyRecords.heavy`, `waits`). The body stands as it was written, so the sentence holds before the read, after it, once the pull request merged, and where the person takes the merge back. */
-const READ_IN_OWLERY = "While the merge is Owlery's, it waits until you have read this decision in the work item's view in Owlery. You can still merge by hand.";
+/** What the body says under a heavy decision that a merge given to Owlery waits for (`BodyRecords.heavy`, `waits`). The body stands as it was written, so the sentence holds before the read, after it, once the pull request merged, where the person takes the merge back, and where the decision is reversed or its words change. */
+const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands as written here, the merge waits until you have read the decision in the work item's view in Owlery. You can still merge by hand.";
 
 /**
  * What a person reads before a merge, above a new body's inspection section
