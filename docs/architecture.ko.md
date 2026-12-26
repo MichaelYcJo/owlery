@@ -644,7 +644,7 @@ check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisit
 check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-word.test.ts
 
 **사람은 요청의 붙잡기에, 또는 구현보다 먼저 머지되어야 하는 작업에 쉬고 있는 체인을 멈출 수 있고, 그 뒤에는 그 기다림이 끝나도 아무것도 시작하지 않습니다.** 누르면 데몬은 체인을 `stopped`로 저장하고, 사람이 멈췄다는 것과 날짜와 무엇을 기다리고 있었는지를 문장에 적습니다. 구현이나 검수가 읽는 것은 바뀌지 않으므로 기록은 쓰지 않습니다.
-check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-word.test.ts
+check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-stop.test.ts
 
 **준비해 둔 worktree의 설정은 다른 모든 무거운 명령 뒤에 차례를 청하고, 준비해 둔 worktree의 설정이 아닌 무거운 명령이 청하면 언제든 차례를 내놓습니다.** 그 자리 `ready`는 어떤 작업의 기록도 가리키지 않는 폴더의 명령 뒤입니다. 설정이 차례를 쥐고 있는 동안 그런 명령이 청하면, 그 명령이 기다리게 되든 아니든, 데몬은 설정의 프로세스를 바로 끝내고 설정은 `ready`에서 다시 청하되, 준비해 둔 worktree의 설정이 아닌 무거운 명령이 차례를 쥐고 있는 동안에는 차례를 받지 않습니다. 설정의 차례는 다른 차례가 곁에 둔 명령 수에 들지 않으므로, 어느 검사도 그 때문에 컴퓨터가 과부하였다고 읽지 않습니다. 데몬 밖의 명령은 `ready`에서 청할 수 없습니다. 데몬은 자기가 띄운 프로세스만 끝낼 수 있기 때문입니다. 사람은 "New work item"을 누르기 전까지 준비해 둔 worktree를 기다리지 않으므로, 무거운 명령을 한 번에 하나 돌리는 컴퓨터에서도 이 설정 때문에 gate, 리뷰, 빌드가 늦어지지 않습니다.
 check: apps/desktop/test/machine-turns.test.ts apps/desktop/test/ready-setup-run.test.ts

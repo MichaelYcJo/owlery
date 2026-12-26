@@ -208,7 +208,7 @@ export class PrerequisitesSubject {
     );
   }
 
-  /** Has the hold of each chain of one repository that rests on it read again, after a commit that took an issue out of a plan's block, which no write of the store tells of (`daemon-wait-word.ts#WaitWordSubject.startWithout`): one turn of the repository (`turnSoon`), which starts the chain where the hold passes, so a merge that ended the wait beside the commit starts it once. */
+  /** Has the hold of each chain of one repository that rests on it read again, after a commit that can change the block of a plan, which no write of the store tells of: the commit of a person's word (`daemon-wait-word.ts#WaitWordSubject.startWithout`), or one the read of a branch found as its new head (`daemon-reads.ts#ReadsSubject.readBranch`): one turn of the repository (`turnSoon`), which starts the chain where the hold passes, so a merge that ended the wait beside the commit starts it once. */
   readAgain(repositoryId: number): void {
     this.turnSoon(repositoryId);
   }

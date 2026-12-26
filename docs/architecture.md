@@ -644,7 +644,7 @@ check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisit
 check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-word.test.ts
 
 **A person stops a chain that rests on its request's hold or on the work its build is built after, and the end of that wait then starts nothing.** The press stores the chain `stopped`, with a sentence that says a person stopped it, the day and what it waited for. It writes no record, since it changes nothing a build or an inspection reads.
-check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-word.test.ts
+check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-stop.test.ts
 
 **A ready worktree's setup asks for its turn after every other heavy command, and gives the turn up whenever a heavy command other than a ready worktree's setup asks.** Its place, `ready`, comes after a command run in a folder no work item's records name. While it holds a turn, any such ask, whether it would wait or not, has the daemon end the setup's process at once, and the setup asks again at `ready` and takes no turn while a heavy command other than a ready worktree's setup holds one. Its turn counts in no other turn's count of the commands held beside it, so no check reads the machine as over its load for it. A command outside the daemon cannot ask at `ready`, since the daemon can end only a process it started. A person waits on no ready worktree until they press "New work item", so the setup costs no gate, review or build any time on a machine that runs one heavy command at a time.
 check: apps/desktop/test/machine-turns.test.ts apps/desktop/test/ready-setup-run.test.ts

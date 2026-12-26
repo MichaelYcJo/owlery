@@ -97,9 +97,11 @@ export class WaitWordSubject {
    * the chain is stored `stopped` as `wait-word.ts#waitStopped` gives it, or
    * an `error` with the sentence that refused it. The chain is judged and
    * stored in one step of the queue of the repository's changes, where each
-   * hold's turn reads and starts the chains that rest on it, and in the
-   * worktree's turn, which a chain's start takes also where the watch starts
-   * it outside that queue. So a stop finds the chain at rest and no start
+   * hold's turn finds a chain at rest and starts it, and in the worktree's
+   * turn, which a chain's start takes also where the watch starts it outside
+   * that queue. A stop in the worktree's turn alone could fall between the
+   * hold's turn and the start it asks for, which first waits for a word being
+   * written in the worktree. So a stop finds the chain at rest and no start
    * follows it, or finds it running and is refused. A press whose turn comes
    * after the daemon's close is answered with nothing.
    */

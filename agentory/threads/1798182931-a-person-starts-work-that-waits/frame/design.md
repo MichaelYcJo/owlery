@@ -75,7 +75,7 @@ The user is a person who handed work to Owlery and opens the view of a work item
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   to: **A person stops a chain that rests on its request's hold or on the work its build is built after, and the end of that wait then starts nothing.** The press stores the chain `stopped`, with a sentence that says a person stopped it, the day and what it waited for. It writes no record, since it changes nothing a build or an inspection reads.
-    check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-word.test.ts
+    check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-stop.test.ts
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -121,7 +121,7 @@ The user is a person who handed work to Owlery and opens the view of a work item
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   to: **사람은 요청의 붙잡기에, 또는 구현보다 먼저 머지되어야 하는 작업에 쉬고 있는 체인을 멈출 수 있고, 그 뒤에는 그 기다림이 끝나도 아무것도 시작하지 않습니다.** 누르면 데몬은 체인을 `stopped`로 저장하고, 사람이 멈췄다는 것과 날짜와 무엇을 기다리고 있었는지를 문장에 적습니다. 구현이나 검수가 읽는 것은 바뀌지 않으므로 기록은 쓰지 않습니다.
-    check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-word.test.ts
+    check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-stop.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
