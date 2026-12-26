@@ -17,7 +17,7 @@ A window of another program that floats above Owlery's while Owlery keeps the ke
 
 A command of a pane's session can read the daemon's port and token, and so can report a heavy decision as read that nobody opened (`docs/architecture.md` *Agent adapters*). It could tell the daemon any other word of the person's in the same way before this work.
 
-The issue's first *Done when* item counts a decision read under the pull request's *Read before merging*. This work does not, and `frame/questions.md` Q2, which the owner has not answered, asks whether it should. So the pull request is a part of the issue, and the issue stays open for that place.
+The issue's first *Done when* item counts a decision read under the pull request's *Read before merging*. This work does not, and the owner took that place out of the issue on 2026-12-26 (`frame/questions.md` Q2).
 
 The reader of `decisions.md` names no line for a decision written as plain text, in a fence of two backticks, in a block with no name, another or a misspelt one (`acid`, `aicd-block`, `{.aicd}`, a look-alike letter), or inside another fenced block, and none for a block whose `heavy:` line is missing. Such a text holds no merge and the view does not show it (round 1's finding 2).
 
