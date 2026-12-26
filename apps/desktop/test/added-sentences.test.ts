@@ -90,8 +90,8 @@ describe("the sentences a change adds about its code", () => {
       const { prompt } = await on.said(["owed"]);
       return on.said<object>(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(prompt)), verdict)), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
     };
-    expect(await inspected(`withheld reason: ${reason}`)).toEqual({ recorded: "inspection", run: 1, verdict: "withheld", says: reason, repair: WITHHELD_REPAIR, commit: expect.any(String) });
-    expect(await inspected("undecided question: Does the check run here?")).toEqual({ recorded: "inspection", run: 1, verdict: "undecided", says: "Does the check run here?", commit: expect.any(String) });
+    expect(await inspected(`withheld reason: ${reason}`)).toEqual({ recorded: "inspection", run: 1, verdict: "withheld", says: reason, repair: WITHHELD_REPAIR, commit: expect.any(String), left: [] });
+    expect(await inspected("undecided question: Does the check run here?")).toEqual({ recorded: "inspection", run: 1, verdict: "undecided", says: "Does the check run here?", commit: expect.any(String), left: [] });
     expect(WITHHELD_REPAIR).toBe(
       "The repair changes what the reason names and nothing else. Where the reason names a sentence, rewrite that sentence, and each other place that states the same fact, to what the code does, and add no clause the reason did not name: the next inspection reads an added clause against the code too.",
     );

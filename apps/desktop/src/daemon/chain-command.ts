@@ -44,7 +44,8 @@
 // (`chainCommand`). What the command reads of where it runs stands in
 // `chain-command-here.ts`, the subcommands that set a work item up in
 // `chain-command-setup.ts`, the stages' subcommands in
-// `chain-command-stages.ts`, `comments` in `chain-command-comments.ts`,
+// `chain-command-stages.ts`, `comments` in `chain-command-comments.ts`, what
+// these do with the steps an answer leaves in `chain-command-left.ts`,
 // `drops` in `chain-command-drops.ts`, and `ask` and `run` in
 // `chain-command-own-ends.ts`.
 import { chainStoppedSays } from "./chain/says";

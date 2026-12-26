@@ -1,8 +1,9 @@
 // The steps a stage's answer leaves for the person, as the work item's record
 // of decisions takes them, and Owlery's sign on a step whose run left its
-// stage owed. The daemon's chain (`daemon-chain-stage.ts`) takes an answer's
-// steps from here, and nothing else reads them from an answer. This module
-// writes no record: `stage-outcome.ts` gives the change that does.
+// stage owed. The daemon's chain (`daemon-chain-stage.ts`) and the chain
+// command of a pane (`chain-command-left.ts`) take an answer's steps from
+// here. This module writes no record: `stage-outcome.ts` gives the change
+// that does.
 import { type LeavesStep, leftStepsOf } from "./answers";
 import { metFindingsOf, sentence } from "./met-findings";
 import type { ChainStop } from "./says";
