@@ -99,9 +99,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN: ${{ github.run_id }}
-        run: node apps/desktop/scripts/shards.mjs --deal --count=3 --records="$RUNNER_TEMP/times-records" --out="$GITHUB_OUTPUT" --root=apps/desktop --repo="$REPO" --run="$RUN"
+        run: node apps/desktop/scripts/shards.mjs --deal --count=4 --records="$RUNNER_TEMP/times-records" --out="$GITHUB_OUTPUT" --root=apps/desktop --repo="$REPO" --run="$RUN"
 
-  # The layers before the built app, in three shards. Each shard runs the
+  # The layers before the built app, in four shards. Each shard runs the
   # files `changes` dealt to it, and a rerun of a shard runs the same files,
   # since its run keeps the output of `changes`. Where `changes` dealt none,
   # vitest gives each shard one slice of the files in the order of the SHA-1
@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -145,14 +145,14 @@ jobs:
         if: matrix.shard == 1
         run: pnpm --filter @owlery/desktop run typecheck
 
-      - name: the layers before the built app, shard ${{ matrix.shard }} of 3
+      - name: the layers before the built app, shard ${{ matrix.shard }} of 4
         env:
           SHARDS: ${{ needs.changes.outputs.shards }}
           OWLERY_TEST_TIMES: ${{ runner.temp }}/test-times.json
           OWLERY_CASE_TIMES: ${{ runner.temp }}/case-times.json
         run: |
           if [ -z "$SHARDS" ]; then
-            pnpm --filter @owlery/desktop run test:unit --shard=${{ matrix.shard }}/3
+            pnpm --filter @owlery/desktop run test:unit --shard=${{ matrix.shard }}/4
             exit
           fi
           node apps/desktop/scripts/shards.mjs --pick=${{ matrix.shard }} --root=apps/desktop > "$RUNNER_TEMP/shard-files"
