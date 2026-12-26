@@ -35,7 +35,7 @@ The structural assumptions of the plan. No probe ran the repository's code for t
 - The window already offers a press that puts a proposed issue on the clipboard and files none (`apps/desktop/src/renderer/failing-case-issue.ts`), and the daemon opens an issue through the person's `gh` only for the carry of a reversed decision (`apps/desktop/src/daemon/issue-opening.ts`).
 - Owlery sends a `should` on with no judgment asked in two places: a round that leaves `should` findings alone open on a route with no inspection, and each open `should` at a settlement (`apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts`).
 - The block the orchestrator weighs and settles in is read by the daemon alone, and no pull request check spells it (`apps/desktop/src/daemon/record-blocks.ts`).
-- The pull request's body lists each step that stands `left` (`apps/desktop/src/daemon/github.ts`).
+- At the commit read, the pull request's body listed each step that stood `left` (`apps/desktop/src/daemon/github.ts`). Since the fix pass of round 1 it leaves out each step that holds a finding.
 - The chain command of a pane reads no `leaves:` block of an answer. `executed`: `git grep -n 'leftStepsOf' -- apps/desktop/src`, which prints its one caller, in `apps/desktop/src/daemon/daemon-chain-stage.ts`.
 - `apps/desktop/src/daemon/record-blocks.ts` holds 844 lines, past the guide of 800 and under the limit of 1000 that `scripts/file-sizes.mjs` names and `apps/desktop/test/file-sizes.test.ts` holds. `executed`: `wc -l apps/desktop/src/daemon/record-blocks.ts`.
 - The contract's highest rule is 24, and the retired numbers are 8, 16 and 20 (`apps/desktop/role-bundle/skills/agent-contract/SKILL.md`, `apps/desktop/role-bundle/README.md`).

@@ -41,6 +41,12 @@ export function actionDoes(does: string): string {
 // Each gives a step for which `isFindingStep` is false once `withStep` wrote it and `readDecisionRecord` read it.
 ```
 
+```aicd
+verdict: fixed 4db868851
+answer: An action whose words open as a finding's step does stands behind "Take this action: ", in a stage's `leaves:` block and in the orchestrator's ruling `step`, read as trimmed. The proposed `actionDoes` is a name the frame does not hold, so the guard stands inside `leftStepsOf` and `rulingsOf` in its place. The daemon writes a step in a role's words at no other place: a finding's step is its own form, and the follow-up step and the step to look at a change are Owlery's words. The chain command in a pane writes none.
+location: `apps/desktop/src/daemon/chain/answers.ts:84-90`, `apps/desktop/src/daemon/chain/judgments.ts:377-383`, `apps/desktop/test/finding-step.test.ts`
+```
+
 ### 2. "Copy issue" writes a machine's path as an HTML tag, so the posted issue shows nothing where the path stood
 
 ```aicd
@@ -60,6 +66,11 @@ The search printed the comment, the code and the case, and no document quotes th
 ```
 
 The comment above `posted` and the expectation of the case take the same words.
+
+```aicd
+verdict: fixed 4db868851
+answer: "Copy issue" writes `(a path of this machine)`, and the comment, the code and the case take the words. The search of `evidence:`, run again, prints those three places alone. `trail/phases/phase-2.md` still quotes the words between angle brackets, as what that phase built.
+```
 
 ### 3. A finding in an `aicd` block that opens with any other line than a key is dropped without a word
 
@@ -92,6 +103,12 @@ const KEYED = new RegExp(`^[*_]*(${[...MET_BLOCK.keys.keys()].map((key) => key.s
 // keys in bold, and a U+2028 in the text. Each gives one step that files an issue.
 ```
 
+```aicd
+verdict: fixed 86c954185
+answer: Each form the finding lists is a step that files an issue, but for the U+2028, which is read as a space, so the finding is read whole and keeps its cost: the record's reader refuses a value that holds one. Written differently from the paste in three more places. Keys as code are taken beside bold ones. A block whose first line opens another kind that Owlery reads in that role's answer is left to its reader, so a question or an action with a stray `met:` line is not lost to a finding, while `severity:` above a finding in a crafter's answer is no such block. A block inside a longer `aicd` fence is a quotation. `gaps.md` names what stays unseen: such a block of another kind outside a proofer's record.
+location: `apps/desktop/src/daemon/chain/met-findings.ts`, `apps/desktop/test/met-findings.test.ts`, `agentory/threads/1798184517-a-role-sessions-findings-reach-the-person/gaps.md`
+```
+
 ### 4. No case holds that a stage's questions and actions are read from the answer without its findings
 
 ```aicd
@@ -112,6 +129,11 @@ Why it matters: the wiring is right today, and both breaks of it survived. They 
     expect(recorded(worktree).steps).toHaveLength(3);
 // A question under such a block takes a case the same way, on a build that asks (chain-stage-questions.test.ts
 // holds how a world with a question runs): the record of decisions holds the question after the stage.
+```
+
+```aicd
+verdict: fixed 86c954185
+answer: The first case of `chain-met-findings.test.ts` now hands over two findings whose fences never close, with an action under the first and a question under the second, and the phase's commit holds both. Each of the two breaks of `evidence:`, made alone, turns it red. One finding above both did not hold the question's read, since the action's block closed the fence.
 ```
 
 ## Confirmations
