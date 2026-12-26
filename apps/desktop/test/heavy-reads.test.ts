@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { heavyUnreadSays, recordRefusedSays } from "../src/daemon/chain/says";
+import { heavyUnreadSays, recordHoldOf, recordRefusedSays } from "../src/daemon/chain/says";
 import { HEAVY_READS_FILE, HeavyReads, holdShown } from "../src/daemon/heavy-reads";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -113,7 +113,7 @@ describe("the hold on an unread heavy decision as the lists carry it (H5, S22)",
     expect(holdShown({ ...RECORDED, recordHold: { marked: 1, apart: "The head's." } }, of({ decisions: [heavy(1, { read: true }), heavy(2, { read: false })], steps: [step, { ...step, id: 2, state: "taken" }, filing] }))).toEqual({ ...PULL, personHold: "read", held: `${heavyUnreadSays({ heavy: 1, steps: 2 })} The head's.` });
     expect(holdShown({ ...RECORDED, recordHold: { apart: "The head's." } }, of())).toEqual({ ...PULL, personHold: "record", held: "The head's." });
     const reversed = holdShown({ ...RECORDED, recordHold: { reversed: 1 } }, of());
-    expect([reversed?.held, reversed?.personHold]).toEqual(["Owlery holds the merge until a commit holds your reversal of 1 heavy decision.", undefined]);
+    expect([reversed?.held, reversed?.personHold]).toEqual([recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 1 })!.held, undefined]);
   });
 
   it("carries every other hold as it stands", () => {
