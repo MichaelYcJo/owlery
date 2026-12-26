@@ -47,6 +47,8 @@ import { openCarry } from "./carry";
 import { viewDrawn } from "./decisions-in-sight";
 import { tell } from "./sidebar";
 import type { CarryTarget } from "./view/carry";
+import { issueText, type ProposedIssue } from "./failing-case-issue";
+import { FINDING_COPIED_SAYS } from "./view/kept-findings";
 
 // Whether "Side by side" is pressed: the window's own state, one for every view, off at each load.
 let sideBySide = false;
@@ -62,6 +64,8 @@ const viewFactsTitle = byId("view-facts-title");
 const viewState = byId("view-state");
 const viewFactList = byId("view-fact-list");
 const viewDetail = byId("view-detail");
+/** The work items whose list of kept findings the person opened in this window. */
+const keptOpened = new Set<number>();
 const stripWorktree = byId("strip-worktree");
 const stripState = byId("strip-state");
 const tabs = byId("tabs");
@@ -208,7 +212,7 @@ export function showView(): void {
   if (!backed && placeInFront === "back") putInFront(null);
   // A pane in front lets the picked role go, so the right column lights no mark of it.
   if (placeInFront !== "back") setPicked(null);
-  const parts = detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
+  const parts = detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), copyIssue, kept: { open: keptOpened.has(workItem.id), toggle: () => toggleKept(workItem.id) }, runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
   keepKeyboard(viewDetail, () => viewDetail.replaceChildren(...parts));
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
@@ -318,6 +322,17 @@ function runSetup(workItemId: number, command: string | null): void {
  */
 function markTaken(workItemId: number, stepId: number): void {
   send({ type: "markStepTaken", requestId: request(), workItemId, stepId });
+}
+
+/** Opens the list of the kept findings of the work item on screen, or closes it. */
+function toggleKept(workItemId: number): void {
+  if (!keptOpened.delete(workItemId)) keptOpened.add(workItemId);
+  showView();
+}
+
+/** Puts a finding's issue on the clipboard, and once it stands there, says so in the status line. */
+function copyIssue(issue: ProposedIssue): void {
+  void window.owlery.copyText(issueText(issue)).then(() => tell(FINDING_COPIED_SAYS));
 }
 
 export function initView(onLeave: () => void, isMac: boolean, openView: (workItemId: number) => void, reverse: (workItemId: number, decisionId: number) => void, answerBatch: (batch: number) => void): void {
