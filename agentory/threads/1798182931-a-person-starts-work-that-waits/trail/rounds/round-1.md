@@ -48,6 +48,11 @@ it("names the file a hook rewrote before it refused the commit, and leaves it as
 
 The fix also owes S6 of `frame/design.md`, which gains the same exception.
 
+```aicd
+verdict: fixed 9bf977e44
+answer: written otherwise than the paste-ready fix, which leaves the false line in the file and names it. A refused word now takes its own change out of `frame/plan.md` and `routing.md`. Where the hook changed white space alone, each file is put back as it stood (`route-change.ts#takenBack`). Where the hook wrote words of its own, the word's words alone go, and the answer names the file. Where the word's words are not found once, the file stays and the answer says to read it before a commit. S6 of `frame/design.md` and `changelog.md` say so. The search of `evidence:` prints the import, the call and the comment of `commitRefusedSays`, which now holds, and this record. A change of the route goes through `takenBack` too, so white space a hook changed is put back there as well. Where the hook wrote words, the changed route stays in the file until the next try commits it, as before.
+```
+
 ### 2. No case fails where a person's word no longer asks for the read of the wait
 
 ```aicd
@@ -72,6 +77,11 @@ it("asks for the read of the wait by itself, where no read of the branch finds t
   expect(await word([7, 8])).toMatchObject({ type: "done" });
   await until(() => (started.length > 0 ? true : undefined), "the build's session");
 });
+```
+
+```aicd
+verdict: fixed d6582d16b
+answer: the case of the record was added to `apps/desktop/test/daemon-wait-word.test.ts` as it stands there. It passes, and fails with the call of `readAgain` taken out.
 ```
 
 ## Confirmations
