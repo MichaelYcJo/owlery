@@ -41,6 +41,7 @@ import { basePrefix } from "./hotfix-prefix";
 import { namedCheck, testRunnerAt } from "./test-runner";
 import { type RecordPlace, placePath, placeStood } from "./record-source";
 import { rootlessAt } from "./records-place";
+import { restsOnWork } from "./prerequisite-hold";
 import { restingOnHold } from "./request-hold";
 import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
@@ -115,6 +116,8 @@ export interface ReadsUses {
   broadcastInbox: () => void;
   /** Starts the chains a request's batch held, where it no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). */
   startRequest: (request: number) => void;
+  /** Has the hold of a repository's chains that rest on the work their build is built after read again (`daemon-prerequisites.ts#PrerequisitesSubject.readAgain`). */
+  readAgain: (repositoryId: number) => void;
   /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
   queueChange: QueueChange;
   /** Reads a work item's workflow at a commit, whose skeleton the reading of its inspection and of its route asks the step of (`workflow-choice.ts#workflowReader`). */
@@ -146,6 +149,7 @@ export class ReadsSubject {
   private readonly word: ReadsUses["word"];
   private readonly heldTold: ReadsUses["heldTold"];
   private readonly startRequest: ReadsUses["startRequest"];
+  private readonly readAgain: ReadsUses["readAgain"];
   private readonly lateReversals: ReadsUses["lateReversals"];
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
@@ -168,6 +172,7 @@ export class ReadsSubject {
     this.record = uses.record;
     this.heldTold = uses.heldTold;
     this.startRequest = uses.startRequest;
+    this.readAgain = uses.readAgain;
     this.lateReversals = uses.lateReversals;
     this.repositories = uses.repositories;
     this.word = uses.word;
@@ -318,6 +323,11 @@ export class ReadsSubject {
    * writing. Where git itself failed, the read finds no branch
    * (`branch-since-base.ts#readBranches`) and is taken so, and the next read
    * brings the branch back.
+   *
+   * A read taken that finds the head moved since the read before has the hold
+   * of a chain that rests on the work its build is built after read again
+   * (`readAgain`), so a commit a person makes by hand that changes the plan's
+   * block writes the wait's list again or starts the chain.
    */
   async readBranch({ repository, item }: Held, given?: BranchReadOf): Promise<boolean> {
     // A work item from before the base commit was recorded has nothing to count from.
@@ -368,6 +378,8 @@ export class ReadsSubject {
     const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, committed, prefix, rootless, built, buildOwed] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.buildCommitsOf(item, repo, baseCommit, moved, count, place), basePrefix(repo, item.baseBranch), rootlessAt(repo, moved), this.builtOf(item, repo, baseCommit, moved, distance !== null, place), this.buildOwedOf(item, moved, place)]);
     // The counts are kept here, with what was read at their head, and not before the reading: a client told of another change while git answered is sent the counts and the reading of one head.
     if (!take({ head: moved, commits, changes, ...inspected, route, reviewed, rootless, roles, skeleton, workflow, took, buildCommits: committed, built, buildOwed, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
+    // A commit can change the block of the plan the hold reads, and no write of the store tells of it.
+    if (held !== undefined && held.head !== moved && restsOnWork(item)) this.readAgain(repository.id);
     if (inspected.inspection?.state === "cleared") this.noteCleared(item, repo, inspected.inspection.commit);
     return true;
   }

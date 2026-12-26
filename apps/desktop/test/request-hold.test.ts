@@ -15,7 +15,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
 import { recordSent } from "../src/daemon/records-sent";
 import { readDecisionRecord, withAnswer, withBatchQuestion, withQuestion } from "../src/daemon/decision-record-text";
-import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, takesRequest, turnHolds } from "../src/daemon/request-hold";
+import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, takesRequest, turnHolds, waitedSays } from "../src/daemon/request-hold";
 
 const REQUEST = 4;
 const STAGE = { kind: "frame", round: 0, state: "finished", failure: null, headlessId: 1, startedAt: 1, endedAt: 2 } as unknown as Chain["stages"][number];
@@ -50,6 +50,12 @@ describe("the hold's sentence", () => {
     expect(holdSays(others(item(2, "answered")), titles(read))).toBeNull();
     expect(holdSays(others(), titles(read))).toBeNull();
     expect(read).toEqual([2, 5]);
+  });
+
+  it("is said of a chain a person stopped as what it waited for, and names the request alone where the sentence opens otherwise (#1248, S10)", () => {
+    expect(waitedSays(holdSays(others(item(2, "open")), titles([])) ?? "")).toBe("It waited for its request's answers: Second.");
+    expect(waitedSays("The work item waits: the folder of work item 3 is gone: /w.")).toBe("It waited: the folder of work item 3 is gone: /w.");
+    expect(waitedSays("Held.")).toBe("It waited for its request.");
   });
 
   it("gives none for a work item handed over in no request, and reads no title", () => {

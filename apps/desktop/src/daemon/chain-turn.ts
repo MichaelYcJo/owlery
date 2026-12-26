@@ -29,7 +29,7 @@
 // of the base and the standing, the batch's write, the merge of the base, the request's start, each
 // stage, the rest's write of the store, the stop, the run's end and the
 // run's state, and their order.
-import type { Chain, ChainStage } from "../shared/protocol-chain";
+import type { Chain, ChainStage, WaitedIssue } from "../shared/protocol-chain";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
 import { type OrchestratorRoute, routeJudgedSays } from "./chain/judgments";
 import { PARKED_SAYS, PULL_REQUEST_NOT_OWED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "./chain/says";
@@ -145,12 +145,12 @@ export async function turnStands<H extends TurnHeld>(workItemId: number, reads: 
 /** The steps whose act is a stage of the chain, which the run starts once the act is decided. */
 export type StagedStep = Extract<Step, { is: "ruling" | "frame" | "build" | "comments" | "round" | "fix-pass" | "gate" | "inspection" }>;
 
-/** A rest of the chain: the state it rests in, its sentence, and the marks the rest sets (`Chain.atEnd`, `Chain.waits`). */
+/** A rest of the chain: the state it rests in, its sentence, and the marks the rest sets (`Chain.atEnd`, `Chain.waits`, `Chain.waitsFor`). */
 export interface Rest {
   is: "rests";
   state: "parked" | "rested";
   says: string;
-  marks?: Pick<Chain, "atEnd" | "waits">;
+  marks?: Pick<Chain, "atEnd" | "waits" | "waitsFor">;
 }
 
 /**
@@ -175,8 +175,8 @@ export type Act =
   | { is: "pull request"; step: Extract<Step, { is: "cleared" }>; says: string; starts: number | null }
   | { is: "runs"; step: StagedStep; starts: number | null; unchanged: boolean };
 
-/** What the hold of the work a build is built after owes at the head the step was read at: a rest with its sentence where it holds, the merge of the base where it passes and the head does not hold each merge commit it passed on, or the base's commit where a prerequisite it passed on names no merge commit, or nothing (`daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt`). */
-export type BuiltAfter = { is: "waits"; says: string } | { is: "takes"; base: TakenBase } | null;
+/** What the hold of the work a build is built after owes at the head the step was read at: a rest with its sentence and the issues it waits for where it holds, the merge of the base where it passes and the head does not hold each merge commit it passed on, or the base's commit where a prerequisite it passed on names no merge commit, or nothing (`daemon-prerequisites.ts#PrerequisitesSubject.builtAfterAt`). */
+export type BuiltAfter = { is: "waits"; says: string; waitsFor: WaitedIssue[] } | { is: "takes"; base: TakenBase } | null;
 
 /** What the act of a step reads, each where `stepAct` asks for it. */
 export interface ActReads {
@@ -231,8 +231,8 @@ const BUILDS = new Set<Step["is"]>(["build", "comments", "round", "fix-pass", "g
  * that the hold passes for a work item of a request, they owe the start of
  * the request's others before their act. A build then reads the hold of the
  * work it is built after, whose refusal of the plan's block throws, and rests
- * `rested` on it with its sentence and the mark `waits: "prerequisites"`
- * where it holds, owing no start of the request's others, which the run's end
+ * `rested` on it with its sentence, the mark `waits: "prerequisites"` and the
+ * issues it waits for where it holds, owing no start of the request's others, which the run's end
  * asks for, and owes the merge of the base where it passes and the head does
  * not hold the work it waited for, with the start of the request's others
  * before it, which a conflict takes back; no other step reads it. Then `cleared` owes the pull
@@ -256,7 +256,7 @@ export async function stepAct(step: Step, given: ActGiven, reads: ActReads): Pro
     if (waits !== null) return { is: "rests", state: "rested", says: waits, marks: { waits: "request" } };
     if (!given.released) starts = given.request;
     const after = step.is === "build" ? await reads.builtAfter() : null;
-    if (after?.is === "waits") return { is: "rests", state: "rested", says: after.says, marks: { waits: "prerequisites" } };
+    if (after?.is === "waits") return { is: "rests", state: "rested", says: after.says, marks: { waits: "prerequisites", waitsFor: after.waitsFor } };
     if (after?.is === "takes") return { is: "takes base", base: after.base, starts, hands: false };
   }
   if (step.is === "cleared") return { is: "pull request", step, says: clearedSays(step.round, step.at), starts };

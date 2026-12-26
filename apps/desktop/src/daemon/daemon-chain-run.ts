@@ -366,7 +366,7 @@ export class ChainRunSubject {
    * no step of the daemon's chain waits for it.
    */
   async runChain(workItemId: number, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null): Promise<void> {
-    const rest = (state: Chain["state"], says: string, marks: Pick<Chain, "atEnd" | "waits" | "resumesAt"> = {}): void => {
+    const rest = (state: Chain["state"], says: string, marks: Pick<Chain, "atEnd" | "waits" | "waitsFor" | "resumesAt"> = {}): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       // The chain rests in a state it was not in while it ran, from now on, at the end of its route and on its request's hold only where this rest says so: the run's start stored it with neither mark (`daemon-chain-start.ts#ChainStartSubject.beginChain`).
       if (chain) this.chainStart.chainSet(workItemId, { ...chain, state, says, since: (this.options.now ?? Date.now)(), ...marks });

@@ -184,6 +184,7 @@ export function wireWorkItems(root: Wiring): void {
     heldTold: parts.heldTold,
     lateReversals: parts.lateReversals,
     startRequest: (request) => parts.chainStart.startRequest(request),
+    readAgain: (repositoryId) => parts.prerequisites.readAgain(repositoryId),
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueChange: root.queueChange,

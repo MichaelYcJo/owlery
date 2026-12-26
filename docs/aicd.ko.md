@@ -148,7 +148,7 @@ check: apps/desktop/test/gate-failure-record.test.ts apps/desktop/test/gate-fail
 - **crafter가 해결한 머지**는 블록 둘을 담습니다. 첫 블록은 `merge: <N>`으로 열고 `base:`, `commit:`, `onto:`, `merged:`를 담으며, git이 충돌로 남긴 경로마다 `path:` 줄을 하나씩 담습니다. 둘째 블록은 crafter의 설명이고 `account: <N>`으로 엽니다. `path:` 줄마다 그 순서대로 경로를 적은 `resolved:` 줄 하나와 그 아래 `how:` 줄 하나를 담고, 그 뒤에 두 작업이 만나는 자리에 패스가 더한 케이스를 `case:` 줄로 하나 이상 담거나, 그 자리에 이유를 적은 `no-case:` 줄 하나를 담습니다.
 check: apps/desktop/test/merge-record.test.ts
 
-- **plan의 선행 작업**은 `frame/plan.md`에 많아야 하나 있는 블록에 적습니다. 그 블록의 한 줄은 `build-after: none`이거나, `build-after:` 뒤에 이슈를 하나 이상 `#<N>`으로 적은 것입니다. 이슈는 한 번씩만 적고 빈칸 하나로 띄웁니다. framer가 이 블록을 쓰고, 블록은 이 작업의 구현 단계가 시작하기 전에 그 작업의 PR이 base에 머지되어야 하는 이슈를 적습니다([docs/architecture.ko.md *순서는 코드가, 판단은 orchestrator가*](architecture.ko.md#순서는-코드가-판단은-orchestrator가)). 그런 블록이 없는 plan은 선행 작업을 적지 않은 것입니다. 이 블록은 데몬만 읽습니다. 설계의 커밋에서 읽어서, 읽히지 않는 블록과 두 번째 블록과 작업 자신의 이슈를 거부하고, 체인의 `build` 단계마다 읽습니다.
+- **plan의 선행 작업**은 `frame/plan.md`에 많아야 하나 있는 블록에 적습니다. 그 블록의 한 줄은 `build-after: none`이거나, `build-after:` 뒤에 이슈를 하나 이상 `#<N>`으로 적은 것입니다. 이슈는 한 번씩만 적고 빈칸 하나로 띄웁니다. framer가 이 블록을 쓰고, 블록은 이 작업의 구현 단계가 시작하기 전에 그 작업의 PR이 base에 머지되어야 하는 이슈를 적습니다([docs/architecture.ko.md *순서는 코드가, 판단은 orchestrator가*](architecture.ko.md#순서는-코드가-판단은-orchestrator가)). 그런 블록이 없는 plan은 선행 작업을 적지 않은 것입니다. 이 블록은 데몬만 읽습니다. 설계의 커밋에서 읽어서, 읽히지 않는 블록과 두 번째 블록과 작업 자신의 이슈를 거부하고, 체인의 `build` 단계마다 읽습니다. 사람이 작업의 화면에서 이슈를 블록에서 빼면 데몬이 블록의 그 줄을 다시 씁니다.
 check: apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/chain-frame.test.ts
 
 ### Owlery가 읽는 세 상태

@@ -181,7 +181,8 @@ export function parkNotifications(before: readonly WorkItem[], workItems: readon
  * were `before`: one for each of `workItems` whose chain is stopped now and
  * that `before`, the work items and the archived ones those lists held, did
  * not hold with a stopped chain. It is titled with the work item's title
- * and says what a waiting pane's notification says. None is given for a
+ * and says what a waiting pane's notification says. None is given for a chain
+ * a person stopped (`Chain.stoppedByPerson`), who pressed it themselves, for a
  * work item whose notifications are muted, nor for `inFront`, the work item
  * whose view is in front of a focused window. An archived work item is not
  * among `workItems`, so none is given for one.
@@ -189,7 +190,7 @@ export function parkNotifications(before: readonly WorkItem[], workItems: readon
 export function chainNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], inFront: number | undefined): { workItemId: number; title: string; body: string }[] {
   const held = new Set(before.filter((workItem) => chainOf(workItem)?.state === "stopped").map((workItem) => workItem.id));
   return workItems
-    .filter((workItem) => chainOf(workItem)?.state === "stopped" && !held.has(workItem.id) && !workItem.muted && workItem.id !== inFront)
+    .filter((workItem) => chainOf(workItem)?.state === "stopped" && chainOf(workItem)?.stoppedByPerson !== true && !held.has(workItem.id) && !workItem.muted && workItem.id !== inFront)
     .map((workItem) => ({ workItemId: workItem.id, title: workItem.title, body: stateHeading("waiting") }));
 }
 
