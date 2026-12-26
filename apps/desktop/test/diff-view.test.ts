@@ -13,12 +13,14 @@
 // whose round 1 read the commit that holds the file as it was. In the
 // second one's worktree it commits 2,000 small files and one whose diff
 // passes the daemon's bound.
-// The third's worktree is removed. The page's socket's `send` is wrapped, so
-// the case counts the reads the page sends the daemon. The start names a
+// The third's worktree is removed, and the first one's is moved away and back
+// while a finding's file is read. The page's socket's `send` is wrapped, so
+// the case counts the reads the page sends the daemon, and holds those of a
+// type it names back. The start names a
 // program that notes each file it is handed in the place of the editor, and
 // the app's user data folder keeps an editor this Mac holds as the one
 // chosen in Settings.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -146,7 +148,7 @@ describe("the Changes tab in the built app", () => {
     rmSync(gone.worktree, { recursive: true, force: true });
 
     // Each read the page sends from here on is noted with its type and its source.
-    await app.evaluate(`(() => { window.sentOfDiff = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { const message = JSON.parse(data); if (["readDiffFiles", "readDiffFile", "readFileAt"].includes(message.type)) window.sentOfDiff.push(message); } catch {} send.call(this, data); }; })()`);
+    await app.evaluate(`(() => { window.sentOfDiff = []; const send = WebSocket.prototype.send; window.holdOfDiff = []; window.heldOfDiff = []; WebSocket.prototype.send = function (data) { try { const message = JSON.parse(data); if (["readDiffFiles", "readDiffFile", "readFileAt"].includes(message.type)) window.sentOfDiff.push(message); if (window.holdOfDiff.includes(message.type)) return void window.heldOfDiff.push(() => send.call(this, data)); } catch {} send.call(this, data); }; })()`);
   }, 180_000);
 
   afterAll(async () => {
@@ -257,6 +259,32 @@ describe("the Changes tab in the built app", () => {
     await app.key("#back .finding .places .open", KEYS.Enter);
     await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelector("#changes .finding-text .cm-line.diff-marked")`, "the finding's file opened by keyboard");
     expect(await sent()).toMatchObject({ readFileAt: 2 });
+  });
+
+  it.each([
+    ["the finding's file and its fix, each refused while it was gone", ["readFileAt", "readDiffFiles", "readDiffFile"]],
+    ["the fix alone, refused while it was gone, where the file had been read", ["readDiffFiles", "readDiffFile"]],
+  ])("reads again, once the work item's folder is back and with no press, %s (#2087)", async (_which, refused) => {
+    const away = `${shown.worktree}-away`;
+    const [file, fix] = [`document.querySelector("#changes .finding-text .cm-line.diff-marked")`, `document.querySelector("#changes .finding-diff .cm-line")`];
+    const fileRefused = refused.includes("readFileAt");
+    await openView(shown);
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#back .finding .places .open")`, "the finding's place as a button");
+    const before = await sent();
+    await app.evaluate(`window.holdOfDiff = ${JSON.stringify(refused)}`);
+    await app.click("#back .finding .places .open");
+    await app.until(`window.heldOfDiff.length === ${String(refused.length)} && ${fileRefused ? "document.querySelector('#changes .finding-reading')" : file}`, "the reads the folder goes under held back, and each other one answered");
+    renameSync(shown.worktree, away);
+    await app.evaluate(`(() => { window.holdOfDiff = []; for (const each of window.heldOfDiff.splice(0)) each(); })()`);
+    const says = `[...document.querySelectorAll("#changes .finding-refused, #changes .fix-refused")].map((said) => said.textContent)`;
+    await app.until(`${says}.length === ${fileRefused ? "2" : "1"}`, "the refusals in their halves");
+    expect(await app.evaluate(`[...new Set(${says})]`)).toEqual([`The worktree ${shown.worktree} is gone, so Owlery cannot read its changes.`]);
+    renameSync(away, shown.worktree);
+    await app.until(`${file} && ${fix} && ${says}.length === 0`, "the finding's file and the fix's diff once the folder is back");
+    const after = await sent();
+    // A file that was read is not asked for again.
+    if (!fileRefused) expect(after.readFileAt - before.readFileAt).toBe(1);
   });
 
   it("asks for the lines of the files near the screen alone among 2,000, lets a file's drawing go when it scrolls away, and says a file past the bound is too large with its counts and Open in editor (scenarios 2 and 12)", async () => {

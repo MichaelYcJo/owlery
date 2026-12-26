@@ -11,7 +11,7 @@
 // reads them. An untracked file is read here, from disk, into the entry and
 // the hunk git prints for it once it is taken into the index with intent to
 // add.
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { lstat, open, readlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSide, DiffSource } from "../shared/protocol-diff";
@@ -92,24 +92,26 @@ export function standing(worktree: string, what = CHANGES): void {
   if (!existsSync(worktree)) throw new Error(goneSays(worktree, what));
 }
 
-/** When the worktree's own entry on the disk last changed, and that of the folder it stands in, or null where no worktree stands. */
-interface Placed {
-  own: bigint;
-  above: bigint;
-}
+/** When the worktree's own entry on the disk last changed, and that of each folder above it up to the disk's top, in that order, or none of them where the disk does not give them all. */
+type Placed = readonly bigint[];
 
-/** Reads when a worktree was last placed (`Placed`). */
+/** Reads when a worktree was last placed (`Placed`), or null where no worktree stands. Whether it stands is asked as the lists ask it (`existsSync`), so the two never differ for good over a folder whose times the disk refuses. */
 function placedAt(worktree: string): Placed | null {
+  const times: bigint[] = [];
   try {
-    return { own: statSync(worktree, { bigint: true }).ctimeNs, above: statSync(dirname(worktree), { bigint: true }).ctimeNs };
+    for (let at = realpathSync(worktree); ; at = dirname(at)) {
+      times.push(statSync(at, { bigint: true }).ctimeNs);
+      if (dirname(at) === at) return times;
+    }
   } catch {
-    return null;
+    return existsSync(worktree) ? [] : null;
   }
 }
 
-/** Whether the worktree may have moved between two readings of its place. A move changes both times. A new entry at the worktree's top, as a build makes, changes its own alone, and a worktree made or removed beside it changes the folder's above alone, so neither has a read made again. */
+/** Whether the worktree, or a folder above it, may have moved between two readings of its place. A move of a folder changes its own time and that of the folder it stands in. A new entry at the worktree's top, as a build makes, changes its own alone, and a worktree made or removed beside it changes the folder's above alone, so neither has a read made again. */
 function placedAnew(before: Placed | null, after: Placed): boolean {
-  return before === null || (before.own !== after.own && before.above !== after.above);
+  if (before === null) return true;
+  return after.some((time, at) => at + 1 < after.length && time !== before[at] && after[at + 1] !== before[at + 1]);
 }
 
 /** How many times a read whose worktree moved under it is made again, so a folder whose times keep changing holds no answer back. */
@@ -127,16 +129,15 @@ const READS_AGAIN = 2;
  * worktree was back as they were composed, and the read is made again, since
  * no later list would take the refusal back. Where the worktree moved and
  * stands again, the read is made again, `READS_AGAIN` times at most, and the
- * last one is the answer. A move of a folder further above the worktree, away
- * and back within one read, changes neither time and is not seen.
+ * last one is the answer. A refusal names `what` was asked, as `standing` does.
  */
-export async function whileStanding<T>(worktree: string, read: () => Promise<T>, tellGone: () => boolean): Promise<T> {
+export async function whileStanding<T>(worktree: string, read: () => Promise<T>, tellGone: () => boolean, what = CHANGES): Promise<T> {
   for (let again = READS_AGAIN; ; ) {
     const before = placedAt(worktree);
     const ended = await read().then((value) => ({ value }), (error: unknown) => ({ error }));
     const after = placedAt(worktree);
     if (after === null) {
-      if (tellGone()) throw new Error(goneSays(worktree, CHANGES));
+      if (tellGone()) throw new Error(goneSays(worktree, what));
       continue;
     }
     if (again > 0 && placedAnew(before, after)) {

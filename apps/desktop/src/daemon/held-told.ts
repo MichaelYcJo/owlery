@@ -4,7 +4,7 @@
 // the counts asks here whether a client was told another reason than the one
 // now (`daemon-reads.ts#ReadsSubject.readCommits`, #1225). A read the daemon
 // refuses because the folder is gone asks here whether every client was told
-// so (`daemon-wiring-changes.ts#wireChanges`), since a folder that comes back
+// so (`daemon-reads.ts#ReadsSubject.tellGone`), since a folder that comes back
 // before the next read of the counts would leave that read nothing to tell,
 // and a window asks a refused read again only once a list says otherwise than
 // it did at the ask. What is kept is what a list that was sent carried

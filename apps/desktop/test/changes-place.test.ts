@@ -469,6 +469,25 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     expect(await lists()).toBe(refused + 1);
   });
 
+  it("reads again the lines of each file that were refused while the work item's folder was gone, once a list says that it is back, with no press and no read of the list (#2087)", async () => {
+    const away = `${item.worktree}-away`;
+    const refused = `[...document.querySelectorAll("#changes .diff-file .file-refused")]`;
+    await hold("readDiffFile");
+    // The source shown from nothing asks for its list, and then for the lines of each file near the screen, which wait here.
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "branch"; chooser.dispatchEvent(new Event("change")); })()`);
+    await app.until(`window.__tap.held.length > 0`, "the lines of the files near the screen asked for");
+    const lists = await app.evaluate<number>(`window.__tap.lists`);
+    renameSync(item.worktree, away);
+    await letGo();
+    await app.until(`typeof window.__tap.handHeld === "string" && window.__tap.waiting.size === 0 && ${refused}.length > 0`, "the lines refused, and refused again once a list said that the folder is gone");
+    expect(await app.evaluate(`[...new Set(${refused}.map((said) => said.textContent))]`)).toEqual([`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`]);
+    renameSync(away, item.worktree);
+    readNow();
+    await app.until(`${refused}.length === 0 && document.querySelector("#changes .diff-file .cm-line[data-new]")`, "the lines drawn once the folder is back");
+    await read();
+    expect(await app.evaluate(`window.__tap.lists`)).toBe(lists);
+  });
+
   /** The number on the new side and the text of the first line under the bar's edge, and how far its top is from the edge. */
   const lineInSight = (): Promise<[string, string, number]> =>
     app.evaluate(`(() => { const edge = document.querySelector("#changes .changes-bar").getBoundingClientRect().bottom; const line = [...document.querySelectorAll("#changes .cm-line")].find((each) => each.getBoundingClientRect().bottom > edge + 1); return [line.dataset.new ?? "", line.textContent, line.getBoundingClientRect().top - edge]; })()`);

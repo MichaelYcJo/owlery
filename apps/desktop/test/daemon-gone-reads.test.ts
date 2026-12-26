@@ -3,11 +3,14 @@
 // meets the folder gone between two of the daemon's reads of the counts
 // (#1225): the refusal of the read, the lists that say that the folder is gone
 // and that it is back, a folder that goes while git reads it, one that is back
-// as the lists are told, and the daemon's close meanwhile. The daemon's own
+// as the lists are told, and the daemon's close meanwhile. The reads are those
+// of the Files and Changes tabs, of a workflow file's draft and of the
+// inspection sheet. The daemon's own
 // read of the counts is ten minutes away in every case, so only the read a
 // case asks for meets the folder gone. When a read is made again is
 // `while-standing.test.ts`'s, and what each read gives of a folder that
-// stands, `daemon-diffs.test.ts`'s and `daemon-workflow-drafts.test.ts`'s.
+// stands, `daemon-diffs.test.ts`'s, `daemon-workflow-drafts.test.ts`'s and
+// `daemon-reads-records.test.ts`'s.
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -15,7 +18,7 @@ import { HeldTold } from "../src/daemon/held-told";
 import type { ServerMessage } from "../src/shared/protocol";
 import { BUNDLE } from "./chain-command-run";
 import { commitAll, write } from "./chain-work-item";
-import { type Client, cleanups, client, heldGit, listsRead, storedWorlds, withStoredWorkItems } from "./daemon-run";
+import { type Client, cleanups, client, heldGit, listsRead, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
@@ -25,6 +28,8 @@ const FILE = "agentory/workflows/team.json";
 const TREE = { type: "readFolder", path: "" };
 const OPEN_FILE = { type: "readWorktreeFile", path: FILE, since: null };
 const DRAFT = { type: "readWorkflowDraft", path: FILE, text: "{}" };
+const SHEET = { type: "readBackRecords" };
+const RECORD = { type: "readRecordFile", path: "routing.md" };
 
 let nextRequest = 500;
 
@@ -32,6 +37,7 @@ let nextRequest = 500;
 async function given() {
   const made = await withStoredWorkItems(stored(["Return"]), { commitPollMs: 600_000, bundleDir: BUNDLE });
   const item = made.workItems[0]!;
+  withDirectory(item);
   write(item.worktree, FILE, "{}\n");
   commitAll(item.worktree, "feat: a workflow");
   const watching = await client(made.url);
@@ -52,7 +58,8 @@ async function given() {
     watching,
     goes: () => renameSync(item.worktree, `${item.worktree}.away`),
     comesBack: () => renameSync(`${item.worktree}.away`, item.worktree),
-    refused: { type: "error", message: `The worktree ${item.worktree} is gone, so Owlery cannot read its changes.` },
+    /** What a read of the type is refused with, which names what was asked. */
+    refused: ({ type }: { type: string }) => ({ type: "error", message: `The worktree ${item.worktree} is gone, so Owlery cannot read ${[SHEET.type, RECORD.type].includes(type) ? "the records of its stages" : "its changes"}.` }),
     gone: `The folder of work item ${String(item.id)} is gone: ${item.worktree}.`,
   };
 }
@@ -60,12 +67,12 @@ async function given() {
 /** Why a hand act is held in the one work item, as each of the lists sent to a client says it, oldest first. */
 const toldTo = (c: Client): (string | null | undefined)[] => c.messages.flatMap((m) => (m.type === "inbox" ? [m.workItems[0]?.handHeld] : []));
 
-/** Has git of the daemon, once it answered the command whose first word past its options is `command` in the worktree, move the worktree away before the daemon has the answer, so the git after it starts in no folder. */
-function goesAfter(base: string, worktree: string, command: string): void {
+/** Has git of the daemon, once it answered the command whose first word past its options is `command` in the folder `at`, move the worktree away before the daemon has the answer, so the git after it starts in no folder. */
+function goesAfter(base: string, worktree: string, command: string, at: string): void {
   const bin = join(base, "moving-bin");
   mkdirSync(bin);
   const path = process.env.PATH ?? "";
-  standIn(join(bin, "git"), `case " $* " in *" ${command} "*) if [ "$PWD" = '${worktree}' ]; then PATH='${path}' git "$@"; code=$?; cd /; mv '${worktree}' '${worktree}.away'; exit $code; fi ;; esac\nPATH='${path}' exec git "$@"`);
+  standIn(join(bin, "git"), `case " $* " in *" ${command} "*) if [ "$PWD" = '${at}' ] && [ -d '${worktree}' ]; then PATH='${path}' git "$@"; code=$?; cd /; mv '${worktree}' '${worktree}.away'; exit $code; fi ;; esac\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
   cleanups.push(() => {
     process.env.PATH = path;
@@ -73,15 +80,15 @@ function goesAfter(base: string, worktree: string, command: string): void {
 }
 
 describe("a read that meets its work item's folder gone", () => {
-  it.each([TREE, OPEN_FILE, DRAFT])("is refused and tells every client that the folder is gone, so the daemon's next read of the counts tells of its return: $type (S1, S2)", async (message) => {
+  it.each([TREE, OPEN_FILE, DRAFT, SHEET, RECORD])("is refused and tells every client that the folder is gone, so the daemon's next read of the counts tells of its return: $type (S1, S2)", async (message) => {
     const { c, watching, asked, goes, comesBack, refused, gone } = await given();
     goes();
-    expect(await asked(message)).toMatchObject(refused);
+    expect(await asked(message)).toMatchObject(refused(message));
     await watching.until(() => (toldTo(watching).at(-1) === gone ? true : undefined));
     // The list came before the refusal, so a window that has the refusal knows that the folder went.
     expect(toldTo(c)).toEqual([gone]);
     // A read refused again has nothing more to tell.
-    expect(await asked(message)).toMatchObject(refused);
+    expect(await asked(message)).toMatchObject(refused(message));
     expect(toldTo(c)).toEqual([gone]);
     comesBack();
     c.send({ type: "readLists", requestId: nextRequest++ });
@@ -89,12 +96,14 @@ describe("a read that meets its work item's folder gone", () => {
   });
 
   it.each([
-    ["the file read-only", OPEN_FILE, "check-ignore"],
-    ["the draft not read", DRAFT, "ls-tree"],
-  ])("is refused where the folder goes between two of its gits, and says nothing of %s (S3)", async (_never, message, command) => {
+    ["the file read-only", OPEN_FILE, "check-ignore", "worktree"],
+    ["the draft not read", DRAFT, "ls-tree", "worktree"],
+    ["the words of a git that found no folder", SHEET, "rev-parse", "repo"],
+    ["the head without the record", RECORD, "rev-parse", "repo"],
+  ] as const)("is refused where the folder goes between two of its gits, and says nothing of %s (S3)", async (_never, message, command, at) => {
     const { made, item, asked, refused } = await given();
-    goesAfter(made.base, item.worktree, command);
-    expect(await asked(message)).toMatchObject(refused);
+    goesAfter(made.base, item.worktree, command, at === "repo" ? made.repo : item.worktree);
+    expect(await asked(message)).toMatchObject(refused(message));
     expect(existsSync(`${item.worktree}.away`)).toBe(true);
   });
 

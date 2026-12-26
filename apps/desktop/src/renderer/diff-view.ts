@@ -9,11 +9,11 @@
 // the lines of each file that shows any are asked for again and drawn again
 // where they differ, so the keyboard, a selection and a comment being written
 // in a file that did not change stay with it, and the person stays where they
-// stood in the list (./changes-place). A refusal takes the files' place, and
-// the list is read again where the daemon's reason that holds the work item
-// changed since. Another source, a press of a file, of a commit or of a
-// comment's place, and the way back from a finding's file draw the tab from
-// nothing. Each answer the tab waits for is taken whole once the mouse's
+// stood in the list (./changes-place). A refusal takes the files' place, or
+// the place of one file's lines, and what was refused is read again where the
+// daemon's reason that holds the work item changed since. Another source, a
+// press of a file, of a commit or of a comment's place, and the way back from
+// a finding's file draw the tab from nothing. Each answer the tab waits for is taken whole once the mouse's
 // button is up, or a drag has scrolled the tab, and no menu of the tab stands
 // open (./draws), and judged against what the tab shows then: one it let go
 // meanwhile draws nothing. It lets everything go when the tab leaves the front. In place of a
@@ -37,7 +37,7 @@ import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeF
 import { openFile } from "./files-view";
 import { commentControls, drawCommented, dropComments } from "./line-comments";
 import { keepPlace, standAt } from "./changes-place";
-import { byId, held, openFileButton, part, request, send, withCode } from "./shared";
+import { asksAgain, byId, held, type HoldAtAsk, holdAtAsk, openFileButton, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
 import { commitBar } from "./commit-bar";
 import { giveFileKeyboard, giveListKeyboard, indexControls, indexSays, keyboardPlace, letMarksGo } from "./stage-controls";
@@ -53,13 +53,14 @@ const ROWS_KEPT = 2000;
 /** What a file's place shows: what the daemon answered of its lines, with whether the file was deleted, which decides the controls under the answer, or the daemon's refusal. */
 type Shows = { body: DiffFileBody; deleted: boolean } | { refused: string };
 
-/** One file's place in the list: its element, the parts of its head that a new list says again, its body, the request of its lines that waits, what it shows, the drawing of its lines, null for a body that draws none, and the control of the last drawing that is owed the keyboard, where that drawing was let go off the screen. */
+/** One file's place in the list: its element, the parts of its head that a new list says again, its body, the request of its lines that waits, what held the work item as they were last asked for, what it shows, the drawing of its lines, null for a body that draws none, and the control of the last drawing that is owed the keyboard, where that drawing was let go off the screen. */
 interface FilePlace {
   entry: DiffFileEntry;
   element: HTMLElement;
   head: { element: HTMLElement; status: HTMLElement; counts: HTMLElement; open: HTMLElement | null };
   body: HTMLElement;
   asked: number | null;
+  hold: HoldAtAsk;
   shows: Shows | null;
   drawing: HunksDrawing | null;
   keyboard: KeyboardOfDrawing | null;
@@ -96,7 +97,7 @@ interface Asked {
   source: DiffSource;
   commit: string | null;
   key: string;
-  handHeld: string | null | undefined;
+  hold: HoldAtAsk;
   listRequest: number;
   answered: boolean;
   drawn: boolean;
@@ -129,10 +130,10 @@ function askAgain(workItem: WorkItem, now: Asked): void {
 }
 
 /** Sends a read of a source's list, and gives what the tab notes of it. */
-function askList(workItem: WorkItem, source: DiffSource): Pick<Asked, "key" | "handHeld" | "listRequest" | "answered" | "drawn"> {
+function askList(workItem: WorkItem, source: DiffSource): Pick<Asked, "key" | "hold" | "listRequest" | "answered" | "drawn"> {
   const listRequest = request();
   send({ type: "readDiffFiles", requestId: listRequest, workItemId: workItem.id, source });
-  return { key: changesKey(workItem, held.sessions), handHeld: workItem.handHeld, listRequest, answered: false, drawn: false };
+  return { key: changesKey(workItem, held.sessions), hold: holdAtAsk(workItem.id), listRequest, answered: false, drawn: false };
 }
 
 /** Lets what stands of the source go, with each request that waits. */
@@ -158,7 +159,8 @@ function dropPlace(now: Asked, place: FilePlace): void {
  * its "Refresh" and its sentence, and the source's files. It opens the
  * branch where the tab shows nothing of this work item yet, and reads the
  * list again where the work item's key moved, or where the list was refused
- * and what holds the work item is no longer what it was at the ask. Where no
+ * and what holds the work item has changed since the ask (./shared,
+ * `asksAgain`), and a file's lines again where theirs were. Where no
  * answer came since the last draw, it draws the bar alone, in place: what the
  * bar says of the last refused act, and the commit bar, whose place of the
  * way back follows the work item's inspection and chain, which move with no
@@ -171,7 +173,8 @@ export function showChanges(workItem: WorkItem): void {
     return;
   }
   if (asked?.workItemId !== workItem.id) openSource(workItem, { kind: "branch" }, null, null);
-  else if (asked.key !== changesKey(workItem, held.sessions) || (asked.answered && asked.refusal !== null && asked.handHeld !== workItem.handHeld)) askAgain(workItem, asked);
+  else if (asked.key !== changesKey(workItem, held.sessions) || asksAgain(workItem.id, asked.hold, asked.answered && asked.refusal !== null)) askAgain(workItem, asked);
+  else for (const place of asked.files.values()) if (asksAgain(workItem.id, place.hold, place.asked === null && place.shows !== null && "refused" in place.shows)) askLines(workItem.id, asked, place);
   const now = asked!;
   if (now.bar === null) {
     now.bar = tabBar(workItem, now);
@@ -301,7 +304,7 @@ function drawList(workItemId: number, now: Asked, bar: TabBar, answer: Extract<S
   let at = list.element.firstElementChild;
   for (const entry of answer.files) {
     const stood = files.get(entry.path);
-    const place = stood ?? newPlace(entry, controls?.file(entry) ?? null);
+    const place = stood ?? newPlace(workItemId, entry, controls?.file(entry) ?? null);
     sayHead(workItemId, place, entry);
     if (place.element === at) at = at.nextElementSibling;
     else list.element.insertBefore(place.element, at);
@@ -325,8 +328,8 @@ function watching(workItemId: number, now: Asked): IntersectionObserver {
   }, { root: changes, rootMargin: NEAR_SCREEN });
 }
 
-/** A new file's place, its head with `control`, the staging control of the file, where the source offers one. */
-function newPlace(entry: DiffFileEntry, control: HTMLElement | null): FilePlace {
+/** A new file's place on the work item, its head with `control`, the staging control of the file, where the source offers one. */
+function newPlace(workItemId: number, entry: DiffFileEntry, control: HTMLElement | null): FilePlace {
   const element = document.createElement("section");
   element.className = "diff-file";
   element.dataset.path = entry.path;
@@ -337,7 +340,7 @@ function newPlace(entry: DiffFileEntry, control: HTMLElement | null): FilePlace 
   const body = document.createElement("div");
   body.className = "file-body";
   element.append(header, body);
-  return { entry, element, head: { element: header, status, counts, open: null }, body, asked: null, shows: null, drawing: null, keyboard: null };
+  return { entry, element, head: { element: header, status, counts, open: null }, body, asked: null, hold: holdAtAsk(workItemId), shows: null, drawing: null, keyboard: null };
 }
 
 /** Has an element say `text`, and leaves the words that already do, with a selection in them. */
@@ -369,6 +372,7 @@ function sayHead(workItemId: number, place: FilePlace, entry: DiffFileEntry): vo
 function askLines(workItemId: number, now: Asked, place: FilePlace): void {
   if (place.asked !== null) letGoAsks.add(place.asked);
   place.asked = request();
+  place.hold = holdAtAsk(workItemId);
   place.element.toggleAttribute("data-reading", true);
   if (place.shows === null) place.body.replaceChildren(part("file-reading", FILE_READING));
   send({ type: "readDiffFile", requestId: place.asked, workItemId, source: now.source, path: place.entry.path });
