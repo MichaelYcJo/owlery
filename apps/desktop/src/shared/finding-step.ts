@@ -1,0 +1,27 @@
+// Which step left for the person holds a finding, and of which kind: one that
+// files an issue, or one that keeps a finding in the work item's list. Both
+// kinds are told by what the step's `does:` opens with, whoever left it, so a
+// step reads the same from the daemon, the window and any later build. The
+// step that files the follow-up issues of a review round is
+// `filing-step.ts`'s, and is one that files an issue here.
+import { isFilingStep } from "./filing-step";
+import type { LeftStep } from "./protocol-decisions";
+
+/** What the `does:` opens with of a step that files an issue for a finding a stage met outside its work item. */
+export const FILES_OUTSIDE_OPENS = "File an issue for a finding outside this work: ";
+
+/** What the `does:` opens with of every step that keeps a finding in the work item's list. */
+export const KEPT_OPENS = "Kept in the list, ";
+
+/** What the `does:` opens with of a step that keeps in the list a finding a stage met outside its work item. */
+export const KEPT_OUTSIDE_OPENS = `${KEPT_OPENS}a finding outside this work: `;
+
+/** Whether a step files an issue: the step that files a round's follow-up issues, or one for a finding met outside the work item, left or taken. */
+export function filesIssue(step: Pick<LeftStep, "does" | "by">): boolean {
+  return isFilingStep(step) || step.does.startsWith(FILES_OUTSIDE_OPENS);
+}
+
+/** Whether a step keeps a finding in the work item's list and files nothing, left or taken. */
+export function isKeptFinding(step: Pick<LeftStep, "does">): boolean {
+  return step.does.startsWith(KEPT_OPENS);
+}

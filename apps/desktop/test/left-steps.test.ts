@@ -15,14 +15,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { lapseOf } from "../src/daemon/build-stages";
+import { metFindingsOf } from "../src/daemon/chain/met-findings";
 import { standingOf } from "../src/daemon/chain/standing";
 import { closingRecord, gateHolds, stepOwed } from "../src/daemon/chain/step";
 import { RECORD_FILE, changedRecord, writeRecord } from "../src/daemon/decision-record";
-import { withAnswer, withDecision, withQuestion, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withAnswer, withDecision, withQuestion, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
 import { inspectionAt } from "../src/daemon/inspection-state";
 import { stepsChange } from "../src/daemon/left-steps";
-import { commitInspection, commitVerdict } from "./chain-roles";
+import { commitInspection, commitVerdict, metBlock } from "./chain-roles";
 import { bytecode, check, cleanups, commitAll, rootedBuild, runsTheCheck, write } from "./pr-check-cases";
 import { DIRECTORY, merge, on, under } from "./pr-check-lapses";
 import { PR_CHECK_LIB } from "./record-texts";
@@ -178,6 +179,12 @@ async function after(from: typeof held, make: (made: Made) => void): Promise<{ g
 describe("a change of decisions.md that leaves the inspection and the gate's run standing", () => {
   it.each<[string, typeof held, (made: Made) => void]>([
     ["a cleared verdict whose commit adds the step its inspector left (S1, S2)", held, (made) => verdict(made, [step("inspector")])],
+    ["a cleared verdict whose commit adds a step for each finding its inspector met outside the work, one to file, one kept and one whose block does not read, whose marks follow (#2015 S6)", held, (made) => {
+      const { steps } = metFindingsOf([metBlock("The archive loses a line.", "loses"), metBlock("The list scrolls to its top.", "convenience"), metBlock("The banner stays.", "minor")].join("\n"), "inspector");
+      verdict(made, steps.map((each) => (text: string) => withStep(text, { ...each, by: "inspector" })));
+      later(made, taken(6));
+      expect(readDecisionRecord(textOf(made.repo)).steps.slice(-3).map(({ state }) => state)).toEqual(["left", "taken", "left"]);
+    }],
     ["a cleared verdict whose commit adds two steps and opens the record of decisions with them", none, (made) => verdict(made, [step("inspector"), step("inspector", "Tell the team.")])],
     ["a mark of a step another role left before the verdict, one of a step that names no role, and one of the inspector's own (S6)", held, (made) => {
       verdict(made, [step("inspector")]);

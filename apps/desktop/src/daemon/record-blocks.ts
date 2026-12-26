@@ -50,7 +50,7 @@ export interface Spec {
   shape: RegExp;
   many: Count;
   says: string;
-  /** Whether a key of any number stands in its place in the kind's order, and names each value once: a line of it after a later key, a key after a line of it that the order puts before, and a repeated value, are each refused. */
+  /** Whether the key stands in its place in the kind's order, and, where a block holds any number of it, names each value once: a line of it after a later key, a key after a line of it that the order puts before, and a repeated value, are each refused. */
   placed: boolean;
 }
 
@@ -626,6 +626,21 @@ export const LEAVES_BLOCK = kind("leaves", [
   ["leaves:", spec(TEXT, "one", TEXT_SAYS)],
   ["how:", spec(TEXT, "one", TEXT_SAYS)],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
+/** What a finding costs a person, in the words of a `costs:` line: work, data or an answer is lost; a run or a flow stops and does not go on by itself; something shown or recorded says what is not so; a secret is exposed or an approval is passed by; none of those, and the cost is time or effort; and the stage could not tell which. */
+export const COSTS = ["loses", "stops", "misstates", "exposes", "convenience", "unsettled"] as const;
+
+/** One word of a `costs:` line. */
+export type Cost = (typeof COSTS)[number];
+
+/** What a stage met outside its work item, which its answer hands over: what happens and to whom, one word of `COSTS`, how a person comes to it, where it stands, and whether the stage read it or ran a command that showed it. Each line stands once, in this order. The daemon writes each as a step of the work item's record (`chain/met-findings.ts`). */
+export const MET_BLOCK = kind("met", [
+  ["met:", spec(TEXT, "one", TEXT_SAYS, true)],
+  ["costs:", spec(COSTS.join("|"), "one", `a cost is one of ${listed([...COSTS], "or")}, written exactly so`, true)],
+  ["how:", spec(TEXT, "one", TEXT_SAYS, true)],
+  ["where:", spec(PLACES, "one", PLACES_SAYS, true)],
+  ["shown:", spec(`read|run ${TEXT}`, "one", "it is `read`, or `run ` and the command that showed it", true)],
 ]);
 
 /** A change's reference in a proposal's block: one word, as `#12`. */
