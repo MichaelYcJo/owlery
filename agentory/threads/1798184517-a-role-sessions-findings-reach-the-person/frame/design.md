@@ -196,12 +196,12 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: whose body names each directory removed, each kept with the rows that keep it, and why the settle started.
-  to: whose body names each directory removed, each kept with the rows that keep it, and why the settle started. Of the row of a step that files an issue, and of one of a line the reader refuses, the body gives the line and not the record's words, since they may tell of a defect nobody has mended.
+  to: whose body names each directory removed, each kept with the rows that keep it, and why the settle started. Of the row of a step that files an issue, and of one of a line the reader refuses, the body gives the line, with the step's number, and not the record's words, since they may tell of a defect nobody has mended.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: PR의 본문은 지운 디렉터리와, 남긴 디렉터리를 그것을 남긴 줄과 함께 밝히고, settle이 시작된 까닭을 말합니다.
-  to: PR의 본문은 지운 디렉터리와, 남긴 디렉터리를 그것을 남긴 줄과 함께 밝히고, settle이 시작된 까닭을 말합니다. 이슈를 올리는 단계의 줄과 리더가 거부한 줄은, 아무도 고치지 않은 결함을 말할 수 있으므로 본문이 줄의 자리만 밝히고 기록의 글은 옮기지 않습니다.
+  to: PR의 본문은 지운 디렉터리와, 남긴 디렉터리를 그것을 남긴 줄과 함께 밝히고, settle이 시작된 까닭을 말합니다. 이슈를 올리는 단계의 줄과 리더가 거부한 줄은, 아무도 고치지 않은 결함을 말할 수 있으므로 본문이 줄의 자리와 단계의 번호만 밝히고 기록의 글은 옮기지 않습니다.
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
