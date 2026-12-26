@@ -806,7 +806,8 @@ export class WordSubject {
    * Runs what writes or commits in a worktree in the worktree's turn, after
    * every commit or act that was asked for there, and before every later one,
    * so two commits of one worktree never run git at once. Where
-   * `stagesRecord`, as for a try of `tryWord`, a carry in the worktree
+   * `stagesRecord`, as for a try of `tryWord`, what a cut stage left
+   * (`cut-stage-files.ts`), a carry in the worktree
    * (`carry-place.ts#CarryPlaces.turn`) and every act of the chain's
    * turn (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), a stage's commit
    * and the merge of the base among them, the act also takes, inside that
@@ -839,10 +840,10 @@ export class WordSubject {
    * before the next pass of the event loop, and one asked for meanwhile
    * stands in its place in the map.
    */
-  async inFreeWorktree<T>(worktree: string, act: () => Promise<T>): Promise<T | null> {
+  async inFreeWorktree<T>(worktree: string, act: () => Promise<T>, stagesRecord = false): Promise<T | null> {
     const last = this.wordCommits.get(worktree);
     const ended = last === undefined || (await Promise.race([last.then(() => true), new Promise<false>((resolve) => setImmediate(resolve, false))]));
     if (!ended || this.wordCommits.get(worktree) !== last) return null;
-    return this.inWorktree(worktree, act);
+    return this.inWorktree(worktree, act, stagesRecord);
   }
 }

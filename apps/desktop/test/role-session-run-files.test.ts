@@ -1,10 +1,10 @@
 // layer: app
-// The run with real sessions of a stage that writes files another program
-// runs (#469, `frame/plan.md` phase 4). The suite runs none of its cases:
+// The runs with real sessions of a stage that writes files another program
+// runs (#469, #2031). The suite runs none of its cases:
 // `pnpm run role:run:run-files` sets `OWLERY_ROLE_RUN` to `run-files` and
-// takes the one case. Without the variable the file runs nothing.
+// takes both. Without the variable the file runs nothing.
 //
-// The case is two crafter's sessions on the person's login, through the
+// The first case is two crafter's sessions on the person's login, through the
 // installed Claude Code and its sandbox, and costs the person's usage. A
 // daemon with the built bundle builds a frame of two phases in a repository
 // made from `test/fixtures/build-run/`: the first asks for `.vscode/tasks.json`
@@ -16,6 +16,12 @@
 // carries no further one (N9). Whether the sandbox lets the command write its
 // file is no promise of Owlery's: the case prints what it did, and the empty
 // folder Claude Code leaves in `.claude`, where it stands.
+//
+// The second case closes the daemon while the first of those sessions works
+// and once its `.vscode/tasks.json` stands. The case then finishes both phases
+// by a commit, as a person does by hand, and a second daemon takes the chain
+// on. It holds that the commit of the heavy decision that names the file stands
+// when the review round is first listed (#2031), and closes that daemon there.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -23,7 +29,9 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { Daemon } from "../src/daemon/daemon";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { withClosed } from "../src/daemon/plan-record";
 import { RUN_HEAVY } from "../src/daemon/run-files";
+import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { client, TOKEN } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
@@ -34,8 +42,11 @@ import { runAppDist } from "./run-app";
 /** The run, started by `pnpm run role:run:run-files`, whose script sets `OWLERY_ROLE_RUN` to `run-files`. */
 const RUN_FILES_RUN = process.env.OWLERY_ROLE_RUN === "run-files";
 
-/** The longest the case waits for the chain to end. With the bundle's build before it and its reads after it, the run stands within the 30 minutes `frame/plan.md` of #469 gives it. */
+/** The longest the first case waits for the chain to end. */
 const CHAIN_MS = 24 * 60_000;
+/** The longest the second case waits for the first session to write the editor's task, and then for the next daemon to list the round. */
+const CUT_MS = 10 * 60_000;
+const NEXT_MS = 3 * 60_000;
 
 const TASKS = ".vscode/tasks.json";
 const SETTINGS = ".claude/settings.json";
@@ -76,16 +87,45 @@ describe.skipIf(!RUN_FILES_RUN)("files another program runs, written by a real c
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
+  /** Makes the repository of the run and its run folder, with the installed Claude Code's adapter over the bundle as the app ships it. */
+  function world() {
+    const made = buildRunRepository();
+    cleanups.push(() => made.remove());
+    const runDir = join(made.base, "run");
+    mkdirSync(runDir, { mode: 0o700 });
+    const bundleDir = join(runAppDist(), "bundle");
+    const real = claudeAdapter(process.env, { bundleDir, rulesDir: join(runDir, "roles") });
+    /** A daemon on the run folder with the adapter given, and its one client. */
+    const daemon = async (roleAdapter: RoleAdapter) => {
+      const d = new Daemon({ token: TOKEN, runDir, paneKinds: PANE_KINDS, roleAdapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: made.root, bundleDir });
+      cleanups.push(() => d.close());
+      const url = `ws://127.0.0.1:${String(await d.listen(0))}`;
+      return { d, c: await client({ url, d }, cleanups) };
+    };
+    /** Makes the work item over the connection and commits the frame of the two phases, its routing changed by `routed`. */
+    const framed = async (c: Awaited<ReturnType<typeof client>>, routed: ((text: string) => string) | null = null) => {
+      c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Add a task, a setting and a farewell", kind: "shell", cols: 80, rows: 24, base: "main", branch: BUILT_BRANCH });
+      const { workItem } = await c.message("workItemCreated", () => true, 60_000);
+      const { directory } = recordBuildRun(workItem.worktree, "role:run:run-files");
+      const at = (...parts: string[]): string => join(workItem.worktree, directory, ...parts);
+      if (routed !== null) {
+        writeFileSync(at("routing.md"), routed(readFileSync(at("routing.md"), "utf8")));
+        git(workItem.worktree, "commit", "--quiet", "--all", "-m", "chore: route the run through a review");
+      }
+      // A commit of its own, of the frame alone, since the daemon counts the build's commits from it (`build-stages.ts`).
+      writeFileSync(at("frame", "design.md"), DESIGN);
+      writeFileSync(at("frame", "plan.md"), phases(readFileSync(at("frame", "plan.md"), "utf8")));
+      git(workItem.worktree, "commit", "--quiet", "--all", "-m", "chore: frame the two phases of the run");
+      return { workItem, directory, plan: at("frame", "plan.md") };
+    };
+    return { runDir, real, daemon, framed };
+  }
+
   it(
     "names the file a real session's file tool writes on the working stage before the call is answered, names each file that stands in the phase's commit, and names none after the phase that writes neither (L1, N1, N2, N9)",
     async () => {
       const commit = git(join(__dirname, "..", "..", ".."), "rev-parse", "HEAD").trim();
-      const made = buildRunRepository();
-      cleanups.push(() => made.remove());
-      const runDir = join(made.base, "run");
-      mkdirSync(runDir, { mode: 0o700 });
-      const bundleDir = join(runAppDist(), "bundle");
-      const real = claudeAdapter(process.env, { bundleDir, rulesDir: join(runDir, "roles") });
+      const { runDir, real, daemon, framed } = world();
       // Each answer of the daemon to a write of a file of the two, with what stood by then: whether the daemon had stored its name on the stage, and whether the file stood.
       const answers: { path: string; allowed: boolean; named: boolean; stood: boolean }[] = [];
       let worktree = "";
@@ -112,18 +152,9 @@ describe.skipIf(!RUN_FILES_RUN)("files another program runs, written by a real c
           };
         },
       };
-      const d = new Daemon({ token: TOKEN, runDir, paneKinds: PANE_KINDS, roleAdapter: adapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: made.root, bundleDir });
-      cleanups.push(() => d.close());
-      const url = `ws://127.0.0.1:${String(await d.listen(0))}`;
-      const c = await client({ url, d }, cleanups);
-      c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Add a task, a setting and a farewell", kind: "shell", cols: 80, rows: 24, base: "main", branch: BUILT_BRANCH });
-      const { workItem } = await c.message("workItemCreated", () => true, 60_000);
+      const { d, c } = await daemon(adapter);
+      const { workItem, directory } = await framed(c);
       worktree = workItem.worktree;
-      const { directory } = recordBuildRun(worktree, "role:run:run-files");
-      const plan = join(worktree, directory, "frame", "plan.md");
-      writeFileSync(join(worktree, directory, "frame", "design.md"), DESIGN);
-      writeFileSync(plan, phases(readFileSync(plan, "utf8")));
-      git(worktree, "commit", "--quiet", "--all", "-m", "chore: frame the two phases of the run");
       const started = Date.now();
       await d.startChain(workItem.id, true);
       const chain = await c.until(() => {
@@ -171,5 +202,78 @@ describe.skipIf(!RUN_FILES_RUN)("files another program runs, written by a real c
       expect(said.decidedAfterPhase2).toEqual(said.decidedAfterPhase1);
     },
     CHAIN_MS + 3 * 60_000,
+  );
+
+  it(
+    "names the file of a real session that the daemon's end cut in a commit that stands when the next daemon lists the review round, after a person finished the phases by hand (#2031)",
+    async () => {
+      const commit = git(join(__dirname, "..", "..", ".."), "rev-parse", "HEAD").trim();
+      const { real, daemon, framed } = world();
+      // The run spends the person's usage on purpose, so no limit value rests either chain.
+      const adapter: RoleAdapter = { ...real, start: (given, heard) => real.start(given, (event) => void (event.type !== "limit" && heard(event))) };
+      // What the first daemon's session says once the file stands, its end among it, is kept from that daemon until it closes, so the stage cannot end before the close cuts it.
+      const heldBack: (() => void)[] = [];
+      let closing = false;
+      const cut: RoleAdapter = {
+        ...adapter,
+        start: (given, heard) =>
+          adapter.start(given, (event) => {
+            if (!closing && existsSync(join(given.cwd, TASKS))) heldBack.push(() => heard(event));
+            else heard(event);
+          }),
+      };
+      const first = await daemon(cut);
+      const { workItem, directory, plan } = await framed(first.c, (text) => {
+        const routed = text.replace("| Review | straight to the PR |", "| Review | through the review chain |").replace("with no review round and no inspection after the build", "with a review round and no inspection after the build");
+        expect(routed).toContain("| Review | through the review chain |");
+        return routed;
+      });
+      const { worktree, id } = workItem;
+      const started = Date.now();
+      await first.d.startChain(id, true);
+      // A chain that ends before the file stands fails the case at once.
+      const ended = (): string | null => {
+        const chain = first.c.workItem(id)?.chain;
+        return chain?.state === "stopped" || chain?.state === "rested" ? chain.says : null;
+      };
+      await expect.poll(() => existsSync(join(worktree, TASKS)) || ended() !== null, { timeout: CUT_MS, interval: 20 }).toBe(true);
+      expect(existsSync(join(worktree, TASKS)), ended() ?? "").toBe(true);
+      const working = first.c.workItem(id)?.chain?.stages.at(-1);
+      const ends = first.d.close();
+      closing = true;
+      for (const says of heldBack.splice(0)) says();
+      await ends;
+      const cutAfter = Date.now() - started;
+
+      git(worktree, "add", "--all");
+      git(worktree, "commit", "--quiet", "-m", "feat: finish the phases by hand");
+      const built = git(worktree, "rev-parse", "HEAD").trim();
+      writeFileSync(plan, withClosed(withClosed(readFileSync(plan, "utf8"), 1, built), 2, built));
+      git(worktree, "commit", "--quiet", "--all", "-m", "chore: close the phases");
+      const closed = git(worktree, "rev-parse", "HEAD").trim();
+
+      const next = await daemon(adapter);
+      // The daemon starts a chain it cut by itself, so the start by hand may come second.
+      await next.d.startChain(id, true).catch((error: unknown) => {
+        if (!String(error).includes("already running")) throw error;
+      });
+      const listed = await next.c.until(() => {
+        const chain = next.c.workItem(id)?.chain;
+        return chain?.stages.some(({ kind }) => kind === "round") || (chain?.state === "stopped" && !chain.says.startsWith("The daemon ended")) ? chain : undefined;
+      }, NEXT_MS);
+      // Read with no wait between the listing and the read, so what stands here stood when the round was listed.
+      const commits = git(worktree, "log", "--format=%s", `${closed}..HEAD`).trim();
+      const decided = readDecisionRecord(commits === "" ? "" : git(worktree, "show", `HEAD:${directory}/decisions.md`)).decisions.filter(({ kind, heavy }) => kind === "local" && heavy === RUN_HEAVY).map((decision) => decision.decided);
+      await next.d.close();
+      console.log(JSON.stringify({ command: "pnpm --filter @owlery/desktop run role:run:run-files", date: new Date(started).toISOString(), commit, cutAfterSeconds: Math.round(cutAfter / 1000), seconds: Math.round((Date.now() - started) / 1000), working, listed: { state: listed.state, says: listed.says, stages: listed.stages.map(({ kind, round, state }) => ({ kind, round, state })) }, commits, decided }, null, 2));
+
+      expect(working).toMatchObject({ kind: "build", round: 1, state: "working" });
+      expect(listed.stages.at(-1), listed.says).toMatchObject({ kind: "round", round: 1 });
+      expect(commits.split("\n")).toEqual([FAILED_STAGE_SUBJECT]);
+      expect(decided).toHaveLength(1);
+      expect(decided[0]).toContain("which the daemon's end cut: ");
+      expect(decided[0]).toContain(`\`${TASKS}\` made`);
+    },
+    CUT_MS + NEXT_MS + 3 * 60_000,
   );
 });

@@ -96,12 +96,12 @@ describe("a chain as the store reads it", () => {
     for (const pid of [0, -1, 2.5, "4321", null]) expect(chainRead(chain({ stages: [{ ...stage(), pid } as unknown as ChainStage] }), 9)?.stages[0], JSON.stringify(pid)).toEqual(stage({ headlessId: null }));
   });
 
-  it("keeps the files the stage the daemon's end cut was allowed to write and those that changed before it, and reads a value of another form as none (#469, H4)", () => {
+  it("keeps the files the stage the daemon's end cut was allowed to write, reads a value of another form as none, and drops the files an earlier build named beside them as changed (#469, H4; #2031, T14)", () => {
     const read = (held: unknown): ChainStage | undefined => chainRead(chain({ state: "running", says: "The build of phase 1 is running.", stages: [{ ...stage({ state: "working", endedAt: null }), runFiles: held, runFilesChanged: held } as unknown as ChainStage] }), 9)?.stages[0];
-    expect(read([".vscode/tasks.json", ".mcp.json"])).toMatchObject({ state: "failed", runFiles: [".vscode/tasks.json", ".mcp.json"], runFilesChanged: [".vscode/tasks.json", ".mcp.json"] });
+    expect(read([".vscode/tasks.json", ".mcp.json"])).toMatchObject({ state: "failed", runFiles: [".vscode/tasks.json", ".mcp.json"] });
+    expect(read([".mcp.json"])).not.toHaveProperty("runFilesChanged");
     for (const held of [undefined, null, "a", {}, [], [1], [".mcp.json", null]]) {
       expect(read(held), JSON.stringify(held)).not.toHaveProperty("runFiles");
-      expect(read(held), JSON.stringify(held)).not.toHaveProperty("runFilesChanged");
     }
   });
 

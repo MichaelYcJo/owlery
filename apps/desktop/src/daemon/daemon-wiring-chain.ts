@@ -64,6 +64,7 @@ export function wireChain(root: Wiring): void {
     checkIdle: () => parts.clientsSubject.checkIdle(),
     commitBounds: root.commitBounds,
     chainStage: parts.chainStage,
+    cutFiles: parts.cutStageFiles,
     releases: parts.releases,
     prerequisites: parts.prerequisites,
     runGate: (held, directory, standing, round, base, check, run) => parts.gate.runGate(held, directory, standing, round, base, check, run),

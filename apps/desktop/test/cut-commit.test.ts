@@ -17,7 +17,7 @@ import { ChainStop, StageStopped } from "../src/daemon/chain/says";
 import { failureForAgent } from "../src/daemon/chain/taken-back";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { type CutActs, finishCut } from "../src/daemon/cut-commit";
-import { type NewStageQuestion, addedBlocks, appliedReversals, readDecisionRecord, withAppliedReversals, withBatchQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withAppliedReversals, withBatchQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
 import { mergeRecordText } from "../src/daemon/merge-record";
 import type { Held } from "../src/daemon/repositories";
@@ -93,14 +93,19 @@ function cut(change: Partial<KeptCommit> = {}, stood: Record<string, string> = {
   write(repo, GAPS, "The session's own.\n");
   writeKept(runDir, 1, kept);
 
-  const state = { chain: { stages: [STAGE] } as Chain, closed: false, read: 0 };
+  const state = { chain: { stages: [STAGE] } as Chain, closed: false, read: 0, before: (): void => undefined };
   const item = { id: 1, worktree: repo, branch: "work", get chain() { return state.chain; } };
   const acts: CutActs = {
     runDir,
     now: () => NOW,
     closed: () => state.closed,
     placeOf: (_item, directory) => ({ worktree: repo, branch: "work", directory }),
-    turnOf: () => AT_ONCE,
+    // `state.before` is what an act that held the turn did, before the first act of the finishing.
+    turnOf: () => (act) => {
+      state.before();
+      state.before = () => undefined;
+      return AT_ONCE(act);
+    },
     chainOf: () => state.chain,
     chainSet: (_id, chain) => void (state.chain = chain),
     readsRecord: () => void (state.read += 1),
@@ -133,6 +138,21 @@ const rewritten = (on: On): void => {
 };
 
 describe("a kept commit at the chain's next start", () => {
+  it("is read once a merge's act that held the worktree's turn ended, which wrote its blocks under other ids, so none of them stands twice (#2031)", async () => {
+    const on = cut();
+    write(on.repo, DECISIONS, withDecision(STOOD, { kind: "chosen", decided: "The person's.", grounds: "A word.", by: "person" }));
+    git(on.repo, "commit", "--quiet", "-m", "docs: a decision", "--", DECISIONS);
+    // What `cut-stage-files.ts` does before a merge.
+    on.state.before = () => {
+      const { text, blocks } = withAddedBlocks(on.text(DECISIONS), on.kept.blocks);
+      writeKept(on.runDir, 1, { ...on.kept, blocks });
+      write(on.repo, DECISIONS, text);
+    };
+    expect(await on.finish()).toBe(true);
+    const { decisions, steps } = on.recorded();
+    expect([decisions.map(({ decided }) => decided), steps.length]).toEqual([["Start from main.", "The person's.", ENV.decided], 1]);
+  });
+
   it("is taken back where the branch was rewritten: Owlery's text goes back to the head's, the step goes, the reversal stands again, the mark of a `.env` file and the session's file stay, and the decision that says why is committed alone (S7)", async () => {
     const on = cut();
     rewritten(on);
