@@ -2,7 +2,7 @@
 // its stages as a stage is listed on it under that bound, the reading of a
 // stored chain, which takes what an older build wrote, and the stages the
 // daemon's end cut.
-import { type Chain, type ChainStage, type ChainStageKind, type GateRun, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
+import { type Chain, type ChainStage, type ChainStageKind, type GateRun, type WaitedIssue, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import { type RoleStage, roleStageOf } from "../../shared/protocol-roles";
 import { INSPECTOR } from "./prompts";
 import { stageName } from "./says";
@@ -10,9 +10,9 @@ import { stageName } from "./says";
 /** How many of a chain's stages the daemon keeps with its work item, the newest. A chain of two rounds and one fix pass is three, and each round after them adds two or three. */
 export const CHAIN_STAGES_KEPT = 50;
 
-/** A chain's stages with `stage` listed as its newest, after the stages it holds, the newest `CHAIN_STAGES_KEPT` of them kept, so a stage listed on a chain that holds that many takes the oldest one's place. The stages given are left as they are. */
+/** A chain's stages with `stage` listed as its newest, after the stages it holds, the newest `CHAIN_STAGES_KEPT` of them kept, so a stage listed on a chain that holds that many takes the oldest one's place. A stage before it keeps no files another program runs (`ChainStage.runFiles`): what one that the daemon's end cut left was told before this stage (`cut-stage-files.ts`). The stages given are left as they are. */
 export function withNewestStage(stages: readonly ChainStage[], stage: ChainStage): ChainStage[] {
-  return [...stages, stage].slice(-CHAIN_STAGES_KEPT);
+  return [...stages.map(({ runFiles: _runFiles, ...rest }) => rest), stage].slice(-CHAIN_STAGES_KEPT);
 }
 
 /** A chain's stages with the listed stage `was`, that object itself and not a stage of the same fields, replaced by `by`, and every other stage in its place; the stages as they are where `was` is no longer listed. */
@@ -27,6 +27,9 @@ const isNumberOrNull = (value: unknown): value is number | null => value === nul
 function isGateRun(value: unknown): value is GateRun {
   return isRecord(value) && typeof value.command === "string" && isNumberOrNull(value.exitCode) && typeof value.output === "boolean";
 }
+
+/** Whether a stored value is a list of one path or more. */
+const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every((path) => typeof path === "string");
 
 /** The session a stored stage names (`ChainStage.session`): its id with the account it was launched under, or null for none, with those fields alone; nothing where the value or its account is of another form. */
 function sessionOf(value: unknown): ChainStage["session"] {
@@ -101,6 +104,13 @@ export function isChain(value: unknown): value is WrittenChain {
   );
 }
 
+/** The issues a stored chain's build waits for, each its own fields alone, as the member of the chain, or no member where the value lists no issues as this build writes them: the hold's next turn then writes them again. */
+function waitsForOf(value: unknown): Pick<Chain, "waitsFor"> {
+  if (!Array.isArray(value)) return {};
+  const issues = value.flatMap((each): WaitedIssue[] => (isRecord(each) && Number.isSafeInteger(each.issue) && (each.issue as number) > 0 && typeof each.says === "string" ? [{ issue: each.issue as number, says: each.says }] : []));
+  return issues.length === 0 || issues.length !== value.length ? {} : { waitsFor: issues };
+}
+
 /**
  * Only the fields of a chain, each stage a copy, with no run of a check
  * where it was written with none, and a run's `check` where it is a text.
@@ -108,8 +118,11 @@ export function isChain(value: unknown): value is WrittenChain {
  * takes the end of its newest stage, the start of that stage where it did
  * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
  * `waits` where it is `request` or `prerequisites`, `waits` with `resumesAt`
- * where they are `usage` and a finite number, a stage's `pid` where it is a
- * whole number above 0, its `session` where it names one (`sessionOf`), and a stage's `reached` where it is `usage` on a
+ * where they are `usage` and a finite number, `waitsFor` beside `waits`
+ * `prerequisites` on a `rested` chain where it lists issues (`waitsForOf`),
+ * `stoppedByPerson` on a `stopped` chain where it is true, a stage's `pid` where it is a
+ * whole number above 0, its `session` where it names one (`sessionOf`), its `runFiles` where
+ * they are texts, none left out, and a stage's `reached` where it is `usage` on a
  * failed stage, and any other value of each is read as none. A chain an
  * earlier build stored
  * `reviewed` or `sealed` is no chain of this build, and is read as none.
@@ -125,11 +138,13 @@ export function chainOf(chain: WrittenChain): Chain | null {
   return {
     state: chain.state,
     says: chain.says,
-    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, session, reached }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(sessionOf(session) === undefined ? {} : { session: sessionOf(session) }), ...(reached === "usage" && state === "failed" ? { reached } : {}) })),
+    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, session, runFiles, reached }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(sessionOf(session) === undefined ? {} : { session: sessionOf(session) }), ...(isPaths(runFiles) ? { runFiles: [...runFiles] } : {}), ...(reached === "usage" && state === "failed" ? { reached } : {}) })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
     ...(chain.waits === "request" || chain.waits === "prerequisites" ? { waits: chain.waits } : {}),
+    ...(chain.state === "rested" && chain.waits === "prerequisites" ? waitsForOf(chain.waitsFor) : {}),
     ...(chain.waits === "usage" && Number.isFinite(chain.resumesAt) ? { waits: chain.waits, resumesAt: chain.resumesAt } : {}),
+    ...(chain.state === "stopped" && chain.stoppedByPerson === true ? { stoppedByPerson: true } : {}),
   };
 }
 

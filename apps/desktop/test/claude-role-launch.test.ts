@@ -178,6 +178,15 @@ describe("the Claude adapter's role launch", () => {
     ]);
   });
 
+  it("gives each role's launch the settings that turn git's signing off, each `false`, and none of the daemon's own git settings (S1 of #2008)", async () => {
+    for (const pair of ROLE_STAGES) {
+      const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
+      const { folder, env, bundleDir, rulesDir } = launch([init, RESULT], "exit 0", ['env | grep "^GIT" | sort > "$HOME/git-env"']);
+      await run(claudeAdapter({ ...env, GIT_CONFIG_COUNT: "4", GIT_CONFIG_KEY_3: "commit.gpgsign", GIT_CONFIG_VALUE_3: "true" }, { bundleDir, rulesDir }), folder, pair);
+      expect(readFileSync(join(folder, "git-env"), "utf8").trimEnd().split("\n"), `${pair.role} ${pair.stage}`).toEqual(["GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_KEY_1=tag.gpgsign", "GIT_CONFIG_KEY_2=tag.forceSignAnnotated", "GIT_CONFIG_VALUE_0=false", "GIT_CONFIG_VALUE_1=false", "GIT_CONFIG_VALUE_2=false"]);
+    }
+  });
+
   it("bounds each role's commands to the places it was given: they write where `write` names, are refused what `refuse` names and the bundle's folder, read nothing of what `unread` names nor of Claude Code's own places, `.claude.json` and `.claude` of the home and an account's folder, but of the scratch folder, of each config folder's `shell-snapshots` and of a git folder a refused place holds (C1 and C4 of #285), and a scratch folder is added after the bundle's (scenarios 1 to 3 of #127); they bind and reach a Unix socket in the scratch folder alone, where the session has one, and no key opens a terminal device or runs a command outside the sandbox (scenarios 2 and 3 of #310)", async () => {
     const unread = ["/run", "/home/.ssh"];
     // The worktree stands in no refused place, and the repository's git folder in one.

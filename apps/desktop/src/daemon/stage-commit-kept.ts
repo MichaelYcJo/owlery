@@ -5,7 +5,9 @@
 // daemon writes here, before its first write into the worktree, what the
 // commit holds, the head it is made on and what follows it
 // (`stage-commit.ts#commitRecords`), and the chain's next run finishes the
-// commit from it (`cut-commit.ts#finishCut`). This module holds the file's
+// commit from it (`cut-commit.ts#finishCut`). It keeps the commit of what a
+// failed stage asked or changed on the machine the same way
+// (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). This module holds the file's
 // form, its write, its read and its removal, and reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -160,8 +162,8 @@ export function keptCommitOf(value: unknown): KeptCommit | null {
   return { stage, directory, head, texts, paths, cell, blocks: withAsks(blocks, then), applied, subject, trailers, refused, then: { asks: null, stops: then.stops } };
 }
 
-/** What stands of a work item's kept commit: none, one that does not read, or the commit. */
-export type KeptRead = { is: "none" } | { is: "unread" } | { is: "kept"; kept: KeptCommit };
+/** What stands of a work item's kept commit: none, one that does not read, with the ids `notesStood` noted in it, or the commit. */
+export type KeptRead = { is: "none" } | { is: "unread"; stood?: readonly number[] } | { is: "kept"; kept: KeptCommit };
 
 /** Reads the kept commit of a work item. A file that cannot be read, that holds no JSON or that `keptCommitOf` takes none from is `unread`. It removes nothing. */
 export function readKept(runDir: string | undefined, workItemId: number): KeptRead {
@@ -173,5 +175,19 @@ export function readKept(runDir: string | undefined, workItemId: number): KeptRe
     return { is: (error as NodeJS.ErrnoException).code === "ENOENT" ? "none" : "unread" };
   }
   const kept = keptCommitOf(value);
-  return kept === null ? { is: "unread" } : { is: "kept", kept };
+  if (kept !== null) return { is: "kept", kept };
+  return isRecord(value) && isList(value.stood, isWhole) ? { is: "unread", stood: value.stood } : { is: "unread" };
+}
+
+/** Notes in a kept commit that does not read the ids of the decisions the record held before Owlery told that it does not (`cut-stage-files.ts`), so it is told once, over an end of the daemon too, and a later one is told again. What the file holds stays where it is an object of JSON, as one of a later build is, and the file still does not read. It throws what refused the read or the write, with the file as it stood. */
+export function notesStood(runDir: string, workItemId: number, stood: readonly number[]): void {
+  const file = fileOf(runDir, workItemId);
+  const text = readFileSync(file, "utf8");
+  let value: unknown = null;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    // A file cut short holds nothing to keep.
+  }
+  writeWholeFile(file, JSON.stringify({ ...(isRecord(value) ? value : {}), stood }));
 }

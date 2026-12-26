@@ -17,6 +17,7 @@
 // body (#1463). There it waits too while the check a base names in
 // `Test runner` did not pass at the pull request's head, as the daemon last
 // read it (`PullRequest.testRunner`).
+import { NO_RECORDS } from "./new-inspection";
 import type { MergeState } from "./protocol-github";
 import { pullRequestRetry } from "./pull-request-retry";
 import { testRunnerHeldSays } from "./test-runner-says";
@@ -88,7 +89,9 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * `head`, `hotfix` with its prefix where the branch is a hotfix branch, and
  * `refused` otherwise, with the sentence of the lapse, which names the
  * commit that lapsed it where the work item's marks name one, of a route
- * that took no inspection, or of no inspection at all. A pull request stored by a
+ * that took no inspection, or of no inspection at all, which goes on with
+ * `NO_RECORDS` where the head holds no records root and the route is not
+ * direct, since no start of the chain stands beside it there. A pull request stored by a
  * daemon of an earlier build, with no `draft`, reads as no draft, and a work
  * item such a daemon sends with no `pullRequest` as one that stores none, and
  * one it sends with no `hotfix` as one on no hotfix branch, and with no
@@ -98,7 +101,7 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * for it, and the press reads the base again. The daemon's press passes no `branchHead`, and
  * refuses the unpushed branch itself.
  */
-export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "branchHead" | "reviewed" | "commitMarks" | "hotfix" | "chain">): MergeOffer | null {
+export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "branchHead" | "reviewed" | "commitMarks" | "hotfix" | "chain"> & Partial<Pick<WorkItem, "noRecords" | "route">>): MergeOffer | null {
   const { inspection } = item;
   // A daemon of an earlier build sends no pull request, which reads as none.
   const pullRequest = (item.pullRequest as WorkItem["pullRequest"] | undefined) ?? null;
@@ -116,5 +119,6 @@ export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullR
   if (item.hotfix != null && item.branchHead !== undefined && item.branchHead !== pullRequest.head) return { is: "refused", why: branchNotPushedSays(item.branchHead, pullRequest.head) };
   if (item.hotfix != null) return { is: "hotfix", prefix: item.hotfix.prefix, github: githubSays(pullRequest.mergeState) };
   if (inspection?.state === "lapsed") return { is: "refused", why: lapsedSays(inspection.why, item.commitMarks?.find((mark) => mark.by === "lapse")?.commit ?? null) };
+  if (item.noRecords === true && item.route?.route !== "direct") return { is: "refused", why: `${NO_INSPECTION_SAYS} ${NO_RECORDS}` };
   return { is: "refused", why: typeof item.reviewed === "string" ? REVIEWED_SAYS : NO_INSPECTION_SAYS };
 }

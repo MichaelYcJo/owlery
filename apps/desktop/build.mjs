@@ -1,4 +1,4 @@
-// Bundles the main process, the daemon, the chain command, the preload and the renderer into the folder the first argument names, `dist` where none is
+// Bundles the main process, the script that shows notices, the daemon, the chain command, the preload and the renderer into the folder the first argument names, `dist` where none is
 // named, and copies the page, what it loads and the role bundle there. Every path it writes or removes is under that folder.
 import { copyFile, cp, mkdir, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -22,6 +22,15 @@ await Promise.all([
     format: "cjs",
     // Native and Electron modules load at run time, never bundled. So does electron-updater, from the package's `node_modules`, and only in a build that can update itself (src/main/update-source.ts).
     external: ["electron", "node-pty", "ws", "bufferutil", "utf-8-validate", "electron-updater"],
+  }),
+  // The course of a start that shows notices for the daemon, which `main.js` loads in such a start. It is a file of its own, so the daemon can read whether the app that stands there holds it (src/main/notice-process.ts).
+  esbuild.build({
+    ...common,
+    entryPoints: ["src/main/notice-main.ts"],
+    outfile: join(out, "notices.js"),
+    platform: "node",
+    format: "cjs",
+    external: ["electron"],
   }),
   // The chain command, which a pane's session runs with Electron's Node through the launcher the daemon writes: it is built from the daemon's modules and stands beside the daemon's script, so it finds the role bundle where the daemon does.
   esbuild.build({

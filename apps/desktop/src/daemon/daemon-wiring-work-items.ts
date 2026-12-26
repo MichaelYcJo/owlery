@@ -1,5 +1,5 @@
-// The builder of the work items and the repositories: the work items, the
-// archive, the drafts, the press that publishes a draft, the failing cases, the repositories, the adoptions, the settle of a
+// The builder of the work items and the repositories: the work items, what the
+// clients were told of what holds a person's hand act in them, the archive, the drafts, the press that publishes a draft, the failing cases, the repositories, the adoptions, the settle of a
 // repository's records, the late reversals, the carry of a reversed decision to an issue, the calls of GitHub of the shared workflows, the
 // creation, the releases, the follow of each open release's milestone, the proposal of a release, the reads from outside
 // and the ledger's export.
@@ -17,6 +17,7 @@ import { DraftsSubject } from "./daemon-drafts";
 import { PublishDraftSubject } from "./daemon-publish-draft";
 import { FailingCasesSubject } from "./daemon-failing-cases";
 import { WorkItemsSubject } from "./daemon-work-items";
+import { HeldTold } from "./held-told";
 import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
 import { ReleasesSubject } from "./daemon-releases";
@@ -24,6 +25,8 @@ import { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import { ReleaseProposalSubject } from "./daemon-release-proposal";
 import { ReadsSubject } from "./daemon-reads";
 import { LedgerExportSubject } from "./daemon-ledger-export";
+import { dropsStood } from "./planted-gitlinks-kept";
+import { dropRunFiles } from "./run-files-kept";
 import { dropKeptCommit } from "./stage-commit-kept";
 import { dropCopies, keptTexts, setCopiesAside } from "./taken-back-copies";
 
@@ -61,7 +64,7 @@ export function wireWorkItems(root: Wiring): void {
     checkIdle: () => parts.clientsSubject.checkIdle(),
     queueChange: root.queueChange,
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
-    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId)),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), dropRunFiles(options.runDir, workItemId), dropsStood(options.runDir, workItemId)),
     comments: parts.comments,
     unsavedEdits: { pathOf: (workItemId) => parts.unsavedEdits.pathOf(workItemId), letGo: (workItemIds) => parts.unsavedEdits.letGo(workItemIds) },
     stopGate: (workItemId, by, why) => parts.gate.stopGate(workItemId, by, why),
@@ -73,6 +76,7 @@ export function wireWorkItems(root: Wiring): void {
     dropCopies: (workItemId) => dropCopies(options.runDir, workItemId),
     keptTexts: (workItemId) => keptTexts(options.runDir, workItemId),
   });
+  parts.heldTold = new HeldTold((held) => parts.workItems.handHeldNow(held));
   parts.archive = new ArchiveSubject(options, {
     store: parts.store,
     archiving: root.archiving,
@@ -142,7 +146,7 @@ export function wireWorkItems(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueChange: root.queueChange,
     readBranch: (held) => parts.reads.readBranch(held),
-    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), setCopiesAside(options.runDir, workItemId)),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), dropRunFiles(options.runDir, workItemId), dropsStood(options.runDir, workItemId), setCopiesAside(options.runDir, workItemId)),
     dropPaneRecords: (ids) => parts.resume.dropWorkItems(ids),
     commandEnvironment: () => parts.pullRequest.commandEnvironment(),
     githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does),
@@ -176,9 +180,10 @@ export function wireWorkItems(root: Wiring): void {
     record: parts.record,
     repositories: parts.repositories,
     word: parts.word,
-    workItems: { heldMoved: (held) => parts.workItems.heldMoved(held) },
+    heldTold: parts.heldTold,
     lateReversals: parts.lateReversals,
     startRequest: (request) => parts.chainStart.startRequest(request),
+    readAgain: (repositoryId) => parts.prerequisites.readAgain(repositoryId),
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueChange: root.queueChange,

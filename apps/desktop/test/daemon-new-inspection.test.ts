@@ -1,26 +1,31 @@
 // layer: daemon
-// The press of the way back to a cleared inspection through the daemon's
-// socket (#66, H1): a client's `startInspection` starts the work item's
-// chain on the person's word where the work item offers a new or a first
-// inspection (`shared/new-inspection.ts`), and is refused with a sentence,
-// with nothing started, where it offers nothing or the chain cannot start,
-// as on a work item whose pull request merged, for each act that starts one.
+// The press of the control that starts a work item's chain through the
+// daemon's socket (#66, H1, and #927, H1): a client's `startInspection`
+// starts the chain on the person's word where the work item offers a new
+// inspection, a first one or its stopped chain gone on with
+// (`shared/new-inspection.ts`), and is refused with a sentence, with nothing
+// started, where it offers nothing, as while its chain waits, or the chain
+// cannot start, as on a work item whose pull request merged, for each act
+// that starts one.
 // Every session runs on the fake adapter, on a temporary repository, and no
 // case starts an agent or reaches GitHub.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DIRECT_NO_INSPECTION } from "../src/daemon/chain-start-refusal";
+import { routeJudgedSays } from "../src/daemon/chain/judgments";
 import { UNREAD_LINE } from "../src/daemon/chain/prompts";
+import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
+import { reviewedSays, unplannedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
-import { inspectionOffer } from "../src/shared/new-inspection";
+import { NO_RECORDS, inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { clean, givenInspection, givenRound, noted, roles, roundRecord } from "./chain-roles";
+import { builds, clean, crafterRouting, fixes, framedFiles, framedForBuild, givenInspection, givenRound, judges, noted, planOf, roles, roundRecord } from "./chain-roles";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
-import { type Cleanups, DIRECTORY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
-import { git } from "./repositories";
+import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
+import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -42,8 +47,18 @@ const decidedWork = world(async () => {
 });
 /** The work item `Cleared work` with its one commit and no records. */
 const builtWork = world(() => stageWorld("built"));
+/** A base branch's name git takes and a round block's `target:` line does not (`record-blocks.ts#ROUND_BASE`). */
+const ODD_BASE = "release/1.0+rc";
+/** The same as `builtWork`, whose base branch has that name. */
+const oddBaseWork = world(async () => {
+  const built = await stageWorld("built");
+  git(built.made.repo, "branch", "-m", "main", ODD_BASE);
+  const workItems = built.workItems.map((item) => ({ ...item, baseBranch: ODD_BASE }));
+  writeFileSync(join(built.runDir, "work-items.json"), JSON.stringify(workItems));
+  return { ...built, workItems };
+});
 
-describe("the press of the way back to a cleared inspection", () => {
+describe("the press of the control that starts the chain", () => {
   type Client = Awaited<ReturnType<typeof client>>;
   const stagesOf = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
   /** The work item's chain once it rests after a stage of the pull request. */
@@ -147,6 +162,262 @@ describe("the press of the way back to a cleared inspection", () => {
     expect(chain.stages.every(({ state }) => state === "finished")).toBe(true);
     const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
     expect(await c.until(() => (c.workItem(a.id)?.inspection?.commit === gate ? c.workItem(a.id)?.inspection : undefined))).toEqual({ state: "cleared", commit: gate, why: null });
+  });
+
+  it("goes on with a chain that stopped at a fix pass on one of two presses, whose first stage is that fix pass and no second round 1, keeps the stopped chain as it was where the start is refused, and runs to the end of the route (W1, W9, W10 of #927)", async () => {
+    let passes = 0;
+    // The first pass hands back no close and leaves nothing, so its stage fails.
+    const crafter = (cwd: string, prompt: string): string | undefined => {
+      passes += 1;
+      return passes === 1 ? undefined : fixes(cwd, prompt);
+    };
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ crafter }), commitPollMs: 100 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    const stopped = await c.chain(a.id, "stopped");
+    expect(stopped.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"], ["fix-pass", 1, "failed"]]);
+    await c.until(() => (c.workItem(a.id)?.recorded?.rounds === 1 && c.workItem(a.id)?.inspection === null ? true : undefined));
+    expect(inspectionOffer(c.workItem(a.id)!)).toEqual({ offers: "chain" });
+
+    write(a.worktree, "notes.txt", "A note\n");
+    expect(await press(c, 1, a.id)).toEqual({ type: "error", requestId: 1, message: "The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first." });
+    expect(c.workItem(a.id)?.chain).toEqual(stopped);
+    rmSync(join(a.worktree, "notes.txt"));
+
+    c.send({ type: "startInspection", requestId: 2, workItemId: a.id });
+    c.send({ type: "startInspection", requestId: 3, workItemId: a.id });
+    expect(await c.message("inspectionStarted", (m) => m.requestId === 2)).toEqual({ type: "inspectionStarted", requestId: 2, workItemId: a.id, offered: "chain" });
+    expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: "The work item's chain is running already." });
+    const chain = await restedOpen(c, a.id);
+    expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"], ["fix-pass", 1, "failed"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
+  });
+
+  it("starts the chain for a first inspection of a branch that holds a build, no verdict and no pull request, from round 1 on (W3 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    await c.until(() => (c.workItem(a.id)?.inspection === null ? true : undefined));
+    expect([c.workItem(a.id)?.pullRequest, c.workItem(a.id)?.built]).toEqual([null, true]);
+    expect(await press(c, 1, a.id)).toEqual({ type: "inspectionStarted", requestId: 1, workItemId: a.id, offered: "first" });
+    expect(stagesOf(await restedOpen(c, a.id))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector"]);
+  });
+
+  it("tells of a branch whose head holds no records root, refuses the press there with the sentence that says to set the records up, and offers the first inspection again once a commit brings the root (W17 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    await c.until(() => (c.workItem(a.id)?.inspection === null ? true : undefined));
+    expect(c.workItem(a.id)).not.toHaveProperty("noRecords");
+    git(a.worktree, "rm", "-r", "--quiet", "agentory");
+    const without = commitAll(a.worktree, "chore: take the records away");
+    await c.until(() => (c.workItem(a.id)?.branchHead === without ? true : undefined));
+    expect(c.workItem(a.id)?.noRecords).toBe(true);
+    expect(await press(c, 1, a.id)).toEqual({ type: "error", requestId: 1, message: NO_RECORDS });
+    expect([c.workItem(a.id)?.chain ?? null, started]).toEqual([null, []]);
+
+    git(a.worktree, "revert", "--no-edit", "HEAD");
+    const back = head(a.worktree);
+    await c.until(() => (c.workItem(a.id)?.branchHead === back ? true : undefined));
+    expect(c.workItem(a.id)).not.toHaveProperty("noRecords");
+    expect(await press(c, 2, a.id)).toEqual({ type: "inspectionStarted", requestId: 2, workItemId: a.id, offered: "first" });
+  });
+
+  it("goes on with a chain that rested for the person's next commit once that commit stands: a route judged direct with nothing built is judged again on the build and leaves the person's look, and a named crafter builds to the frame (W19 of #927)", async () => {
+    const judged = "```aicd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Open `feature.txt` and read the greeting.\n```\n";
+    const noting = noted(roles({ proofer: clean, crafter: builds, crafterSays: () => "The phase is built.", orchestrator: (prompt) => (prompt.startsWith("The judgment of the route") ? judged : judges(prompt)) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noting.adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    const readAt = (commit: string) => c.until(() => (c.workItem(a.id)?.branchHead === commit && c.workItem(a.id)?.inspection === null ? true : undefined));
+    /** The chain at its rest after a press: the answer comes before the lists that carry the running chain, so the rest before the press is told apart by its stages. */
+    const restedPast = (before: Chain) =>
+      c.until(() => {
+        const chain = c.workItem(a.id)?.chain;
+        return chain?.state === "rested" && chain.stages.length > before.stages.length ? chain : undefined;
+      });
+    git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    expect(await c.startChain(a.id)).toBe("done");
+    const rested = await c.chain(a.id, "rested");
+    expect(rested.says).toBe(routeJudgedSays("direct", false, false));
+    await readAt(head(a.worktree));
+    expect(await press(c, 1, a.id)).toMatchObject({ type: "error" });
+    write(a.worktree, "feature.txt", "A greeting\n");
+    await readAt(commitAll(a.worktree, "feat: greet"));
+    expect(c.workItem(a.id)?.chain).toEqual(rested);
+    expect(await press(c, 2, a.id)).toEqual({ type: "inspectionStarted", requestId: 2, workItemId: a.id, offered: "chain" });
+    expect((await restedPast(rested)).says).toBe(reviewedSays(0));
+    await c.until(() => (c.workItem(a.id)?.steps?.length === 1 ? true : undefined));
+    expect(noting.started.map(({ role }) => role?.role)).toEqual(["orchestrator", "orchestrator"]);
+
+    git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+    write(a.worktree, `${DIRECTORY}/routing.md`, crafterRouting(branchOf(a)));
+    await readAt(commitAll(a.worktree, "chore: declare the routing"));
+    expect(await c.startChain(a.id)).toBe("done");
+    const unplanned = await c.chain(a.id, "rested");
+    expect(unplanned.says).toBe(unplannedSays());
+    expect(await press(c, 3, a.id)).toMatchObject({ type: "error" });
+    await readAt(framedForBuild(a, planOf([""])));
+    expect(await press(c, 4, a.id)).toEqual({ type: "inspectionStarted", requestId: 4, workItemId: a.id, offered: "chain" });
+    const built = await restedPast(unplanned);
+    expect([built.says, built.stages.at(-1)?.kind]).toEqual([reviewedSays(1), "round"]);
+    expect(noting.started.map(({ role }) => role?.role).slice(2)).toEqual(["crafter", "proofer"]);
+  });
+
+  it("reads a merge of the base as no build: with nothing built a press starts nothing, on a route with an inspection and on a direct one, and a named crafter's frame still brings its button; a build beside the merged base brings the one its route offers, and once the base took that build nothing (W20 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    const offered = async (commit: string) => {
+      const listed = await c.until(() => (c.workItem(a.id)?.branchHead === commit && c.workItem(a.id)?.inspection === null ? c.workItem(a.id) : undefined));
+      // The count of commits holds the merge and the base's own, whatever stands on the branch.
+      expect(listed.buildCommits).toBeGreaterThan(1);
+      return inspectionOffer(listed);
+    };
+    let moves = 0;
+    /** The branch from its base with the records given, then a base that moved, merged in. */
+    const mergedBase = (records: () => void): string => {
+      git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+      records();
+      moves += 1;
+      write(a.repo, `base-${String(moves)}.txt`, "The base's own\n");
+      commitAll(a.repo, "feat: the base moves");
+      git(a.worktree, "merge", "--quiet", "--no-edit", "main");
+      return head(a.worktree);
+    };
+    const routed = (routing: string) => (): void => {
+      write(a.worktree, `${DIRECTORY}/routing.md`, routing);
+      commitAll(a.worktree, "chore: declare the work item's routing");
+    };
+    const whole = routed(routingText(NAME, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }));
+    const left = routingText(NAME, branchOf(a), TODAY, null, { route: "left", destination: "pull-request", answered: TODAY });
+    const direct = routed(judgedRoutingText(left, { route: "direct", grounds: "Done is the person's eye.", look: "Read the greeting." }, null, TODAY));
+
+    const framed = (): string => framedForBuild(a, planOf([""]), { route: "whole", destination: "pull-request", answered: TODAY });
+    /** The records given, merged with a base that moved, and a build after it. */
+    const built = (records: () => void): string => {
+      mergedBase(records);
+      write(a.worktree, "feature.txt", "A greeting\n");
+      return commitAll(a.worktree, "feat: greet");
+    };
+
+    const unbuilt = await offered(mergedBase(whole));
+    const pressed = await press(c, 1, a.id);
+    const unbuiltDirect = await offered(mergedBase(direct));
+    const pressedDirect = await press(c, 2, a.id);
+    // Read in one comparison, so a failure shows each state's offer.
+    expect({ unbuilt, unbuiltDirect, unbuiltFrame: await offered(mergedBase(framed)), builtDirect: await offered(built(direct)), built: await offered(built(whole)) }).toEqual({
+      unbuilt: { refused: expect.any(String) as unknown },
+      unbuiltDirect: { refused: expect.any(String) as unknown },
+      unbuiltFrame: { offers: "chain" },
+      builtDirect: { offers: "chain" },
+      built: { offers: "first" },
+    });
+    expect([pressed.type, pressedDirect.type, c.workItem(a.id)?.chain ?? null, started]).toEqual(["error", "error", null, []]);
+    // The base takes the branch while its head stays.
+    git(a.repo, "merge", "--quiet", "--no-edit", branchOf(a));
+    await c.until(() => (c.workItem(a.id)?.built === false ? true : undefined));
+    expect(await offered(head(a.worktree))).toHaveProperty("refused");
+  });
+
+  it("reads a merge of the base as no build where the base branch has a name no `target:` line takes: with nothing built it offers and starts nothing, and with a build beside the merge the first inspection, whose press starts the chain (W20 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: oddBaseWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    write(a.repo, "base.txt", "The base's own\n");
+    commitAll(a.repo, "feat: the base moves");
+    git(a.worktree, "merge", "--quiet", "--no-edit", ODD_BASE);
+    const readAt = (commit: string) => c.until(() => (c.workItem(a.id)?.branchHead === commit ? c.workItem(a.id) : undefined));
+    const merged = await readAt(head(a.worktree));
+    // The branch is ahead of its base by the routing and the merge, so the base is found, and its own commit is on the branch.
+    expect([merged.baseBranch, merged.aheadOfBase, merged.buildCommits]).toEqual([ODD_BASE, 2, 2]);
+    expect(inspectionOffer(merged)).toHaveProperty("refused");
+    expect([(await press(c, 1, a.id)).type, started]).toEqual(["error", []]);
+    write(a.worktree, "feature.txt", "A greeting\n");
+    expect(inspectionOffer(await readAt(commitAll(a.worktree, "feat: greet")))).toEqual({ offers: "first" });
+    expect(await press(c, 2, a.id)).toMatchObject({ type: "inspectionStarted", offered: "first" });
+    await c.until(() => (started.length > 0 ? true : undefined));
+  });
+
+  it("offers and starts nothing with nothing built once the base branch is gone, and still offers the first inspection of a build there (W20 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }));
+    const unbuilt = commitAll(a.worktree, "chore: declare the work item's routing");
+    await c.until(() => (c.workItem(a.id)?.branchHead === unbuilt && c.workItem(a.id)?.aheadOfBase === 1 ? true : undefined));
+    git(a.repo, "branch", "-m", "main", "trunk");
+    // The distance goes with the base's name, in the reading that reads the build again.
+    await c.until(() => (c.workItem(a.id)?.aheadOfBase === null ? true : undefined));
+    expect(inspectionOffer(c.workItem(a.id)!)).toHaveProperty("refused");
+    expect([(await press(c, 1, a.id)).type, started]).toEqual(["error", []]);
+    write(a.worktree, "feature.txt", "A greeting\n");
+    const built = commitAll(a.worktree, "feat: greet");
+    await c.until(() => (c.workItem(a.id)?.branchHead === built ? true : undefined));
+    expect(inspectionOffer(c.workItem(a.id)!)).toEqual({ offers: "first" });
+  });
+
+  it("offers a named crafter's chain by the plan the head holds: nothing and no start for a frame the worktree alone holds, for a design with no plan and for a plan whose phases the base took; and the chain for a plan with a phase to build, with a design or without, and for one the reader refuses, whose start says why (W19 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    const offered = async (commit: string) => inspectionOffer(await c.until(() => (c.workItem(a.id)?.branchHead === commit ? c.workItem(a.id) : undefined)));
+    const answer = { route: "whole", destination: "pull-request", answered: TODAY } as const;
+    /** The branch from its base with the crafter's routing and the files given, from the work item's directory, committed. */
+    const holding = (files: Record<string, string>): string => {
+      git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+      git(a.worktree, "clean", "--quiet", "-d", "--force");
+      for (const [file, text] of Object.entries({ "routing.md": crafterRouting(branchOf(a), answer), ...files })) write(a.worktree, `${DIRECTORY}/${file}`, text);
+      return commitAll(a.worktree, "chore: record the frame of the work item");
+    };
+    const { "frame/design.md": design = "", "frame/plan.md": plan = "" } = framedFiles(planOf([""]));
+
+    await offered(holding({}));
+    write(a.worktree, `${DIRECTORY}/frame/design.md`, design);
+    write(a.worktree, `${DIRECTORY}/frame/plan.md`, plan);
+    const uncommitted = inspectionOffer(await c.until(() => (c.workItem(a.id)?.recorded?.framed === true ? c.workItem(a.id) : undefined)));
+    const pressed = await press(c, 1, a.id);
+    const designAlone = await offered(holding({ "frame/design.md": design }));
+    const planAlone = await offered(holding({ "frame/plan.md": plan }));
+    const framed = await offered(holding({ "frame/design.md": design, "frame/plan.md": plan }));
+    write(a.worktree, "feature.txt", "A greeting\n");
+    const built = commitAll(a.worktree, "feat: greet");
+    write(a.worktree, `${DIRECTORY}/frame/plan.md`, planOf([`\`${built}\``]));
+    const closed = commitAll(a.worktree, "chore: close the phase");
+    const allBuilt = await offered(closed);
+    git(a.repo, "merge", "--quiet", "--no-edit", branchOf(a));
+    await c.until(() => (c.workItem(a.id)?.built === false ? true : undefined));
+    const taken = await offered(closed);
+    const pressedTaken = await press(c, 2, a.id);
+    git(a.repo, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+    const unread = await offered(holding({ "frame/plan.md": planOf(["done"]) }));
+    const none = { refused: expect.any(String) as unknown };
+    // Read in one comparison, so a failure shows each state's offer.
+    expect({ uncommitted, designAlone, planAlone, framed, allBuilt, taken, unread }).toEqual({ uncommitted: none, designAlone: none, planAlone: { offers: "chain" }, framed: { offers: "chain" }, allBuilt: { offers: "first" }, taken: none, unread: { offers: "chain" } });
+    expect([pressed.type, pressedTaken.type, c.workItem(a.id)?.chain ?? null, started]).toEqual(["error", "error", null, []]);
+    expect(await press(c, 3, a.id)).toMatchObject({ type: "inspectionStarted", offered: "chain" });
+    const stopped = await c.chain(a.id, "stopped");
+    expect([stopped.says, started]).toEqual([expect.stringContaining("phase 1's Status cell reads \"done\""), []]);
+  });
+
+  it("refuses a press while the chain rests on a hold, with the sentence that what it waits for starts it, and leaves the chain and the branch as they were (W6 of #927)", async () => {
+    // The round hands over a value of its account's limit that holds the next session until its reset.
+    const near = { status: "ok" as const, used: 0.95, resetsAt: NOW + 2 * 3_600_000, window: "five_hour" };
+    const { adapter, started } = noted(roles({ proofer: clean }, { limits: (_prompt, role) => (role?.role === "proofer" ? [near] : []) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    const held = await c.chain(a.id, "rested");
+    expect(held.waits).toBe("usage");
+    const at = head(a.worktree);
+    await c.until(() => (c.workItem(a.id)?.branchHead === at && c.workItem(a.id)?.inspection === null ? true : undefined));
+    expect(await press(c, 1, a.id)).toEqual({ type: "error", requestId: 1, message: "The work item's chain waits, and what it waits for starts it again." });
+    expect([c.workItem(a.id)?.chain, head(a.worktree), started.length]).toEqual([held, at, 1]);
   });
 
   /** A daemon on the built world whose stored work item carries an open pull request, and the route given where one is, read by a second daemon, as a person's pull request stands before its first inspection. */

@@ -36,6 +36,7 @@ import type { RepositoriesSubject } from "./daemon-repositories";
 import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { SettleSubject } from "./daemon-settle";
 import type { CarrySubject } from "./daemon-carry";
+import type { HeldTold } from "./held-told";
 import type { LateReversalsSubject } from "./late-reversals";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { DraftsSubject } from "./daemon-drafts";
@@ -60,6 +61,7 @@ import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
 import type { PortClaims } from "./port-claims";
 import type { TurnBounds } from "./turn-bounds";
+import type { CutStageFilesSubject } from "./cut-stage-files";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
@@ -69,8 +71,10 @@ import type { ChainRunSubject } from "./daemon-chain-run";
 import type { PrerequisitesSubject } from "./daemon-prerequisites";
 import type { BringUpSubject } from "./daemon-bring-up";
 import type { UsageHoldSubject } from "./daemon-usage-hold";
+import type { WaitWordSubject } from "./daemon-wait-word";
 import type { GateSubject } from "./daemon-gate";
 import type { ClientsSubject } from "./daemon-clients";
+import type { NoticesSubject } from "./daemon-notices";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import type { RecordTimes } from "./record-times";
@@ -120,7 +124,7 @@ export interface DaemonParts {
   resume: ResumeSubject;
   /** The conversations of a repository: the list of the conversations the agent's CLI keeps for its folders, and the bring-in of one into a work item. */
   conversations: ConversationsSubject;
-  /** The role sessions: a headless session's start, its time limit and its stop, its scratch folder and what it may write, the queue for a place under the cap on agents, and its entry of the ledger. */
+  /** The role sessions: a headless session's start, its time limit and its stop, its scratch folder and what it may write, the queue of the sessions that wait for a place under the cap on agents or for the disk, and its entry of the ledger. */
   roleSessions: RoleSessionsSubject;
   /** The record: the decisions, the questions and the steps of a work item's record, its read for the lists, and the times of its blocks. */
   record: RecordSubject;
@@ -130,6 +134,8 @@ export interface DaemonParts {
   word: WordSubject;
   /** The work items: what a person sets on one, its rename and deletion, the end of its sessions, why nothing runs in it, the stage a pane told of it, and a work item as the lists carry it. */
   workItems: WorkItemsSubject;
+  /** What the clients were told of why a person's hand act is held in each work item. */
+  heldTold: HeldTold;
   /** The archive and the restore: the plan and the act of an archive that removes a work item's folder and keeps its work in a store of the run folder, the archive that keeps the folder, the plan and the act of a restore, and the stores the daemon finds at its start. */
   archive: ArchiveSubject;
   /** The draft releases of the repositories: when the daemon reads each one's through the person's `gh`, and what it holds of what it read. */
@@ -171,6 +177,8 @@ export interface DaemonParts {
   unsavedEdits: UnsavedEditsSubject;
   /** The readings of a draft: the loaders' reading of a client's text of a workflow file or an inspector module file, against the commit at the branch's head, which the close waits for. */
   workflowDrafts: WorkflowDraftsSubject;
+  /** What a stage left that the daemon's end cut, told in the work item's record before its chain's next stage and before a merge Owlery asks (`cut-stage-files.ts`). */
+  cutStageFiles: CutStageFilesSubject;
   /** The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with. */
   pullRequest: PullRequestSubject;
   /** The bring-up of a branch to its base: at a read of the watch whose merge is held on the base's tip, the fetch of the base, the test of its merge into the branch, and the start of the chain that merges it (`daemon-bring-up.ts`). */
@@ -187,16 +195,20 @@ export interface DaemonParts {
   chainStage: ChainStageSubject;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
-  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one and at the end of a run that rested a chain on it, and which archived work items the resting chains wait for. */
+  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block and at the end of a run that rested a chain on it, and which archived work items the resting chains wait for. */
   prerequisites: PrerequisitesSubject;
   /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
   chainRun: ChainRunSubject;
   /** The hold on the usage limit: its turn at a reset, at each change of the values, the share or an account, and at the daemon's start, and the press of "Start now". */
   usageHold: UsageHoldSubject;
+  /** The person's word on a chain that waits: the start of a build without work it waits for, written into the plan's block and `routing.md` in one commit, and the stop of a chain that rests on that work or on its request's hold. */
+  waitWord: WaitWordSubject;
   /** The handler of each kind of message a client sends after its hello. */
   handlers: Handlers;
   /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit. */
   clientsSubject: ClientsSubject;
+  /** What happens while no window is connected: the comparison of the daemon's lists, the notices it gathers, and their hand to the program that shows them or to the window that connects. */
+  notices: NoticesSubject;
 }
 
 /**

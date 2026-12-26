@@ -285,6 +285,20 @@ describe("the plan of a settle", () => {
     ]);
   });
 
+  it("keeps a directory whose record holds a stage's question with no ruling, naming the question, and removes it once the orchestrator ruled, in the plan and in what a release's settle reads (#2009, S9, S10)", async () => {
+    const { repo } = repository();
+    const asked = ["ask: 1", "asks: Which store holds the drafts?", "grounds: The frame names none.", "by: proofer", "at: round 1"];
+    write(repo, `${T}/1-x/decisions.md`, record(asked));
+    commitAll(repo, "docs: a question with no ruling");
+    const keeps = [{ directory: `${T}/1-x`, rows: [{ line: 3, why: "question 1, which a stage asked, has no ruling; asks: Which store holds the drafts?" }] }];
+    expect(await planSettle(repo)).toMatchObject({ removes: [], keeps });
+    expect(await readRemoval(repo, "HEAD", null)).toMatchObject({ removes: [], keeps });
+    write(repo, `${T}/1-x/decisions.md`, record(asked, ["decision: 2 chosen", "decided: The kept file.", "grounds: On question 1: It is there.", "by: orchestrator", "state: decided"]));
+    commitAll(repo, "docs: its ruling");
+    expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/1-x`], keeps: [] });
+    expect(await readRemoval(repo, "HEAD", null)).toMatchObject({ removes: [`${T}/1-x`], keeps: [] });
+  });
+
   it("removes a directory the newest release tag holds too, one an earlier settle kept for a reversal since carried among them (A4)", async () => {
     const { repo } = repository();
     write(repo, `${T}/1-old/decisions.md`, record(REVERSED));

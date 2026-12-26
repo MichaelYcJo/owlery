@@ -555,13 +555,15 @@ const JUDGED_SAYS: Record<OrchestratorRoute["route"], string> = {
  * chose, then, where the judgment's commit wrote the route question of the
  * batch (`asked`, `stages-before-build.ts#recordRouteJudgment`), that the route
  * is asked in the batch on the question screen, whether or not the branch
- * holds a build, and otherwise, where the branch holds no build yet, that
- * the chain goes on once the work is built. A chain of the daemon rests
+ * holds a build, and otherwise, where the branch holds no build yet, what
+ * goes on with the chain once the work is built, which nothing does by
+ * itself: a start of the daemon's chain, or in a pane (`inPane`), whose
+ * session runs the chain's steps, the command's `owed`. A chain of the daemon rests
  * `parked` with it where the question was written, and `rested` where
  * nothing is built.
  */
-export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean, asked: boolean): string {
-  const then = asked ? " The route is asked in the work item's batch, on the question screen." : built ? "" : " The chain goes on once the work is built.";
+export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean, asked: boolean, inPane = false): string {
+  const then = asked ? " The route is asked in the work item's batch, on the question screen." : built ? "" : inPane ? " Once the work is built and committed, run `owed` again." : " Once the work is built, start the chain again.";
   return `The orchestrator judged the route: ${JUDGED_SAYS[route]}.${then}`;
 }
 

@@ -4,6 +4,7 @@
 // which the daemon reads again at a press and the window reads to draw.
 import { describe, expect, it } from "vitest";
 import { DRAFT_SAYS, NO_INSPECTION_SAYS, REVIEWED_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, branchNotPushedSays, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
+import { NO_RECORDS } from "../src/shared/new-inspection";
 import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { MergeState, PullRequest, TestRunnerCheck } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -160,6 +161,14 @@ describe("mergeOffer", () => {
     expect(mergeOffer(item({ inspection: null, reviewed: "c".repeat(40) }))).toEqual({ is: "refused", why: REVIEWED_SAYS });
     expect(mergeOffer(item({ inspection: null }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
     expect(mergeOffer(item({ inspection: null, reviewed: null }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
+  });
+
+  it("says beside a head with no inspection that the records have to be set up where the branch's head holds none, but on the direct route, which takes no inspection, and merges a hotfix branch there (W17 of #927)", () => {
+    const refused = { is: "refused", why: `${NO_INSPECTION_SAYS} ${NO_RECORDS}` };
+    expect(mergeOffer(item({ inspection: null, noRecords: true }))).toEqual(refused);
+    for (const route of [{ route: "whole", destination: "pull-request" }, { route: "review", destination: "stop" }] as const) expect(mergeOffer(item({ inspection: null, noRecords: true, route })), route.route).toEqual(refused);
+    expect(mergeOffer(item({ inspection: null, noRecords: true, route: { route: "direct", destination: null } }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
+    expect(mergeOffer(item({ inspection: null, noRecords: true, hotfix: { prefix: "hotfix/" } }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
   });
 
   it("offers the merge on a hotfix branch whose head holds no cleared inspection, lapsed or none, with its prefix and what GitHub says; a cleared head merges under cleared and a draft is refused on a hotfix branch too, and a work item a daemon of an earlier build sends with no hotfix field reads as no hotfix branch (acceptance rows 6 and 11)", () => {

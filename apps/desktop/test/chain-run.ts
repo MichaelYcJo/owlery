@@ -36,7 +36,7 @@ import { described, STATE_MS, until } from "./waits";
 export const TOKEN = "t".repeat(64);
 
 /** A client that keeps every message it receives. `at` is the daemon's address, or the address with the daemon itself, which a case that starts a chain through the client gives. */
-export async function client(at: string | { url: string; d: Daemon }, cleanups: Cleanups) {
+export async function client(at: string | { url: string; d: Daemon }, cleanups: Cleanups, isWindow = true) {
   const { url, d } = typeof at === "string" ? { url: at, d: undefined } : at;
   const socket = new WebSocket(url);
   const messages: ServerMessage[] = [];
@@ -45,7 +45,7 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
     socket.once("open", () => resolve());
     socket.once("error", reject);
   });
-  socket.send(JSON.stringify({ type: "hello", token: TOKEN }));
+  socket.send(JSON.stringify({ type: "hello", token: TOKEN, ...(isWindow ? {} : { window: false }) }));
   cleanups.push(() => socket.close());
   // Each wait of the client is a wait of `waits.ts` for a state, whose message names the messages the client held but the sessions' `headless` ones.
   const waited = <T>(find: () => T | undefined, what: string, ms = STATE_MS): Promise<T> => until(find, what, { ms, read: () => messages.filter((m) => m.type !== "headless") });
@@ -82,7 +82,7 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
       socket.send(JSON.stringify(message));
       return waited(() => messages.find((m): m is Extract<ServerMessage, { requestId: number }> => "requestId" in m && m.requestId === message.requestId), `the answer to the request ${message.requestId}, a \`${message.type}\``, ms);
     },
-    /** Starts the work item's chain at the daemon, as a person's word does (`Daemon#startChain`): `done` once it has started and this client holds the lists the start sent, which carry the chain as running, or the sentence the daemon refused the start with. The case holds the daemon and starts the chain with no press, as the daemon's own pass over the chains does: the press of the way back to a cleared inspection, `startInspection`, and the press of "Retry pull request", `startPullRequestStage`, start only a chain the work item offers (`shared/new-inspection.ts`, `shared/pull-request-retry.ts`). The call returns in the case's own process before the socket delivers those lists, and a list sent before the start may still arrive after it, so the client waits for the start's own. */
+    /** Starts the work item's chain at the daemon, as a person's word does (`Daemon#startChain`): `done` once it has started and this client holds the lists the start sent, which carry the chain as running, or the sentence the daemon refused the start with. The case holds the daemon and starts the chain with no press, as the daemon's own pass over the chains does: the press of the control that starts the chain, `startInspection`, and the press of "Retry pull request", `startPullRequestStage`, start only a chain the work item offers (`shared/new-inspection.ts`, `shared/pull-request-retry.ts`). The call returns in the case's own process before the socket delivers those lists, and a list sent before the start may still arrive after it, so the client waits for the start's own. */
     startChain: async (id: number, ms = STATE_MS): Promise<string> => {
       if (d === undefined) throw new Error("this client was given no daemon to start a chain at");
       const from = messages.length;

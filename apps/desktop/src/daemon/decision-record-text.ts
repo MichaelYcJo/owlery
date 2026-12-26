@@ -82,7 +82,7 @@ export interface NewStageQuestion {
   default: string | null;
 }
 
-/** One question a stage asked. The record gives it no state, and whether it has its ruling is `chain/stage-questions.ts`'s to read. `line` is the 1-based line of its block's opener. */
+/** One question a stage asked. The record gives it no state, and whether it has its ruling is `chain/stage-rulings.ts`'s to read. `line` is the 1-based line of its block's opener. */
 export interface StageQuestion extends NewStageQuestion {
   id: number;
   line: number;

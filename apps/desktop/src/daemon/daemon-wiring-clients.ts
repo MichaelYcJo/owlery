@@ -1,16 +1,20 @@
-// The builder of the clients: the table of the handlers, then the clients'
-// connection. The root (`daemon.ts#Daemon`) calls it after every other
-// builder, since the table and the connection take most parts as values.
+// The builder of the clients: the table of the handlers, the notices of what
+// happens while no window is connected, then the clients' connection. The root
+// (`daemon.ts#Daemon`) calls it after every other builder, since the table and
+// the connection take most parts as values.
 import type { Wiring } from "./daemon-parts";
 import { handlerTable } from "./daemon-handlers";
 import { ClientsSubject } from "./daemon-clients";
+import { NoticesSubject } from "./daemon-notices";
+import { runNotifier } from "./notifier";
 import { storeNoticeOf } from "./state-file";
 
-/** Builds the table of the handlers and the clients' connection, in the order the root built them. */
+/** Builds the table of the handlers, the notices and the clients' connection, in the order the root built them. */
 export function wireClients(root: Wiring): void {
   const { options, parts } = root;
   // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
-  parts.handlers = handlerTable({ machine: parts.machine, accounts: parts.accountsSubject, panes: parts.panes, resume: parts.resume, conversations: parts.conversations, roleSessions: parts.roleSessions, word: parts.word, route: parts.route, budgets: parts.budgets, repositories: parts.repositories, adoptions: parts.adoptions, settle: parts.settle, carry: parts.carry, sharedGitHub: parts.sharedGitHub, workItems: parts.workItems, archive: parts.archive, creation: parts.creation, releases: parts.releases, releaseProposal: parts.releaseProposal, releaseNumber: parts.releaseNumber, gate: parts.gate, openPullRequest: parts.openPullRequest, chainStart: parts.chainStart, usageHold: parts.usageHold, reads: parts.reads, ledgerExport: parts.ledgerExport, diffs: parts.diffs, mergePullRequest: parts.mergePullRequest, publishDraft: parts.publishDraft, pullRequest: { readCheckOutput: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerCheckOutput(message)), readPullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerComments(message)), setAsidePullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.setAsideComments(message)) }, lineComments: parts.lineComments, handGit: parts.handGit, unsavedEdits: parts.unsavedEdits, workflowDrafts: parts.workflowDrafts, clients: { looked: () => parts.clientsSubject.looked(), readLists: (socket, message) => parts.clientsSubject.readLists(socket, message), send: (socket, message) => parts.clientsSubject.send(socket, message) } });
+  parts.handlers = handlerTable({ machine: parts.machine, accounts: parts.accountsSubject, panes: parts.panes, resume: parts.resume, conversations: parts.conversations, roleSessions: parts.roleSessions, word: parts.word, route: parts.route, budgets: parts.budgets, repositories: parts.repositories, adoptions: parts.adoptions, settle: parts.settle, carry: parts.carry, sharedGitHub: parts.sharedGitHub, workItems: parts.workItems, archive: parts.archive, creation: parts.creation, releases: parts.releases, releaseProposal: parts.releaseProposal, releaseNumber: parts.releaseNumber, gate: parts.gate, openPullRequest: parts.openPullRequest, chainStart: parts.chainStart, usageHold: parts.usageHold, waitWord: parts.waitWord, reads: parts.reads, ledgerExport: parts.ledgerExport, diffs: parts.diffs, mergePullRequest: parts.mergePullRequest, publishDraft: parts.publishDraft, pullRequest: { readCheckOutput: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerCheckOutput(message)), readPullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerComments(message)), setAsidePullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.setAsideComments(message)) }, lineComments: parts.lineComments, handGit: parts.handGit, unsavedEdits: parts.unsavedEdits, workflowDrafts: parts.workflowDrafts, clients: { looked: () => parts.clientsSubject.looked(), readLists: (socket, message) => parts.clientsSubject.readLists(socket, message), send: (socket, message) => parts.clientsSubject.send(socket, message) } });
+  parts.notices = new NoticesSubject(options, { windowStands: () => parts.clientsSubject.windowStands(), run: runNotifier, log: (line) => console.log(line) });
   parts.clientsSubject = new ClientsSubject(options, {
     store: parts.store,
     clients: root.clients,
@@ -30,6 +34,7 @@ export function wireClients(root: Wiring): void {
     expectedSpend: parts.expectedSpend,
     repositories: parts.repositories,
     workItems: parts.workItems,
+    heldTold: parts.heldTold,
     reads: parts.reads,
     pullRequest: parts.pullRequest,
     resume: parts.resume,
@@ -57,5 +62,6 @@ export function wireClients(root: Wiring): void {
     ]),
     releases: parts.releases,
     releaseClose: parts.releaseClose,
+    notices: parts.notices,
   });
 }

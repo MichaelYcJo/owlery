@@ -36,7 +36,7 @@ export interface Place {
   branch: string;
   directory: string;
   bounds?: CommitBounds;
-  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person, the questions it asked and the mark of its edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
+  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person, the questions it asked, the marks of each `.env` file and each file another program runs that differs after it, and the one of its unsigned commits (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
   left?: RecordChange | null;
   /** What keeps the stage's commit until it stands (`stage-commit-kept.ts`): the daemon's chain gives one for a stage whose commit its next run can finish, and the chain command gives none. */
   keep?: CommitKeeper;
@@ -161,7 +161,9 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
  * cut (`cut-commit.ts#finishCut`). A kept commit that a write or git
  * refused, or that the daemon's close cut, stays kept, marked with the
  * refusal where it was one, and the throw is a `CommitKept`, whose sentence
- * says that the chain's next start makes the commit again.
+ * says that the chain's next start makes the commit again. So does one kept
+ * while the bounds hold every git off the worktree (`CommitBounds.holds`), with
+ * no file written and no mark, since nothing refused the commit itself.
  */
 export function commitRecords(place: Place, files: readonly [string, ...string[]], subject: string, stage: StageRecords = {}, inTurn: InTurn = AT_ONCE): Promise<void> {
   const { worktree, branch, directory, bounds, keep, left } = place;
@@ -187,6 +189,9 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
       keep.refused(why);
       throw new CommitKept(commitAgainSays(says));
     };
+    // A hook of the commit could enter a repository the stage planted, so the commit waits until the person starts the chain again.
+    const held = kept ? ((await bounds?.holds?.(worktree)) ?? null) : null;
+    if (held !== null) throw new CommitKept(commitAgainSays(`${relative(worktree, files[0])} is not committed while a repository Owlery has no record of stands in the worktree`));
     let framed: string[] = [];
     try {
       stage.write?.();

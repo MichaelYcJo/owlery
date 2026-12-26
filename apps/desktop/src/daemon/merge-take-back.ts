@@ -16,6 +16,7 @@ import { lstat, readFile, readdir, readlink, stat } from "node:fs/promises";
 import { join, posix, resolve } from "node:path";
 import { listedWords } from "./chain/says";
 import { execGit } from "./bounded-git";
+import { whyNoGit } from "./planted-gitlinks-kept";
 import { type KeptCopy, type StagedText, type StandingText, type WrittenText, copiedFile, copiedStaged, copySays, keepCopy, pathSaid, removeCopy } from "./taken-back-copies";
 import { gitIn } from "./worktree-git";
 
@@ -325,8 +326,12 @@ const TRIES = 5;
  * were in conflict marked so again (`inConflictAgain`), and a copy stays only
  * where the worktree or the index no longer holds everything it holds, or
  * could not be read. It throws nothing, and gives why the last try failed.
+ * Where a stage planted a repository in the worktree, which the staging could
+ * enter, it tries nothing and gives that (`planted-gitlinks-kept.ts#whyNoGit`).
  */
 export async function takeMergeBack(worktree: string, kept: string | null): Promise<TakenBack> {
+  const planted = await whyNoGit(worktree);
+  if (planted !== null) return { failed: planted, copies: [] };
   const made: { copy: KeptCopy; text: WrittenText }[] = [];
   const conflicts = new Set<string>();
   const copies = (): KeptCopy[] => made.map(({ copy }) => copy);

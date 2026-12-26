@@ -1,6 +1,8 @@
-// What the main process does when the window asks to come forward, after a
-// person's click on a notification, and when a person chooses one of the
-// menu's two entries that end the daemon, whose dialog is the window's. The
+// How the main process brings the window in front of the person: where the
+// window asks, after a click on a notification of its page, at a click on a
+// notification the daemon had shown (./notice-click), at a click on the menu
+// whose dialog is the window's, and where Owlery is opened again
+// (./single-instance). The
 // window and the call that makes the app the active one are passed in, so
 // the cases run without Electron's.
 

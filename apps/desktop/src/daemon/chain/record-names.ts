@@ -160,10 +160,13 @@ export const BEFORE_BUILD_SUBJECT = "chore: record that no step before the build
 /** The subject of the commit that holds the person's change of a work item's route in its view (`daemon-route.ts#RouteSubject.commitRouteChange`), which writes the work item's `routing.md` alone. */
 export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the work item's route";
 
+/** The subject of the commit of a person's word that a build starts without work it waits for (`daemon-wait-word.ts#WaitWordSubject.startWithout`), which writes the work item's `frame/plan.md` and `routing.md` alone. */
+export const START_WITHOUT_SUBJECT = "chore: record that the person starts the build without work it waits for";
+
 /** The subject of the commit of the decision that says why a stage runs again whose first answer was not committed (`cut-commit.ts#finishCut`). */
 export const CUT_STAGE_SUBJECT = "chore: record why a cut stage runs again";
 
-/** The subject of the commit of a stage's questions alone, which holds no other record of the stage: those of a stage that commits no record (`build-stages.ts#recordBuild`), and those a kept commit of an earlier build named beside a commit that stands (`cut-commit.ts#finishCut`). */
+/** The subject of the commit of a stage's questions alone, which holds no other record of the stage: those of a stage that commits no record (`build-stages.ts#recordBuild`), those of a stage that failed (`stage-outcome.ts#failedStageCommit`), and those a kept commit of an earlier build named beside a commit that stands (`cut-commit.ts#finishCut`). */
 export const STAGE_QUESTIONS_SUBJECT = "chore: record the questions a stage asked";
 
 /**
@@ -176,8 +179,8 @@ export const STAGE_QUESTIONS_SUBJECT = "chore: record the questions a stage aske
  * of line comments (`commentsSubject`) and
  * `comment-stages.ts#recordComments`, `stage-records.ts#recordFailed`, `gate-failure-stages.ts#recordFailure` and `merge-pass-stages.ts#recordMerge`, and the daemon's
  * subjects of the person's words (`word-commit.ts#wordSubject`), of a renamed branch's
- * routing (`word-commit.ts#RENAMED_ROUTING_SUBJECT`), of each judgment after a round or during the build of a phase (`judgment-records.ts#convergenceRecord`, `#rulingRecord`) and of a failed
- * stage's edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
+ * routing (`word-commit.ts#RENAMED_ROUTING_SUBJECT`), of each judgment after a round or during the build of a phase (`judgment-records.ts#convergenceRecord`, `#rulingRecord`) and of what a failed
+ * stage changed on the machine (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
  * the commits of its phase through it (`build-stages.ts#phaseCommits`): a
  * commit that carries such a subject and changes no path outside the work
  * item's directory is Owlery's own, and no commit of the crafter's. A
@@ -185,7 +188,7 @@ export const STAGE_QUESTIONS_SUBJECT = "chore: record the questions a stage aske
  * that commit where it changed a record the build does not write.
  */
 export function isRecordSubject(subject: string): boolean {
-  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, ROUTE_OWES_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT, CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT].includes(subject)) return true;
+  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, ROUTE_OWES_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT, START_WITHOUT_SUBJECT, CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT].includes(subject)) return true;
   return [
     /^chore: record phase \d+ of the build$/u,
     /^chore: record review round \d+$/u,

@@ -3,11 +3,12 @@
 // question screen with the ready requests of a batch, its keys and the
 // answers it sends, and the section of a work item's view that lists the
 // questions of its batch. Like every module of this folder, it draws nothing.
-import { inBatch, openInBatch, requestBatch, type RequestBatch } from "../../shared/batch";
+import { inBatch, openInBatch } from "../../shared/batch";
 import type { Look } from "../../shared/protocol";
 import type { Question } from "../../shared/protocol-decisions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { batchWait } from "../../shared/line-state";
+import { readyAt, readyRequests } from "../../shared/ready-requests";
 import { ageOf } from "./words";
 import { parkedWith, parkQuestions, questionsOf } from "../../shared/work-item-reads";
 import { issueMark, lookedAt } from "./work-item";
@@ -108,22 +109,6 @@ export interface QuestionScreen {
   /** The sentence that counts, as in "3 questions for 2 work items", or "No question waits for you." where no request is listed. */
   head: string;
   requests: ScreenRequest[];
-}
-
-/** The latest time the daemon first read an open question of the batch of a request's work items at, or null where it sent none: when the request became ready. */
-function readyAt(workItems: readonly WorkItem[]): number | null {
-  const times = workItems.flatMap((workItem) => openInBatch(questionsOf(workItem)).flatMap(({ since }) => (since === null ? [] : [since])));
-  return times.length > 0 ? Math.max(...times) : null;
-}
-
-/** The ready requests of the work items given (`batch.ts#requestBatch`), the one that became ready first first (`readyAt`), and among those with no time the lower request first. */
-export function readyRequests(workItems: readonly WorkItem[]): RequestBatch<WorkItem>[] {
-  const requests = [...new Set(workItems.flatMap(({ request }) => (request === null || request === undefined ? [] : [request])))];
-  const at = (batch: RequestBatch<WorkItem>): number => readyAt(batch.workItems) ?? Number.POSITIVE_INFINITY;
-  return requests
-    .map((request) => requestBatch(workItems, request))
-    .filter((batch) => batch.ready)
-    .sort((a, b) => at(a) - at(b) || a.request - b.request);
 }
 
 /** What the sidebar says beside "Questions": how many requests are ready with an open question, or nothing where none is. */

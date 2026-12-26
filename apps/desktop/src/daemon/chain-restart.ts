@@ -1,9 +1,9 @@
 // How a chain that rests, or that the daemon's end cut, starts again, decided
 // from what the chain's start (`daemon-chain-start.ts#ChainStartSubject`)
 // reads: whether a chain that rests in the state asked is started again, the
-// chain stored where a start again is refused, which rests `parked` where its
-// own open questions refuse the start of a chain the daemon's end cut or one
-// that was parked, and what a stage the daemon's end cut is owed at the next
+// chain stored where a start again is refused, which goes on waiting where a
+// wait refused it, for its request or for the answers to its own questions,
+// and is `stopped` otherwise, and what a stage the daemon's end cut is owed at the next
 // start: whether its process is ended, which
 // ledger entry is written for it, and that it keeps neither its process id
 // nor its session. Each function takes what the subject read, and each later
@@ -16,10 +16,11 @@
 import type { Chain, ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { DAEMON_ENDED } from "./chain/store";
-import { BATCH_WAITS, QUESTIONS_WAIT } from "./chain-start-refusal";
+import { StartWaits } from "./chain-start-refusal";
 import { failureAlone } from "./chain/taken-back";
 import type { LoggedUsage } from "./adapters/adapter";
 import { PARKED_SAYS, cutNotResumedSays, notResumedSays, notRestartedSays, usageNotResumedSays } from "./chain/says";
+import { notStartedSays } from "./prerequisite-hold";
 import { cutUsage } from "./stopped-usage";
 
 /** A work item as the start again of its chain reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
@@ -41,30 +42,49 @@ export function restartsFrom(item: RestartedItem | undefined, from: "parked" | "
   return from !== "rested" || (item.chain.atEnd === true && item.pullRequest?.state !== "merged");
 }
 
-/** How a chain was started again: from a park, from a rest at the end of its route, after the daemon's end cut it, or from a rest on its account's usage limit once nothing held it. */
-export type RestartedFrom = "parked" | "rested" | "cut" | "usage";
+/** How a chain was started again: from a park, from a rest at the end of its route, after the daemon's end cut it, from a rest on its account's usage limit once nothing held it, from a rest on the work it is built after once that merged, at its request's turn, from a park or from a rest on the request, or at a person's press on a chain that stopped, which its request held. */
+export type RestartedFrom = "parked" | "rested" | "cut" | "usage" | "prerequisites" | "request";
+
+/** The sentence of a chain that did not start again, from what refused the start, by how it was started again. */
+const STOPPED_SAYS: Record<RestartedFrom, (why: string) => string> = {
+  parked: notResumedSays,
+  rested: notRestartedSays,
+  cut: cutNotResumedSays,
+  usage: usageNotResumedSays,
+  prerequisites: notStartedSays,
+  request: notResumedSays,
+};
 
 /**
- * The chain stored where its start again is refused: `stopped`, with the
- * sentence of how it was started again and the refusal
- * (`chain/says.ts#notResumedSays`, `#notRestartedSays`, `#cutNotResumedSays`,
- * `#usageNotResumedSays`)
- * and the daemon's time, and the rest of the chain as it stands. A chain the
- * daemon's end cut, or one that was parked, whose start its own open
- * questions refuse, of its batch or not
- * (`chain-start-refusal.ts#BATCH_WAITS`, `#QUESTIONS_WAIT`), is stored
- * `parked` in place of `stopped`, with `chain/says.ts#PARKED_SAYS`, so the
- * answers to those questions start it: the cut one as it would rest had
- * nothing cut it, and the parked one where the person answered one kind of
- * its questions and the other stands open. Null where
- * the work item holds no chain, and the time is read only where one is
- * stored.
+ * The chain stored where a start Owlery makes again is refused, and where its
+ * request refuses a person's press on a chain that stopped
+ * (`daemon-chain-start.ts#ChainStartSubject.startInspection`), from what
+ * the start threw. It is one decision for each way a chain is started again
+ * (`RestartedFrom`), and the way only words a stop. Where a wait refused the
+ * start (`chain-start-refusal.ts#StartWaits`), the chain goes on waiting, so
+ * the answers start it: for its request it rests as its own run rests it
+ * (`chain-turn.ts#stepAct`), `rested` with `waits: "request"` and the wait's
+ * sentence, which the request's turn finds
+ * (`daemon-chain-start.ts#ChainStartSubject.startRequest`); for the answers
+ * to its own questions, of its batch or not, it is `parked` with
+ * `chain/says.ts#PARKED_SAYS`. Either keeps the stages and no mark of the rest before
+ * it (`Chain.atEnd`, `Chain.waits`, `Chain.resumesAt`). Any other refusal
+ * stores it `stopped`, with the sentence of how it was started again and the
+ * refusal (`STOPPED_SAYS`), and the rest of the chain as it stands but for
+ * the issues it waited for (`Chain.waitsFor`), which a stopped chain waits
+ * for no more. Each
+ * takes the daemon's time. Null where the work item holds no chain, and the
+ * time is read only where one is stored.
  */
-export function restartStopped(chain: Chain | null | undefined, from: RestartedFrom, why: string, now: () => number): Chain | null {
+export function restartStopped(chain: Chain | null | undefined, from: RestartedFrom, refused: unknown, now: () => number): Chain | null {
   if (!chain) return null;
-  if ((from === "cut" || from === "parked") && (why === BATCH_WAITS || why === QUESTIONS_WAIT)) return { ...chain, state: "parked", says: PARKED_SAYS, since: now() };
-  const says = from === "parked" ? notResumedSays(why) : from === "rested" ? notRestartedSays(why) : from === "usage" ? usageNotResumedSays(why) : cutNotResumedSays(why);
-  return { ...chain, state: "stopped", says, since: now() };
+  if (refused instanceof StartWaits) {
+    const { waits, says } = refused.wait;
+    const { stages } = chain;
+    return waits === "request" ? { state: "rested", says, stages, since: now(), waits: "request" } : { state: "parked", says: PARKED_SAYS, stages, since: now() };
+  }
+  const { waitsFor: _waitsFor, ...stands } = chain;
+  return { ...stands, state: "stopped", says: STOPPED_SAYS[from](refused instanceof Error ? refused.message : String(refused)), since: now() };
 }
 
 /** The stage a chain stored `stopped` was cut in by the daemon's end: its newest, where the store's load read it as failed with `chain/store.ts#DAEMON_ENDED`, whether or not a clause that names a copy follows it (`chain/taken-back.ts#failureAlone`), and it has no end; undefined otherwise. */
@@ -121,7 +141,7 @@ export async function cutEntry(cut: Pick<ChainStage, "kind" | "round" | "started
   return { ...entry, usage: cutUsage(logged, earlier), account: session.account, session: session.id, resumed: earlier.length === 0 ? null : session.id };
 }
 
-/** The chain stored after a cut stage's process is ended or found another's, so the stage keeps neither its process id nor its session (`bare`, `daemon-chain-start.ts#withoutLive`): null where the stage stored neither, which owes no write, or the work item holds no chain. The write is no stop of the chain, which keeps its request. */
+/** The chain stored after a cut stage's process is ended or found another's, so the stage keeps neither its process id nor its session (`bare`, `daemon-chain-start.ts#withoutProcess`): null where the stage stored neither, which owes no write, or the work item holds no chain. The write is no stop of the chain, which keeps its request. */
 export function withoutCutLive(chain: Chain | null | undefined, cut: ChainStage, bare: (stage: ChainStage) => ChainStage): Chain | null {
   if ((cut.pid === undefined && cut.session === undefined) || !chain) return null;
   return { ...chain, stages: chain.stages.map((each) => (each === cut ? bare(cut) : each)) };

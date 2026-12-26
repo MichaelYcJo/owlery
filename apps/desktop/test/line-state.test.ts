@@ -104,6 +104,15 @@ describe("lineState", () => {
     expect(lineState(written, [written], [], KINDS)).toEqual(state("waiting", "wrote", NOW - 9 * MINUTE));
   });
 
+  it("gives an open pull request whose hold is the person's the row `merge`, on row 15 after a request for changes, under a person's writing and over the pull request's own rows and a release's hold (#1641's M10)", () => {
+    const holding = (fields: Partial<PullRequest>, more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, inspection: CLEARED, pullRequest: { ...pullRequest("open"), ...fields }, ...more });
+    const rows = (...items: WorkItem[]) => items.map((item) => lineState(item, [item], [], KINDS));
+    expect(rows(holding({ personHold: "call" }), holding({ personHold: "base" }), holding({ personHold: "call", checks: "failed" }), holding({ personHold: "base", releaseHold: "0.8.0" }))).toEqual([0, 1, 2, 3].map(() => state("waiting", "merge")));
+    expect(rows(holding({ personHold: "call", changesHold: ["dana"] }), holding({ personHold: "call", comments: [wrote(1, NOW - 9 * MINUTE)] }), holding({ personHold: "call" }, { inspection: LAPSED }))).toEqual([state("waiting", "changes"), state("waiting", "wrote", NOW - 9 * MINUTE), state("lapsed", "lapsed")]);
+    // A pull request that is not open waits for no one, and one a daemon of an earlier build sent holds no such field, so the rows after it give the line (M14).
+    expect(rows(holding({ personHold: "call", state: "merged" }), holding({ personHold: "base", state: "closed" }), holding({}))).toEqual([state("finished", "merged"), state("finished", "closed"), state("cleared", "cleared")]);
+  });
+
   it("gives the row of a merge that waits for a release only to a cleared inspection with an open pull request, under every row before it", () => {
     const holding = (fields: Partial<PullRequest>, more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, inspection: CLEARED, pullRequest: { ...pullRequest("open"), releaseHold: "0.8.0", ...fields }, ...more });
     const rows = (...items: WorkItem[]) => items.map((item) => lineState(item, [item], [], KINDS));
@@ -174,7 +183,7 @@ describe("lineState", () => {
 
 describe("LineState", () => {
   /** A reader's table of this build's rows, each to the words it says, as a window keeps one. */
-  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", wrote: "wrote", changes: "changes", checks: "checks", check: "check", merged: "merged", closed: "closed", release: "release", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
+  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", wrote: "wrote", changes: "changes", merge: "merge", checks: "checks", check: "check", merged: "merged", closed: "closed", release: "release", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
 
   it("hands `why` over as any name, so a window that reads a later daemon's row it has no words for names what it does with it, and no lookup gives it undefined in silence", () => {
     // A daemon of a later build may send a row this build's rule does not hold (H1 hands `why` over as a string).

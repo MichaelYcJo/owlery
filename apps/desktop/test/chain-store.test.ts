@@ -34,6 +34,19 @@ describe("a chain as the store reads it", () => {
     expect(chainRead(chain({ waits: "prerequisites" }), 9)).toEqual(chain({ waits: "prerequisites", stages: [stage({ headlessId: null })] }));
   });
 
+  it("keeps the issues a chain that rests on the work its build is built after waits for through a restart, each its own fields alone, and reads them as none on any other chain and where a value is no list this build writes (#1248, H1)", () => {
+    const waitsFor = [{ issue: 7, says: "#7 (Login) has not merged into `main`" }, { issue: 9, says: "Owlery holds no work item for #9 on `main`" }];
+    const read = (more: object) => chainRead({ ...chain({ waits: "prerequisites" }), ...more } as Chain, 9);
+    expect(read({ waitsFor: waitsFor.map((each) => ({ ...each, extra: 1 })) })?.waitsFor).toEqual(waitsFor);
+    for (const other of [{ waits: "request" }, { waits: undefined }, { state: "stopped" }, { waitsFor: [] }, { waitsFor: "#7" }, { waitsFor: [waitsFor[0], { issue: "9", says: "" }] }, { waitsFor: [{ issue: 7 }] }, { waitsFor: [{ issue: 0, says: "" }] }]) expect(read({ waitsFor, ...other }), JSON.stringify(other)).not.toHaveProperty("waitsFor");
+  });
+
+  it("keeps that a person stopped a chain through a restart, on a stopped chain alone and where the value is true (#1248)", () => {
+    const read = (more: object) => chainRead({ ...chain({ state: "stopped" }), ...more } as Chain, 9);
+    expect(read({ stoppedByPerson: true })).toHaveProperty("stoppedByPerson", true);
+    for (const other of [{ stoppedByPerson: "yes" }, { stoppedByPerson: true, state: "rested" }, {}]) expect(read(other), JSON.stringify(other)).not.toHaveProperty("stoppedByPerson");
+  });
+
   it("keeps a chain that rests on its account's usage limit, with the time it goes on, and a stage that ended at that limit, through a restart, and reads a value no build writes as none (#74, H1, H2, S13)", () => {
     const limited = stage({ kind: "fix-pass", state: "failed", failure: "the usage limit of System default was reached, and it resets at 14:30", reached: "usage" });
     const held = chain({ waits: "usage", resumesAt: 1000, stages: [limited] });
@@ -87,6 +100,15 @@ describe("a chain as the store reads it", () => {
     const working = stage({ kind: "build", round: 1, state: "working", endedAt: null, headlessId: 9, pid: 4321 });
     expect(chainRead(chain({ state: "running", says: "The build of phase 1 is running.", stages: [working] }), 9)?.stages).toEqual([{ ...working, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null }]);
     for (const pid of [0, -1, 2.5, "4321", null]) expect(chainRead(chain({ stages: [{ ...stage(), pid } as unknown as ChainStage] }), 9)?.stages[0], JSON.stringify(pid)).toEqual(stage({ headlessId: null }));
+  });
+
+  it("keeps the files the stage the daemon's end cut was allowed to write, reads a value of another form as none, and drops the files an earlier build named beside them as changed (#469, H4; #2031, T14)", () => {
+    const read = (held: unknown): ChainStage | undefined => chainRead(chain({ state: "running", says: "The build of phase 1 is running.", stages: [{ ...stage({ state: "working", endedAt: null }), runFiles: held, runFilesChanged: held } as unknown as ChainStage] }), 9)?.stages[0];
+    expect(read([".vscode/tasks.json", ".mcp.json"])).toMatchObject({ state: "failed", runFiles: [".vscode/tasks.json", ".mcp.json"] });
+    expect(read([".mcp.json"])).not.toHaveProperty("runFilesChanged");
+    for (const held of [undefined, null, "a", {}, [], [1], [".mcp.json", null]]) {
+      expect(read(held), JSON.stringify(held)).not.toHaveProperty("runFiles");
+    }
   });
 
   it("keeps the session and the account of the stage the daemon's end cut, a session launched under no account among them, with those fields alone, and reads one of another form as none (S15, S16 of #141)", () => {

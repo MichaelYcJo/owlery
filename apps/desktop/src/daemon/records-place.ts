@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { type AcceptedInspectors, type HotfixShown, MARKER, ROOT, ROOT_MARKERS, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
 import { FIRST_LIST_VERSION, acceptedInspectors } from "./accepted-inspectors";
 import { commitRunner, execGit } from "./bounded-git";
+import { fileReadAt } from "./commit-reads";
 import { FIRST_PREFIX_VERSION, hotfixPrefix } from "./hotfix-prefix";
 import { FIRST_AICD_VERSION } from "./chain/record-names";
 import { repositoryFileText } from "./repository-file";
@@ -224,6 +225,16 @@ export function opensWithMarker(text: string | null): boolean {
 /** The root that stands in a working tree: `agentory` where its `README.md` is a root's, and null where it is not. */
 export function rootOf(folder: string): string | null {
   return opensWithMarker(textOf(join(folder, ROOT, "README.md"))) ? ROOT : null;
+}
+
+/** Whether a commit holds no records root: its `README.md` there does not open with a marker, or does not stand. A read git fails says false, which the log then says, so a branch is said to hold none only where git answered. */
+export async function rootlessAt(folder: string, commit: string): Promise<boolean> {
+  try {
+    return !opensWithMarker(await fileReadAt(folder, commit, `${ROOT}/README.md`));
+  } catch (error) {
+    console.error(`whether ${commit} of ${folder} holds a records root was not read: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
 }
 
 /** The workflow that stands in a working tree: Owlery's, or null where it does not. */

@@ -15,7 +15,6 @@ import { type BatchItem, type RequestBatch, holdsBatch, openInBatch } from "../s
 import type { Chain } from "../shared/protocol-chain";
 import type { Question } from "../shared/protocol-decisions";
 import type { QuestionBlock } from "./decision-record-text";
-import { notResumedSays } from "./chain/says";
 import { joinedWithAnd } from "./daemon-text";
 
 /** The questions of a work item's record as its request reads them: those of the record its worktree holds, or, where a person removed the folder by hand, those the daemon holds of it (`heldRecord`). */
@@ -48,8 +47,16 @@ export function holdSays(others: RequestBatch<BatchItem> | null, title: (id: num
   if (others === null) return null;
   const titled = (items: readonly BatchItem[]): string => joinedWithAnd(items.map(({ id }) => title(id)));
   const waiting = others.workItems.filter((item) => openInBatch(item.questions).length > 0);
-  if (waiting.length > 0) return `The work item waits for its request's answers: ${titled(waiting)}.`;
-  return others.framing.length === 0 ? null : `The work item waits for its request's other work items to be framed: ${titled(others.framing)}.`;
+  if (waiting.length > 0) return `${REQUEST_WAITS} for its request's answers: ${titled(waiting)}.`;
+  return others.framing.length === 0 ? null : `${REQUEST_WAITS} for its request's other work items to be framed: ${titled(others.framing)}.`;
+}
+
+/** What the sentences of a chain that rests on its request's hold open with: `holdSays`, and what `daemon-chain-start.ts#ChainStartSubject.startRequest` writes where nothing runs in the work item for now. */
+export const REQUEST_WAITS = "The work item waits";
+
+/** What a chain that rested on its request's hold waited for, as a sentence of the past, from the sentence it rested with. A sentence that opens otherwise gives the request alone. */
+export function waitedSays(says: string): string {
+  return says.startsWith(REQUEST_WAITS) ? `It waited${says.slice(REQUEST_WAITS.length)}` : "It waited for its request.";
 }
 
 /** Whether a request's batch still holds its work items at the request's turn: one of them holds no batch yet, or a question of the batch stands open. */
@@ -72,11 +79,6 @@ export function heldAgain(resting: Chain | undefined, says: () => string | null)
 export function startsAtTurn(chain: Chain | null | undefined, record: BatchRecord | null | undefined, resting: () => Chain | undefined): boolean {
   const parked = chain?.state === "parked" && !(record?.questions ?? []).some((question) => question.state.is === "open");
   return parked || resting() !== undefined;
-}
-
-/** The chain a request's turn stores where the start it made is refused: `stopped` with `chain/says.ts#notResumedSays` of the refusal, the stages it held and the daemon's time; and null where the work item holds no chain. The time is read only where a chain is stored. */
-export function turnStopped(chain: Chain | null | undefined, why: string, now: () => number): Chain | null {
-  return chain ? { state: "stopped", says: notResumedSays(why), stages: chain.stages, since: now() } : null;
 }
 
 /** A work item as the leave of a request reads it, each member as `repositories.ts#StoredWorkItem` holds it. */

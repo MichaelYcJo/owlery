@@ -410,7 +410,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const worktree = c.workItem(id)?.worktree ?? "";
     const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
     expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).decisions.filter(({ kind }) => kind === "local")).toEqual([
-      expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
+      expect.objectContaining({ kind: "local", decided: "The build of phase 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
     ]);
     expect(git(worktree, "ls-files", "--", ".env").trim()).toBe("");
     // The framer's stage, which wrote no `.env`, is marked with nothing.
@@ -431,7 +431,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const worktree = c.workItem(id)?.worktree ?? "";
     expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record what a failed stage changed on the machine");
     expect(committed(c, id).decisions.filter(({ kind }) => kind === "local")).toEqual([
-      expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
+      expect.objectContaining({ kind: "local", decided: "The build of phase 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
     ]);
     expect(git(worktree, "ls-files", "--", ".env", ".gitignore").trim()).toBe("");
   });
@@ -454,7 +454,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const chain = await c.chain(id, "stopped");
     expect([kinds(chain).at(-1), chain.stages.at(-1)?.state]).toEqual(["fix-pass", "failed"]);
     const worktree = c.workItem(id)?.worktree ?? "";
-    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The fix pass of round 1 made `.env` on the machine; git ignores it, so no commit carries it."]);
+    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The fix pass of round 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it."]);
     expect(git(worktree, "log", "--format=%s", "main..HEAD").split("\n")).not.toContain("chore: record what a failed stage changed on the machine");
   });
 
@@ -477,7 +477,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const worktree = c.workItem(id)?.worktree ?? "";
     const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
     expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).decisions.filter(({ kind }) => kind === "local")).toEqual([
-      expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` and made `.env.local` on the machine; a commit of the branch carries them, and Owlery sends no such file.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
+      expect.objectContaining({ kind: "local", decided: "The build of phase 1 ended with `.env` made and `.env.local` made since Owlery read the worktree before it; a commit of the branch carries them, and Owlery sends no such file.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
     ]);
   });
 
@@ -493,7 +493,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     expect([kinds(chain), chain.says]).toEqual([["frame", "build"], "The build of phase 1 failed: the worktree holds a change no commit holds outside the work item's directory, at .env."]);
     const worktree = c.workItem(id)?.worktree ?? "";
     expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record what a failed stage changed on the machine");
-    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The build of phase 1 made `.env` on the machine; no commit carries it."]);
+    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The build of phase 1 ended with `.env` made since Owlery read the worktree before it; no commit carries it."]);
   });
 });
 

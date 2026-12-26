@@ -32,7 +32,7 @@ import { COMMIT_LIMIT_MS, type CommitBounds } from "./bounded-git";
 import { ACT_WORDS, type HandAct, actTurn, commitMessageTaken, indexRequestTaken, saveTurn, whyNoCommitSays } from "./hand-git-act";
 import { commitStaged } from "./hand-commit";
 import type { GitHubCli } from "./github";
-import { PUSH_DOES, type PushDoes, pushWorkItem } from "./hand-push";
+import { NOT_PUSHED, PUSH_DOES, type PushDoes, pushWorkItem } from "./hand-push";
 import { saveFile, saveTaken } from "./hand-save";
 import { changeIndex } from "./index-acts";
 import type { Held, RepositoryStore } from "./repositories";
@@ -122,7 +122,8 @@ export class HandGitSubject {
    * to the branch of the remote the pull request stage pushes to, with the
    * person's `gh` where that rule lists pull requests, and answers `pushed`
    * with that branch, or an `error` whose message is why nothing was pushed,
-   * or that the upstream was not written (`hand-push.ts#pushWorkItem`). The work item is read in that
+   * or that the upstream was not written (`hand-push.ts#pushWorkItem`). A push is refused while a repository a stage planted stands in the worktree
+   * (`planted-gitlinks-kept.ts#whyNoGit`). The work item is read in that
    * turn; what holds a change of its route does not hold the push, and
    * neither does where the worktree's `HEAD` stands, since the push names
    * the branch's tip by its commit.
@@ -131,7 +132,10 @@ export class HandGitSubject {
     this.inTurn(socket, message, async () => {
       const { item } = this.readAgain(message.workItemId, "push");
       const { branch, worktree, baseCommit, baseBranch } = item;
-      const { limitMs, ended } = this.commitBounds();
+      const { limitMs, ended, holds } = this.commitBounds();
+      // The repository's `pre-push` hook may run a git that enters a repository a stage planted.
+      const held = (await holds?.(worktree)) ?? null;
+      if (held !== null) throw new Error(`${NOT_PUSHED}: ${held}`);
       const env = await this.commandEnvironment();
       const pushed = await pushWorkItem({ worktree, branch, baseCommit, baseBranch }, { env, limitMs: limitMs ?? COMMIT_LIMIT_MS, ...(ended === undefined ? {} : { ended }), github: () => this.githubCli(env, worktree, PUSH_DOES) });
       return { type: "pushed", requestId: message.requestId, workItemId: item.id, ...pushed };

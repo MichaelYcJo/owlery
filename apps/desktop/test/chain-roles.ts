@@ -531,6 +531,11 @@ export function asksInRoundOne(): Roles {
   return { proofer: (given) => `${given.round === 1 ? `${askBlock({ asks: "Does the greeting end with a full stop?", grounds: "The frame does not say." })}\n` : ""}${clean(given)}` };
 }
 
+/** Roles whose round 1 answers with the question of `asksInRoundOne` alone and no record, so the round fails. */
+export function asksWithNoRecord(): Roles {
+  return { proofer: () => askBlock({ asks: "Does the greeting end with a full stop?", grounds: "The frame does not say." }) };
+}
+
 /** A crafter's answer: what it opens with, then, after a blank line, what its work gave, where it gave anything. */
 export function answered(opens: string, worked: string | null): string {
   return worked === null ? opens : `${opens}\n\n${worked}`;

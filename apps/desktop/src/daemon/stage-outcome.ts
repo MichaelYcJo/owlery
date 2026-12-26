@@ -1,9 +1,12 @@
 // What a chain's stage decides, from the values its subject read
 // (`daemon-chain-stage.ts#ChainStageSubject.runStage`): the rank its session
 // waits for the machine with, the decision of the kind `local` an edit of a
-// `.env` file owes, the change of the record of decisions the stage's
+// `.env` file owes (the one an edit of a file another program runs owes is
+// `run-files.ts#runFilesDecision`'s, and the one a role's unsigned commit owes
+// `role-signing.ts#unsignedDecision`'s), the change of the record of decisions the stage's
 // commit carries, the stage as it ends, and, for a stage that failed, the
-// commit of its own that records that decision. The subject keeps every read,
+// commit of its own that records those decisions and the questions its answer
+// asked. The subject keeps every read,
 // session, listing, commit and throw, and their order, and calls each of
 // these where it decided inline before.
 import { join } from "node:path";
@@ -11,22 +14,23 @@ import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { HeadlessState } from "../shared/protocol-sessions";
 import type { QueueRank } from "./agent-queue";
 import type { LeavesStep } from "./chain/answers";
-import { ENV_HEAVY, type EnvEdit, envDecided, stageName } from "./chain/says";
+import { STAGE_QUESTIONS_SUBJECT } from "./chain/record-names";
+import { ENV_HEAVY, type EnvEdit, envDecided, stageDiffers, stageName } from "./chain/says";
 import { withStageQuestions } from "./chain/stage-questions";
 import { RECORD_FILE } from "./decision-record";
 import { type NewDecision, type NewStageQuestion, oneLine, readDecisionRecord, withDecision, withStep } from "./decision-record-text";
 import type { RecordChange } from "./stage-commit";
 
 /** The grounds of a decision of the kind `local` that marks an edit of a `.env` file. */
-export const ENV_GROUNDS = "Owlery read the hash of each `.env` file of the worktree before the stage and after it, and the `.env` files the stage's commits add or change, and marks none the repository names as one it commits on purpose unless git ignores it.";
+export const ENV_GROUNDS = "Owlery read the hash of each `.env` file of the worktree before the stage and after it, and the `.env` files that the commits made between the two reads add or change, and marks none the repository names as one it commits on purpose unless git ignores it. The reads do not say who wrote a file: the stage, the person or another program.";
 
 /** Why a stage failed whose session ended other than `finished` and named no error of its own. */
 export const SESSION_FAILED = "the session failed";
 
-/** The subject of the commit that records a failed stage's edit of a `.env` file, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
-const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
+/** The subject of the commit that records what a failed stage changed on the machine, with the questions it asked where it asked any, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
+export const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
 
-/** A decision of the kind `local`, as a stage's edit of a `.env` file owes it, and as a stage whose first answer was not committed owes it (`cut-commit.ts`). */
+/** A decision of the kind `local`, as a `.env` file or a file another program runs (`run-files.ts#runFilesDecision`) that differs after a stage owes it, as a stage's unsigned commit owes it where git's settings sign (`role-signing.ts#unsignedDecision`), and as a stage whose first answer was not committed owes it (`cut-commit.ts`). */
 export type LocalDecision = NewDecision & { kind: "local" };
 
 /** The rank a stage's session waits for the machine with: behind the stages of chains that already started one in their run where its own chain did not (`staged`), and among them where it did (`agent-queue.ts`). */
@@ -35,42 +39,42 @@ export function stageRank(staged: boolean): QueueRank {
 }
 
 /**
- * The decision of the kind `local` a stage owes, from the `.env` files of its
- * worktree it edited that Owlery marks (`env-files.ts#stageEnvEdits`): one
- * that names each file, what the stage did to it and where it stands
- * (`chain/says.ts#envDecided`), by `by`, heavy by `chain/says.ts#ENV_HEAVY`.
- * It is none where the stage edited no such file, and where the reads gave
- * none, as for a role whose grant writes nowhere or a list git did not give.
+ * The decision of the kind `local` a stage owes, from the `.env` files that
+ * differ between the reads around it and that Owlery marks
+ * (`env-files.ts#stageEnvEdits`): one that names each file, what became of it
+ * and where it stands (`chain/says.ts#envDecided`), and no writer, by `by`,
+ * heavy by `chain/says.ts#ENV_HEAVY`. It is none where no such file differs,
+ * and where the reads gave none, as for a role whose grant writes nowhere or a list git did not give.
  */
 export function envDecision(edits: readonly EnvEdit[] | null, kind: ChainStageKind, round: number, by: string): LocalDecision | null {
   if (edits === null || edits.length === 0) return null;
-  return { kind: "local", decided: envDecided(stageName(kind, round), edits), grounds: ENV_GROUNDS, heavy: ENV_HEAVY, by };
+  return { kind: "local", decided: envDecided(stageDiffers(stageName(kind, round)), edits), grounds: ENV_GROUNDS, heavy: ENV_HEAVY, by };
 }
 
 /**
  * The change of the record of decisions a stage's commit carries
  * (`stage-commit.ts#Place.left`): a step `left` for each action the answer
  * leaves (`chain/answers.ts#leftStepsOf`), by the role, then each question
- * the answer asks (`chain/stage-questions.ts#questionsOfStage`), then the
- * stage's decision of the kind `local` where it owes one; none where it owes
- * none of these. A question the record holds already is not written again
+ * the answer asks (`chain/stage-questions.ts#questionsOfStage`), then each
+ * decision of the kind `local` the stage owes, in the order given; none where
+ * it owes none of these. A question the record holds already is not written again
  * (`chain/stage-questions.ts#withStageQuestions`). A step that already stands `left` in the same words, by what it
  * does and how, is not left again, whoever left it: a stage that runs again
  * finds there the one its first answer left (`cut-commit.ts#withoutKept`).
  * One the person marked `taken` is left anew, since the action may be owed
- * again. Applying the change calls `taken` where it writes the decision, so
- * the subject knows the stage's own commit took the decision in, even where
+ * again. Applying the change calls `taken` where it writes such decisions, so
+ * the subject knows the stage's own commit took them in, even where
  * the stage fails after that commit.
  */
-export function stageChange(steps: readonly LeavesStep[], asks: readonly NewStageQuestion[], role: string, local: LocalDecision | null, taken: () => void): RecordChange | null {
-  if (steps.length === 0 && asks.length === 0 && local === null) return null;
+export function stageChange(steps: readonly LeavesStep[], asks: readonly NewStageQuestion[], role: string, locals: readonly LocalDecision[], taken: () => void): RecordChange | null {
+  if (steps.length === 0 && asks.length === 0 && locals.length === 0) return null;
   return (text) => {
     const stands = (written: string, step: LeavesStep): boolean => readDecisionRecord(written).steps.some(({ does, how, state }) => state === "left" && does === oneLine(step.does) && how === oneLine(step.how));
     const stepped = steps.reduce((written, step) => (stands(written, step) ? written : withStep(written, { ...step, by: role })), text);
     const asked = withStageQuestions(stepped, asks);
-    if (local === null) return asked;
+    if (locals.length === 0) return asked;
     taken();
-    return withDecision(asked, local);
+    return locals.reduce(withDecision, asked);
   };
 }
 
@@ -90,15 +94,24 @@ export function stageEnded(listed: ChainStage, failure: string | null, endedAt: 
   return failure !== null && reached !== undefined ? { ...ended, reached } : ended;
 }
 
+/** The questions of a failed stage's answer that the text of the record of decisions the head holds lacks (`chain/stage-questions.ts#withStageQuestions`): none where the stage's own commit stood before it failed, and none the stage handed back as the record has it. */
+export function questionsOwed(committed: string, asks: readonly NewStageQuestion[]): NewStageQuestion[] {
+  return asks.filter((ask) => withStageQuestions(committed, [ask]) !== committed);
+}
+
 /**
- * The commit of its own that records a failed stage's decision of the kind
- * `local` in the record of decisions of the work item's `directory`, since the
- * next stage's hash before it already holds the edit: none where the stage
- * owes no such decision, where its own commit took the decision in before
- * the stage failed (`taken`, which `stageChange` notes), and where the work
- * item has no directory.
+ * The commit of its own that a failed stage owes the record of decisions of
+ * the work item's `directory`: the questions its answer asked that no commit
+ * holds (`asks`), since the stage that runs again may not ask them, then its
+ * decisions of the kind `local`, since the next stage's reads before it
+ * already hold what they name, unless its own commit took them in before the stage
+ * failed (`taken`, which `stageChange` notes). None where it owes neither, and
+ * where the work item has no directory. `marks` says whether it holds such a
+ * decision, whose subject it then bears.
  */
-export function failedStageCommit(local: LocalDecision | null, taken: boolean, directory: string | null): { directory: string; files: [string]; subject: string; left: RecordChange } | null {
-  if (local === null || taken || directory === null) return null;
-  return { directory, files: [join(directory, RECORD_FILE)], subject: FAILED_STAGE_SUBJECT, left: (text) => withDecision(text, local) };
+export function failedStageCommit(asks: readonly NewStageQuestion[], locals: readonly LocalDecision[], taken: boolean, directory: string | null): { directory: string; files: [string]; subject: string; marks: boolean; left: RecordChange } | null {
+  const owed = taken ? [] : locals;
+  if ((asks.length === 0 && owed.length === 0) || directory === null) return null;
+  const marks = owed.length > 0;
+  return { directory, files: [join(directory, RECORD_FILE)], subject: marks ? FAILED_STAGE_SUBJECT : STAGE_QUESTIONS_SUBJECT, marks, left: (text) => owed.reduce(withDecision, withStageQuestions(text, asks)) };
 }

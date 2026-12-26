@@ -8,6 +8,7 @@ import { BASE_FETCH_MS, type BaseFetch } from "../../shared/protocol-repository"
 import type { RouteName } from "../../shared/protocol-route";
 import type { PaneKind, PaneKindInfo } from "../../shared/protocol-sessions";
 import { type PlanAnswered } from "./plan";
+import { COPIES_SAYS, shownText, whoseCommand } from "./shown-command";
 import { ageOf } from "./words";
 
 /** The first kind of pane that reports its agent's state: the one the "New work item" form starts on. */
@@ -116,9 +117,12 @@ function branchParts(plan: { branch: string; localBases: string[] }, picked: str
 /**
  * What the form shows under the name: what the creation does of the branch,
  * as `branchParts` says it for `picked`, the branch the "Branch" menu holds
- * or "" for none, and for `issues`, how many issues are picked; the folder the work item will get, and the setup its
- * repository names, before the person creates it: the copy where
- * `.worktreeinclude` stands, and the command `.worktreesetup` holds; and the
+ * or "" for none, and for `issues`, how many issues are picked; the folder the work item will get, and the setup it
+ * gets, before the person creates it: the copy where the setup names files,
+ * and the command that runs, with whether it is the person's own or the
+ * repository's, unless it is one of the repository's the person has not
+ * approved, where the form asks about it in its place
+ * (`setup-approval.ts#setupAsk`); and the
  * warning of the room the worktrees would take, one for each issue picked
  * and one where none is, where the daemon sent its disk
  * (`shared/machine.ts#planWarning`). With two issues or more picked, each
@@ -134,7 +138,7 @@ export function planLine(plan: FormPlan | null, repo: string, picked: string, is
   const shown = planOf(plan, repo);
   if (shown === null) return { branch: [], worktree: "", setup: "", warning: "", failed: false };
   if ("error" in shown) return { branch: [{ text: shown.error, fact: false }], worktree: "", setup: "", warning: "", failed: true };
-  const setup = [shown.includes ? "Copies the ignored files .worktreeinclude names from the main checkout." : null, shown.setupCommand === null ? null : `Then runs: ${shown.setupCommand.trim()}`].filter((sentence) => sentence !== null).join(" ");
+  const setup = [shown.includes ? COPIES_SAYS : null, shown.setupCommand === null || shown.setupCommandFrom === "unapproved" ? null : `Then runs ${whoseCommand(shown.setupCommandFrom)}: ${shownText(shown.setupCommand)}`].filter((sentence) => sentence !== null).join(" ");
   const warning = shown.disk === null ? "" : planWarning(shown.disk, Math.max(issues, 1));
   if (issues > 1) return { branch: [], worktree: "", setup, warning, failed: false };
   const branch = shown.held === null ? [{ text: shown.branch, fact: true }] : branchParts(shown, picked, issues > 0);

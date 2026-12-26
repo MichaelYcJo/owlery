@@ -40,6 +40,7 @@ import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { RouteSubject } from "./daemon-route";
 import type { UsageHoldSubject } from "./daemon-usage-hold";
+import type { WaitWordSubject } from "./daemon-wait-word";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
@@ -83,10 +84,12 @@ export interface Subjects {
   releaseNumber: Pick<ReleaseNumberSubject, "answerReleaseNumber"> | null;
   gate: GateSubject;
   openPullRequest: Pick<OpenPullRequestSubject, "openAtRequest">;
-  /** The chain's start's handlers: the press of the way back to a cleared inspection, and the press of "Retry pull request". */
+  /** The chain's start's handlers: the press of "New inspection", "First inspection" or "Continue chain", and the press of "Retry pull request". */
   chainStart: Pick<ChainStartSubject, "startInspection" | "startPullRequestStage">;
   /** The hold's turn on the usage limit's handler: the press of "Start now". */
   usageHold: Pick<UsageHoldSubject, "startPastHold">;
+  /** The person's word on a wait's handlers: the start of a build without work it waits for, and the stop of a chain that waits. */
+  waitWord: Pick<WaitWordSubject, "startWithout" | "stopWaiting">;
   reads: ReadsSubject;
   ledgerExport: Pick<LedgerExportSubject, "exportLedger">;
   diffs: DiffsSubject;
@@ -104,7 +107,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, carry, sharedGitHub, workItems, archive, creation, releases, releaseProposal, releaseNumber, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, workflowDrafts, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, carry, sharedGitHub, workItems, archive, creation, releases, releaseProposal, releaseNumber, gate, openPullRequest, chainStart, usageHold, waitWord, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, workflowDrafts, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -201,6 +204,8 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     startInspection: (socket, message) => chainStart.startInspection(socket, message),
     startPullRequestStage: (socket, message) => chainStart.startPullRequestStage(socket, message),
     startPastHold: (socket, message) => usageHold.startPastHold(socket, message),
+    startBuildWithout: (socket, message) => waitWord.startWithout(socket, message),
+    stopWaiting: (socket, message) => waitWord.stopWaiting(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
     readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),
