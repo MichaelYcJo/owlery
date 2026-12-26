@@ -15,7 +15,7 @@ No choice is left to the build.
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | the suite's layers before the built app run in four shards, and the rule on the count reads the job's limit; *Scope* 1 and 2, R1 | `node scripts/test-in-electron.mjs --project logic test/check-workflow.test.ts test/shards.test.ts` and `node scripts/test-in-electron.mjs --project process test/check-workflow-result.test.ts` in `apps/desktop`, and `node scripts/documents-check.mjs`; the run of `check` on the release's pull request, which the orchestrator reads, bound 60 minutes from the start of its first macOS job, within GitHub's five macOS jobs at once | done |
+| 1 | nothing | the suite's layers before the built app run in four shards, and the rule on the count reads the job's limit; *Scope* 1 and 2, R1 | `node scripts/test-in-electron.mjs --project logic test/check-workflow.test.ts test/shards.test.ts` and `node scripts/test-in-electron.mjs --project process test/check-workflow-result.test.ts` in `apps/desktop`, and `node scripts/documents-check.mjs`; the run of `check` on the release's pull request, which the orchestrator reads, bound 150 minutes from the start of its first macOS job. Its stages are the shards and `app`, up to 30 minutes each, after the attempts in which GitHub places no runner for a job: it cancels such a job after about 15 minutes, `rerun-unstarted.yml` reruns it once the attempt has ended, up to five attempts, and release 0.20.0's run took 125 minutes this way | done |
 
 ## Overlap with the release
 

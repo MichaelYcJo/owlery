@@ -5,7 +5,7 @@ The tree as read at `060c452a2`.
 ## Scope
 
 1. **The layers before the built app run in four shards on a pull request into `main`** (S1): the matrix, the deal's `--count` and the fallback's `--shard` of `.github/workflows/check.yml`.
-2. **The rule that chooses the count reads the job's limit too** (S2): `docs/testing.md` *The CI* and its Korean twin say when a shard near its limit moves the count, and what is left once the five macOS jobs are full.
+2. **The rule that chooses the count reads the job's limit too** (S2): `docs/testing.md` *`check` on GitHub* and its Korean twin say when a shard near its limit moves the count, and what is left once the five macOS jobs are full.
 
 Out, with why:
 
@@ -36,7 +36,7 @@ The work has no handover: it is one phase, and no message or setting changes.
 
 | Rule | Document |
 |---|---|
-| The count of shards also grows where a shard of a release's pull request ran more than 25 of its job's 30 minutes and the five macOS jobs hold one more, and where they do not, the suite's own work is cut | `docs/testing.md` and `docs/testing.ko.md`, *The CI*, the paragraph on the deal of the shards |
+| The count of shards also grows where a shard of a release's pull request ran more than 25 of its job's 30 minutes and the five macOS jobs hold one more, and where they do not, the suite's own work is cut | `docs/testing.md` and `docs/testing.ko.md`, *`check` on GitHub*, the paragraph on the deal of the shards |
 
 ## Statements of a rewritten fact
 
@@ -45,7 +45,7 @@ The work has no handover: it is one phase, and no message or setting changes.
 *Scope* items 1 and 2 change it.
 
 ```
-git grep -n -i -E 'three shards|3 shards|of 3$|count=3|/3$|so the count stayed 3' -- .github docs CLAUDE.md apps/desktop/scripts apps/desktop/test scripts
+git grep -n -i -E 'three shards|3 shards|of 3$|count=3|/3$|so the count stayed 3|count stays three' -- .github docs CLAUDE.md apps/desktop/measurements apps/desktop/scripts apps/desktop/test scripts
 ```
 
 | Statement | The build |
@@ -53,6 +53,7 @@ git grep -n -i -E 'three shards|3 shards|of 3$|count=3|/3$|so the count stayed 3
 | `.github/workflows/check.yml`, "The layers before the built app, in three shards" | rewritten |
 | `.github/workflows/check.yml`, the deal's `--count=3`, the matrix, the step's name and the fallback's `/3` | rewritten |
 | `docs/testing.md`, "On 2026-12-09 the draft pull request of issue #1030 dealt 3 shards", "so the count stayed 3" | stands: it tells a dated run, and the text after it says what moved the count since |
+| `apps/desktop/measurements/suite-times.md`, "the count stays three" | rewritten in the past tense |
 | `docs/roadmap.md`, the row of release 0.2.2 | stands: it says what that release brought |
 | `apps/desktop/test/shards.test.ts`, "into 3 shards" | stands: a case's own input |
 
