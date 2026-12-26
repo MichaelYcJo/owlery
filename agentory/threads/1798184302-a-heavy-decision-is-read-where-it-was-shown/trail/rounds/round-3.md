@@ -82,6 +82,11 @@ In `frame/design.md` S31's row of the directory, the last cell opens "Bring the 
 Bring the head's directory back, or the records root or its `README.md` where the worktree lost that, and take the branch out of the others, each by its path. The merge is then judged by the row above that fits
 ```
 
+```aicd
+verdict: fixed 4dfbe5e73
+answer: the finding's change stands: where `rootOf` reads no records root in the worktree, the hold brings back the root, or its `README.md` where the root's folder stands. `rootOf` gives null for a `README.md` that is missing, is not read or opens with another line, so the one condition holds each of them, and three walks in `heavy-merge-head.test.ts` take the root gone, the file gone and its first line changed to the merge. With the condition taken out the three fail. They stand in that file and not in `heavy-merge-walks.test.ts`, which took 64 s alone with them against 60. The nits in `gaps.md` are mended
+```
+
 ## Confirmations
 
 What matched: round 2's finding 1 holds for the states it named. Following the words of each hold once ends it, or leads to the next one the words name, in all 19 walks of `heavy-merge-walks.test.ts` and `heavy-merge-mended.test.ts`, and a commit that lapses the inspection is said before the person makes it. It takes no `confirms:` line, since the class it asked for has the member finding 1 gives.
