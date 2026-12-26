@@ -164,6 +164,8 @@ describe("a heavy decision the person is shown in the built app", () => {
 
   it("is read where large text leaves the middle of the view so little room that its tabs would run over the decision, and each tab is still reached by the keyboard", async () => {
     const { app } = await scene(["The drafts go to a file."]);
+    // The hold's sentence stands above the decision, and one that came after the view opened would push it out of so low a column.
+    await app.until(`document.querySelector('${line(1)} .says')?.textContent === ${JSON.stringify(WAITS)}`, "the line that waits for the read");
     // The page of a window of 1440 by 900 points whose text is drawn at 189%.
     await size(app, 760, 475);
     await open(app, 1);
