@@ -46,6 +46,11 @@ frame/design.md, S26, after "the merge is judged anew without waiting for the wa
 frame/design.md, S31, "and the hold says both ways it ends": and the hold says how it ends, by the file brought back and read or by a commit, and by a commit alone where a line was not read
 ```
 
+```aicd
+verdict: fixed edfe744c8
+answer: one function, `says.ts#headEndsSays`, chooses the words by the head and the worktree together: brought back and read, mended and committed, or committed alone, and each commit says it lapses the inspection and that "New inspection" follows. A line the head holds unread holds on the head from the start, whatever the worktree holds. The command names the branch and not `HEAD`, so it holds wherever the worktree stands, and the folder's hold names what to bring back and which others to change. A commit, the person's or Owlery's of a reversal, now makes the pull request due at once; the same words stood up to five minutes after it. `heavy-merge-walks.test.ts` and `heavy-merge-mended.test.ts` walk each row of S31's table by the words
+```
+
 ### 2. A work item whose branch has no records yet waits for the person to "put the work item's records right", with a notification, before anything is ready to merge
 
 ```aicd
@@ -81,6 +86,11 @@ A case of `heavy-merge-head.test.ts` that commits the folder away and sets `draf
 Where the head's own record cannot be read, the merge is held, `record`, whatever the worktree holds. Where the head holds no one directory that names the branch, no inspection is cleared there, so the merge is held with that reason and no `personHold`.
 ```
 
+```aicd
+verdict: fixed edfe744c8
+answer: the return in front of `mergeOwed` is gone, for the head's folder and for the worktree's alike, so `mergeOwed` alone orders what is said. The inspection is read in the head's own directory, so a worktree that lost its folder is still judged as inspected. A head with no one folder says that no inspection is cleared, or what comes before that, and the sentence for it is gone. The unread hold already stood in that order. 0e9fd26fb takes away a second condition on the base's turn that this left without use
+```
+
 ### 3. No case fails where a record at the head that is too large to read is taken for one that holds nothing, which lets the merge go
 
 ```aicd
@@ -104,6 +114,11 @@ Why it matters: `headRecord` is new, and the frame promises under S31's table th
 ```
 
 with `REPOSITORY_FILE_BYTES` imported from `../src/daemon/repository-file`.
+
+```aicd
+verdict: fixed 5976799b3
+answer: the finding's case stands, and fails where the catch gives a record that holds nothing
+```
 
 ### 4. In a narrow page the button "Conversations…" still lies over the decision the view opened on, so it stays unread in plain sight
 
@@ -129,6 +144,11 @@ Let the buttons scroll as the tabs now do. Probe 5 ran this: the decision is rea
 
 The comment over `#pane-area` ends "The header's buttons scroll in their own strip, so none is drawn over the column." A case at 945 by 330 beside the one at 760 by 475 holds it. The grounds of `plan.md:55` become "The panes' area is what holds the tabs and the sheet; the header's buttons scroll in a strip of their own", and `gaps.md:26` goes. Where the pass keeps the button as it is, both rows have to say what is so: one button, "Conversations…", reaches over the column, and the column hides the rest.
 
+```aicd
+verdict: fixed 888056d84
+answer: the whole row, "Side by side" with it, scrolls in one strip, since a strip of the pane's buttons alone kept no width under about 945 points. At 1440 and at 1230 points the head draws pixel for pixel as before in the dark and the light appearance, so no shot changed. Under about 800 points the panes keep less than 60 points and no button is seen whole, which `gaps.md` says
+```
+
 ### 5. The changelog says every missing or reworded file holds the merge, and one whose decision was read does not
 
 ```aicd
@@ -142,6 +162,11 @@ Why it matters: "Where that file is gone, emptied or worded otherwise, or its fo
 
 ```text
 - **A merge you gave Owlery is held on what the last commit holds too.** The merge takes that commit, and the view shows the file in the worktree. Where the commit holds a heavy decision you have not read and that file is gone, emptied or worded otherwise, Owlery holds the merge and says how to bring the file back so that you can read it. It holds it too where it cannot tell which folder is the work item's. A decision you read with the commit's own words stays read, whatever becomes of the file.
+```
+
+```aicd
+verdict: fixed bb681e09c
+answer: the text of the finding stands in line 11, and line 10 says what a commit of the mended file costs
 ```
 
 ## Confirmations
