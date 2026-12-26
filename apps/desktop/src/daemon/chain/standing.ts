@@ -92,11 +92,12 @@ async function buildStands(worktree: string, baseHead: string, head: string, dir
   return directory === null ? paths.length > 0 : paths.some((path) => !inFolder(path, directory));
 }
 
-/** The first of the names that names a commit in the worktree, as that commit, or as the name itself where `known` holds it, the names the caller read as naming one, for which git is not asked. Null where none names one. */
-async function firstNamed(worktree: string, names: readonly (string | null)[], known: readonly string[] = []): Promise<string | null> {
+/** What the first of the names that names a commit in the worktree gives: what `known` holds for it, the names the caller read already, each with what git reads the commit by or null where it names none, and otherwise the commit git gives. Null where none names one. */
+async function firstNamed(worktree: string, names: readonly (string | null)[], known: ReadonlyMap<string, string | null>): Promise<string | null> {
   for (const name of new Set(names)) {
-    if (name !== null && known.includes(name)) return name;
-    const commit = name === null ? null : await commitNamed(worktree, name);
+    if (name === null) continue;
+    const read = known.get(name);
+    const commit = read === undefined ? await commitNamed(worktree, name) : read;
     if (commit !== null) return commit;
   }
   return null;
@@ -105,18 +106,19 @@ async function firstNamed(worktree: string, names: readonly (string | null)[], k
 /**
  * Whether the branch holds a build at `head` as the chain reads it there
  * (`buildStands`, which `standingOf` reads `Standing.built` by), whatever
- * the routing names: against the base round 1's record names at `head`, or
- * `base` where the head holds no such record, and where that names no commit
+ * the routing names: against the base round 1's record names at `head`, where
+ * the head holds that record, and otherwise, or where that names no commit,
  * against the first of `stored` that names one, the bases the caller holds as
- * `standingOf` takes them. So a base branch that is gone makes no build.
- * `directory` is the work item's, a folder of `worktree`, or null where none
- * is found, so every path counts. `known` holds the bases whose names the
- * caller already read as naming a commit, which git is not asked of again. It
+ * `standingOf` takes them. So a merge of a base branch whose name no `target:`
+ * line takes is no build (`roundBase` names such a base by a commit), and
+ * neither is a base branch that is gone. `directory` is the work item's, a folder of `worktree`, or null where none
+ * is found, so every path counts. `known` holds the bases the caller already
+ * read, as `firstNamed` takes them, which git is not asked of again. It
  * throws where no base names a commit, and git's words.
  */
-export async function buildAt(worktree: string, directory: string | null, head: string, base: string, stored: readonly (string | null)[], known: readonly string[] = []): Promise<boolean> {
+export async function buildAt(worktree: string, directory: string | null, head: string, stored: readonly (string | null)[], known: ReadonlyMap<string, string | null> = new Map()): Promise<boolean> {
   const recorded = directory === null ? null : await recordedBase(worktree, directory, head);
-  const baseHead = await firstNamed(worktree, [recorded ?? base, ...stored], known);
+  const baseHead = await firstNamed(worktree, [recorded, ...stored], known);
   if (baseHead === null) throw new Error(`no base of the branch names a commit at ${head}`);
   return buildStands(worktree, baseHead, head, directory === null ? null : relative(worktree, directory));
 }
@@ -418,8 +420,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const implementation = route?.implementation ?? null;
   // The build is read where a step reads it: the judgment of a route left to the orchestrator, the frame and the build.
   const reads = left !== null || planning === "framer" || implementation === "crafter";
-  // A base whose name is gone is read at the first base the caller holds that names a commit, as `buildAt` reads it. Where none does, git could not say whether a build stands, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
-  const builtFrom = reads ? (baseHead ?? (await firstNamed(worktree, stored))) : null;
+  // The build is read against the bases `buildAt` reads it against, and never first against `base`, a commit where the `target:` line takes no such branch's name (`roundBase`), from which the base's own commits would count. `base` comes last, for a caller that stores none. Where none names a commit, git could not say whether a build stands, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
+  const builtFrom = reads ? await firstNamed(worktree, [first, ...stored, base], new Map([...asked, [against, baseHead]])) : null;
   const built = reads && (builtFrom === null || (await buildStands(worktree, builtFrom, head, from(directory))));
   const design = planning === "framer" ? await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE)) : null;
   const framed = design !== null;

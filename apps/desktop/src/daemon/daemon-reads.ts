@@ -21,7 +21,7 @@ import { branchReadChange } from "./branch-read-change";
 import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
 import { ROUTING_TRAILERS_READ } from "./chain/record-names";
-import { buildAt, buildOwedAt, recordedBase, roundBase, takenWorkSays } from "./chain/standing";
+import { buildAt, buildOwedAt, recordedBase, takenWorkSays } from "./chain/standing";
 import type { QueueChange } from "./change-queue";
 import { blobAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
@@ -408,7 +408,7 @@ export class ReadsSubject {
    */
   private async builtOf(item: Held["item"], repo: string, baseCommit: string, head: string, baseNamed: boolean, place: RecordPlace | null): Promise<boolean | null> {
     try {
-      return await buildAt(place?.folder ?? repo, place?.directory ?? null, head, roundBase(item.baseBranch, baseCommit, head), [item.baseBranch, baseCommit], [baseCommit, ...(baseNamed && item.baseBranch !== null ? [item.baseBranch] : [])]);
+      return await buildAt(place?.folder ?? repo, place?.directory ?? null, head, [item.baseBranch, baseCommit], new Map([baseCommit, ...(baseNamed && item.baseBranch !== null ? [item.baseBranch] : [])].map((base) => [base, base] as const)));
     } catch (error) {
       console.error(`whether work item ${String(item.id)} holds a build was not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;

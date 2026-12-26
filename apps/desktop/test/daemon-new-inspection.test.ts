@@ -47,6 +47,16 @@ const decidedWork = world(async () => {
 });
 /** The work item `Cleared work` with its one commit and no records. */
 const builtWork = world(() => stageWorld("built"));
+/** A base branch's name git takes and a round block's `target:` line does not (`record-blocks.ts#ROUND_BASE`). */
+const ODD_BASE = "release/1.0+rc";
+/** The same as `builtWork`, whose base branch has that name. */
+const oddBaseWork = world(async () => {
+  const built = await stageWorld("built");
+  git(built.made.repo, "branch", "-m", "main", ODD_BASE);
+  const workItems = built.workItems.map((item) => ({ ...item, baseBranch: ODD_BASE }));
+  writeFileSync(join(built.runDir, "work-items.json"), JSON.stringify(workItems));
+  return { ...built, workItems };
+});
 
 describe("the press of the control that starts the chain", () => {
   type Client = Awaited<ReturnType<typeof client>>;
@@ -309,6 +319,28 @@ describe("the press of the control that starts the chain", () => {
     git(a.repo, "merge", "--quiet", "--no-edit", branchOf(a));
     await c.until(() => (c.workItem(a.id)?.built === false ? true : undefined));
     expect(await offered(head(a.worktree))).toHaveProperty("refused");
+  });
+
+  it("reads a merge of the base as no build where the base branch has a name no `target:` line takes: with nothing built it offers and starts nothing, and with a build beside the merge the first inspection, whose press starts the chain (W20 of #927)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: oddBaseWork, roleAdapter: adapter, commitPollMs: 100 });
+    const a = workItems[0]!;
+    git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "");
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "whole", destination: "pull-request", answered: TODAY }));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    write(a.repo, "base.txt", "The base's own\n");
+    commitAll(a.repo, "feat: the base moves");
+    git(a.worktree, "merge", "--quiet", "--no-edit", ODD_BASE);
+    const readAt = (commit: string) => c.until(() => (c.workItem(a.id)?.branchHead === commit ? c.workItem(a.id) : undefined));
+    const merged = await readAt(head(a.worktree));
+    // The branch is ahead of its base by the routing and the merge, so the base is found, and its own commit is on the branch.
+    expect([merged.baseBranch, merged.aheadOfBase, merged.buildCommits]).toEqual([ODD_BASE, 2, 2]);
+    expect(inspectionOffer(merged)).toHaveProperty("refused");
+    expect([(await press(c, 1, a.id)).type, started]).toEqual(["error", []]);
+    write(a.worktree, "feature.txt", "A greeting\n");
+    expect(inspectionOffer(await readAt(commitAll(a.worktree, "feat: greet")))).toEqual({ offers: "first" });
+    expect(await press(c, 2, a.id)).toMatchObject({ type: "inspectionStarted", offered: "first" });
+    await c.until(() => (started.length > 0 ? true : undefined));
   });
 
   it("offers and starts nothing with nothing built once the base branch is gone, and still offers the first inspection of a build there (W20 of #927)", async () => {
