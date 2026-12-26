@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { POLICY_DEFAULT, policyRootOf, readJudgmentTip } from "../src/daemon/release-settle-judgment-git";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
+import { METHODS, commitFiles, secondRelease } from "./shipped-release";
 import { world } from "./worlds";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -102,6 +103,27 @@ const repository = world(() => {
 });
 
 describe("what a commit of the release's branch holds for the judgment", () => {
+  it.each(METHODS)("leaves out the directory an earlier release of the branch shipped and kept, where that release was shipped by a %s and its tag's merge never came back, and places the release's own by their merges (#1744's S1, S2)", async (how) => {
+    const { repo, remove } = temporaryRepository();
+    cleanups.push(remove);
+    commitFiles(repo, "chore: add the records root", { "agentory/README.md": `${MARKER}\n` });
+    secondRelease(repo, how);
+    commitFiles(repo, "feat: more of the second release (#3)", { [`${T}/0-more/routing.md`]: routing("feat/more") });
+    expect((await readJudgmentTip(repo, BRANCH, BRANCH)).directories.map(({ directory, design }) => [directory, design])).toEqual([
+      [`${T}/2-new`, true],
+      [`${T}/0-more`, false],
+    ]);
+  });
+
+  it("places a directory a release removed and that came again since by the commit that brought it again, where a merge commit shipped that release (#1744)", async () => {
+    const { repo, remove } = temporaryRepository();
+    cleanups.push(remove);
+    commitFiles(repo, "chore: add the records root", { "agentory/README.md": `${MARKER}\n` });
+    secondRelease(repo, "merge");
+    commitFiles(repo, "feat: the first release's work again (#3)", { [`${T}/1-gone/routing.md`]: routing("feat/gone") });
+    expect((await readJudgmentTip(repo, BRANCH, BRANCH)).directories.map(({ directory }) => directory)).toEqual([`${T}/2-new`, `${T}/1-gone`]);
+  });
+
   it("lists the release's directories in the order their work merged since the tag, by squash or by merge and by the first add of a routing.md added twice, those of no adding commit last, and leaves out the released ones and the branch's own work (H2)", async () => {
     const w = await repository.copy(cleanups);
     const read = await readJudgmentTip(w.repo, BRANCH, BRANCH);

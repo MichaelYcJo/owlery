@@ -20,10 +20,11 @@
 // tree lacks the record: a record may stand behind each, so none is read as
 // nothing. A notice of the reader is
 // named and keeps nothing. The release's work items are the directories the
-// working tree holds and the previous release's tag does not.
+// working tree holds and no earlier release shipped, as
+// `earlier-releases.ts` reads the earlier releases of `HEAD` (issue #1744).
 //
-// `readSettle` reads the working tree and asks git four things alone: the
-// newest release tag, the directories that tag holds, the subject of the
+// `readSettle` reads the working tree and asks git these things alone: the
+// earlier releases, the directories they shipped, the subject of the
 // commit that added each directory's `routing.md`, and each record `HEAD`
 // holds that the working tree lacks. It writes nothing.
 //
@@ -44,6 +45,7 @@ import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
 import { filesIssue } from "../shared/finding-step";
 import { ROOT } from "../shared/protocol-repository";
+import { earlierReleases, heldIn } from "./earlier-releases";
 import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
@@ -76,7 +78,7 @@ export interface SettleReading {
   root: string | null;
   kept: KeptDirectory[];
   notices: { directory: string; line: number; why: string }[];
-  /** The ref the release is read from, or null where none is reachable and every work item is the release's. */
+  /** The ref the release is read from: the one the person named, or the earlier release of the highest version (`earlier-releases.ts#EarlierReleases`), and null where no release stands before `HEAD` and every work item is the release's. */
   since: string | null;
   release: ListedWorkItem[];
 }
@@ -144,17 +146,6 @@ function recordText(folder: string, path: string): string | null {
   }
 }
 
-/** The newest release tag reachable from the commit, `HEAD` by default, or null where git lists none. `git describe` exits alike where no tag stands and where it could not read, so where it fails git is asked for the list of those tags, and with one on it, or with no list read, the failure is thrown with git's words: a tag not read is no release that never came. */
-function newestTag(folder: string, commit = "HEAD"): string | null {
-  const names = "v[0-9]*";
-  try {
-    return git(folder, "describe", "--tags", "--abbrev=0", "--match", names, commit).trim() || null;
-  } catch (error) {
-    if (git(folder, "tag", "--list", "--merged", commit, names).trim() === "") return null;
-    throw error;
-  }
-}
-
 /** The pull request the commit that added the file came in by, or null where its subject names none or no commit added it. */
 function pullRequestOf(folder: string, path: string): number | null {
   const subject = git(folder, "log", "-1", "--diff-filter=A", "--format=%s", "--", path).trim();
@@ -207,16 +198,18 @@ function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
  * as a settle that removed a directory and was stopped before its commit
  * leaves it, the record `HEAD`
  * holds decides whether the directory is kept, and nothing else. `since` names
- * the previous release, by default the newest tag reachable from `HEAD`.
- * Throws where git cannot read `since`, the newest tag or `HEAD`, and where a
- * record stands and cannot be read.
+ * the previous release, whose tree alone then says which directories are
+ * none of the release's; by default they are those the earlier releases of
+ * `HEAD` shipped (`earlier-releases.ts`). Throws where git cannot read
+ * `since`, the earlier releases or `HEAD`, and where a record stands and
+ * cannot be read.
  */
 export function readSettle(folder: string, since?: string): SettleReading {
   const root = rootOf(folder);
   if (root === null) return { root, kept: [], notices: [], since: since ?? null, release: [] };
   const threads = `${root}/threads`;
-  const from = since ?? newestTag(folder);
-  const before = new Set(from === null ? [] : git(folder, "ls-tree", "-z", "--name-only", from, `${threads}/`).split("\0").filter((path) => path !== ""));
+  const earlier = since === undefined ? earlierReleases(folder) : { since, trees: [since] };
+  const before = heldIn(folder, earlier.trees, threads);
   const head = headOf(folder, threads);
   const standing = directoriesIn(folder, threads);
 
@@ -249,7 +242,7 @@ export function readSettle(folder: string, since?: string): SettleReading {
     if (rows.length > 0) kept.push({ directory: `${threads}/${id}`, rows });
   }
   kept.sort((a, b) => (a.directory < b.directory ? -1 : a.directory > b.directory ? 1 : 0));
-  return { root, kept, notices, since: from, release };
+  return { root, kept, notices, since: earlier.since, release };
 }
 
 /** A directory the commit holds that the settle would remove, or that the reader cannot read: `why` is the reader's reason where it cannot, and null where the directory reads and no row keeps it. */
@@ -264,7 +257,7 @@ export interface SettledReading {
   commit: string;
   /** The records root's name, or null where the commit holds none. */
   root: string | null;
-  /** The newest release tag reachable from the commit, or null where none is. */
+  /** The earlier release of the commit of the highest version (`earlier-releases.ts#EarlierReleases`), or null where none stands. */
   since: string | null;
   /** Each directory of the release under `<root>/threads/` at the commit that no row keeps, in the order git lists them. The commit's records read settled where none stands, and the close also reads the version files there (`release-close.ts#closeOwed`, #1698's `frame/design.md` H5). */
   unsettled: UnsettledDirectory[];
@@ -299,8 +292,10 @@ export interface CommitReading {
   commit: string;
   /** The records root's name, or null where the commit holds none. */
   root: string | null;
-  /** The newest release tag reachable from the commit, or null where none is or the commit holds no records root. */
+  /** The earlier release of the commit of the highest version (`earlier-releases.ts#EarlierReleases`), or null where none stands or the commit holds no records root. */
   since: string | null;
+  /** The commits whose trees hold what the earlier releases shipped (`earlier-releases.ts#EarlierReleases`), none where `since` is null. */
+  earlier: string[];
   /** Each directory under `<root>/threads/` at the commit, in the order git lists them. An entry there that is no directory and no link, a file among them, is none. */
   directories: DirectoryAt[];
 }
@@ -312,8 +307,8 @@ export interface CommitReading {
  * `closing-memo.ts#memoKeeps` of its `gaps.md` that keep it, and the reader's
  * reason where either cannot be read.
  * Where the commit holds no records root, it holds no directory. With
- * `released` false, each directory the newest release tag reachable from the
- * commit holds is left out, and its files are not read. Every record and
+ * `released` false, each directory an earlier release of the commit shipped
+ * (`earlier-releases.ts`) is left out, and its files are not read. Every record and
  * memo is read by one `git cat-file --batch` that it awaits, so a commit of
  * many directories holds the daemon's thread no longer than one of a few;
  * where git ends that batch, each is read alone, at the batch's own limit. A
@@ -321,19 +316,19 @@ export interface CommitReading {
  * among them, or holds as no file, is unread, naming the object; where it
  * was read alone, also with git's words where git printed any, and otherwise
  * with the message of the read's error, as for a read that ended with no
- * exit code. Throws where git cannot read the commit or the newest release
- * tag, with what git said. It reads no working tree and writes nothing.
+ * exit code. Throws where git cannot read the commit or its earlier
+ * releases, with what git said. It reads no working tree and writes nothing.
  */
 export async function readCommit(folder: string, revision: string, released = true): Promise<CommitReading> {
   const commit = git(folder, "rev-parse", "--verify", `${revision}^{commit}`).trim();
   const readme = entryAt(folder, commit, `${ROOT}/README.md`);
-  if (readme === null || !FILE_MODES.includes(readme.mode) || !opensWithMarker(git(folder, "cat-file", "blob", readme.object))) return { commit, root: null, since: null, directories: [] };
+  if (readme === null || !FILE_MODES.includes(readme.mode) || !opensWithMarker(git(folder, "cat-file", "blob", readme.object))) return { commit, root: null, since: null, earlier: [], directories: [] };
   const threads = `${ROOT}/threads`;
-  const from = newestTag(folder, commit);
-  const reading = (directories: DirectoryAt[]): CommitReading => ({ commit, root: ROOT, since: from, directories });
+  const { since, trees } = earlierReleases(folder, commit);
+  const reading = (directories: DirectoryAt[]): CommitReading => ({ commit, root: ROOT, since, earlier: trees, directories });
   const place = entryAt(folder, commit, threads);
   if (place?.mode === "120000") return reading([{ directory: threads, unread: `${threads} is a link, and the settle reads work items' directories only where one stands`, rows: [], gaps: [], memo: null }]);
-  const before = new Set(from === null ? [] : git(folder, "ls-tree", "-z", "--name-only", from, `${threads}/`).split("\0").filter((path) => path !== ""));
+  const before = heldIn(folder, released ? [] : trees, threads);
   const head = headOf(folder, threads, commit);
   const entries: { mode: string; directory: string; id: string }[] = [];
   for (const entry of git(folder, "ls-tree", "-z", commit, "--", `${threads}/`).split("\0")) {
@@ -341,7 +336,7 @@ export async function readCommit(folder: string, revision: string, released = tr
     if (match === null) continue;
     const [, mode, directory] = match as unknown as [string, string, string];
     if (mode !== "040000" && mode !== "120000") continue;
-    if (!released && before.has(directory)) continue;
+    if (before.has(directory)) continue;
     entries.push({ mode, directory, id: directory.slice(threads.length + 1) });
   }
   // One git prints every record and every closing memo, as "<object> <type> <size>\n<bytes>\n" for each object on its input in their order, and "<object> missing\n" for one the store lacks or whose head it cannot read. Git ends the whole batch, exiting other than 0, at an object whose head it reads and whose bytes it cannot, as a truncated loose object does; each object is then read alone, awaited one at a time, so that record keeps its directory with git's words and every other one still reads.
@@ -411,14 +406,14 @@ export async function readCommit(folder: string, revision: string, released = tr
  * #1107, `frame/design.md` H2), the part of settled that is no version file
  * (#1698's `frame/design.md` H5, `release-close.ts#closeOwed`), read from
  * git's objects alone through `readCommit`: no directory stands
- * under the records root's `threads/` at the commit that the newest release
- * tag reachable from the commit does not hold, other than a directory a
+ * under the records root's `threads/` at the commit that no earlier release
+ * of the commit shipped (`earlier-releases.ts`), other than a directory a
  * settle keeps, one whose `decisions.md` holds a row of `rowsOf` or whose
  * `gaps.md` gives a reason of `closing-memo.ts#memoKeeps`. Where the commit holds no records
  * root, it reads settled. A directory that is a link, and one whose
  * `decisions.md` or `gaps.md` is a link or a file git cannot read, is
  * unsettled where no row keeps it, with the reader's reason. Throws where
- * git cannot read the commit or that tag, with what git said. It reads no
+ * git cannot read the commit or its earlier releases, with what git said. It reads no
  * working tree and writes nothing.
  */
 export async function readSettledAt(folder: string, revision: string): Promise<SettledReading> {
@@ -549,7 +544,7 @@ export function command(args: readonly string[], cwd: string, print: Printer): n
   for (const notice of reading.notices) lines.push(`notice ${notice.directory}/${RECORD_FILE}:${notice.line}: ${notice.why}`);
   const count = reading.kept.length;
   lines.push(count === 0 ? "Kept no directory." : `Kept ${count} ${count === 1 ? "directory" : "directories"} with an open row.`);
-  lines.push("", reading.since === null ? "The release's work items are every work item: no release tag is reachable from HEAD." : `The release's work items are those added since ${reading.since}.`, "");
+  lines.push("", reading.since === null ? "The release's work items are every work item: no release tag shares a commit with HEAD." : `The release's work items are those added since ${reading.since}.`, "");
   print.out(`${lines.join("\n")}\n${listMarkdown(reading)}`);
   return reading.kept.length === 0 ? 0 : 1;
 }

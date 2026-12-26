@@ -482,7 +482,7 @@ describe("the settle the daemon starts in a release's close", () => {
           tipOf(w, () => write(w.repo, `${T}/0-old/routing.md`, routing("feat/old")));
           git(w.repo, "tag", "v0.7.0", BRANCH);
         },
-        "describe --tags ",
+        "tag --no-column ",
         { others: pullLine(85, "feat: more work", "open") },
       );
       await run.release((release) => release.close?.says?.includes("fatal: refused") === true);

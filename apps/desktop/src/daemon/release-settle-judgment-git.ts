@@ -79,12 +79,15 @@ async function designsAt(folder: string, commit: string, threads: string): Promi
  * work item squashed into the release's branch is placed by its squash, and
  * one merged by a merge commit by that merge, since a merge's change is read
  * against its first parent. A commit that removes one `routing.md` and adds
- * a like one adds it, read with no detection of renames. `since`, the newest
- * release tag, bounds the read, so a directory added again since the tag is
- * placed by that add.
+ * a like one adds it, read with no detection of renames. `earlier`, the
+ * commits `settle.ts#CommitReading` names for the earlier releases, bounds
+ * the read to the commits they do not hold, so a directory added again since
+ * is placed by that add. A release squashed or rebased into the default
+ * branch holds none of the branch's commits it shipped, so one removed and
+ * added again across it is placed by its first add.
  */
-async function mergeOrder(folder: string, commit: string, threads: string, since: string | null): Promise<Map<string, number>> {
-  const printed = await gitOut(folder, ["log", "--reverse", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--diff-filter=A", "--name-only", "--format=", "-z", since === null ? commit : `${since}..${commit}`, "--", `${threads}/`]);
+async function mergeOrder(folder: string, commit: string, threads: string, earlier: readonly string[]): Promise<Map<string, number>> {
+  const printed = await gitOut(folder, ["log", "--reverse", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--diff-filter=A", "--name-only", "--format=", "-z", commit, ...earlier.map((held) => `^${held}`), "--", `${threads}/`]);
   const order = new Map<string, number>();
   for (const path of printed.split(/[\0\n]/u)) {
     const parts = path.startsWith(`${threads}/`) ? path.slice(threads.length + 1).split("/") : [];
@@ -100,8 +103,8 @@ async function mergeOrder(folder: string, commit: string, threads: string, since
  * *User scenarios & acceptance*, the paragraph above the table): the
  * commit's full id; the policy root, where the commit holds it as a
  * directory; and the release's directories there, the directories under the
- * records root's `threads/` that the newest release tag reachable from the
- * commit does not hold and whose `routing.md` does not declare `branch`,
+ * records root's `threads/` that no earlier release of the commit shipped
+ * (`earlier-releases.ts`) and whose `routing.md` does not declare `branch`,
  * each with whether it holds a `frame/design.md`, how its `gaps.md` reads
  * and why the settle's reader cannot read it (`settle.ts#readCommit`), in the
  * order their work merged (`mergeOrder`), a directory whose `routing.md` no
@@ -113,7 +116,7 @@ export async function readJudgmentTip(folder: string, revision: string, branch: 
   const reading = await readCommit(folder, revision, false);
   if (reading.root === null) return { commit: reading.commit, policyRoot: null, directories: [] };
   const threads = `${reading.root}/threads`;
-  const [declared, designs, order, policyRoot] = await Promise.all([declaredAt(folder, reading.commit, threads), designsAt(folder, reading.commit, threads), mergeOrder(folder, reading.commit, threads, reading.since), policyRootAt(folder, reading.commit, reading.root)]);
+  const [declared, designs, order, policyRoot] = await Promise.all([declaredAt(folder, reading.commit, threads), designsAt(folder, reading.commit, threads), mergeOrder(folder, reading.commit, threads, reading.earlier), policyRootAt(folder, reading.commit, reading.root)]);
   const placed = (directory: string): number => order.get(directory) ?? order.size;
   const directories = reading.directories
     .filter(({ directory }) => declared.get(directory) !== branch)

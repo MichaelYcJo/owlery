@@ -35,8 +35,9 @@ import { settled } from "./daemon-run";
 import { stageDiskSays } from "../src/renderer/view/machine";
 import { READING } from "./daemon-machine-cases";
 import { told } from "./daemon-role-sessions-cases";
-import { BRANCH, F, NOW, RELEASE, T, settling, write } from "./release-settle-world";
+import { BRANCH, F, NOW, RELEASE, T, routing, settling, write } from "./release-settle-world";
 import { git } from "./repositories";
+import { ship } from "./shipped-release";
 
 /** A closing memo of the form before this one, which the settler rewrites. */
 const OLD_MEMO = ["# Closing memo: 1-a", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| The run | the orchestrator |", ""].join("\n");
@@ -201,6 +202,23 @@ describe("the settler's judgment of a release's settle", () => {
     // Later reads find the pull request open, and start no second session.
     await begunSessions(w, run, adapter, 1);
     expect(w.opened(branch)).toHaveLength(1);
+  });
+
+  it("hands the settler the work of the release alone on a branch an earlier release was shipped from and that never took the default branch back, and none of what that release kept (#1744's S1)", async () => {
+    const w = await settling();
+    // The release before this one kept `2-b` and left `1-a`, each with a design, and its merge commit on `main` holds the tag.
+    tipWith(w, { ...DESIGNED, [`${T}/2-b/frame/design.md`]: "# Design\n" });
+    git(w.repo, "switch", "--quiet", BRANCH);
+    ship(w.repo, "merge", BRANCH, "main", "v0.7.0");
+    git(w.repo, "push", "--quiet", "origin", "main", "v0.7.0");
+    const tip = tipWith(w, { [`${T}/3-c/routing.md`]: routing("feat/c"), [`${T}/3-c/frame/design.md`]: "# Design\n" });
+    const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n" });
+    const run = await w.start({ roleAdapter: adapter });
+    await run.release((release) => release.close?.says === WAITS);
+    expect(adapter.starts).toHaveLength(1);
+    const prompt = adapter.starts[0]?.prompt ?? "";
+    expect(prompt).toContain(`- The tip of that branch, which your worktree holds: \`${tip}\`.`);
+    expect(prompt.match(/^- `agentory\/threads\/[^`]+`/gmu)).toEqual([`- \`${T}/3-c\``]);
   });
 
   it("judges a tip whose every directory the close keeps where a memo of the form before this one stands, reads the close again once the judgment ended, and the removal at the judgment's commit takes the directory whose memo the settler rewrote (A1, A5)", async () => {
