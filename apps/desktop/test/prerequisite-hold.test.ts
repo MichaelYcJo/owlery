@@ -3,8 +3,9 @@
 // and what the wait says (`src/daemon/prerequisite-hold.ts`), from the issues
 // its plan's block names and what the daemon holds of each issue's work items.
 // Each case calls the judgment with values (scenarios P3 and P5 to P9, P16 and
-// P19 of #917).
+// P19 of #917), and of what GitHub gave of an issue (S4 to S7 of #2017).
 import { describe, expect, it } from "vitest";
+import type { IssueDone } from "../src/daemon/issue-done";
 import { type HoldBase, type Prerequisite, besideOn, notStartedSays, prerequisiteHold, restsOnWork } from "../src/daemon/prerequisite-hold";
 
 const REMOTE: HoldBase = { name: "origin/main", local: false };
@@ -19,8 +20,8 @@ function item(title: string, facts: Partial<Prerequisite> = {}): Prerequisite {
 const merged = (facts: Partial<Prerequisite> = {}): Partial<Prerequisite> => ({ pullRequest: { number: 40, state: "merged", mergeCommit: MERGE }, baseHolds: true, chain: { state: "rested", says: "Cleared.", atEnd: true }, ...facts });
 
 /** The judgment of a work item of issue #917 over the work items each issue holds. */
-function hold(named: readonly number[], items: Record<number, readonly Prerequisite[]>, base: HoldBase = REMOTE, own: number | null = 917): ReturnType<typeof prerequisiteHold> {
-  return prerequisiteHold(named, own, base, (issue) => items[issue] ?? []);
+function hold(named: readonly number[], items: Record<number, readonly Prerequisite[]>, base: HoldBase = REMOTE, own: number | null = 917, done: Record<number, IssueDone> = {}): ReturnType<typeof prerequisiteHold> {
+  return prerequisiteHold(named, own, base, (issue) => items[issue] ?? [], new Map(Object.entries(done).map(([issue, gave]) => [Number(issue), gave])));
 }
 
 /** The sentence of a wait, or the commits of a start. */
@@ -116,6 +117,50 @@ describe("the hold of a build on the work it is built after", () => {
     const failed: HoldBase = { ...REMOTE, fetchFailed: "fatal: 'origin' does not appear to be a git repository." };
     expect(says(hold([12], { 12: [item("First", merged({ baseHolds: false }))] }, failed))).toBe("The build waits for the work it is built after: #12 (First) merged as 0123456, which `origin/main` does not hold yet, since Owlery's fetch of it failed (fatal: 'origin' does not appear to be a git repository), and a start of the chain fetches it again.");
     expect(says(hold([12], { 12: [item("First", merged())] }, failed))).toEqual([MERGE]);
+  });
+});
+
+describe("the hold with what GitHub gives of an issue (#2017)", () => {
+  const OTHER = "fedcba9876543210fedcba9876543210fedcba98";
+  const waits = "The build waits for the work it is built after:";
+  const none = "Owlery holds no work item for #34 on `origin/main`";
+
+  it("starts a build once the base holds a commit that closes each issue on GitHub, whatever the daemon holds of that issue, with that commit in the block's order beside the merge commits (S1, S7)", () => {
+    const done: IssueDone = { is: "done", commit: OTHER };
+    expect(hold([34], {}, REMOTE, 917, { 34: done })).toEqual({ waits: false, commits: [OTHER], unnamed: false });
+    for (const facts of [{}, { archived: true }, { pullRequest: { number: 40, state: "closed" as const } }, merged({ baseHolds: false })]) expect(says(hold([34, 12], { 34: [item("Read the plan", facts)], 12: [item("First", merged())] }, REMOTE, 917, { 34: done })), JSON.stringify(facts)).toEqual([OTHER, MERGE]);
+    expect(says(hold([34, 56], {}, REMOTE, 917, { 34: done, 56: { is: "open" } }))).toBe(`${waits} Owlery holds no work item for #56 on \`origin/main\`.`);
+  });
+
+  it("says of an issue the daemon holds no work item for what closes it where the base does not hold that commit, that nothing GitHub names closed it, or why it was not read, and nothing more of an open issue that nothing closes (S2, S4, S5, S6)", () => {
+    const said = (gave: IssueDone, base: HoldBase = REMOTE) => says(hold([34], {}, base, 917, { 34: gave }));
+    const pull: IssueDone = { is: "unheld", by: { pullRequest: 40, commit: MERGE } };
+    expect(said(pull)).toBe(`${waits} #34's pull request #40 merged as 0123456, which \`origin/main\` does not hold yet.`);
+    expect(said(pull, { ...REMOTE, fetchFailed: "fatal: no route to host." })).toBe(`${waits} #34's pull request #40 merged as 0123456, which \`origin/main\` does not hold yet, since Owlery's fetch of it failed (fatal: no route to host), and a start of the chain fetches it again.`);
+    expect(said(pull, LOCAL)).toBe(`${waits} #34's pull request #40 merged as 0123456, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.`);
+    expect(said({ is: "unheld", by: { pullRequest: null, commit: MERGE } })).toBe(`${waits} #34 was closed on GitHub by the commit 0123456, which \`origin/main\` does not hold yet.`);
+    expect(said({ is: "unheld", by: { pullRequest: 40, commit: null } })).toBe(`${waits} #34's pull request #40 merged, and GitHub names no commit of that merge.`);
+    expect(said({ is: "closed" })).toBe(`${waits} ${none}, and #34 is closed on GitHub without a merged pull request or a commit that closed it.`);
+    expect(said({ is: "unread", why: "gh api graphql exited with code 1: HTTP 502" })).toBe(`${waits} ${none}, and #34 was not read on GitHub: gh api graphql exited with code 1: HTTP 502.`);
+    expect(said({ is: "open" })).toBe(`${waits} ${none}.`);
+  });
+
+  it("keeps what it says of a work item the daemon holds, whatever GitHub gives of its issue short of a commit the base holds (S7)", () => {
+    for (const gave of [{ is: "open" }, { is: "closed" }, { is: "unread", why: "no" }, { is: "unheld", by: { pullRequest: 40, commit: OTHER } }] as IssueDone[]) expect(says(hold([12], { 12: [item("First")] }, REMOTE, 917, { 12: gave })), JSON.stringify(gave)).toBe(`${waits} #12 (First) has not merged into \`origin/main\`.`);
+  });
+
+  it("breaks a ring at an issue whose closing commit the base holds, which then holds the build no more where the block names it, and as any other wait where it does not", () => {
+    const items = { 12: [item("First", { after: [34] })], 34: [item("Second", { after: [917] })] };
+    const done: IssueDone = { is: "done", commit: OTHER };
+    expect(says(hold([12], items))).toContain("so none of #917, #12 and #34 can start.");
+    expect(says(hold([12], items, REMOTE, 917, { 34: done }))).toBe(`${waits} #12 (First) has not merged into \`origin/main\`.`);
+    expect(says(hold([12], items, REMOTE, 917, { 12: done }))).toEqual([OTHER]);
+  });
+
+  it("names the issues GitHub can move it by, each once: those that hold the build and the others of the ring it names but its own, and none that merged", () => {
+    const items = { 3: [item("Third")], 5: [item("Ring", { after: [6] })], 6: [item("Behind", { after: [917] })], 12: [item("Merged", merged())] };
+    const judged = hold([3, 12, 5, 34], items);
+    expect(judged.waits ? judged.asks : null).toEqual([3, 5, 34, 6]);
   });
 });
 

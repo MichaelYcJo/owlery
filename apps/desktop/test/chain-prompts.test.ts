@@ -172,7 +172,7 @@ describe("a stage's prompt", () => {
       "- `owlery/bare`: its branch's head holds no directory of its own",
       "Merge no other work item's branch before it has squash-merged into the base: its commits carry that work item's routing trailers, which the pull request check refuses, and they stay on the branch after its squash merge. Read that work with `git show <branch>:<path>`, and once it has squash-merged, merge the base.",
       "",
-      `Name in the \`build-after:\` block of \`${frame}/plan.md\` the issue of each work item whose pull request has to merge into the base before this work item's build can start, or write \`build-after: none\`, as your definition states. Owlery starts no build of this work item before each issue it names has merged, and refuses the frame where the block does not read.`,
+      `Name in the \`build-after:\` block of \`${frame}/plan.md\` each issue whose work has to stand in the base before this work item's build can start, whoever does that work, or write \`build-after: none\`, as your definition states. Owlery starts no build of this work item before the work of each issue it names is in the base, and refuses the frame where the block does not read.`,
       "",
     ]);
     expect(promptText(prompt)).toBe(prompt.shown);

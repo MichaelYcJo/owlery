@@ -6,7 +6,7 @@
 // a store of its own and one repository with git real, or two where the case
 // reads the turns of both (#1981), and holds the window
 // open: the first by the promise of the run, the second by a git command that
-// waits. The same hold in a daemon stands in `daemon-prerequisites.test.ts`.
+// waits. GitHub reads each issue as open, with nothing that closes it. The same hold in a daemon stands in `daemon-prerequisites.test.ts`.
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -17,12 +17,13 @@ import { PrerequisitesSubject, type PrerequisitesUses } from "../src/daemon/daem
 import type { Held } from "../src/daemon/repositories";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { PULL_REQUEST_URL, heldGit } from "./chain-run";
+import { OPEN_ISSUE, PULL_REQUEST_URL, heldGit } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
 import { write } from "./chain-work-item";
 import { issueText } from "./daemon-archive-cases";
 import { commitRoot, routing } from "./pr-check-cases";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 const cleanups: Cleanups = [];
@@ -75,6 +76,7 @@ function holding(...ids: number[]) {
   const refuses = new Map<number, Error>();
   const store = { repositories: () => [], repository: (id: number) => [1, 11].map(repositoryOf).find((repository) => repository.id === id), workItems: () => all, workItem: (id: number) => all.find((held) => held.item.id === id), onWrite: (listener: () => void) => (written = listener) } as unknown as PrerequisitesUses["store"];
   const changes = new ChangeQueue({ store: () => store, repositoryOf: () => Promise.reject(new Error("the hold names no folder")), isClosed: () => false });
+  const gh = standIn(join(base, "gh"), `echo '${OPEN_ISSUE}'`);
   const subject = new PrerequisitesSubject(
     {},
     {
@@ -91,8 +93,10 @@ function holding(...ids: number[]) {
       },
       scheduleWatch: () => {},
       fetches: { fetch: () => Promise.reject(new Error("no case fetches")) },
+      cli: (folder) => Promise.resolve({ gh: [gh], env: process.env as Record<string, string>, cwd: folder, limitMs: 60_000 }),
     },
   );
+  cleanups.push(() => subject.close());
   /** Waits until each turn asked for has ended. */
   const settled = async (): Promise<void> => {
     await changes.ended();
