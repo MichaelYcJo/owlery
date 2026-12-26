@@ -88,13 +88,19 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect([stepsAt(on), changedAt(on), status(on.repo)]).toEqual([stepsBy("crafter"), [DECISIONS, recordOf(1)], []]);
   });
 
-  it("say that the pass did not finish where it left a finding open, since the same round's pass is owed again (S12)", async () => {
+  it("say that the pass did not finish where it left a finding open, since the same round's pass is owed again, whose own `left` names what its answer leaves and no step beside it (S12)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await toPass(on, [1, 2]);
     const answer = on.answer("pass.md", `${closesBlock(1, `fixed ${commitFix(on.repo)}`)}\n${ACT}\n${FOUND}`);
     expect(await on.said(["fix-pass", answer, "--by", "the session"])).toMatchObject({ open: [2], left: [PUBLISH, FILES] });
     expect(stepsAt(on)).toEqual(stepsBy("crafter", " The fix pass of round 1 did not finish in the run that left this step, and a later run may leave the same act again in other words."));
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, open: [2] });
+    // The person marks the act taken, and the pass of the finding left open leaves it anew.
+    write(on.repo, DECISIONS, read(join(on.repo, DECISIONS)).replace("state: left", "state: taken"));
+    commitAll(on.repo, "chore: mark a step taken");
+    const second = on.answer("pass-2.md", `${closesBlock(2, `fixed ${commitFix(on.repo)}`)}\n${ACT}`);
+    expect(await on.said(["fix-pass", second, "--by", "the session"])).toMatchObject({ open: [], left: [PUBLISH] });
+    expect(readDecisionRecord(read(join(on.repo, DECISIONS))).steps.map(({ does, state }) => [does, state])).toEqual([[PUBLISH, "taken"], [FILES, "left"], [PUBLISH, "left"]]);
   });
 
   it("stand in the commit of the pass of a batch of line comments, and `comments` names them under `left`", async () => {
@@ -141,12 +147,16 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect((await on.run(call)).err).toBe("The records owe review round 2, and `fix-pass` records a fix pass. Ask `owed` for the step.\n");
   });
 
-  it("are named by a call refused before it reads the stage: one that lacks an option, and one that records another step than the records owe (S14)", async () => {
+  it("are named by a call refused before it records the stage: one that lacks an option, one that records another step than the records owe, and one over a round record that does not read (S14)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await started(on);
     const answer = on.answer("answer.md", ACT);
     expect((await on.run(["inspect", answer])).err.endsWith(`run a heavy command the repository names, in its turn on the machine\n${uncommitted(PUBLISH)}`)).toBe(true);
     expect((await on.run(["comments", answer, "--by", "agent-crafter"])).err).toBe(`The records owe review round 1, and \`comments\` records the pass of a batch of line comments. Ask \`owed\` for the step.\n${uncommitted(PUBLISH)}`);
+    write(on.repo, recordOf(1), "# Review round 1\n");
+    commitAll(on.repo, "docs: a round record with no block");
+    const [stopped = "", ...rest] = (await on.run(["round", answer])).err.split("\n");
+    expect([stopped.startsWith(`The chain stopped: the reader refuses ${recordOf(1)}: `), rest.join("\n")]).toEqual([true, uncommitted(PUBLISH)]);
   });
 
   it("are recorded by no call whose answer holds a `leaves:` block the reader refuses, which names the block's line and the steps that read, until the block is mended (S14)", async () => {
