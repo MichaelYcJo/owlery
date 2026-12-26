@@ -25,6 +25,11 @@ frame/design.md, the command of R1: add `apps/desktop/measurements` to its paths
 | `apps/desktop/measurements/suite-times.md`, "the count stays three" | rewritten in the past tense |
 ```
 
+```aicd
+verdict: fixed 58cb6fadc
+answer: The paragraph now says the count stayed three then, and names the section that holds what moved it since. The frame's search takes `apps/desktop/measurements` and the words, and its list holds the row. The search, run again, prints no other statement of three as the present count.
+```
+
 ### 2. The third shard's time in release 0.20.0 is one second off its source
 
 ```aicd
@@ -42,6 +47,11 @@ docs/testing.ko.md: "27분 43초, 24분 8초, 24분 45초 돌았습니다"
 frame/grounding.md, the row of run 51793841100: "24 min 45 s"
 ```
 
+```aicd
+verdict: fixed 58cb6fadc
+answer: GitHub's record of the job reads 13:56:28Z to 14:21:13Z, which is 24 min 45 s. Both editions and the frame's grounding say it.
+```
+
 ### 3. The bound of the run on the real path is shorter than the last release's run took
 
 ```aicd
@@ -56,6 +66,11 @@ Why it matters: the cell bounds the run at 60 minutes from the start of its firs
 ```text
 frame/plan.md, *Phases*, the end of the *Verified by* cell:
 the run of `check` on the release's pull request, which the orchestrator reads, bound 150 minutes from the start of its first macOS job. Its stages are the shards and `app`, up to 30 minutes each, after the attempts in which GitHub places no runner for a job: it cancels such a job after about 15 minutes, `rerun-unstarted.yml` reruns it once the attempt has ended, up to five attempts, and release 0.20.0's run took 125 minutes this way
+```
+
+```aicd
+verdict: fixed 58cb6fadc
+answer: The cell states 150 minutes, the stages, the cancel after 15 minutes without a runner and the attempts, as the finding's text has them, and the frame's grounding names the runners GitHub did not place.
 ```
 
 ## Confirmations
