@@ -1,0 +1,17 @@
+# Closing memo: 1798312222-a-settle-takes-only-what-its-release-finished
+
+## Not verified
+
+```aicd
+unverified: 1
+item: the desktop suite whole and the lint of the repository, the files of the layer app among them, which read phase 1's change through the app's bundle
+answerer: the broad run: phase 1 ran the files of the layers logic, process, daemon and pty that `Tests reading paths` prints for it
+state: open
+```
+
+## Not done
+
+- **A later part whose base names no commit the repository holds** has every round of its record counted, as at the base. `frame/design.md` *Cases left out* defers it with nothing owed: such a branch opens no pull request until its base reads, and the count is right again then.
+- **A release squashed or rebased into the default branch reads as an earlier release of its own tip once it is tagged**, since its tag does not hold that tip. The settle command run at that tip then lists none of the release's work. A merge commit's tag changes nothing, and S3 names that method alone. The daemon's close reads the records before it opens the release's pull request and before it merges it, so it meets the tip before that tag.
+- **After a squashed or rebased release, a directory it removed and that came again is placed by its first add** in the order the settler reads the release's directories in, because the branch still holds the commits that release shipped and nothing tells them from the later ones. The settler then meets that directory before work that merged earlier than its return.
+- **A directory an earlier release kept goes with the next settle that has something else to do.** Once nothing keeps it, no later release's close waits for it (S1), so a release that owes no settle of its own leaves it standing. The window's "Settle the records…" removes it at any time.
