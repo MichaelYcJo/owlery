@@ -5,7 +5,7 @@
 ```aicd
 unverified: 1
 item: that each of the four `unit` jobs of a pull request into `main` ends within its 30 minutes. The jobs run on no pull request into a release branch, so the first run is the release's own pull request
-answerer: a later act: the orchestrator reads the jobs' times on the release's pull request before it merges it into `main`
+answerer: a later act, phase 1: the orchestrator reads the jobs' times on the release's pull request before it merges it into `main`
 state: open
 ```
 
