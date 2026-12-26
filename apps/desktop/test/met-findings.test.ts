@@ -57,6 +57,8 @@ describe("what a stage met outside its work item", () => {
     ["a line above it that the form does not know", ["title: the archive", ...INSIDE], "opens no `aicd` block this record holds"],
     ["a heading above it", ["# One finding", ...INSIDE], "opens no `aicd` block this record holds"],
     ["its keys in bold", INSIDE.map((line) => line.replace(/^(\w+:)/u, "**$1**")), "opens no `aicd` block this record holds"],
+    ["its keys in bold that ends before the colon", INSIDE.map((line) => line.replace(/^(\w+):/u, "**$1**:")), "opens no `aicd` block this record holds"],
+    ["a line above it and no cost", ["title: the archive", ...INSIDE.toSpliced(1, 1)], "opens no `aicd` block this record holds"],
     ["its keys as code", INSIDE.map((line) => line.replace(/^(\w+:)/u, "`$1`")), "opens no `aicd` block this record holds"],
     ["a key in another case", INSIDE.with(0, "Met: The archive loses the last lines of a pane."), "opens no `aicd` block this record holds"],
   ])("is a step that files an issue, with the block's lines and the reader's reason, where the block has %s, and fails nothing (S3)", (_what, lines, why) => {
@@ -76,9 +78,13 @@ describe("what a stage met outside its work item", () => {
   });
 
   it("is a step that files an issue where another key stands in place of `met:`, with every line of the block (S3)", () => {
-    const lines = INSIDE.with(0, "finding: The archive loses the last lines of a pane.");
-    const step = only(`\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`);
-    expect([step.does, step.how]).toEqual([`${FILES}one Owlery could not read.`, `Owlery could not read the block that hands it over. Its lines: ${lines.join(" / ")}`]);
+    const other = INSIDE.with(0, "finding: The archive loses the last lines of a pane.");
+    const without = (key: string): string[] => other.filter((line) => !line.startsWith(key));
+    // Its place alone, what showed it alone, or a key at its first line tells it from any other block with a cost.
+    for (const lines of [other, without("where:"), without("shown:"), ["costs: loses", "how: Archive a work item."]]) {
+      const step = only(`\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`);
+      expect([step.does, step.how]).toEqual([`${FILES}one Owlery could not read.`, `Owlery could not read the block that hands it over. Its lines: ${lines.join(" / ")}`]);
+    }
   });
 
   it("is one where a line above it opens a block of a kind the role hands over nowhere, and stays in the answer of the role that does (S3)", () => {

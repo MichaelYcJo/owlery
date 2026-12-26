@@ -44,8 +44,8 @@ describe("a finding a stage of the chain met outside its work item", () => {
           for (const [file, text] of Object.entries(framedFiles(planOf([""])))) if (file.startsWith("frame/")) write(cwd, `${DIRECTORY}/${file}`, text);
           return metBlock("The framer's finding.", "stops");
         },
-        // The finding's fence never closes, and an action and a question stand under it.
-        crafter: (cwd, prompt) => `${builds(cwd, prompt) ?? ""}\n${metBlock("The build's finding.", "convenience").replace(/```\n$/u, "")}\n${leavesBlock("Publish the page.", "`make`", "It leaves the machine.")}\n${askBlock({ asks: "Which store?", grounds: "The frame names none." })}`,
+        // Neither finding's fence closes, and an action stands under the first and a question under the second.
+        crafter: (cwd, prompt) => `${builds(cwd, prompt) ?? ""}\n${metBlock("The build's finding.", "convenience").replace(/```\n$/u, "")}\n${leavesBlock("Publish the page.", "`make`", "It leaves the machine.")}\n${metBlock("The build's other finding.", "convenience").replace(/```\n$/u, "")}\n${askBlock({ asks: "Which store?", grounds: "The frame names none." })}`,
         orchestrator: judges,
         proofer: clean,
       }),
@@ -59,8 +59,8 @@ describe("a finding a stage of the chain met outside its work item", () => {
     expect(await c.startChain(1)).toBe("done");
     expect(stagesOf(await ended(c))).toEqual(["rested", ["frame finished", "build finished", "ruling finished", "round finished"]]);
     expect(added(worktree, "chore: record the frame of the work item")).toEqual([[`${FILES}The framer's finding.`, "framer"]]);
-    expect(added(worktree, "chore: record phase 1 of the build")).toEqual([["Publish the page.", "crafter"], [`${KEPT}The build's finding.`, "crafter"]]);
-    expect(recorded(worktree).steps).toHaveLength(3);
+    expect(added(worktree, "chore: record phase 1 of the build")).toEqual([["Publish the page.", "crafter"], [`${KEPT}The build's finding.`, "crafter"], [`${KEPT}The build's other finding.`, "crafter"]]);
+    expect(recorded(worktree).steps).toHaveLength(4);
     expect(recorded(worktree).stageQuestions.map(({ asks }) => asks)).toEqual(["Which store?"]);
   });
 

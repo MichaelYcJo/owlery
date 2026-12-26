@@ -77,7 +77,7 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
 - **Say where two work items met the same defect.** The daemon can match findings by the place they name. It costs a reading across records and a rule for which step stays.
 - **Mark a finding whose place the branch changes.** Such a finding may be a defect of the work's own. It costs one read of the branch's changed paths at a stage's commit.
 - **Offer "Mark taken" on the row of the settle's plan.** A mark made after the merge does not reach the record the settle reads (S25). The press writes it in the checkout, in a commit, as the carry of a reversed decision writes its state. It costs a handler and a press in the settle's dialog.
-- **Give the count of the kept findings as one line of the pull request's body**, with none of their words. The body names no finding today (*Out*).
+- **Give the count of the kept findings as one line of the pull request's body**, with none of their words. The body names none of them today (*Out*).
 
 ## Data & interfaces
 

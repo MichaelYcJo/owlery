@@ -564,7 +564,7 @@ export interface BodyRecords {
   decisions: { decided: string; grounds: string; state: string }[];
   /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which the composer sets over what `bodyRecords` reads (`pull-request-send.ts#clearedBody`). */
   heavy: { id: number; decided: string; heavy: string; grounds: string; waits?: true }[];
-  /** Each step of `decisions.md` that stands `left`, but for those that hold a finding (`shared/finding-step.ts#isFindingStep`): what it does, how the person takes it, and why. A finding holds no merge, and its text may tell of a defect that nobody has mended, so Owlery posts none. */
+  /** Each step of `decisions.md` that stands `left`, but for those that hold a finding (`shared/finding-step.ts#isFindingStep`): what it does, how the person takes it, and why. A finding holds no merge, and its text may tell of a defect that nobody has mended, so the body lists none of these steps. */
   steps: { does: string; how: string; grounds: string }[];
   /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
   shots: string | null;
@@ -696,9 +696,9 @@ const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands as 
  * stands decided, with why it is costly to undo, its grounds and, where the
  * merge given to Owlery waits for its read, where that is, then each
  * step left for the person that holds no finding (`BodyRecords.steps`),
- * with how they take it and why, under `## Read before merging`. Null where neither stands. Every line it writes
- * opens with `#` or `-`, is two spaces and a word, or is empty, so none is a
- * marker line.
+ * with how they take it and why, under `## Read before merging`. Null where
+ * neither stands. Every line it writes opens with `#` or `-`, is two spaces
+ * and a word, or is empty, so none is a marker line.
  */
 export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">): string | null {
   if (records.heavy.length === 0 && records.steps.length === 0) return null;
