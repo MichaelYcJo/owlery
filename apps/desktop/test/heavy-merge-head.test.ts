@@ -114,6 +114,17 @@ describe("a delegated merge whose head holds a heavy decision nobody read (#548,
     expect([spelt(w.hold(c)), w.merges()]).toEqual([{ personHold: says.personHold, held: says.held(w.at.path, w.branch).replace(` ${apart(w.at.path)}`, "") }, []]);
   });
 
+  it("goes out at once where a second folder is taken away and no heavy decision ever stood, with no press and no wait for the watch's next read", async () => {
+    const w = await committed(["running-2"], (record) => writeFileSync(record, withDecision("", { ...DECISION, heavy: undefined })));
+    cpSync(w.at.folder, `${w.at.folder}-again`, { recursive: true });
+    const c = await w.window();
+    // The reads of the start and of the connection are over, so no other read of GitHub is due.
+    expect(await c.asked({ type: "readLists", requestId: 1 })).toEqual({ type: "done", requestId: 1 });
+    expect(w.hold(c).held).toBe(recordUnplacedSays(w.branch, false));
+    removeFolder(`${w.at.folder}-again`);
+    await c.until(() => (w.merges().length === 1 ? true : undefined));
+  });
+
   it("is held where the record at the head is no plain file, whatever the worktree's own holds", async () => {
     const w = await committed(["running-2"], (record) => symlinkSync("routing.md", record));
     rmSync(w.at.record);
