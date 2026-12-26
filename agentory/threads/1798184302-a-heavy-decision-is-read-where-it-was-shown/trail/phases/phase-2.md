@@ -21,7 +21,7 @@ Two limits of that reading stay, and no case holds them. A window of another pro
 A line of `decisions.md` that the reader refused holds a delegated merge (`frame/design.md` *Scope* item 8). Before this, nothing of such a block reached the judgment of the merge: the lists showed the refused line in the view, and the merge went out. Only a repository whose checks refuse the record stopped it. These choices go with it:
 
 - The lists did not tell a refusal from a fence the reader only names. `Unread.notice` marks the second, so the fence holds nothing.
-- The hold goes from the lists as soon as the text is mended. The merge follows at the watch's next read of the pull request, up to five minutes later, or at once by the sidebar's refresh. A mended record makes no read due by itself.
+- The hold goes from the lists as soon as the text is mended. This phase left the merge to the watch's next read of the pull request. `apps/desktop/src/daemon/daemon-record.ts#RecordSubject.judgeAgain` came after it and makes that read due at once.
 - The notification for it is told apart by the reader's reason and not by the line's number, since a block written above moves the number.
 
 What the other choices left to the build became:

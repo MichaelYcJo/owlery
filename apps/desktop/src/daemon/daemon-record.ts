@@ -18,6 +18,7 @@
 // (`RecordUses`).
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { refusedLines } from "../shared/heavy-decision";
 import type { Recorded } from "../shared/protocol-chain";
 import type { Decision, DecisionKind, LeftStep, Question, Unread } from "../shared/protocol-decisions";
 import type { WorkItemIssue } from "../shared/protocol-github";
@@ -68,6 +69,8 @@ export interface RecordUses {
   recordsRead: Map<number, RecordRead>;
   /** When the daemon first read each block of each work item's record. */
   times: RecordTimes;
+  /** When the watch next reads each work item's pull request, by the work item's id. */
+  pullRequestDue: Map<number, number>;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
   /** What the store of an archive gives of the work item's records, from the moment the store stands, before git is asked to remove the folder, or undefined where no store of it stands (`daemon-archive.ts#ArchiveSubject.storedRecordOf`). */
@@ -78,6 +81,7 @@ export class RecordSubject {
   private readonly store: RepositoryStore;
   private readonly recordsRead: Map<number, RecordRead>;
   private readonly times: RecordTimes;
+  private readonly pullRequestDue: RecordUses["pullRequestDue"];
   private readonly broadcastInbox: () => void;
   private readonly storedRecord: RecordUses["storedRecord"];
   // The issue each work item last named, by its id, which stands for one whose folder is gone. It is kept apart from `recordsRead`, since a read while a folder is being removed finds the folder standing and its `issue.md` gone already.
@@ -93,6 +97,7 @@ export class RecordSubject {
     this.store = uses.store;
     this.recordsRead = uses.recordsRead;
     this.times = uses.times;
+    this.pullRequestDue = uses.pullRequestDue;
     this.broadcastInbox = uses.broadcastInbox;
     this.storedRecord = uses.storedRecord;
   }
@@ -334,7 +339,25 @@ export class RecordSubject {
     const before = this.recordsRead.get(id) ?? NO_RECORD;
     this.recordsRead.set(id, read);
     if (read.issue !== null) this.lastNamed.set(id, read.issue);
+    this.judgeAgain(id, before, read);
     return this.givesRequest(id, read) || JSON.stringify(read) !== JSON.stringify(before);
+  }
+
+  /**
+   * Makes the work item's pull request due now where the stored one holds its
+   * merge on the record (`PullRequest.personHold`, `read` and `record`) and the
+   * read finds another heavy decision that stands or another refusal than the
+   * last did, so the merge is judged again at once, as at a person's read
+   * (`daemon-clients.ts#ClientsSubject.decisionsRead`). A refusal is told by its
+   * reason, since a block written above it moves its line. Any other write of
+   * the record asks nothing of GitHub. The caller's send of the lists arranges
+   * the watch's next turn.
+   */
+  private judgeAgain(id: number, before: RecordRead, read: RecordRead): void {
+    const hold = this.store.workItem(id)?.item.pullRequest?.personHold;
+    if (hold !== "read" && hold !== "record") return;
+    const holding = ({ decisions, unread }: RecordRead): string => JSON.stringify([decisions.flatMap(({ id: decision, state, says, heavy }) => (state === "decided" && typeof heavy === "string" ? [[decision, says, heavy]] : [])), refusedLines(unread).map(({ why }) => why)]);
+    if (holding(before) !== holding(read)) this.pullRequestDue.set(id, Date.now());
   }
 
   /** Gives the work item a request of its own where `request-hold.ts#takesRequest` says that what was read of its record owes it one, and answers whether it did. The store holds the request whether or not its file was written, and the log then says so. */

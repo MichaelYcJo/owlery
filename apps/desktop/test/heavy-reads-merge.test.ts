@@ -16,7 +16,7 @@ import { HEAVY_READS_FILE } from "../src/daemon/heavy-reads";
 import { client } from "./chain-run";
 import { head } from "./chain-work-item";
 import { git } from "./repositories";
-import { CASE_MS } from "./waits";
+import { CASE_MS, pause } from "./waits";
 import { cleanups, urlOf, watching } from "./watch-merge-cases";
 
 type World = Awaited<ReturnType<typeof watching>>;
@@ -114,7 +114,7 @@ describe("a delegated merge and the person's read of a heavy decision (#548)", (
     expect(other.messages.filter(({ type }) => type === "error")).toEqual([]);
   });
 
-  it("is held while the reader refuses a block of decisions.md, names the line and why, and is asked at the next read once the text is mended, or taken out (S25, S26)", async () => {
+  it("is held while the reader refuses a block of decisions.md, names the line and why, and is judged again at once where the text is mended or taken out, and at no other write of the record (S25, S26)", async () => {
     const w = await holding([]);
     const record = join(workItemDirectory(w.first.worktree, w.c.workItem(w.first.id)!.branch)!, RECORD_FILE);
     const before = existsSync(record) ? readFileSync(record, "utf8") : "";
@@ -124,15 +124,19 @@ describe("a delegated merge and the person's read of a heavy decision (#548)", (
     await readAgain(w.c);
     const [refused] = w.c.workItem(w.first.id)!.unread;
     expect([line(w.c, w), merges(w)]).toEqual([{ personHold: "record", held: recordHoldSays({ heavy: 0, steps: 0, refused: [refused!] }), is: "waiting", why: "merge" }, []]);
+    // A step written below the block costs no read of GitHub.
+    const reads = () => w.gh.calls().filter((call) => call.includes(` pr view ${urlOf(w.first.id)} `)).length;
+    const read = reads();
+    writeFileSync(record, withStep(readFileSync(record, "utf8"), { does: "File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1.", how: "File an issue.", grounds: "Filing an issue leaves the machine.", by: "owlery" }));
+    await w.c.until(() => (w.c.workItem(w.first.id)?.steps?.length === 1 ? true : undefined));
+    await pause(500, "a read of GitHub that the write would have made due");
+    expect(reads()).toBe(read);
     // Mended, the block is a heavy decision like any other, which waits for its read.
     writeFileSync(record, readFileSync(record, "utf8").replace("decision: 90 chosen\n", "decision: 90 chosen\ndecided: The drafts go to a file.\n").replace("moves every draft.\n", "moves every draft.\nstate: decided\n"));
-    await w.c.until(() => (line(w.c, w).personHold === undefined && heavyOf(w.c, w).length === 1 ? true : undefined));
-    await readAgain(w.c);
-    expect([line(w.c, w).personHold, merges(w)]).toEqual(["read", []]);
+    await w.c.until(() => (line(w.c, w).personHold === "read" ? true : undefined));
+    expect([heavyOf(w.c, w).length, merges(w)]).toEqual([1, []]);
     writeFileSync(record, before);
-    await w.c.until(() => (line(w.c, w).personHold === undefined ? true : undefined));
-    await readAgain(w.c);
-    expect(merges(w)).toHaveLength(1);
+    await w.c.until(() => (merges(w).length === 1 ? true : undefined));
   });
 
   it("leaves no read of a work item the person deletes", async () => {
