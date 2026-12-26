@@ -482,10 +482,8 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     renameSync(item.worktree, away);
     await letGo();
     const allRefused = `typeof window.__tap.handHeld === "string" && window.__tap.waiting.size === 0 && ${refused}.length > 0`;
-    await app.until(allRefused, "the lines refused once a list said that the folder is gone");
-    // Their asks went out before that list, so the next one has them asked for again, and no list after it does while the folder stays gone.
-    await app.evaluate(`window.__tap.listsAgain()`);
-    await app.until(allRefused, "the lines refused again");
+    // Their asks went out before the list that says that the folder is gone, so each refusal has its lines asked for once more, and no list does after that while the folder stays gone.
+    await app.until(allRefused, "the lines refused again once a list said that the folder is gone");
     expect(await app.evaluate(`(() => { window.__tap.listsAgain(); return window.__tap.waiting.size; })()`)).toBe(0);
     expect(await app.evaluate(`[...new Set(${refused}.map((said) => said.textContent))]`)).toEqual([`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`]);
     renameSync(away, item.worktree);

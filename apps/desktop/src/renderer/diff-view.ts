@@ -174,7 +174,7 @@ export function showChanges(workItem: WorkItem): void {
   }
   if (asked?.workItemId !== workItem.id) openSource(workItem, { kind: "branch" }, null, null);
   else if (asked.key !== changesKey(workItem, held.sessions) || asksAgain(workItem.id, asked.hold, asked.answered && asked.refusal !== null)) askAgain(workItem, asked);
-  else for (const place of asked.files.values()) if (asksAgain(workItem.id, place.hold, place.asked === null && place.shows !== null && "refused" in place.shows)) askLines(workItem.id, asked, place);
+  else for (const place of asked.files.values()) if (asksAgain(workItem.id, place.hold, place.shows !== null && "refused" in place.shows)) askLines(workItem.id, asked, place);
   const now = asked!;
   if (now.bar === null) {
     now.bar = tabBar(workItem, now);
@@ -524,6 +524,8 @@ export function takeChangesRefusal(requestId: number, said: string): boolean {
       place.body.append(withCode("file-refused", said, "p"));
       return null;
     });
+    // What holds the work item can have changed while the ask was on its way or its refusal waited for a press, and no later list need come.
+    redraw();
   });
 }
 
