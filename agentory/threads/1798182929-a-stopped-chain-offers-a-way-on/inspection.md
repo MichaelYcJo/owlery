@@ -38,3 +38,40 @@
 target: 17aaed44184248b2851b8e909f59f7ee3ebd2686 against e48f916388d32a2716ef117586fc134ecea7df11
 Verdict: withheld reason: (1) The issue's *Done when* asks that the view offer a way where the policy says, and `docs/architecture.md:517` gives "First inspection" to a branch that "holds a build". `apps/desktop/src/shared/new-inspection.ts#inspectionOffer` reads a build from `buildCommits`, which counts a merge of the base and the base's own commits, so the view offers it on a branch with nothing built once the base is merged in, and the press ran a review and an inspection and opened a pull request. The same count takes the frame's "Continue chain" away there and gives it to a direct route with nothing built. (2) `changelog.md:15` says the chain cannot start "while the worktree holds a change you have not committed"; after a build that failed the press starts the chain over that change (`apps/desktop/src/daemon/chain-start-refusal.ts#whyNoStart`). (3) `changelog.md:12` says that the pull request's section says so while Owlery's chain runs or waits; with a pull request open, or at a cleared head, it says nothing of the chain (`apps/desktop/src/shared/merge-offer.ts#mergeOffer`, `apps/desktop/src/shared/pull-request-offer.ts#pullRequestOffer`). (4) `changelog.md:6` says that on the direct route "First inspection" still waits for an open pull request; where that route's records owe nothing more, an open pull request brings none
 ```
+
+## The second inspection
+
+The rows below are of the audited commit `d1f8bfdf2`, which follows the block above by a fix pass and rounds 6 and 7. While this inspection ran, commit `2d001e238` came onto the branch. It is not audited here, and the first and the last row say what two runs gave at it.
+
+### Claims re-run in the second inspection
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate passes | `trail/gate.md` | its two runs at `d1f8bfdf2`; then `T test/chain-start.test.ts` at `d1f8bfdf2`, with `apps/desktop/src` of `17aaed441`, and with `daemon-reads.ts#builtOf` asking git nothing | does not hold: `apps/desktop/test/chain-start.test.ts:546` fails in both runs of the gate and in this one, "reads where the worktree stands with one git process…", on `rev-parse --verify --quiet main^{commit}`. It passes, 22 of 22, with either of the two changes, so the read that `standing.ts#buildAt` starts for each branch reading causes it. At `2d001e238` the file passes |
+| The first reason above is answered: a merge of the base alone is no build | `changelog.md:6`, `trail/rounds/round-6.md` | the probe of the first inspection again, with the base branch named `main` and `release/1.0` | holds: `built` is false after the merge, no button stands, and the press is refused with no session run |
+| The second reason is answered | `changelog.md:15` | the probe again: a build cut short left `src/half.ts`, then a hand's `notes.txt`, then the press | holds: the sentence is gone, and the press starts the chain as before |
+| The third reason is answered | `changelog.md:11` | the probe again: `mergeShown` and `openPullRequestWords` with the chain running, with and without a pull request | holds: the sentence is now of a refused "Open pull request" alone, and there the section says "The work item's chain is running already." |
+| The fourth reason is answered | `changelog.md:6` | the probe again: a direct route with `reviewed` at the head and an open pull request | holds: the sentence is gone, and nothing is offered |
+| The cases of the repair fail without it | `trail/rounds/round-7.md`, *Confirmations* | `T test/daemon-new-inspection.test.ts test/chain-standing.test.ts` with `apps/desktop/src` of `17aaed441`, then with one break at a time in `standing.ts`: every path a build; no stored base in `buildAt`; an unread plan owing nothing; every phase open | holds: 43 pass at `d1f8bfdf2`, and each of the five is red, on the case that names the break |
+| No case of the repair acts before its state | `trail/rounds/round-7.md`, *Confirmations* | 1.5 s before each `built` a branch reading gives, `T test/daemon-new-inspection.test.ts` | holds: 15 of 15 |
+| A merge of the base is no build, as long as the base branch still stands | `changelog.md:6`, `docs/architecture.md:517` | the same probe with the base branch named `release/1.0+rc`, and `feature/#12-login`, each a branch git takes and the daemon lists as a base | does not hold: the base stands, `git diff --name-only <base>...HEAD` names `routing.md` alone, `built` is false before the merge and true after it, and "First inspection" stands. The press ran a round, the gate and an inspection over no work and ended "Pull request #1 is open." The same at `2d001e238` |
+
+### The change against the issue in the second inspection
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| *Done when*: the policy documents say which heads offer a way to an inspection, and whether a stopped chain restarts | `docs/architecture.md:517`, `docs/architecture.ko.md:517` | holds, and the two editions say the same |
+| *Done when*: and the view offers it where they say | `apps/desktop/src/shared/new-inspection.ts#inspectionOffer`, `apps/desktop/src/daemon/chain/standing.ts#buildAt` | holds but for a base branch whose name `record-blocks.ts#ROUND_BASE` does not take, after a merge of the base |
+
+### Notes of the second inspection
+
+| Record | What HEAD or the issue gives |
+|---|---|
+| `gaps.md`, *Not done* | It does not name one more limit, which round 7 left under *Not judged*. Where the base branch's name is gone and a crafter's committed plan waits, "Continue chain" stands, and its press starts the chain, which stops at once with "fatal: bad revision 'main..<head>'" and offers the button again. With the base standing the same press builds and reviews. Run here in both states |
+| `user-flow.md`, the arrow to "'First inspection' stands" | It says that a merge of the base is no build while the base branch stands, which the last row of the first table above contradicts for such a name |
+| `user-flow.md`, the four notes of the first inspection | Each is answered |
+
+```aicd
+target: d1f8bfdf2b31c4657bd51fdebd9a96ab1e35d763 against e48f916388d32a2716ef117586fc134ecea7df11
+Verdict: withheld reason: no broad run at HEAD: the gate's run at `d1f8bfdf2` failed twice in `apps/desktop/test/chain-start.test.ts:546`, and `trail/gate.md` holds no run block after the one at `17aaed441`, which commit `24b6e036` follows with `apps/desktop/src/daemon/chain/standing.ts`. The change causes the failure: `standing.ts#buildAt` starts a `rev-parse` of the base for each branch reading. (2) `changelog.md:6` says "A merge of the base is no build, as long as the base branch still stands", and `docs/architecture.md:517` with its Korean edition says "so a merge of the base is none". Neither holds where the base branch's name is one git takes and `apps/desktop/src/daemon/record-blocks.ts#ROUND_BASE` does not, with a `+`, `@`, `#`, `,` or `!` in it or a `-` at its end, as `release/1.0+rc`: `standing.ts#roundBase` then gives the commit the work started from, and `buildAt` reads that before the stored branch, so the base's own commits count as a build. The view offers "First inspection" on a branch with nothing built, and the press ran a round, the gate and an inspection and opened a pull request over the routing alone
+```
