@@ -4,8 +4,8 @@
 // (#1225): the refusal of the read, the lists that say that the folder is gone
 // and that it is back, a folder that goes while git reads it, one that is back
 // as the lists are told, and the daemon's close meanwhile. The daemon's own
-// read of the counts is a minute away in every case, so only the read a case
-// asks for meets the folder gone. When a read is made again is
+// read of the counts is ten minutes away in every case, so only the read a
+// case asks for meets the folder gone. When a read is made again is
 // `while-standing.test.ts`'s, and what each read gives of a folder that
 // stands, `daemon-diffs.test.ts`'s and `daemon-workflow-drafts.test.ts`'s.
 import { existsSync, mkdirSync, renameSync } from "node:fs";
@@ -30,7 +30,7 @@ let nextRequest = 500;
 
 /** A daemon whose one work item's branch holds a workflow file, the client that asks, one that only watches the lists, and what a read of the worktree is refused with and the lists say while the folder is gone. */
 async function given() {
-  const made = await withStoredWorkItems(stored(["Return"]), { commitPollMs: 60_000, bundleDir: BUNDLE });
+  const made = await withStoredWorkItems(stored(["Return"]), { commitPollMs: 600_000, bundleDir: BUNDLE });
   const item = made.workItems[0]!;
   write(item.worktree, FILE, "{}\n");
   commitAll(item.worktree, "feat: a workflow");
