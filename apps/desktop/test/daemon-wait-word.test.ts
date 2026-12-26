@@ -15,7 +15,7 @@ import { START_WITHOUT_SUBJECT } from "../src/daemon/chain/record-names";
 import { NOT_WAITING_SAYS } from "../src/daemon/wait-word";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { builds, clean, framedForBuild, noted, planOf, roles } from "./chain-roles";
+import { type CrafterWork, builds, clean, framedForBuild, noted, planOf, roles } from "./chain-roles";
 import { type StandingWorld, client, heldGit, standing, standingWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NOW, TODAY, TRAILER, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { issueText } from "./daemon-archive-cases";
@@ -60,7 +60,7 @@ const waitOn = (...issues: number[]) => ({ says: `The build waits for the work i
  * lists each session's start, and `restart` closes the daemon and starts the
  * next on the same run folder.
  */
-async function waiting(options: { pullRequest?: PullRequest; crafter?: Parameters<typeof roles>[0] extends infer R | undefined ? (R extends { crafter?: infer C } ? C : never) : never; between?: (worktree: string) => void } = {}) {
+async function waiting(options: { pullRequest?: PullRequest; crafter?: CrafterWork } = {}) {
   const { adapter, started } = noted(roles({ proofer: clean, crafter: options.crafter ?? builds, crafterSays: () => "The phase is built." }));
   const stood = await standing(cleanups, ["Cleared work", "Merged work"], { world: framed, roleAdapter: adapter, prPollMs: 100, prRestPollMs: 100 });
   await stood.d.close();
