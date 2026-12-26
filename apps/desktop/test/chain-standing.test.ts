@@ -511,6 +511,8 @@ describe("the base round 1's record names", () => {
     expect({ unbuilt, rounded, built: await reads() }).toEqual({ unbuilt: [false, false], rounded: [false, false], built: [true, true] });
     git(worktree, "reset", "--quiet", "--hard", "HEAD~2");
     expect((await standingOf(worktree, directory, head(worktree), "gone", "head", ["gone"])).built).toBe(true);
+    // Where a caller stores no base, as a pane's chain whose base nothing names, the head stands in for it, and a head holds no build against itself.
+    expect((await standingOf(worktree, directory, head(worktree), head(worktree), "head", [null])).built).toBe(false);
     await expect(buildAt(worktree, directory, head(worktree), ["gone"])).rejects.toThrow("no base of the branch names a commit");
   });
 
