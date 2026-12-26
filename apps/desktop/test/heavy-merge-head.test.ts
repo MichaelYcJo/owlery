@@ -8,7 +8,9 @@
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { headUnreadSays } from "../src/daemon/chain/says";
+import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
+import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { DECISION, type At, GOOD, STATES, beside, committed, spelt, unplaced } from "./heavy-merge-cases";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
@@ -37,6 +39,14 @@ describe("a delegated merge whose head holds a heavy decision nobody read (#548,
     expect(w.hold(c).held).toBe(unplaced(w, null, true));
     removeFolder(`${w.at.folder}-again`);
     await c.until(() => (w.merges().length === 1 ? true : undefined));
+  });
+
+  it("is held where the record at the head holds more than Owlery reads of a file, whatever the worktree's own holds (round 2)", async () => {
+    const w = await committed(["running-2"], (record) => writeFileSync(record, `${GOOD}${"x".repeat(REPOSITORY_FILE_BYTES)}\n`));
+    rmSync(w.at.record);
+    const c = await w.window();
+    expect(await c.asked({ type: "readLists", requestId: 1 })).toEqual({ type: "done", requestId: 1 });
+    expect([w.hold(c), w.merges()]).toEqual([{ personHold: "record", held: headUnreadSays(beside(w, "gone"), `${RECORD_FILE} holds more than the ${String(REPOSITORY_FILE_BYTES)} bytes Owlery reads of such a file`) }, []]);
   });
 
   // A hold on the record speaks only where nothing `mergeOwed` asks before it keeps the merge back, so the person is not called to a record while the work is not ready (round 2).
