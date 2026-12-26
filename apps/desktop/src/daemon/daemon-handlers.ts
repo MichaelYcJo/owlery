@@ -88,8 +88,8 @@ export interface Subjects {
   chainStart: Pick<ChainStartSubject, "startInspection" | "startPullRequestStage">;
   /** The hold's turn on the usage limit's handler: the press of "Start now". */
   usageHold: Pick<UsageHoldSubject, "startPastHold">;
-  /** The person's word on a wait's handler: the start of a build without work it waits for. */
-  waitWord: Pick<WaitWordSubject, "startWithout">;
+  /** The person's word on a wait's handlers: the start of a build without work it waits for, and the stop of a chain that waits. */
+  waitWord: Pick<WaitWordSubject, "startWithout" | "stopWaiting">;
   reads: ReadsSubject;
   ledgerExport: Pick<LedgerExportSubject, "exportLedger">;
   diffs: DiffsSubject;
@@ -205,6 +205,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     startPullRequestStage: (socket, message) => chainStart.startPullRequestStage(socket, message),
     startPastHold: (socket, message) => usageHold.startPastHold(socket, message),
     startBuildWithout: (socket, message) => waitWord.startWithout(socket, message),
+    stopWaiting: (socket, message) => waitWord.stopWaiting(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
     readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),

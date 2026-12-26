@@ -31,7 +31,7 @@ import { cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutL
 import type { Alone } from "./chain-turn";
 import { type StartWait, StartWaits, pressOffered, whyNoStart } from "./chain-start-refusal";
 import type { QueueChange } from "./change-queue";
-import { type BatchRecord, batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds } from "./request-hold";
+import { type BatchRecord, REQUEST_WAITS, batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds } from "./request-hold";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import { readDecisionRecord } from "./decision-record-text";
@@ -238,11 +238,14 @@ export class ChainStartSubject {
    * first that started the chain is refused because the chain runs; for a
    * work item on the direct route whose branch no directory of its records
    * names; and while a pane's session runs a stage of its chain there. Otherwise the chain starts on the person's word (`beginChain`), and a
-   * start it refuses is answered with the start's own sentence; whichever of
+   * start it refuses is answered with the start's own sentence, but for a chain
+   * that stopped and that its request alone holds: it rests on that hold
+   * (`chain-restart.ts#restartStopped`), whose end starts it, as a chain the
+   * person stopped while it rested there goes back to its rest. Whichever of
    * the three was offered, the chain runs the step the records owe, with no
    * state of its own. The client is
-   * answered with `inspectionStarted` once the chain is stored `running`,
-   * before every client is sent the lists that carry it, and with an `error`
+   * answered with `inspectionStarted` once the chain is stored `running` or at
+   * that rest, before every client is sent the lists that carry it, and with an `error`
    * at every refusal, with nothing started and nothing written. A press
    * whose turn comes after the daemon's close is answered with nothing.
    */
@@ -256,7 +259,14 @@ export class ChainStartSubject {
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
       const offer = pressOffered(held, { offer: (pressed) => inspectionOffer(this.workItems.workItemOf(pressed)), directories: workItemDirectories, paneStage: ({ item }) => this.workItems.paneStageOf(item) });
       if ("refused" in offer) throw new Error(offer.refused);
-      await this.beginChain(workItemId, held.item.worktree, true);
+      try {
+        await this.beginChain(workItemId, held.item.worktree, true);
+      } catch (error) {
+        const stopped = this.store.workItem(workItemId)?.item.chain;
+        const rests = error instanceof StartWaits && error.wait.waits === "request" && stopped?.state === "stopped" ? restartStopped(stopped, "request", error, () => (this.options.now ?? Date.now)()) : null;
+        if (rests === null) throw error;
+        this.store.setWorkItem(workItemId, { chain: rests });
+      }
       this.send(socket, { type: "inspectionStarted", requestId, workItemId, offered: offer.offers });
       this.broadcastInbox();
     }).catch((error: unknown) => this.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
@@ -617,7 +627,7 @@ export class ChainStartSubject {
           }
         }
         if (why === null) continue;
-        const says = `The work item waits: ${why.replace(/\.*$/u, "")}.`;
+        const says = `${REQUEST_WAITS}: ${why.replace(/\.*$/u, "")}.`;
         if (resting(id)?.says !== says) this.chainSet(id, { ...chain, state: "rested", waits: "request", says, since: chain.state === "rested" ? chain.since : (this.options.now ?? Date.now)() });
       }
       if (started) this.broadcastInbox();

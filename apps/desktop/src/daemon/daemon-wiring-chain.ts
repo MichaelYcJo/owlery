@@ -76,6 +76,8 @@ export function wireChain(root: Wiring): void {
     whatRuns: (item) => parts.workItems.whatRuns(item),
     inWorktree: (worktree, act) => parts.word.inWorktree(worktree, act),
     commitBounds: root.commitBounds,
+    queueChange: root.queueChange,
+    chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain),
     readAgain: (repositoryId) => parts.prerequisites.readAgain(repositoryId),
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
     send: (socket, message) => parts.clientsSubject.send(socket, message),

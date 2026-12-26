@@ -1,5 +1,7 @@
-// The person's word on a chain that waits, one subject of the daemon: a
-// person's `startBuildWithout`, which takes issues out of the `build-after:`
+// The person's word on a chain that waits, one subject of the daemon. A
+// person's `stopWaiting` stores a chain that rests on its request's hold or
+// on the work its build is built after as `stopped`, and writes no file of
+// the worktree. A person's `startBuildWithout` takes issues out of the `build-after:`
 // block of a work item's plan, writes the word into its `routing.md`, commits
 // both files alone and has the wait read again. It starts no chain: the
 // hold's turn (`daemon-prerequisites.ts#PrerequisitesSubject`) is the one
@@ -14,9 +16,11 @@ import { basename, join, relative } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { CommitBounds } from "./bounded-git";
+import type { QueueChange } from "./change-queue";
 import { ROUTING_TRAILER, START_WITHOUT_SUBJECT } from "./chain/record-names";
 import { dayOf } from "./chain/routing";
 import { uncommittedPaths } from "./commit-reads";
+import type { ChainStartSubject } from "./daemon-chain-start";
 import type { PrerequisitesSubject } from "./daemon-prerequisites";
 import type { ReadsSubject } from "./daemon-reads";
 import type { WordSubject } from "./daemon-word";
@@ -26,7 +30,7 @@ import { writeRecordFile } from "./record-writer";
 import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { takenBack } from "./route-change";
-import { type StartWithout, type WordFiles, commitRefusedSays, looseSays, noCommitForWord, startWithoutAsked, startWithoutTurn, wordPaths, wordWritten } from "./wait-word";
+import { type StartWithout, type WordFiles, commitRefusedSays, looseSays, noCommitForWord, startWithoutAsked, startWithoutTurn, waitStopped, wordPaths, wordWritten } from "./wait-word";
 import type { Refused } from "./word-taken";
 import { commitPaths, whyNoCommit } from "./worktree-stands";
 
@@ -47,6 +51,10 @@ export interface WaitWordUses {
   whatRuns: WorkItemsSubject["whatRuns"];
   /** Runs an act in the worktree's turn, which a chain's start takes too, so no start begins between the word's last read and its commit. */
   inWorktree: WordSubject["inWorktree"];
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. The turn of each hold starts its chains in such a step. */
+  queueChange: QueueChange;
+  /** Stores a work item's chain and sends every client the lists that carry it. */
+  chainSet: ChainStartSubject["chainSet"];
   /** The bounds of every commit the daemon makes. */
   commitBounds: () => CommitBounds;
   /** Has the hold of a repository's resting chains read again. */
@@ -81,6 +89,38 @@ export class WaitWordSubject {
       this.uses.send(socket, refused === null ? { type: "done", requestId } : { type: "error", requestId, message: refused.refused });
     };
     take().catch((error: unknown) => this.uses.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
+  }
+
+  /**
+   * Stops a chain that rests on its request's hold or on the work its build
+   * is built after, at a client's `stopWaiting`, and answers it: `done` once
+   * the chain is stored `stopped` as `wait-word.ts#waitStopped` gives it, or
+   * an `error` with the sentence that refused it. The chain is judged and
+   * stored in one step of the queue of the repository's changes, where each
+   * hold's turn reads and starts the chains that rest on it, and in the
+   * worktree's turn, which a chain's start takes also where the watch starts
+   * it outside that queue. So a stop finds the chain at rest and no start
+   * follows it, or finds it running and is refused. A press whose turn comes
+   * after the daemon's close is answered with nothing.
+   */
+  stopWaiting(socket: WebSocket, message: Extract<ClientMessage, { type: "stopWaiting" }>): void {
+    const { requestId, workItemId } = message as { requestId: number; workItemId: unknown };
+    this.uses
+      .queueChange({ workItem: workItemId }, async () => {
+        const asked = typeof workItemId === "number" ? this.uses.store.workItem(workItemId) : undefined;
+        if (asked === undefined) throw new Error(`no work item ${String(workItemId)}`);
+        const { id, worktree } = asked.item;
+        const refused = await this.uses.inWorktree(worktree, async () => {
+          const now = (this.options.now ?? Date.now)();
+          const stopped = waitStopped(this.uses.store.workItem(id)?.item, this.uses.chains.has(id), now, dayOf(now));
+          if ("refused" in stopped) return stopped;
+          this.uses.chainSet(id, stopped);
+          return null;
+        });
+        if (refused !== null) throw new Error(refused.refused);
+        this.uses.send(socket, { type: "done", requestId });
+      })
+      .catch((error: unknown) => this.uses.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
   }
 
   /** Writes and commits the word in its worktree's turn (`committed`), then has the wait read again and the branch, or gives why it was refused, with nothing written. */

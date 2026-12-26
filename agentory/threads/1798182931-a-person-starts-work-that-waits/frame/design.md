@@ -77,6 +77,16 @@ The user is a person who handed work to Owlery and opens the view of a work item
   to: **A person stops a chain that rests on its request's hold or on the work its build is built after, and the end of that wait then starts nothing.** The press stores the chain `stopped`, with a sentence that says a person stopped it, the day and what it waited for. It writes no record, since it changes nothing a build or an inspection reads.
     check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-word.test.ts
 - change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: at a write of the store that changes what it reads, once a run that rested a chain on the hold has ended,
+  to: at a write of the store that changes what it reads, at the read of a new head on the branch of a work item whose chain rests on the hold, once a run that rested a chain on the hold has ended,
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: and while a pane of the work item runs a stage of its own chain. A work item that is archived,
+  to: and while a pane of the work item runs a stage of its own chain. Where the chain stopped and its request's hold alone keeps it from starting, the press rests the chain on that hold instead, whose end starts it. A work item that is archived,
+- change
   file: docs/aicd.md
   section: The record blocks
   from: The daemon alone reads it: at the frame's commit, which refuses a block that does not read, a second block and the work item's own issue, and at each step `build` of its chain.
@@ -112,6 +122,16 @@ The user is a person who handed work to Owlery and opens the view of a work item
   section: 순서는 코드가, 판단은 orchestrator가
   to: **사람은 요청의 붙잡기에, 또는 구현보다 먼저 머지되어야 하는 작업에 쉬고 있는 체인을 멈출 수 있고, 그 뒤에는 그 기다림이 끝나도 아무것도 시작하지 않습니다.** 누르면 데몬은 체인을 `stopped`로 저장하고, 사람이 멈췄다는 것과 날짜와 무엇을 기다리고 있었는지를 문장에 적습니다. 구현이나 검수가 읽는 것은 바뀌지 않으므로 기록은 쓰지 않습니다.
     check: apps/desktop/test/wait-word.test.ts apps/desktop/test/daemon-wait-word.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 붙잡음이 읽는 것을 바꾸는 저장소의 쓰기, 체인을
+  to: 붙잡음이 읽는 것을 바꾸는 저장소의 쓰기, 체인이 붙잡음에 쉬는 작업의 브랜치에서 새 head를 읽었을 때, 체인을
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 작업의 칸이 제 체인의 단계를 돌리는 동안에도 거절합니다.
+  to: 작업의 칸이 제 체인의 단계를 돌리는 동안에도 거절합니다. 멈춘 체인이 시작하지 못하는 까닭이 요청의 붙잡기뿐이면, 누름은 거절되지 않고 체인을 그 붙잡기에 쉬게 하며, 붙잡기가 끝나면 체인이 시작합니다.
 - change
   file: docs/aicd.ko.md
   section: 기록의 블록

@@ -42,7 +42,7 @@ export function restartsFrom(item: RestartedItem | undefined, from: "parked" | "
   return from !== "rested" || (item.chain.atEnd === true && item.pullRequest?.state !== "merged");
 }
 
-/** How a chain was started again: from a park, from a rest at the end of its route, after the daemon's end cut it, from a rest on its account's usage limit once nothing held it, from a rest on the work it is built after once that merged, or at its request's turn, from a park or from a rest on the request. */
+/** How a chain was started again: from a park, from a rest at the end of its route, after the daemon's end cut it, from a rest on its account's usage limit once nothing held it, from a rest on the work it is built after once that merged, at its request's turn, from a park or from a rest on the request, or at a person's press on a chain that stopped, which its request held. */
 export type RestartedFrom = "parked" | "rested" | "cut" | "usage" | "prerequisites" | "request";
 
 /** The sentence of a chain that did not start again, from what refused the start, by how it was started again. */
@@ -56,7 +56,9 @@ const STOPPED_SAYS: Record<RestartedFrom, (why: string) => string> = {
 };
 
 /**
- * The chain stored where a start Owlery makes again is refused, from what
+ * The chain stored where a start Owlery makes again is refused, and where its
+ * request refuses a person's press on a chain that stopped
+ * (`daemon-chain-start.ts#ChainStartSubject.startInspection`), from what
  * the start threw. It is one decision for each way a chain is started again
  * (`RestartedFrom`), and the way only words a stop. Where a wait refused the
  * start (`chain-start-refusal.ts#StartWaits`), the chain goes on waiting, so

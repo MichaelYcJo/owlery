@@ -198,7 +198,7 @@ export interface DaemonParts {
   chainRun: ChainRunSubject;
   /** The hold on the usage limit: its turn at a reset, at each change of the values, the share or an account, and at the daemon's start, and the press of "Start now". */
   usageHold: UsageHoldSubject;
-  /** The person's word on a chain that waits: the start of a build without work it waits for, written into the plan's block and `routing.md` in one commit. */
+  /** The person's word on a chain that waits: the start of a build without work it waits for, written into the plan's block and `routing.md` in one commit, and the stop of a chain that rests on that work or on its request's hold. */
   waitWord: WaitWordSubject;
   /** The handler of each kind of message a client sends after its hello. */
   handlers: Handlers;

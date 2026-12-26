@@ -1,9 +1,11 @@
 // layer: daemon
-// A person's word that a build starts without some of the work it waits for
-// (#1248, H2 and H3, scenarios S2, S3 and S5 to S9), as the daemon takes it
-// from a client's `startBuildWithout`: the commit of the plan's block and of
-// `routing.md`, the chain that rests on or starts once, and the words it
-// refuses. Each case starts a daemon on a copy of a world whose first work
+// A person's word on a chain that waits (#1248), as the daemon takes it from
+// a client. `startBuildWithout` starts a build without some of the work it
+// waits for (H2 and H3, scenarios S2, S3 and S5 to S9): the commit of the
+// plan's block and of `routing.md`, the chain that rests on or starts once,
+// and the words it refuses. `stopWaiting` stops a chain that rests on that
+// work or on its request's hold (H4, S10 and S11), whose way on is a client's
+// `startInspection`. Each case of the first starts a daemon on a copy of a world whose first work
 // item is framed and whose chain is stored at rest on the work its build is
 // built after, and whose second is made from issue #9. Every stage runs on the
 // fake adapter, so no case starts an agent or reaches GitHub. What the word
@@ -11,18 +13,22 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { START_WITHOUT_SUBJECT } from "../src/daemon/chain/record-names";
-import { NOT_WAITING_SAYS } from "../src/daemon/wait-word";
+import { FRAME_SUBJECT, START_WITHOUT_SUBJECT } from "../src/daemon/chain/record-names";
+import { type RouteAnswer, judgedRoutingText } from "../src/daemon/chain/routing";
+import { unplannedSays } from "../src/daemon/chain/says";
+import { withNoBatch } from "../src/daemon/decision-record-text";
+import { NOTHING_TO_STOP_SAYS, NOT_WAITING_SAYS } from "../src/daemon/wait-word";
+import { inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { type CrafterWork, builds, clean, framedForBuild, noted, planOf, roles } from "./chain-roles";
+import { type CrafterWork, builds, clean, crafterRouting, framedFiles, framedForBuild, noted, planOf, roles } from "./chain-roles";
 import { type StandingWorld, client, heldGit, standing, standingWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NOW, TODAY, TRAILER, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { issueText } from "./daemon-archive-cases";
 import { heldGit as heldAnswer } from "./daemon-run";
 import { commitsIn, newest } from "./daemon-route-commit-cases";
 import { routing } from "./pr-check-cases";
-import { git } from "./repositories";
+import { branchOf, git } from "./repositories";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -62,7 +68,7 @@ const waitOn = (...issues: number[]) => ({ says: `The build waits for the work i
  */
 async function waiting(options: { pullRequest?: PullRequest; crafter?: CrafterWork } = {}) {
   const { adapter, started } = noted(roles({ proofer: clean, crafter: options.crafter ?? builds, crafterSays: () => "The phase is built." }));
-  const stood = await standing(cleanups, ["Cleared work", "Merged work"], { world: framed, roleAdapter: adapter, prPollMs: 100, prRestPollMs: 100 });
+  const stood = await standing(cleanups, ["Cleared work", "Merged work"], { world: framed, roleAdapter: adapter, commitPollMs: 100, prPollMs: 100, prRestPollMs: 100 });
   await stood.d.close();
   const file = join(stood.runDir, "repositories.json");
   const stored = () => JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null; pullRequest: PullRequest | null }[] }[] };
@@ -83,6 +89,10 @@ async function waiting(options: { pullRequest?: PullRequest; crafter?: CrafterWo
   await c.until(() => (c.workItem(1)?.chain?.waitsFor === undefined ? undefined : true));
   let requestId = 0;
   const word = (issues: number[], grounds = GROUNDS, workItemId = 1) => c.asked({ type: "startBuildWithout", requestId: (requestId += 1), workItemId, issues, grounds });
+  const stop = (workItemId = 1) => c.asked({ type: "stopWaiting", requestId: (requestId += 1), workItemId });
+  const press = () => c.asked({ type: "startInspection", requestId: (requestId += 1), workItemId: 1 });
+  /** Waits until the turn of the hold asked for by then has ended. */
+  const turned = () => at.d["parts"].prerequisites.turning;
   const close = () => at.d.close();
   /** Whether an act holds the worktree's turn or waits for it, which a start of the chain then waits behind. */
   const inTurn = () => at.d["wordCommits"].has(worktree);
@@ -92,7 +102,7 @@ async function waiting(options: { pullRequest?: PullRequest; crafter?: CrafterWo
   };
   const plan = (): string => readFileSync(join(worktree, PLAN), "utf8");
   const chain = (): Chain | null | undefined => stored().repositories.flatMap(({ workItems }) => workItems).find(({ id }) => id === 1)?.chain;
-  return { ...stood, c, worktree, started, word, plan, close, inTurn, restart, storedChain: chain };
+  return { ...stood, c, worktree, started, word, stop, press, turned, plan, close, inTurn, restart, storedChain: chain };
 }
 
 /** Awaits the refusal of a word, and holds that the branch, the worktree and the chain stand as they stood before it and no session started. */
@@ -230,5 +240,213 @@ describe("a person's word that a build starts without work it waits for (#1248)"
     expect(chain.says).toMatch(/^The chain did not start again after its wait for the work its build is built after\. .*loose\.txt/u);
     expect(chain).not.toHaveProperty("waitsFor");
     expect([newest(stood.worktree).paths, status(stood.worktree), stood.started.length]).toEqual([[PLAN, ROUTING], ["?? loose.txt"], 0]);
+  });
+});
+
+/** The chain of the work item once it rests with the wait given. */
+const waitsAgain = (c: Awaited<ReturnType<typeof waiting>>["c"], waits: Chain["waits"]): Promise<Chain> =>
+  c.until(() => {
+    const chain = c.workItem(1)?.chain;
+    return chain?.state === "rested" && chain.waits === waits ? chain : undefined;
+  });
+
+describe("the list of a wait after a commit made by hand (#1248)", () => {
+  it("is written again once the daemon reads the branch's new head, and the chain starts where the commit left nothing that holds the build", async () => {
+    const { c, worktree, started } = await waiting();
+    write(worktree, PLAN, planNaming("#8 #9"));
+    commitAll(worktree, "docs: wait for less");
+    const chain = await c.until(() => (c.workItem(1)?.chain?.waitsFor?.length === 1 ? c.workItem(1)?.chain : undefined));
+    expect([chain, started]).toMatchObject([{ state: "rested", ...waitOn(8) }, []]);
+    write(worktree, PLAN, planNaming("none"));
+    commitAll(worktree, "docs: wait for nothing");
+    await c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
+    expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "proofer"]);
+  });
+});
+
+describe("a person's stop of a chain that waits for the work its build is built after (#1248)", () => {
+  const SAYS = `A person stopped the chain on ${TODAY}. It waited for the work its build is built after: #7 and #8.`;
+
+  it("stores the chain stopped with no mark of the wait, writes nothing in the worktree, also beside a change no commit holds, and the end of the wait then starts nothing, until a press of \"Continue chain\" does (S10)", async () => {
+    const { c, worktree, stop, press, turned, started } = await waiting();
+    write(worktree, "loose.txt", "A person's own work.\n");
+    const [at, stands] = [head(worktree), status(worktree)];
+    expect(await stop()).toMatchObject({ type: "done" });
+    const stopped = await c.chain(1, "stopped");
+    expect(stopped).toEqual({ state: "stopped", says: SAYS, stages: [], since: NOW });
+    expect([head(worktree), status(worktree)]).toEqual([at, stands]);
+    expect(await stop()).toMatchObject({ type: "error", message: NOTHING_TO_STOP_SAYS });
+    // The wait ends by a commit that names nothing, which the daemon reads as the branch's new head.
+    git(worktree, "clean", "--quiet", "--force");
+    write(worktree, PLAN, planNaming("none"));
+    const freed = commitAll(worktree, "docs: wait for nothing");
+    await c.until(() => (c.workItem(1)?.branchHead === freed && c.workItem(1)?.inspection === null ? true : undefined));
+    await turned();
+    expect([c.workItem(1)?.chain, started]).toEqual([stopped, []]);
+    expect(await press()).toMatchObject({ type: "inspectionStarted", offered: "chain" });
+    await c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
+    expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "proofer"]);
+  });
+
+  it("starts nothing where the work merges after the stop, and rests the chain on the wait again at a press while the wait holds (S10)", async () => {
+    const { c, made, gh, worktree, stop, press, turned, started } = await waiting({ pullRequest: { ...MERGED, state: "open" } });
+    await c.until(() => (c.workItem(1)?.chain?.waitsFor?.length === 3 && c.workItem(1)?.inspection === null ? true : undefined));
+    expect(await stop()).toMatchObject({ type: "done" });
+    await c.chain(1, "stopped");
+    expect(await press()).toMatchObject({ type: "inspectionStarted", offered: "chain" });
+    expect((await waitsAgain(c, "prerequisites")).waitsFor?.map(({ issue }) => issue)).toEqual([7, 8, 9]);
+    write(worktree, PLAN, planNaming("#9"));
+    commitAll(worktree, "docs: wait for less");
+    await c.until(() => (c.workItem(1)?.chain?.waitsFor?.length === 1 ? true : undefined));
+    expect(await stop()).toMatchObject({ type: "done" });
+    const stopped = await c.chain(1, "stopped");
+    gh.answer("view", { out: JSON.stringify({ number: 1, url: MERGED.url, state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: git(made.repo, "rev-parse", "main").trim() }, statusCheckRollup: [] }) });
+    await c.until(() => (c.workItem(2)?.pullRequest?.state === "merged" ? true : undefined));
+    await turned();
+    expect([c.workItem(1)?.chain, started]).toEqual([stopped, []]);
+  });
+
+  it("is judged behind a start of the chain whose checks a git holds, so the chain that started runs on and the stop is refused (S11)", async () => {
+    const { c, made, worktree, stop, word, started } = await waiting();
+    // The start's read of the paths no commit holds, one of its checks, told from the word's own by the plan, which the word has written by then.
+    const starting = heldGit(cleanups, made.base, `case "$*" in "--no-optional-locks status "*" -z --untracked-files=all") ! grep -q '#7' '${join(worktree, PLAN)}';; *) false;; esac`);
+    expect(await word([7, 8])).toMatchObject({ type: "done" });
+    await until(() => (starting.waiting() ? true : undefined), "the start's read of the paths no commit holds, held");
+    expect(c.workItem(1)?.chain?.state).toBe("rested");
+    const stopping = stop();
+    starting.release();
+    expect(await stopping).toMatchObject({ type: "error", message: NOTHING_TO_STOP_SAYS });
+    await c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
+    expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "proofer"]);
+  });
+
+  it("refuses a stop of a chain that waits for nothing, of one that runs and of a work item it does not hold, and leaves the chain as it stands (S11)", async () => {
+    let finish = (): void => {};
+    const building = new Promise<void>((resolve) => (finish = resolve));
+    cleanups.push(() => finish());
+    const { c, stop, word, started } = await waiting({
+      crafter: async (cwd, prompt) => {
+        await building;
+        return builds(cwd, prompt);
+      },
+    });
+    expect(await stop(2)).toMatchObject({ type: "error", message: NOTHING_TO_STOP_SAYS });
+    expect(await stop(99)).toMatchObject({ type: "error", message: "no work item 99" });
+    expect(await word([7, 8])).toMatchObject({ type: "done" });
+    await until(() => (started.length > 0 ? true : undefined), "the build's session");
+    expect(await stop()).toMatchObject({ type: "error", message: NOTHING_TO_STOP_SAYS });
+    finish();
+    await c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
+  });
+});
+
+/** Three work items of one request, each on its branch with one commit. `requested` writes their records and their chains. */
+const together = world(() => standingWorld(["Cleared work", "Second work", "Third work"]));
+/** What each route of a routing is written as, `direct` as the orchestrator judged it. */
+const routed = (branch: string, route: "whole" | "inspection" | "review" | "direct"): string =>
+  route === "direct"
+    ? judgedRoutingText(crafterRouting(branch, { route: "left", destination: "stop", answered: TODAY }), { route: "direct", grounds: "One line changes.", look: null }, null, TODAY)
+    : crafterRouting(branch, { route: route satisfies RouteAnswer["route"], destination: "stop", answered: TODAY });
+
+/**
+ * A daemon on a copy of `together`: the first and the third hold their batch,
+ * with no question, and their chains are stored at rest on their request's
+ * hold, and the second holds no batch, so the request holds them until `frees`
+ * commits one there. The third is framed. What the first's branch holds is
+ * `holds`: `plan`, a frame a crafter builds to, `framer`, no frame and a
+ * routing that names the framer, and `nobody`, no frame and a routing that
+ * names the crafter alone.
+ */
+async function requested(route: Parameters<typeof routed>[1] = "review", holds: "plan" | "framer" | "nobody" = "plan") {
+  const { adapter, started } = noted(
+    roles({
+      proofer: clean,
+      crafter: builds,
+      crafterSays: () => "The phase is built.",
+      framer: (cwd) => {
+        const files = framedFiles(planOf([""]));
+        for (const file of ["frame/design.md", "frame/plan.md", "frame/questions.md"]) write(cwd, `${DIRECTORY}/${file}`, files[file] ?? "");
+      },
+    }),
+  );
+  const stood = await standing(cleanups, ["Cleared work", "Second work", "Third work"], { world: together, roleAdapter: adapter, commitPollMs: 100 });
+  await stood.d.close();
+  const [first, second, third] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number], (typeof stood.workItems)[number]];
+  const files = framedFiles(planOf([""]));
+  git(first.worktree, "reset", "--quiet", "--hard", first.baseCommit ?? "main");
+  const declared = routed(branchOf(first), route);
+  write(first.worktree, ROUTING, holds === "framer" ? declared.replace("| Planning | the session |", "| Planning | framer |") : declared);
+  write(first.worktree, `${DIRECTORY}/decisions.md`, files["decisions.md"] ?? "");
+  if (holds === "plan") for (const [file, text] of Object.entries(files)) write(first.worktree, `${DIRECTORY}/${file}`, text);
+  commitAll(first.worktree, holds === "plan" ? FRAME_SUBJECT : "chore: record the work item");
+  git(third.worktree, "reset", "--quiet", "--hard", third.baseCommit ?? "main");
+  for (const [file, text] of Object.entries({ ...files, "routing.md": crafterRouting(branchOf(third)) })) write(third.worktree, `agentory/threads/1795388700-third-work/${file}`, text);
+  commitAll(third.worktree, FRAME_SUBJECT);
+  const file = join(stood.runDir, "repositories.json");
+  const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null; request: number | null }[] }[] };
+  for (const item of stored.repositories.flatMap(({ workItems }) => workItems)) Object.assign(item, { request: 1 }, item.id === 2 ? {} : { chain: { state: "rested", says: "The work item waits for its request.", stages: [], since: NOW, waits: "request" } });
+  writeFileSync(file, JSON.stringify(stored));
+  const c = await client(await stood.start(), cleanups);
+  await c.message("ready");
+  await c.until(() => (c.workItem(1)?.chain?.says === HELD && c.workItem(1)?.inspection === null ? true : undefined));
+  let requestId = 0;
+  const stop = () => c.asked({ type: "stopWaiting", requestId: (requestId += 1), workItemId: 1 });
+  const press = () => c.asked({ type: "startInspection", requestId: (requestId += 1), workItemId: 1 });
+  const frees = (): void => {
+    write(second.worktree, "agentory/threads/1795388700-second-work/routing.md", crafterRouting(branchOf(second)));
+    write(second.worktree, "agentory/threads/1795388700-second-work/decisions.md", withNoBatch("", "The framer left no question for the person."));
+    commitAll(second.worktree, "chore: record the second's batch");
+  };
+  /** Waits until the third's chain, which rests on the same hold, ran to its end. */
+  const thirdRan = () => c.until(() => (c.workItem(3)?.chain?.atEnd === true ? true : undefined));
+  /** The roles of the sessions started in the first's worktree, in their order. */
+  const ran = () => started.filter(({ cwd }) => cwd === first.worktree).map(({ role }) => role?.role);
+  return { ...stood, c, worktree: first.worktree, stop, press, frees, thirdRan, ran };
+}
+
+/** The sentence of a chain that waits for the second of `together` to be framed. */
+const HELD = "The work item waits for its request's other work items to be framed: Second work.";
+
+describe("a person's stop of a chain that rests on its request's hold (#1248)", () => {
+  it("starts nothing of the work item once the request frees its others, which start as they did, and writes nothing in the worktree (S10, S11)", async () => {
+    const { c, worktree, stop, frees, thirdRan, ran } = await requested();
+    const [at, stands] = [head(worktree), status(worktree)];
+    expect(await stop()).toMatchObject({ type: "done" });
+    const stopped = await c.chain(1, "stopped");
+    expect(stopped).toEqual({ state: "stopped", says: `A person stopped the chain on ${TODAY}. It waited for its request's other work items to be framed: Second work.`, stages: [], since: NOW });
+    frees();
+    await thirdRan();
+    expect([c.workItem(1)?.chain, ran(), head(worktree), status(worktree)]).toEqual([stopped, [], at, stands]);
+  });
+
+  it("goes back to its rest at a press while the request still holds it, and the request's turn then starts it", async () => {
+    const { c, stop, press, frees, ran } = await requested();
+    expect(await stop()).toMatchObject({ type: "done" });
+    await c.chain(1, "stopped");
+    expect(await press()).toMatchObject({ type: "inspectionStarted", offered: "chain" });
+    expect(await waitsAgain(c, "request")).toEqual({ state: "rested", says: HELD, stages: [], since: NOW, waits: "request" });
+    expect(ran()).toEqual([]);
+    frees();
+    await c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
+    expect(ran()).toEqual(["crafter", "proofer"]);
+  });
+
+  const ROUTES = ["whole", "inspection", "review", "direct"] as const;
+  // What the branch holds without a plan is read before the route's rows are, so one route stands for each there.
+  it.each([...ROUTES.map((route) => ({ route, holds: "plan" as const })), { route: "review" as const, holds: "framer" as const }, { route: "review" as const, holds: "nobody" as const }])("leaves a way on under the route `$route` where the branch holds `$holds`: the view offers \"Continue chain\", and a press runs the step the records owe or rests with what the person does", async ({ route, holds }) => {
+    const { c, stop, press, frees, thirdRan, ran } = await requested(route, holds);
+    expect(await stop()).toMatchObject({ type: "done" });
+    await c.chain(1, "stopped");
+    frees();
+    await thirdRan();
+    expect(inspectionOffer(c.workItem(1)!)).toEqual({ offers: "chain" });
+    expect(await press()).toMatchObject({ type: "inspectionStarted", offered: "chain" });
+    if (holds === "nobody") {
+      expect(await c.until(() => (c.workItem(1)?.chain?.state === "rested" ? c.workItem(1)?.chain?.says : undefined))).toBe(unplannedSays());
+      expect(ran()).toEqual([]);
+    } else {
+      await c.until(() => (ran().includes("crafter") ? true : undefined));
+      expect(ran().slice(0, 2)).toEqual(holds === "framer" ? ["framer", "crafter"] : ["crafter"]);
+    }
   });
 });

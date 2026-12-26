@@ -1,8 +1,8 @@
 // layer: logic
-// What a person's word on a chain that waits for the work its build is built
-// after decides from values (`src/daemon/wait-word.ts`, #1248, scenarios S3 to
-// S5): the word a client asks, whether it is taken at its worktree's turn, and
-// the two texts it writes. Each case calls the function with the values it is
+// What a person's word on a chain that waits decides from values
+// (`src/daemon/wait-word.ts`, #1248, scenarios S3 to S5, S10 and S11): the word
+// that starts a build without work it waits for, whether it is taken at its
+// worktree's turn, and the two texts it writes, and the chain a stop stores. Each case calls the function with the values it is
 // given. The commit of those texts and the chain's start stand in
 // `daemon-wait-word.test.ts`. The last case reads the inspector's definition
 // in the tree, which has the record of the word read.
@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { routeRows } from "../src/daemon/routing-declaration";
-import { NOT_WAITING_SAYS, looseSays, noCommitForWord, startWithoutAsked, startWithoutTurn, wordPaths, wordWritten } from "../src/daemon/wait-word";
+import { NOTHING_TO_STOP_SAYS, NOT_WAITING_SAYS, looseSays, noCommitForWord, startWithoutAsked, startWithoutTurn, waitStopped, wordPaths, wordWritten } from "../src/daemon/wait-word";
 import type { WhatRuns } from "../src/daemon/word-tries";
 import type { Chain } from "../src/shared/protocol-chain";
 import { crafterRouting, planOf } from "./chain-roles";
@@ -111,6 +111,26 @@ describe("the two texts a word writes", () => {
     expect(written("#7", [7], { routing: "# Routing\n" })).toEqual({ refused: `Nothing was written: ${paths.routing} cannot take the word: the routing declares no branch.` });
     // A comment that swallows the routing's end would swallow the word's line with it.
     expect(written("#7", [7], { routing: `${routing}\n<!-- a note\n` })).toEqual({ refused: `Nothing was written: ${paths.routing} cannot take the word: the line of the person's word would not read as text, or would change what the routing declares.` });
+  });
+});
+
+describe("a person's stop of a chain that waits", () => {
+  const stages = [{ kind: "frame" }] as unknown as Chain["stages"];
+  const onWork: Chain = { state: "rested", says: "The build waits.", stages, since: 1, waits: "prerequisites", waitsFor: waitsFor(7, 9) };
+  const onRequest: Chain = { state: "rested", says: "The work item waits for its request's answers: Second.", stages, since: 1, waits: "request" };
+  const stop = (chain: Chain | null, more: { archivedAt?: number; runs?: boolean } = {}) => waitStopped({ archivedAt: more.archivedAt ?? null, chain }, more.runs ?? false, 50, DAY);
+
+  it("stores the chain stopped with its stages and no mark of the rest, and says that a person stopped it, the day and what it waited for (S10)", () => {
+    expect(stop(onWork)).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for the work its build is built after: #7 and #9.", stages, since: 50 });
+    expect(stop({ ...onWork, waitsFor: undefined })).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for the work its build is built after.", stages, since: 50 });
+    expect(stop(onRequest)).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for its request's answers: Second.", stages, since: 50 });
+  });
+
+  it("refuses a stop of a chain that rests on neither wait, runs, or belongs to an archived or unknown work item (S11)", () => {
+    const refused = { refused: NOTHING_TO_STOP_SAYS };
+    for (const chain of [null, { ...onWork, waits: undefined }, { ...onWork, waits: "usage" as const }, { ...onWork, state: "running" as const }, { ...onRequest, state: "stopped" as const }]) expect(stop(chain), JSON.stringify(chain)).toEqual(refused);
+    for (const chain of [onWork, onRequest]) expect([stop(chain, { runs: true }), stop(chain, { archivedAt: 3 })]).toEqual([refused, refused]);
+    expect(waitStopped(undefined, false, 50, DAY)).toEqual(refused);
   });
 });
 

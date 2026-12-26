@@ -1,8 +1,9 @@
-// The person's word on a chain that rests on the work its build is built
-// after (`Chain.waits` `prerequisites`), decided from what the word's subject
-// (`daemon-wait-word.ts#WaitWordSubject`) reads: whether the word is taken at
-// its worktree's turn, and what it writes into the plan's block and into
-// `routing.md`. Each function takes what the subject read. None of them
+// The person's word on a chain that waits (`Chain.waits`), decided from what
+// the word's subject (`daemon-wait-word.ts#WaitWordSubject`) reads. For a
+// build's start without work it waits for: whether the word is taken at its
+// worktree's turn, and what it writes into the plan's block and into
+// `routing.md`. For a stop of a chain that rests on that work or on its
+// request's hold: the chain it stores. Each function takes what the subject read. None of them
 // writes, commits, starts a chain or sends a message: the subject keeps each
 // of those acts, and their order.
 import type { Chain } from "../shared/protocol-chain";
@@ -11,6 +12,7 @@ import { cutText, joinedWithAnd } from "./daemon-text";
 import { ROUTING_FILE } from "./decision-record";
 import { restsOnWork } from "./prerequisite-hold";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites, withoutPrerequisites } from "./prerequisites-record";
+import { restingOnHold, waitedSays } from "./request-hold";
 import { withWordInView } from "./routing-declaration";
 import type { Refused } from "./word-taken";
 import { type WhatRuns, owedWaits } from "./word-tries";
@@ -133,4 +135,30 @@ export function wordWritten(word: Pick<StartWithout, "issues" | "grounds">, file
 /** The paths of the plan and the routing of a work item's directory, from the worktree's top, given the directory's own. */
 export function wordPaths(inside: string): { plan: string; routing: string } {
   return { plan: `${inside}/${FRAME_FOLDER}/${PLAN_FILE}`, routing: `${inside}/${ROUTING_FILE}` };
+}
+
+/** Why a stop of a chain that rests on neither wait is refused, as of one that started while the person pressed. */
+export const NOTHING_TO_STOP_SAYS = "Nothing was stopped: the chain waits neither for its request nor for the work its build is built after.";
+
+/**
+ * The chain a person's stop stores, or the sentence the stop is refused with,
+ * from the work item as the store holds it and whether a run of its chain
+ * stands. It takes a chain of a work item that is not archived, that no run
+ * works, and that rests on the work its build is built after
+ * (`prerequisite-hold.ts#restsOnWork`) or on its request's hold
+ * (`request-hold.ts#restingOnHold`). The chain is `stopped`, at the time
+ * given, and keeps its stages and no mark of the rest, so neither hold's turn
+ * finds it. Its sentence says that a person stopped it, the day, and what it
+ * waited for: each issue of `Chain.waitsFor`, or what the request's hold
+ * said. What works in the worktree is not asked, since the stop writes the
+ * store alone and no session reads the chain there.
+ */
+export function waitStopped(item: { archivedAt: number | null; chain: Chain | null } | undefined, runs: boolean, now: number, day: string): Refused | Chain {
+  const chain = item?.chain ?? null;
+  if (item === undefined || chain === null || runs || item.archivedAt !== null) return { refused: NOTHING_TO_STOP_SAYS };
+  const onWork = restsOnWork(item);
+  if (!onWork && restingOnHold(chain) === undefined) return { refused: NOTHING_TO_STOP_SAYS };
+  const issues = (chain.waitsFor ?? []).map(({ issue }) => `#${String(issue)}`);
+  const waited = onWork ? `It waited for the work its build is built after${issues.length === 0 ? "" : `: ${joinedWithAnd(issues)}`}.` : waitedSays(chain.says);
+  return { state: "stopped", says: `A person stopped the chain on ${day}. ${waited}`, stages: chain.stages, since: now };
 }
