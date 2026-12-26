@@ -2,7 +2,7 @@
 // its stages as a stage is listed on it under that bound, the reading of a
 // stored chain, which takes what an older build wrote, and the stages the
 // daemon's end cut.
-import { type Chain, type ChainStage, type ChainStageKind, type GateRun, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
+import { type Chain, type ChainStage, type ChainStageKind, type GateRun, type WaitedIssue, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import { type RoleStage, roleStageOf } from "../../shared/protocol-roles";
 import { INSPECTOR } from "./prompts";
 import { stageName } from "./says";
@@ -104,6 +104,13 @@ export function isChain(value: unknown): value is WrittenChain {
   );
 }
 
+/** The issues a stored chain's build waits for, each its own fields alone, as the member of the chain, or no member where the value lists no issues as this build writes them: the hold's next turn then writes them again. */
+function waitsForOf(value: unknown): Pick<Chain, "waitsFor"> {
+  if (!Array.isArray(value)) return {};
+  const issues = value.flatMap((each): WaitedIssue[] => (isRecord(each) && Number.isSafeInteger(each.issue) && (each.issue as number) > 0 && typeof each.says === "string" ? [{ issue: each.issue as number, says: each.says }] : []));
+  return issues.length === 0 || issues.length !== value.length ? {} : { waitsFor: issues };
+}
+
 /**
  * Only the fields of a chain, each stage a copy, with no run of a check
  * where it was written with none, and a run's `check` where it is a text.
@@ -111,7 +118,9 @@ export function isChain(value: unknown): value is WrittenChain {
  * takes the end of its newest stage, the start of that stage where it did
  * not end, and 0 where it holds no stage. `atEnd` is kept where it is true,
  * `waits` where it is `request` or `prerequisites`, `waits` with `resumesAt`
- * where they are `usage` and a finite number, a stage's `pid` where it is a
+ * where they are `usage` and a finite number, `waitsFor` beside `waits`
+ * `prerequisites` on a `rested` chain where it lists issues (`waitsForOf`),
+ * `stoppedByPerson` on a `stopped` chain where it is true, a stage's `pid` where it is a
  * whole number above 0, its `session` where it names one (`sessionOf`), its `runFiles` where
  * they are texts, none left out, and a stage's `reached` where it is `usage` on a
  * failed stage, and any other value of each is read as none. A chain an
@@ -133,7 +142,9 @@ export function chainOf(chain: WrittenChain): Chain | null {
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
     ...(chain.waits === "request" || chain.waits === "prerequisites" ? { waits: chain.waits } : {}),
+    ...(chain.state === "rested" && chain.waits === "prerequisites" ? waitsForOf(chain.waitsFor) : {}),
     ...(chain.waits === "usage" && Number.isFinite(chain.resumesAt) ? { waits: chain.waits, resumesAt: chain.resumesAt } : {}),
+    ...(chain.state === "stopped" && chain.stoppedByPerson === true ? { stoppedByPerson: true } : {}),
   };
 }
 

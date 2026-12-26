@@ -1,6 +1,8 @@
 // The issues a work item's build waits for: the one `aicd` block of its
 // `frame/plan.md` whose line opens with `build-after:`
-// (`record-blocks.ts#PREREQUISITES_BLOCK`), which the framer writes. It says
+// (`record-blocks.ts#PREREQUISITES_BLOCK`). The framer writes it, and the
+// daemon writes its line again where a person takes an issue out of it in the
+// work item's view (`withoutPrerequisites`). It says
 // that no build stage of the work item starts before the pull request of each
 // issue's work item has merged into the work item's base. The frame's commit
 // reads it before it commits the plan (`stages-before-build.ts#recordFrame`),
@@ -14,6 +16,7 @@
 //
 // It reads no file and writes none: the caller reads the text.
 import { gfmLines, stripped } from "./markdown-walk";
+import { rewritten } from "./decision-record-text";
 import { PREREQUISITES_BLOCK, field, read } from "./record-blocks";
 
 /** The key the block's one line opens with. */
@@ -57,4 +60,11 @@ export function readPrerequisites(text: string, own: number | null = null): numb
   const issues = named.value.split(" ").map((issue) => Number(issue.slice(1)));
   if (own !== null && issues.includes(own)) throw new PrerequisitesUnread(named.line, `the block names #${String(own)}, the work item's own issue, and a work item is not built after itself`);
   return issues;
+}
+
+/** The plan's text with the issues given taken out of its block, whose line then names the issues left, in their order, or `none`. Every other line stays as it is, and a plan with no block is given back as it is. It throws what `readPrerequisites` throws. */
+export function withoutPrerequisites(text: string, freed: readonly number[]): string {
+  const left = readPrerequisites(text).filter((issue) => !freed.includes(issue));
+  const [block] = read(text, [PREREQUISITES_BLOCK]).blocks;
+  return block === undefined ? text : rewritten(text, block, [[BUILD_AFTER, left.length === 0 ? "none" : left.map((issue) => `#${String(issue)}`).join(" ")]], [PREREQUISITES_BLOCK]);
 }

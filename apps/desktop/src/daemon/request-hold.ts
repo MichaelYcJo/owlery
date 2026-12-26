@@ -47,8 +47,16 @@ export function holdSays(others: RequestBatch<BatchItem> | null, title: (id: num
   if (others === null) return null;
   const titled = (items: readonly BatchItem[]): string => joinedWithAnd(items.map(({ id }) => title(id)));
   const waiting = others.workItems.filter((item) => openInBatch(item.questions).length > 0);
-  if (waiting.length > 0) return `The work item waits for its request's answers: ${titled(waiting)}.`;
-  return others.framing.length === 0 ? null : `The work item waits for its request's other work items to be framed: ${titled(others.framing)}.`;
+  if (waiting.length > 0) return `${REQUEST_WAITS} for its request's answers: ${titled(waiting)}.`;
+  return others.framing.length === 0 ? null : `${REQUEST_WAITS} for its request's other work items to be framed: ${titled(others.framing)}.`;
+}
+
+/** What the sentences of a chain that rests on its request's hold open with: `holdSays`, and what `daemon-chain-start.ts#ChainStartSubject.startRequest` writes where nothing runs in the work item for now. */
+export const REQUEST_WAITS = "The work item waits";
+
+/** What a chain that rested on its request's hold waited for, as a sentence of the past, from the sentence it rested with. A sentence that opens otherwise gives the request alone. */
+export function waitedSays(says: string): string {
+  return says.startsWith(REQUEST_WAITS) ? `It waited${says.slice(REQUEST_WAITS.length)}` : "It waited for its request.";
 }
 
 /** Whether a request's batch still holds its work items at the request's turn: one of them holds no batch yet, or a question of the batch stands open. */

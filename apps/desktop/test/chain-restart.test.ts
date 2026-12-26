@@ -64,7 +64,8 @@ describe("the chain stored where a start again is refused", () => {
     const held = chain("rested", [stage("round")], { waits: "usage", resumesAt: NOW });
     expect(restartStopped(held, "usage", why, now)).toEqual({ ...held, state: "stopped", says: "The chain did not start again once the usage limit no longer held it. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
     const after = chain("rested", [stage("round")], { waits: "prerequisites" });
-    expect(restartStopped(after, "prerequisites", why, now)).toEqual({ ...after, state: "stopped", says: "The chain did not start after the work it is built after merged. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
+    // The issues the chain waited for leave it with the wait (#1248, H1).
+    expect(restartStopped({ ...after, waitsFor: [{ issue: 12, says: "#12 has not merged" }] }, "prerequisites", why, now)).toEqual({ ...after, state: "stopped", says: "The chain did not start again after its wait for the work its build is built after. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
     expect(restartStopped(chain("parked"), "request", why, now)).toEqual({ ...chain("parked"), state: "stopped", says: "The chain did not go on after the answers. The folder of work item 7 is gone: /worktrees/cut.", since: NOW });
     expect(read).toBe(6);
   });

@@ -32,7 +32,7 @@ import { commitNamed, fileAt, filesAt, holdsCommit, worktreeHead } from "./commi
 import type { RecordRead } from "./daemon-record";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
-import { type Hold, type HoldBase, type Prerequisite, besideOn, prerequisiteHold } from "./prerequisite-hold";
+import { type Hold, type HoldBase, type Prerequisite, besideOn, prerequisiteHold, restsOnWork } from "./prerequisite-hold";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -112,7 +112,8 @@ export class PrerequisitesSubject {
   /**
    * What the hold of the work the work item's build is built after owes at
    * the head given (`chain-turn.ts#BuiltAfter`), read as `holdOf` reads it: a
-   * wait, with the sentence of `prerequisite-hold.ts#prerequisiteHold`; the
+   * wait, with the sentence of `prerequisite-hold.ts#prerequisiteHold` and the
+   * issues it is for; the
    * merge of the base, at the commit its ref held after the hold's fetch, where
    * the hold passes and the head does not hold each merge commit it passed on,
    * or, where a prerequisite it passed on names no merge commit, where the
@@ -132,7 +133,7 @@ export class PrerequisitesSubject {
     this.keepArchived(held.item.id, hold);
     if (hold.waits) {
       void this.chains.get(held.item.id)?.catch(() => undefined).then(() => this.turnSoon(held.repository.id));
-      return { is: "waits", says: hold.says };
+      return { is: "waits", says: hold.says, waitsFor: hold.waitsFor };
     }
     const { item } = held;
     for (const commit of hold.commits) {
@@ -145,7 +146,7 @@ export class PrerequisitesSubject {
 
   /** The work items that are not archived and whose chain rests on the hold and does not run, in the store's order. */
   private resting(): Held[] {
-    return this.store.workItems().filter(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "prerequisites" && !this.chains.has(item.id));
+    return this.store.workItems().filter(({ item }) => restsOnWork(item) && !this.chains.has(item.id));
   }
 
   /**
@@ -207,6 +208,11 @@ export class PrerequisitesSubject {
     );
   }
 
+  /** Has the hold of each chain of one repository that rests on it read again, after a commit that can change the block of a plan, which no write of the store tells of: the commit of a person's word (`daemon-wait-word.ts#WaitWordSubject.startWithout`), or one the read of a branch found as its new head (`daemon-reads.ts#ReadsSubject.readBranch`): one turn of the repository (`turnSoon`), which starts the chain where the hold passes, so a merge that ended the wait beside the commit starts it once. */
+  readAgain(repositoryId: number): void {
+    this.turnSoon(repositoryId);
+  }
+
   /**
    * Asks for the hold's turn of one repository (`turn`), where none of it is
    * asked for that has not begun. The turn begins in a step of the
@@ -235,8 +241,8 @@ export class PrerequisitesSubject {
    * that rests on the hold (`resting`), it reads the hold at the worktree's
    * head (`holdOf`) outside the queue of the repository's changes, and then, in one step of that queue, for each chain read that
    * still rests as it did before the read, is not archived, runs no run and
-   * stands in the store, writes it again with the sentence where the hold
-   * holds and the sentence is another, and starts it where the hold passes,
+   * stands in the store, writes it again with the sentence and the issues it waits for where the hold
+   * holds and either is another, and starts it where the hold passes,
    * one start after another, since `ChainStartSubject.startResting` takes
    * no step of the queue of its own. A read that throws, a plan whose block
    * does not read among it, starts the chain too, whose run reads the hold
@@ -274,7 +280,7 @@ export class PrerequisitesSubject {
         if (now?.archivedAt !== null || now.chain !== resting || this.chains.has(id) || this.isClosed()) continue;
         this.keepArchived(id, hold);
         if (hold?.waits === true) {
-          if (hold.says !== resting.says) this.chainSet(id, { ...resting, says: hold.says });
+          if (hold.says !== resting.says || JSON.stringify(hold.waitsFor) !== JSON.stringify(resting.waitsFor)) this.chainSet(id, { ...resting, says: hold.says, waitsFor: hold.waitsFor });
           continue;
         }
         try {

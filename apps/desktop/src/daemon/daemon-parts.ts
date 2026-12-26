@@ -71,6 +71,7 @@ import type { ChainRunSubject } from "./daemon-chain-run";
 import type { PrerequisitesSubject } from "./daemon-prerequisites";
 import type { BringUpSubject } from "./daemon-bring-up";
 import type { UsageHoldSubject } from "./daemon-usage-hold";
+import type { WaitWordSubject } from "./daemon-wait-word";
 import type { GateSubject } from "./daemon-gate";
 import type { ClientsSubject } from "./daemon-clients";
 import type { NoticesSubject } from "./daemon-notices";
@@ -194,12 +195,14 @@ export interface DaemonParts {
   chainStage: ChainStageSubject;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
-  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one and at the end of a run that rested a chain on it, and which archived work items the resting chains wait for. */
+  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block and at the end of a run that rested a chain on it, and which archived work items the resting chains wait for. */
   prerequisites: PrerequisitesSubject;
   /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
   chainRun: ChainRunSubject;
   /** The hold on the usage limit: its turn at a reset, at each change of the values, the share or an account, and at the daemon's start, and the press of "Start now". */
   usageHold: UsageHoldSubject;
+  /** The person's word on a chain that waits: the start of a build without work it waits for, written into the plan's block and `routing.md` in one commit, and the stop of a chain that rests on that work or on its request's hold. */
+  waitWord: WaitWordSubject;
   /** The handler of each kind of message a client sends after its hello. */
   handlers: Handlers;
   /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look, the adapter's notice, the send to one client and to every client, and the idle exit. */

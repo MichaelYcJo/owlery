@@ -105,6 +105,7 @@ export const PATH_READERS = {
     "apps/desktop/test/role-bundle-test-runner.test.ts",
     "apps/desktop/test/role-bundle-texts.test.ts",
     "apps/desktop/test/role-bundle-wait.test.ts",
+    "apps/desktop/test/wait-word.test.ts",
     "apps/desktop/test/role-session-resume.test.ts",
     "apps/desktop/test/role-session-stopped.test.ts",
     "apps/desktop/test/screenshots-scene.ts",
