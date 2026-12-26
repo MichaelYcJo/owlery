@@ -5,7 +5,7 @@
 // listed on it under the bound. Each case calls the reader, the sentence or
 // the list with the value it is given.
 import { describe, expect, it } from "vitest";
-import { heavyUnreadSays, recordHoldSays, ignoredSentSays, cutNotResumedSays, notRestartedSays, paneWorksSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, clearedSays, stoppedSays, withheldSays } from "../src/daemon/chain/says";
+import { heavyUnreadSays, recordHoldOf, ignoredSentSays, cutNotResumedSays, notRestartedSays, paneWorksSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, clearedSays, stoppedSays, withheldSays } from "../src/daemon/chain/says";
 import { CHAIN_STAGES_KEPT, chainRead, cutStageRuns, isChain, withNewestStage, withStageReplaced, type WrittenChain } from "../src/daemon/chain/store";
 import { refusalsText } from "../src/daemon/chain/answers";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
@@ -141,10 +141,11 @@ describe("a chain as the store reads it", () => {
     const lines = [{ line: 9, why: "the decision block holds no `decided:` line, and it holds one" }, { line: 20, why: "an open fence." }, { line: 30, why: "Another." }];
     const first = "Owlery holds the merge, since line 9 of the work item's decisions.md was not read, and a heavy decision may stand there: the decision block holds no `decided:` line, and it holds one.";
     const anew = "or take it out, and Owlery judges the merge anew at its next read of the pull request.";
-    expect(recordHoldSays({ heavy: 0, steps: 0, refused: lines.slice(0, 1) })).toBe(`${first} Mend that text ${anew}`);
-    expect(recordHoldSays({ heavy: 0, steps: 0, refused: lines.slice(0, 2) })).toBe(`${first} 1 more line was not read either. Mend each ${anew}`);
-    expect(recordHoldSays({ heavy: 1, steps: 0, refused: lines })).toBe(`${heavyUnreadSays({ heavy: 1, steps: 0 })} ${first} 2 more lines were not read either. Mend each ${anew}`);
-    expect(recordHoldSays({ heavy: 1, steps: 1, refused: [] })).toBe(heavyUnreadSays({ heavy: 1, steps: 1 }));
+    expect(recordHoldOf({ heavy: 0, steps: 0, refused: lines.slice(0, 1) })?.held).toBe(`${first} Mend that text ${anew}`);
+    expect(recordHoldOf({ heavy: 0, steps: 0, refused: lines.slice(0, 2) })?.held).toBe(`${first} 1 more line was not read either. Mend each ${anew}`);
+    expect(recordHoldOf({ heavy: 1, steps: 0, refused: lines })?.held).toBe(`${heavyUnreadSays({ heavy: 1, steps: 0 })} ${first} 2 more lines were not read either. Mend each ${anew}`);
+    expect(recordHoldOf({ heavy: 1, steps: 1, refused: [] })).toEqual({ held: heavyUnreadSays({ heavy: 1, steps: 1 }), personHold: "read" });
+    expect(recordHoldOf({ heavy: 0, steps: 0, refused: [] })).toBeNull();
     expect(heavyUnreadSays({ heavy: 0, steps: 2 })).toBe("Owlery holds the merge, since you have not taken 2 steps of the work item. Owlery does not wait for a step that files follow-up issues.");
     expect(ignoredSentSays(".env")).toBe("The branch commits .env, which the repository's ignore rules ignore, and Owlery sends no such file.");
   });

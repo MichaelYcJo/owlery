@@ -9,7 +9,7 @@ import { heavyUnread, refusedLines } from "./heavy-decision";
 import type { WorkItem } from "./protocol-work-item";
 import { pullRequestOf } from "./work-item-reads";
 
-const SAYS: Readonly<Record<PersonHold, string>> = { call: "GitHub did not merge the pull request", base: "The merge of the base is yours", read: "A heavy decision waits for your read before the merge", record: "The merge waits, since a line of decisions.md was not read" };
+const SAYS: Readonly<Record<PersonHold, string>> = { call: "GitHub did not merge the pull request", base: "The merge of the base is yours", read: "A heavy decision waits for your read before the merge", record: "The merge waits for you to put the work item's records right" };
 
 /** What a line says of the merge left to the person, which its notification says too, or null where the pull request leaves none, or one for a reason only a daemon of a later build knows. */
 export function mergeLeftSays(pullRequest: PullRequest | null): string | null {

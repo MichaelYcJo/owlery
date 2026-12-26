@@ -12,7 +12,7 @@ export function heavyUnread({ state, heavy, read }: Pick<Decision, "state" | "he
   return state === "decided" && typeof heavy === "string" && read !== true;
 }
 
-/** The lines of a work item's `decisions.md` the reader refused, in the order the daemon gives them. A heavy decision may stand on one, and nobody was shown it as one, so a merge the person delegated waits for the text to be mended or taken out. What the reader only names, and a line of `routing.md`, are none. */
+/** The lines of a work item's `decisions.md` that were not read, in the order the daemon gives them: each the reader refused, and each fence it names as one that looks like an `aicd` block and is none. A heavy decision may stand on one, and nobody was shown it as one, so a merge the person delegated waits for the text to be mended or taken out. A line of `routing.md` is none. */
 export function refusedLines(unread: readonly Unread[]): Unread[] {
-  return unread.filter(({ file, notice }) => file === undefined && notice !== true);
+  return unread.filter(({ file }) => file === undefined);
 }

@@ -391,6 +391,12 @@ describe("RepositoryStore", () => {
     const store = new RepositoryStore(dir, () => 1);
     const { item } = store.addWorkItem(PLACE);
     const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, held: "Owlery's merge did not go through: no." };
+    // What a hold on the record keeps beside its sentence stands too, and a store of an earlier build holds none (#548, round 1).
+    const recordHold = { marked: 1, reversed: 2, apart: "The head's." };
+    for (const kept of [recordHold, {}]) {
+      store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", recordHold: kept } });
+      expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest?.recordHold).toEqual(kept);
+    }
     for (const personHold of ["base", "read", "record", "call"] as const) {
       expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold } })).toBe(true);
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });

@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { heavyUnreadSays, recordHoldSays } from "../src/daemon/chain/says";
+import { heavyUnreadSays, recordRefusedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { withDecision, withStep } from "../src/daemon/decision-record-text";
 import { HEAVY_READS_FILE } from "../src/daemon/heavy-reads";
@@ -123,7 +123,7 @@ describe("a delegated merge and the person's read of a heavy decision (#548)", (
     w.gh.unset("running-1");
     await readAgain(w.c);
     const [refused] = w.c.workItem(w.first.id)!.unread;
-    expect([line(w.c, w), merges(w)]).toEqual([{ personHold: "record", held: recordHoldSays({ heavy: 0, steps: 0, refused: [refused!] }), is: "waiting", why: "merge" }, []]);
+    expect([line(w.c, w), merges(w)]).toEqual([{ personHold: "record", held: recordRefusedSays([refused!]), is: "waiting", why: "merge" }, []]);
     // A step written below the block costs no read of GitHub.
     const reads = () => w.gh.calls().filter((call) => call.includes(` pr view ${urlOf(w.first.id)} `)).length;
     const read = reads();

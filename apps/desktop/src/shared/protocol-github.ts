@@ -100,8 +100,15 @@ export interface ListedIssue {
   updatedAt: string;
 }
 
-/** Which hold of a delegated merge the person ends: `"call"` where the read after Owlery's call of the merge found the pull request still open at the head the call named, and the call had not ended with 0, and no later read judged the merge otherwise; `"base"` where git cannot merge the base into the branch alone and no pass of the crafter makes that merge (`daemon/base-bring-up.ts#conflictHold`); and `"read"` where a heavy decision of the work item stands unread and nothing the merge is judged by before it holds it (`daemon/chain/pull-request.ts#mergeOwed`); and `"record"` where none does and the reader refused a line of the work item's `decisions.md`, so a heavy decision may stand there unread (`heavy-decision.ts#refusedLines`). */
+/** Which hold of a delegated merge the person ends: `"call"` where the read after Owlery's call of the merge found the pull request still open at the head the call named, and the call had not ended with 0, and no later read judged the merge otherwise; `"base"` where git cannot merge the base into the branch alone and no pass of the crafter makes that merge (`daemon/base-bring-up.ts#conflictHold`); and `"read"` where a heavy decision of the work item stands unread and nothing the merge is judged by before it holds it (`daemon/chain/pull-request.ts#mergeOwed`); and `"record"` where none does and a line of the work item's `decisions.md` was not read, so a heavy decision may stand there (`heavy-decision.ts#refusedLines`), or the branch's head holds what the worktree does not show (`RecordHold.apart`). */
 export type PersonHold = "call" | "base" | "read" | "record";
+
+/** What the daemon stores of a hold on the work item's record beside its sentence (`daemon/chain/says.ts#UnreadCounts`), which the record in the worktree does not tell: how many of the steps counted are marked taken with no commit of the mark yet, how many heavy decisions the person reversed with no commit of that yet, and the sentence of what the branch's head holds that the worktree does not show. Each stands only where there is any. */
+export interface RecordHold {
+  marked?: number;
+  reversed?: number;
+  apart?: string;
+}
 
 /**
  * A work item's pull request, as the daemon last stored it from a read of
@@ -143,8 +150,10 @@ export interface PullRequest {
   changesHold?: (string | null)[];
   /** The version of the release whose close held Owlery's delegated merge at the watch's last read of the pull request that succeeded (`daemon/release-hold.ts#mergeHold`). It stands only where that read held the merge for the release, beside `held`, whose sentence then says so, and the watch's read and a person's press drop it where they drop `held`. A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as no such hold. */
   releaseHold?: string;
-  /** Whether the hold of an open pull request is one the person ends (`PersonHold`), set beside `held` by a read of the watch. Each read that stores sets it again or leaves it out, a read that failed keeps it, and a person's press of "Merge" drops it with `held` where it merges, or reads the pull request merged, closed or at another head, and leaves both otherwise. The lists carry `read`, with its sentence in `held`, only while a heavy decision of the work item stands unread, and `record` only while a refused line stands (`daemon/heavy-reads.ts#holdShown`). A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as no such hold. */
+  /** Whether the hold of an open pull request is one the person ends (`PersonHold`), set beside `held` by a read of the watch. Each read that stores sets it again or leaves it out, a read that failed keeps it, and a person's press of "Merge" drops it with `held` where it merges, or reads the pull request merged, closed or at another head, and leaves both otherwise. A hold on the work item's record is said anew in each of the lists, from the record as it then stands (`daemon/heavy-reads.ts#holdShown`). A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as no such hold. */
   personHold?: PersonHold;
+  /** What the store alone keeps of a hold on the work item's record, whose sentence then stands in `held`. No client is sent it. A store of an earlier build holds none. */
+  recordHold?: RecordHold;
   /** What GitHub said of whether the pull request can merge, at the last read that gave it. A daemon of an earlier build, a store it wrote, and a read whose `gh` did not send both fields hold none, which a client reads as nothing said. */
   mergeState?: MergeState;
   /** One event for each check the last read listed failed at the head, in the order of `list` (`daemon/check-failures.ts#failuresAfter`). It is absent where no check failed at the head, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */

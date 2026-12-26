@@ -58,7 +58,7 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
 
   it("is raised once for a merge that waits for a line of the record its reader refused, though the line moves, and again for another reason (#548, S25)", () => {
     const refused = (line: number, why: string) => on({ personHold: "record", held: "Mend it." }, { unread: [{ line, why }] });
-    const says = { ...CALL_SAYS, body: "The merge waits, since a line of decisions.md was not read" };
+    const says = { ...CALL_SAYS, body: "The merge waits for you to put the work item's records right" };
     expect(run(OPEN, refused(9, "No line."), refused(12, "No line."), OPEN, refused(12, "No line."), OPEN, refused(12, "A fence."))).toEqual([[says], [], [], [], [], [says]]);
   });
 

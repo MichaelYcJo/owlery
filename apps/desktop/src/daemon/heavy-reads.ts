@@ -6,9 +6,11 @@
 // showed in front of the person (`ClientMessage`, `decisionsRead`), and the
 // person's last look (`last-look.ts`), which holds what a window listed, says
 // nothing of it.
-import type { Decision, HeavyRead, Unread } from "../shared/protocol-decisions";
+import type { Decision, HeavyRead, LeftStep, Unread } from "../shared/protocol-decisions";
 import type { PullRequest } from "../shared/protocol-github";
+import { isFilingStep } from "../shared/filing-step";
 import { heavyUnread, refusedLines } from "../shared/heavy-decision";
+import { recordHoldOf } from "./chain/says";
 import { type AsideWords, type SetAside, StateFile, asideSays } from "./state-file";
 
 /** The name of the store's file in the run directory. */
@@ -105,19 +107,18 @@ export class HeavyReads {
 }
 
 /**
- * A work item's pull request as the lists carry it, given its decisions with
- * their marks (`HeavyReads.marked`): without the hold on an unread heavy
- * decision, `personHold` `read` and its sentence, once none stands unread, and
- * without the one on a refused line of the record, `record`, once none stands
- * among `unread`. The
- * stored one keeps both until the watch reads the pull request again, and a
- * read that judged the merge before the person's read may store them after it,
- * so they are left out here, at each send, and not taken off the store.
+ * A work item's pull request as the lists carry it, given what its record
+ * holds, the decisions with their marks (`HeavyReads.marked`). A hold on that
+ * record, which the store marks with `recordHold`, is said from the record as
+ * it stands at this send, and is left out once nothing of it holds. The stored
+ * sentence is as old as the watch's last read of GitHub, which may have failed
+ * since, and a read that judged the merge before the person's read may store
+ * its hold after it. What the record in the worktree does not tell stays as
+ * that read found it (`protocol-github.ts#RecordHold`).
  */
-export function holdShown(pullRequest: PullRequest | null, decisions: readonly Decision[], unread: readonly Unread[]): PullRequest | null {
-  const hold = pullRequest?.personHold;
-  if (pullRequest === null || (hold !== "read" && hold !== "record")) return pullRequest;
-  if (hold === "read" ? decisions.some(heavyUnread) : refusedLines(unread).length > 0) return pullRequest;
-  const { personHold: _, held: __, ...rest } = pullRequest;
-  return rest;
+export function holdShown(pullRequest: PullRequest | null, { decisions, steps, unread }: { decisions: readonly Decision[]; steps: readonly LeftStep[]; unread: readonly Unread[] }): PullRequest | null {
+  if (pullRequest?.recordHold === undefined) return pullRequest;
+  const { personHold: _, held: __, recordHold, ...rest } = pullRequest;
+  const left = steps.filter((step) => step.state === "left" && !isFilingStep(step)).length;
+  return { ...rest, ...recordHoldOf({ ...recordHold, heavy: decisions.filter(heavyUnread).length, steps: left + (recordHold.marked ?? 0), refused: refusedLines(unread) }) };
 }

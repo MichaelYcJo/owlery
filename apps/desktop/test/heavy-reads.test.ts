@@ -9,6 +9,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { heavyUnreadSays, recordRefusedSays } from "../src/daemon/chain/says";
 import { HEAVY_READS_FILE, HeavyReads, holdShown } from "../src/daemon/heavy-reads";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -91,20 +92,30 @@ describe("the record of the heavy decisions the person read", () => {
 
 describe("the hold on an unread heavy decision as the lists carry it (H5, S22)", () => {
   const PULL: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: 10, failure: null };
+  /** The hold as the store keeps it, whose sentence is as old as the last read of GitHub. */
+  const RECORDED: PullRequest = { ...PULL, personHold: "read", held: "An old sentence.", recordHold: {} };
+  const of = (more: Partial<Parameters<typeof holdShown>[1]> = {}): Parameters<typeof holdShown>[1] => ({ decisions: [], steps: [], unread: [], ...more });
 
   it("carries the hold and its sentence while one stands unread, and neither once each is read or no longer stands as made", () => {
-    const held: PullRequest = { ...PULL, personHold: "read", held: "Read it." };
-    expect(holdShown(held, [heavy(1, { read: true }), heavy(2, { read: false })], [])).toBe(held);
-    for (const decisions of [[heavy(1, { read: true })], [heavy(1, { read: false, state: "reversed" })], []]) expect(holdShown(held, decisions, [])).toEqual(PULL);
+    expect(holdShown(RECORDED, of({ decisions: [heavy(1, { read: true }), heavy(2, { read: false })] }))).toEqual({ ...PULL, personHold: "read", held: heavyUnreadSays({ heavy: 1, steps: 0 }) });
+    for (const decisions of [[heavy(1, { read: true })], [heavy(1, { read: false, state: "reversed" })], []]) expect(holdShown(RECORDED, of({ decisions }))).toEqual(PULL);
   });
 
   it("carries the hold on a refused line of the record while one stands, and neither it nor its sentence once none does (S26)", () => {
-    const held: PullRequest = { ...PULL, personHold: "record", held: "Mend it." };
-    expect(holdShown(held, [], [{ line: 3, why: "No line." }])).toBe(held);
-    for (const unread of [[], [{ line: 3, why: "A fence.", notice: true as const }], [{ line: 3, why: "A route.", file: "routing.md" as const }]]) expect(holdShown(held, [heavy(1, { read: false })], unread)).toEqual(PULL);
+    expect(holdShown(RECORDED, of({ unread: [{ line: 3, why: "No line." }] }))).toEqual({ ...PULL, personHold: "record", held: recordRefusedSays([{ line: 3, why: "No line." }]) });
+    for (const unread of [[], [{ line: 3, why: "A route.", file: "routing.md" as const }]]) expect(holdShown(RECORDED, of({ unread }))).toEqual(PULL);
+  });
+
+  it("says the counts of the record as it stands at the send, and not those of the watch's last read of GitHub (round 1)", () => {
+    const step = { id: 1, does: "Publish the page.", how: "`pnpm run deploy`", grounds: "None.", by: "crafter", state: "left" as const, since: null };
+    // One read of two, a step besides, a step marked taken that no commit holds yet, and what the head alone holds.
+    expect(holdShown({ ...RECORDED, recordHold: { marked: 1, apart: "The head's." } }, of({ decisions: [heavy(1, { read: true }), heavy(2, { read: false })], steps: [step, { ...step, id: 2, state: "taken" }] }))).toEqual({ ...PULL, personHold: "read", held: `${heavyUnreadSays({ heavy: 1, steps: 2 })} The head's.` });
+    expect(holdShown({ ...RECORDED, recordHold: { apart: "The head's." } }, of())).toEqual({ ...PULL, personHold: "record", held: "The head's." });
+    const reversed = holdShown({ ...RECORDED, recordHold: { reversed: 1 } }, of());
+    expect([reversed?.held, reversed?.personHold]).toEqual(["Owlery holds the merge until a commit holds your reversal of 1 heavy decision.", undefined]);
   });
 
   it("carries every other hold as it stands", () => {
-    for (const other of [null, PULL, { ...PULL, held: "A hold." }, { ...PULL, personHold: "call" as const, held: "Refused." }]) expect(holdShown(other, [heavy(1, { read: true })], [])).toBe(other);
+    for (const other of [null, PULL, { ...PULL, held: "A hold." }, { ...PULL, personHold: "call" as const, held: "Refused." }]) expect(holdShown(other, of({ decisions: [heavy(1, { read: true })] }))).toBe(other);
   });
 });

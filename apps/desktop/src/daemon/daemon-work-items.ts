@@ -657,7 +657,7 @@ export class WorkItemsSubject {
       ...(read?.rootless === true ? { noRecords: true as const } : {}),
       ...record,
       decisions,
-      pullRequest: holdShown(item.pullRequest, decisions, record.unread),
+      pullRequest: holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }),
       ...(late === null ? {} : { lateReversals: late }),
       folderRemoved: this.folderRemovedOf(item.id),
       machineWait: this.machine.turns.waitOf(item.worktree),

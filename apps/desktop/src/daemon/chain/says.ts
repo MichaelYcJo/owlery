@@ -4,10 +4,11 @@
 // errors that carry a stop and the lists a sentence names.
 import { BROAD_GATE, type ChainStageKind } from "../../shared/protocol-chain";
 import type { Unread } from "../../shared/protocol-decisions";
+import type { PersonHold, RecordHold } from "../../shared/protocol-github";
 import type { RoundRecord } from "../round-record";
 
-/** What of a work item's record holds a merge the person delegated (`pull-request-watch.ts#unreadBeforeMerge`): how many heavy decisions they have not read, how many steps they have not taken, and each line of `decisions.md` its reader refused, in the file's order. */
-export interface UnreadCounts {
+/** What of a work item's record holds a merge the person delegated (`pull-request-watch.ts#unreadBeforeMerge`): how many heavy decisions they have not read, how many steps they have not taken, and each line of `decisions.md` that was not read, in the file's order. The rest is what the lists alone do not tell (`protocol-github.ts#RecordHold`). */
+export interface UnreadCounts extends RecordHold {
   heavy: number;
   steps: number;
   refused: readonly Unread[];
@@ -198,16 +199,47 @@ export function heavyUnreadSays({ heavy, steps }: Pick<UnreadCounts, "heavy" | "
   ].join(" ");
 }
 
-/** Why Owlery holds a merge the person delegated while its reader refused a line of the work item's `decisions.md`: the first such line with the reader's reason, how many more there are, and what ends the hold. */
+/** Why Owlery holds a merge the person delegated while a line of the work item's `decisions.md` was not read (`shared/heavy-decision.ts#refusedLines`): the first such line with the reader's reason, how many more there are, and what ends the hold. */
 export function recordRefusedSays([first, ...more]: readonly [Unread, ...Unread[]]): string {
   const others = more.length === 0 ? "" : ` ${String(more.length)} more ${more.length === 1 ? "line was" : "lines were"} not read either.`;
   return `Owlery holds the merge, since line ${String(first.line)} of the work item's decisions.md was not read, and a heavy decision may stand there: ${first.why.replace(/\.+$/u, "")}.${others} Mend ${more.length === 0 ? "that text" : "each"} or take it out, and Owlery judges the merge anew at its next read of the pull request.`;
 }
 
-/** Why Owlery holds a merge the person delegated on the work item's record: what the person has still to read and take, and then what its reader refused, each only where it holds the merge (`mergeOwed`). */
-export function recordHoldSays({ refused, ...left }: UnreadCounts): string {
+/**
+ * Why Owlery holds a merge the person delegated while the branch's head holds
+ * in the file `path` what the worktree's own does not show the person: heavy
+ * decisions they have not read, steps left, and lines that were not read, each
+ * by its count. The merge takes the head, so what the worktree shows does not
+ * answer for them. It says the two ways the hold ends.
+ */
+export function headApartSays(path: string, { heavy, steps, refused }: { heavy: number; steps: number; refused: number }): string {
+  const count = (n: number, one: string): string[] => (n === 0 ? [] : [`${String(n)} ${one}${n === 1 ? "" : "s"}`]);
+  const holds = [...count(heavy, "unread heavy decision"), ...count(steps, "untaken step"), ...count(refused, "unread line")].join(", ");
+  return `Owlery holds the merge, since the branch's last commit holds ${holds} in ${path} that the file in the worktree does not hold the same, and the merge takes the commit. Bring the file back, as with \`git restore --source=HEAD --staged --worktree -- ${path}\`, and read it in the work item's view, or commit the file as it stands now.`;
+}
+
+/** Why Owlery holds a merge the person delegated while it cannot read the record at the branch's head, and what ends that. */
+export function headUnreadSays(path: string, why: string): string {
+  return `Owlery holds the merge, since it could not read ${path} as the branch's last commit holds it, and a heavy decision may stand there: ${why.replace(/\.+$/u, "")}. Commit the file so that it can be read.`;
+}
+
+/** Why Owlery holds a merge the person delegated while it cannot tell which directory holds the work item's record, and what ends that: `head` says whether the branch's last commit is where it cannot, and otherwise the worktree is, or names another than the commit does. */
+export function recordUnplacedSays(branch: string, head: boolean): string {
+  const where = head ? "The branch's last commit" : "The worktree";
+  return `Owlery holds the merge, since it cannot tell which decisions are this work item's. ${where} has to hold exactly one folder under agentory/threads whose routing.md names the branch ${branch}${head ? ". Commit it so." : ", the one the branch's last commit holds. Bring that folder back, or take the branch out of the others."}`;
+}
+
+/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and whether the person ends the hold (`PersonHold`), which a step left or a commit Owlery owes does not say. Null where nothing of it holds the merge. */
+export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record"> } | null {
   const [first, ...more] = refused;
-  return [...(left.heavy > 0 || left.steps > 0 ? [heavyUnreadSays(left)] : []), ...(first === undefined ? [] : [recordRefusedSays([first, ...more])])].join(" ");
+  const says = [
+    ...(left.heavy > 0 || left.steps > 0 ? [heavyUnreadSays(left)] : []),
+    ...(reversed === 0 ? [] : [`Owlery holds the merge until a commit holds your reversal of ${String(reversed)} heavy decision${reversed === 1 ? "" : "s"}.`]),
+    ...(first === undefined ? [] : [recordRefusedSays([first, ...more])]),
+    ...(apart === undefined ? [] : [apart]),
+  ];
+  if (says.length === 0) return null;
+  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : {}) };
 }
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */

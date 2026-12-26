@@ -345,19 +345,22 @@ export class RecordSubject {
 
   /**
    * Makes the work item's pull request due now where the stored one holds its
-   * merge on the record (`PullRequest.personHold`, `read` and `record`) and the
+   * merge on the record (`PullRequest.recordHold`) and the
    * read finds another heavy decision that stands or another refusal than the
    * last did, so the merge is judged again at once, as at a person's read
    * (`daemon-clients.ts#ClientsSubject.decisionsRead`). A refusal is told by its
-   * reason, since a block written above it moves its line. Any other write of
+   * reason, since a block written above it moves its line. Where the hold is on what the
+   * head holds and the worktree does not show, any change of the work item's
+   * records may end it, and makes the pull request due. Any other write of
    * the record asks nothing of GitHub. The caller's send of the lists arranges
    * the watch's next turn.
    */
   private judgeAgain(id: number, before: RecordRead, read: RecordRead): void {
-    const hold = this.store.workItem(id)?.item.pullRequest?.personHold;
-    if (hold !== "read" && hold !== "record") return;
+    const pullRequest = this.store.workItem(id)?.item.pullRequest;
+    if (pullRequest?.recordHold === undefined) return;
     const holding = ({ decisions, unread }: RecordRead): string => JSON.stringify([decisions.flatMap(({ id: decision, state, says, heavy }) => (state === "decided" && typeof heavy === "string" ? [[decision, says, heavy]] : [])), refusedLines(unread).map(({ why }) => why)]);
-    if (holding(before) !== holding(read)) this.pullRequestDue.set(id, Date.now());
+    const changed = pullRequest.recordHold.apart === undefined ? holding(before) !== holding(read) : JSON.stringify(before) !== JSON.stringify(read);
+    if (changed) this.pullRequestDue.set(id, Date.now());
   }
 
   /** Gives the work item a request of its own where `request-hold.ts#takesRequest` says that what was read of its record owes it one, and answers whether it did. The store holds the request whether or not its file was written, and the log then says so. */

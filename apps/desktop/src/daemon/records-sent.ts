@@ -57,7 +57,7 @@ function recordedOf(recorded: Recorded): Recorded {
  * question carries its answer where it has one, and says it is of the batch
  * where it is. A block the reader refuses and a fence it names as not read
  * are each an unread line with the reader's reason, in the order of their
- * line, the fence with `notice`, and each `route` block of the routing the reader does not read
+ * line, and each `route` block of the routing the reader does not read
  * follows them with `file` naming `routing.md`. A record that cannot be
  * read is one unread line that says why, and holds no decision, no question
  * and no step. A block the times store gave no time has none.
@@ -82,7 +82,7 @@ export function recordSent({ record, issue, routeUnread, recorded, since }: Reco
     questions: read.questions.map(({ id, asks, grounds, by, asked, sets, options, default: taken, state }) => ({ id, asks, grounds, by, ...(asked === "batch" ? { asked, sets } : {}), options: options.map(({ label, implies }) => ({ label, implies })), default: taken, answer: state.is === "answered" ? state.answer : null, since: since.get(id) ?? null })),
     ...(read.noBatch === null ? {} : { noBatch: read.noBatch }),
     steps: read.steps.map(({ id, does, how, grounds, by, state }) => ({ id, does, how, grounds, by, state })),
-    unread: [...[...read.refusals.map(({ line, why }) => ({ line, why })), ...read.notices.map(({ line, why }) => ({ line, why, notice: true as const }))].sort((a, b) => a.line - b.line), ...routeUnread.map(({ line, why }) => ({ line, why, file: ROUTING_FILE }))],
+    unread: [...[...read.refusals, ...read.notices].map(({ line, why }) => ({ line, why })).sort((a, b) => a.line - b.line), ...routeUnread.map(({ line, why }) => ({ line, why, file: ROUTING_FILE }))],
     issue,
     recorded: recordedOf(recorded),
   };

@@ -327,6 +327,7 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
   changesHold: true,
   releaseHold: true,
   personHold: true,
+  recordHold: { marked: true, reversed: true, apart: true },
   mergeState: { mergeable: true, status: true },
   failedChecks: { name: true, link: true, startedAt: true, head: true, since: true, output: true, title: true, taken: true },
   inspectionCheck: { state: true, link: true },

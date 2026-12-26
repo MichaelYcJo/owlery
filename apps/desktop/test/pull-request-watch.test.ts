@@ -17,7 +17,8 @@ import { describe, expect, it } from "vitest";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
-import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { headApartSays } from "../src/daemon/chain/says";
 import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadStands, unrewrittenSays, watches } from "../src/daemon/pull-request-watch";
 
 const BRANCH = "owlery/login";
@@ -163,8 +164,9 @@ describe("the sentence a read stores where the rewrite it owed at GitHub's head 
 });
 
 describe("what of the record the person has still to read or take before a merge", () => {
-  const decision = (id: number, more: Partial<Decision> = {}): Pick<Decision, "id" | "state" | "heavy" | "read"> => ({ id, state: "decided", heavy: "A record format.", ...more });
-  const given = (more: Partial<UnreadReads> = {}): UnreadReads => ({ read: { decisions: [], steps: [], unread: [] }, committed: null, text: null, ...more });
+  const RECORD = "agentory/threads/1-item/decisions.md";
+  const decision = (id: number, more: Partial<Decision> = {}): Pick<Decision, "id" | "says" | "state" | "heavy" | "read"> => ({ id, says: `Decision ${String(id)}.`, state: "decided", heavy: "A record format.", ...more });
+  const given = (more: Partial<UnreadReads> = {}): UnreadReads => ({ read: { decisions: [], steps: [], unread: [] }, committed: null, text: null, path: RECORD, holds: () => false, ...more });
   const step = { does: "Publish the page.", how: "`pnpm run deploy`", grounds: "A publication leaves the machine.", by: "crafter" };
 
   it("counts each heavy decision that stands decided and is not marked read, one with no mark among them, and none that is read, is not heavy or no longer stands decided", () => {
@@ -172,9 +174,9 @@ describe("what of the record the person has still to read or take before a merge
     expect(unreadBeforeMerge(given({ read: { decisions, steps: [], unread: [] } }))).toEqual({ heavy: 3, steps: 0, refused: [] });
   });
 
-  it("gives each line of decisions.md the reader refused, and none it only names or one of routing.md (#548, S25)", () => {
-    const refused = { line: 9, why: "the decision block holds no `decided:` line" };
-    expect(unreadBeforeMerge(given({ read: { decisions: [], steps: [], unread: [{ line: 3, why: "a fence", notice: true }, refused, { line: 5, why: "a route", file: "routing.md" }] } }))).toEqual({ heavy: 0, steps: 0, refused: [refused] });
+  it("gives each line of decisions.md the reader refused, each fence it names as one that is no block, and none of routing.md (#548, S25)", () => {
+    const refused = [{ line: 3, why: "a fence" }, { line: 9, why: "the decision block holds no `decided:` line" }];
+    expect(unreadBeforeMerge(given({ read: { decisions: [], steps: [], unread: [...refused, { line: 5, why: "a route", file: "routing.md" }] } }))).toEqual({ heavy: 0, steps: 0, refused });
   });
 
   it("counts each step that stands left, and none that is taken", () => {
@@ -184,11 +186,11 @@ describe("what of the record the person has still to read or take before a merge
   it("counts as left a step the worktree's record holds taken that the record at the head holds left or does not hold, and none the head holds taken too", () => {
     const left = withStep("", step);
     const taken = withStepTaken(left, 1);
-    expect(unreadBeforeMerge(given({ committed: left, text: taken }))).toEqual({ heavy: 0, steps: 1, refused: [] });
-    expect(unreadBeforeMerge(given({ committed: null, text: taken }))).toEqual({ heavy: 0, steps: 1, refused: [] });
+    expect(unreadBeforeMerge(given({ committed: left, text: taken }))).toEqual({ heavy: 0, steps: 1, refused: [], marked: 1 });
+    expect(unreadBeforeMerge(given({ committed: null, text: taken }))).toEqual({ heavy: 0, steps: 1, refused: [], marked: 1 });
     expect(unreadBeforeMerge(given({ committed: taken, text: taken }))).toEqual({ heavy: 0, steps: 0, refused: [] });
     // The step marked taken in the worktree counts once beside the steps the daemon last read left.
-    expect(unreadBeforeMerge(given({ read: { decisions: [], steps: [{ ...step, state: "taken" }, { ...step, state: "left" }], unread: [] }, committed: left, text: taken }))).toEqual({ heavy: 0, steps: 2, refused: [] });
+    expect(unreadBeforeMerge(given({ read: { decisions: [], steps: [{ ...step, state: "taken" }, { ...step, state: "left" }], unread: [] }, committed: left, text: taken }))).toEqual({ heavy: 0, steps: 2, refused: [], marked: 1 });
   });
 
   it("counts no step that files follow-up issues, left or marked taken with no commit yet, and still counts every other step and the heavy decisions beside it (#1790 S9)", () => {
@@ -198,12 +200,55 @@ describe("what of the record the person has still to read or take before a merge
     // Step 1 files the issues and step 2 publishes the page: the mark of the first holds nothing, and the mark of the second holds the merge until a commit holds it.
     const both = withStep(withStep("", filing), step);
     expect(unreadBeforeMerge(given({ committed: both, text: withStepTaken(both, 1) }))).toEqual({ heavy: 0, steps: 0, refused: [] });
-    expect(unreadBeforeMerge(given({ committed: both, text: withStepTaken(withStepTaken(both, 1), 2) }))).toEqual({ heavy: 0, steps: 1, refused: [] });
+    expect(unreadBeforeMerge(given({ committed: both, text: withStepTaken(withStepTaken(both, 1), 2) }))).toEqual({ heavy: 0, steps: 1, refused: [], marked: 1 });
   });
 
   it("counts no step as marked where the worktree holds no record, and nothing where the daemon read no record", () => {
     expect(unreadBeforeMerge(given({ committed: withStepTaken(withStep("", step), 1), text: null }))).toEqual({ heavy: 0, steps: 0, refused: [] });
     expect(unreadBeforeMerge(given({ read: undefined }))).toEqual({ heavy: 0, steps: 0, refused: [] });
+  });
+
+  // The merge takes the head and the person reads the worktree, so a state of the worktree's record never answers for the head's (#548, round 1).
+  const HEAVY = { kind: "local", decided: "The drafts go to a file.", grounds: "None.", heavy: "A record format.", by: "crafter" } as const;
+  const held = withDecision("", HEAVY);
+  const shown = [decision(1, { says: HEAVY.decided, heavy: HEAVY.heavy })];
+  const one = headApartSays(RECORD, { heavy: 1, steps: 0, refused: 0 });
+  const refusal = { line: 1, why: "the file is over the bound" };
+  it.each<[string, Partial<UnreadReads>, ReturnType<typeof unreadBeforeMerge>]>([
+    ["holds the same one, which counts once, there", { read: { decisions: shown, steps: [], unread: [] }, text: held }, { heavy: 1, steps: 0, refused: [] }],
+    ["is missing", {}, { heavy: 0, steps: 0, refused: [], apart: one }],
+    ["is missing, and the daemon holds no read of it", { read: undefined }, { heavy: 0, steps: 0, refused: [], apart: one }],
+    ["is emptied", { text: "" }, { heavy: 0, steps: 0, refused: [], apart: one }],
+    ["cannot be read", { read: { decisions: [], steps: [], unread: [refusal] } }, { heavy: 0, steps: 0, refused: [refusal], apart: one }],
+    ["holds it reworded, which is unread too", { read: { decisions: [{ ...shown[0]!, says: "Another." }], steps: [], unread: [] }, text: withDecision("", { ...HEAVY, decided: "Another." }) }, { heavy: 1, steps: 0, refused: [], apart: one }],
+    ["holds it no longer as heavy", { read: { decisions: [{ ...shown[0]!, heavy: null }], steps: [], unread: [] }, text: withDecision("", { ...HEAVY, heavy: undefined }) }, { heavy: 0, steps: 0, refused: [], apart: one }],
+    ["holds it reversed with no commit of that yet", { read: { decisions: [{ ...shown[0]!, state: "reversed" }], steps: [], unread: [] }, text: withReversal(held, 1, "No.") }, { heavy: 0, steps: 0, refused: [], reversed: 1 }],
+  ])("holds the merge on a heavy decision of the head's record where the worktree's %s", (_what, there, counts) => {
+    expect(unreadBeforeMerge(given({ committed: held, ...there }))).toEqual(counts);
+  });
+
+  it("holds nothing on a heavy decision of the head that the person read with the head's texts, whatever the worktree's record holds but its reversal", () => {
+    const holds: UnreadReads["holds"] = (read) => read.id === 1 && read.says === HEAVY.decided && read.heavy === HEAVY.heavy;
+    for (const text of [null, "", held]) expect(unreadBeforeMerge(given({ committed: held, text, holds }))).toEqual({ heavy: 0, steps: 0, refused: [] });
+    expect(unreadBeforeMerge(given({ committed: held, text: withReversal(held, 1, "No."), holds }))).toEqual({ heavy: 0, steps: 0, refused: [], reversed: 1 });
+    expect(unreadBeforeMerge(given({ committed: withDecision("", { ...HEAVY, decided: "Another." }), holds }))).toEqual({ heavy: 0, steps: 0, refused: [], apart: one });
+    for (const committed of [withReversal(held, 1, "No."), withDecision("", { ...HEAVY, heavy: undefined })]) expect(unreadBeforeMerge(given({ committed }))).toEqual({ heavy: 0, steps: 0, refused: [] });
+  });
+
+  it("holds the merge on a step the head holds left and a line of its record that was not read, where the worktree's record holds neither, and on no filing step", () => {
+    const filing = { does: "File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", how: "File an issue.", grounds: "Filing an issue leaves the machine.", by: "owlery" };
+    const fence = "\n````aicd\ndecision: 9 local\n````\n";
+    expect(unreadBeforeMerge(given({ committed: withStep("", step) }))).toEqual({ heavy: 0, steps: 0, refused: [], apart: headApartSays(RECORD, { heavy: 0, steps: 1, refused: 0 }) });
+    expect(unreadBeforeMerge(given({ committed: withStep("", filing) }))).toEqual({ heavy: 0, steps: 0, refused: [] });
+    expect(unreadBeforeMerge(given({ committed: fence, text: "" }))).toEqual({ heavy: 0, steps: 0, refused: [], apart: headApartSays(RECORD, { heavy: 0, steps: 0, refused: 1 }) });
+    expect(unreadBeforeMerge(given({ committed: fence, text: `\n${fence}` }))).toEqual({ heavy: 0, steps: 0, refused: [] });
+  });
+
+  it("says of each kind the head alone holds how many there are, and both ways the hold ends", () => {
+    const says = headApartSays(RECORD, { heavy: 2, steps: 1, refused: 3 });
+    expect(says).toContain("holds 2 unread heavy decisions, 1 untaken step, 3 unread lines in");
+    expect(says).toContain(`git restore --source=HEAD --staged --worktree -- ${RECORD}`);
+    expect(says).toContain("or commit the file");
   });
 });
 

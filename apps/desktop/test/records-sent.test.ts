@@ -84,9 +84,9 @@ describe("recordSent", () => {
     expect([record.refusals.map(({ line }) => line), record.notices.map(({ line }) => line)]).toEqual([[5], [1]]);
     const sent = recordSent({ ...NOTHING, record, routeUnread: [{ line: 2, why: "the route block holds `judged:` alone" }] });
     expect(sent.unread.map(({ line, why, file }) => [line, why.slice(0, 22), file])).toEqual([[1, "not read: ````iadd x` ", undefined], [5, "an empty `aicd` block:", undefined], [2, "the route block holds ", "routing.md"]]);
-    expect(sent.unread.slice(0, 2).map((line) => Object.keys(line))).toEqual([["line", "why", "notice"], ["line", "why"]]);
-    // Only what the reader refused of decisions.md holds a merge (#548, S25).
-    expect(refusedLines(sent.unread).map(({ line }) => line)).toEqual([5]);
+    expect(sent.unread.slice(0, 2).map((line) => Object.keys(line))).toEqual([["line", "why"], ["line", "why"]]);
+    // Each line of decisions.md that was not read holds a merge, and none of the routing (#548, S25).
+    expect(refusedLines(sent.unread).map(({ line }) => line)).toEqual([1, 5]);
     expect(sent.decisions).toEqual([]);
   });
 
