@@ -16,6 +16,13 @@ answerer: the broad run: the broad gate the orchestrator runs
 state: open
 ```
 
+```aicd
+unverified: 3
+item: phase 2 under the whole suite and the repository-wide lint
+answerer: the broad run: the broad gate the orchestrator runs
+state: open
+```
+
 ## Not done
 
 The four cases of `frame/design.md` *Cases left out* that its *Decision* column defers:
