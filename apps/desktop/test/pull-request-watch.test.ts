@@ -15,7 +15,7 @@
 // work item that stores none in `pull-request-find.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { Inspection } from "../src/shared/protocol-chain";
-import type { Decision } from "../src/shared/protocol-decisions";
+import type { Decision, LeftStep } from "../src/shared/protocol-decisions";
 import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 import { readDecisionRecord, withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { type HeadBeside, headApartSays } from "../src/daemon/chain/says";
@@ -201,6 +201,29 @@ describe("what of the record the person has still to read or take before a merge
     const both = withStep(withStep("", filing), step);
     expect(unreadBeforeMerge(given({ committed: both, text: withStepTaken(both, 1) }))).toEqual({ heavy: 0, steps: 0, refused: [] });
     expect(unreadBeforeMerge(given({ committed: both, text: withStepTaken(withStepTaken(both, 1), 2) }))).toEqual({ heavy: 0, steps: 1, refused: [], marked: 1 });
+  });
+
+  // Every way the two records can differ on the step of a finding, beside each thing that holds the merge (#2015 S7).
+  const FINDINGS = ["File an issue for a finding outside this work: The archive loses a line.", "Kept in the list, a finding outside this work: The list is slow to open.", "Kept in the list, each open `should` of round 1 that costs a convenience: round-1#2."];
+  it.each(FINDINGS)("holds nothing by either record on the step of a finding, `%s`, and still counts what holds the merge beside it (#2015 S7)", (does) => {
+    const finding = { ...step, does };
+    const left = withStep("", finding);
+    const fence = "\n````aicd\ndecision: 9 local\n````\n";
+    const none = { heavy: 0, steps: 0, refused: [] };
+    const read = (text: string): UnreadReads["read"] => ({ decisions: [], steps: readDecisionRecord(text).steps, unread: [] });
+    const records: [string | null, string | null][] = [[left, left], [null, left], [left, withStepTaken(left, 1)], [null, withStepTaken(left, 1)], [withStepTaken(left, 1), left], [left, null], [left, ""]];
+    for (const [committed, text] of records) expect(unreadBeforeMerge(given({ read: text === null ? undefined : read(text), committed, text })), JSON.stringify([committed, text])).toEqual(none);
+    // Beside a heavy decision nobody read, another step, and a line that was not read, each at the head and in the worktree, and each at the head alone.
+    const all = `${withStep(withStep(held, finding), step)}${fence}`;
+    const [first, second] = readDecisionRecord(all).steps.map(({ id }) => id) as [number, number];
+    const taken = withStepTaken(withStepTaken(all, first), second);
+    const [refused] = readDecisionRecord(all).notices as [{ line: number; why: string }];
+    const gives = (steps: LeftStep[], text: string | null): UnreadReads => given({ read: { decisions: shown, steps, unread: [refused] }, committed: all, text });
+    expect(unreadBeforeMerge(gives(readDecisionRecord(all).steps, all))).toEqual({ heavy: 1, steps: 1, refused: [refused], apart: headApartSays(beside("unread"), { heavy: 0, steps: 0, refused: 1 }) });
+    expect(unreadBeforeMerge(gives(readDecisionRecord(taken).steps, taken))).toEqual({ heavy: 1, steps: 1, marked: 1, refused: [refused], apart: headApartSays(beside("unread"), { heavy: 0, steps: 0, refused: 1 }) });
+    expect(unreadBeforeMerge(given({ committed: all }))).toEqual({ ...none, apart: headApartSays(beside("gone"), { heavy: 1, steps: 1, refused: 1 }) });
+    // A step at the head that holds the merge is not answered for by a finding the worktree holds under its number.
+    for (const text of [left, withStepTaken(left, 1)]) expect(unreadBeforeMerge(given({ read: read(text), committed: withStep("", step), text }))).toEqual({ ...none, apart: headApartSays(beside("read"), { heavy: 0, steps: 1, refused: 0 }) });
   });
 
   it("counts no step as marked where the worktree holds no record, and nothing where the daemon read no record", () => {

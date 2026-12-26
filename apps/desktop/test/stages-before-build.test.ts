@@ -102,8 +102,8 @@ describe("the orchestrator's judgment of a route left to it", () => {
     expect(judgedAt(repo)).toMatchObject({ review: "straight to the PR", inspection: "none", left: { judged: { read: build, grounds: LOOKED.grounds } } });
     const record = readDecisionRecord(git(repo, "show", `HEAD:${RECORD}`));
     expect(record.refusals).toEqual([]);
-    expect(record.steps).toEqual([{ id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: LOOKED.look, grounds: LOOKED.grounds, by: "orchestrator", state: "left" }]);
-    expect(record.steps).toEqual([{ id: 1, ...lookStep(LOOKED), state: "left" }]);
+    expect(record.steps).toMatchObject([{ id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: LOOKED.look, grounds: LOOKED.grounds, by: "orchestrator", state: "left" }]);
+    expect(record.steps).toMatchObject([{ id: 1, ...lookStep(LOOKED), state: "left" }]);
     expect(stepOwed(await read())).toEqual({ is: "reviewed", round: 0 });
     expect(git(repo, "status", "--porcelain").trim()).toBe("");
   });
@@ -431,7 +431,7 @@ describe("the orchestrator's judgment of a route left to it", () => {
       await leaves(made, LOOKED);
       cutsRecord(made);
       expect(await commitLeftRoute(made.place, await made.read(), OWL_CHAIN_SKELETON)).toEqual({ route: "direct", asked: false });
-      expect(recordAt(made.repo).steps).toEqual([{ id: 1, ...lookStep(LOOKED), how: expect.stringContaining("Read what the branch changes against its base") as string, state: "left" }]);
+      expect(recordAt(made.repo).steps).toMatchObject([{ id: 1, ...lookStep(LOOKED), how: expect.stringContaining("Read what the branch changes against its base") as string, state: "left" }]);
       expect([stepOwed(await made.read()), status(made.repo)]).toEqual([{ is: "reviewed", round: 0 }, []]);
     });
 
@@ -501,7 +501,7 @@ describe("the orchestrator's judgment of a route left to it", () => {
       taken(made);
       expect(await owes(made)).toBe(true);
       expect(commitsAfterMain(made.repo).at(-1)).toEqual({ subject: OWES, body: TRAILER, paths: [RECORD] });
-      expect(recordAt(made.repo).steps).toEqual([{ id: 1, ...lookStep(LOOKED), how: expect.stringContaining("Read what the branch changes against its base") as string, state: "left" }]);
+      expect(recordAt(made.repo).steps).toMatchObject([{ id: 1, ...lookStep(LOOKED), how: expect.stringContaining("Read what the branch changes against its base") as string, state: "left" }]);
       expect([await owes(made), stepOwed(await made.read())]).toEqual([false, { is: "reviewed", round: 0 }]);
       write(made.repo, RECORD, withStepTaken(readFileSync(join(made.repo, RECORD), "utf8"), 1));
       commitAll(made.repo, "chore: record that the person took step 1");

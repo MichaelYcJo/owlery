@@ -23,6 +23,7 @@ import { skeletonOf } from "./chain/skeletons";
 import { ChainStop, StageStopped, runningSays, stageName, stoppedSays } from "./chain/says";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { type StageRefusals, leftStepsOf } from "./chain/answers";
+import { metFindingsOf } from "./chain/met-findings";
 import { questionsOfStage } from "./chain/stage-questions";
 import type { CommitBounds } from "./bounded-git";
 import { chainBranch } from "./daemon-chain-branch";
@@ -192,13 +193,15 @@ export class ChainStageSubject {
    * the caller gives no sentence of its own.
    * When the session is no longer working, the stage's run is stopped and
    * its process has exited before anything else of the chain happens in the
-   * worktree. `after` is then given a finished session's answer, the
+   * worktree. `after` is then given a finished session's answer without the
+   * blocks that hand over what the stage met outside its work item, the
    * calls its role's rule refused, the id and the model the session
    * named as its own, or null where it named none, and the change of the
    * record of decisions the stage's commit carries (`stage-commit.ts#Place.left`),
    * or null where none is owed: a step `left` for each action that leaves
    * the machine its answer prepared (`chain/answers.ts#leftStepsOf`), by the
-   * role, each question a build, a round or a fix pass asked
+   * role, one for each finding it met outside its work item
+   * (`chain/met-findings.ts#metFindingsOf`), by the role too, each question a build, a round or a fix pass asked
    * (`chain/stage-questions.ts#questionsOfStage`), and, for a role whose grant writes, up to three decisions of the kind `local`,
    * each by `owlery`: one with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where a
    * `.env` file of the worktree, tracked, untracked or ignored, was made,
@@ -225,7 +228,9 @@ export class ChainStageSubject {
    * failed (`recordFailed`), since the stage that runs again may not ask them
    * and the next stage's reads before it already hold the edits. An answer
    * with a block the reader refuses, and a session that ended other than
-   * finished, leave no question. Each of these is decided from what the stage read
+   * finished, leave no question. A block of a finding is none of these: one
+   * Owlery cannot read is kept as a step and fails nothing. A failed stage
+   * whose own commit was not made leaves no step. Each of these is decided from what the stage read
    * (`stage-outcome.ts`), and the stage is listed under the bound on a
    * chain's stages (`chain/store.ts#withNewestStage`). The
    * reads before the session of both kinds of file are kept in the run folder
@@ -400,13 +405,15 @@ export class ChainStageSubject {
     if (limited !== null) failure = limitEndFailure(limited.name, limited.value, endedAt);
     if (failure === null) {
       try {
-        const steps = leftStepsOf(session.info.answer);
-        asks = questionsOfStage(kind, round, session.info.answer);
+        // What the stage met outside its work item is taken out of the answer first, so no such block, one Owlery cannot read among them, fails the stage or stands in its record.
+        const met = metFindingsOf(session.info.answer, role.role);
+        const steps = [...leftStepsOf(met.rest), ...met.steps];
+        asks = questionsOfStage(kind, round, met.rest);
         const change = stageChange(steps, asks, role.role, locals, () => {
           marked = true;
         });
         const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);
-        left = { gave: await after(session.info.answer, { kind, round, role: role.role, calls: session.refusals }, session.named, change, keep) };
+        left = { gave: await after(met.rest, { kind, round, role: role.role, calls: session.refusals }, session.named, change, keep) };
       } catch (error) {
         if (this.closed) throw error;
         failure = afterFailure(error);

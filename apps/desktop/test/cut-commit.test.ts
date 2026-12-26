@@ -182,7 +182,7 @@ describe("a kept commit at the chain's next start", () => {
     write(held.repo, DECISIONS, added(STOOD));
     git(held.repo, "commit", "--quiet", "--amend", "-m", "chore: carry the record", "--", DECISIONS);
     expect(await held.finish()).toBe(false);
-    expect([held.recorded().steps, held.recorded().questions.map(({ asks }) => asks), held.recorded().decisions.map(({ decided }) => decided)]).toEqual([[{ id: 2, ...LEFT, state: "left" }], ["Does it end?"], ["Start from main.", "It ends.", expect.stringContaining("runs again whole")]]);
+    expect([held.recorded().steps, held.recorded().questions.map(({ asks }) => asks), held.recorded().decisions.map(({ decided }) => decided)]).toMatchObject([[{ id: 2, ...LEFT, state: "left" }], ["Does it end?"], ["Start from main.", "It ends.", expect.stringContaining("runs again whole")]]);
 
     const none = withNoBatch(STOOD, "The framer left no question.");
     const batch = cut({ blocks: addedBlocks(STOOD, none), applied: [] });

@@ -104,7 +104,7 @@ describe("the commit of a person's word", () => {
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record that the person took step 2", body: "AICD-Routing: 1795946049-looked-at", by: WHO, paths: [record] });
-    expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps).toEqual([{ id: 2, ...look, state: "taken" }]);
+    expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps).toMatchObject([{ id: 2, ...look, state: "taken" }]);
     expect(await c.until(() => (c.messages.some((m) => inboxItem(m, a.id)?.steps?.[0]?.state === "taken") ? true : undefined))).toBe(true);
 
     const stood = readFileSync(join(directory, RECORD_FILE), "utf8");

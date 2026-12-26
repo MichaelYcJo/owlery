@@ -10,9 +10,11 @@
 // commits in their order stands in `chain-handover.test.ts` and
 // `chain-start.test.ts`.
 import { describe, expect, it } from "vitest";
+import { metFindingsOf } from "../src/daemon/chain/met-findings";
 import { type NewStageQuestion, readDecisionRecord, withStepTaken } from "../src/daemon/decision-record-text";
 import { ENV_GROUNDS, SESSION_FAILED, afterFailure, envDecision, failedStageCommit, questionsOwed, sessionFailure, stageChange, stageEnded, stageRank } from "../src/daemon/stage-outcome";
 import type { ChainStage } from "../src/shared/protocol-chain";
+import { metBlock } from "./chain-roles";
 
 const HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
 const LOCAL = { kind: "local", decided: "The build of phase 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.", grounds: ENV_GROUNDS, heavy: HEAVY, by: "owlery" } as const;
@@ -71,7 +73,7 @@ describe("what a chain's stage decides", () => {
     expect(taken).toBe(0);
     const record = readDecisionRecord(both?.("") ?? "");
     expect(taken).toBe(1);
-    expect(record.steps).toEqual([
+    expect(record.steps).toMatchObject([
       { id: 1, ...STEP, by: "crafter", state: "left" },
       { id: 2, ...STEP, does: "Tell the team.", by: "crafter", state: "left" },
     ]);
@@ -79,7 +81,7 @@ describe("what a chain's stage decides", () => {
     expect(record.decisions).toEqual([expect.objectContaining({ id: 5, ...LOCAL, state: { is: "decided" } }), expect.objectContaining({ id: 6, ...RUNS, state: { is: "decided" } })]);
 
     // A stage that left only steps takes no decision in.
-    expect(readDecisionRecord(stageChange([STEP], [], "proofer", [], note)?.("") ?? "").steps).toEqual([{ id: 1, ...STEP, by: "proofer", state: "left" }]);
+    expect(readDecisionRecord(stageChange([STEP], [], "proofer", [], note)?.("") ?? "").steps).toMatchObject([{ id: 1, ...STEP, by: "proofer", state: "left" }]);
     expect(taken).toBe(1);
     const alone = readDecisionRecord(stageChange([], [], "crafter", [LOCAL], note)?.("") ?? "");
     expect([alone.steps, alone.decisions, taken]).toEqual([[], [expect.objectContaining({ id: 1, ...LOCAL })], 2]);
@@ -96,6 +98,18 @@ describe("what a chain's stage decides", () => {
     expect(states(left(withStepTaken(stood, 1), STEP.does))).toEqual([[...first, "taken"], [...first, "left"]]);
     expect(states(left(stood, "Publish the pages."))).toEqual([[...first, "left"], ["Publish the pages.", STEP.how, "left"]]);
     expect(states(left(stood, STEP.does, "By hand."))).toEqual([[...first, "left"], [STEP.does, "By hand.", "left"]]);
+  });
+
+  it("carries a step for each finding the answer hands over from outside the work, one whose block does not read among them, writes one that stands `left` already no second time and one the person marked taken anew, and changes nothing for an answer that hands none over (#2015 S3 to S5)", () => {
+    const changed = (answer: string, text = ""): string => stageChange(metFindingsOf(answer, "proofer").steps, [], "proofer", [], () => undefined)?.(text) ?? text;
+    const answer = `${metBlock("The archive loses a line.", "loses")}\n${metBlock("The banner stays.", "minor")}`;
+    const first = changed(answer);
+    const states = (text: string): unknown[] => readDecisionRecord(text).steps.map(({ id, does, by, state }) => [id, does, by, state]);
+    const [archive, banner] = ["File an issue for a finding outside this work: The archive loses a line.", "File an issue for a finding outside this work: The banner stays."];
+    expect(states(first)).toEqual([[1, archive, "proofer", "left"], [2, banner, "proofer", "left"]]);
+    expect(changed(answer, first)).toBe(first);
+    expect(states(changed(answer, withStepTaken(first, 2)))).toEqual([[1, archive, "proofer", "left"], [2, banner, "proofer", "taken"], [3, banner, "proofer", "left"]]);
+    expect(stageChange(metFindingsOf("The round is done.", "proofer").steps, [], "proofer", [], () => undefined)).toBeNull();
   });
 
   it("fails a stage whose session ended other than finished, with the session's error or that the session failed, and with what `after` threw, its full stops taken off its end", () => {

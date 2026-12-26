@@ -137,7 +137,7 @@ describe("a chain as the store reads it", () => {
 
   it("says that Owlery holds the merge for the heavy decisions and the steps, and that the branch commits a path the ignore rules ignore (#55, Scope items 10 and 12)", () => {
     expect(heavyUnreadSays({ heavy: 1, steps: 0 })).toBe('Owlery holds the merge, since you have not read 1 heavy decision of the work item. Read it under "Decided without asking" in the work item\'s view.');
-    expect(heavyUnreadSays({ heavy: 2, steps: 1 })).toBe('Owlery holds the merge, since you have not read 2 heavy decisions and have not taken 1 step of the work item. Read them under "Decided without asking" in the work item\'s view. Owlery does not wait for a step that files follow-up issues.');
+    expect(heavyUnreadSays({ heavy: 2, steps: 1 })).toBe('Owlery holds the merge, since you have not read 2 heavy decisions and have not taken 1 step of the work item. Read them under "Decided without asking" in the work item\'s view. Owlery does not wait for a step that files an issue, nor for a kept finding.');
     const lines = [{ line: 9, why: "the decision block holds no `decided:` line, and it holds one" }, { line: 20, why: "an open fence." }, { line: 30, why: "Another." }];
     const first = "Owlery holds the merge, since line 9 of the work item's decisions.md was not read, and a heavy decision may stand there: the decision block holds no `decided:` line, and it holds one.";
     const anew = "or take it out, and Owlery judges the merge again. A heavy decision that then stands there waits for your read.";
@@ -148,7 +148,7 @@ describe("a chain as the store reads it", () => {
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [] })).toBeNull();
     // Owlery makes the commit of a reversal, which costs an inspection as any other of the record does.
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 2 })).toEqual({ held: 'Owlery holds the merge until a commit holds your reversal of 2 heavy decisions. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.' });
-    expect(heavyUnreadSays({ heavy: 0, steps: 2 })).toBe("Owlery holds the merge, since you have not taken 2 steps of the work item. Owlery does not wait for a step that files follow-up issues.");
+    expect(heavyUnreadSays({ heavy: 0, steps: 2 })).toBe("Owlery holds the merge, since you have not taken 2 steps of the work item. Owlery does not wait for a step that files an issue, nor for a kept finding.");
     expect(ignoredSentSays(".env")).toBe("The branch commits .env, which the repository's ignore rules ignore, and Owlery sends no such file.");
   });
 

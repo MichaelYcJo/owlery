@@ -225,6 +225,8 @@
       .step .grounds, .step .taken { color: var(--ink-muted); }
       .step .taken { font-size: var(--size-caption); }
       .step.taken .does { color: var(--ink-muted); }
+      /* "Copy issue" stands under a finding's texts, so its words keep the row's width. */
+      .step > button { align-self: flex-start; margin-top: var(--space-2); }
       .commit { display: grid; grid-template-columns: var(--dot) auto 1fr auto auto; grid-template-areas: "gained hash subject counts age"; column-gap: var(--space-4); align-items: center; min-height: var(--detail-line); font-size: var(--size-second); }
       .commit .gained { grid-area: gained; }
       /* The dot before a commit the branch gained since the person last looked. */
@@ -257,7 +259,7 @@
       :is(.commit, .file) > .open:hover { background: var(--hover); transition: background-color var(--motion); }
       :is(.commit, .file) > .open:active { background: var(--pressed); }
       /* The setup's section: how its command ended, the command a run again carries, the paths it copied, and each it could not with why. */
-      .detail .setup h3 .quiet { margin-left: auto; }
+      .detail .setup h3 .quiet, .detail .kept h3 .quiet { margin-left: auto; }
       .setup-says { padding: var(--space-3) 0; font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
       .setup-command { padding-bottom: var(--space-3); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .copied { display: flex; align-items: center; gap: var(--space-5); min-height: var(--detail-line); }

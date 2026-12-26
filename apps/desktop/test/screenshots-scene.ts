@@ -285,6 +285,11 @@ export const BUILD_FAILURE = DAEMON_ENDED;
 export const BUILDING_WROTE = ".vscode/tasks.json";
 /** The step the build of its first phase left for the person, an action that leaves the machine, which the run commits with that phase's record. */
 export const BUILDING_STEP = { does: "Publish the export's schema to the team's registry.", how: "pnpm run schema:publish -- --registry https://registry.example.com", grounds: "A publication leaves the machine, so the build prepared it and left it for you.", by: "crafter" } as const;
+/** What the builds of its first phase met outside its work and cost a person a convenience, which the run commits with that step, in the texts the daemon writes for a stage's `met:` block, so its view lists them under "Kept findings" and its line counts neither. */
+export const BUILDING_KEPT = [
+  { does: "Kept in the list, a finding outside this work: The archive's search keeps the last word typed when the archive is opened again.", how: "Search the archive, close it and open it again. Where: `src/archive/search.ts:41-58`. Shown: read.", grounds: "Owlery sorted it to the list on the word of the crafter on what it costs a person: `convenience`.", by: "crafter" },
+  { does: "Kept in the list, a finding outside this work: The archive's dates are written in the machine's language, whichever language the app is set to.", how: "Set the app to another language than the machine's and open the archive. Where: `src/archive/dates.ts:12`. Shown: read.", grounds: "Owlery sorted it to the list on the word of the crafter on what it costs a person: `convenience`.", by: "crafter" },
+] as const;
 /** The heavy decision a ruling during the build of its second phase took, which the run commits once the look is taken. The run sends the daemon no report of a read, so the line counts it as one the person has not read. */
 export const BUILDING_HEAVY = { kind: "chosen", decided: "The export writes each record as one line of JSON, with its fields in the reader's order.", grounds: "No document names the export's format, and one line a record is the choice easiest to undo.", heavy: "A file format that other programs read once it ships.", by: "orchestrator" } as const;
 /** The words of that work item's line the inbox's view waits for: the heavy decision first, then the step. */

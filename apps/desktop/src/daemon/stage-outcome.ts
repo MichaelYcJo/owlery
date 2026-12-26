@@ -54,7 +54,9 @@ export function envDecision(edits: readonly EnvEdit[] | null, kind: ChainStageKi
 /**
  * The change of the record of decisions a stage's commit carries
  * (`stage-commit.ts#Place.left`): a step `left` for each action the answer
- * leaves (`chain/answers.ts#leftStepsOf`), by the role, then each question
+ * leaves (`chain/answers.ts#leftStepsOf`) and for each finding it hands over
+ * from outside the work item (`chain/met-findings.ts#metFindingsOf`), by the
+ * role, then each question
  * the answer asks (`chain/stage-questions.ts#questionsOfStage`), then each
  * decision of the kind `local` the stage owes, in the order given; none where
  * it owes none of these. A question the record holds already is not written again

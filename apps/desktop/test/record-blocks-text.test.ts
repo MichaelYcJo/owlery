@@ -6,7 +6,7 @@
 // builds and refuses. The cases that compare the reader with the pull request
 // check's reader in Python stand in `record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
-import { ASK_BLOCK, type Block, CLOSING_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, QUESTION_BLOCK, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read } from "../src/daemon/record-blocks";
+import { ASK_BLOCK, type Block, CLOSING_BLOCK, CONVERGENCE_BLOCK, COSTS, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, MET_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, QUESTION_BLOCK, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read } from "../src/daemon/record-blocks";
 
 const F = "```";
 const VERDICT = [`${F}aicd`, "target: 0123abc against main", "Verdict: cleared", F, ""].join("\n");
@@ -200,6 +200,19 @@ describe("the reader of an aicd block", () => {
       );
       expect(refusal(block("rules: 0 chosen", "decided: Go.", "grounds: A credential."), [RULING_BLOCK])).toContain("2: `rules: 0 chosen` does not read whole");
       expect(refusal(block("rules: 1 park", "grounds: A credential."), [RULING_BLOCK])).toContain("2: `rules: 1 park` does not read whole as `rules: <value>`");
+    });
+
+    it("reads what a stage met outside its work as what happens, one word of its cost, how a person comes to it, its places and how it was shown, and refuses a word outside the six, a line out of its order, one left out and one twice (#2015, H1, H2)", () => {
+      const lines = ["met: The archive loses the last lines of a pane.", "costs: loses", "how: Archive a work item while its pane writes.", "where: `src/archive.ts:12`, `src/pane.ts`", "shown: run `node archive.mjs`"];
+      const got = read(block(...lines), [MET_BLOCK]);
+      expect([got.refusals, got.blocks.map(({ fields }) => [...fields].map(([key, [held]]) => `${key} ${held?.value ?? ""}`))]).toEqual([[], [lines]]);
+      for (const word of COSTS) expect(read(block(...lines.with(1, `costs: ${word}`)), [MET_BLOCK]).refusals, word).toEqual([]);
+      expect(refusal(block(...lines.with(1, "costs: minor")), [MET_BLOCK])).toBe("3: `costs: minor` does not read whole as `costs: <value>`: a cost is one of `loses`, `stops`, `misstates`, `exposes`, `convenience` or `unsettled`, written exactly so");
+      expect(refusal(block(...lines.with(4, "shown: seen")), [MET_BLOCK])).toBe("6: `shown: seen` does not read whole as `shown: <value>`: it is `read`, or `run ` and the command that showed it");
+      expect(refusal(block(...lines.with(3, "where: the archive")), [MET_BLOCK])).toContain("5: `where: the archive` does not read whole");
+      expect(refusal(block(lines[0]!, lines[2]!, lines[1]!, lines[3]!, lines[4]!), [MET_BLOCK])).toBe("4: `costs: loses` stands after `how:`: a met block holds `met:`, `costs:`, `how:`, `where:` and `shown:`, in that order");
+      expect(refusal(block(...lines.slice(0, 4)), [MET_BLOCK])).toBe("1: the met block holds no `shown:` line, and it holds one");
+      expect(refusal(block(...lines, "shown: read"), [MET_BLOCK])).toBe("7: a second `shown:` line: a met block holds one");
     });
 
     it("reads an action that leaves the machine as what it is, how the person takes it and why, and refuses one with no command, a second line of a key, and another key (#55, scenario 10)", () => {

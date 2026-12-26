@@ -12,6 +12,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, wr
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTHING_TO_REMOVE_SAYS, NO_BRANCH_SAYS, NO_ROOT_SAYS, SETTLE_SUBJECT, planSettle, readRemoval, settleRecords } from "../src/daemon/settle-removal";
+import { settleBody } from "../src/daemon/release-settle";
+import { judgedBody } from "../src/daemon/release-settle-judgment";
 import { readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, runs, temporaryRepository } from "./repositories";
@@ -297,6 +299,51 @@ describe("the plan of a settle", () => {
     commitAll(repo, "docs: its ruling");
     expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/1-x`], keeps: [] });
     expect(await readRemoval(repo, "HEAD", null)).toMatchObject({ removes: [`${T}/1-x`], keeps: [] });
+  });
+
+  it("keeps a directory whose released record holds a step that files an issue and stands `left`, whatever the work item's own worktree marks after the merge, reads the release settled with it kept, and removes it once the released record holds the mark (#2015 S23 to S25)", async () => {
+    const { base, repo } = repository();
+    const does = "File an issue for a finding outside this work: The archive loses a line.";
+    const step = (state: string): string[] => ["step: 1", `does: ${does}`, "how: Archive a work item while its pane writes.", "grounds: Owlery sorted it to an issue.", "by: proofer", `state: ${state}`];
+    write(repo, `${T}/1-x/decisions.md`, record(step("left")));
+    write(repo, `${T}/2-x/decisions.md`, record(DECIDED));
+    commitAll(repo, "feat: two released work items");
+    const own = join(base, "own");
+    git(repo, "worktree", "add", "--quiet", "-b", "work", own);
+    write(own, `${T}/1-x/decisions.md`, record(step("taken")));
+    commitAll(own, "chore: record that the person took step 1");
+
+    const keeps = [{ directory: `${T}/1-x`, rows: [{ line: 3, why: `step 1, which files an issue, is not marked taken; does: ${does}`, posts: "step 1, which files an issue, is not marked taken" }] }];
+    const plan = await planSettle(repo);
+    expect(plan).toMatchObject({ removes: [`${T}/2-x`], keeps, blocked: null });
+    expect(await readRemoval(repo, "HEAD", null)).toMatchObject({ removes: [`${T}/2-x`], keeps });
+    await settleRecords(repo, plan.stamp);
+    // The close waits for nothing, and the finding stands in the tree.
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([]);
+    expect(git(repo, "show", `HEAD:${T}/1-x/decisions.md`)).toBe(record(step("left")));
+
+    write(repo, `${T}/1-x/decisions.md`, record(step("taken")));
+    commitAll(repo, "docs: the issue is filed");
+    expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/1-x`], keeps: [] });
+  });
+
+  it("posts no word of a finding in either body of the settle's pull request, which names the step by its id, its line and its record, also where a line of its step does not read, while the plan holds the words (#2015 S23, the inspection)", async () => {
+    const { repo } = repository();
+    const step = (id: number, state: string): string[] => [`step: ${String(id)}`, "does: File an issue for a finding outside this work: The page at /Users/x/site shows a token.", "how: Open `/tmp/page.html`. Where: `src/page.ts:4`. Shown: read.", "grounds: Owlery sorted it to an issue on the word of the proofer on what it costs a person: `exposes`.", "by: proofer", `state: ${state}`];
+    write(repo, `${T}/1-x/decisions.md`, record(step(3, "left"), REVERSED));
+    write(repo, `${T}/2-x/decisions.md`, record(step(1, "left").map((line) => line.replace("how: ", "howto: "))));
+    commitAll(repo, "feat: two released work items");
+    const { removes, keeps } = await readRemoval(repo, "HEAD", null);
+    expect((await planSettle(repo)).keeps).toEqual(keeps);
+    expect(keeps.map(({ rows }) => rows[0]?.why)).toEqual([expect.stringContaining("The page at /Users/x/site shows a token."), expect.stringContaining("/tmp/page.html")]);
+    const release = { version: "0.12.0", branch: "release/v0.12.0" };
+    for (const body of [settleBody(release, removes, keeps), judgedBody({ release, account: "Closed row 1.", left: [], policyRoot: "docs", removes, keeps })]) {
+      expect(body).toContain(`- \`${T}/1-x\`\n  - Line 3 of \`decisions.md\`: \`step 3, which files an issue, is not marked taken\`\n`);
+      expect(body).toMatch(/- `[^`]*2-x`\n  - Line \d+ of `decisions\.md`: `the reader refuses the line`$/u);
+      for (const word of ["token", "/Users/x", "page.html", "exposes"]) expect(body).not.toContain(word);
+      // A reversal is said in its own words, as before.
+      expect(body).toContain("is reversed; decided:");
+    }
   });
 
   it("removes a directory the newest release tag holds too, one an earlier settle kept for a reversal since carried among them (A4)", async () => {

@@ -12,6 +12,8 @@ export interface SettleRow {
   why: string;
   /** The id of the `reversed` decision that gives the row, which a person can carry to an issue. Every other row leaves it out, and so does each row of a daemon of an earlier build. */
   decision?: number;
+  /** What a body of a pull request Owlery opens says in the place of `why`, on a row whose `why` holds words of a finding or of a line that did not read, which may be a finding's: a finding may tell of a defect that nobody has mended, so the body gives none of its words. Every other row leaves it out. */
+  posts?: string;
 }
 
 /** A directory the settle's commit keeps, by its path from the repository's top with no slash at the end, with each row that keeps it. */

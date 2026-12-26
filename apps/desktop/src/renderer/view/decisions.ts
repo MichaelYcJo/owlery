@@ -2,7 +2,7 @@
 // person, and a word or a route of the person's that no commit holds yet, as
 // a line, the preview and a view say them. Like every module of this
 // folder, it draws nothing.
-import { isFilingStep } from "../../shared/filing-step";
+import { filesIssue, isKeptFinding } from "../../shared/finding-step";
 import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
 import { madeButSays, type WorkItem } from "../../shared/protocol-work-item";
@@ -20,7 +20,8 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
  * The mark a work item's line carries for the steps left for the person and
  * the decisions made for it in place of asking: first how many heavy
  * decisions the person has not read, "1 heavy", then how many steps of its
- * record stand `left`, "1 step for you", then how many other decisions the person
+ * record but the kept findings (`shared/finding-step.ts#isKeptFinding`) stand
+ * `left`, "1 step for you", then how many other decisions the person
  * has not seen, and how many reversals wait for a stage, with the words of
  * `wordOwedMark` after them. `text` is what the line shows, each a count with
  * words after it as the window counts, "1 heavy, 1 step for you, 2 decided, 1
@@ -35,8 +36,9 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
  * seen none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
  * neither count. No count where all are zero. A work item whose pull request
- * merged counts its filing steps left alone (`shared/filing-step.ts`), since a
- * merge the person delegated does not wait for one, and no decision and no
+ * merged counts the steps left that file an issue alone
+ * (`shared/finding-step.ts#filesIssue`), since a merge the person delegated
+ * does not wait for one, and no decision and no
  * other step, which its view still lists; `text`
  * and `title` are empty where there is no count and no such words. No
  * step and no decision changes the line's state or its group by itself: a
@@ -47,7 +49,7 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   const owed = wordOwedMark(workItem);
   const joined = (...words: string[]): string => [...words, owed].filter((word) => word !== "").join(", ");
   if (mergedWorkItem(workItem)) {
-    const file = joined(stepsForYou(stepsOf(workItem).filter(isFilingStep)));
+    const file = joined(stepsForYou(stepsOf(workItem).filter(filesIssue)));
     return { text: file, title: file };
   }
   const before = lookedAt(workItem, look);
@@ -63,9 +65,9 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   };
 }
 
-/** How many of the steps stand left, in the words of a line's mark, "1 step for you", or nothing where none does. */
+/** How many of the steps stand left, but for the kept findings, which no line counts, in the words of a line's mark, "1 step for you", or nothing where none does. */
 function stepsForYou(steps: readonly LeftStep[]): string {
-  const left = steps.filter((step) => step.state === "left").length;
+  const left = steps.filter((step) => step.state === "left" && !isKeptFinding(step)).length;
   return left === 0 ? "" : `${left} ${left === 1 ? "step" : "steps"} for you`;
 }
 
@@ -90,9 +92,14 @@ export interface StepLine {
   taken: boolean;
 }
 
-/** The lines of the steps left for the person on a work item, every one of them, taken or not, in the order of its record. */
+/** The lines of the steps left for the person on a work item, every one of them but the kept findings, which stand under a head of their own (./kept-findings), taken or not, in the order of its record. */
 export function stepLines(workItem: WorkItem): StepLine[] {
-  return stepsOf(workItem).map(({ id, does, how, grounds, state }) => ({ id, does, how, grounds: `Grounds: ${grounds}`, taken: state === "taken" }));
+  return stepsOf(workItem).filter((step) => !isKeptFinding(step)).map(stepLine);
+}
+
+/** The line of one step. */
+export function stepLine({ id, does, how, grounds, state }: LeftStep): StepLine {
+  return { id, does, how, grounds: `Grounds: ${grounds}`, taken: state === "taken" };
 }
 
 /** The head the preview and a work item's view list the decisions under. */

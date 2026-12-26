@@ -181,12 +181,12 @@ export function gateNotRunSays(why: string, check: string = BROAD_GATE): string 
 
 /**
  * Why Owlery holds a merge the person delegated while a heavy decision they
- * have not read stands decided, or a step but a filing step
- * (`shared/filing-step.ts#isFilingStep`) stands left (`mergeOwed`): how many of
+ * have not read stands decided, or a step but one that holds a finding
+ * (`shared/finding-step.ts#isFindingStep`) stands left (`mergeOwed`): how many of
  * each, naming none of a kind that holds nothing, and where the decisions are
  * read, under the head `renderer/view/decisions.ts#DECISIONS_HEAD` of the work
  * item's view. Where steps hold it, the last sentence keeps the person from
- * marking a filing step taken for the merge's sake, whose commit would move the
+ * marking a finding's step taken for the merge's sake, whose commit would move the
  * head for nothing.
  */
 export function heavyUnreadSays({ heavy, steps }: Pick<UnreadCounts, "heavy" | "steps">): string {
@@ -195,7 +195,7 @@ export function heavyUnreadSays({ heavy, steps }: Pick<UnreadCounts, "heavy" | "
   return [
     `Owlery holds the merge, since you ${waits.join(" and ")} of the work item.`,
     ...(heavy === 0 ? [] : [`Read ${heavy === 1 ? "it" : "them"} under "Decided without asking" in the work item's view.`]),
-    ...(steps === 0 ? [] : ["Owlery does not wait for a step that files follow-up issues."]),
+    ...(steps === 0 ? [] : ["Owlery does not wait for a step that files an issue, nor for a kept finding."]),
   ].join(" ");
 }
 

@@ -463,6 +463,11 @@ export function leavesBlock(leaves: string, how: string, grounds: string): strin
   return ["```aicd", `leaves: ${leaves}`, `how: ${how}`, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
+/** A stage's answer's block of what it met outside its work item, which the daemon keeps as a step. */
+export function metBlock(met: string, costs: string, more: { how?: string; where?: string; shown?: string } = {}): string {
+  return ["```aicd", `met: ${met}`, `costs: ${costs}`, `how: ${more.how ?? "Archive a work item while its pane still writes."}`, `where: ${more.where ?? "`src/archive.ts:12-20`"}`, `shown: ${more.shown ?? "read"}`, "```", ""].join("\n");
+}
+
 /** How many questions a judgment's prompt gives, and none for the judgment of convergence. */
 export function givenQuestions(prompt: string): number {
   return [...prompt.matchAll(/^\d+\. /gmu)].length;

@@ -10,7 +10,7 @@
 // passed as a function it calls after that check, so a read the subject
 // skipped stays skipped. None of them calls git or `gh`, stores, logs or
 // sends a message: the subject keeps each of those acts, and their order.
-import { isFilingStep } from "../shared/filing-step";
+import { isFindingStep } from "../shared/finding-step";
 import { heavyUnread, refusedLines } from "../shared/heavy-decision";
 import type { Decision, HeavyRead, LeftStep, Unread } from "../shared/protocol-decisions";
 import type { PersonHold, PullRequest, RecordHold } from "../shared/protocol-github";
@@ -191,8 +191,8 @@ export function fileHere(text: string | null, refused: boolean): HeadBeside["fil
  * last read that the person has not read (`shared/heavy-decision.ts#heavyUnread`),
  * `refused`, the lines of `decisions.md` that were not read, since what stands
  * there may be such a decision (`shared/heavy-decision.ts#refusedLines`);
- * how many steps but filing steps
- * (`shared/filing-step.ts#isFilingStep`) stand `left`, counting as left too each
+ * how many steps but those that hold a finding
+ * (`shared/finding-step.ts#isFindingStep`) stand `left`, counting as left too each
  * such step the worktree's record holds taken and the record at the head does not,
  * as while the commit of a "Mark taken" is still being made
  * (`decision-record-text.ts#owedWords`). Such a step still holds the merge:
@@ -208,20 +208,21 @@ export function fileHere(text: string | null, refused: boolean): HeadBeside["fil
  * go out without that word. In every other state of the worktree's record,
  * which is missing, emptied, unreadable, reworded or changed in another way,
  * it is `apart`. So is a step the head holds left that the worktree's record
- * does not hold, and each line of the head's record that was not read,
+ * does not hold, or holds as a finding's under the same id, and each line of the head's record that was not read,
  * whatever the worktree's holds, since only a commit ends that one.
- * A filing step is counted neither left nor marked: the issues it files
- * change nothing of the pull request, and a mark that held the merge would
- * have the person wait for what the step left alone does not hold.
+ * A finding's step is counted neither left nor marked, in either record: the
+ * issue it files or the list it stands in changes nothing of the pull request,
+ * and a mark that held the merge would have the person wait for what the step
+ * left alone does not hold.
  * A heavy decision with no mark counts as unread, and where the worktree
  * holds no record no step is counted as marked.
  */
 export function unreadBeforeMerge(given: UnreadReads): UnreadCounts {
   const here = readDecisionRecord(given.text ?? "");
   const head = readDecisionRecord(given.committed ?? "");
-  const holding = (given.read?.steps ?? []).filter((step) => step.state === "left" && !isFilingStep(step)).length;
-  const filing = new Set(here.steps.filter(isFilingStep).map((step) => step.id));
-  const marked = given.text === null ? 0 : owedWords(given.committed, given.text).taken.filter((id) => !filing.has(id)).length;
+  const holding = (given.read?.steps ?? []).filter((step) => step.state === "left" && !isFindingStep(step)).length;
+  const findings = new Set(here.steps.filter(isFindingStep).map((step) => step.id));
+  const marked = given.text === null ? 0 : owedWords(given.committed, given.text).taken.filter((id) => !findings.has(id)).length;
   const refused = refusedLines(given.read?.unread ?? []);
   const weighed = head.decisions.flatMap(({ id, decided, heavy, state }) => (state.is === "decided" && heavy !== null ? [{ id, says: decided, heavy }] : []));
   const undone = new Set(here.decisions.filter(({ state }) => state.is === "reversed").map(({ id }) => id));
@@ -229,7 +230,7 @@ export function unreadBeforeMerge(given: UnreadReads): UnreadCounts {
   // Only a decision the daemon's own read gives the lists is counted there, and shown to the person there.
   const shown = (read: HeavyRead): boolean => (given.read?.decisions ?? []).some(({ id, says, heavy, state }) => state === "decided" && id === read.id && says === read.says && heavy === read.heavy);
   const alone = weighed.filter((read) => !undone.has(read.id) && !given.holds(read) && !shown(read)).length;
-  const lost = head.steps.filter((step) => step.state === "left" && !isFilingStep(step) && !here.steps.some(({ id }) => id === step.id)).length;
+  const lost = head.steps.filter((step) => step.state === "left" && !isFindingStep(step) && !here.steps.some(({ id }) => id === step.id && !findings.has(id))).length;
   const unread = head.refusals.length + head.notices.length;
   return {
     heavy: (given.read?.decisions ?? []).filter(heavyUnread).length,
