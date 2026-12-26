@@ -415,6 +415,10 @@ describe("the inspection sheet in the built app", () => {
     await app.until(`${line}?.querySelector(".record-refused")?.textContent === ${JSON.stringify(gone)}`, "the refusal under round 1's line");
     await awayAndBack();
     await app.until(`${line}?.querySelector(".record-text") && !${line}.querySelector(".record-refused")`, "round 1's record once the folder is back");
+    // A record that was read stands in the page as the folder goes and comes back, with a selection in it.
+    await app.evaluate(`window.recordStood = ${line}.querySelector(".record-text")`);
+    await awayAndBack();
+    expect(await app.evaluate(`window.recordStood.isConnected`)).toBe(true);
     await app.click('#back .round .stage[data-line="round 1"] .show');
     await openView(plain);
   });

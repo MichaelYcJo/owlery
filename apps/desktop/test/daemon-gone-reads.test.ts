@@ -107,7 +107,10 @@ describe("a read that meets its work item's folder gone", () => {
     expect(existsSync(`${item.worktree}.away`)).toBe(true);
   });
 
-  it("is made again where the folder is back as the lists are composed, so no client is refused what no later list takes back (S4)", async () => {
+  it.each([
+    ["the file", OPEN_FILE, { type: "worktreeFile", text: "{}\n", edit: { readOnly: null, commits: true } }],
+    ["the record, from the worktree it has a place in again", RECORD, { type: "recordFile", path: RECORD.path }],
+  ])("is made again where the folder is back as the lists are composed, so no client is refused what no later list takes back: %s (S4)", async (_what, message, answer) => {
     const { c, asked, goes, comesBack, gone } = await given();
     const saysGone = HeldTold.prototype.saysGone;
     const looked = vi.spyOn(HeldTold.prototype, "saysGone").mockImplementationOnce(function (this: HeldTold, held) {
@@ -117,7 +120,7 @@ describe("a read that meets its work item's folder gone", () => {
     });
     cleanups.push(() => looked.mockRestore());
     goes();
-    expect(await asked(OPEN_FILE)).toMatchObject({ type: "worktreeFile", text: "{}\n", edit: { readOnly: null, commits: true } });
+    expect(await asked(message)).toMatchObject(answer);
     expect(looked.mock.results.map(({ value }) => value as unknown)).toEqual([false, false]);
     expect(toldTo(c)).not.toContain(gone);
   });

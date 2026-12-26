@@ -29,7 +29,7 @@ import type { RepositoriesSubject } from "./daemon-repositories";
 import { cutText } from "./daemon-text";
 import type { WordSubject } from "./daemon-word";
 import type { BranchReading } from "./daemon-work-items";
-import { standing, whileStanding } from "./diff-reads";
+import { whileStanding } from "./diff-reads";
 import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, workItemInspection } from "./inspection-state";
@@ -614,20 +614,14 @@ export class ReadsSubject {
    * that place is not the repository's own folder, the read is one of the
    * worktree: it is refused as one of a worktree that is gone once the lists
    * say so, or made again (`diff-reads.ts#whileStanding`), at the place the
-   * records have then.
+   * records have then. A worktree that is gone gives no place, and an answer
+   * from there would say that the head holds no records.
    */
-  private async atRecords<T>(held: Held, read: (place: RecordPlace | null) => Promise<T>): Promise<T> {
+  private atRecords<T>(held: Held, read: (place: RecordPlace | null) => Promise<T>): Promise<T> {
     const { worktree } = held.item;
     const kept = this.record.placeOf(held);
     if (kept !== null && kept.folder !== worktree) return read(kept);
-    const what = "the records of its stages";
-    const reading = async (): Promise<T> => {
-      const place = this.record.placeOf(held);
-      // The records are found through the work item's directory, so an answer with neither a place nor the folder would say that the head holds none.
-      if (place === null) standing(worktree, what);
-      return read(place);
-    };
-    return whileStanding(worktree, reading, () => this.tellGone(held), what);
+    return whileStanding(worktree, () => read(this.record.placeOf(held)), () => this.tellGone(held), "the records of its stages");
   }
 
   /** Sends a client the records of a work item's inspection sheet, read at its head in the place of its records (`atRecords`), at its `readBackRecords`. */

@@ -283,6 +283,8 @@ describe("the Changes tab in the built app", () => {
     renameSync(away, shown.worktree);
     await app.until(`${file} && ${fix} && ${says}.length === 0`, "the finding's file and the fix's diff once the folder is back");
     const after = await sent();
+    // A refusal of a read that a later ask took the place of is said nowhere.
+    expect(await app.evaluate(`document.getElementById("status").textContent`)).not.toContain("is gone");
     // A file that was read is not asked for again.
     if (!fileRefused) expect(after.readFileAt - before.readFileAt).toBe(1);
   });
