@@ -185,16 +185,36 @@ describe("the wait of a chain in the built app", () => {
     await listed(2);
   });
 
+  it("says why a word was refused where another window took its issue under the press, with the list that is left and the grounds as typed (S5)", async () => {
+    await openDialog();
+    await app.type("#without-why", GROUNDS);
+    await app.click('#without-issues input[data-issue="8"]');
+    // The window holds its draws while the mouse is down, so the press sends the issue the person read.
+    const held = await app.press("#without-submit");
+    expect(await elsewhere({ type: "startBuildWithout", requestId: 1, workItemId: HALTED.id, issues: [7], grounds: "Another window took it." })).toMatchObject({ type: "done" });
+    await until(async () => ((await chainOf(HALTED.id))?.waitsFor?.length === 1 ? true : undefined), "the daemon's list without #7");
+    await held.release();
+    await app.until(`document.getElementById("without-error").textContent !== ""`, "the refusal");
+    const refused = await dialog();
+    expect(refused).toMatchObject({ rows: [[says(8), false, true]], changed: "The build no longer waits for #7.", why: GROUNDS, on: false });
+    expect(refused.error).toMatch(/^Nothing was written: .*plan\.md does not name #7 among the work its build is built after\.$/u);
+    await app.click("#without-cancel");
+    await app.until(`!document.getElementById("without-dialog").open`, "the dialog closed");
+    await listed(1);
+  });
+
   it("says that the wait is over where it ends under the open dialog, with the grounds as typed and Start off, and why nothing was stopped where it ends under a press of Stop (S7, S11)", async () => {
     await openDialog();
     await app.type("#without-why", GROUNDS);
     expect(await elsewhere({ type: "stopWaiting", requestId: 1, workItemId: HALTED.id })).toMatchObject({ type: "done" });
     await app.until(`document.getElementById("without-changed").textContent !== ""`, "what changed");
-    expect(await dialog()).toMatchObject({ rows: [[says(7), true, false], [says(8), true, false]], changed: "The chain no longer waits for this work, so nothing is left to start without.", why: GROUNDS, on: false, focus: "without-why" });
+    expect(await dialog()).toMatchObject({ rows: [[says(8), true, false]], changed: "The chain no longer waits for this work, so nothing is left to start without.", why: GROUNDS, on: false, focus: "without-why" });
     await app.click("#without-cancel");
     await app.until(`!document.getElementById("without-dialog").open`, "the dialog closed");
+    // The button that opened the dialog is gone, so the keyboard stands in the column it was in.
+    expect(await app.evaluate(`document.activeElement.id`)).toBe("view-facts");
     await app.click("#view-inspection .new-inspection button");
-    await listed(2);
+    await listed(1);
     // The window holds its draws while the mouse is down, so the press reaches a button whose wait another window ended meanwhile.
     const held = await app.press("#wait-stop");
     expect(await elsewhere({ type: "stopWaiting", requestId: 1, workItemId: HALTED.id })).toMatchObject({ type: "done" });
