@@ -15,8 +15,8 @@
 // passes the daemon's bound.
 // The third's worktree is removed, and the first one's is moved away and back
 // while a finding's file is read. The page's socket's `send` is wrapped, so
-// the case counts the reads the page sends the daemon, and holds those of a
-// type it names back. The start names a
+// the case counts the reads the page sends the daemon and those answered, and
+// holds those of a type it names back. The start names a
 // program that notes each file it is handed in the place of the editor, and
 // the app's user data folder keeps an editor this Mac holds as the one
 // chosen in Settings.
@@ -148,7 +148,7 @@ describe("the Changes tab in the built app", () => {
     rmSync(gone.worktree, { recursive: true, force: true });
 
     // Each read the page sends from here on is noted with its type and its source.
-    await app.evaluate(`(() => { window.sentOfDiff = []; const send = WebSocket.prototype.send; window.holdOfDiff = []; window.heldOfDiff = []; WebSocket.prototype.send = function (data) { try { const message = JSON.parse(data); if (["readDiffFiles", "readDiffFile", "readFileAt"].includes(message.type)) window.sentOfDiff.push(message); if (window.holdOfDiff.includes(message.type)) return void window.heldOfDiff.push(() => send.call(this, data)); } catch {} send.call(this, data); }; })()`);
+    await app.evaluate(`(() => { window.sentOfDiff = []; const send = WebSocket.prototype.send; window.holdOfDiff = []; window.heldOfDiff = []; window.answeredOfDiff = new Set(); const heard = new WeakSet(); WebSocket.prototype.send = function (data) { if (!heard.has(this)) { heard.add(this); this.addEventListener("message", (event) => window.answeredOfDiff.add(JSON.parse(String(event.data)).requestId)); } try { const message = JSON.parse(data); if (["readDiffFiles", "readDiffFile", "readFileAt"].includes(message.type)) window.sentOfDiff.push(message); if (window.holdOfDiff.includes(message.type)) return void window.heldOfDiff.push(() => send.call(this, data)); } catch {} send.call(this, data); }; })()`);
   }, 180_000);
 
   afterAll(async () => {
@@ -278,7 +278,8 @@ describe("the Changes tab in the built app", () => {
     renameSync(shown.worktree, away);
     await app.evaluate(`(() => { window.holdOfDiff = []; for (const each of window.heldOfDiff.splice(0)) each(); })()`);
     const says = `[...document.querySelectorAll("#changes .finding-refused, #changes .fix-refused")].map((said) => said.textContent)`;
-    await app.until(`${says}.length === ${fileRefused ? "2" : "1"}`, "the refusals in their halves");
+    // Each is asked for once more, since a list told that the folder is gone while the first ask was on its way, and then waits for the next change.
+    await app.until(`${says}.length === ${fileRefused ? "2" : "1"} && window.sentOfDiff.every(({ requestId }) => window.answeredOfDiff.has(requestId))`, "the refusals in their halves, with no read on its way");
     expect(await app.evaluate(`[...new Set(${says})]`)).toEqual([`The worktree ${shown.worktree} is gone, so Owlery cannot read its changes.`]);
     renameSync(away, shown.worktree);
     await app.until(`${file} && ${fix} && ${says}.length === 0`, "the finding's file and the fix's diff once the folder is back");

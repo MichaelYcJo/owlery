@@ -27,7 +27,7 @@ const lines = (name: string, count: number, first = `${name} 1`): string => `${[
 
 /** The page's script that wraps its socket's `send`, as the head comment says. */
 const TAP = `(() => {
-  const tap = (window.__tap = { hold: null, held: [], waiting: new Set(), lists: 0, unknown: null, handHeld: null });
+  const tap = (window.__tap = { hold: null, held: [], waiting: new Set(), lists: 0, unknown: null, handHeld: null, listsAgain: null });
   // The editor watches its size from its start until it is let go, so an editor taken out of the page and not let go is counted here.
   tap.sized = new Set();
   window.ResizeObserver = class extends ResizeObserver {
@@ -44,6 +44,8 @@ const TAP = `(() => {
         const message = JSON.parse(String(event.data));
         if (message.requestId !== undefined) tap.waiting.delete(message.requestId);
         if (message.workItems?.[0] !== undefined) tap.handHeld = message.workItems[0].handHeld;
+        // Gives the page the last lists once more, which have it draw again.
+        if (message.type === "inbox") tap.listsAgain = () => socket.dispatchEvent(new MessageEvent("message", { data: event.data }));
       });
     }
     const message = JSON.parse(data);
@@ -479,7 +481,12 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     const lists = await app.evaluate<number>(`window.__tap.lists`);
     renameSync(item.worktree, away);
     await letGo();
-    await app.until(`typeof window.__tap.handHeld === "string" && window.__tap.waiting.size === 0 && ${refused}.length > 0`, "the lines refused, and refused again once a list said that the folder is gone");
+    const allRefused = `typeof window.__tap.handHeld === "string" && window.__tap.waiting.size === 0 && ${refused}.length > 0`;
+    await app.until(allRefused, "the lines refused once a list said that the folder is gone");
+    // Their asks went out before that list, so the next one has them asked for again, and no list after it does while the folder stays gone.
+    await app.evaluate(`window.__tap.listsAgain()`);
+    await app.until(allRefused, "the lines refused again");
+    expect(await app.evaluate(`(() => { window.__tap.listsAgain(); return window.__tap.waiting.size; })()`)).toBe(0);
     expect(await app.evaluate(`[...new Set(${refused}.map((said) => said.textContent))]`)).toEqual([`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`]);
     renameSync(away, item.worktree);
     readNow();
