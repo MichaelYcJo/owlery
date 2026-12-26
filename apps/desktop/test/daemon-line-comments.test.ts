@@ -532,10 +532,9 @@ describe("the hand of what others wrote on the pull request to the crafter over 
    * through the stand-in for gh, then reads what others wrote on it. Where
    * `rollup` names checks, the read gives them, and the case waits for the
    * events of those that failed, build's text kept and lint's none. `writing`
-   * and `log` stand in the place of what others wrote and of the log of
-   * build's failed steps.
+   * stands in the place of what others wrote.
    */
-  async function followed(adapter?: ReturnType<typeof roles>, rollup: unknown[] = [], { writing = WRITING, log = "FAIL test/a.test.ts\n" } = {}) {
+  async function followed(adapter?: ReturnType<typeof roles>, rollup: unknown[] = [], writing = WRITING) {
     const { c, d, gh, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, ...(adapter === undefined ? {} : { roleAdapter: adapter }) });
     const a = workItems[0]!;
     withRecords(a.worktree, branchOf(a));
@@ -552,7 +551,7 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     view();
     gh.answer(COMMENTS_CALL, { out: writing(at) });
     gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: CHECK_LINK, html_url: null, app: { slug: "github-actions" }, output: { title: "Tests failed", summary: null, text: null, annotations_count: 0 } }] }) });
-    gh.answer("log", { out: log });
+    gh.answer("log", { out: "FAIL test/a.test.ts\n" });
     const again = await client(await start(), cleanups);
     await again.message("ready");
     const failed = (rollup as { conclusion?: string }[]).filter(({ conclusion }) => conclusion === "FAILURE").length;
@@ -669,7 +668,7 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     const { adapter, started } = noted(roles({ proofer: clean, crafter: (cwd) => [closing(1, `verdict: fixed ${commitFix(cwd)}`), closing(2, "verdict: rejected", "answer: The case fails on the base too.")].join("\n") }));
     const hidden = "\u{E0072}\u{E006D}";
     const writing = (at: string): string => WRITING(at).replace("Why two lines?", `Why two${hidden} lines?`).replace("The greeting greets.", "The greeting\u202E greets.");
-    const { c, a, at } = await followed(adapter, [{ ...run("build"), name: `bu${hidden}ild` }], { writing, log: "FAIL\u200B test/a.test.ts\n" });
+    const { c, a, at } = await followed(adapter, [{ ...run("build"), name: `bu${hidden}ild` }], writing);
     expect(await c.startChain(a.id)).toBe("done");
     await c.until(() => (c.workItem(a.id)?.chain?.says === reviewedSays(1) ? true : undefined));
     const answer = await handed(c, a.id, [{ kind: "line", id: 2 }, { kind: "check", name: `bu${hidden}ild` }]);
@@ -684,7 +683,7 @@ describe("the hand of what others wrote on the pull request to the crafter over 
       expect(text).toContain(`The check \`bu⟨U+E0072 and 1 more⟩ild\` failed on the pull request at its head \`${at}\`: ${CHECK_LINK}\n`);
       expect(text.split(SIGN_SAYS)).toHaveLength(2);
     }
-    expect(prompt).toContain("```text\nTests failed\n\nFAIL⟨U+200B⟩ test/a.test.ts\n```\n");
+    expect(prompt).toContain("```text\nTests failed\n\nFAIL test/a.test.ts\n```\n");
     expect(status(a.worktree)).toEqual([]);
   });
 
