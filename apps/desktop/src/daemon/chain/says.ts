@@ -313,5 +313,5 @@ export function paneWorksSays(setupCommand: string | null = null): string {
 
 /** The sentence of a chain that rests where the routing names a crafter and the branch's head holds no plan and no build. */
 export function unplannedSays(): string {
-  return "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, and the chain goes on.";
+  return "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame and start the chain again, or answer `Implementation` with `the session` in the routing and build the work yourself.";
 }

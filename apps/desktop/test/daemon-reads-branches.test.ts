@@ -49,12 +49,13 @@ describe("the inbox", () => {
     await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one.txt");
     await threeReads();
     // Two logs at a head: the branch's commits (`branch-since-base.ts#branchCommits`) and the work it took from another work item's branch (`commit-reads.ts#takenWork`).
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 1]);
+    // Two diffs at a head: the files the branch changed (`branch-since-base.ts#branchChanges`) and whether it holds a build (`chain/standing.ts#buildAt`).
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 2]);
     git(workItem.worktree, "commit", "--quiet", "--amend", "-m", "add one, said better");
     const amended = await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one, said better");
     expect(amended.workItems[0]).toMatchObject({ newCommits: 1, commits: [{ subject: "add one, said better", added: 1, removed: 0 }] });
     await threeReads();
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([4, 2]);
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([4, 4]);
     // One for the creation, one for the rename, one for the commit and one for the amended one.
     expect(inboxes(c).map((m) => m.workItems[0]?.commits?.[0]?.subject)).toEqual([undefined, undefined, "add one.txt", "add one, said better"]);
   });
@@ -187,8 +188,8 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection, nor the head it was read at, nor what came back on a way back, nor the work it took, nor who plans and who builds, nor its workflow's skeleton and names, nor the build's commits, nor its hotfix reading: what was read of the branch went with it, so the work item carries no `inspection`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`.
-    const { inspection: _inspection, branchHead: _branchHead, cameBack: _cameBack, took: _took, roles: _roles, skeleton: _skeleton, workflow: _workflow, buildCommits: _built, hotfix: _hotfix, ...read } = workItem;
+    // Nor an inspection, nor the head it was read at, nor what came back on a way back, nor the work it took, nor who plans and who builds, nor its workflow's skeleton and names, nor the build's commits, nor whether a build stands or is owed, nor that it holds no records root, nor its hotfix reading: what was read of the branch went with it, so the work item carries no `inspection`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits`, no `built`, no `buildOwed`, no `noRecords` and no `hotfix`.
+    const { inspection: _inspection, branchHead: _branchHead, cameBack: _cameBack, took: _took, roles: _roles, skeleton: _skeleton, workflow: _workflow, buildCommits: _buildCommits, built: _built, buildOwed: _buildOwed, noRecords: _noRecords, hotfix: _hotfix, ...read } = workItem;
     // Its folder went with the worktree, so nothing runs in it and a hand act is held for that reason.
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null, handHeld: `The folder of work item ${String(workItem.id)} is gone: ${workItem.worktree}.` }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
