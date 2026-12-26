@@ -9,7 +9,7 @@
 // one page of an answer says stands in `issue-done.test.ts`, the pages and
 // what is kept of them in `issue-done-reads.test.ts`, and what the wait says
 // in `prerequisite-hold.test.ts`.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
@@ -88,8 +88,8 @@ const landsOnMain = (repo: string): string => {
 const took = (worktree: string): string | undefined => git(worktree, "log", "--merges", "--format=%P").trim().split(" ")[1];
 
 describe("a build that waits for an issue done elsewhere (#2017)", () => {
-  it("starts by itself, with no client connected, once a pull request merged elsewhere closes the open issue and its commit is on the remote's base, which it fetches and takes; until then it reads the issue again each rest wait and says what it waits for, and it asks no more once no chain rests on the hold (S2, S5, S9)", async () => {
-    const { made, remote, worktree, gh, start, rests, built, closes, started } = await waiting({ base: "origin/main" });
+  it("starts by itself, with no client connected, once a pull request merged elsewhere closes the open issue and its commit is on the remote's base, which it fetches and takes; until then it reads the issue again each rest wait and says what it waits for, a fetch that fails among it, and it asks no more once no chain rests on the hold (S2, S5, S9)", async () => {
+    const { made, remote, worktree, gh, chain, start, rests, built, closes, started } = await waiting({ base: "origin/main" });
     git(made.repo, "push", "--quiet", "origin", "main");
     await start({ prRestPollMs: 100 });
     await rests(waits("Owlery holds no work item for #7 on `origin/main`"));
@@ -104,6 +104,10 @@ describe("a build that waits for an issue done elsewhere (#2017)", () => {
     git(made.repo, "fetch", "--quiet", "origin");
     closes(merge);
     await rests(waits(`#7's pull request #40 merged as ${merge.slice(0, 7)}, which \`origin/main\` does not hold yet`));
+    // While the remote is out of reach, the wait says why the fetch for that commit failed.
+    renameSync(remote, `${remote}-gone`);
+    await until(() => (chain()?.says.includes("which `origin/main` does not hold yet, since Owlery's fetch of it failed (") === true ? true : undefined), "the wait that says why the fetch failed");
+    renameSync(`${remote}-gone`, remote);
     expect(started).toEqual([]);
     git(landing, "push", "--quiet", "origin", "HEAD:main");
     await built();
