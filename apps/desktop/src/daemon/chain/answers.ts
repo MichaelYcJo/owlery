@@ -87,7 +87,7 @@ export function asksOf(answer: string): Ask[] {
  * tells a finding's step, which holds no merge. Beside them stands the
  * refusal of each such block the reader refuses, as one `ChainStop` whose
  * sentence says that those steps stand in no record, or null: what fails on
- * it (`answer-steps.ts#answerStepsOf`) keeps the steps that read.
+ * it (`answer-steps.ts#answerStepsOf`) still has the steps that read.
  */
 export function leftStepsOf(answer: string): { steps: LeavesStep[]; refused: ChainStop | null } {
   const { blocks, refused } = blocksRead(answer, LEAVES_BLOCK, "its answer's step");

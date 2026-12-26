@@ -18,7 +18,7 @@ export interface AnswerSteps {
   refused: ChainStop | null;
 }
 
-/** The steps of the answer of a stage run as `role`. It throws nothing: a refused `leaves:` block stands beside the steps that read, for the caller to fail the stage with once it kept those. */
+/** The steps of the answer of a stage run as `role`. It throws nothing: a refused `leaves:` block stands beside the steps that read, for the caller to fail the stage with: the daemon keeps those, and the chain command names them (`chain-command-left.ts#recordingSteps`). */
 export function answerStepsOf(answer: string, role: string): AnswerSteps {
   // What the stage met outside its work item is taken out first, so no such block, one Owlery cannot read among them, fails the stage or stands in its record.
   const met = metFindingsOf(answer, role);

@@ -111,7 +111,7 @@ export function questionsOwed(committed: string, asks: readonly NewStageQuestion
   return asks.filter((ask) => withStageQuestions(committed, [ask]) !== committed);
 }
 
-/** The steps of a failed stage's answer that the text of the record of decisions the head holds lacks (`standsLeft`): none where the stage's own commit stood before it failed. */
+/** The steps of a stage's answer that the text of the record of decisions the head holds lacks (`standsLeft`), which a failed stage owes a commit and a refused call of the chain command names (`chain-command-left.ts#recordingSteps`): none where the stage's own commit stood before. */
 export function stepsOwed(committed: string, steps: readonly LeavesStep[]): LeavesStep[] {
   return steps.filter((step) => !standsLeft(committed, step));
 }
