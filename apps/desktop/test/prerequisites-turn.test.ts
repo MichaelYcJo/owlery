@@ -37,7 +37,8 @@ const WAITS = "The build waits for the work it is built after: #7 (Issue 7) ";
 const OPEN = `${WAITS}has not merged into \`main\`.`;
 const ARCHIVED = `${WAITS}was archived, and its pull request #1 is still open.`;
 
-const rested = (says: string): Chain => ({ state: "rested", says, stages: [], since: 1, waits: "prerequisites" });
+/** A chain that rests on the first work item's issue alone, with the sentence given and the list the hold gives with it. */
+const rested = (says: string): Chain => ({ state: "rested", says, stages: [], since: 1, waits: "prerequisites", waitsFor: [{ issue: 7, says: says.slice(WAITS.indexOf("#7"), -1) }] });
 
 /** The hold over the first work item, whose pull request is open, and those of the ids given, which rest on it, those from 11 on in a second repository whose first work item, 11, has its pull request open too, with each start it made, which throws what the case put in `refuses`, the runs of the chains the case names, the daemon's order of the changes, and `set`, which writes a work item as the store does. */
 function holding(...ids: number[]) {
@@ -110,7 +111,7 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     let ends = (): void => {};
     chains.set(2, new Promise((resolve) => (ends = resolve)));
     const read = await subject.builtAfterAt(all[1] as Held, "agentory/threads/2-work", "owlery/2");
-    expect(read).toEqual({ is: "waits", says: OPEN });
+    expect(read).toEqual({ is: "waits", says: OPEN, waitsFor: [{ issue: 7, says: "#7 (Issue 7) has not merged into `main`" }] });
     set(1, { archivedAt: 5 });
     set(2, { chain: rested(OPEN) });
     // The turn those writes owed, for the third's chain, passes over the second's, which still runs.

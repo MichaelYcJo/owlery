@@ -34,6 +34,13 @@ describe("a chain as the store reads it", () => {
     expect(chainRead(chain({ waits: "prerequisites" }), 9)).toEqual(chain({ waits: "prerequisites", stages: [stage({ headlessId: null })] }));
   });
 
+  it("keeps the issues a chain that rests on the work its build is built after waits for through a restart, each its own fields alone, and reads them as none on any other chain and where a value is no list this build writes (#1248, H1)", () => {
+    const waitsFor = [{ issue: 7, says: "#7 (Login) has not merged into `main`" }, { issue: 9, says: "Owlery holds no work item for #9 on `main`" }];
+    const read = (more: object) => chainRead({ ...chain({ waits: "prerequisites" }), ...more } as Chain, 9);
+    expect(read({ waitsFor: waitsFor.map((each) => ({ ...each, extra: 1 })) })?.waitsFor).toEqual(waitsFor);
+    for (const other of [{ waits: "request" }, { waits: undefined }, { state: "stopped" }, { waitsFor: [] }, { waitsFor: "#7" }, { waitsFor: [waitsFor[0], { issue: "9", says: "" }] }, { waitsFor: [{ issue: 7 }] }, { waitsFor: [{ issue: 0, says: "" }] }]) expect(read({ waitsFor, ...other }), JSON.stringify(other)).not.toHaveProperty("waitsFor");
+  });
+
   it("keeps a chain that rests on its account's usage limit, with the time it goes on, and a stage that ended at that limit, through a restart, and reads a value no build writes as none (#74, H1, H2, S13)", () => {
     const limited = stage({ kind: "fix-pass", state: "failed", failure: "the usage limit of System default was reached, and it resets at 14:30", reached: "usage" });
     const held = chain({ waits: "usage", resumesAt: 1000, stages: [limited] });

@@ -68,7 +68,9 @@ const STOPPED_SAYS: Record<RestartedFrom, (why: string) => string> = {
  * `chain/says.ts#PARKED_SAYS`. Either keeps the stages and no mark of the rest before
  * it (`Chain.atEnd`, `Chain.waits`, `Chain.resumesAt`). Any other refusal
  * stores it `stopped`, with the sentence of how it was started again and the
- * refusal (`STOPPED_SAYS`), and the rest of the chain as it stands. Each
+ * refusal (`STOPPED_SAYS`), and the rest of the chain as it stands but for
+ * the issues it waited for (`Chain.waitsFor`), which a stopped chain waits
+ * for no more. Each
  * takes the daemon's time. Null where the work item holds no chain, and the
  * time is read only where one is stored.
  */
@@ -79,7 +81,8 @@ export function restartStopped(chain: Chain | null | undefined, from: RestartedF
     const { stages } = chain;
     return waits === "request" ? { state: "rested", says, stages, since: now(), waits: "request" } : { state: "parked", says: PARKED_SAYS, stages, since: now() };
   }
-  return { ...chain, state: "stopped", says: STOPPED_SAYS[from](refused instanceof Error ? refused.message : String(refused)), since: now() };
+  const { waitsFor: _waitsFor, ...stands } = chain;
+  return { ...stands, state: "stopped", says: STOPPED_SAYS[from](refused instanceof Error ? refused.message : String(refused)), since: now() };
 }
 
 /** The stage a chain stored `stopped` was cut in by the daemon's end: its newest, where the store's load read it as failed with `chain/store.ts#DAEMON_ENDED`, whether or not a clause that names a copy follows it (`chain/taken-back.ts#failureAlone`), and it has no end; undefined otherwise. */

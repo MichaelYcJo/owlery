@@ -13,7 +13,7 @@
 // function reads no file, starts nothing and
 // writes nothing: the caller looks each issue's work items up and reads what
 // each holds, and the base's hold of a merge commit after its fetch.
-import type { Chain } from "../shared/protocol-chain";
+import type { Chain, WaitedIssue } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
 import { ofRelease } from "../shared/protocol-release";
 import { joinedWithAnd } from "./daemon-text";
@@ -43,8 +43,8 @@ export interface HoldBase {
   fetchFailed?: string;
 }
 
-/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says and the ids of the archived work items it waits for: of each named issue that has not merged, those that store no merged pull request, each of which lets its issue pass once it merged. */
-export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string; archived: number[] };
+/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says, each issue that holds the build with what the sentence says of it, in the block's order, one the sentence names on a ring among them (`Chain.waitsFor`), and the ids of the archived work items it waits for: of each named issue that has not merged, those that store no merged pull request, each of which lets its issue pass once it merged. */
+export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string; waitsFor: WaitedIssue[]; archived: number[] };
 
 /** Where one work item of a named issue stands, the first passing the hold and each after it holding the build, in the order the hold prefers one of an issue's work items over another. */
 type Standing = "merged" | "unheld" | "waiting" | "archived" | "closed" | "stopped" | "ended";
@@ -126,9 +126,14 @@ export function besideOn<H extends { item: { id: number; baseBranch: string | nu
   return all.filter(({ item, repository }) => item.id !== held.item.id && repository.id === held.repository.id && sameBase(item.baseBranch, held.item.baseBranch));
 }
 
-/** The sentence of a chain that rested on the hold and did not start once the hold passed (`daemon-prerequisites.ts#PrerequisitesSubject`): what refused the start, as a sentence of its own. */
+/** Whether a work item is not archived and its chain rests on the work its build is built after: the one test of the hold's turn and of a person's word on the wait (`daemon-wait-word.ts`). */
+export function restsOnWork(item: { archivedAt: number | null; chain: Pick<Chain, "state" | "waits"> | null }): boolean {
+  return item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "prerequisites";
+}
+
+/** The sentence of a chain that rested on the hold and did not start once the hold passed (`daemon-prerequisites.ts#PrerequisitesSubject`): that it waited, and what refused the start, as a sentence of its own. It does not say why the wait ended, since a commit can have taken the work out of the plan's block as well as a merge have ended it. */
 export function notStartedSays(why: string): string {
-  return `The chain did not start after the work it is built after merged. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
+  return `The chain did not start again after its wait for the work its build is built after. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
 
 /**
@@ -151,7 +156,8 @@ export function notStartedSays(why: string): string {
  * whose standing stands first in that order (`PREFERRED`), after a merged one. Where the work item stands
  * in a ring of plans, each built after the next, the sentence opens with the
  * ring's issues from its own, and leaves out the issue it is built after on
- * that ring.
+ * that ring. The list of the issues that hold the build (`Hold`) holds that
+ * issue too, with what the sentence would say of it alone.
  */
 export function prerequisiteHold(named: readonly number[], own: number | null, base: HoldBase, held: (issue: number) => readonly Prerequisite[]): Hold {
   const commits: string[] = [];
@@ -171,5 +177,6 @@ export function prerequisiteHold(named: readonly number[], own: number | null, b
   const ringSays = ring === null ? "" : `This work item is built after ${ring.slice(1).map((issue) => `#${String(issue)}`).join(", which is built after ")}, which is built after this work item's #${String(own)}, so none of ${joinedWithAnd(ring.map((issue) => `#${String(issue)}`))} can start.`;
   const restSays = rest.length === 0 ? "" : `The build waits for the work it is built after: ${rest.map(({ issue, found }) => heldSays(issue, found, base)).join("; ")}.`;
   const archived = holding.flatMap(({ issue }) => held(issue).filter((item) => item.archived && item.pullRequest?.state !== "merged").map(({ id }) => id));
-  return { waits: true, says: [ringSays, restSays].filter((said) => said !== "").join(" "), archived };
+  const waitsFor = holding.map(({ issue, found }) => ({ issue, says: heldSays(issue, found, base) }));
+  return { waits: true, waitsFor, says: [ringSays, restSays].filter((said) => said !== "").join(" "), archived };
 }

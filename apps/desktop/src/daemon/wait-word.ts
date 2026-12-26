@@ -1,0 +1,136 @@
+// The person's word on a chain that rests on the work its build is built
+// after (`Chain.waits` `prerequisites`), decided from what the word's subject
+// (`daemon-wait-word.ts#WaitWordSubject`) reads: whether the word is taken at
+// its worktree's turn, and what it writes into the plan's block and into
+// `routing.md`. Each function takes what the subject read. None of them
+// writes, commits, starts a chain or sends a message: the subject keeps each
+// of those acts, and their order.
+import type { Chain } from "../shared/protocol-chain";
+import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
+import { cutText, joinedWithAnd } from "./daemon-text";
+import { ROUTING_FILE } from "./decision-record";
+import { restsOnWork } from "./prerequisite-hold";
+import { PrerequisitesUnread, planUnreadSays, readPrerequisites, withoutPrerequisites } from "./prerequisites-record";
+import { withWordInView } from "./routing-declaration";
+import type { Refused } from "./word-taken";
+import { type WhatRuns, owedWaits } from "./word-tries";
+
+/** What every refusal opens with: a word refused leaves the files, the branch and the chain as they stood. */
+const NOTHING_WRITTEN = "Nothing was written";
+
+/** Why a word on a chain that does not rest on the work its build is built after is refused, as on one that started while the person wrote it. */
+export const NOT_WAITING_SAYS = `${NOTHING_WRITTEN}: the chain does not wait for the work its build is built after.`;
+
+/** A person's word that a build starts without work it waits for, as a client asks it: each issue once, in the order given, and the grounds, their ends trimmed and cut at the length the lists carry. */
+export interface StartWithout {
+  workItemId: number;
+  issues: number[];
+  grounds: string;
+}
+
+/** The word a client's `startBuildWithout` asks, or the sentence it is refused with: where it names no work item, where its grounds are empty once their ends are trimmed, and where it names no issue, or a value that is no issue's number. */
+export function startWithoutAsked(message: { workItemId: unknown; issues: unknown; grounds: unknown }): Refused | StartWithout {
+  const { workItemId, issues, grounds } = message;
+  if (typeof workItemId !== "number") return { refused: `${NOTHING_WRITTEN}: the word names no work item.` };
+  const said = typeof grounds === "string" ? cutText(grounds.trim()) : "";
+  if (said === "") return { refused: `${NOTHING_WRITTEN}: say why the build starts without that work.` };
+  const named: unknown[] = Array.isArray(issues) ? issues : [];
+  if (named.length === 0 || !named.every((issue): issue is number => Number.isSafeInteger(issue) && (issue as number) > 0)) return { refused: `${NOTHING_WRITTEN}: name each issue the build starts without.` };
+  return { workItemId, issues: [...new Set(named)], grounds: said };
+}
+
+/** What the word's turn reads of its work item, each where `startWithoutTurn` asks for it. */
+export interface WaitTurnReads<H extends { item: { archivedAt: number | null; branch: string | null; chain: Chain | null } }> {
+  /** Why nothing runs in the work item now, or null where something can (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), which names an id the store lists none under. */
+  whyNoRun: () => string | null;
+  /** The work item with its repository, as the store holds it now. */
+  workItem: () => H | undefined;
+  /** Whether a run of the work item's chain stands. */
+  chainRuns: () => boolean;
+  /** What runs in the work item (`daemon-work-items.ts#WorkItemsSubject.whatRuns`). */
+  whatRuns: (item: H["item"]) => WhatRuns;
+}
+
+/**
+ * Whether a word is taken now, with the work item and its branch. It refuses
+ * with the first of these that holds: nothing can run in the work item, with
+ * why; its chain does not rest on the work its build is built after, or a run
+ * of it stands (`prerequisite-hold.ts#restsOnWork`, the test the hold's own
+ * turn takes a chain by); the work item has no branch; and what holds a change
+ * of the work item's route holds (`word-tries.ts#owedWaits`), a working
+ * session, a pane's stage or a gate of the worktree. The subject asks it at
+ * the word's turn and again after its last read of git, since each can change
+ * while git answers.
+ */
+export function startWithoutTurn<H extends { item: { archivedAt: number | null; branch: string | null; chain: Chain | null } }>(reads: WaitTurnReads<H>): Refused | { held: H; branch: string; chain: Chain } {
+  const gone = reads.whyNoRun();
+  if (gone !== null) return { refused: `${NOTHING_WRITTEN}: ${gone}.` };
+  const held = reads.workItem();
+  const chain = held?.item.chain ?? null;
+  if (held === undefined || chain === null || !restsOnWork(held.item) || reads.chainRuns()) return { refused: NOT_WAITING_SAYS };
+  const { branch } = held.item;
+  if (branch === null) return { refused: `${NOTHING_WRITTEN}: the work item has no branch yet.` };
+  const holds = owedWaits("route", reads.whatRuns(held.item), undefined);
+  if (holds !== null) return { refused: `${NOTHING_WRITTEN}: ${holds.why}. Start the build without that work once that has ended.` };
+  return { held, branch, chain };
+}
+
+/** Why the worktree takes no commit of the word now (`worktree-stands.ts#whyNoCommit`), or null where it does. */
+export function noCommitForWord(why: string | null): string | null {
+  return why === null ? null : `${NOTHING_WRITTEN}: ${why}.`;
+}
+
+/** The refusal of a word where the plan or the routing, each by its path from the worktree's top, holds a change no commit holds: the word's commit would take that change with it. */
+export function looseSays(paths: readonly string[]): string {
+  return `${NOTHING_WRITTEN}: ${joinedWithAnd(paths)} ${paths.length === 1 ? "holds" : "hold"} a change no commit holds. Commit it or take it back first.`;
+}
+
+/** The refusal of a word whose commit git refused, with git's reason: the files stand as they stood before the word. */
+export function commitRefusedSays(why: string): string {
+  return `The build was not started without that work, since the commit that records it failed: ${why.trim()}`;
+}
+
+/** The two files of a work item's directory a word writes, each with its path from the worktree's top. */
+export interface WordFiles {
+  plan: { path: string; text: string };
+  routing: { path: string; text: string };
+}
+
+/**
+ * The two texts a word writes, from the texts the branch's head holds: the
+ * plan with the issues taken out of its block, whose other issues stay, one
+ * that merged among them (`prerequisites-record.ts#withoutPrerequisites`), and
+ * the routing with one line under *Why this way* that names the issues taken
+ * out, in the block's order, the day and the grounds
+ * (`routing-declaration.ts#withWordInView`). It refuses where the plan's block
+ * does not read; where the word names an issue the block does not name; where
+ * it names one the chain's list (`Chain.waitsFor`) no longer holds, as one
+ * that merged since the person read the list, since the record would then say
+ * that the build did not wait for work it holds; and where the routing cannot
+ * take the line.
+ */
+export function wordWritten(word: Pick<StartWithout, "issues" | "grounds">, files: WordFiles, waitsFor: Chain["waitsFor"], day: string): Refused | { plan: string; routing: string } {
+  let named: number[];
+  try {
+    named = readPrerequisites(files.plan.text);
+  } catch (error) {
+    if (!(error instanceof PrerequisitesUnread)) throw error;
+    return { refused: `${NOTHING_WRITTEN}: ${planUnreadSays(files.plan.path, error)}.` };
+  }
+  const listed = (issues: readonly number[]): string => joinedWithAnd(issues.map((issue) => `#${String(issue)}`));
+  const unnamed = word.issues.filter((issue) => !named.includes(issue));
+  if (unnamed.length > 0) return { refused: `${NOTHING_WRITTEN}: ${files.plan.path} does not name ${listed(unnamed)} among the work its build is built after.` };
+  const passed = waitsFor === undefined ? [] : word.issues.filter((issue) => !waitsFor.some((each) => each.issue === issue));
+  if (passed.length > 0) return { refused: `${NOTHING_WRITTEN}: the build does not wait for ${listed(passed)}.` };
+  const freed = named.filter((issue) => word.issues.includes(issue));
+  try {
+    return { plan: withoutPrerequisites(files.plan.text, freed), routing: withWordInView(files.routing.text, `the build starts without waiting for ${listed(freed)}`, word.grounds, day) };
+  } catch (error) {
+    return { refused: `${NOTHING_WRITTEN}: ${files.routing.path} cannot take the word: ${(error instanceof Error ? error.message : String(error)).replace(/[.\s]+$/u, "")}.` };
+  }
+}
+
+/** The paths of the plan and the routing of a work item's directory, from the worktree's top, given the directory's own. */
+export function wordPaths(inside: string): { plan: string; routing: string } {
+  return { plan: `${inside}/${FRAME_FOLDER}/${PLAN_FILE}`, routing: `${inside}/${ROUTING_FILE}` };
+}
