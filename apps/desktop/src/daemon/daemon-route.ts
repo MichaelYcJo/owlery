@@ -362,7 +362,7 @@ export class RouteSubject {
    * route writes nothing. Where the commit fails, the close's end of it among
    * the causes, the change alone is taken back out of the worktree's
    * `routing.md`, with a branch's new name a rename wrote there meanwhile kept,
-   * and a file edited otherwise meanwhile left as it stands
+   * and a file edited otherwise than in its white space meanwhile left as it stands
    * (`route-change.ts#takenBack`), or the file is taken out with the directory
    * the declaration made, and with no other. So the worktree holds no change
    * of the route that no commit holds but in a file edited meanwhile, which the

@@ -139,6 +139,40 @@ describe("a person's word that a build starts without work it waits for (#1248)"
     expect(newest(stood.worktree).subject).toBe(START_WITHOUT_SUBJECT);
   });
 
+  it("takes the word alone out of both files where a hook wrote in them before it refused: the text before where it changed white space alone, and the hook's own words left and named where it wrote some, or the file named as one to read where the word's words are not found (S6)", async () => {
+    const stood = await waiting(cleanups);
+    const text = (path: string): string => readFileSync(join(stood.worktree, path), "utf8");
+    const [plan, routing] = [text(PLAN), text(ROUTING)];
+    const failed = "The commit failed: the hook refuses";
+    // Each hook takes about 2 s in the slowed run, and the word's answer comes after it.
+    const slow = process.env.OWLERY_TEST_SLOW === "1" ? "sleep 2; " : "";
+    const edit = (from: string, to: string, path: string): string => `perl -0pi -e 's/${from}/${to}/' ${path}`;
+    const wrapped = `${edit("without waiting for", "without\\n  waiting for", ROUTING)}; printf '\\n\\n' >> ${PLAN}`;
+
+    refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${slow}${wrapped}; git add -- ${PLAN} ${ROUTING}; grep -c 'waiting for' ${ROUTING} >&2`);
+    expect(await stood.word([7])).toMatchObject({ type: "error", message: "The build was not started without that work, since the commit that records it failed: 1\nthe hook refuses" });
+    expect([text(PLAN), text(ROUTING), status(stood.worktree)]).toEqual([plan, routing, []]);
+
+    refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${slow}${wrapped}; for each in ${PLAN} ${ROUTING}; do printf 'The hook wrote this.\\n' >> $each; done`);
+    expect(await stood.word([7])).toMatchObject({ type: "error", message: `The build was not started without that work. ${PLAN} and ${ROUTING} changed while the commit that records it ran. Owlery took its own change out of them and left the rest. Commit the rest or take it back before the next try. ${failed}` });
+    expect([text(PLAN), text(ROUTING)]).toEqual([`${plan}\n\nThe hook wrote this.\n`, `${routing.trimEnd()}\nThe hook wrote this.\n`]);
+    git(stood.worktree, "checkout", "--quiet", "--", PLAN, ROUTING);
+
+    refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${slow}${edit("without waiting for", "with no wait for", ROUTING)}`);
+    expect(await stood.word([7])).toMatchObject({ type: "error", message: `The build was not started without that work. ${ROUTING} changed while the commit that records it ran, and Owlery could not take its own change out of it. Read it before you commit: it can still say that the build starts without that work. ${failed}` });
+    expect([text(PLAN), text(ROUTING).includes("the build starts with no wait for #7."), stood.started]).toEqual([plan, true, []]);
+    git(stood.worktree, "checkout", "--quiet", "--", ROUTING);
+    expect(await stood.word([7])).toMatchObject({ type: "done" });
+  });
+
+  it("asks for the read of the wait by itself, where no read of the branch finds the commit", async () => {
+    const { daemon, word, started } = await waiting(cleanups);
+    // The read of a branch asks for the wait's read too, at a new head, so it finds none here.
+    daemon["parts"].reads.readBranch = () => Promise.resolve(false);
+    expect(await word([7, 8])).toMatchObject({ type: "done" });
+    await until(() => (started.length > 0 ? true : undefined), "the build's session");
+  });
+
   it("starts the chain at the next daemon's start where the daemon ended after the commit and before it read the wait again (S8)", async () => {
     const stood = await waiting(cleanups);
     // The hold's read of the plan at the word's commit is held, so the daemon closes with the wait unread.

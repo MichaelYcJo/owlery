@@ -87,9 +87,22 @@ export function looseSays(paths: readonly string[]): string {
   return `${NOTHING_WRITTEN}: ${joinedWithAnd(paths)} ${paths.length === 1 ? "holds" : "hold"} a change no commit holds. Commit it or take it back first.`;
 }
 
-/** The refusal of a word whose commit git refused, with git's reason: the files stand as they stood before the word. */
-export function commitRefusedSays(why: string): string {
-  return `The build was not started without that work, since the commit that records it failed: ${why.trim()}`;
+/**
+ * The refusal of a word whose commit git refused, with git's reason. The
+ * files stand as they stood before the word but for those another program or
+ * a person wrote in while the commit ran, as a hook that rewrites a file
+ * before it refuses. `changed` names those the word was taken out of, which
+ * hold what the other wrote, and `unsure` those it could not be found in, or
+ * not once, so what they say of the word is the person's to read.
+ */
+export function commitRefusedSays(why: string, changed: readonly string[] = [], unsure: readonly string[] = []): string {
+  const them = (paths: readonly string[]): string => (paths.length === 1 ? "it" : "them");
+  const said = [
+    ...(changed.length === 0 ? [] : [`${joinedWithAnd(changed)} changed while the commit that records it ran. Owlery took its own change out of ${them(changed)} and left the rest. Commit the rest or take it back before the next try.`]),
+    ...(unsure.length === 0 ? [] : [`${joinedWithAnd(unsure)} changed while the commit that records it ran, and Owlery could not take its own change out of ${them(unsure)}. Read ${them(unsure)} before you commit: ${unsure.length === 1 ? "it" : "they"} can still say that the build starts without that work.`]),
+  ];
+  // Git's reason stands last, since it can take several lines and end with no full stop.
+  return said.length === 0 ? `The build was not started without that work, since the commit that records it failed: ${why.trim()}` : `The build was not started without that work. ${said.join(" ")} The commit failed: ${why.trim()}`;
 }
 
 /** The two files of a work item's directory a word writes, each with its path from the worktree's top. */

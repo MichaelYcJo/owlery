@@ -248,17 +248,26 @@ export function commitPlan(due: { worktree: string; branch: string; route: Route
 }
 
 /**
- * What `routing.md` is written with where the commit of a change of the route
- * failed, so that the change alone leaves it, from the text before the
- * change, the text the change wrote and the text the file holds now: the
- * text before, naming the branch the file names now, where the file is what
- * the change wrote but for that name, which a rename can have changed; and
- * null, for a file left as it stands, where it was edited otherwise, is gone
- * or cannot be read.
+ * What a record's file is written with where the commit of a change of the
+ * route failed, or of a person's word on a wait (`daemon-wait-word.ts`), so
+ * that the change alone leaves it, from the text before the change, the text
+ * the change wrote and the text the file holds now: the text before, where
+ * the file is what the change wrote but for two things. One is the branch a
+ * `routing.md` names, which a rename can have changed, and the text before
+ * then names it too. The other is its white space, which a hook that formats
+ * the file before it refuses the commit changes: lines wrapped or joined,
+ * blank lines and line ends, with every word as it was. It is null, for a
+ * file left as it stands, where it was edited otherwise, is gone or cannot be
+ * read.
  */
 export function takenBack(before: string, written: string, now: string | null): string | null {
-  const branch = now === null ? null : declaredBranch(now);
-  return branch !== null && withBranch(written, branch) === now ? withBranch(before, branch) : null;
+  if (now === null) return null;
+  const branch = declaredBranch(now);
+  // A plan declares no branch, and a routing that no longer reads as one was edited otherwise.
+  if (branch === null && declaredBranch(written) !== null) return null;
+  const named = (text: string): string => (branch === null ? text : withBranch(text, branch));
+  const words = (text: string): string => text.trim().split(/\s+/u).join(" ");
+  return words(named(written)) === words(now) ? named(before) : null;
 }
 
 /** Why a pane's answer is not kept where the store refuses its choice, or where the choice names no route of a work item. */

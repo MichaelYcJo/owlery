@@ -291,6 +291,14 @@ describe("what a failed commit of a change writes back", () => {
     expect([takenBack(ROUTED, written, written), takenBack(ROUTED, written, withBranch(written, NEW))]).toEqual([ROUTED, withBranch(ROUTED, NEW)]);
   });
 
+  it("is the text before the change too where a hook changed white space alone: a line wrapped, blank lines, line ends and the end of the file, with a rename beside it or without, and nothing where it joined two words (#1248)", () => {
+    const formatted = `\n${written.replaceAll("\n", "\r\n").replace("by the person, in", "by the person,\r\n  in")}\r\n\r\n`;
+    expect(formatted).toContain("by the person,\r\n  in");
+    expect([formatted, withBranch(formatted, NEW), written.replace("the person", "theperson")].map((now) => takenBack(ROUTED, written, now))).toEqual([ROUTED, withBranch(ROUTED, NEW), null]);
+    // A plan names no branch.
+    expect([takenBack("a\nb: #7\n", "a\nb: none\n", "a\n\nb:  none"), takenBack("a\nb: #7\n", "a\nb: none\n", "a\nc\nb: none\n")]).toEqual(["a\nb: #7\n", null]);
+  });
+
   it("is nothing where the file was edited otherwise, with a rename beside the edit or without, no longer reads as a routing, is gone or cannot be read (W2)", () => {
     const edited = `${written}A note the person wrote.\n`;
     expect([edited, withBranch(edited, NEW), ROUTED, "A note.\n", null].map((now) => takenBack(ROUTED, written, now))).toEqual([null, null, null, null, null]);
