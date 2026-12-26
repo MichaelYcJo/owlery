@@ -84,13 +84,15 @@ async function waiting(options: { pullRequest?: PullRequest; crafter?: Parameter
   let requestId = 0;
   const word = (issues: number[], grounds = GROUNDS, workItemId = 1) => c.asked({ type: "startBuildWithout", requestId: (requestId += 1), workItemId, issues, grounds });
   const close = () => at.d.close();
+  /** Whether an act holds the worktree's turn or waits for it, which a start of the chain then waits behind. */
+  const inTurn = () => at.d["wordCommits"].has(worktree);
   const restart = async () => {
     at = await stood.start();
     return connects();
   };
   const plan = (): string => readFileSync(join(worktree, PLAN), "utf8");
   const chain = (): Chain | null | undefined => stored().repositories.flatMap(({ workItems }) => workItems).find(({ id }) => id === 1)?.chain;
-  return { ...stood, c, worktree, started, word, plan, close, restart, storedChain: chain };
+  return { ...stood, c, worktree, started, word, plan, close, inTurn, restart, storedChain: chain };
 }
 
 /** Awaits the refusal of a word, and holds that the branch, the worktree and the chain stand as they stood before it and no session started. */
@@ -175,6 +177,7 @@ describe("a person's word that a build starts without work it waits for (#1248)"
     const edited = heldAnswer(stood.made.base, answered, true);
     const first = stood.word([7]);
     await until(() => (edited.waiting() ? true : undefined), "the word's read of the paths no commit holds, answered and held");
+    expect(stood.inTurn()).toBe(true);
     // The read's answer came before the edit, so it lists no change, and the text read again after it does.
     write(stood.worktree, PLAN, planNaming("#7 #8"));
     edited.release();
