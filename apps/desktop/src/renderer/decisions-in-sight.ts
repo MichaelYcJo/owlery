@@ -9,10 +9,13 @@
 // stands in sight where a pointer over it would reach it, in the focused
 // window: so not under a dialog, a menu or a card, not scrolled out of the
 // column, not in a part that is hidden, and not in a window behind another
-// app's or minimised. The person was also there: they moved the pointer,
-// pressed a key or a button, turned the wheel or came back to the window since
-// the decision first stood in the view, and an opening of the view is such an act. So a
-// decision made while the view stands open before an empty chair is not read.
+// app's or minimised. The person was also there: since the decision first stood
+// in the view and the window last came to the front, they moved the pointer
+// within the window, pressed a key or a button or turned the wheel, and an
+// opening of the view is such an act. So a decision made while the view stands
+// open before an empty chair is not read. A pointer that only comes into the
+// window is no act, nor is the window's focus: the system sends both where
+// nobody touched anything, as when what covered the window goes away.
 import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, connected, held, send } from "./shared";
 import { LOOK_MS, readsOwed, sameRead, Shown, type ShownRead, type Span, unreadHeavy, withholdsLook } from "./view/sight";
@@ -32,6 +35,8 @@ let drawn: WorkItem | undefined;
 let timer: number | undefined;
 /** When the person last acted in the window, and when each decision of the view was first drawn, on the page's clock. */
 let acted = 0;
+/** Where the pointer last was on the screen, as the page was told. */
+let pointerAt = "";
 const firstDrawn = new Map<string, number>();
 /** The decisions a view was brought to as it opened. Each is brought into sight once, so a view opened again stands where the person left it. */
 const brought = new Set<string>();
@@ -163,6 +168,7 @@ export function viewOpened(): void {
 /** Tells the daemon that the person looked at what the window shows, as the window stops being in front of them. The daemon keeps the look. It is not told where a daemon of an earlier build would take the look as a read of a heavy decision nobody saw (./view/sight, `withholdsLook`). */
 function looked(): void {
   shown.away();
+  acted = 0;
   if (connected() && !withholdsLook(held.workItems, held.lastLook, reads)) send({ type: "looked" });
 }
 
@@ -171,13 +177,20 @@ export function initDecisionsInSight(): void {
     if (held.viewing !== undefined && held.viewing === drawn?.id) places.set(held.viewing, scroller.scrollTop);
   });
   const act = (): void => {
-    acted = performance.now();
+    if (inFront()) acted = performance.now();
   };
-  for (const kind of ["pointermove", "pointerdown", "keydown", "wheel"]) window.addEventListener(kind, act, { capture: true, passive: true });
-  window.addEventListener("focus", () => {
+  for (const kind of ["pointerdown", "keydown", "wheel"]) window.addEventListener(kind, act, { capture: true, passive: true });
+  const placeOf = ({ screenX, screenY }: PointerEvent): string => `${String(screenX)} ${String(screenY)}`;
+  // The browser sends a move with each coming in, at the same place, and one where the window moved under a pointer that rests.
+  window.addEventListener("pointerover", (event) => {
+    if (event.relatedTarget === null) pointerAt = placeOf(event);
+  }, { capture: true, passive: true });
+  window.addEventListener("pointermove", (event) => {
+    if (placeOf(event) === pointerAt) return;
+    pointerAt = placeOf(event);
     act();
-    watch();
-  });
+  }, { capture: true, passive: true });
+  window.addEventListener("focus", watch);
   window.addEventListener("blur", looked);
   window.addEventListener("pagehide", looked);
   document.addEventListener("visibilitychange", () => {

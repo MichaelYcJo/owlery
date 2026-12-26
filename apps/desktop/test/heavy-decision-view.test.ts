@@ -28,7 +28,7 @@ const HEAVY = "A later change moves every draft.";
 const WAITS = "A heavy decision waits for your read before the merge";
 const line = (id: number): string => `#inbox-lines button[data-work-item="${String(id)}"]`;
 
-/** The built app on the two cleared work items whose merge the person gave Owlery, the first's record holding the heavy decisions given by their texts and the second's one. The page is focused and keeps each report of a read it sends. */
+/** The built app on the two cleared work items whose merge the person gave Owlery, the first's record holding the heavy decisions given by their texts and the second's one. The page is focused and keeps the words of each decision it reports as read, once, since it reports one again at each list the daemon sent before it took the report. */
 async function scene(first: string[]) {
   const { gh, file, made } = await delegated();
   const items = (JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; worktree: string }[] }[] }).repositories[0]!.workItems;
@@ -45,7 +45,7 @@ async function scene(first: string[]) {
   decide(2, "The page keeps its address.");
   const shell = join(made.base, "login-shell");
   standIn(shell, `if [ ! -t 0 ]; then printf '\\n__owlery_path=%s\\n' '${dirname(gh.gh[0])}:/usr/bin:/bin'; exit 0; fi\nexec sleep 3600`);
-  const app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { gh: gh.gh[0], writeRun: (runDir) => copyFileSync(file, join(runDir, "repositories.json")) });
+  const app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { inspectMain: true, gh: gh.gh[0], writeRun: (runDir) => copyFileSync(file, join(runDir, "repositories.json")) });
   cleanups.push(async () => {
     await app.stop();
   });
@@ -57,7 +57,7 @@ async function scene(first: string[]) {
       const message = typeof text === "string" ? JSON.parse(text) : {};
       if (message.type === "looked") window.__looks += 1;
       if (message.type === "decisionsRead") {
-        window.__reads.push(...message.decisions.map(({ says }) => says));
+        window.__reads.push(...message.decisions.map(({ says }) => says).filter((says) => !window.__reads.includes(says)));
         if (window.__lose) return;
       }
       send.call(this, text);
@@ -71,6 +71,12 @@ async function scene(first: string[]) {
 
 /** Takes the window from the front, or gives it back: what the page answers of its focus and the event the window gets then, since the inspector keeps every page of the suite focused. */
 const focus = (app: BuiltApp, front: boolean): Promise<void> => app.evaluate(`(() => { document.hasFocus = () => ${String(front)}; window.dispatchEvent(new Event("${front ? "focus" : "blur"}")); })()`);
+/** An event of the system's pointer, as the window gets one, past the debugging port. */
+const pointer = (app: BuiltApp, event: Record<string, unknown>): Promise<unknown> => app.evaluateMain(`void electron.BrowserWindow.getAllWindows()[0].webContents.sendInputEvent(${JSON.stringify(event)})`);
+/** Moves the pointer within the window, as a person does: the first move may only bring it in. */
+async function move(app: BuiltApp): Promise<void> {
+  for (const x of [700, 710]) await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: 300 });
+}
 const reads = (app: BuiltApp): Promise<string[]> => app.evaluate("window.__reads");
 const size = (app: BuiltApp, width: number, px: number) => app.cdp("Emulation.setDeviceMetricsOverride", { width, height: px, deviceScaleFactor: 0, mobile: false });
 const height = (app: BuiltApp, px: number) => size(app, 1440, px);
@@ -151,11 +157,17 @@ describe("a heavy decision the person is shown in the built app", () => {
     await none("under a dialog");
     await focus(app, false);
     await app.evaluate(`document.getElementById("settings-dialog").close()`);
+    // The pointer crosses the window on its way elsewhere, and the window then comes to the front by itself, as when the app in front quits.
+    await move(app);
+    await focus(app, true);
+    await none("a window that came back with nobody there");
+    await focus(app, false);
     await height(app, 420);
     await app.evaluate(`document.getElementById("view-scroll").scrollTop = document.getElementById("view-scroll").scrollHeight`);
     if ((await stands(app)) === "in") await app.evaluate(`document.getElementById("view-scroll").scrollTop = 0`);
     expect(["above", "below", "cut"]).toContain(await stands(app));
     await focus(app, true);
+    await move(app);
     await none("scrolled out of the column");
     await app.evaluate(`document.querySelector("#view-detail [data-heavy]").scrollIntoView({ block: "center" })`);
     await app.until("window.__reads.length > 0", "the read of the decision in sight");
@@ -262,11 +274,24 @@ describe("a heavy decision the person is shown in the built app", () => {
     const { app, decide } = await scene(["The drafts go to a file."]);
     await open(app, 1);
     await app.until("window.__reads.length === 1", "the read of the first decision");
+    // The case's own press left the pointer in the page, so the pointer of the person at this Mac, which the system tells the window of as it comes over it, would read as a move from there.
+    await app.evaluate(`(() => { window.__pointer = []; for (const kind of ["pointerout", "pointermove"]) window.addEventListener(kind, (event) => { if (kind === "pointermove" || event.relatedTarget === null) window.__pointer.push(kind); }); })()`);
+    await pointer(app, { type: "mouseLeave", x: 0, y: 0 });
+    await app.until(`window.__pointer.includes("pointerout")`, "the pointer out of the page");
     decide(1, "The page keeps its address.");
     await app.until(`document.querySelectorAll("#view-detail [data-heavy]").length === 2`, "the new decision drawn");
+    // Each comes with nobody at the window: what covered it goes away from over a pointer that rests and comes back, and the window gets the focus back.
+    await app.evaluate("window.__pointer.length = 0");
+    await pointer(app, { type: "mouseMove", x: 700, y: 400 });
+    await pointer(app, { type: "mouseLeave", x: 0, y: 0 });
+    await app.until(`window.__pointer.join().includes("pointermove,pointerout")`, "the pointer in the page and out of it again");
     await stand(app);
-    expect(await reads(app)).toHaveLength(1);
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 700, y: 300 });
+    expect(await reads(app)).toEqual(["The drafts go to a file."]);
+    await focus(app, false);
+    await focus(app, true);
+    await stand(app);
+    expect(await reads(app)).toEqual(["The drafts go to a file."]);
+    await move(app);
     await app.until("window.__reads.length === 2", "the read after the person moved");
     expect(await reads(app)).toEqual(["The drafts go to a file.", "The page keeps its address."]);
   }, 180_000);
