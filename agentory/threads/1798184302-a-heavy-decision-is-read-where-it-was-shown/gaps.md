@@ -25,6 +25,6 @@ A reversal of a decision that is not heavy, which no commit holds yet, holds no 
 
 While GitHub does not answer, a hold on what the last commit holds keeps its words after the file is back, though the counts of the worktree's decisions beside it go on. No merge can go out then, and the next read that answers says the hold anew.
 
-In a page narrower than about 1200 points the header's buttons scroll sideways with no scroll bar, so the last of them, "Conversations…", is out of sight until the strip is scrolled or the keyboard comes to it. Narrower than about 800 points, as at text of 180% in a window of 1440, the panes keep less than 60 points and no button is seen whole.
+In a page narrower than about 1200 points the header's buttons scroll sideways with no scroll bar, so the last of them, "Conversations…", is out of sight until the strip is scrolled sideways or the keyboard comes to it. A wheel that turns up and down does not move the strip. Narrower than about 900 points, as at text of 160% in a window of 1440, no button is seen whole.
 
 In a page about 200 points high the column beside the panes shows a few lines at a time, and a coarse scroll can pass each one in less than the second a read takes. The view then goes on saying "Not read yet" (round 2's probe 5).

@@ -6,15 +6,19 @@
 // the world of `watch-merge-cases.ts` with its stand-in for `gh`. What is
 // counted of the two records stands in `pull-request-watch.test.ts`.
 import { cpSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { headUnreadSays } from "../src/daemon/chain/says";
+import { headUnreadSays, recordUnplacedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
-import { DECISION, type At, GOOD, STATES, beside, committed, spelt, unplaced } from "./heavy-merge-cases";
+import { type At, type World, DECISION, GOOD, STATES, UNREAD_1, beside, committed, spelt, unplaced, walked } from "./heavy-merge-cases";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { baseAgain } from "./watch-merge-cases";
+
+/** The hold where the worktree's records root is not read, `lost` being what of it is brought back. */
+const rootless = (lost: string) => ({ branch, at }: World): string => recordUnplacedSays({ branch, directory: dirname(at.path), lost, others: [] });
 
 describe("a delegated merge whose head holds a heavy decision nobody read (#548, round 1)", () => {
   it.each(STATES)("is judged by both records again right before the call, where the person read the head's decision and the worktree's record %s while GitHub answered", async (what, change, says) => {
@@ -69,4 +73,11 @@ describe("a delegated merge whose head holds a heavy decision nobody read (#548,
     const pull = c.workItem(w.first.id)!.pullRequest!;
     expect([pull.held?.slice(0, says.length), pull.personHold, pull.recordHold, w.merges()]).toEqual([says, undefined, undefined, []]);
   });
+
+  // The rows of S31's table where the worktree lost the records root, walked by the hold's own words (round 3).
+  walked([
+    { head: "the decision", state: "is gone with the records root", change: ({ folder }) => rmSync(join(folder, "../.."), { recursive: true }), holds: [rootless("agentory"), () => UNREAD_1], ends: "merged" },
+    { head: "the decision", state: "is there, and the root's README is gone", change: ({ folder }) => rmSync(join(folder, "../../README.md")), holds: [rootless("agentory/README.md"), () => UNREAD_1], ends: "merged" },
+    { head: "the decision", state: "is there, and the root's README opens with another line", change: ({ folder }) => writeFileSync(join(folder, "../../README.md"), "# Notes\n"), holds: [rootless("agentory/README.md"), () => UNREAD_1], ends: "merged" },
+  ]);
 });

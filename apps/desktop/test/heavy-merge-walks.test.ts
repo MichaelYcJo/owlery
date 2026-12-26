@@ -2,11 +2,12 @@
 // The rows of the table of `frame/design.md` S31 of #548's work item where the
 // head holds a decision and the worktree does not show it, each walked by the
 // hold's own words until the merge goes out or the words' own end is reached
-// (round 2). The other rows stand in `heavy-merge-mended.test.ts`, since the two
-// take longer than one file may.
+// (round 2). The rows of a records root the worktree lost stand in
+// `heavy-merge-head.test.ts` and the others in `heavy-merge-mended.test.ts`,
+// since together they take longer than one file may.
 import { renameSync } from "node:fs";
 import { describe, it } from "vitest";
-import { STATES, UNREAD_1, walked, committed, unplaced } from "./heavy-merge-cases";
+import { STATES, UNREAD_1, unplaced, walked } from "./heavy-merge-cases";
 
 describe("a delegated merge held on what the head's record holds (#548, round 2)", () => {
   walked([

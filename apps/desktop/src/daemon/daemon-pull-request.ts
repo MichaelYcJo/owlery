@@ -76,6 +76,7 @@ import { ArchivedPullRequest } from "./archived-pull-request";
 import { MergedMeanwhile } from "./merged-meanwhile";
 import { mergedInRepository } from "./merged-of-branch";
 import { type RecordPlace, placePath } from "./record-source";
+import { rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
 import { fileAt, worktreeHead } from "./commit-reads";
@@ -825,7 +826,10 @@ export class PullRequestSubject {
   private unplacedOf(item: Held["item"], branch: string, directory: string): string | null {
     const naming = workItemDirectories(item.worktree, item.branch).map((each) => placePath({ folder: item.worktree, directory: each }));
     if (naming.length === 1 && naming[0] === directory) return null;
-    const lost = naming.includes(directory) ? null : existsSync(join(item.worktree, directory)) ? `${directory}/${ROUTING_FILE}` : directory;
+    const root = directory.slice(0, directory.indexOf("/"));
+    // Where the root's own README is missing or is not a root's, no folder under it is read, whatever its routing names.
+    const [folder, file] = rootOf(item.worktree) === null ? [root, `${root}/README.md`] : [directory, `${directory}/${ROUTING_FILE}`];
+    const lost = naming.includes(directory) ? null : existsSync(join(item.worktree, folder)) ? file : folder;
     return recordUnplacedSays({ branch, directory, lost, others: naming.filter((each) => each !== directory) });
   }
 

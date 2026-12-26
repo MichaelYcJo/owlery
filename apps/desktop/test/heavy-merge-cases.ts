@@ -18,7 +18,7 @@ import { git } from "./repositories";
 import { CASE_MS } from "./waits";
 import { cleanups, delegated, urlOf } from "./watch-merge-cases";
 
-export type Window = Awaited<ReturnType<typeof client>>;
+type Window = Awaited<ReturnType<typeof client>>;
 /** The worktree's record as a case changes it, by its path, the path of its folder and its path from the worktree's top. */
 export interface At {
   record: string;
@@ -29,7 +29,7 @@ export interface At {
 export const UNREAD_1 = heavyUnreadSays({ heavy: 1, steps: 0 });
 export type World = Awaited<ReturnType<typeof committed>>;
 export const beside = (w: World, file: HeadBeside["file"]): HeadBeside => ({ branch: w.branch, path: w.at.path, file });
-export const apart = (w: World, file: HeadBeside["file"]): string => headApartSays(beside(w, file), { heavy: 1, steps: 0, refused: 0 });
+const apart = (w: World, file: HeadBeside["file"]): string => headApartSays(beside(w, file), { heavy: 1, steps: 0, refused: 0 });
 export const DECISION = { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" } as const;
 
 /** The daemon on the two cleared work items whose merge the person gave it, the first's branch holding a heavy decision in the commit its verdict names, with `flags` set in the stand-in and `write` in place of what writes that record. */
@@ -75,7 +75,7 @@ const link = ({ record }: At): void => {
   symlinkSync(`${record}.kept`, record);
 };
 /** Moves the branch's name from the routing of the head's folder. */
-export const unnamed = ({ folder }: At): void => writeFileSync(join(folder, "routing.md"), readFileSync(join(folder, "routing.md"), "utf8").replace(/^\| Branch \|.*$/mu, "| Branch | another |"));
+const unnamed = ({ folder }: At): void => writeFileSync(join(folder, "routing.md"), readFileSync(join(folder, "routing.md"), "utf8").replace(/^\| Branch \|.*$/mu, "| Branch | another |"));
 
 /** Each state of the worktree's record beside a head that holds the decision, with what makes it and what the hold says. */
 export const STATES: [string, (at: At) => void, { personHold: "read" | "record"; held: (w: World) => string }][] = [
@@ -137,7 +137,7 @@ const HEADS: Record<string, (record: string) => void> = {
   "a link": (record) => symlinkSync("routing.md", record),
 };
 /** One row of the table of `frame/design.md` S31: the head's record, the worktree's, the holds the person meets one after another by doing what each says, and where that ends. */
-export interface Walk { head: keyof typeof HEADS; state: string; change: (at: At) => void; holds: ((w: World) => string)[]; ends: "merged" | "lapsed" | "kept"; commits?: true }
+interface Walk { head: keyof typeof HEADS; state: string; change: (at: At) => void; holds: ((w: World) => string)[]; ends: "merged" | "lapsed" | "kept"; commits?: true }
 
 /** Walks each row as a person walks it, who does what each hold's words say, and nothing else. */
 export function walked(rows: Walk[]): void {
