@@ -195,6 +195,11 @@ In `user-flow.md`, in place of "you scroll to it, or come back to the window and
 you scroll to it, or come back to the window and press, scroll or use a key
 ```
 
+```aicd
+verdict: fixed cebebbbf9
+answer: An act is a press, a release, a key or the wheel. The two listeners of the pointer's moves and the place they compared are gone. A case holds that moves within the page alone read nothing and that a key then does; it fails against the code before and with a move counted again.
+```
+
 ## Confirmations
 
 ```aicd
