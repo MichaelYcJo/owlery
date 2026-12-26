@@ -16,11 +16,12 @@ import type { DaemonOptions } from "../src/daemon/daemon";
 import type { Chain } from "../src/shared/protocol-chain";
 import { builds, clean, framedForBuild, noted, roles } from "./chain-roles";
 import { HANG_MS, type StandingWorld, client, standing, standingWorld } from "./chain-run";
-import { type Cleanups, NOW, write } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, NOW, write } from "./chain-work-item";
 import { planNaming } from "./daemon-wait-cases";
 import { issuePage, mention } from "./issue-done-cases";
 import { git } from "./repositories";
-import { until } from "./waits";
+import { standIn } from "./stand-ins";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -85,7 +86,7 @@ const landsOnMain = (repo: string): string => {
 const took = (worktree: string): string | undefined => git(worktree, "log", "--merges", "--format=%P").trim().split(" ")[1];
 
 describe("a build that waits for an issue done elsewhere (#2017)", () => {
-  it("starts by itself, with no client connected, once a pull request merged elsewhere closes the open issue and its commit is on the remote's base, which it fetches and takes; until then it reads the issue again each rest wait and says what it waits for (S1, S2, S6, S10)", async () => {
+  it("starts by itself, with no client connected, once a pull request merged elsewhere closes the open issue and its commit is on the remote's base, which it fetches and takes; until then it reads the issue again each rest wait and says what it waits for, and it asks no more once no chain rests on the hold (S2, S5, S9)", async () => {
     const { made, remote, worktree, gh, start, rests, built, closes, started } = await waiting({ base: "origin/main" });
     git(made.repo, "push", "--quiet", "origin", "main");
     await start({ prRestPollMs: 100 });
@@ -105,9 +106,13 @@ describe("a build that waits for an issue done elsewhere (#2017)", () => {
     git(landing, "push", "--quiet", "origin", "HEAD:main");
     await built();
     expect([took(worktree), existsSync(join(worktree, "other.txt")), gh.issueReads().length > 2]).toEqual([merge, true, true]);
+    const reads = gh.issueReads().length;
+    // A wait that measures time on purpose: three rest waits, each of which would ask again while a chain rested.
+    await pause(300, "a read of the issue with no chain at rest on the hold");
+    expect(gh.issueReads()).toHaveLength(reads);
   });
 
-  it("says why GitHub did not read the issue and goes on waiting, and asks again as a window connects and as a person has the lists read, not at a turn between them (S5, S9, S10)", async () => {
+  it("says why GitHub did not read the issue and goes on waiting, and asks again as a window connects and as a person has the lists read, not at a read of the hold between them (S7, S9)", async () => {
     const { made, gh, start, rests, built, closes, chain } = await waiting();
     gh.answer("issue", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
     const { d, connects } = await start({ prRestPollMs: NEVER_MS });
@@ -126,7 +131,7 @@ describe("a build that waits for an issue done elsewhere (#2017)", () => {
     expect(gh.issueReads()).toHaveLength(3);
   });
 
-  it("answers a person's creation while a read of the issue lasts, and starts the build once the read ends (S10)", async () => {
+  it("answers a person's creation while a read of the issue lasts, and starts the build once the read ends", async () => {
     const { made, gh, start, built, closes, chain } = await waiting();
     const merge = landsOnMain(made.repo);
     gh.answer("issue", { held: true });
@@ -140,7 +145,48 @@ describe("a build that waits for an issue done elsewhere (#2017)", () => {
     await built();
   });
 
-  it("starts the build where the daemon holds a work item of the issue whose pull request was closed without a merge, once another pull request closes the issue and the base holds its commit (S7)", async () => {
+  it.each(["stops the chain", "starts the build without the issue"])("takes a person's word while a read of the issue lasts, one that %s, and the read then starts no stopped chain, and no chain twice (S10)", async (word) => {
+    const { made, gh, start, built, closes, chain, started } = await waiting();
+    closes(landsOnMain(made.repo));
+    gh.answer("issue", { out: "{}" });
+    const { d, connects } = await start({ prRestPollMs: NEVER_MS });
+    // The first turn gives the wait its list, which a word is taken against, before the read the case holds.
+    await until(() => (chain()?.waitsFor === undefined ? undefined : true), "the issues the chain waits for, in the store");
+    gh.answer("issue", { held: true });
+    const c = await connects();
+    await until(() => (gh.issueReads().length === 2 ? true : undefined), "the read of the issue as the window connects");
+    const stops = word === "stops the chain";
+    const answered = c.asked(stops ? { type: "stopWaiting", requestId: 1, workItemId: 1 } : { type: "startBuildWithout", requestId: 1, workItemId: 1, issues: [7], grounds: "It is done." });
+    expect((await answered).type).toBe("done");
+    closes(git(made.repo, "rev-parse", "main").trim());
+    gh.release("issue");
+    if (!stops) await built();
+    await d["parts"].prerequisites.turning;
+    expect([chain()?.state === "stopped" && chain()?.stages.length === 0, started.filter(({ role }) => role?.role === "crafter").length]).toEqual([stops, stops ? 0 : 1]);
+  });
+
+  it("reads the pages of an issue's mentions by their cursor and starts the build by a pull request of the oldest page, past a newer one whose commit the base does not hold; a page GitHub gives again leaves that issue not read, and one issue's failure keeps no other from being read (S7, S16)", async () => {
+    const { made, worktree, start, rests, built } = await waiting();
+    write(worktree, `${DIRECTORY}/frame/plan.md`, planNaming("#7 #8"));
+    git(worktree, "commit", "--quiet", "-am", "docs: wait for one more issue");
+    const pages = join(made.base, "pages");
+    const put = (issue: number, cursor: string, page: unknown): void => write(pages, `${String(issue)}-${cursor}`, JSON.stringify(page));
+    const script = standIn(join(made.base, "gh-pages"), ["c=first; n=none", 'for arg in "$@"; do case "$arg" in cursor=*) c=${arg#cursor=} ;; number=*) n=${arg#number=} ;; esac; done', `[ -e '${pages}'/"$n-$c" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }`, `cat '${pages}'/"$n-$c"`].join("\n"));
+    const merge = landsOnMain(made.repo);
+    const closing = (issue: number, number: number, oid: string) => mention(number, { body: `Closes #${String(issue)}`, mergeCommit: { oid } });
+    put(8, "first", issuePage([closing(8, 41, "f".repeat(40))], { total: 150, cursor: "c1" }));
+    put(8, "c1", issuePage([], { total: 150, cursor: "c1" }));
+    const { connects } = await start({ prRestPollMs: NEVER_MS, gh: [script] });
+    const none = (issue: number, why: string): string => `Owlery holds no work item for #${String(issue)} on \`main\`, and #${String(issue)} was not read on GitHub: ${why}`;
+    await rests(waits(`${none(7, "gh api graphql exited with code 1: HTTP 502: Bad Gateway")}; ${none(8, "GitHub gave a page of the issue's mentions it had given before")}`));
+    put(7, "first", issuePage([], { state: "CLOSED", closer: { __typename: "Commit", oid: merge } }));
+    put(8, "c1", issuePage([closing(8, 40, merge)], { total: 150 }));
+    await connects();
+    await built();
+    expect(took(worktree)).toBe(merge);
+  });
+
+  it("starts the build where the daemon holds a work item of the issue whose pull request was closed without a merge, once another pull request closes the issue and the base holds its commit (S4)", async () => {
     const { made, runDir, workItems, start, rests, built, closes } = await waiting();
     const second = workItems[1]!;
     write(second.worktree, "agentory/threads/1795388700-other-work/issue.md", "# Issue #7: Other work\n\nhttps://github.com/owner/project/issues/7\n");

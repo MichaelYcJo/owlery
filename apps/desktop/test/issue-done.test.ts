@@ -11,7 +11,7 @@ const commit = (number: number): string => String(number).padStart(40, "0");
 const read = (page: unknown) => issuePageOf(JSON.stringify(page), 7);
 
 describe("the read of an issue a build waits for, by one page of its mentions", () => {
-  it("gives the merged pull requests whose descriptions close the issue while it reads open, the newest mention first, and none that only names it, closes another issue, has not merged or stands in another repository, nor a mention of another kind or one GitHub does not show (S1, S3, S6)", () => {
+  it("gives the merged pull requests whose descriptions close the issue while it reads open, the newest mention first, and none that only names it, closes another issue, has not merged or stands in another repository, nor a mention of another kind or one GitHub does not show (S2)", () => {
     const page = read(
       issuePage([
         mention(40),
@@ -33,7 +33,7 @@ describe("the read of an issue a build waits for, by one page of its mentions", 
     expect([at("2026-12-20T09:59:59Z"), at("2026-12-20T10:00:00Z"), at("2026-12-20T10:00:01Z")]).toEqual([0, 0, 1]);
   });
 
-  it("gives what GitHub names as what closed a closed issue, a merged pull request's merge commit or the commit, and nothing where a person closed it, where the pull request did not merge, or where the issue was opened again since (S2, S4)", () => {
+  it("gives what GitHub names as what closed a closed issue, a merged pull request's merge commit or the commit, and nothing where a person closed it, where the pull request did not merge, or where the issue was opened again since (S1, S3, S6)", () => {
     const pull = { __typename: "PullRequest", number: 40, merged: true, mergeCommit: { oid: commit(40) } };
     const closer = (by: unknown, state = "CLOSED") => {
       const { closed, closer: named } = read(issuePage([], { state, closer: by }));
@@ -57,7 +57,7 @@ describe("the read of an issue a build waits for, by one page of its mentions", 
     expect(ISSUE_DONE_QUERY).not.toContain("mutation");
   });
 
-  it("refuses an answer that is none of the query's form, and one that names an older page and no cursor of it, rather than read an issue nothing closes from it (S5)", () => {
+  it("refuses an answer that is none of the query's form, and one that names an older page and no cursor of it, rather than read an issue nothing closes from it (S7)", () => {
     const page = issuePage([mention(40)]);
     const { issue } = page.data.repository;
     const withIssue = (fields: object) => ({ data: { repository: { nameWithOwner: "owner/project", issue: { ...issue, ...fields } } } });

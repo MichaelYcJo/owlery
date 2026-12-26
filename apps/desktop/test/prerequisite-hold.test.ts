@@ -125,14 +125,14 @@ describe("the hold with what GitHub gives of an issue (#2017)", () => {
   const waits = "The build waits for the work it is built after:";
   const none = "Owlery holds no work item for #34 on `origin/main`";
 
-  it("starts a build once the base holds a commit that closes each issue on GitHub, whatever the daemon holds of that issue, with that commit in the block's order beside the merge commits (S1, S7)", () => {
+  it("starts a build once the base holds a commit that closes each issue on GitHub, whatever the daemon holds of that issue, with that commit in the block's order beside the merge commits (S1, S4)", () => {
     const done: IssueDone = { is: "done", commit: OTHER };
     expect(hold([34], {}, REMOTE, 917, { 34: done })).toEqual({ waits: false, commits: [OTHER], unnamed: false });
     for (const facts of [{}, { archived: true }, { pullRequest: { number: 40, state: "closed" as const } }, merged({ baseHolds: false })]) expect(says(hold([34, 12], { 34: [item("Read the plan", facts)], 12: [item("First", merged())] }, REMOTE, 917, { 34: done })), JSON.stringify(facts)).toEqual([OTHER, MERGE]);
     expect(says(hold([34, 56], {}, REMOTE, 917, { 34: done, 56: { is: "open" } }))).toBe(`${waits} Owlery holds no work item for #56 on \`origin/main\`.`);
   });
 
-  it("says of an issue the daemon holds no work item for what closes it where the base does not hold that commit, that nothing GitHub names closed it, or why it was not read, and nothing more of an open issue that nothing closes (S2, S4, S5, S6)", () => {
+  it("says of an issue the daemon holds no work item for what closes it where the base does not hold that commit, that nothing GitHub names closed it, or why it was not read, and nothing more of an open issue that nothing closes (S5, S6, S7)", () => {
     const said = (gave: IssueDone, base: HoldBase = REMOTE) => says(hold([34], {}, base, 917, { 34: gave }));
     const pull: IssueDone = { is: "unheld", by: { pullRequest: 40, commit: MERGE } };
     expect(said(pull)).toBe(`${waits} #34's pull request #40 merged as 0123456, which \`origin/main\` does not hold yet.`);
@@ -145,11 +145,11 @@ describe("the hold with what GitHub gives of an issue (#2017)", () => {
     expect(said({ is: "open" })).toBe(`${waits} ${none}.`);
   });
 
-  it("keeps what it says of a work item the daemon holds, whatever GitHub gives of its issue short of a commit the base holds (S7)", () => {
+  it("keeps what it says of a work item the daemon holds, whatever GitHub gives of its issue short of a commit the base holds (S4)", () => {
     for (const gave of [{ is: "open" }, { is: "closed" }, { is: "unread", why: "no" }, { is: "unheld", by: { pullRequest: 40, commit: OTHER } }] as IssueDone[]) expect(says(hold([12], { 12: [item("First")] }, REMOTE, 917, { 12: gave })), JSON.stringify(gave)).toBe(`${waits} #12 (First) has not merged into \`origin/main\`.`);
   });
 
-  it("breaks a ring at an issue whose closing commit the base holds, which then holds the build no more where the block names it, and as any other wait where it does not", () => {
+  it("breaks a ring at an issue whose closing commit the base holds, which then holds the build no more where the block names it, and as any other wait where it does not (S4)", () => {
     const items = { 12: [item("First", { after: [34] })], 34: [item("Second", { after: [917] })] };
     const done: IssueDone = { is: "done", commit: OTHER };
     expect(says(hold([12], items))).toContain("so none of #917, #12 and #34 can start.");

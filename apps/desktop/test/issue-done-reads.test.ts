@@ -68,7 +68,7 @@ describe("the calls that read an issue a build waits for", () => {
     expect(asked()).toEqual(["first", "b", "c"]);
   });
 
-  it("names what GitHub says closed the issue before the pull requests whose descriptions close it, and asks the base of it first (S2, S4)", async () => {
+  it("names what GitHub says closed the issue before the pull requests whose descriptions close it, and asks the base of it first (S3, S5)", async () => {
     const closer = { __typename: "Commit", oid: commit(9) };
     const { reads } = reading({ first: issuePage([mention(40)], { state: "CLOSED", closer }) });
     const none = base();
@@ -76,7 +76,7 @@ describe("the calls that read an issue a build waits for", () => {
     expect(none.asked).toEqual([9, 40].map(commit));
   });
 
-  it("never asks the base of a merge GitHub names no commit of, and says of an issue nothing closes whether it reads open or closed", async () => {
+  it("never asks the base of a merge GitHub names no commit of, and says of an issue nothing closes whether it reads open or closed (S5, S6)", async () => {
     const { reads } = reading({ first: issuePage([mention(40, { mergeCommit: null })]) });
     const none = base();
     expect(await reads.read(REPOSITORY, 7, none.holds)).toEqual({ is: "unheld", by: { pullRequest: 40, commit: null } });
@@ -85,7 +85,7 @@ describe("the calls that read an issue a build waits for", () => {
     expect(await reading({ first: issuePage([], { state: "CLOSED", closer: null }) }).reads.read(REPOSITORY, 7, none.holds)).toEqual({ is: "closed" });
   });
 
-  it("reads no more pages than hold the mentions the first page counted, and leaves an issue not read where GitHub gives a page it had given before, with no page after it (S16)", async () => {
+  it("reads no more pages than hold the mentions the first page counted, and leaves an issue not read where GitHub gives a page it had given before, with no page after it (S7, S16)", async () => {
     // GitHub names an older page than the 200 mentions the first page counted fill.
     const bounded = reading({ first: of(200, "b"), b: of(200, "c"), c: of(200, null, mention(20)) });
     expect(await bounded.reads.read(REPOSITORY, 7, base(20).holds)).toEqual({ is: "open" });
@@ -95,14 +95,14 @@ describe("the calls that read an issue a build waits for", () => {
     expect(again.asked()).toEqual(["first", "b"]);
   });
 
-  it("gives why a page was not read, with no full stop at its end, a later page's failure as the first one's (S5, S16)", async () => {
+  it("gives why a page was not read, with no full stop at its end, a later page's failure as the first one's (S7)", async () => {
     const { reads } = reading({ first: of(200, "b", mention(40)) });
     expect(await reads.read(REPOSITORY, 7, base().holds)).toEqual({ is: "unread", why: "gh api graphql exited with code 1: HTTP 502: Bad Gateway" });
     const none = new IssueDoneReads({ cli: () => Promise.reject(new Error("no gh stands on the PATH.")), restMs: () => REST_MS });
     expect(await none.read(REPOSITORY, 7, base().holds)).toEqual({ is: "unread", why: "no gh stands on the PATH" });
   });
 
-  it("asks GitHub once for two builds that read one issue at once, keeps what it gave, a failure too, until the rest wait has passed, and says when it asks again; it asks again at once where what it keeps is forgotten, and for another repository's issue of that number (S9, S10)", async () => {
+  it("asks GitHub once for two builds that read one issue at once, keeps what it gave, a failure too, until the rest wait has passed, and says when it asks again; it asks again at once where what it keeps is forgotten, and for another repository's issue of that number (S9)", async () => {
     const { reads, asked, put, release } = reading({}, true);
     const both = [reads.read(REPOSITORY, 7, base(40).holds), reads.read(REPOSITORY, 7, base().holds)];
     await until(() => (asked().length === 1 ? true : undefined), "the first call");
