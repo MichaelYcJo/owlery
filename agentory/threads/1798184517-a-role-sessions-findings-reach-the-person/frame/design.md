@@ -1,6 +1,6 @@
 # Design: a role session's findings reach the person
 
-The tree as read at `61385da3351aae96309c347cd9275c2be5c7f666`.
+The tree as read at `f060903624086e7a3c37e12075b8af1c24961e8f`.
 
 ## Scope
 
@@ -29,7 +29,7 @@ Out:
 - **A new kind of block in `decisions.md`, and any change of the pull request check.** `frame/plan.md` *Alternatives considered* row 1 says why a finding is a step.
 - **The chain command in a pane records no finding.** It records no `leaves:` block of a stage's answer either, and the pane's session, which the person sits at, reads the answer. Item 6 has that session show the block.
 - **Owlery files no issue and writes no issue's number into the record.** The issue says nothing is filed without the person, as today. "Copy issue" is the surface the inbox's group "Failing on this machine" already has.
-- **A stage that failed leaves no finding**, as it leaves no `leaves:` step today. The stage runs again over the same code. `frame/plan.md` *Overlap with the release* names the work item that gives a failed stage a commit for its questions.
+- **A stage that failed leaves no finding**, as it leaves no `leaves:` step today. The commit of a failed stage holds the questions its answer asked and Owlery's decisions of the kind `local`, and no step. The stage runs again over the same code.
 - **A kept finding at a settle.** It leaves the tree with its work item's directory, as every step does today.
 - **A press in the settle's plan that marks a step taken.** The person's mark is written in the work item's worktree, so a mark made after the merge is not in the record the settle reads. S25 says what the person does then; *What the daemon could do beyond the issue* names the press.
 - **The pull request's body.** It lists each step that stands `left`, so it lists a kept finding as one more step. The check that reads the body was not read for this frame, so the body is left as it is.
@@ -88,7 +88,7 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
 | H3 | **The step a finding is kept as**, a step block of `decisions.md` in the form the record has today, written `left`. For a finding met outside the work: `does:` is the opener and the block's `met:` text, the opener being `File an issue for a finding outside this work: ` or `Kept in the list, a finding outside this work: `; `how:` holds the block's `how:` text, its places and its `shown:` value; `grounds:` names Owlery as the sorter, the role and the word of H2 between backticks; `by:` is the role. For the `should` findings of a round that a judgment sent on and that cost a convenience: one step by `owlery` whose `does:` opens with ``Kept in the list, each open `should` of round `` and names the round and each finding as `round-<N>#<n>`, and whose `how:` names the round's record and each finding's heading, as the step that files follow-up issues does. | the stage's commit and the judgment's commit; the predicates of H4; the window; the inspector, which reads each step that stands `left`; a build before this work, as S21 says |
 | H4 | **Which step holds a finding.** A step *files an issue* where `shared/filing-step.ts` says it is a filing step, or where its `does:` opens with `File an issue for a finding outside this work: `, whoever left it. A step is *kept* where its `does:` opens with `Kept in the list, `, whoever left it. A step that is either holds no delegated merge. | `apps/desktop/src/daemon/pull-request-watch.ts`, `apps/desktop/src/renderer/view/decisions.ts` and the view's list (phases 1 and 2); the settle's reader (phase 4); the judgment's steps (phase 5) |
 | H5 | **The orchestrator's word on a `should` it sends on.** The block that weighs or settles a finding as `follow-up` holds at most one `costs:` line after its `grounds:` line, with one word of H2. A judgment whose prompt offers `follow-up` alone answers one such block for each finding it names. | `apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts` and the orchestrator under its definition (phases 5 and 6) |
-| H6 | **The test files the new rule's `check:` line names**: `apps/desktop/test/met-findings.test.ts` and `apps/desktop/test/finding-step.test.ts`. | the settle that writes `## Rule changes`, and the check of the documents |
+| H6 | **The test files the new rule's `check:` line names**: `apps/desktop/test/met-findings.test.ts` and `apps/desktop/test/finding-step.test.ts`. | the phase that writes the rule into the documents, and the check of the documents |
 
 ## Rule changes
 
@@ -142,16 +142,6 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   section: 기록은 저장소에 커밋합니다
   from: 작업 폴더는 그 `decisions.md`에 `reversed`인 결정이나 `open`인 질문, 판단을 받지 못한 단계의 질문, 리더가 읽지 못한 블록이 있는 동안 남고,
   to: 작업 폴더는 그 `decisions.md`에 `reversed`인 결정이나 `open`인 질문, 판단을 받지 못한 단계의 질문, `left`로 남은 이슈를 올리는 단계, 리더가 읽지 못한 블록이 있는 동안 남고,
-- change
-  file: docs/roadmap.md
-  section: Releases and the tracker
-  from: names each directory that holds a `reversed` decision, an `open` question, a stage's question with no ruling or a block it cannot read, with each row that keeps it.
-  to: names each directory that holds a `reversed` decision, an `open` question, a stage's question with no ruling, a step that files an issue and stands `left`, or a block it cannot read, with each row that keeps it.
-- change
-  file: docs/roadmap.ko.md
-  section: 릴리스와 트래커
-  from: `reversed`인 결정이나 `open`인 질문, 판단을 받지 못한 단계의 질문, 읽지 못한 블록이 있는 작업 폴더를 그 폴더를 남긴 줄과 함께 하나하나 밝힙니다.
-  to: `reversed`인 결정이나 `open`인 질문, 판단을 받지 못한 단계의 질문, `left`로 남은 이슈를 올리는 단계, 읽지 못한 블록이 있는 작업 폴더를 그 폴더를 남긴 줄과 함께 하나하나 밝힙니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -229,6 +219,7 @@ git grep -n -w -E 'leftStepsOf|stageChange' -- apps/desktop/src docs apps/deskto
 | `apps/desktop/src/daemon/stage-outcome.ts`, "The change of the record of decisions a stage's commit carries", with the function under it | rewritten |
 | `apps/desktop/src/daemon/daemon-chain-stage.ts`, "Runs one stage of a chain: a headless session launched as the role", where it lists what the change carries, with the call under it | rewritten |
 | `apps/desktop/src/daemon/stage-outcome.ts`, "the stage failed (`taken`, which `stageChange` notes)" | stands: a failed stage's commit carries its mark alone, as *Scope* says |
+| `apps/desktop/src/daemon/stage-commit.ts`, "A change of the work item's record of decisions that the stage's commit carries", which the search does not print | rewritten |
 | `apps/desktop/src/daemon/cut-commit.ts`, "same words (`stage-outcome.ts#stageChange`)" | stands: a finding's step is told from one that stands by the same words |
 | `apps/desktop/src/daemon/chain/answers.ts`, the head comment and `leftStepsOf` | stands: the reading of a `leaves:` block does not change |
 | `apps/desktop/test/stage-outcome.test.ts`, the cases that call `stageChange` | rewritten where the call's form changes; what each holds stands |
@@ -254,9 +245,9 @@ git grep -n -i -E 'files (a|the|one) follow-up|files the issues?|file one follow
 | `apps/desktop/src/daemon/record-judgment.ts`, "`heavy:` line that names each deferred finding; the step that files a" | rewritten |
 | `apps/desktop/src/daemon/chain/says.ts`, `heavyUnreadSays` | stands: R1 rewrote it in the first part |
 | `apps/desktop/src/shared/filing-step.ts`, `FILING_STEP_OPENS` | stands: the step that files keeps its opening |
-| `docs/architecture.md` and `docs/architecture.ko.md`, the sentences `## Rule changes` quotes | rewritten by the settle, from those rows |
-| `docs/aicd.md`, *The record blocks*, "A step left for the person" | rewritten by the settle, from its row |
-| `docs/product.md`, "A step that files follow-up issues stays on the line" | rewritten by the settle, from its row of the first part |
+| `docs/architecture.md` and `docs/architecture.ko.md`, the sentences `## Rule changes` quotes | rewritten in phase 5, from those rows |
+| `docs/aicd.md`, *The record blocks*, "A step left for the person" | rewritten in phase 5, from its row |
+| `docs/product.md`, "A step that files follow-up issues stays on the line" | rewritten in phase 2, from its row of the first part |
 | `apps/desktop/test/chain-settlement.test.ts`, `apps/desktop/test/should-weighing.test.ts`, the expectations of the prompts' last paragraphs and of the grounds | rewritten |
 | `apps/desktop/test/judgment-records.test.ts`, `apps/desktop/test/chain-judgments.test.ts`, `apps/desktop/test/chain-judgment-cut.test.ts`, the cases that expect the step that files | stands where the finding's cost is not said, as S17 gives it; a case beside each holds S14 |
 | `apps/desktop/test/role-bundle-texts.test.ts`, "From that round on the rounds stop fixing every finding" | rewritten |
@@ -264,7 +255,7 @@ git grep -n -i -E 'files (a|the|one) follow-up|files the issues?|file one follow
 
 ### R4 Which rows of the record keep a directory at a settle
 
-*Scope* item 9 changes it. Each `from` of its rows of `## Rule changes` quotes the `to` of #2009's design, which rewrites the same sentences and merges first.
+*Scope* item 9 changes it. Each `from` of its rows of `## Rule changes` quotes the documents as #2009 left them.
 
 ```
 git grep -n -i -E '`open`$|`open` question|`open`인 질문|reversed decision(,| or) an open question' -- docs apps/desktop/src apps/desktop/role-bundle apps/desktop/test
@@ -272,11 +263,12 @@ git grep -n -i -E '`open`$|`open` question|`open`인 질문|reversed decision(,|
 
 | Statement | The build |
 |---|---|
-| `docs/architecture.md` and `docs/architecture.ko.md` *Records are committed to the repository*, the sentences `## Rule changes` quotes, and `docs/roadmap.md` and `docs/roadmap.ko.md` *Releases and the tracker*, the same | rewritten by the settle, from those rows |
+| `docs/architecture.md` and `docs/architecture.ko.md` *Records are committed to the repository*, the sentences `## Rule changes` quotes | rewritten in phase 4, from those rows |
+| `docs/roadmap.md`, "names each directory whose `decisions.md` holds an open row", and `docs/roadmap.ko.md`, the same, which the search does not print | stands: each links to the rule that says which rows are open |
 | `apps/desktop/src/daemon/settle.ts`, "A directory is kept while its record holds a `reversed` decision, an `open`" | rewritten |
 | `apps/desktop/src/daemon/settle.ts`, "One row of a record that keeps its directory: a reversed decision, an open question" | rewritten |
 | `docs/roadmap.md`, the row 0.11.0 of the releases | stands: it says what that release shipped |
-| `apps/desktop/test/settle.test.ts`, "lets a directory a settle keeps stand, a reversed decision or an open question among them" | stands: it names two of the rows and claims no whole list |
+| `apps/desktop/test/settle.test.ts`, "lets a directory a settle keeps stand, a reversed decision, an open question or a stage's question with no ruling among them" | stands: it names three of the rows and claims no whole list |
 | `apps/desktop/src/daemon/chain/step.ts`, the two lines on an `open` question, and `apps/desktop/src/daemon/decision-record-text.ts`, "The text with the person's answer to an `open` question" | stands: neither speaks of a settle |
 | `apps/desktop/src/daemon/chain/finding-chains.ts`, `apps/desktop/src/daemon/daemon-release-milestones.ts`, `apps/desktop/src/daemon/release-number.ts` and `apps/desktop/src/renderer/view/form.ts`, each line the search printed | stands: each holds the word `open` of a finding, a release or a form |
 
