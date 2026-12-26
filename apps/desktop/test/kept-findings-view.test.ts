@@ -24,7 +24,7 @@ import { metBlock } from "./chain-roles";
 import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { PAGE_POLL_MS, until } from "./waits";
 import { cleanups, delegated, urlOf } from "./watch-merge-cases";
 
 const LINE = `#inbox-lines button[data-work-item="1"]`;
@@ -120,7 +120,8 @@ describe("the findings a stage met outside its work, in the built app", () => {
     for (const [row, step] of [[".steps .step", files], [".kept .step", kept]] as const) {
       await press(`#view-detail ${row} button.copy-issue`);
       const issue = issueText(findingIssue(step, branch, [worktree])!);
-      await app.until(`window.owlery.clipboardText().then((text) => text === ${JSON.stringify(issue)})`, `the issue of ${step.does}`);
+      // A wait of the page takes a promise as come, so the clipboard is read through one the case awaits.
+      await until(async () => ((await app.evaluate<string>("window.owlery.clipboardText()")) === issue ? true : undefined), `the issue of ${step.does}`, { poll: PAGE_POLL_MS });
       await app.until(`document.getElementById("status").textContent.includes(${JSON.stringify(FINDING_COPIED_SAYS)})`, "the status line's sentence");
       expect(issue).not.toContain(worktree);
     }

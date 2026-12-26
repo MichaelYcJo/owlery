@@ -66,4 +66,9 @@ describe("the issue Owlery proposes for a finding", () => {
     const issue = findingIssue({ does: `${KEPT.does.split(": ")[0]!}: ${said}`, how: said }, "b", ["/Users/x/w/t1", "/Users/x/repo", "/var/w", ""])!;
     expect(issue).toEqual({ title: posts, body: `${posts}\n\n${posts}\n\nMet outside the work of the branch \`b\`.` });
   });
+
+  it("writes a path of a worktree inside the repository's folder from the worktree's top, in whichever order the two are given", () => {
+    const step = { does: KEPT.does, how: "Open /r/w/a.ts and /r/b.ts." };
+    for (const folders of [["/r", "/r/w"], ["/r/w", "/r"]]) expect(findingIssue(step, "b", folders)!.body).toContain("Open a.ts and b.ts.");
+  });
 });
