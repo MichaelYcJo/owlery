@@ -8,7 +8,12 @@
 // `included-paths.ts`'s, so a line is judged by the match the copy goes by,
 // and no line is read as the person may have meant it. What a Save of the
 // patterns is told stands here too, and
-// `daemon-repositories.ts#RepositoriesSubject.setRepository` sends it.
+// `daemon-repositories.ts#RepositoriesSubject.setRepository` sends it. The
+// setup of a work item keeps the lines that were to keep something out and
+// are idle, by the reading its files were copied by
+// (`worktree-setup.ts#beginSetup`), or by the one a ready worktree was taken
+// by (`ready-worktree.ts#ReadyKeeper.take`).
+import type { WorktreeSetup } from "../shared/protocol-work-item";
 import { type Included, linesOf, type PersonLine, readIncluded, takenIn, whyOf, withMatcher } from "./included-paths";
 
 /** An idle line of the person's patterns. */
@@ -47,6 +52,27 @@ export async function idleLines(repo: string, own: string): Promise<IdleLines> {
     return { lines: await idleAmong(repo, linesOf(own), await readIncluded(repo, own)), failure: null };
   } catch (error) {
     return { lines: [], failure: whyOf(error) };
+  }
+}
+
+/**
+ * The field a setup holds of the idle lines of `own`, the person's patterns
+ * for the repository whose main checkout is `repo`, that open with `!`, by
+ * `included`, the reading the setup's files were copied or taken by; no field
+ * where no such line is idle. Git is asked once more for each such line.
+ * Where git fails there, the field is absent too and the daemon's log says
+ * why: the copy stands, and no setup fails for a line that could not be
+ * judged. Nothing is thrown.
+ */
+export async function idleKeepOuts(repo: string, own: string | null, included: Pick<Included, "keptOut" | "ignored">): Promise<Pick<WorktreeSetup, "idleKeepOuts">> {
+  const lines = own === null ? [] : linesOf(own).filter(({ leavesOut }) => leavesOut);
+  if (lines.length === 0) return {};
+  try {
+    const idle = await idleAmong(repo, lines, included);
+    return idle.length === 0 ? {} : { idleKeepOuts: idle.map(({ line }) => line) };
+  } catch (error) {
+    console.error(`which lines of the files to copy of ${repo} keep nothing out could not be told: ${whyOf(error)}`);
+    return {};
   }
 }
 

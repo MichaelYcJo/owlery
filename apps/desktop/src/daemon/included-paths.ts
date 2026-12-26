@@ -266,6 +266,9 @@ export async function readIncluded(repo: string, own: string | null): Promise<In
 /** Why a reading failed, from what it threw. */
 export const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** One reading of which paths a new worktree gets, or why there is none, and then no path. */
+export type IncludedPaths = (Included & { failure: null }) | { paths: []; failure: string };
+
 /**
  * The paths of the main checkout `repo` that a new worktree gets, each as git
  * names it, a folder with a slash at its end, and none that stands in
@@ -280,10 +283,12 @@ export const whyOf = (error: unknown): string => (error instanceof Error ? error
  * git fails for any of the patterns, or a folder cannot be read now and could
  * be when it is copied, there is no path and `failure` says why, since a list
  * made without one line, or one folder, could copy what a line leaves out.
+ * Beside the paths stands what else the reading gave, by which
+ * `idle-patterns.ts#idleKeepOuts` judges the lines that leave out.
  */
-export async function includedPaths(repo: string, own: string | null = null): Promise<{ paths: string[]; failure: null } | { paths: []; failure: string }> {
+export async function includedPaths(repo: string, own: string | null = null): Promise<IncludedPaths> {
   try {
-    return { paths: (await readIncluded(repo, own)).paths, failure: null };
+    return { ...(await readIncluded(repo, own)), failure: null };
   } catch (error) {
     return { paths: [], failure: whyOf(error) };
   }

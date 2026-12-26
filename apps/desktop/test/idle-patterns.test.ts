@@ -1,6 +1,7 @@
 // layer: process
 // Which lines of the person's patterns do nothing now
-// (`src/daemon/idle-patterns.ts`, #2036), and what a Save says of them. Each
+// (`src/daemon/idle-patterns.ts`, #2036), what a Save says of them, and which
+// of them a setup holds. Each
 // case reads the lines of a copy of one repository with git, over files that
 // stand. What git gives a new worktree for the same lines is
 // `included-paths.test.ts`'s, the answer of a running daemon
@@ -8,8 +9,9 @@
 // `setup-approval-window.test.ts`'s.
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { idleLines, idleSays } from "../src/daemon/idle-patterns";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { idleKeepOuts, idleLines, idleSays } from "../src/daemon/idle-patterns";
+import { readIncluded } from "../src/daemon/included-paths";
 import { git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
 
@@ -73,6 +75,25 @@ describe("idleLines", () => {
     writeFileSync(join(repo, ".git", "config"), "[core\n");
     const { lines, failure } = await idleLines(repo, "!config/prod.env\n");
     expect([lines, failure]).toEqual([[], expect.stringContaining("bad config")]);
+  });
+});
+
+describe("idleKeepOuts", () => {
+  it("gives a setup the idle lines that were to keep something out, as they were written, and no line that adds; and no field where each keeps something out, or none stands (S13, S14)", async () => {
+    const { repo } = await project.copy(cleanups);
+    const kept = async (own: string | null) => idleKeepOuts(repo, own, await readIncluded(repo, own));
+    expect(await kept("!nothing\r\nlocal.key\n !config/dev.env\n!config/prod.env\n!config/Ét.env\n")).toEqual({ idleKeepOuts: ["!nothing", "!config/Ét.env"] });
+    expect([await kept("!config/prod.env\nlocal.key\n"), await kept("local.key\n"), await kept(null)]).toEqual([{}, {}, {}]);
+  });
+
+  it("gives no field, throws nothing and writes why in the daemon's log where git cannot be asked of the lines", async () => {
+    const { repo } = await project.copy(cleanups);
+    const included = await readIncluded(repo, "!config/prod.env\n");
+    writeFileSync(join(repo, ".git", "config"), "[core\n");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    cleanups.push(() => log.mockRestore());
+    expect(await idleKeepOuts(repo, "!nothing\n", included)).toEqual({});
+    expect(log.mock.calls).toEqual([[expect.stringMatching(/keep nothing out could not be told: .*bad config/u)]]);
   });
 });
 

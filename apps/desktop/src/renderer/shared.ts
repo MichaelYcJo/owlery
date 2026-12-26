@@ -672,10 +672,10 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, cop
       button.addEventListener("click", () => runSetup(command));
       head.append(button);
     }
-    // The paths, the reasons and the daemon's sentence are plain text, never markup.
+    // The paths, the reasons, the person's lines and the daemon's sentence are plain text, never markup.
     const copied = setup.copied.map((path) => item("copied", part("path", path)));
     const failed = setup.failed.map(({ path, why }) => item("not-copied", part("path", path), part("why", why)));
-    parts.push(section("setup", head, part("setup-says", setup.says), ...(setup.command ? [part("setup-command", `Command: ${setup.command}`)] : []), ...(copied.length > 0 ? [listOf(copied)] : []), ...(setup.more ? [part("hint foot", setup.more)] : []), ...(failed.length > 0 ? [listOf(failed)] : [])));
+    parts.push(section("setup", head, part("setup-says", setup.says), ...(setup.command ? [part("setup-command", `Command: ${setup.command}`)] : []), ...(setup.keptNothing ? [part("setup-says kept-nothing", setup.keptNothing)] : []), ...(copied.length > 0 ? [listOf(copied)] : []), ...(setup.more ? [part("hint foot", setup.more)] : []), ...(failed.length > 0 ? [listOf(failed)] : [])));
   }
   return parts;
 }

@@ -11,7 +11,8 @@
 // the work item made without it. Then the settings show both files of the
 // repository and take a command and patterns of the person's own, which a new
 // worktree gets with nothing written in the main checkout, and stay open at a
-// save of a pattern that does nothing (#2036). The app's login shell is `/bin/sh`, and the
+// save of a pattern that does nothing, which the view of a work item made
+// with it names (#2036). The app's login shell is `/bin/sh`, and the
 // commands write one file in the worktree, whose lines the cases read. What
 // the daemon runs on each path stands in `daemon-setup-approval.test.ts` and
 // `daemon-person-setup.test.ts`, and what the window says and sends in
@@ -28,16 +29,16 @@ import { KEYS } from "./built-app-presses";
 import { temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
-/** The page's script that holds each save of a repository's settings in `window.__saves` until `window.__letGo` sends it, and holds none once that is called with true. */
-const HOLD_SAVES = `void (() => {
-  window.__saves = [];
+/** The page's script that holds each message of a type in `window.__held` until `window.__letGo` sends it, and holds none once that is called with true. */
+const holdEach = (type: string): string => `void (() => {
+  window.__held = [];
   const send = WebSocket.prototype.send;
   let socket;
   WebSocket.prototype.send = function (data) {
-    if (/"type":"setRepository"/.test(String(data))) { socket = this; window.__saves.push(data); }
+    if (String(data).includes(${JSON.stringify(JSON.stringify({ type }).slice(1, -1))})) { socket = this; window.__held.push(data); }
     else send.call(this, data);
   };
-  window.__letGo = (last) => { if (last) WebSocket.prototype.send = send; for (const data of window.__saves.splice(0)) send.call(socket, data); };
+  window.__letGo = (last) => { if (last) WebSocket.prototype.send = send; for (const data of window.__held.splice(0)) send.call(socket, data); };
 })()`;
 
 const FIRST = "echo first >> setup-ran.txt";
@@ -218,7 +219,7 @@ describe("a repository's setup in the built app", () => {
     await closed("work-item-dialog");
   });
 
-  it("stays open at a save whose line keeps nothing out, names the line and says that the settings are saved; keeps the line at a second press; and stores the line set back to what it was at the opening, closes, and copies no such file into a new worktree (S1, S2 of #2036)", async () => {
+  it("stays open at a save whose line keeps nothing out, names the line and says that the settings are saved; keeps the line at a second press, after which the view of a new work item names it in its setup and its file stands in the worktree; and stores the line set back to what it was at the opening, closes, and copies no such file into a new worktree (S1, S2, S13 of #2036)", async () => {
     await openSettings();
     const before = await value<string>(PATTERNS_FIELD);
     expect(before).toContain("\n!config/prod.env");
@@ -230,6 +231,12 @@ describe("a repository's setup in the built app", () => {
     await app.click("#settings-submit");
     await closed("settings-dialog");
     expect(storedPatterns()).toBe(mistyped);
+    const copiedInto = await openForm();
+    await app.click("#work-item-create");
+    await closed("work-item-dialog");
+    // The setup reaches the view once the files are copied.
+    await app.until(`document.querySelector("#view-detail section.setup .kept-nothing")?.textContent.includes('kept nothing out:\\n"!config/prdo.env"\\n')`, "the line that kept nothing out in the view of the new work item");
+    expect(readdirSync(join(copiedInto, "config")).sort()).toEqual(["dev.env", "prod.env"]);
     // Opened on a line that does something, mistyped, and set back.
     await openSettings();
     await typeInSettings("settings-own-patterns", before);
@@ -252,17 +259,17 @@ describe("a repository's setup in the built app", () => {
   });
 
   it("sends what is typed while a save is answered at the next press, shows the answer in the status line where the settings closed before it, and draws a refusal after it as a refusal (S2, S11 of #2036)", async () => {
-    await value(HOLD_SAVES);
+    await value(holdEach("setRepository"));
     await openSettings();
     const before = await value<string>(PATTERNS_FIELD);
     await typeInSettings("settings-own-patterns", "!first.env");
     await app.click("#settings-submit");
-    await app.until(`window.__saves.length === 1`, "the save held in the page");
+    await app.until(`window.__held.length === 1`, "the save held in the page");
     await typeInSettings("settings-own-patterns", "!second.env");
     await value("window.__letGo()");
     await tellsOf("!first.env");
     await app.click("#settings-submit");
-    await app.until(`window.__saves.length === 1`, "the save of what was typed meanwhile");
+    await app.until(`window.__held.length === 1`, "the save of what was typed meanwhile");
     await app.click("#settings-cancel");
     await closed("settings-dialog");
     // The status line still says the first answer, so the wait is for the second line.
@@ -282,6 +289,28 @@ describe("a repository's setup in the built app", () => {
     await app.click("#settings-cancel");
     await closed("settings-dialog");
     await openSettings();
+    await typeInSettings("settings-own-patterns", before);
+    await app.click("#settings-submit");
+    await closed("settings-dialog");
+  });
+
+  it("keeps the answer to a save above the refusal of the plan that comes after it (#2036)", async () => {
+    await value(holdEach("planWorkItem"));
+    await openSettings();
+    await app.until(`window.__held.length === 1`, "the settings' plan held in the page");
+    const before = await value<string>(PATTERNS_FIELD);
+    await typeInSettings("settings-own-patterns", "!nothing.env");
+    await app.click("#settings-submit");
+    await tellsOf("!nothing.env");
+    const answer = await value<string>(`document.getElementById("settings-error").textContent`);
+    renameSync(join(made.repo, ".git"), join(made.repo, ".git-away"));
+    try {
+      await value("window.__letGo(true)");
+      await app.until(`document.getElementById("settings-error").textContent !== ${JSON.stringify(answer)}`, "the refusal of the plan in the settings");
+      expect(await value<unknown[]>(`[document.getElementById("settings-error").textContent.startsWith(${JSON.stringify(`${answer}\n`)}), ${CARRIED_OUT}]`)).toEqual([true, true]);
+    } finally {
+      renameSync(join(made.repo, ".git-away"), join(made.repo, ".git"));
+    }
     await typeInSettings("settings-own-patterns", before);
     await app.click("#settings-submit");
     await closed("settings-dialog");

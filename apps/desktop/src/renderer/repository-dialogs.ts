@@ -183,7 +183,7 @@ function askSettingsPlan(repository: Repository): void {
   send({ type: "planWorkItem", requestId: settingsPlanRequest, repo: repository.folder, title: "" });
 }
 
-/** Takes the daemon's answer to the settings dialog's plan, or its refusal, which the dialog shows, once a held press has ended, unless the dialog closed or opened anew by then. It answers whether the message was of that plan. */
+/** Takes the daemon's answer to the settings dialog's plan, or its refusal, which the dialog shows under what it says of a "Save" answered meanwhile, once a held press has ended, unless the dialog closed or opened anew by then. It answers whether the message was of that plan. */
 export function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean {
   if (requestId !== settingsPlanRequest) return false;
   hold.draw(() => {
@@ -193,7 +193,11 @@ export function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean
     // The base a person chose while the daemon was asked stays chosen.
     showSettingsBases(settingsBase.value);
     settingsMergesHint.textContent = mergesHint("error" in plan ? null : plan.defaultBranch);
-    if ("error" in plan) showAnswer(SETTINGS, plan.error);
+    if ("error" in plan) {
+      const { textContent: said, classList } = SETTINGS.error;
+      if (said === "") showAnswer(SETTINGS, plan.error);
+      else showAnswer(SETTINGS, `${said}\n${plan.error}`, classList.contains("carried-out"));
+    }
     showSettingsReady(false);
     showSettingsCommand();
   });

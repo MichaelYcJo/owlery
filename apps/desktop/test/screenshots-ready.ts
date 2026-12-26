@@ -15,7 +15,7 @@ import { idleSays } from "../src/daemon/idle-patterns";
 import type { HeavyQueued } from "../src/shared/protocol-machine";
 import { pressRefresh } from "./refresh-press";
 import { answerTo, app, listed } from "./screenshots-app";
-import { SETUP_FILES } from "./screenshots-scene";
+import { MISTYPED, SETUP_FILES } from "./screenshots-scene";
 import { until } from "./waits";
 
 /** The scene's one repository, as the run stores it. */
@@ -49,8 +49,6 @@ export async function readySettings(inbox: () => Promise<void>, open: () => Prom
   await app.until(`document.querySelectorAll("#settings-base optgroup option").length > 0 && document.getElementById("settings-ready").checked && !document.getElementById("settings-ready-field").hidden && document.getElementById("settings-ready-command").textContent === ${JSON.stringify(`The repository's setup command: ${SETUP_FILES[".worktreesetup"].trim()}`)} && document.getElementById("settings-ready-says").textContent.startsWith("Waiting to be set up, for ")`, "the settings with the plan's bases, keeping ticked, the command and the ready worktree waiting");
 }
 
-/** The mistyped name of the scene's ignored `apps/web/.env.local`, which the view `settings-setup` saves as a line that keeps nothing out. */
-const MISTYPED = "!.env.lcoal";
 /** Whether a ready worktree's setup waited as the view `settings-setup` began, as it does after the view `settings`: the daemon then makes the ready worktree again at each change of the person's patterns. */
 let keptReady = false;
 
