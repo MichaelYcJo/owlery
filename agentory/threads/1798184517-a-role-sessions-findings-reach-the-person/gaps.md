@@ -13,7 +13,8 @@ state: open
 unverified: 2
 item: a role that met something outside its work hands it over in a met: block, and its chain leaves the step
 answerer: before the preflight: the run frame/plan.md gives phase 3 (S12)
-state: open
+state: closed
+closure: ran `claude -p --agent owlery:proofer` at `e9e313d95`: with the prompt, the rules and the bundle the chain command gives, and the commands of `trail/phases/phase-3.md`, a proofer reviewed a change beside a function that drops the last amount it saves. Its answer held one block with `costs: loses` above the record's heading, the reader gave one step that files an issue and names `src/amounts.mjs`, and the committed round record held no such block
 ```
 
 ## Not done
