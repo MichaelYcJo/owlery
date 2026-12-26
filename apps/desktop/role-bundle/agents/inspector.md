@@ -322,9 +322,9 @@ read it in the work item's view. So is a finding closed `deferred decision <id>`
 weighs or settles it `follow-up`: a `should` that went to a follow-up issue
 after any round, which the person files by the step
 that decision's commit left. That step holds no merge the person delegated,
-since the issue it files changes nothing of the pull request: the pull
-request's body lists the step, and the work item's line in Owlery shows it
-after the merge until the person marks it taken. Whether such a finding leaves a promise of the
+since the issue it files changes nothing of the pull request, whose body
+does not list the step: the work item's line in Owlery shows it until the
+person marks it taken, after the merge too. Whether such a finding leaves a promise of the
 issue unkept, and so is a `withheld` reason, stays your judgment.
 
 **A question the orchestrator carried to the person ends your questions.**

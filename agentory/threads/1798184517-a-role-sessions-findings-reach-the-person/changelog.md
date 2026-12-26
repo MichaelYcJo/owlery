@@ -15,7 +15,7 @@ Issue #2015: while a role of the chain works on one issue, it sometimes meets a 
 
 **Read an issue before you post it.** Owlery takes out the paths named above and nothing else, so a name, an address or a path of another kind the role wrote stands in what you paste.
 
-**The body of a new pull request lists the kept findings too,** under "Steps left for you", in the role's own words with each path as the role wrote it. So does the committed `decisions.md`.
+**The body of a new pull request lists no finding, and the branch still shows each.** "Steps left for you" there lists the steps to take before or after the merge, and leaves out the ones that file an issue, a review's follow-up issues among them, and the kept findings. The committed `decisions.md` holds every finding in the role's own words, with each path as the role wrote it. So on a public repository, whatever a role met is public once the branch is pushed, a hole that exposes a secret or passes by a permission among it.
 
 **In a pane, the session shows you each finding and Owlery records none.** A `should` finding that a round of the review puts off is still filed in one step for each round, as before.
 

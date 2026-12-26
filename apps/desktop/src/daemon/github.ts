@@ -695,8 +695,8 @@ const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands as 
  * and outside both of Owlery's pairs of markers: each heavy decision that
  * stands decided, with why it is costly to undo, its grounds and, where the
  * merge given to Owlery waits for its read, where that is, then each
- * step left for the person that holds no finding (`BodyRecords.steps`), with how they take it and why, under
- * `## Read before merging`. Null where neither stands. Every line it writes
+ * step left for the person that holds no finding (`BodyRecords.steps`),
+ * with how they take it and why, under `## Read before merging`. Null where neither stands. Every line it writes
  * opens with `#` or `-`, is two spaces and a word, or is empty, so none is a
  * marker line.
  */
@@ -710,7 +710,7 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
 
 /**
  * A new pull request's body: Read before merging where a heavy decision or
- * a step stands (`readFirstSection`), the inspection section, the back's section
+ * such a step stands (`readFirstSection`), the inspection section, the back's section
  * (`backSection`), the section of the screenshots' links where the work
  * item committed screenshots, then, each under its own heading and each only
  * where its record stands, the changelog whole, the newest run of the broad

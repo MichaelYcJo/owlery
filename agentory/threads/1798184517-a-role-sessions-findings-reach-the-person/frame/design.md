@@ -32,7 +32,7 @@ Out:
 - **A stage that failed leaves no finding**, as it leaves no `leaves:` step today. The commit of a failed stage holds the questions its answer asked and Owlery's decisions of the kind `local`, and no step. The stage runs again over the same code.
 - **A kept finding at a settle.** It leaves the tree with its work item's directory, as every step does today.
 - **A press in the settle's plan that marks a step taken.** The person's mark is written in the work item's worktree, so a mark made after the merge is not in the record the settle reads. S25 says what the person does then; *What the daemon could do beyond the issue* names the press.
-- **The pull request's body.** It lists each step that stands `left`, so it lists a kept finding as one more step. The check that reads the body was not read for this frame, so the body is left as it is.
+- **A finding in the pull request's body.** A new body lists each step that stands `left` but those that hold a finding, of either kind and the step that files follow-up issues among them. A finding holds no merge, so it is nothing to read before one, and one that costs `exposes` would tell a public repository of a hole nobody has mended. The check that reads the body (`pr-check/skills/code-review/scripts/chain_check.py`) asks for no step in it.
 - **The names, the milestones and the issue of ideas of this repository's own process.** `docs/roadmap.md` *How a finding becomes an issue* stays the rule of this repository's sessions, and nothing of it goes into the app.
 
 ## User scenarios & acceptance *(mandatory)*
@@ -77,7 +77,7 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
 - **Say where two work items met the same defect.** The daemon can match findings by the place they name. It costs a reading across records and a rule for which step stays.
 - **Mark a finding whose place the branch changes.** Such a finding may be a defect of the work's own. It costs one read of the branch's changed paths at a stage's commit.
 - **Offer "Mark taken" on the row of the settle's plan.** A mark made after the merge does not reach the record the settle reads (S25). The press writes it in the checkout, in a commit, as the carry of a reversed decision writes its state. It costs a handler and a press in the settle's dialog.
-- **Give the kept findings as one line of the pull request's body.** It costs a reading of the check that reads the body.
+- **Give the count of the kept findings as one line of the pull request's body**, with none of their words. The body names no finding today (*Out*).
 
 ## Data & interfaces
 
@@ -172,6 +172,16 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
   from: 첫 페이즈의 구현과 그 구현이 사람에게 남긴 단계를
   to: 첫 페이즈의 구현과 그 구현이 사람에게 남긴 단계와 작업 밖에서 만나 목록에 둔 것 둘을
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The pull request's body lists the step, and the work item's line shows it after the merge until the person marks it taken.
+  to: The pull request's body lists no step that holds a finding, since such a step holds no merge and its text may tell of a defect nobody has mended, and the work item's line shows this one after the merge until the person marks it taken.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: PR의 본문이 그 단계를 보이고, 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 그것을 보입니다.
+  to: PR의 본문은 발견한 것을 담은 단계를 보이지 않습니다. 그런 단계는 머지를 붙들지 않고, 그 글이 아무도 고치지 않은 결함을 말할 수 있기 때문입니다. 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 이 단계를 보입니다.
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
