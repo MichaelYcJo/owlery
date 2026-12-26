@@ -6,7 +6,8 @@
 unverified: 1
 item: The test files of the layers process, daemon, pty and app that read a file phase 1 changed, but for the five built-app files the phase ran
 answerer: the broad run: the whole suite
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `8b22b8198`, and the file names each test file a plain run skips
 ```
 
 ```aicd
@@ -21,14 +22,16 @@ closure: ran `pnpm --filter @owlery/desktop run screenshots` at `439d5c176`: exi
 unverified: 3
 item: The test files that read a file that phase 2, or the commits that join the base's notification of a merge left to the person to it, changed, and that neither ran
 answerer: the broad run: the whole suite
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `8b22b8198`, and the file names each test file a plain run skips
 ```
 
 ```aicd
 unverified: 4
 item: The test files that read a file phase 3 changed and that the phase did not run
 answerer: the broad run: the whole suite
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `8b22b8198`, and the file names each test file a plain run skips
 ```
 
 ## Not done

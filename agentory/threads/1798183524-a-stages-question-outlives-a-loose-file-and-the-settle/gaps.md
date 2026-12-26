@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite of the desktop app, the repository's lint and its typecheck over this work item's changes
 answerer: the broad run: the orchestrator, after the rounds
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `ad9a52832`, and the file names each test file a plain run skips
 ```
 
 ```aicd

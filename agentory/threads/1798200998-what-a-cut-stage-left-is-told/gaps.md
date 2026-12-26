@@ -22,7 +22,8 @@ closure: ran `pnpm --filter @owlery/desktop run screenshots` at `72b4326d97e482d
 unverified: 3
 item: the whole suite, the repository-wide lint and the typecheck, at the work item's first broad run
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `07ba3ce16`, and the file names each test file a plain run skips
 ```
 
 ```aicd

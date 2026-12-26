@@ -6,7 +6,8 @@
 unverified: 1
 item: the whole suite, the repository-wide lint and the typecheck over the tree of this work item
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `115741c73`, and the file names each test file a plain run skips
 ```
 
 ```aicd

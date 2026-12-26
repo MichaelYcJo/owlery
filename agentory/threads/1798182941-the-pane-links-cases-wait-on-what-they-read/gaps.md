@@ -14,7 +14,8 @@ closure: ran `gh run rerun 51762969430` at `069c2c935`: the job `app`, again and
 unverified: 2
 item: the full suite, the repository-wide lint and the typecheck at the work item's head
 answerer: the broad run: the orchestrator
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `947d0e8b2`, and the file names each test file a plain run skips
 ```
 
 ## Not done

@@ -14,7 +14,8 @@ closure: ran `pnpm --filter @owlery/desktop exec node scripts/test-in-electron.m
 unverified: 2
 item: The suite, the repository-wide lint and the typecheck at the head, and with them each test file that reads the change and was not run in the phase
 answerer: the broad run: the phase ran the six test files it changed and twelve more
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `98534cf81`, and the file names each test file a plain run skips
 ```
 
 ## Not done

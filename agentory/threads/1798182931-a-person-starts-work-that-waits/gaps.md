@@ -30,7 +30,8 @@ closure: recorded in `trail/phases/phase-4.md`: the row over the whole work item
 unverified: 4
 item: The whole suite, the lint and the typecheck of the repository over the whole work item, phases 1 to 4
 answerer: the broad run: each phase ran the test files that name what it changed, and the desktop app's typecheck
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `a1e166095`, and the file names each test file a plain run skips
 ```
 
 ## Not done

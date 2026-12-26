@@ -6,7 +6,8 @@
 unverified: 1
 item: the whole desktop suite, the repository-wide lint and the typecheck over the work item's tree
 answerer: the broad run: the phase ran the files its record names
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `d9cc871b6`, and the file names each test file a plain run skips
 ```
 
 ## Not done

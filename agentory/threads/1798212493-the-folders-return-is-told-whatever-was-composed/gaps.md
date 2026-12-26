@@ -6,7 +6,8 @@
 unverified: 1
 item: the desktop suite whole, the lint and the typecheck of the repository
 answerer: the broad run: the orchestrator's broad gate
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `16e010012`, and the file names each test file a plain run skips
 ```
 
 ## Not done

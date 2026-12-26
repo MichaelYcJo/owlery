@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite of the desktop app, its built-app files among them, and the typecheck of the other packages
 answerer: the broad run: phase 1 ran the test files it changed, the window's file of the repository's setup and the screenshot run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `e7b783fc3`, and the file names each test file a plain run skips
 ```
 
 ## Not done

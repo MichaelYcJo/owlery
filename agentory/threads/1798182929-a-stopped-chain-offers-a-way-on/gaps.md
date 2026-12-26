@@ -6,7 +6,8 @@
 unverified: 1
 item: The suite, the repository-wide lint and the typecheck at the head, and with them each test file that reads the change and was not run in the phase
 answerer: the broad run: the phase ran each test file it changed and the files that press or draw the control
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the broad gate passed at `c7e3f7bd5`, and the file names each test file a plain run skips
 ```
 
 ## Not done
