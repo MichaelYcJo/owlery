@@ -1,0 +1,31 @@
+# Closing memo: 1798312221-a-build-does-not-wait-for-an-issue-done-elsewhere
+
+## Not verified
+
+```aicd
+unverified: 1
+item: The run on the real path of phase 1: in a scratch clone with the person's real gh, a build that names #1248, whose pull request #2058 merged into origin/release/next, starts and holds the base, and one that names #2006, which nothing closes, rests; nothing is written to GitHub. Bound: 25 minutes.
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
+state: open
+```
+
+```aicd
+unverified: 2
+item: The list of calls in apps/desktop/test/screenshots.test.ts, which now expects the read of the two issues the scene's build waits for: no run of the screenshots took it in phase 1.
+answerer: before the preflight: the builder of phase 2, whose Verified by cell names pnpm --filter @owlery/desktop run screenshots
+state: open
+```
+
+```aicd
+unverified: 3
+item: The whole suite and the repository-wide lint.
+answerer: the broad run
+state: open
+```
+
+## Not done
+
+Both are cases the *Decision* column of `frame/design.md` *Cases left out* reads `deferred` for.
+
+- **The daemon has ended while a build waits, #2049.** The daemon ends a minute after the last window, agent and running chain, and a chain at rest on the hold keeps it no longer. The build then starts at the daemon's next start, which reads the hold at once, and not before. A stay for a wait with no end needs the bound and the measurement of memory #2049 asks for.
+- **A closing keyword that stands only inside an HTML comment or an indented code block, #2063.** The description of a merged pull request then counts as closing the issue, and the build starts though the issue's work may not be done. `closingIssues` reads it so, and the release's own close reads the same function, so #2063 changes it for both.
