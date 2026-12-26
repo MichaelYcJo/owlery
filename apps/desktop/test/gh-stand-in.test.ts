@@ -8,7 +8,7 @@
 // waits there. Two cases end a call by the daemon's close, one after its `mkdir`
 // made the lock and one while it waits at the lock another call holds. Two more
 // cases run it as the daemon reads a failed check's output and as the merge reads the rules, the runs, the base's tip and the
-// reviews. Two more run it as a call takes its answer: the call that the count
+// reviews, and one as the daemon reads an issue a build waits for. Two more run it as a call takes its answer: the call that the count
 // names keeps the answer that stood then, and a held call answers as the
 // answer stands at its release. Four more hold what a call notes: its body
 // stands once `calls` lists it, and a call that the daemon's close ends before
@@ -28,8 +28,9 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { VIEW_FIELDS } from "../src/daemon/github";
+import { issueDoneArgs } from "../src/daemon/issue-done";
 import { reviewsArgs } from "../src/daemon/merge-reviews";
-import { callKind, ghStandIn, NO_REVIEWS, PULL_REQUEST_URL } from "./chain-run";
+import { callKind, ghStandIn, NO_REVIEWS, OPEN_ISSUE, PULL_REQUEST_URL } from "./chain-run";
 import { type Cleanups } from "./chain-work-item";
 import { until } from "./waits";
 import { removeFolder } from "./remove-folder";
@@ -262,6 +263,17 @@ describe("the stand-in for gh", () => {
     gh.answer("reviews", { out: "{}" });
     expect([await run(reads[2] ?? []), await run(reads[3] ?? [])]).toEqual(['{"behind_by":3}', "{}"]);
     expect(gh.calls()).toEqual([...reads, reads[2], reads[3]]);
+  });
+
+  it("answers the read of an issue a build waits for with an open one that nothing closes where the case set no answer, then as the case set it, and lists it apart from the calls (#2017)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const read = ["api", "graphql", ...issueDoneArgs(7, null)];
+    expect((await startedCall(gh, made.repo, read).ended).out).toBe(`${OPEN_ISSUE}\n`);
+    gh.answer("issue", { out: "{}" });
+    expect((await startedCall(gh, made.repo, read).ended).out).toBe("{}");
+    expect([gh.calls(), gh.issueReads(), callKind(read)]).toEqual([[], [read, read], null]);
   });
 
   it("refuses with exit 97 a gh api of a path that is none of the reads of a failed check's output and of a merge, and its list of calls then throws", async () => {
