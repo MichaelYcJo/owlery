@@ -53,6 +53,18 @@ agentic mutate src/daemon/daemon-repositories.ts --timeout 1200 --replace '     
 agentic mutate: 3 mutants, 3 red, 0 SURVIVED, 0 with no verdict (73.6s)
 ```
 
+Two calls without the flag that stops at the first failure show the cases the calls above stopped before, the daemon's case "keeps a save whose lines cannot be read" and each row of `idleLines`:
+
+```
+agentic mutate src/daemon/daemon-repositories.ts --timeout 1200 --replace 'said === undefined ? done : { ...done, said }' 'done' --tests "<launcher> test/daemon-person-setup.test.ts -t 'cannot be read, and says why in the answer'" --out <out>
+red: the cases failed against the mutation (exit 1) (255.8s)
+```
+
+```
+agentic mutate src/daemon/idle-patterns.ts --timeout 1200 --replace 'if (!acts) idle.push' 'idle.push' --replace 'if (!acts) idle.push' 'if (acts) idle.push' --tests "<launcher> test/idle-patterns.test.ts" --out <out>
+agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (55.5s)
+```
+
 The last three break the window's side in the built app, `apps/desktop/src/renderer/dialog.ts#answered` and `#showAnswer`, `apps/desktop/src/renderer/repository-dialogs.ts#takeSettingsPlan` and its `said`, and the call of `answered` in `apps/desktop/src/renderer/renderer.ts`:
 
 ```
