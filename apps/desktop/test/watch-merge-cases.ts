@@ -88,7 +88,7 @@ const delegatedWork = world(delegatedCleared);
  * notes each call as the name of the folder it runs in and its arguments, and
  * answers from files the case writes there. `pr view` gives the pull request
  * of the address's number, open into `release/x`, or into the base
- * `base-<number>` holds, until a `pr merge` of it
+ * `base-<number>` holds, a draft where `draft-<number>` stands, until a `pr merge` of it
  * went through, at the head of the worktree it runs in, or at the one
  * `head-<number>` holds, its check
  * `inspection` passed, or running where `running-<number>` stands, and
@@ -146,10 +146,10 @@ function mergeGh(base: string) {
       '    fi',
       '    if [ "$h" = 1 ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    if [ "$f" = 1 ]; then echo "HTTP 502" >&2; exit 1; fi',
-      '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED',
+      '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; dr=false; [ ! -e "$d/draft-$n" ] || dr=true',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$(cat "$d/head-$n" 2>/dev/null || git rev-parse HEAD)" "$b" "$r" ;;`,
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$dr" "$(cat "$d/head-$n" 2>/dev/null || git rev-parse HEAD)" "$b" "$r" ;;`,
       '  "pr merge") n=${3##*/}',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',

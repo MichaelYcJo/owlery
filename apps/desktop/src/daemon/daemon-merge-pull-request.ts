@@ -165,7 +165,7 @@ export class MergePullRequestSubject {
    * `--match-head-commit` at that head, with the last look in the worktree's
    * turn (`merge-ask.ts#askMerge`), ending its turn of the base once that act has
    * ended. It refuses where the act asked no merge: where something is under
-   * way in the worktree, where the work item is one of those above by then, where the store holds another route
+   * way in the worktree, where the work item is one of those above by then, or one whose pull request, as the store holds it by then, the offer refuses, where the store holds another route
    * than `route`, the one it held when the press came, where the branch's head moved, and, with that read's sentence, where
    * the base is not the one it read or the read fails. A change of the route
    * stored before the press stands in no way, though its commit was refused:
@@ -248,8 +248,10 @@ export class MergePullRequestSubject {
         method,
         inTheWay: () => {
           // An archive, a delete, a removal of the repository or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, refuses the press with its own sentence. The store sets a new route at each change (`repositories.ts#RepositoryStore.setRoute`), so a change whose commit cleared it, or that needed none, is seen too.
-          this.runnable(workItemId);
-          return this.uses.store.workItem(workItemId)?.item.route === route ? null : `You changed the route of work item ${String(item.id)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again if it should still merge.`;
+          const { item: now } = this.runnable(workItemId);
+          // The offer is judged again on the work item as the store holds it, whose chain or pull request the watch or a stage can have stored meanwhile. The rest of what it takes was read at the head this act names to GitHub.
+          this.refuseOffer({ ...now, inspection, reviewed, commitMarks, hotfix, pullRequest: now.pullRequest });
+          return now.route === route ? null : `You changed the route of work item ${String(item.id)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again if it should still merge.`;
         },
       });
       if (end.is === "busy") throw new Refused(`Something is under way in the worktree of work item ${String(item.id)}, such as a commit, so Owlery does not merge ${pull} now. Press Merge again once it has ended.`);

@@ -8,10 +8,14 @@
 // person delegated the merge of, with its stand-in for `gh`, real git, real
 // worktrees and real hooks. What the look keeps of the base, the release's
 // hold and the order of two merges stands in `watch-merge.test.ts`.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { WordSubject } from "../src/daemon/daemon-word";
+import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
+import { withDecision } from "../src/daemon/decision-record-text";
+import { DRAFT_SAYS } from "../src/shared/merge-offer";
 import { onOwlChain } from "./chain-delegated";
 import { head, write } from "./chain-work-item";
 import { git } from "./repositories";
@@ -124,12 +128,58 @@ describe("the watch's last look and its merge", () => {
   });
 });
 
+describe("what the daemon holds of a merge, judged again as the last thing before the call (#2031)", () => {
+  const HEAVY = { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" } as const;
+
+  it.each<[string, (w: World) => unknown, string | undefined]>([
+    [
+      "a heavy decision came into the worktree's record that the person has not read",
+      (w) => {
+        const record = join(workItemDirectory(w.first.worktree, w.c.workItem(w.first.id)!.branch)!, RECORD_FILE);
+        writeFileSync(record, withDecision(existsSync(record) ? readFileSync(record, "utf8") : "", HEAVY));
+      },
+      heavyUnreadSays,
+    ],
+    ["the person took the base for merges of their own", (w) => w.c.asked({ type: "setRepository", requestId: 1, id: 1, personMerges: ["release/*"] }), "Owlery never merges into release/x, which matches release/* of the branches you merge."],
+  ])("asks no merge of the watch, and says why, where %s while GitHub answered the look's own read of the base, and the head did not move", async (_what, meanwhile, says) => {
+    const w = await looking("base-again-held", "running-2");
+    await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));
+    const at = head(w.first.worktree);
+    await meanwhile(w);
+    w.gh.set("base-again-released");
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
+    expect([merges(w, w.first), head(w.first.worktree)]).toEqual([[], at]);
+  });
+
+  it("asks no merge of the watch where the person archives the work item while GitHub answers the look's own read of the base", async () => {
+    const w = await looking("base-again-held", "running-2");
+    await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));
+    const archived = w.c.asked({ type: "archiveWorkItem", requestId: 1, id: w.first.id, running: { panes: [], headless: [] } });
+    // The daemon takes one client's messages in their order, so the archive has begun once a later message is answered.
+    await w.c.asked({ type: "setRepository", requestId: 2, id: 1, name: "login" });
+    w.gh.set("base-again-released");
+    expect(await archived).toMatchObject({ type: "done", requestId: 1 });
+    expect(merges(w, w.first)).toEqual([]);
+  });
+
+  it("refuses a person's press where a read of the watch found the pull request made a draft while GitHub answered the look's own read of the base", async () => {
+    const w = await looking("base-again-held", "running-1", "running-2");
+    const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
+    await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));
+    w.gh.set("draft-1");
+    expect(await w.c.asked({ type: "readLists", requestId: 2 })).toEqual({ type: "done", requestId: 2 });
+    w.gh.set("base-again-released");
+    expect(await answer).toEqual({ type: "error", requestId: 1, message: DRAFT_SAYS });
+    expect(merges(w, w.first)).toEqual([]);
+  });
+});
+
 describe("the watch's merge and a chain that is started meanwhile", () => {
   it("asks no merge where the work item's chain was started while GitHub answered the merge's reads, though the head it read still stands: the act before the last look finds the chain running, so the look asks nothing (#705, #2031)", async () => {
     const w = await looking("compare-held", "running-2");
     await w.c.until(() => (w.callsIn(w.first).some((call) => call.includes("/compare/")) ? true : undefined));
     const at = head(w.first.worktree);
-    // The chain runs until the case lets go its read of the stored pull request.
+    // The chain runs until the case lets go its read of the stored pull request, so the act before the look (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`) holds the merge and the look reads no base.
     w.gh.set("view-held-1");
     expect(await w.c.startChain(w.first.id)).toBe("done");
     w.gh.set("compare-released");

@@ -44,6 +44,7 @@ export function wirePullRequest(root: Wiring): void {
     ledger: parts.ledger,
     lastLook: parts.lastLook,
     recordsRead: root.recordsRead,
+    record: parts.record,
     chains: root.chains,
     waitedFor: () => parts.prerequisites.waitedFor(),
     placeOf: (held) => parts.record.placeOf(held),

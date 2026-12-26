@@ -14,6 +14,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { keepsStood } from "../src/daemon/planted-gitlinks-kept";
@@ -66,12 +67,12 @@ const kept = (runDir: string, { id }: Item): boolean => existsSync(join(runDir, 
 
 describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
   /** The first work item of two whose merge the person gave Owlery, cut as `cutPass` leaves it, and a daemon whose watch then reads its pull request; `before` changes the world first. */
-  async function watched(before: (item: Item) => void = () => undefined) {
+  async function watched(before: (item: Item, gh: Awaited<ReturnType<typeof delegated>>["gh"]) => void = () => undefined) {
     const stood = await delegated((gh) => gh.set("behind", "0"));
     const item = stood.workItems[0] as unknown as Item;
     cutPass(stood.runDir, stood.file, item);
     const from = head(item.worktree);
-    before(item);
+    before(item, stood.gh);
     const started = await stood.start({ gh: stood.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 });
     const c = await client(started, cleanups);
     await c.message("ready");
@@ -101,6 +102,22 @@ describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
     await w.c.asked({ type: "readLists", requestId: 9 });
     await w.says(RECORDED);
     expect([w.merges(), told(w.item, w.from)]).toEqual([[], { decided: [TASKS], commits: [TOLD] }]);
+  });
+
+  it("asks no merge where the chain told it while GitHub answered the merge's reads, in a decision whose commit a hook refused, so the head did not move, and the person has not read it", async () => {
+    const w = await watched(({ worktree }, gh) => {
+      gh.set("compare-held");
+      standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), 'echo "the hook refuses" >&2; exit 1');
+    });
+    await w.c.until(() => (w.gh.calls().some((call) => call.includes("/compare/")) ? true : undefined));
+    expect(await w.c.startChain(w.item.id)).toBe("done");
+    await w.c.until(() => (w.c.workItem(w.item.id)?.decisions?.some(({ says, heavy }) => says === TASKS && heavy !== null) ? true : undefined));
+    await w.c.chain(w.item.id, "rested");
+    w.gh.set("compare-released");
+    // The answer comes once the read of every pull request under way has ended.
+    await w.c.asked({ type: "readLists", requestId: 9 });
+    await w.says(heavyUnreadSays);
+    expect([w.merges(), told(w.item, w.from)]).toEqual([[], { decided: [TASKS], commits: [] }]);
   });
 });
 
