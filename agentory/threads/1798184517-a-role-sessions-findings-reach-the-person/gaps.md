@@ -4,7 +4,7 @@
 
 ```aicd
 unverified: 1
-item: the desktop suite whole, the lint and the typecheck of the repository, with test/role-session-merge.test.ts and test/role-session-run-files.test.ts, which name a source file of phase 1 and which phase 1 did not run
+item: the desktop suite whole, the lint and the typecheck of the repository, with the files of the layer app that name a source file phases 1 and 4 changed and that neither ran: test/role-session-merge.test.ts, test/role-session-run-files.test.ts, test/decisions-and-questions.test.ts, test/question-screen.test.ts, test/notification-click.test.ts and test/role-session-settle.test.ts
 answerer: the broad run
 state: open
 ```
@@ -20,4 +20,6 @@ state: open
 
 - **A stage that fails leaves no step for what it met outside its work.** The commit of such a stage holds its questions and its `local` decisions (`frame/design.md` *Scope*, *Out*), so the finding stands in the session's answer alone.
 - **A daemon that ends while a session runs loses what that session would have handed over.** The stage runs again, and the new session may not meet the same thing.
+- **A press that marks a step taken from the settle's plan.** `frame/design.md` *Out* leaves it. A mark made after the merge does not reach the released record, so the person removes the directory in a commit of their own, as `docs/architecture.md` *Records are committed to the repository* says.
+- **A step whose fence bears a word after `aicd` is a notice and keeps no directory**, as any block there. Owlery writes no such fence, so only an edit by hand makes one, and the settle's command names it.
 - **A finding written as prose, inside a comment or inside a longer fence than its own is not seen.** The first bears no form to read. The other two are how an answer quotes a block, and a step for each quotation would put a finding on the record that nobody met.
