@@ -165,7 +165,7 @@ describe("the directories a settle keeps", () => {
   it("keeps a directory whose step that files an issue does not read, by the refusal, and names the steps beside it that do (#2015 S23)", () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record([...FILES, "state: filed"], [...FOLLOWS, "state: left"]));
-    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 8, why: expect.stringContaining("the reader refuses the line: `state: filed`") as string }, FOLLOWS_ROW] }]);
+    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 9, why: expect.stringContaining("the reader refuses the line: `state: filed`") as string }, FOLLOWS_ROW] }]);
   });
 
   it("keeps a directory whose record holds a block the reader refuses, and names the refusal's line and reason", () => {

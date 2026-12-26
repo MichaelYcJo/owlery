@@ -151,7 +151,7 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
   from: 작업이 머지된 뒤에는 단계의 질문을 판단하는 체인이 없으므로, 질문을 읽은 사람이 그 폴더를 자신의 커밋으로 지웁니다.
-  to: 작업이 머지된 뒤에는 단계의 질문을 판단하는 체인이 없고, 머지된 뒤에 끝냈다고 표시한 단계는 그 작업의 worktree에만 표시되므로, 질문을 읽었거나 이슈를 올린 사람이 그 폴더를 자신의 커밋으로 지웁니다.
+  to: 작업이 머지된 뒤에는 단계의 질문을 판단하는 체인이 없고, 머지된 뒤에 끝냈다고 표시한 단계는 그 작업의 워크트리에만 표시되므로, 질문을 읽었거나 이슈를 올린 사람이 그 폴더를 자신의 커밋으로 지웁니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
