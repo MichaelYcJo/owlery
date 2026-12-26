@@ -338,6 +338,7 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
     expect(settlementOf(answer, [1], ALL, [2, 3, 4, 5, 6]).map(({ finding }) => finding)).toEqual([1]);
     const [two, three, four, five, six] = followUpSettled([2, 3, 4, 5, 6]);
     expect(costed(answer, [two!, three!, four!, five!, six!])).toEqual([{ ...two, costs: "loses", costsWhy: "A crash drops the draft." }, three, { ...four, costs: "convenience", costsWhy: "The label is hard to find." }, five, six]);
+    expect(costed(settlementBlock(2, "defer", "It is another value.", "loses"), [two!])).toEqual([two]);
     expect(refused(() => costed(`${settlementBlock(2, "follow-up", "One.", "loses")}\n${settlementBlock(2, "follow-up", "Two.", "convenience")}`, [two!]))).toBe("its answer says twice what finding 2 costs");
   });
 
