@@ -9,8 +9,9 @@
 import { describe, expect, it } from "vitest";
 import { asksOf, leftStepsOf, roundRecordOf } from "../src/daemon/chain/answers";
 import { metFindingsOf } from "../src/daemon/chain/met-findings";
+import { readDecisionRecord, withStep } from "../src/daemon/decision-record-text";
 import { sectionOf } from "../src/daemon/inspection-records";
-import { askBlock, leavesBlock, metBlock, roundRecord, runSection } from "./chain-roles";
+import { askBlock, closesBlock, leavesBlock, metBlock, roundRecord, runSection } from "./chain-roles";
 import { HEADING, NAME } from "./chain-work-item";
 
 const FILES = "File an issue for a finding outside this work: ";
@@ -53,6 +54,10 @@ describe("what a stage met outside its work item", () => {
     ["a place in words", INSIDE.with(3, "where: the archive"), "`where: the archive` does not read whole"],
     ["a value over two lines", INSIDE.toSpliced(3, 0, "and close it"), "`and close it` is no field of a met block"],
     ["a blank line", INSIDE.toSpliced(2, 0, ""), "a blank line inside an `aicd` block"],
+    ["a line above it that the form does not know", ["title: the archive", ...INSIDE], "opens no `aicd` block this record holds"],
+    ["a heading above it", ["# One finding", ...INSIDE], "opens no `aicd` block this record holds"],
+    ["its keys in bold", INSIDE.map((line) => line.replace(/^(\w+:)/u, "**$1**")), "opens no `aicd` block this record holds"],
+    ["its keys as code", INSIDE.map((line) => line.replace(/^(\w+:)/u, "`$1`")), "opens no `aicd` block this record holds"],
     ["a key in another case", INSIDE.with(0, "Met: The archive loses the last lines of a pane."), "opens no `aicd` block this record holds"],
   ])("is a step that files an issue, with the block's lines and the reader's reason, where the block has %s, and fails nothing (S3)", (_what, lines, why) => {
     const step = only(`I found one thing.\n\n\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n\n${RECORD}`);
@@ -68,6 +73,25 @@ describe("what a stage met outside its work item", () => {
       how: `Owlery could not read the block that hands it over. Its lines: ${INSIDE.join(" / ")} / \`\`\` / It also loses the first.`,
       grounds: "Owlery sorted it to an issue, since it could not read what the proofer says it costs: its lines do not make one block.",
     });
+  });
+
+  it("is a step that files an issue where another key stands in place of `met:`, with every line of the block (S3)", () => {
+    const lines = INSIDE.with(0, "finding: The archive loses the last lines of a pane.");
+    const step = only(`\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`);
+    expect([step.does, step.how]).toEqual([`${FILES}one Owlery could not read.`, `Owlery could not read the block that hands it over. Its lines: ${lines.join(" / ")}`]);
+  });
+
+  it("is one where a line above it opens a block of a kind the role hands over nowhere, and stays in the answer of the role that does (S3)", () => {
+    const answer = `\`\`\`aicd\nseverity: should\n${INSIDE.join("\n")}\n\`\`\`\n`;
+    expect(metFindingsOf(answer, "crafter").steps.map(({ does }) => does)).toEqual([`${FILES}The archive loses the last lines of a pane.`]);
+    // The reader of the round's record refuses the line and says so.
+    expect(metFindingsOf(answer, "proofer")).toEqual({ steps: [], rest: answer });
+  });
+
+  it("is read whole where a value holds a line end of Unicode's, which ends no line of Markdown and which no value of the record may hold (S2, S3)", () => {
+    const step = only(LOSES.replace("the last", "the\u2028last"));
+    expect(step).toEqual(only(LOSES));
+    expect(readDecisionRecord(withStep("", { ...step, by: "proofer" }))).toMatchObject({ refusals: [], steps: [{ does: step.does }] });
   });
 
   it("says so of a block whose `met:` line holds nothing, or that holds none", () => {
@@ -91,8 +115,10 @@ describe("what a stage met outside its work item", () => {
   });
 
   it("takes no quotation of a block, in a longer fence or in a comment, no block of another kind and no other fence for a finding, and gives such an answer back as it stands (S4)", () => {
-    const quoted = `The rule shows:\n\n\`\`\`\`markdown\n${LOSES}\`\`\`\`\n`;
+    const quoted = `The rule shows:\n\n\`\`\`\`markdown\n${LOSES}\`\`\`\`\n\n~~~aicd\n${LOSES}~~~\n`;
     const others = [askBlock({ asks: "Which store?", grounds: "The frame names none." }), leavesBlock("Publish the page.", "`make`", "It leaves the machine."), "```yaml\nmet: yes\n```\n", "```aicd\nsettles: 1 follow-up\ngrounds: It is large.\ncosts: loses\n```\n"];
+    // A block of another kind with a line of this one is its own reader's to refuse, so its question or its action is not lost to a finding.
+    others.push(...[others[0]!, others[1]!, closesBlock(1, "rejected")].map((block) => block.replace(/```\n?$/u, "met: The archive loses a line.\ncosts: loses\n```\n")));
     for (const answer of ["", "The build is done.", "no end\r\nhere", quoted, `<!--\n${LOSES}-->\n`, `${others.join("\n")}\n${RECORD}`]) expect(metFindingsOf(answer, "crafter")).toEqual({ steps: [], rest: answer });
   });
 

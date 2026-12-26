@@ -16,6 +16,7 @@ import { DESTINATION_LABELS } from "../../shared/protocol-route";
 import { OWL_CHAIN_SKELETON, SKELETONS, type SkeletonName } from "../../shared/protocol-skeletons";
 import { type JudgedModel, MODEL_CHOICES, type StageName, isModelChoice } from "../../shared/stage-models";
 import { rangeWords } from "../../shared/stage-ranges";
+import { isFindingStep } from "../../shared/finding-step";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
 import { CONVERGENCE_BLOCK, FOLD_BLOCK, type FindingKind, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, field, listed as kindsListed } from "../record-blocks";
@@ -373,10 +374,12 @@ export function rulingsOf(answer: string, questions: number, defers = false): Ru
     if (rulings.has(question)) throw new ChainStop(`its answer rules on question ${digits} twice`);
     if (ruling === "defer" && !defers) throw new ChainStop(`its answer rules on question ${digits} as \`defer\`, which only the ruling on an inspector's question past the ceiling of rulings may give`);
     const value = (key: string): string => field(block, key)?.value ?? "";
+    // As a step a role leaves by its answer (`answers.ts#leftStepsOf`): an action that opened as a finding's step does would hold no merge.
+    const does = value("does:").trim();
     rulings.set(
       question,
       ruling === "step"
-        ? { question, is: "step", does: value("does:"), how: value("how:"), grounds: value("grounds:") }
+        ? { question, is: "step", does: isFindingStep({ does, by: null }) ? `Take this action: ${does}` : does, how: value("how:"), grounds: value("grounds:") }
         : ruling === "defer"
           ? { question, is: "defer", grounds: value("grounds:") }
           : { question, is: ruling as "default" | "scope" | "answered" | "chosen", decided: value("decided:"), grounds: value("grounds:"), heavy: field(block, "heavy:")?.value ?? null },

@@ -20,6 +20,8 @@ import { bareRemote } from "./chain-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
 import type { BaseTestRunner } from "../src/daemon/test-runner";
 import type { BackFinding } from "../src/shared/protocol-back-records";
+import { FILING_STEP_OPENS } from "../src/shared/filing-step";
+import { FILES_OUTSIDE_OPENS, KEPT_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { BACK, BACK_PART, BASE, BLOCK, DIRECTORY, ENTRIES, FIXED, GATE, NAME, OLDER, RECORDS, SECTION } from "./pull-request-cases";
@@ -584,6 +586,11 @@ describe("the body of a pull request", () => {
     expect([least.startsWith(`${first}\n\n${SECTION}\n\n${BACK_OPEN}\n`), least.endsWith(`${held("## Decided without asking", "decisions.md")}\n`)]).toEqual([true, true]);
     // A body whose inspection section is replaced keeps it as it stands.
     expect(withInspectionSection(body, SECTION).startsWith(`${first}\n\n${SECTION}`)).toBe(true);
+    // A finding a step holds is posted nowhere: neither one a role met outside the work, of either kind, nor the step that files a round's.
+    const findings = [`${FILES_OUTSIDE_OPENS}The page shows a token.`, `${KEPT_OUTSIDE_OPENS}The list is slow.`, `${FILING_STEP_OPENS} of round 1 that goes to one: round-1#2.`].reduce((held, does) => withStep(held, { does, how: "Open the page.", grounds: "Owlery sorted it.", by: "owlery" }), text);
+    expect(pullRequestBody(await bodyRecords(made.repo, records(made, { decisions: findings }), DIRECTORY), BACK).startsWith(`${first}\n\n${SECTION}`)).toBe(true);
+    const alone = pullRequestBody(await bodyRecords(made.repo, records(made, { decisions: withStep(DECISIONS, { does: `${FILES_OUTSIDE_OPENS}The page shows a token.`, how: "Open it.", grounds: "Owlery sorted it.", by: "crafter" }) }), DIRECTORY), BACK);
+    expect([alone.startsWith(SECTION), alone.includes("shows a token")]).toEqual([true, false]);
     const plain = await bodyRecords(made.repo, records(made, { decisions: DECISIONS }), DIRECTORY);
     expect([plain.heavy, plain.steps, pullRequestBody(plain, BACK).startsWith(SECTION)]).toEqual([[], [], true]);
   });

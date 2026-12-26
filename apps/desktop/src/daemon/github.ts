@@ -44,6 +44,7 @@
 import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
+import { isFindingStep } from "../shared/finding-step";
 import { INSPECTION_CHECK, type MergeState, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
 import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
@@ -563,7 +564,7 @@ export interface BodyRecords {
   decisions: { decided: string; grounds: string; state: string }[];
   /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which the composer sets over what `bodyRecords` reads (`pull-request-send.ts#clearedBody`). */
   heavy: { id: number; decided: string; heavy: string; grounds: string; waits?: true }[];
-  /** Each step of `decisions.md` that stands `left`: what it does, how the person takes it, and why. */
+  /** Each step of `decisions.md` that stands `left`, but for those that hold a finding (`shared/finding-step.ts#isFindingStep`): what it does, how the person takes it, and why. A finding holds no merge, and its text may tell of a defect that nobody has mended, so Owlery posts none. */
   steps: { does: string; how: string; grounds: string }[];
   /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
   shots: string | null;
@@ -600,7 +601,7 @@ export async function bodyRecords(worktree: string, head: string, directory: str
     gate: run === undefined ? null : gfmLines(gateText).slice(run.line - 1, run.end),
     decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
     heavy: (record?.decisions ?? []).flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds }] : [])),
-    steps: (record?.steps ?? []).flatMap(({ does, how, grounds, state }) => (state === "left" ? [{ does, how, grounds }] : [])),
+    steps: (record?.steps ?? []).flatMap(({ does, how, grounds, by, state }) => (state === "left" && !isFindingStep({ does, by }) ? [{ does, how, grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
   };
@@ -694,7 +695,7 @@ const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands as 
  * and outside both of Owlery's pairs of markers: each heavy decision that
  * stands decided, with why it is costly to undo, its grounds and, where the
  * merge given to Owlery waits for its read, where that is, then each
- * step left for the person, with how they take it and why, under
+ * step left for the person that holds no finding (`BodyRecords.steps`), with how they take it and why, under
  * `## Read before merging`. Null where neither stands. Every line it writes
  * opens with `#` or `-`, is two spaces and a word, or is empty, so none is a
  * marker line.

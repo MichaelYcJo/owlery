@@ -43,12 +43,13 @@ const ELSEWHERE = new RegExp(`${PATH_OPENS}/(?:private|tmp|var|Volumes)/[^\\s\`'
  * A text of a step without the places of this machine, since what is copied
  * is posted. A path inside one of `folders`, the worktree and the repository,
  * is written from the repository's top, a folder of a person's home `~`, and
- * any other path of `ELSEWHERE` as `<a path of this machine>`.
+ * any other path of `ELSEWHERE` as `(a path of this machine)`.
  */
 function posted(text: string, folders: readonly string[]): string {
   const inside = folders.filter((folder) => folder !== "" && folder !== "/").sort((a, b) => b.length - a.length);
   const from = inside.reduce((said, folder) => said.replace(new RegExp(`(?:/private)?${folder.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}(?:(/)(?=[^\\s\`'"),;])|(?![\\w@+-]|\\.\\w))`, "gu"), (_, inner: string | undefined) => (inner === undefined ? "." : "")), text);
-  return from.replace(HOME, "~").replace(ELSEWHERE, "<a path of this machine>");
+  // In parentheses: between `<` and `>` the words are a tag of HTML, which an issue shows as nothing.
+  return from.replace(HOME, "~").replace(ELSEWHERE, "(a path of this machine)");
 }
 
 /**

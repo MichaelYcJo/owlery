@@ -60,7 +60,7 @@ describe("the issue Owlery proposes for a finding", () => {
     ["the worktree and the repository, from the repository's top", "In /Users/x/w/t1, run /Users/x/w/t1/bin/go and /Users/x/repo/a.ts. See `/private/var/w/a.ts` of /var/w.", "In ., run bin/go and a.ts. See `a.ts` of .."],
     ["another folder whose name goes on from the worktree's", "Open /Users/x/w/t10/a.ts and /Users/x/w/t1-b.", "Open ~/w/t10/a.ts and ~/w/t1-b."],
     ["a person's home", "Read `/Users/x/.app/s.json`, file:///Users/x/a and cc -I/Users/x/inc.", "Read `~/.app/s.json`, file://~/a and cc -I~/inc."],
-    ["a temporary file and a mounted disk", "Run \"/private/tmp/s-501/go.sh\" over /var/folders/q/T/a, /tmp/b and /Volumes/Disk/c.", 'Run "<a path of this machine>" over <a path of this machine>, <a path of this machine> and <a path of this machine>'],
+    ["a temporary file and a mounted disk", "Run \"/private/tmp/s-501/go.sh\" over /var/folders/q/T/a, /tmp/b and /Volumes/Disk/c.", 'Run "(a path of this machine)" over (a path of this machine), (a path of this machine) and (a path of this machine)'],
     ["nothing that is no place of this machine", "Open src/tmp/a.ts, ./var/b, ~/x, /etc/hosts, `/dev/null`, https://a.example/tmp/b and the route /users/1.", "Open src/tmp/a.ts, ./var/b, ~/x, /etc/hosts, `/dev/null`, https://a.example/tmp/b and the route /users/1."],
   ])("holds no path of this machine: %s", (_what, said, posts) => {
     const issue = findingIssue({ does: `${KEPT.does.split(": ")[0]!}: ${said}`, how: said }, "b", ["/Users/x/w/t1", "/Users/x/repo", "/var/w", ""])!;

@@ -8,7 +8,7 @@
 // adapter, and no case starts an agent.
 import { afterEach, describe, expect, it } from "vitest";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
-import { builds, clean, crafterRouting, fixes, framedFiles, judges, linedRecord, metBlock, noted, planOf, roles, roundRecord, runSection } from "./chain-roles";
+import { askBlock, builds, clean, crafterRouting, fixes, framedFiles, judges, leavesBlock, linedRecord, metBlock, noted, planOf, roles, roundRecord, runSection } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, commitAll, status, write } from "./chain-work-item";
 import { DECISIONS, ROUND, ended, readsHead, recorded, under } from "./cut-stages";
@@ -44,7 +44,9 @@ describe("a finding a stage of the chain met outside its work item", () => {
           for (const [file, text] of Object.entries(framedFiles(planOf([""])))) if (file.startsWith("frame/")) write(cwd, `${DIRECTORY}/${file}`, text);
           return metBlock("The framer's finding.", "stops");
         },
-        crafter: (cwd, prompt) => `${builds(cwd, prompt) ?? ""}\n${metBlock("The build's finding.", "convenience")}`,
+        // The finding's fence never closes, and an action and a question stand under it.
+        crafter: (cwd, prompt) => `${builds(cwd, prompt) ?? ""}\n${metBlock("The build's finding.", "convenience").replace(/```\n$/u, "")}\n${leavesBlock("Publish the page.", "`make`", "It leaves the machine.")}\n${askBlock({ asks: "Which store?", grounds: "The frame names none." })}`,
+        orchestrator: judges,
         proofer: clean,
       }),
     );
@@ -55,10 +57,11 @@ describe("a finding a stage of the chain met outside its work item", () => {
     write(worktree, `${DIRECTORY}/issue.md`, "# Issue #52: a role session frames the work\n");
     commitAll(worktree, "chore: declare the work item's routing");
     expect(await c.startChain(1)).toBe("done");
-    expect(stagesOf(await ended(c))).toEqual(["rested", ["frame finished", "build finished", "round finished"]]);
+    expect(stagesOf(await ended(c))).toEqual(["rested", ["frame finished", "build finished", "ruling finished", "round finished"]]);
     expect(added(worktree, "chore: record the frame of the work item")).toEqual([[`${FILES}The framer's finding.`, "framer"]]);
-    expect(added(worktree, "chore: record phase 1 of the build")).toEqual([[`${KEPT}The build's finding.`, "crafter"]]);
-    expect(recorded(worktree).steps).toHaveLength(2);
+    expect(added(worktree, "chore: record phase 1 of the build")).toEqual([["Publish the page.", "crafter"], [`${KEPT}The build's finding.`, "crafter"]]);
+    expect(recorded(worktree).steps).toHaveLength(3);
+    expect(recorded(worktree).stageQuestions.map(({ asks }) => asks)).toEqual(["Which store?"]);
   });
 
   it("is a step by the role, in the commit of the round's record, of the judgment's, of the fix pass's and of the verdict, and the inspection stands cleared at the head (S1, S6)", async () => {

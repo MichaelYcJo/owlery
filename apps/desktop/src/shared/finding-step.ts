@@ -1,9 +1,11 @@
 // Which step left for the person holds a finding, and of which kind: one that
 // files an issue, or one that keeps a finding in the work item's list. Both
 // kinds are told by what the step's `does:` opens with, whoever left it, so a
-// step reads the same from the daemon, the window and any later build. The
-// step that files the follow-up issues of a review round is
-// `filing-step.ts`'s, and is one that files an issue here.
+// step reads the same from the daemon, the window and any later build. An
+// action a role leaves in its answer (`chain/answers.ts#leftStepsOf`) or by a
+// ruling (`chain/judgments.ts#rulingsOf`) is given words of Owlery's in front
+// where it would open so. The step that files the follow-up issues of a
+// review round is `filing-step.ts`'s, and is one that files an issue here.
 import { isFilingStep } from "./filing-step";
 import type { LeftStep } from "./protocol-decisions";
 

@@ -19,7 +19,7 @@
 import { FILES_OUTSIDE_OPENS, KEPT_OUTSIDE_OPENS } from "../../shared/finding-step";
 import { LINES_WITH_ENDS } from "../decision-record-text";
 import { type Fence, containerOf, fenceCloses, fenceOpener, gfmLines, stripped, walk } from "../markdown-walk";
-import { MET_BLOCK, OPENER, field, read } from "../record-blocks";
+import { ACCOUNT_BLOCK, ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, FAILURE_CLOSE_BLOCK, FOLD_BLOCK, type Kind, LEAVES_BLOCK, MET_BLOCK, NO_MERGE_BLOCK, OPENER, RECOMMEND_ANSWER_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, VERDICT_BLOCK, field, read } from "../record-blocks";
 import type { LeavesStep } from "./answers";
 
 /** The findings of an answer: a step for each, in the answer's order, and the answer without their blocks, which is the answer itself where it holds none. */
@@ -32,11 +32,10 @@ export interface MetFindings {
 const BLOCK_WORDS: readonly string[] = ["aicd", "iadd"];
 /** The heading a stage's own record opens with in its answer, a round's (`answers.ts#roundRecordOf`) or an inspection's (`inspection-records.ts#sectionOf`), which no block of a finding holds. */
 const RECORD_HEADING = /^(?:# Review round |## Run )/u;
-/** A line of a block that bears one of the kind's keys, however the key is spelt around its colon. */
-const KEYED = new RegExp(`^(${[...MET_BLOCK.keys.keys()].map((key) => key.slice(0, -1)).join("|")})\\s*:\\s*(.*)$`, "iu");
-
-/** A line without the indentation, the quote marks and the list marker in front of it. */
-const bare = (line: string): string => line.slice(containerOf(line).length);
+/** A line of a block that bears one of the kind's keys, however the key is spelt around its colon, in bold or as code too. */
+const KEYED = new RegExp(`^[*_\`]*(${[...MET_BLOCK.keys.keys()].map((key) => key.slice(0, -1)).join("|")})[*_\`]*\\s*:[*_\`]*\\s*(.*)$`, "iu");
+/** A line without the indentation, the quote marks and the list marker in front of it, and with a space for each Unicode line end inside it: Markdown ends no line there, and the record's reader takes no value that holds one. */
+const bare = (line: string): string => line.slice(containerOf(line).length).replace(/[\u2028\u2029]/gu, " ");
 /** The first word after a fence's run, in lower case. */
 const wordOf = (line: string, { length }: Fence): string => (stripped(line.slice(length)).split(/\s/u)[0] ?? "").toLowerCase();
 /** The keys the lines bear, in their order. */
@@ -63,11 +62,30 @@ function extentOf(lines: readonly string[], first: number, opener: Fence): { end
   return { end, next: end, closed: false };
 }
 
-/** Whether a fence's content hands a finding over: in a fence that opens as a block does, one whose first line bears a key of the kind and that holds a `met:` or a `costs:` line; in any other, one that holds both, and no fence above them, which would make the lines a quotation of a block. */
-function handsOver(content: readonly string[], word: string): boolean {
+/**
+ * Whether a fence's content hands a finding over. In a fence that opens as a
+ * block does, one that holds a `met:` line does, whatever stands above it,
+ * and so does one that holds a `costs:` line beside a `where:` or a `shown:`
+ * line or under a first line that bears a key of the kind. In any other fence
+ * one that holds both `met:` and `costs:` does. A block of another kind that
+ * Owlery reads in the role's answer, which its first line tells, does not,
+ * and nor does one with a fence above the first of its keys, which makes the
+ * lines a quotation of a block.
+ */
+function handsOver(content: readonly string[], word: string, role: string): boolean {
+  if (fenceOpener(content.find((line) => KEYED.test(line) || fenceOpener(line) !== null) ?? "") !== null) return false;
   const keys = keysOf(content);
-  if (!BLOCK_WORDS.includes(word)) return keys.includes("met") && keys.includes("costs") && fenceOpener(content.find((line) => KEYED.test(line) || fenceOpener(line) !== null) ?? "") === null;
-  return KEYED.test(content.find((line) => stripped(line) !== "") ?? "") && (keys.includes("met") || keys.includes("costs"));
+  if (!BLOCK_WORDS.includes(word)) return keys.includes("met") && keys.includes("costs");
+  const first = content.find((line) => stripped(line) !== "") ?? "";
+  // Such a block is its own reader's, which refuses a line that is none of its kind's. One of a kind Owlery reads in no answer of the role has no reader.
+  const readOf: Readonly<Record<string, readonly Kind[]>> = {
+    crafter: [CLOSING_BLOCK, FAILURE_CLOSE_BLOCK, ACCOUNT_BLOCK, NO_MERGE_BLOCK],
+    proofer: ROUND_RECORD,
+    orchestrator: [CONVERGENCE_BLOCK, FOLD_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, ROUTE_ANSWER_BLOCK, RECOMMEND_ANSWER_BLOCK],
+    inspector: [VERDICT_BLOCK],
+  };
+  if ([ASK_BLOCK, LEAVES_BLOCK, ...(readOf[role] ?? [])].some(({ opener }) => first.startsWith(opener))) return false;
+  return keys.includes("met") || (keys.includes("costs") && (KEYED.test(first) || keys.includes("where") || keys.includes("shown")));
 }
 
 /** A text as a sentence, with a full stop at its end where it holds no end of its own. */
@@ -110,7 +128,7 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
     if (opener !== null) {
       const extent = extentOf(lines, at, opener);
       const content = lines.slice(at + 1, extent.end).map(bare);
-      if (handsOver(content, wordOf(line, opener))) {
+      if (handsOver(content, wordOf(line, opener), role)) {
         steps.push(stepOf(content, role));
         at = extent.next;
         continue;

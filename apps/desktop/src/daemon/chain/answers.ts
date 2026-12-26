@@ -10,6 +10,7 @@ import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-ch
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { PermissionAction } from "../adapters/adapter";
 import { gfmLines } from "../markdown-walk";
+import { isFindingStep } from "../../shared/finding-step";
 import { ASK_BLOCK, CLOSING_BLOCK, LEAVES_BLOCK, type Block, type Kind, field, read } from "../record-blocks";
 import { type FindingsRecord, type RecordClose, withCloses } from "../record-closes";
 import { REFUSAL_RULES, type RefusalRule } from "../role-grants";
@@ -75,11 +76,17 @@ export function asksOf(answer: string): Ask[] {
 /**
  * The actions that leave the machine a stage's answer prepares and leaves
  * for the person, each a `leaves:` block, in the answer's order: what each
- * does, how the person takes it and why. It throws a `ChainStop` where the
- * reader refuses such a block.
+ * does, how the person takes it and why. Where its words open as a finding's
+ * step does, they stand behind words of Owlery's, since that opening alone
+ * tells a finding's step, which holds no merge. It throws a `ChainStop` where
+ * the reader refuses such a block.
  */
 export function leftStepsOf(answer: string): LeavesStep[] {
-  return blocksOf(answer, LEAVES_BLOCK, "its answer's step").map((block) => ({ does: field(block, "leaves:")?.value ?? "", how: field(block, "how:")?.value ?? "", grounds: field(block, "grounds:")?.value ?? "" }));
+  return blocksOf(answer, LEAVES_BLOCK, "its answer's step").map((block) => {
+    // Trimmed as the record writes it, so the opening is read as it will stand there.
+    const does = (field(block, "leaves:")?.value ?? "").trim();
+    return { does: isFindingStep({ does, by: null }) ? `Take this action: ${does}` : does, how: field(block, "how:")?.value ?? "", grounds: field(block, "grounds:")?.value ?? "" };
+  });
 }
 
 /** What a sentence on a pass's closes calls the record and one of its findings: the round record and a finding, or a batch's record and a comment. */
