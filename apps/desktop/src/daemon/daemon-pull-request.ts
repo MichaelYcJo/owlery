@@ -27,7 +27,7 @@
 // (`PullRequestUses`). What it alone reads and writes stands here.
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { HeavyRead } from "../shared/protocol-decisions";
@@ -52,7 +52,7 @@ import type { CutStageFilesSubject } from "./cut-stage-files";
 import type { WordSubject } from "./daemon-word";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { type HeadRecord, headRecord } from "./branch-record";
-import { RECORD_FILE, ROUTING_FILE, workItemDirectory } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import { routeRows } from "./routing-declaration";
 import type { DraftsDoes } from "./daemon-drafts";
 import type { PublishDraftDoes } from "./daemon-publish-draft";
@@ -69,13 +69,13 @@ import { readForMerge } from "./merge-reads";
 import { type MergeTurn, MergeTurns, mergeOrder, unreadSays } from "./merge-turns";
 import { clearedBody, followCleared, sendHead } from "./pull-request-send";
 import { type BaseTestRunner, baseTestRunner, namedCheck, testRunnerAt } from "./test-runner";
-import { type MergeAsk, type RewriteReads, type SaidRewrite, type WatchReads, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadStands, unrewrittenSays, watches } from "./pull-request-watch";
+import { type MergeAsk, type RewriteReads, type SaidRewrite, type WatchReads, fileHere, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadStands, unrewrittenSays, watches } from "./pull-request-watch";
 import type { HeavyReads } from "./heavy-reads";
 import type { Ledger } from "./ledger";
 import { ArchivedPullRequest } from "./archived-pull-request";
 import { MergedMeanwhile } from "./merged-meanwhile";
 import { mergedInRepository } from "./merged-of-branch";
-import { type RecordPlace, placePath } from "./record-source";
+import { type RecordPlace, directoryFromTop, placePath } from "./record-source";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
 import { fileAt, worktreeHead } from "./commit-reads";
@@ -664,8 +664,9 @@ export class PullRequestSubject {
    * what it found of the merge (`base-bring-up.ts#TurnRead`), for a turn of a
    * base the work item holds (`BringUpSubject.onRead`). The read cannot judge the
    * merge where the worktree's folder is gone, git gives no head of the
-   * branch, the worktree holds no one directory of its records or an error
-   * ends the reads of the clone. Where the merge is owed, it first tells what a stage
+   * branch or an error ends the reads of the clone. Where the head holds no one
+   * directory of the work item it holds no inspection either, and `mergeOwed`
+   * says that, or what comes before it. Where the merge is owed, it first tells what a stage
    * left that the daemon's end cut or whose commit still waits, and where that told something, or could
    * not, it asks no merge and holds why
    * (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). It then asks the
@@ -703,21 +704,21 @@ export class PullRequestSubject {
     }
     let head: string | null;
     let given: Omit<MergeAsked, keyof MergeStands | "reads">;
-    let recorded: HeadRecord;
+    let recorded: HeadRecord | null;
     let owed: MergeOwed;
     try {
       head = await branchHead(repository.folder, item.branch);
-      const at = head === null ? null : await headRecord({ repo: repository.folder, branch: item.branch }, head);
-      const rows = at === null ? null : routeRows(at.routing ?? "");
-      if (head === null || at === null || rows?.merge !== "Owlery" || this.directoryOf(item) !== at.directory) {
+      recorded = head === null ? null : await headRecord({ repo: repository.folder, branch: item.branch }, head);
+      // A head with no one directory of the work item holds no routing and no inspection, so the merge the person chose is judged as their choice has it, and `mergeOwed` says what it waits for first.
+      const rows = recorded !== null ? routeRows(recorded.routing ?? "") : mergeChosen(item) ? { merge: "Owlery" as const, destination: OPEN_PULL_REQUEST } : null;
+      // Where the routing at the head names another party, nothing was asked of Owlery.
+      if (head === null || rows?.merge !== "Owlery") {
         await this.bringUp.onRead(item.id, { given: false });
-        // A merge the person gave Owlery says why it waits. Where the routing at the head names another party, nothing was asked of Owlery.
-        if (head === null || !mergeChosen(item) || (at !== null && rows?.merge !== "Owlery")) return read;
-        const apart = recordUnplacedSays(item.branch, at === null);
-        return { ...read, held: apart, personHold: "record", recordHold: { apart } };
+        return read;
       }
-      const [inspection, facts, chosenBase] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null), mergeChosen(item) ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null]);
-      recorded = at;
+      // The inspection is the one the merge's own commit holds, whatever the worktree still names.
+      const place = recorded === null ? null : { folder: item.worktree, directory: join(item.worktree, recorded.directory) };
+      const [inspection, facts, chosenBase] = await Promise.all([this.inspectionOf(item, head, place), repositoryFacts(cli).catch(() => null), mergeChosen(item) ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null]);
       given = { merge: rows.merge, destination: rows.destination, chosenBase, pullRequest: viewed, head, pushed: read.pushed, inspection, testRunner, facts };
       owed = mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, recorded), reads: null });
     } catch (error) {
@@ -725,7 +726,8 @@ export class PullRequestSubject {
       await this.bringUp.onRead(item.id, { given: false });
       return read;
     }
-    const found: TurnRead = given.destination === OPEN_PULL_REQUEST && mergeChosen(item) && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
+    const placed = recorded !== null && directoryFromTop(item) === recorded.directory;
+    const found: TurnRead = placed && given.destination === OPEN_PULL_REQUEST && mergeChosen(item) && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
     const at = { head: viewed.head, unended: () => readRunUnended((group, call, args) => ghCall(cli, group, call, args), viewed.head) };
     const asked = mergeTurn(owed, head, viewed, this.askBefore(item.id, viewed));
     if ("holds" in asked) {
@@ -797,7 +799,7 @@ export class PullRequestSubject {
    * before the call. What it takes once beside them stands at the head it
    * names to GitHub, or is what GitHub answered.
    */
-  private mergeStands(asked: Held["item"], base: string, { directory, record }: HeadRecord): MergeStands {
+  private mergeStands(asked: Held["item"], base: string, recorded: HeadRecord | null): MergeStands {
     const held = this.store.workItem(asked.id);
     // A work item the store holds no more is delegated by nobody.
     if (held === undefined) return { chosen: false, personMerges: [], releaseHold: null, unread: { heavy: 0, steps: 0, refused: [] } };
@@ -807,18 +809,25 @@ export class PullRequestSubject {
       this.broadcastInbox();
     }
     const read = this.recordsRead.get(item.id);
-    const path = `${directory}/${RECORD_FILE}`;
-    const counted = unreadBeforeMerge({ read: read && { decisions: this.heavyReads.marked(item.id, read.decisions), steps: read.steps, unread: read.unread }, committed: "text" in record ? record.text : null, text: this.word.recordText(held), path, holds: (decision) => this.heavyReads.holds(item.id, decision) });
+    const text = this.word.recordText(held);
+    const branch = item.branch ?? asked.branch ?? "";
+    const path = recorded === null ? RECORD_FILE : `${recorded.directory}/${RECORD_FILE}`;
+    const unreadable = recorded !== null && "cannotRead" in recorded.record ? recorded.record.cannotRead : null;
+    // Beside a head whose record was not read, the worktree's own is counted alone, so nothing of it stands as owed to that commit.
+    const committed = recorded !== null && "text" in recorded.record ? recorded.record.text : text;
+    const counted = unreadBeforeMerge({ read: read && { decisions: this.heavyReads.marked(item.id, read.decisions), steps: read.steps, unread: read.unread }, committed, text, branch, path, holds: (decision) => this.heavyReads.holds(item.id, decision) });
     // The directory can go, or a second one come, in any wait too. What it held is then no record with nothing in it.
-    const apart = item.branch === null || this.directoryOf(item) !== directory ? recordUnplacedSays(item.branch ?? "", false) : "cannotRead" in record ? headUnreadSays(path, record.cannotRead) : undefined;
+    const apart = (recorded === null ? null : this.unplacedOf(item, branch, recorded.directory)) ?? (unreadable === null ? undefined : headUnreadSays({ branch, path, file: fileHere(text, counted.refused.length > 0) }, unreadable));
     const unread = apart === undefined ? counted : { ...counted, apart };
     return { chosen: mergeChosen(item), personMerges: this.repositories.personMergesOf(repository.folder), releaseHold: this.releaseHold(repository.id, base), unread };
   }
 
-  /** The work item's directory in its worktree, from the worktree's top as git names a path, or null where the worktree holds no one directory that names the branch (`decision-record.ts#workItemDirectory`). */
-  private directoryOf({ worktree, branch }: Held["item"]): string | null {
-    const directory = workItemDirectory(worktree, branch);
-    return directory === null ? null : relative(worktree, directory).split(sep).join("/");
+  /** Why the merge is held where the worktree's one directory that names the branch is not `directory`, the head's (`says.ts#recordUnplacedSays`), or null where it is. */
+  private unplacedOf(item: Held["item"], branch: string, directory: string): string | null {
+    const naming = workItemDirectories(item.worktree, item.branch).map((each) => placePath({ folder: item.worktree, directory: each }));
+    if (naming.length === 1 && naming[0] === directory) return null;
+    const lost = naming.includes(directory) ? null : existsSync(join(item.worktree, directory)) ? `${directory}/${ROUTING_FILE}` : directory;
+    return recordUnplacedSays({ branch, directory, lost, others: naming.filter((each) => each !== directory) });
   }
 
   /** Which heavy decisions of the work item the person has not read, for the body of its pull request, or null where the person did not give Owlery its merge. */

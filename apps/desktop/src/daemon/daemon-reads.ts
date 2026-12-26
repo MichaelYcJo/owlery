@@ -103,7 +103,7 @@ export interface ReadsUses {
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the reads call, by the name the root holds each subject under. */
-  record: Pick<RecordSubject, "readRecord" | "readAtHead" | "goneByHand" | "placeOf" | "flushTimes">;
+  record: Pick<RecordSubject, "judgeAtHead" | "readRecord" | "readAtHead" | "goneByHand" | "placeOf" | "flushTimes">;
   repositories: Pick<RepositoriesSubject, "readRecords">;
   word: Pick<WordSubject, "readOwedAt">;
   /** What the clients were told of why a person's hand act is held in a work item. */
@@ -362,7 +362,10 @@ export class ReadsSubject {
       this.aheadCounts.set(item.id, distance);
       this.commitCounts.set(item.id, count);
       if (reading === undefined) this.branches.delete(item.id);
-      else this.branches.set(item.id, reading);
+      else {
+        this.branches.set(item.id, reading);
+        if (held !== undefined && held.head !== reading.head) this.record.judgeAtHead(item.id);
+      }
       return true;
     };
     // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read. An inspection can lapse at such a move too (`base-gained.ts`), so where the count ahead changed it is read again with what is read by it.

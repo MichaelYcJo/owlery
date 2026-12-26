@@ -16,7 +16,7 @@ import type { Decision, HeavyRead, LeftStep, Unread } from "../shared/protocol-d
 import type { PersonHold, PullRequest, RecordHold } from "../shared/protocol-github";
 import type { RouteChoice } from "../shared/protocol-route";
 import type { MergeOwed } from "./chain/pull-request";
-import { type UnreadCounts, headApartSays } from "./chain/says";
+import { type HeadBeside, type UnreadCounts, headApartSays } from "./chain/says";
 import { type MergeCall, type OpenAfter, asksAt } from "./merge-end";
 import type { BranchReading } from "./daemon-work-items";
 import { owedWords, readDecisionRecord } from "./decision-record-text";
@@ -171,10 +171,17 @@ export interface UnreadReads {
   committed: string | null;
   /** The record's text in the worktree, or null where the worktree holds none. */
   text: string | null;
-  /** The record's path from the worktree's top, which a hold on it names. */
+  /** The branch, and the record's path from the worktree's top, which a hold on it names. */
+  branch: string;
   path: string;
   /** Whether the person read a heavy decision with these texts (`heavy-reads.ts#HeavyReads.holds`). */
   holds: (read: HeavyRead) => boolean;
+}
+
+/** What the worktree's record is beside the head's, given its text, null where it holds none or nothing reads it, and whether the daemon refused it or a line of it. */
+export function fileHere(text: string | null, refused: boolean): HeadBeside["file"] {
+  if (refused) return "unread";
+  return text === null || text.trim() === "" ? "gone" : "read";
 }
 
 /**
@@ -201,8 +208,8 @@ export interface UnreadReads {
  * go out without that word. In every other state of the worktree's record,
  * which is missing, emptied, unreadable, reworded or changed in another way,
  * it is `apart`. So is a step the head holds left that the worktree's record
- * does not hold, and a line of the head's record that was not read and that the
- * worktree's record does not hold for the same reason.
+ * does not hold, and each line of the head's record that was not read,
+ * whatever the worktree's holds, since only a commit ends that one.
  * A filing step is counted neither left nor marked: the issues it files
  * change nothing of the pull request, and a mark that held the merge would
  * have the person wait for what the step left alone does not hold.
@@ -223,15 +230,14 @@ export function unreadBeforeMerge(given: UnreadReads): UnreadCounts {
   const shown = (read: HeavyRead): boolean => (given.read?.decisions ?? []).some(({ id, says, heavy, state }) => state === "decided" && id === read.id && says === read.says && heavy === read.heavy);
   const alone = weighed.filter((read) => !undone.has(read.id) && !given.holds(read) && !shown(read)).length;
   const lost = head.steps.filter((step) => step.state === "left" && !isFilingStep(step) && !here.steps.some(({ id }) => id === step.id)).length;
-  const known = new Set([...here.refusals, ...here.notices].map(({ why }) => why));
-  const unread = [...head.refusals, ...head.notices].filter(({ why }) => !known.has(why)).length;
+  const unread = head.refusals.length + head.notices.length;
   return {
     heavy: (given.read?.decisions ?? []).filter(heavyUnread).length,
     steps: holding + marked,
     refused,
     ...(marked === 0 ? {} : { marked }),
     ...(reversed === 0 ? {} : { reversed }),
-    ...(alone + lost + unread === 0 ? {} : { apart: headApartSays(given.path, { heavy: alone, steps: lost, refused: unread }) }),
+    ...(alone + lost + unread === 0 ? {} : { apart: headApartSays({ branch: given.branch, path: given.path, file: fileHere(given.text, refused.length > 0) }, { heavy: alone, steps: lost, refused: unread }) }),
   };
 }
 
