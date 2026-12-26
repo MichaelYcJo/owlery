@@ -50,7 +50,7 @@ describe("a text shown to the person", () => {
     away.away();
     expect(away.look(next, "text", 40, span(0, 40))).toBe(false);
     expect(gap.look(next + SHOWN_MS, "text", 40, span(0, 40))).toBe(false);
-    expect(height.look(next, "text", 60, span(0, 60))).toBe(false);
+    expect(height.look(next, "text", 30, span(0, 30))).toBe(false);
     expect(name.look(next, "another text", 40, span(0, 40))).toBe(false);
     // What was shown of a tall text before the person looked away stays shown.
     const tall = new Shown();

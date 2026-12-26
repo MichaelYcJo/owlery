@@ -611,7 +611,8 @@ export function startApp(): void {
     await until(async () => ((await listed()).workItems.find((workItem) => workItem.id === again.id)?.inspection?.state === "cleared" ? true : undefined), `the inspection of ${CLEARED_AGAIN} read cleared again`, { poll: 100, fails: () => `the inspection of ${CLEARED_AGAIN} never read cleared again` });
 
     // The look the summary is read against, taken before any inspection but those of the work item cleared again and of the work item that offers "Open pull request": a second client of the daemon sends `looked`, and the daemon writes the look into its run folder. The page's own `looked` is held back from here on, whichever event sends it, the page that leaves among them, so no look of the page holds the inspections the run gives below.
-    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (data !== '{"type":"looked"}') send.call(this, data); }; })()`);
+    // So is its report of a heavy decision its view shows, so the line of `BUILDING` counts the decision in every theme.
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (data !== '{"type":"looked"}' && !(typeof data === "string" && data.startsWith('{"type":"decisionsRead"'))) send.call(this, data); }; })()`);
     const lookFile = join(app.userData, "run", "last-look.json");
     const lookAsked = Date.now();
     await listed({ type: "looked" });
