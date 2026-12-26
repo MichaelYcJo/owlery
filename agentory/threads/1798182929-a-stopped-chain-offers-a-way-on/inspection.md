@@ -75,3 +75,36 @@ The rows below are of the audited commit `d1f8bfdf2`, which follows the block ab
 target: d1f8bfdf2b31c4657bd51fdebd9a96ab1e35d763 against e48f916388d32a2716ef117586fc134ecea7df11
 Verdict: withheld reason: no broad run at HEAD: the gate's run at `d1f8bfdf2` failed twice in `apps/desktop/test/chain-start.test.ts:546`, and `trail/gate.md` holds no run block after the one at `17aaed441`, which commit `24b6e036` follows with `apps/desktop/src/daemon/chain/standing.ts`. The change causes the failure: `standing.ts#buildAt` starts a `rev-parse` of the base for each branch reading. (2) `changelog.md:6` says "A merge of the base is no build, as long as the base branch still stands", and `docs/architecture.md:517` with its Korean edition says "so a merge of the base is none". Neither holds where the base branch's name is one git takes and `apps/desktop/src/daemon/record-blocks.ts#ROUND_BASE` does not, with a `+`, `@`, `#`, `,` or `!` in it or a `-` at its end, as `release/1.0+rc`: `standing.ts#roundBase` then gives the commit the work started from, and `buildAt` reads that before the stored branch, so the base's own commits count as a build. The view offers "First inspection" on a branch with nothing built, and the press ran a round, the gate and an inspection and opened a pull request over the routing alone
 ```
+
+## The third inspection
+
+The rows below are of the audited commit `c7e3f7bd5`, which follows the block above by `2d001e238`, `af4cf37b3` and `c4eb0a555`, by round 8, which reads all three, and by one commit of `gaps.md` alone.
+
+### Claims re-run in the third inspection
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad gate passes, the first reason above | `trail/gate.md` | its run at `c7e3f7bd5`; `T test/chain-start.test.ts` | holds: the run's exit is 0 and its block names this commit. The file that failed passes here too |
+| A merge of the base is no build under a base branch's name that no `target:` line takes, the second reason above | `changelog.md:6`, `docs/architecture.md:517` | the probe of the second inspection again, with the base branch named `main`, `release/1.0`, `release/1.0+rc` and `feature/#12-login`, the base merged in with nothing built, then the press | holds: for each name `built` is false, no button stands, the press is refused, and no session but the route's judgment ran |
+| The four reasons of the first inspection stay answered | `changelog.md` | the other probes of the second inspection again | holds, as they gave there |
+| The cases of the repair fail without it | `trail/rounds/round-8.md`, *Confirmations* | `T test/daemon-new-inspection.test.ts test/chain-standing.test.ts` with `apps/desktop/src` of `2d001e238` | holds: the two new cases and the changed one are red, the other 42 pass |
+| No case of the repair acts before its state | `trail/rounds/round-8.md`, *Confirmations* | the same two files with 1.5 s before each `built` a branch reading gives | holds: 45 of 45 |
+
+### The change against the issue in the third inspection
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| *Done when*: the policy documents say which heads offer a way to an inspection, and whether a stopped chain restarts | `docs/architecture.md:517`, `docs/architecture.ko.md:517` | holds. The sentence on the commit that stands in for the base branch names both cases, and the two editions say the same |
+| *Done when*: and the view offers it where they say | `apps/desktop/src/shared/new-inspection.ts#inspectionOffer`, `apps/desktop/src/daemon/chain/standing.ts#buildAt` | holds: the build is read against the base round 1's record names, then the stored branch, then the commit the work started from |
+
+### Notes of the third inspection
+
+| Record | What HEAD or the issue gives |
+|---|---|
+| `changelog.md:6` and `user-flow.md`, the sentence on a merge of the base | Each now speaks of a branch no round has reviewed yet, and holds there. `gaps.md` *Not done* names what stands after a round |
+| `gaps.md`, *Not done* | It names the limit that the second inspection's notes give, a crafter's plan with the base's name gone |
+
+```aicd
+target: c7e3f7bd532dc557d02d8cadeefbd169dc893e10 against e48f916388d32a2716ef117586fc134ecea7df11
+Verdict: cleared
+```
