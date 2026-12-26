@@ -75,7 +75,7 @@ import type { Ledger } from "./ledger";
 import { ArchivedPullRequest } from "./archived-pull-request";
 import { MergedMeanwhile } from "./merged-meanwhile";
 import { mergedInRepository } from "./merged-of-branch";
-import { type RecordPlace, directoryFromTop, placePath } from "./record-source";
+import { type RecordPlace, placePath } from "./record-source";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
 import { fileAt, worktreeHead } from "./commit-reads";
@@ -726,8 +726,7 @@ export class PullRequestSubject {
       await this.bringUp.onRead(item.id, { given: false });
       return read;
     }
-    const placed = recorded !== null && directoryFromTop(item) === recorded.directory;
-    const found: TurnRead = placed && given.destination === OPEN_PULL_REQUEST && mergeChosen(item) && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
+    const found: TurnRead = given.destination === OPEN_PULL_REQUEST && mergeChosen(item) && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
     const at = { head: viewed.head, unended: () => readRunUnended((group, call, args) => ghCall(cli, group, call, args), viewed.head) };
     const asked = mergeTurn(owed, head, viewed, this.askBefore(item.id, viewed));
     if ("holds" in asked) {
