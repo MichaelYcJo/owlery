@@ -1,6 +1,6 @@
 // The sentences a person reads of a chain: its state while a stage runs or
 // waits and where it rests, why it stopped or did not start again, and the
-// decision a stage's edit of a `.env` file is recorded as, with the
+// decision a `.env` file that differs after a stage is recorded as, with the
 // errors that carry a stop and the lists a sentence names.
 import { BROAD_GATE, type ChainStageKind } from "../../shared/protocol-chain";
 import type { RoundRecord } from "../round-record";
@@ -181,23 +181,41 @@ export function ignoredSentSays(path: string): string {
   return `The branch commits ${path}, which the repository's ignore rules ignore, and Owlery sends no such file.`;
 }
 
-/** The `heavy:` line of a decision of the kind `local`, which marks an edit of a `.env` file a stage made. */
+/** The `heavy:` line of a decision of the kind `local` that names a `.env` file. */
 export const ENV_HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
 
-/** What a stage did to a `.env` file: made it, changed it or removed it on the machine, or, where a commit of the stage carries a file the worktree held unchanged before the stage, committed it. */
+/** What opens the sentence of a decision that names what the two reads around a stage differ by, from the files with what became of each. */
+export type DiffersSays = (files: string) => string;
+
+/** `DiffersSays` of a stage that ended, by its name (`stageName`). It says when the files differ, and not that the stage wrote them, which the reads do not say. */
+export function stageDiffers(stage: string): DiffersSays {
+  return (files) => `${stage} ended with ${files} since Owlery read the worktree before it`;
+}
+
+/** A stage that the daemon's end cut, as a sentence names it inside: by its name (`stageName`), or as one of no name where the chain does not say which it was. */
+export function cutNamed(stage: string | null): string {
+  return stage === null ? "a stage that the daemon's end cut" : `${stage.replace(/^[A-Z]/u, (letter) => letter.toLowerCase())}, which the daemon's end cut`;
+}
+
+/** `DiffersSays` of a stage that the daemon's end cut (`cutNamed`). */
+export function cutDiffers(stage: string | null): DiffersSays {
+  return (files) => `What differs since Owlery read the worktree before ${cutNamed(stage)}: ${files}`;
+}
+
+/** What became of a `.env` file between the two reads around a stage: it was made, changed or removed on the machine, or a commit made between them carries a file the worktree held unchanged. */
 export type EnvEditIs = "made" | "changed" | "removed" | "committed";
 
-/** Where a `.env` file a stage edited stands: a commit of the stage adds or changes it (`commit`), git ignores it and no commit of the stage carries it (`ignored`), or neither (`none`). */
+/** Where such a `.env` file stands: a commit made between the reads adds or changes it (`commit`), git ignores it and no such commit carries it (`ignored`), or neither (`none`). */
 export type EnvCarried = "commit" | "ignored" | "none";
 
-/** A `.env` file a stage edited that Owlery marks (`env-files.ts#stageEnvEdits`). */
+/** A `.env` file that differs between the two reads and that Owlery marks (`env-files.ts#stageEnvEdits`). */
 export interface EnvEdit {
   path: string;
   is: EnvEditIs;
   carried: EnvCarried;
 }
 
-/** What a stage did to the `.env` files of its worktree, from their hashes before it and after it (`commit-reads.ts#envFileHashes`): each path it made, changed or removed, in the order of its path. */
+/** What became of the `.env` files of a worktree between two reads of their hashes (`commit-reads.ts#envFileHashes`): each path made, changed or removed, in the order of its path. */
 export function envEdits(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): { path: string; is: "made" | "changed" | "removed" }[] {
   const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
   return paths.flatMap((path) => {
@@ -216,20 +234,21 @@ const CARRIED_SAYS: Record<EnvCarried, (them: string, it: string) => string> = {
 };
 
 /**
- * What the daemon records of a stage's edits of the `.env` files, as the
- * decision of the kind `local` says it: each file and what the stage did to
- * it, in the order given, then where they stand, a commit of the branch, git's
- * ignore rules or neither. Where every file stands one way, the files are
- * `it` or `them` there; otherwise each way names its files.
+ * What the daemon records of the `.env` files that differ between the two
+ * reads around a stage, as the decision of the kind `local` says it, which
+ * `differs` opens: each file and what became of it, in the order given, then
+ * where they stand, a commit of the branch, git's ignore rules or neither.
+ * Where every file stands one way, the files are `it` or `them` there;
+ * otherwise each way names its files.
  */
-export function envDecided(stage: string, edits: readonly EnvEdit[]): string {
+export function envDecided(differs: DiffersSays, edits: readonly EnvEdit[]): string {
   const ways = (["commit", "none", "ignored"] as const).flatMap((carried) => {
     const paths = edits.filter((edit) => edit.carried === carried).map(({ path }) => `\`${path}\``);
     return paths.length === 0 ? [] : [{ carried, paths }];
   });
   const pronoun = (count: number): string => (count === 1 ? "it" : "them");
   const said = ways.map(({ carried, paths }) => CARRIED_SAYS[carried](ways.length === 1 ? pronoun(edits.length) : listedWords(paths), pronoun(paths.length)));
-  return `${stage} ${listedWords(edits.map(({ path, is }) => `${is} \`${path}\``))} on the machine; ${said.join("; ")}.`;
+  return `${[differs(listedWords(edits.map(({ path, is }) => `\`${path}\` ${is}`))), ...said].join("; ")}.`;
 }
 
 /** The sentence of a parked chain that did not go on once its questions were answered: what refused the start, as a sentence of its own. */

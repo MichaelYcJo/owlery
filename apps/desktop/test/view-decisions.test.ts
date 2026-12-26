@@ -122,7 +122,7 @@ describe("the decisions made without asking", () => {
     const decisions = [
       decision(1, { kind: "chosen", says: "Keep the key optional.", heavy: "A record format.", since: NOW }),
       decision(2, { kind: "scope", says: "Leave the phone out.", since: NOW }),
-      decision(3, { kind: "local", says: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", since: NOW }),
+      decision(3, { kind: "local", says: "The build of phase 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", since: NOW }),
       decision(4, { kind: "chosen", says: "Start from main.", since: NOW }),
       decision(5, { kind: "local", says: "Review round 1 runs again whole, since its first answer was not committed.", by: "owlery", since: NOW }),
     ];

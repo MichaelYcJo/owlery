@@ -111,6 +111,10 @@ interface Unfinished {
  */
 export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   const { item } = held;
+  if (readKept(acts.runDir, item.id).is === "none") return false;
+  // A merge asked before the chain ran may write the commit's blocks into the record in its turn and give them other ids (`cut-stage-files.ts`), so what is kept is read once that turn ended.
+  await acts.turnOf(item)(() => Promise.resolve());
+  if (acts.closed()) throw new ChainStop("the daemon closed");
   const read = readKept(acts.runDir, item.id);
   if (read.is === "none") return false;
   const newest = item.chain?.stages.at(-1);
@@ -189,7 +193,7 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
 }
 
 /** Whether a listed stage is the one a kept commit records. */
-function isStage(listed: ChainStage | undefined, { stage }: KeptCommit): listed is ChainStage {
+export function isStage(listed: ChainStage | undefined, { stage }: KeptCommit): listed is ChainStage {
   return listed !== undefined && listed.kind === stage.kind && listed.round === stage.round && listed.startedAt === stage.startedAt;
 }
 

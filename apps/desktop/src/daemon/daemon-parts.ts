@@ -61,6 +61,7 @@ import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
 import type { PortClaims } from "./port-claims";
 import type { TurnBounds } from "./turn-bounds";
+import type { CutStageFilesSubject } from "./cut-stage-files";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
@@ -175,6 +176,8 @@ export interface DaemonParts {
   unsavedEdits: UnsavedEditsSubject;
   /** The readings of a draft: the loaders' reading of a client's text of a workflow file or an inspector module file, against the commit at the branch's head, which the close waits for. */
   workflowDrafts: WorkflowDraftsSubject;
+  /** What a stage left that the daemon's end cut, told in the work item's record before its chain's next stage and before a merge Owlery asks (`cut-stage-files.ts`). */
+  cutStageFiles: CutStageFilesSubject;
   /** The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with. */
   pullRequest: PullRequestSubject;
   /** The bring-up of a branch to its base: at a read of the watch whose merge is held on the base's tip, the fetch of the base, the test of its merge into the branch, and the start of the chain that merges it (`daemon-bring-up.ts`). */

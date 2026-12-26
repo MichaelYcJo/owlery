@@ -12,7 +12,9 @@
 // enter no repository inside the worktree, and `--no-show-signature` keeps a
 // `log.showSignature` of the person's from starting the program that checks
 // signatures. So what stops the chain there delays no read, and a commit the
-// person makes before they continue is told of as no agent's.
+// person makes before they continue is told of as no agent's. Where the
+// daemon ended before that read, the next one makes it from the kept read
+// (`cut-stage-files.ts`), up to the head the session left.
 import { join } from "node:path";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord } from "./decision-record-text";
@@ -51,27 +53,27 @@ async function settingsSign(worktree: string): Promise<boolean> {
   return (await git(worktree, ["config", "--type=bool", "--default=false", "--get", "commit.gpgsign"])).trim() === "true";
 }
 
-/** Whether a commit on the head's own line after `from` carries no signature, read from each commit's header, so none is checked against a key. Git indents each line of a message there, so no message reads as a header. */
-async function unsignedSince(worktree: string, from: string): Promise<boolean> {
-  const commits = (await git(worktree, ["log", "-z", "--first-parent", "--no-show-signature", "--format=raw", `${from}..HEAD`, "--"], BRANCH_OUTPUT_BYTES)).split("\0");
+/** Whether a commit on the own line of `to` after `from` carries no signature, read from each commit's header, so none is checked against a key. Git indents each line of a message there, so no message reads as a header. */
+async function unsignedSince(worktree: string, from: string, to: string): Promise<boolean> {
+  const commits = (await git(worktree, ["log", "-z", "--first-parent", "--no-show-signature", "--format=raw", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES)).split("\0");
   return commits.some((commit) => commit !== "" && !/^gpgsig(?:-sha256)? /mu.test(commit));
 }
 
 /**
  * The decision of the kind `local` a stage owes, by `by` and heavy, where a
- * commit made in the worktree since the head `from` carries no signature
- * while git's settings sign commits there. It is none where the record of
+ * commit made in the worktree since the head `from`, up to `to`, carries no
+ * signature while git's settings sign commits there. It is none where the record of
  * `directory` holds it already, as the worktree holds that record, so one
  * that a refused commit left written counts; where the stage's role writes
  * nothing or the read before its session failed (`from` null); and where git
  * cannot say, which the log then says. A stage that owes none ends as it
  * would without this read.
  */
-export async function unsignedDecision(worktree: string, from: string | null, directory: string | null, by: string): Promise<LocalDecision | null> {
+export async function unsignedDecision(worktree: string, from: string | null, directory: string | null, by: string, to = "HEAD"): Promise<LocalDecision | null> {
   if (from === null) return null;
   try {
     if (directory !== null && holdsIt(repositoryFileText(join(directory, RECORD_FILE)) ?? "")) return null;
-    if (!(await settingsSign(worktree)) || !(await unsignedSince(worktree, from))) return null;
+    if (!(await settingsSign(worktree)) || !(await unsignedSince(worktree, from, to))) return null;
     return { kind: "local", decided: UNSIGNED_DECIDED, grounds: UNSIGNED_GROUNDS, heavy: UNSIGNED_HEAVY, by };
   } catch (error) {
     console.error(`whether git signs the commits made in ${worktree} was not read: ${error instanceof Error ? error.message : String(error)}`);

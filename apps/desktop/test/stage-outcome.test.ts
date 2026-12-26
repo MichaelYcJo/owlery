@@ -15,7 +15,7 @@ import { ENV_GROUNDS, SESSION_FAILED, afterFailure, envDecision, failedStageComm
 import type { ChainStage } from "../src/shared/protocol-chain";
 
 const HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
-const LOCAL = { kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", grounds: ENV_GROUNDS, heavy: HEAVY, by: "owlery" } as const;
+const LOCAL = { kind: "local", decided: "The build of phase 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.", grounds: ENV_GROUNDS, heavy: HEAVY, by: "owlery" } as const;
 /** A second decision of the kind, as an edit of a file another program runs owes it (`run-files.test.ts`). */
 const RUNS = { ...LOCAL, decided: "The build of phase 1 ended with `.mcp.json` made since Owlery read the worktree before it." } as const;
 const STEP = { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." };
@@ -26,7 +26,7 @@ describe("what a chain's stage decides", () => {
     expect([stageRank(true), stageRank(false)]).toEqual(["running-chain", "first-stage"]);
   });
 
-  it("owes a decision of the kind `local` by the one given, heavy, naming each ignored `.env` file the stage made, changed or removed in the order given, and none where the stage edited none or the reads gave none (S5)", () => {
+  it("owes a decision of the kind `local` by the one given, heavy, naming each ignored `.env` file that was made, changed or removed in the order given, and no writer, and none where none differs or the reads gave none (S5)", () => {
     const ignored = [
       { path: ".env", is: "changed", carried: "ignored" },
       { path: "api/.env", is: "made", carried: "ignored" },
@@ -34,8 +34,8 @@ describe("what a chain's stage decides", () => {
     ] as const;
     expect(envDecision(ignored, "fix-pass", 2, "owlery")).toEqual({
       kind: "local",
-      decided: "The fix pass of round 2 changed `.env`, made `api/.env` and removed `web/.env.local` on the machine; git ignores them, so no commit carries them.",
-      grounds: "Owlery read the hash of each `.env` file of the worktree before the stage and after it, and the `.env` files the stage's commits add or change, and marks none the repository names as one it commits on purpose unless git ignores it.",
+      decided: "The fix pass of round 2 ended with `.env` changed, `api/.env` made and `web/.env.local` removed since Owlery read the worktree before it; git ignores them, so no commit carries them.",
+      grounds: "Owlery read the hash of each `.env` file of the worktree before the stage and after it, and the `.env` files that the commits made between the two reads add or change, and marks none the repository names as one it commits on purpose unless git ignores it. The reads do not say who wrote a file: the stage, the person or another program.",
       heavy: HEAVY,
       by: "owlery",
     });
@@ -47,9 +47,9 @@ describe("what a chain's stage decides", () => {
 
   it("says of a `.env` file a commit of the branch carries that Owlery sends no such file, of one no commit carries that none does, and names each file where they stand more ways than one (S1 to S4)", () => {
     const decided = (edits: Parameters<typeof envDecision>[0]): string | undefined => envDecision(edits, "build", 1, "owlery")?.decided;
-    expect(decided([{ path: ".env", is: "made", carried: "commit" }])).toBe("The build of phase 1 made `.env` on the machine; a commit of the branch carries it, and Owlery sends no such file.");
-    expect(decided([{ path: ".env", is: "made", carried: "none" }])).toBe("The build of phase 1 made `.env` on the machine; no commit carries it.");
-    expect(decided([{ path: ".env", is: "committed", carried: "commit" }, { path: ".env.local", is: "changed", carried: "commit" }])).toBe("The build of phase 1 committed `.env` and changed `.env.local` on the machine; a commit of the branch carries them, and Owlery sends no such file.");
+    expect(decided([{ path: ".env", is: "made", carried: "commit" }])).toBe("The build of phase 1 ended with `.env` made since Owlery read the worktree before it; a commit of the branch carries it, and Owlery sends no such file.");
+    expect(decided([{ path: ".env", is: "made", carried: "none" }])).toBe("The build of phase 1 ended with `.env` made since Owlery read the worktree before it; no commit carries it.");
+    expect(decided([{ path: ".env", is: "committed", carried: "commit" }, { path: ".env.local", is: "changed", carried: "commit" }])).toBe("The build of phase 1 ended with `.env` committed and `.env.local` changed since Owlery read the worktree before it; a commit of the branch carries them, and Owlery sends no such file.");
     expect(
       decided([
         { path: ".env", is: "made", carried: "commit" },
@@ -57,7 +57,7 @@ describe("what a chain's stage decides", () => {
         { path: "a/.env", is: "changed", carried: "ignored" },
         { path: "b/.env", is: "made", carried: "ignored" },
       ]),
-    ).toBe("The build of phase 1 made `.env`, removed `.env.local`, changed `a/.env` and made `b/.env` on the machine; a commit of the branch carries `.env`, and Owlery sends no such file; no commit carries `.env.local`; git ignores `a/.env` and `b/.env`, so no commit carries them.");
+    ).toBe("The build of phase 1 ended with `.env` made, `.env.local` removed, `a/.env` changed and `b/.env` made since Owlery read the worktree before it; a commit of the branch carries `.env`, and Owlery sends no such file; no commit carries `.env.local`; git ignores `a/.env` and `b/.env`, so no commit carries them.");
   });
 
   it("changes the record of decisions the stage's commit carries with a step left for each action the answer leaves, by the role, then a block for each question it asks, then the `local` decision, notes that the decision was taken in only once the change writes it, and owes no change where the stage left none of them", () => {
