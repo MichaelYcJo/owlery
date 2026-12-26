@@ -280,8 +280,8 @@ there what it takes out in return, or says why nothing can go.
 
 **A frame names the work its build waits for.** Under `frame/plan.md`
 *Overlap with the release*, after its table, one `aicd` block holds one
-line: `build-after:` and each issue whose work has to stand in the base
-before this work item's build can start, whoever does that work, each
+line: `build-after:` and the issue of each work item whose pull request has
+to merge into the base before this work item's build can start, each
 written `#<N>` and named once, separated by single spaces, as
 `build-after: #12 #34`, or `build-after: none` where the build waits for
 none. Name an issue where a build of this work reads, changes or adds to
@@ -297,7 +297,7 @@ other, so name an issue of the order only where the build cannot start
 without its work. Name no item only because it merges first in a row of that table,
 since an order that spares a merge conflict holds no build back, and no
 issue whose work the base already holds. Owlery starts no build of the work
-item before the work of each issue the block names is in the base, and your
+item before each issue the block names has merged into the base, and your
 frame does not wait for any of them. Owlery reads that block alone for it
 and no word of the table, because which row means that a build waits is
 your judgment, and the block is a line of a form.

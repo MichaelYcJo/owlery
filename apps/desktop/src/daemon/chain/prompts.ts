@@ -665,7 +665,7 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
         ]),
     "",
     ...(given.release === undefined || given.release === null ? [] : [given.release, ""]),
-    `Name in the \`${BUILD_AFTER}\` block of \`${given.frame}/${PLAN_FILE}\` each issue whose work has to stand in the base before this work item's build can start, whoever does that work, or write \`${BUILD_AFTER} none\`, as your definition states. Owlery starts no build of this work item before the work of each issue it names is in the base, and refuses the frame where the block does not read.`,
+    `Name in the \`${BUILD_AFTER}\` block of \`${given.frame}/${PLAN_FILE}\` the issue of each work item whose pull request has to merge into the base before this work item's build can start, or write \`${BUILD_AFTER} none\`, as your definition states. Owlery starts no build of this work item before each issue it names has merged, and refuses the frame where the block does not read.`,
     "",
   ].join("\n");
   return { shown, diff: "" };
