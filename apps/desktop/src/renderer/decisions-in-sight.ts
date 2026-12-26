@@ -10,16 +10,16 @@
 // window: so not under a dialog, a menu or a card, not scrolled out of the
 // column, not in a part that is hidden, and not in a window behind another
 // app's or minimised. The person was also there: since the decision first stood
-// in the view and the window last came to the front, they moved the pointer
-// within the window, pressed a key or a button, turned the wheel or dragged the
-// column's scroll bar, and an opening of the view is such an act. The words also
-// stood in sight within `ACT_MS` of an act, whatever brought them there, or
-// while a drag of the bar lasted that the person then ended. So a
-// decision made while the view stands open before an empty chair is not read,
-// nor is one that a change of the page brings into sight or uncovers there. A
-// pointer that only comes into the window is no act, nor is the window's focus:
-// the system sends both where nobody touched anything, as when what covered the
-// window goes away.
+// in the view and the window last came to the front, they pressed a key or a
+// button, turned the wheel or dragged the column's scroll bar, and an opening
+// of the view is such an act. The words also stood in sight within `ACT_MS` of
+// an act, whatever brought them there, or while a drag of the bar lasted that
+// the person then ended. So a decision made while the view stands open before
+// an empty chair is not read, nor is one that a change of the page brings into
+// sight or uncovers there. An act is an event only a hand makes. The window's
+// focus is none, and no move of the pointer is, wherever it goes: the system
+// sends both where nobody touched anything, as when a window or a screen
+// changes under a pointer that rests.
 import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, connected, held, send } from "./shared";
 import { LOOK_MS, readsOwed, sameRead, Shown, type ShownRead, type Span, unreadHeavy, withholdsLook } from "./view/sight";
@@ -41,8 +41,6 @@ let drawn: WorkItem | undefined;
 let timer: number | undefined;
 /** When the person last acted in the window, and when each decision of the view was first drawn, on the page's clock. */
 let acted = 0;
-/** Where the pointer last was on the screen, as the page was told. */
-let pointerAt = "";
 /** Whether the column's scroll bar was pressed and no release came yet. The page is sent nothing of the pointer that drags the bar until the release, so what stood in sight meanwhile counts only once that came. */
 let dragging = false;
 const firstDrawn = new Map<string, number>();
@@ -195,18 +193,8 @@ export function initDecisionsInSight(): void {
     act();
   }, true);
   for (const kind of ["pointerdown", "keydown", "wheel"]) window.addEventListener(kind, act, { capture: true, passive: true });
-  // A press on the bar is one on the column itself, and on no part of it.
+  // A press on the bar is one on the column itself, as is one between its parts.
   window.addEventListener("pointerdown", ({ target }) => (dragging = target === scroller), true);
-  const placeOf = ({ screenX, screenY }: PointerEvent): string => `${String(screenX)} ${String(screenY)}`;
-  // The browser sends a move with each coming in, at the same place, and one where the window moved under a pointer that rests.
-  window.addEventListener("pointerover", (event) => {
-    if (event.relatedTarget === null) pointerAt = placeOf(event);
-  }, { capture: true, passive: true });
-  window.addEventListener("pointermove", (event) => {
-    if (placeOf(event) === pointerAt) return;
-    pointerAt = placeOf(event);
-    act();
-  }, { capture: true, passive: true });
   window.addEventListener("focus", watch);
   window.addEventListener("blur", looked);
   window.addEventListener("pagehide", looked);
