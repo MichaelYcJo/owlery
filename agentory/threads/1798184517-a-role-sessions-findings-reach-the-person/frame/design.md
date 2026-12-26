@@ -113,6 +113,16 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   from: orchestrator의 `step` 판단도 하나를 쓰며, 지적을 `follow-up`으로 보낸 저울질이나 정리도 하나를 씁니다.
   to: orchestrator의 `step` 판단도 하나를 쓰고, 단계의 답이 작업 밖에서 만난 것마다 `met:`로 여는 블록을 주면 하나씩 쓰며, 지적을 `follow-up`으로 보낸 저울질이나 정리도 하나를 씁니다.
 - change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A delegated merge waits until the person has read every heavy decision and no step is left but one that files follow-up issues.
+  to: A delegated merge waits until the person has read every heavy decision and no step is left but one that files an issue or keeps a finding in the work item's list.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 맡긴 머지는 사람이 무거운 결정을 모두 읽고, 후속 이슈를 올리는 단계 말고는 남은 단계가 없을 때까지 기다립니다.
+  to: 맡긴 머지는 사람이 무거운 결정을 모두 읽고, 이슈를 올리는 단계와 발견한 것을 작업의 목록에 두는 단계 말고는 남은 단계가 없을 때까지 기다립니다.
+- change
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
   from: A step that files follow-up issues stays on the line until the person marks it taken, since a delegated merge does not wait for it.

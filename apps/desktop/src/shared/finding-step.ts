@@ -25,3 +25,8 @@ export function filesIssue(step: Pick<LeftStep, "does" | "by">): boolean {
 export function isKeptFinding(step: Pick<LeftStep, "does">): boolean {
   return step.does.startsWith(KEPT_OPENS);
 }
+
+/** Whether a step holds a finding, of either kind, left or taken. No merge the person delegated waits for one: what becomes of the finding changes nothing of the pull request. */
+export function isFindingStep(step: Pick<LeftStep, "does" | "by">): boolean {
+  return filesIssue(step) || isKeptFinding(step);
+}

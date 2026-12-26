@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { metFindingsOf } from "../src/daemon/chain/met-findings";
 import { followUpStep } from "../src/daemon/chain/settlement";
 import { readDecisionRecord, withStep } from "../src/daemon/decision-record-text";
-import { filesIssue, isKeptFinding } from "../src/shared/finding-step";
+import { filesIssue, isFindingStep, isKeptFinding } from "../src/shared/finding-step";
 import type { LeftStep } from "../src/shared/protocol-decisions";
 import { metBlock } from "./chain-roles";
 
@@ -17,7 +17,11 @@ const written = (step: Pick<LeftStep, "does" | "how" | "grounds" | "by">): LeftS
   if (held === undefined) throw new Error("the record holds no step");
   return held;
 };
-const kinds = (step: LeftStep): [boolean, boolean] => [filesIssue(step), isKeptFinding(step)];
+const kinds = (step: LeftStep): [boolean, boolean] => {
+  // A step holds a finding where it is of either kind.
+  expect(isFindingStep(step)).toBe(filesIssue(step) || isKeptFinding(step));
+  return [filesIssue(step), isKeptFinding(step)];
+};
 const met = (costs: string, by: string): LeftStep => written({ ...metFindingsOf(metBlock("The archive loses a line.", costs), by).steps[0]!, by });
 
 describe("which step left for the person holds a finding", () => {
