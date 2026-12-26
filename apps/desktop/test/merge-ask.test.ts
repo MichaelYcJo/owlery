@@ -131,24 +131,25 @@ describe("the watch's last look and its merge", () => {
 describe("what the daemon holds of a merge, judged again as the last thing before the call (#2031)", () => {
   const HEAVY = { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" } as const;
 
-  it.each<[string, (w: World) => unknown, string | undefined]>([
+  it.each<[string, (w: World) => unknown, string, "read" | undefined]>([
     [
       "a heavy decision came into the worktree's record that the person has not read",
       (w) => {
         const record = join(workItemDirectory(w.first.worktree, w.c.workItem(w.first.id)!.branch)!, RECORD_FILE);
         writeFileSync(record, withDecision(existsSync(record) ? readFileSync(record, "utf8") : "", HEAVY));
       },
-      heavyUnreadSays,
+      heavyUnreadSays({ heavy: 1, steps: 0 }),
+      "read",
     ],
-    ["the person took the base for merges of their own", (w) => w.c.asked({ type: "setRepository", requestId: 1, id: 1, personMerges: ["release/*"] }), "Owlery never merges into release/x, which matches release/* of the branches you merge."],
-  ])("asks no merge of the watch, and says why, where %s while GitHub answered the look's own read of the base, and the head did not move", async (_what, meanwhile, says) => {
+    ["the person took the base for merges of their own", (w) => w.c.asked({ type: "setRepository", requestId: 1, id: 1, personMerges: ["release/*"] }), "Owlery never merges into release/x, which matches release/* of the branches you merge.", undefined],
+  ])("asks no merge of the watch, and says why, where %s while GitHub answered the look's own read of the base, and the head did not move", async (_what, meanwhile, says, personHold) => {
     const w = await looking("base-again-held", "running-2");
     await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));
     const at = head(w.first.worktree);
     await meanwhile(w);
     w.gh.set("base-again-released");
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
-    expect([merges(w, w.first), head(w.first.worktree)]).toEqual([[], at]);
+    expect([merges(w, w.first), head(w.first.worktree), w.c.workItem(w.first.id)?.pullRequest?.personHold]).toEqual([[], at, personHold]);
   });
 
   it("asks no merge of the watch where the person archives the work item while GitHub answers the look's own read of the base", async () => {

@@ -56,7 +56,7 @@ export interface OpenPullRequestUses {
   isClosed: () => boolean;
   /** The acts of other subjects the press calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "workItemOf" | "paneStageOf">;
-  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "scheduleWatch" | "storeRead">;
+  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "scheduleWatch" | "storeRead" | "unreadOf">;
   inspectionOf: ReadsSubject["inspectionOf"];
   /** Runs an act in a worktree's turn, after every act asked for there before it (`daemon-word.ts#WordSubject.inWorktree`). */
   inWorktree: (worktree: string, act: () => Promise<void>) => Promise<void>;
@@ -196,7 +196,7 @@ export class OpenPullRequestSubject {
       throw new Error(sends.refused);
     }
     const { head, from, under } = sends;
-    const body = async (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? { under: "hotfix", prefix: sends.prefix } : clearedBody(item.worktree, sends.directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner));
+    const body = async (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? { under: "hotfix", prefix: sends.prefix } : clearedBody(item.worktree, sends.directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.pullRequest.unreadOf(item.id)));
     const file = this.pullRequest.pullRequestBodyFile(item.id);
     let sent: Awaited<ReturnType<typeof sendHead>>;
     try {

@@ -697,7 +697,7 @@ describe("the turn of a base among the delegated work items that wait on its tip
   it.each<[string, (w: Awaited<ReturnType<typeof waiting>>) => void, string | undefined]>([
     ["the folder of the holder's worktree gone, whose pull request says so (S1)", (w) => rmSync(w.first.worktree, { recursive: true }), "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you."],
     ["the holder's branch deleted (S2)", (w) => git(w.made.repo, "update-ref", "-d", `refs/heads/${w.first.branch}`), undefined],
-    ["no directory of the holder's records (S3)", (w) => rmSync(dirname(join(w.first.worktree, routingOf(w.first.worktree))), { recursive: true }), undefined],
+    ["no directory of the holder's records, whose pull request says so (S3)", (w) => rmSync(dirname(join(w.first.worktree, routingOf(w.first.worktree))), { recursive: true }), "Owlery holds the merge, since it cannot tell which decisions are this work item's."],
   ])("frees the turn at the read that finds %s, merges the base into the other at that read, and does not merge the holder", async (_, breaks, held) => {
     const w = await waiting("false", { "other.txt": "Other work\n" });
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
@@ -707,7 +707,7 @@ describe("the turn of a base among the delegated work items that wait on its tip
     await w.c.until(() => w.merged(w.second));
     expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
     const first = w.c.workItem(w.first.id)?.pullRequest;
-    expect([first?.state, first?.held, w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", held, []]);
+    expect([first?.state, held === undefined ? first?.held : first?.held?.slice(0, held.length), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", held, []]);
   });
 
   it("frees the turn at the read an error ends while it judges the holder's merge, as where the clone lost the remote of the holder's base and no other is named origin, which the log says, and merges the base into the other, whose base another remote holds, at that read (S4)", async () => {

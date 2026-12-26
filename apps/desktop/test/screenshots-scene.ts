@@ -285,7 +285,7 @@ export const BUILD_FAILURE = DAEMON_ENDED;
 export const BUILDING_WROTE = ".vscode/tasks.json";
 /** The step the build of its first phase left for the person, an action that leaves the machine, which the run commits with that phase's record. */
 export const BUILDING_STEP = { does: "Publish the export's schema to the team's registry.", how: "pnpm run schema:publish -- --registry https://registry.example.com", grounds: "A publication leaves the machine, so the build prepared it and left it for you.", by: "crafter" } as const;
-/** The heavy decision a ruling during the build of its second phase took, which the run commits once the look is taken, so the line counts it as one the person has not seen. */
+/** The heavy decision a ruling during the build of its second phase took, which the run commits once the look is taken. The run sends the daemon no report of a read, so the line counts it as one the person has not read. */
 export const BUILDING_HEAVY = { kind: "chosen", decided: "The export writes each record as one line of JSON, with its fields in the reader's order.", grounds: "No document names the export's format, and one line a record is the choice easiest to undo.", heavy: "A file format that other programs read once it ships.", by: "orchestrator" } as const;
 /** The words of that work item's line the inbox's view waits for: the heavy decision first, then the step. */
 export const BUILDING_MARK = "1 heavy, 1 step for you";

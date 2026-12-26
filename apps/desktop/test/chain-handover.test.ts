@@ -163,7 +163,7 @@ const bodyStages = (body: string): string[] => body.split("\n").filter((line) =>
  * A daemon on a copy of `otherWork`, or of the world given, that runs
  * `adapter`, with the stand-in for `gh` that reads `ISSUE` and `SECOND`;
  * `handMany`, which hands the issues given over in one creation on the
- * route given, as the form sends it with "Nothing: Owlery builds it", and
+ * route given, from the base given or the default one, as the form sends it with "Nothing: Owlery builds it", and
  * gives the ids of the work items it made, in the issues' order, once the
  * daemon answers `done`; and `hand`, which hands `ISSUE` alone over so and
  * gives its work item's id. The stand-in stands
@@ -179,11 +179,11 @@ async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof sta
   await c.message("ready");
   let requestId = 100;
   const lists = (): WorkItem[] => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? [...m.workItems, ...m.archived] : []));
-  const handMany = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"], issues: readonly number[]): Promise<number[]> => {
+  const handMany = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"], issues: readonly number[], base?: string): Promise<number[]> => {
     requestId += 1;
     const id = requestId;
     const before = new Set(lists().map((item) => item.id));
-    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [...issues], handOver: true, route: { route, destination } });
+    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [...issues], handOver: true, route: { route, destination }, ...(base === undefined ? {} : { base }) });
     await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id));
     const answer = c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id);
     if (answer?.type === "error") throw new Error(answer.message);
@@ -192,7 +192,7 @@ async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof sta
       return made.every((made) => made !== undefined) ? (made as number[]) : undefined;
     });
   };
-  const hand = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"] = "stop"): Promise<number> => (await handMany(route, destination, [ISSUE.number]))[0] ?? 0;
+  const hand = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"] = "stop", base?: string): Promise<number> => (await handMany(route, destination, [ISSUE.number], base))[0] ?? 0;
   return { ...stood, c, d: started.d, hand, handMany };
 }
 
@@ -374,6 +374,19 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     expect(record.questions.filter((question) => question.asked !== "batch")).toEqual([]);
     expect(record.decisions.at(-1)).toMatchObject({ kind: "chosen", decided: "The ledger keeps the new field as an optional key.", heavy: "A record format that a later build reads.", by: "orchestrator", state: { is: "decided" } });
     expect(c.workItem(id)?.decisions.at(-1)).toMatchObject({ kind: "chosen", heavy: "A record format that a later build reads." });
+  });
+
+  it.each([["merge", 1], ["pull-request", 0]] as const)("opens the body of a work item handed over to %s with the wait for the read of its heavy decision said %i times (#548)", async (destination, times) => {
+    const orchestrator = (prompt: string): string => (givenQuestions(prompt) > 0 ? rulingBlock(1, "chosen", "The key is optional.", "No document names the format.", { heavy: "A record format." }) : judges(prompt));
+    const { c, gh, hand, made } = await handing(noted(handed({ orchestrator, crafterSays: () => `The phase is built.\n\n${ASK}` })).adapter);
+    // Owlery merges only into a branch it can tell from the repository's default one, which the clone names.
+    git(made.repo, "branch", "release/x", "main");
+    git(made.repo, "update-ref", "refs/remotes/origin/main", "main");
+    git(made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    const id = await hand("inspection", destination, "release/x");
+    await c.until(() => (c.workItem(id)?.chain?.atEnd === true ? true : undefined));
+    const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
+    expect([body.includes("  Heavy: A record format.\n"), body.split("\n").filter((line) => line.startsWith("  Merge: ")).length]).toEqual([true, times]);
   });
 
   it("leaves each action a build's answer prepares as a step in the build's commit, goes on to its pull request, and opens the body with the step under Read before merging (scenario 10)", async () => {

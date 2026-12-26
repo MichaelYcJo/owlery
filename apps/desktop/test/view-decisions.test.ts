@@ -54,12 +54,14 @@ describe("the decisions made without asking", () => {
     expect(decisionMark({ ...LOGIN, decisions: [decision(1)] }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
   });
 
-  it("puts first on a line how many heavy decisions the person has not read, before the steps and the decided count, which counts them no more; a heavy decision the look holds, or one that no longer stands as made, is in no count (#55, Scope item 10, scenario 9)", () => {
+  it("puts first on a line how many heavy decisions the person has not read, before the steps and the decided count, which counts them no more; a heavy decision marked read, whatever the look holds (#548, S7), or one that no longer stands as made, is in no count (#55, Scope item 10, scenario 9)", () => {
     const HEAVY = { kind: "chosen", heavy: "A record format that a later build reads." } as const;
     expect(decisionMark({ ...LOGIN, decisions: [decision(1, HEAVY)] }, null)).toEqual({ text: "1 heavy", title: "1 heavy decision" });
     expect(decisionMark({ ...LOGIN, steps: [step(5)], decisions: [decision(1, HEAVY), decision(2, HEAVY), decision(3)] }, null)).toEqual({ text: "2 heavy, 1 step for you, 1 decided", title: "2 heavy decisions, 1 step for you, 1 decision without asking" });
     const seen: Look = { at: 1000, sessions: [], workItems: [{ ...LOGIN, decisions: [decision(1, HEAVY)] }] };
-    expect(decisionMark({ ...LOGIN, decisions: [decision(1, HEAVY), decision(2, { ...HEAVY, ...REVERSAL })] }, seen)).toEqual({ text: "1 reversed", title: "1 reversed" });
+    // A look that listed it reads nothing of it, and neither does a daemon of an earlier build, which sends no mark.
+    for (const mark of [{}, { read: false }]) expect(decisionMark({ ...LOGIN, decisions: [decision(1, { ...HEAVY, ...mark })] }, seen)).toEqual({ text: "1 heavy", title: "1 heavy decision" });
+    for (const look of [seen, null]) expect(decisionMark({ ...LOGIN, decisions: [decision(1, { ...HEAVY, read: true }), decision(2, { ...HEAVY, ...REVERSAL, read: false })] }, look)).toEqual({ text: "1 reversed", title: "1 reversed" });
     // A daemon of an earlier build sends no weight, which reads as none.
     expect(decisionMark({ ...LOGIN, decisions: [decision(1, { heavy: undefined })] }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
   });
@@ -93,17 +95,23 @@ describe("the decisions made without asking", () => {
       decision(6, { ...REVERSAL, state: "carried", landed: "#53", since: NOW - 2 * MINUTE }),
       decision(7, { kind: "fold", says: "Round 1's open findings change no design.", grounds: "Each is a fix in the code.", by: "orchestrator", since: NOW }),
     ];
-    const DEFAULT = { kind: "Default taken", says: "Start from main.", grounds: "Grounds: frame/questions.md Q1 states main as its default.", by: "", heavy: "" };
+    const DEFAULT = { kind: "Default taken", says: "Start from main.", grounds: "Grounds: frame/questions.md Q1 states main as its default.", by: "", heavy: "", read: "" };
     expect(decisionLines({ ...LOGIN, decisions }, NOW)).toEqual([
-      { id: 7, kind: "Fold judged", says: "Round 1's open findings change no design.", grounds: "Grounds: Each is a fix in the code.", by: "Decided by orchestrator", heavy: "", age: "less than a minute", reversed: null, late: null },
+      { id: 7, kind: "Fold judged", says: "Round 1's open findings change no design.", grounds: "Grounds: Each is a fix in the code.", by: "Decided by orchestrator", heavy: "", read: "", age: "less than a minute", reversed: null, late: null },
       { id: 6, ...DEFAULT, age: "2 min", reversed: { head: "Carried to #53", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
       { id: 5, ...DEFAULT, age: "", reversed: { head: "Applied in abc1234", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
-      { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", heavy: "", age: "less than a minute", reversed: null, late: null },
-      { id: 3, kind: "Scope chosen", says: "Leave the phone's screen out.", grounds: "Grounds: docs/roadmap.md, Milestones, row 3.", by: "Decided by orchestrator", heavy: "", age: "5 min", reversed: null, late: null },
+      { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", heavy: "", read: "", age: "less than a minute", reversed: null, late: null },
+      { id: 3, kind: "Scope chosen", says: "Leave the phone's screen out.", grounds: "Grounds: docs/roadmap.md, Milestones, row 3.", by: "Decided by orchestrator", heavy: "", read: "", age: "5 min", reversed: null, late: null },
       { id: 2, ...DEFAULT, age: "3 min", reversed: { head: "Reversed", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
-      { id: 1, kind: "Route", says: "Build it with no framer.", grounds: "Grounds: The issue names one file.", by: "", heavy: "", age: "3 h", reversed: null, late: null },
+      { id: 1, kind: "Route", says: "Build it with no framer.", grounds: "Grounds: The issue names one file.", by: "", heavy: "", read: "", age: "3 h", reversed: null, late: null },
     ]);
     expect(decisionLines(LOGIN, NOW)).toEqual([]);
+  });
+
+  it("says of a heavy decision that stands as made whether the person read it, and nothing of one that does not stand, one that is not heavy or one a daemon of an earlier build sends with no mark (#548, round 1)", () => {
+    const heavy = { heavy: "A record format." } as const;
+    const decisions = [decision(1, { ...heavy, read: false }), decision(2, { ...heavy, read: true }), decision(3, heavy), decision(4, { ...heavy, read: false, state: "reversed" }), decision(5)];
+    expect(decisionLines({ ...LOGIN, decisions }, NOW).map(({ id, read }) => [id, read])).toEqual([[4, ""], [3, ""], [2, "Read"], [1, "Not read yet"], [5, ""]]);
   });
 
   it("says on the row of a reversal the merged commit does not hold that nothing that merged takes it in and no settle reads it, or that Owlery cannot tell where the clone lacks that commit, with the directory its carry names, and nothing on any other decision or from a daemon of an earlier build (S1, S3, S21 of #1842)", () => {

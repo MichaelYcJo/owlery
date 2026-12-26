@@ -3,7 +3,16 @@
 // decision a `.env` file that differs after a stage is recorded as, with the
 // errors that carry a stop and the lists a sentence names.
 import { BROAD_GATE, type ChainStageKind } from "../../shared/protocol-chain";
+import type { Unread } from "../../shared/protocol-decisions";
+import type { PersonHold, RecordHold } from "../../shared/protocol-github";
 import type { RoundRecord } from "../round-record";
+
+/** What of a work item's record holds a merge the person delegated (`pull-request-watch.ts#unreadBeforeMerge`): how many heavy decisions they have not read, how many steps they have not taken, and each line of `decisions.md` that was not read, in the file's order. The rest is what the lists alone do not tell (`protocol-github.ts#RecordHold`). */
+export interface UnreadCounts extends RecordHold {
+  heavy: number;
+  steps: number;
+  refused: readonly Unread[];
+}
 
 /** What stops a chain: a sentence's second half, which says why, with no capital and no full stop. */
 export class ChainStop extends Error {}
@@ -170,8 +179,103 @@ export function gateNotRunSays(why: string, check: string = BROAD_GATE): string 
   return `${gateName(check)} did not run: ${why.replace(/\.+$/u, "")}.`;
 }
 
-/** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step but a filing step (`shared/filing-step.ts#isFilingStep`) stands left (`mergeOwed`): the second sentence keeps the person from marking a filing step taken for the merge's sake, whose commit would move the head for nothing. */
-export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps. It does not wait for a step that files follow-up issues.";
+/**
+ * Why Owlery holds a merge the person delegated while a heavy decision they
+ * have not read stands decided, or a step but a filing step
+ * (`shared/filing-step.ts#isFilingStep`) stands left (`mergeOwed`): how many of
+ * each, naming none of a kind that holds nothing, and where the decisions are
+ * read, under the head `renderer/view/decisions.ts#DECISIONS_HEAD` of the work
+ * item's view. Where steps hold it, the last sentence keeps the person from
+ * marking a filing step taken for the merge's sake, whose commit would move the
+ * head for nothing.
+ */
+export function heavyUnreadSays({ heavy, steps }: Pick<UnreadCounts, "heavy" | "steps">): string {
+  const count = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? "" : "s"}`;
+  const waits = [...(heavy === 0 ? [] : [`have not read ${count(heavy, "heavy decision")}`]), ...(steps === 0 ? [] : [`have not taken ${count(steps, "step")}`])];
+  return [
+    `Owlery holds the merge, since you ${waits.join(" and ")} of the work item.`,
+    ...(heavy === 0 ? [] : [`Read ${heavy === 1 ? "it" : "them"} under "Decided without asking" in the work item's view.`]),
+    ...(steps === 0 ? [] : ["Owlery does not wait for a step that files follow-up issues."]),
+  ].join(" ");
+}
+
+/** Why Owlery holds a merge the person delegated while a line of the work item's `decisions.md` was not read (`shared/heavy-decision.ts#refusedLines`): the first such line with the reader's reason, how many more there are, and what ends the hold. */
+export function recordRefusedSays([first, ...more]: readonly [Unread, ...Unread[]]): string {
+  const others = more.length === 0 ? "" : ` ${String(more.length)} more ${more.length === 1 ? "line was" : "lines were"} not read either.`;
+  return `Owlery holds the merge, since line ${String(first.line)} of the work item's decisions.md was not read, and a heavy decision may stand there: ${first.why.replace(/\.+$/u, "")}.${others} Mend ${more.length === 0 ? "that text" : "each"} or take it out, and Owlery judges the merge again. A heavy decision that then stands there waits for your read.`;
+}
+
+/** A text as a word of a shell's line, as it stands where a shell reads nothing in it. */
+const shellWord = (text: string): string => (/^[\w./@:+-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
+
+/** The command that puts `path` back as the branch's last commit holds it, wherever the worktree stands, and whatever tag bears the branch's name. */
+const restores = (branch: string, path: string): string => `\`git restore --source=${shellWord(`refs/heads/${branch}`)} --staged --worktree -- ${shellWord(path)}\``;
+
+/** What a commit of the record costs (`left-steps.ts`): the inspection lapses, and the person starts the next. */
+const COMMIT_LAPSES = 'That commit lapses the inspection, so press "New inspection" after it.';
+
+/** A work item's record as its branch's head holds it beside the worktree's: where it stands, and what the worktree's file is now, `gone` where it is missing or empty, `unread` where Owlery does not read it or a line of it, and otherwise `read`. */
+export interface HeadBeside {
+  branch: string;
+  path: string;
+  file: "gone" | "unread" | "read";
+}
+
+/**
+ * What ends a hold on what the head holds, by the head and the worktree
+ * together. Where the head holds something that was not read, `mends`, it reads
+ * no better once the file is back, so only a commit of a file that reads ends
+ * the hold, and the way to such a file depends on what stands in the worktree.
+ * Everything else the head holds is read or taken once the file is back, which
+ * costs no inspection, and a file that reads can be committed instead.
+ */
+function headEndsSays({ branch, path, file }: HeadBeside, mends: boolean, then: string): string {
+  if (mends) {
+    const first = { gone: `Bring the file back with ${restores(branch, path)}, mend what was not read, and commit it`, unread: "Mend the file in the worktree, and commit it", read: "Commit the file as it stands now" }[file];
+    return `Only a commit ends that. ${first} to the branch ${branch}. ${COMMIT_LAPSES}`;
+  }
+  const back = `Bring the file back with ${restores(branch, path)}${file === "gone" ? "" : ", which drops what the file holds now"}, and ${then} in the work item's view.`;
+  return file === "read" ? `${back} Or commit the file as it stands now to the branch ${branch}. ${COMMIT_LAPSES}` : back;
+}
+
+/**
+ * Why Owlery holds a merge the person delegated while the branch's head holds
+ * in its record what the worktree's own does not show the person: heavy
+ * decisions they have not read and steps left; or lines that were not read,
+ * whatever the worktree's holds. Each stands by its count. The merge takes the
+ * head, so what the worktree shows does not answer for them. It says how the
+ * hold ends (`headEndsSays`).
+ */
+export function headApartSays(beside: HeadBeside, { heavy, steps, refused }: { heavy: number; steps: number; refused: number }): string {
+  const count = (n: number, one: string, more: string): string[] => (n === 0 ? [] : [`${String(n)} ${n === 1 ? one : more}`]);
+  const holds = [...count(heavy, "unread heavy decision", "unread heavy decisions"), ...count(steps, "step not taken", "steps not taken"), ...count(refused, "line that was not read", "lines that were not read")].join(", ");
+  const then = [...(heavy === 0 ? [] : [`read the decision${heavy === 1 ? "" : "s"}`]), ...(steps === 0 ? [] : [`take the step${steps === 1 ? "" : "s"}`])].join(" and ");
+  return `Owlery holds the merge, since the branch's last commit holds ${holds} in ${beside.path}, and the merge takes that commit. ${headEndsSays(beside, refused > 0, then)}`;
+}
+
+/** Why Owlery holds a merge the person delegated while it cannot read the record at the branch's head, and what ends that (`headEndsSays`). */
+export function headUnreadSays(beside: HeadBeside, why: string): string {
+  return `Owlery holds the merge, since it could not read ${beside.path} as the branch's last commit holds it, and a heavy decision may stand there: ${why.replace(/\.+$/u, "")}. ${headEndsSays(beside, true, "")}`;
+}
+
+/** Why Owlery holds a merge the person delegated while the worktree does not hold the head's directory of the work item, or another names the branch too, and what ends that: `lost` is the path to bring back, null where the head's directory names the branch in the worktree, and `others` are the other directories that name it there. */
+export function recordUnplacedSays({ branch, directory, lost, others }: { branch: string; directory: string; lost: string | null; others: readonly string[] }): string {
+  const ends = [...(lost === null ? [] : [`Bring it back with ${restores(branch, lost)}.`]), ...(others.length === 0 ? [] : [`Take the branch out of the routing.md of ${others.join(", ")}.`])];
+  return `Owlery holds the merge, since it cannot tell which decisions are this work item's. In the worktree only ${directory}, the folder the branch's last commit holds, may name the branch ${branch} in its routing.md. ${ends.join(" ")} Owlery then judges the merge by the decisions that stand there.`;
+}
+
+/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and whether the person ends the hold (`PersonHold`), which a step left or a commit Owlery owes does not say. Null where nothing of it holds the merge. */
+export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record"> } | null {
+  const [first, ...more] = refused;
+  const says = [
+    ...(left.heavy > 0 || left.steps > 0 ? [heavyUnreadSays(left)] : []),
+    ...(reversed === 0 ? [] : [`Owlery holds the merge until a commit holds your reversal of ${String(reversed)} heavy decision${reversed === 1 ? "" : "s"}. Owlery makes that commit itself. ${COMMIT_LAPSES}`]),
+    ...(first === undefined ? [] : [recordRefusedSays([first, ...more])]),
+    ...(apart === undefined ? [] : [apart]),
+  ];
+  if (says.length === 0) return null;
+  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : {}) };
+}
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */
 export const bodyUnwrittenSays = "The pull request's body does not carry the inspection cleared at its head, so Owlery does not merge it until it has written that inspection there.";

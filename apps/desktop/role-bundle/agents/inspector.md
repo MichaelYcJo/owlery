@@ -318,7 +318,7 @@ hold to each decision and each answer it holds.
 decision of `decisions.md` that holds a `heavy:` line, is already the
 person's to read before the merge: Owlery shows that decision at the top of
 the pull request, and holds a merge the person delegated until they have
-read it. So is a finding closed `deferred decision <id>` whose decision
+read it in the work item's view. So is a finding closed `deferred decision <id>` whose decision
 weighs or settles it `follow-up`: a `should` that went to a follow-up issue
 after any round, which the person files by the step
 that decision's commit left. That step holds no merge the person delegated,

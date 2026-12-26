@@ -10,17 +10,21 @@
 // pull request's sections here too, for a cleared head it did not push, and
 // stores why with the pull request where that rewrite did not go.
 import { writeFileSync } from "node:fs";
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import { type Back, composeBack } from "../shared/inspection-sheet";
+import type { HeavyRead } from "../shared/protocol-decisions";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { ROOT } from "../shared/protocol-repository";
 import { ignoredSentSays } from "./chain/says";
+import { fileAt } from "./commit-reads";
+import { ROUTING_FILE } from "./decision-record";
 import { envSentSays, unsentPaths } from "./env-files";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
 import { type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushCommit, pushTarget, viewPullRequest, withBackSection, withInspectionSection, withShotsSection, writeUpstream } from "./github";
 import { backRecords } from "./inspection-sheet-records";
 import type { SentBranch } from "./merged-meanwhile";
 import { pushName } from "./push-name";
+import { routeRows } from "./routing-declaration";
 import { refuseUnlinked } from "./shot-links";
 import { type BaseTestRunner, namedCheck } from "./test-runner";
 
@@ -74,10 +78,17 @@ export interface Sent {
  * inspection: the body names no commit that lapsed one. `testRunner` is the
  * check that the base the chain reads the branch against names in
  * `Test runner`, which the body's
- * inspection section names, or null where it names none.
+ * inspection section names, or null where it names none. `unread` tells which
+ * heavy decision the merge the person gave Owlery waits for, and is null
+ * where they gave it none (`daemon-pull-request.ts#PullRequestSubject.unreadOf`).
+ * The body says so of a decision only where the routing at the head leaves
+ * the merge to Owlery too, as the watch reads it before it merges.
  */
-export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null): Promise<Extract<SendBody, { under: "cleared" }>> {
-  const records = { ...(await bodyRecords(worktree, head, relative(worktree, directory))), testRunner };
+export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null, unread: ((decision: HeavyRead) => boolean) | null): Promise<Extract<SendBody, { under: "cleared" }>> {
+  const read = await bodyRecords(worktree, head, relative(worktree, directory));
+  const routed = unread === null ? null : routeRows((await fileAt(worktree, head, join(relative(worktree, directory), ROUTING_FILE))) ?? "");
+  const waits = ({ id, decided, heavy }: BodyRecords["heavy"][number]): boolean => unread !== null && routed?.merge === "Owlery" && unread({ id, says: decided, heavy });
+  const records = { ...read, heavy: read.heavy.map((decision) => (waits(decision) ? { ...decision, waits: true as const } : decision)), testRunner };
   return { under: "cleared", records, back: composeBack(await backRecords(worktree, directory, head, null), ledger.entries, ledger.unread) };
 }
 

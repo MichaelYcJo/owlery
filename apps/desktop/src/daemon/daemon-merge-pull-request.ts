@@ -334,12 +334,12 @@ export class MergePullRequestSubject {
   }
 }
 
-/** The pull request without `held`, `changesHold`, `releaseHold` and `personHold`, which a read of GitHub sets again or leaves out. */
-function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, personHold: _person, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold` and `recordHold`, which a read of GitHub sets again or leaves out. */
+function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, personHold: _person, recordHold: _record, ...rest }: PullRequest): PullRequest {
   return rest;
 }
 
-/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, whether the hold is the person's, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again; but the first four stand as they were where `holdStands`, for a press whose read finds the pull request open at the same head, since that read judges no merge of Owlery's. */
+/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `recordHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, whether the hold is the person's, what the store keeps of a hold on the record, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again; but the first five stand as they were where `holdStands`, for a press whose read finds the pull request open at the same head, since that read judges no merge of Owlery's. */
 function afterRead(pullRequest: PullRequest, holdStands = false): PullRequest {
   const { mergeState: _, inspectionCheck: __, testRunner: ___, ...rest } = pullRequest;
   return holdStands ? rest : withoutHeld(rest);

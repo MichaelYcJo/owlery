@@ -93,7 +93,7 @@ describe("the directory a branch gives for a work item whose folder is gone by h
     const held = { repository: { id: 1, folder: repo }, item } as unknown as Held;
     const all = [held];
     const store = { workItem: (id: number) => all.find((each) => each.item.id === id), workItems: () => all } as unknown as RepositoryStore;
-    const uses: RecordUses = { store, recordsRead: new Map(), times: { since: () => ({}), flush: () => undefined } as unknown as RecordUses["times"], broadcastInbox: () => undefined, storedRecord: () => undefined };
+    const uses: RecordUses = { store, recordsRead: new Map(), times: { since: () => ({}), flush: () => undefined } as unknown as RecordUses["times"], pullRequestDue: new Map(), broadcastInbox: () => undefined, storedRecord: () => undefined };
     const subject = new RecordSubject({}, uses);
     const read = (head: string, branch = BRANCH) => subject.readAtHead(held, { branch, head });
     return { repo, commit, item, held, all, subject, read, place: { folder: repo, directory: join(repo, PATH) } };

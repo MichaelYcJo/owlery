@@ -12,6 +12,7 @@
 // daemon runs, the work item keeps the issue its folder last named
 // (`daemon-record.ts#RecordSubject`).
 import { posix } from "node:path";
+import { fileReadAt } from "./commit-reads";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { GATE_FILE, INSPECTION_FILE } from "./inspection-records";
 import { ISSUE_FILE } from "./issue-record";
@@ -48,6 +49,30 @@ export function branchToAsk({ repository, item }: Held, all: readonly Held[]): B
   const { id, branch } = item;
   if (branch === null || all.some((other) => other.item.id !== id && other.repository.id === repository.id && other.item.branch === branch)) return null;
   return { repo: repository.folder, branch };
+}
+
+/** The record of a work item as a merge takes it, at the branch's head: its directory from the repository's top, the text of its `routing.md`, and the text of its `decisions.md`, null where the commit holds none, or why what stands there was not read. */
+export interface HeadRecord {
+  directory: string;
+  routing: string | null;
+  record: { text: string | null } | { cannotRead: string };
+}
+
+/** How long the read of the record at a head waits for git, in milliseconds. */
+const HEAD_READ_MS = 30_000;
+
+/** The record a merge at `head` takes (`daemon-pull-request.ts#PullRequestSubject.mergeRead`), or null where that commit holds no directory whose `routing.md` names the branch, or more than one. A record over the daemon's bound, and one that is no plain file, as a link, are not read and not taken for none. It throws where git fails. */
+export async function headRecord(asked: BranchAsked, head: string): Promise<HeadRecord | null> {
+  const files = await branchRecord(asked, [ROUTING_FILE, RECORD_FILE], AbortSignal.timeout(HEAD_READ_MS), head);
+  if (files === null) return null;
+  const { directory } = files;
+  const routing = files.text(ROUTING_FILE);
+  if (!files.plainFile(RECORD_FILE)) return { directory, routing, record: (await fileReadAt(asked.repo, head, `${directory}/${RECORD_FILE}`)) === null ? { text: null } : { cannotRead: "it is no plain file" } };
+  try {
+    return { directory, routing, record: { text: files.text(RECORD_FILE) } };
+  } catch (error) {
+    return { directory, routing, record: { cannotRead: error instanceof Error ? error.message : String(error) } };
+  }
 }
 
 /**

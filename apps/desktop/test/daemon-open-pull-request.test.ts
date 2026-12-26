@@ -21,13 +21,14 @@ import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { pullRequestFacts } from "../src/renderer/view/facts";
 import { clean, inspectionWith, roles, roundRecord } from "./chain-roles";
 import { routingText } from "../src/daemon/chain/routing";
+import { withDecision } from "../src/daemon/decision-record-text";
 import { gateText } from "../src/daemon/inspection-records";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import { COMMENTS_CALL, HANG_MS, PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, head, write } from "./chain-work-item";
 import { READ_OF_THE_BRANCHES } from "./daemon-run";
 import { recordReading } from "./recorded-times";
-import { branchOf, git } from "./repositories";
+import { branchOf, git, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { baseNames } from "./test-runner-merge-cases";
 import { until } from "./waits";
@@ -119,6 +120,27 @@ describe("a person's press that opens a work item's pull request", () => {
     // A second press finds the stored pull request open, and calls nothing.
     expect(await press(stood, a.id, 91)).toEqual({ type: "error", requestId: 91, message: `The pull request does not open: pull request #1 of work item ${String(a.id)} is open.` });
     expect(stood.gh.calls()).toHaveLength(4);
+  });
+
+  it.each([["the person gave Owlery the merge", "merge", 1], ["the person kept the merge, though the routing at the head names Owlery", "pull-request", 0]] as const)("opens the pull request where %s with the wait for the read of its heavy decision said as often (#548)", async (_says, destination, times) => {
+    const built = await clearedWork.copy(cleanups);
+    const item = built.workItems[0]!;
+    writeStore(built.runDir, built.made.repo, [item]);
+    const store = join(built.runDir, "repositories.json");
+    writeFileSync(store, readFileSync(store, "utf8").replace('"route":null', JSON.stringify({ route: { route: "whole", destination, answeredAt: NOW } }).slice(1, -1)));
+    const { worktree } = item;
+    write(worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(item), TODAY, null, { route: "whole", destination: "merge", answered: TODAY }));
+    write(worktree, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "chosen", decided: "The key is optional.", grounds: "No document names the format.", heavy: "A record format.", by: "crafter" }));
+    const decided = commitAll(worktree, "chore: record a decision");
+    write(worktree, `${DIRECTORY}/trail/rounds/round-2.md`, roundRecord(`# Review round 2: ${NAME}`, `${decided} against main`));
+    const reviewed = commitAll(worktree, "chore: record review round 2");
+    write(worktree, `${DIRECTORY}/trail/gate.md`, gateText(readFileSync(join(worktree, DIRECTORY, "trail", "gate.md"), "utf8"), NAME, { head: reviewed, base: git(built.made.repo, "rev-parse", "main").trim() }));
+    write(worktree, `${DIRECTORY}/inspection.md`, inspectionWith(readFileSync(join(worktree, DIRECTORY, "inspection.md"), "utf8"), NAME, 2, `${reviewed} against main`));
+    commitAll(worktree, "chore: record the inspector's verdict");
+    const stood = await standing(cleanups, ["Cleared work"], { world: { copy: () => Promise.resolve(built) } });
+    expect(await press(stood, stood.workItems[0]!.id)).toMatchObject({ type: "pullRequestOpened", opened: true, under: "cleared" });
+    const body = stood.gh.bodies()[stood.gh.calls().findIndex((call) => call[1] === "create")] ?? "";
+    expect([body.includes("  Heavy: A record format.\n"), body.split("\n").filter((line) => line.startsWith("  Merge: ")).length]).toEqual([true, times]);
   });
 
   it("opens a ready pull request on a hotfix branch whose head holds no inspection, with the hotfix body and no inspection section, keeps it with the repository and counts it, and the lists carry the branch's hotfix reading from the base (acceptance rows 4 and 5, H3, H6)", async () => {
