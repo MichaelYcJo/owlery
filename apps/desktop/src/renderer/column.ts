@@ -3,7 +3,7 @@
 // questions of its batch, the hold on its account's usage limit
 // (./usage-hold), the list of the daemon's chain with the line of
 // the check its chain ran last, the inspection's place with the sentence of the work
-// item's chain and the control of the way back to a cleared inspection
+// item's chain and the control that starts the chain
 // (./new-inspection), and its pull request with a failed check's output (./check-output), what others wrote on it (./pull-request-comments), the control that retries its stopped pull request stage (./pull-request-retry) and its merge button. What each says is a function of a
 // module of ./view/. The column's facts and its detail above them are drawn
 // by ./work-item-view, `showView`.
@@ -329,8 +329,8 @@ function sendAnswers(): void {
  * GitHub's check `inspection` that failed at the cleared head of the open
  * pull request (../shared/inspection-apart, `inspectionApartSays`), and the sentence of the
  * work item's chain (./view/facts, `chainSays`) under them, then, after
- * those words, "New inspection" or "First inspection" where the work item
- * offers one, with the refusal of its last press under it (./new-inspection),
+ * those words, "New inspection", "First inspection" or "Continue chain" where
+ * the work item offers a start of its chain, with the refusal of its last press under it (./new-inspection),
  * and the hold on its account's usage limit above the list of the daemon's
  * chain, where its chain rests on that limit (./usage-hold).
  */
@@ -487,7 +487,7 @@ export function requestRefused(requestId: number): void {
   if (requestId === gateRequest?.requestId) gateRequest = undefined;
 }
 
-/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control of the way back after its words, and wires the buttons of the hold on the usage limit and its dialog, of the pull request, its merge button and the retry of its stopped stage among them, of the questions and of the batch. */
+/** Takes the root's opening of the question screen, which "Answer the questions" asks for, puts the inspection's place at the view's foot with the control that starts the chain after its words, and wires the buttons of the hold on the usage limit and its dialog, of the pull request, its merge button and the retry of its stopped stage among them, of the questions and of the batch. */
 export function initColumn(answerBatch: (batch: number) => void): void {
   openQuestions = answerBatch;
   byId("view-inspection-place").replaceWith(viewMark);

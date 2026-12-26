@@ -2,7 +2,7 @@
 // the message field, "Commit" and "Push", what the daemon answered of the
 // last of them, and the place of the way back (`data-way-back`), which holds
 // a sentence while the work item's inspection is lapsed and, where the work
-// item offers an inspection, a control of ./new-inspection of the bar's own.
+// item offers a start of its chain, a control of ./new-inspection of the bar's own.
 // ⌘↩ in the field commits. The daemon decides each act in
 // the worktree's turn, so neither button is greyed from the window's lists:
 // a button waits only while its own act is on its way, with `aria-disabled`,
@@ -96,7 +96,7 @@ function made(workItemId: number): Kept {
  * The commit bar of the work item, for the end of the tab's bar: the one
  * the window keeps for it, with the place of the way back saying what the
  * work item's inspection now holds and holding the control where the work
- * item offers an inspection, and standing only where it holds the sentence
+ * item offers a start of its chain, and standing only where it holds the sentence
  * or the control. `readAgain` reads the tab's source again, as its
  * "Refresh" does, once an act is answered. Where the field or
  * a button of the bar held the keyboard, it holds it again once the bar

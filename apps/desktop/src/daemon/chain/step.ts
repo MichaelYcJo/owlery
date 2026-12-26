@@ -262,7 +262,7 @@ export interface Standing {
   unruled: boolean;
   /** The inspector's questions the orchestrator carried to the person, from the record of decisions (`carried.ts#carriedOf`), in the record's order. */
   carried: Carried[];
-  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`), and true where the base names no commit. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
+  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`): the base round 1's record names, or the first of the bases the caller stores that names a commit where no such record stands or its name is gone (`standing.ts#buildAt`), and not `base`, which can be the commit of a branch the `target:` line does not take. True where none names one. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
   /** The lowest batch of the person's line comments the branch's head holds in the work item's `trail/comments/` that holds a comment with no close block, with the numbers of its open comments in the record's order (`comment-batch.ts#readBatchRecord`), and null where no batch holds one. */
   comments: { batch: number; open: number[] } | null;

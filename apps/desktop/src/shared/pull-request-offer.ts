@@ -6,17 +6,17 @@
 // or a refusal. Owlery's chain opens no pull request without a
 // cleared inspection; a person's press opens one at a cleared head, and on a
 // hotfix branch (`daemon/hotfix-prefix.ts`) without one. Beside a refusal
-// stands the way back that #66's control offers (`./new-inspection.ts`). Where
+// stands the start of the chain that #66's control offers (`./new-inspection.ts`). Where
 // the work item offers its stopped pull request stage again
 // (`./pull-request-retry.ts`, #1374), the press yields to that one.
-import { type InspectionOffer, inspectionOffer } from "./new-inspection";
+import { type InspectionOffer, NO_RECORDS, inspectionOffer } from "./new-inspection";
 import type { WorkItem } from "./protocol-work-item";
 import { pullRequestRetry } from "./pull-request-retry";
 
-/** What the press offers: the cleared head by its commit, the hotfix branch by its prefix, or a refusal with the sentence that says why and the inspection #66's control offers beside it, null where it offers none. */
+/** What the press offers: the cleared head by its commit, the hotfix branch by its prefix, or a refusal with the sentence that says why and the start of the chain #66's control offers beside it, null where it offers none. */
 export type PullRequestOffer = { offers: "cleared"; commit: string } | { offers: "hotfix"; prefix: string } | { offers: "refused"; says: string; wayBack: InspectionOffer | null };
 
-/** The sentence a refusal ends with where #66's control offers no way back beside it: where the way to a cleared inspection stands. */
+/** The sentence a refusal ends with where #66's control offers nothing beside it, the work item's route takes an inspection, the daemon's own chain neither runs nor waits, and no build is owed that only that chain hands to a crafter: where the way to a cleared inspection stands. */
 const PANE_TAKES_IT = "The work item's pane takes the inspection through its chain.";
 
 /** A commit as a sentence names it: its first seven characters. */
@@ -31,11 +31,18 @@ const short = (commit: string): string => commit.slice(0, 7);
  * where `hotfix` reads one, and a refusal where it does not, an absent
  * `hotfix` read as none. The refusal names the commit that lapsed the
  * inspection, or the newest verdict that cleared nothing, where the records
- * at the head name one (`commitMarks`), and carries the inspection #66's
+ * at the head name one (`commitMarks`), and carries the start #66's
  * control offers for the work item (`inspectionOffer`); where it offers
- * none, the sentence ends by naming the pane's chain.
+ * none, the sentence says no more on the direct route, where no inspection
+ * follows a place for records either, ends with `NO_RECORDS` on a branch with
+ * no records root, where no chain runs, says no more under another route that
+ * takes no inspection, ends with the offer's own sentence while the daemon's
+ * chain runs, is parked or rests on a hold, since that chain is the way to the
+ * inspection, says no more where the routing names a crafter and the branch
+ * holds no build, which a pane's chain does not hand to one, and names the
+ * pane's chain otherwise.
  */
-export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "recorded" | "reviewed" | "route">>): PullRequestOffer | null {
+export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "hotfix" | "commitMarks" | "chain"> & Partial<Pick<WorkItem, "built" | "noRecords" | "recorded" | "reviewed" | "roles" | "route">>): PullRequestOffer | null {
   if (item.archivedAt !== null || item.branch === null || item.inspection === undefined) return null;
   if (item.pullRequest !== null && item.pullRequest.state !== "closed") return null;
   if ("commit" in pullRequestRetry(item)) return null;
@@ -43,8 +50,19 @@ export function pullRequestOffer(item: Pick<WorkItem, "archivedAt" | "branch" | 
   if (inspection?.state === "cleared") return { offers: "cleared", commit: inspection.commit };
   if (item.hotfix) return { offers: "hotfix", prefix: item.hotfix.prefix };
   const way = inspectionOffer(item);
-  const wayBack = "offers" in way ? way.offers : null;
-  return { offers: "refused", says: wayBack === null ? `${whyNot(item)} ${PANE_TAKES_IT}` : whyNot(item), wayBack };
+  if ("offers" in way) return { offers: "refused", says: whyNot(item), wayBack: way.offers };
+  const ends = wayElsewhere(item, way.refused);
+  return { offers: "refused", says: ends === null ? whyNot(item) : `${whyNot(item)} ${ends}`, wayBack: null };
+}
+
+/** What the refusal ends with where the work item offers no start of its chain, whose sentence is `refused`: where the way to an inspection stands, or null where the route takes none, or where a crafter's build is owed, which the pane's chain does not hand out. */
+function wayElsewhere({ built, chain, noRecords, reviewed, roles, route }: Pick<WorkItem, "chain"> & Partial<Pick<WorkItem, "built" | "noRecords" | "reviewed" | "roles" | "route">>, refused: string): string | null {
+  if (route?.route === "direct") return null;
+  if (noRecords === true) return NO_RECORDS;
+  if (Boolean(reviewed) || route?.route === "review") return null;
+  const chainGoes = chain?.state === "running" || chain?.state === "parked" || (chain?.state === "rested" && chain.waits !== undefined);
+  if (chainGoes) return refused;
+  return roles?.implementation === "crafter" && built !== true ? null : PANE_TAKES_IT;
 }
 
 /** Why the head opens no pull request, as the records at the head say it. */

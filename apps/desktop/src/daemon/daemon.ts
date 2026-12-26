@@ -548,7 +548,7 @@ export class Daemon {
   /**
    * Starts a work item's chain, and resolves once it has started and every
    * client was sent the lists that carry it. The daemon's own code calls
-   * this, and a client's press of the way back to a cleared inspection
+   * this, and a client's press of the control that starts the chain
    * reaches the same start (`daemon-chain-start.ts#ChainStartSubject.startInspection`), as a press of "Retry pull
    * request" does for the pull request stage alone (`daemon-chain-start.ts#ChainStartSubject.startPullRequestStage`). It rejects with a sentence that
    * says why, with nothing started and nothing written, for a work item

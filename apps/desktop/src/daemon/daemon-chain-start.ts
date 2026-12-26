@@ -1,7 +1,8 @@
 // The chain's start, one subject of the daemon: the start of a work item's
 // chain, by the daemon's own code, after a creation and by a hand-over, and
-// by a person's press of the way back to a cleared inspection and of "Retry
-// pull request", whose offer `shared/pull-request-retry.ts` decides, the resume of
+// by a person's press of "New inspection", "First inspection" or "Continue
+// chain", whose offer `shared/new-inspection.ts` decides, and of "Retry pull
+// request", whose offer `shared/pull-request-retry.ts` decides, the resume of
 // a chain that rests and the start again of a chain the daemon's end cut,
 // which `chain-restart.ts` decides, the start of a chain whose hold on the
 // work it is built after passed or that its usage limit no longer holds, the
@@ -228,17 +229,18 @@ export class ChainStartSubject {
   }
 
   /**
-   * Answers a client's `startInspection`, the press of the way back to a
-   * cleared inspection, through the queue of changes, so two presses of one
+   * Answers a client's `startInspection`, the press of "New inspection",
+   * "First inspection" or "Continue chain", through the queue of changes, so two presses of one
    * work item are taken one after the other. The work item is judged as the
    * lists carry it at the press's turn (`new-inspection.ts#inspectionOffer`),
    * and the press is refused where `chain-start-refusal.ts#pressOffered`
    * gives a sentence: where it offers nothing, so a second press after a
-   * first that started the chain is refused because the chain runs, and for a
+   * first that started the chain is refused because the chain runs; for a
    * work item on the direct route whose branch no directory of its records
-   * names. Otherwise the chain starts on the person's word (`beginChain`), and a
-   * start it refuses is answered with the start's own sentence; the way back
-   * is the step the records owe, with no state of its own. The client is
+   * names; and while a pane's session runs a stage of its chain there. Otherwise the chain starts on the person's word (`beginChain`), and a
+   * start it refuses is answered with the start's own sentence; whichever of
+   * the three was offered, the chain runs the step the records owe, with no
+   * state of its own. The client is
    * answered with `inspectionStarted` once the chain is stored `running`,
    * before every client is sent the lists that carry it, and with an `error`
    * at every refusal, with nothing started and nothing written. A press
@@ -252,7 +254,7 @@ export class ChainStartSubject {
       if (gone !== null) throw new Error(gone);
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
-      const offer = pressOffered(held, { offer: (pressed) => inspectionOffer(this.workItems.workItemOf(pressed)), directories: workItemDirectories });
+      const offer = pressOffered(held, { offer: (pressed) => inspectionOffer(this.workItems.workItemOf(pressed)), directories: workItemDirectories, paneStage: ({ item }) => this.workItems.paneStageOf(item) });
       if ("refused" in offer) throw new Error(offer.refused);
       await this.beginChain(workItemId, held.item.worktree, true);
       this.send(socket, { type: "inspectionStarted", requestId, workItemId, offered: offer.offers });

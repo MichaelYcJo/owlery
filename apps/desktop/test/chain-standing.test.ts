@@ -14,7 +14,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, recordedBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
+import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, buildAt, buildOwedAt, recordedBase, roundBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
 import { INSPECTION_RULING_SUBJECT, VERDICT_SUBJECT } from "../src/daemon/chain/record-names";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { weighingDecided } from "../src/daemon/chain/should-weighing";
@@ -82,6 +82,22 @@ describe("the plan a crafter builds to, as the standing reads it (scenario 10 of
     expect(stepOwed(await read())).toEqual(owed);
     expect(owed.is).not.toBe("build");
     expect(git(worktree, "status", "--porcelain")).toBe("");
+  });
+
+  it("owes a build by `buildOwedAt` where the order owes one: with an open phase, and neither with no plan, with every phase closed nor once a round record stands (#927)", async () => {
+    const { worktree, base, read } = crafted();
+    const owes = async () => [await buildOwedAt(worktree, join(worktree, DIRECTORY), head(worktree)), stepOwed(await read()).is === "build"];
+    const planned = async (status: string) => {
+      write(worktree, `${DIRECTORY}/frame/plan.md`, planOf([status]));
+      commitAll(worktree, "chore: record the plan");
+      return owes();
+    };
+    const none = await owes();
+    const closed = await planned("`456b0af7`");
+    const open = await planned("");
+    write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${head(worktree)} against ${base}`));
+    commitAll(worktree, "chore: record review round 1");
+    expect({ none, closed, open, rounded: await owes() }).toEqual({ none: [false, false], closed: [false, false], open: [true, true], rounded: [false, false] });
   });
 });
 
@@ -477,6 +493,54 @@ describe("the base round 1's record names", () => {
     write(repo, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${routed} against release/x`));
     const at = commitAll(repo, "chore: record review round 1");
     expect(await baseAt(at)).toEqual({ named: "release/x", commit: main, reads: "release/x", branch: "release/x" });
+  });
+
+  it("is no build where the branch's name for it is gone: the standing and `buildAt` read the build against the commit the work started from, before round 1's record and after it, and a standing with no base that names a commit reads one as built (#927)", async () => {
+    const { worktree, base } = crafted();
+    const directory = join(worktree, DIRECTORY);
+    const reads = async () => {
+      const at = head(worktree);
+      return [(await standingOf(worktree, directory, at, "gone", "head", ["gone", base])).built, await buildAt(worktree, directory, at, ["gone", base])];
+    };
+    const unbuilt = await reads();
+    write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${head(worktree)} against gone`));
+    commitAll(worktree, "chore: record review round 1");
+    const rounded = await reads();
+    write(worktree, "feature.txt", "A greeting\n");
+    commitAll(worktree, "feat: greet");
+    expect({ unbuilt, rounded, built: await reads() }).toEqual({ unbuilt: [false, false], rounded: [false, false], built: [true, true] });
+    git(worktree, "reset", "--quiet", "--hard", "HEAD~2");
+    expect((await standingOf(worktree, directory, head(worktree), "gone", "head", ["gone"])).built).toBe(true);
+    // Where a caller stores no base, as a pane's chain whose base nothing names, the head stands in for it, and a head holds no build against itself.
+    expect((await standingOf(worktree, directory, head(worktree), head(worktree), "head", [null])).built).toBe(false);
+    await expect(buildAt(worktree, directory, head(worktree), ["gone"])).rejects.toThrow("no base of the branch names a commit");
+  });
+
+  it("is what the build is read against first, then the stored branch and then the commit the work started from, and never that commit before a stored branch whose name no `target:` line takes: with that branch merged in and nothing built there is no build, by the standing and by `buildAt`, for a daemon's chain and for a pane's (#927)", async () => {
+    const { worktree, base } = crafted();
+    const directory = join(worktree, DIRECTORY);
+    const named = "release/1.0+rc";
+    git(worktree, "checkout", "--quiet", "-b", "work");
+    git(worktree, "checkout", "--quiet", "-b", named, base);
+    write(worktree, "base.txt", "The base's own\n");
+    const moved = commitAll(worktree, "feat: the base moves");
+    git(worktree, "checkout", "--quiet", "work");
+    git(worktree, "merge", "--quiet", "--no-edit", named);
+    const reads = async (stored: readonly string[]) => {
+      const at = head(worktree);
+      return [(await standingOf(worktree, directory, at, roundBase(named, base, at), "head", stored)).built, await buildAt(worktree, directory, at, stored)];
+    };
+    const stored = await reads([named, base]);
+    const pane = await reads([named]);
+    // The commit alone, as where nothing names the branch any more: the base's own commit counts from it.
+    const commit = await reads(["gone", base]);
+    // Round 1's record comes before the stored bases, whichever it names.
+    const recorded = async (against: string) => {
+      write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${head(worktree)} against ${against}`));
+      commitAll(worktree, "chore: record review round 1");
+      return reads(against === base ? [named, base] : ["gone", base]);
+    };
+    expect({ stored, pane, commit, byBase: await recorded(base), byTip: await recorded(moved) }).toEqual({ stored: [false, false], pane: [false, false], commit: [true, true], byBase: [true, true], byTip: [false, false] });
   });
 });
 
