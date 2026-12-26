@@ -4,7 +4,7 @@
 
 ### Owed, and to which phase
 
-- **The pair of `## Rule changes` that adds a rule to `docs/architecture.md` and its Korean twin is not written.** The plan's judgment of 2026-12-26 gives it to this phase, for a tree in which the view lists the findings. The tree does not hold two of its statements yet: that the person copies the issue from the work item's view, which phase 2 builds, and that no such step holds a merge the person delegated, which is *Scope* item 4 and waits for #548. The phase that builds the later of the two writes the pair.
+- **The pair of `## Rule changes` that adds a rule to `docs/architecture.md` and its Korean twin is written by phase 2.** The plan's judgment of 2026-12-26 gives it to this phase, and it states the copy in the view and the hold of a merge, which *Scope* items 4 and 5 built after this phase.
 - **The run on the real path (S12) was taken by the orchestrator on 2026-12-26 at `e9e313d95`, and the promise holds.** It took 74 s from the build to the last line, of a bound of 30 minutes, with Claude Code's sandbox on for the session's commands, which the draft below leaves out. Row 2 of `gaps.md` says what it gave. One role was run, the proofer; that the other roles do so is read from the one rule they share.
 
 ### Departures and gaps filled

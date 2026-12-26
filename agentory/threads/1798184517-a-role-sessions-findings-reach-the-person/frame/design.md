@@ -95,13 +95,13 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
 - add
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  to: **A stage hands over what it met outside its work item in a `met:` block of its answer, and the daemon keeps each as a step of `decisions.md`, sorted by what the stage says it costs a person.** The block says what happens, which of `loses`, `stops`, `misstates`, `exposes`, `convenience` and `unsettled` it costs, how a person comes to it, where in the tree it stands and whether the stage ran it or read it. A `convenience` is kept in the work item's list, and each other one is a step that files an issue, as is a block the daemon cannot read. The step names the role, and its grounds say that Owlery sorted it and on whose word. No such step holds a merge the person delegated, and Owlery files nothing: the person copies the issue from the work item's view, files it and marks the step taken, whichever way it was sorted. In a pane the session shows the block to the person, and the chain command records none.
-    check: apps/desktop/test/met-findings.test.ts apps/desktop/test/finding-step.test.ts
+  to: **A stage hands over what it met outside its work item in a `met:` block of its answer, and the daemon keeps each as a step of `decisions.md`, sorted by what the stage says it costs a person.** The block says what happens, which of `loses`, `stops`, `misstates`, `exposes`, `convenience` and `unsettled` it costs, how a person comes to it, where in the tree it stands and whether the stage ran it or read it. A `convenience` is kept in the work item's list, and each other one is a step that files an issue, as is a block the daemon cannot read. The step names the role, and its grounds say that Owlery sorted it and on whose word, or that it could not read the block. No such step holds a merge the person delegated, and Owlery files nothing: the person copies the issue from the work item's view, files it and marks the step taken, whichever way it was sorted. In a pane the session shows the block to the person, and the chain command records none.
+    check: apps/desktop/test/met-findings.test.ts apps/desktop/test/finding-step.test.ts apps/desktop/test/finding-step-merge.test.ts apps/desktop/test/kept-findings.test.ts apps/desktop/test/kept-findings-view.test.ts
 - add
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  to: **단계는 자기 작업 밖에서 만난 것을 답의 `met:` 블록으로 넘기고, 데몬은 그것을 하나하나 `decisions.md`의 단계로 남기되 단계가 말한 사람의 손해에 따라 가릅니다.** 블록은 무슨 일이 생기는지, 그 손해가 `loses`, `stops`, `misstates`, `exposes`, `convenience`, `unsettled` 가운데 무엇인지, 사람이 어떻게 거기에 이르는지, 트리의 어디에 있는지, 단계가 돌려 보았는지 읽기만 했는지를 말합니다. `convenience`는 작업의 목록에 두고, 나머지는 이슈를 올리는 단계가 됩니다. 데몬이 읽지 못한 블록도 이슈를 올리는 단계가 됩니다. 단계는 역할의 이름을 적고, 근거는 Owlery가 누구의 말에 따라 갈랐는지 말합니다. 이런 단계는 맡긴 머지를 붙잡지 않고, Owlery는 아무것도 올리지 않습니다. 어느 쪽으로 갈렸든 사람이 작업 화면에서 이슈를 복사해 올리고 단계를 끝냈다고 표시합니다. 칸에서는 세션이 그 블록을 사람에게 보이고, 체인 명령은 기록하지 않습니다.
-    check: apps/desktop/test/met-findings.test.ts apps/desktop/test/finding-step.test.ts
+  to: **단계는 자기 작업 밖에서 만난 것을 답의 `met:` 블록으로 넘기고, 데몬은 그것을 하나하나 `decisions.md`의 단계로 남기되 단계가 말한 사람의 손해에 따라 가릅니다.** 블록은 무슨 일이 생기는지, 그 손해가 `loses`, `stops`, `misstates`, `exposes`, `convenience`, `unsettled` 가운데 무엇인지, 사람이 어떻게 거기에 이르는지, 트리의 어디에 있는지, 단계가 돌려 보았는지 읽기만 했는지를 말합니다. `convenience`는 작업의 목록에 두고, 나머지는 이슈를 올리는 단계가 됩니다. 데몬이 읽지 못한 블록도 이슈를 올리는 단계가 됩니다. 단계는 역할의 이름을 적고, 근거는 Owlery가 누구의 말에 따라 갈랐는지, 읽지 못했다면 그 사실을 말합니다. 이런 단계는 맡긴 머지를 붙잡지 않고, Owlery는 아무것도 올리지 않습니다. 어느 쪽으로 갈렸든 사람이 작업 화면에서 이슈를 복사해 올리고 단계를 끝냈다고 표시합니다. 칸에서는 세션이 그 블록을 사람에게 보이고, 체인 명령은 기록하지 않습니다.
+    check: apps/desktop/test/met-findings.test.ts apps/desktop/test/finding-step.test.ts apps/desktop/test/finding-step-merge.test.ts apps/desktop/test/kept-findings.test.ts apps/desktop/test/kept-findings-view.test.ts
 - change
   file: docs/aicd.md
   section: The record blocks
@@ -132,6 +132,46 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
   from: 후속 이슈를 올리는 단계는 사람이 끝냈다고 표시할 때까지 줄에 남습니다.
   to: 이슈를 올리는 단계는 사람이 끝냈다고 표시할 때까지 줄에 남습니다. 목록에 둔 것은 줄에 나오지 않고 작업 화면이 보입니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: and a step taken is in no count.
+  to: and a step taken is in no count, nor is a kept finding, which the work item's view lists.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 마친 단계는 어느 수에도 들지 않습니다.
+  to: 마친 단계는 어느 수에도 들지 않습니다. 목록에 둔 것도 어느 수에도 들지 않고, 작업 화면이 보입니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: and what it asks turns `--ink-muted`. A refusal is said in the status line.
+  to: and what it asks turns `--ink-muted`. A refusal is said in the status line. A finding a stage met outside the work item that Owlery sorted to the list is no step of this section: a view's right column holds it in a section headed "Kept findings", after the decisions, with the count of them after the heading in `--ink-faint` and "Show" at the heading's end in the form of a button. The section opens closed, the press shows its rows and turns to "Hide", and the window keeps it as the person left it. Its rows are those of a step, and each starts with what happens. The preview draws no such section. In a view, a step or a kept finding that holds one finding met outside the work item has "Copy issue" under its texts, in the form of a button, whose press puts an issue for it on the clipboard, with the paths of the work item's folders written from the repository's top, the home folder as `~` and the temporary folders left out, and the status line says so.
+- change
+  file: docs/design.md
+  section: A pull request that changes the window carries its screenshots
+  from: the step a build left for the person and a heavy decision first under the decisions
+  to: the step a build left for the person and a heavy decision first under the decisions, that view with the list of its kept findings open
+- change
+  file: docs/design.md
+  section: A pull request that changes the window carries its screenshots
+  from: its first phase's build and that phase's record with a step that build left for the person
+  to: its first phase's build and that phase's record with a step that build left for the person and two findings it met outside its work, kept in the list
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 요구하는 일도 `--ink-muted`가 됩니다. 거절은 상태 줄이 말합니다.
+  to: 요구하는 일도 `--ink-muted`가 됩니다. 거절은 상태 줄이 말합니다. 단계가 작업 밖에서 만난 것 가운데 Owlery가 목록에 둔 것은 이 구역의 단계가 아닙니다. 작업 화면의 오른쪽 단이 결정 다음에 오는 "Kept findings"라는 머리의 구역에 그것을 담고, 머리 뒤에는 `--ink-faint`로 그 수가, 머리 끝에는 버튼의 형태로 "Show"가 옵니다. 구역은 닫힌 채로 열리고, 누르면 행을 보이면서 "Hide"로 바뀌며, 창은 사람이 둔 대로 둡니다. 행은 단계의 행과 같고 저마다 무슨 일이 생기는지로 시작합니다. 미리보기는 이 구역을 그리지 않습니다. 작업 화면에서 작업 밖에서 만난 것 하나를 담은 단계나 목록에 둔 것은 글 아래에 버튼의 형태로 "Copy issue"를 두고, 누르면 이슈를 클립보드에 놓으며 상태 줄이 그렇게 말합니다. 그 이슈는 작업 폴더의 경로를 저장소 맨 위에서부터 적고, 홈 폴더를 `~`로 적으며, 임시 폴더의 경로를 뺍니다.
+- change
+  file: docs/design.ko.md
+  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
+  from: 한 페이즈의 구현이 실패해 그 까닭을 승인 줄 아래에 보이고 구현이 사람에게 남긴 단계와 결정 맨 앞의 무거운 결정을 보이는 작업의 화면,
+  to: 한 페이즈의 구현이 실패해 그 까닭을 승인 줄 아래에 보이고 구현이 사람에게 남긴 단계와 결정 맨 앞의 무거운 결정을 보이는 작업의 화면, 목록에 둔 것의 구역을 편 그 화면,
+- change
+  file: docs/design.ko.md
+  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
+  from: 첫 페이즈의 구현과 그 구현이 사람에게 남긴 단계를
+  to: 첫 페이즈의 구현과 그 구현이 사람에게 남긴 단계와 작업 밖에서 만나 목록에 둔 것 둘을
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
