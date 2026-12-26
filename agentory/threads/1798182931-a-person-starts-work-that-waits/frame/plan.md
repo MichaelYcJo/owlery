@@ -12,7 +12,7 @@ Each alternative dropped is a row of `frame/grounding.md` `## Alternatives dropp
 | The press starts no chain: after its commit it asks for the hold's turn, which starts the chain where nothing holds the build | The chain starts one turn of the repository's queue later than the commit | chosen: one place starts a chain that rests on this hold (`frame/grounding.md` F4), so a merge that ends the wait beside the press starts the chain once |
 | The word is refused where `frame/plan.md` or `routing.md` holds a change no commit holds | A person with an unfinished edit of the plan commits or removes it first | chosen: the commit holds the daemon's change alone |
 | "All of them" is each issue the place lists, which is each that holds the build, and an issue of the block that merged stays in it (S3) | The block goes on naming work that merged | chosen: a merged issue holds nothing, and the build still merges the base where its head lacks that issue's merge commit, which a block emptied of it would skip |
-| A stop stores the chain `stopped` | Until issue #927's way on stands in the base, the window starts a chain a person stopped no more than any other stopped chain | chosen: a stopped chain already starts at no wait's end (`frame/grounding.md` F7), and one state has one way on |
+| A stop stores the chain `stopped` | A press of "Continue chain" on a chain a person stopped rests it on the wait again where the wait still holds | chosen: a stopped chain already starts at no wait's end (`frame/grounding.md` F7), and one state has one way on |
 | The request's hold takes the stop and no start past it | A person who wants one work item built while the request's others frame still waits for them | chosen: the issue's comment names the stop, and the hand-over's rule gives the whole request one answer |
 | The list travels as a member of the chain, written with the rest's sentence (H1) | The store keeps a list that the next read of the hold replaces | chosen: the window reads no meaning out of the sentence's words, and the list and the sentence cannot differ |
 | The scene of the screenshot run takes one more work item for the view | The count of the scene's work items moves, and each other work item that adds one meets it | chosen: no shot of another view changes but by one line of the list |
@@ -35,7 +35,7 @@ No run on the real path is given to the orchestrator. Each *Done when* item of t
 
 ## Overlap with the release
 
-Read on 2026-12-25. The frames of issues #927, #1641, #1266, #1987 and #879 held a title alone that day, so their rows are read from their issues. Of release 0.20.0, which merges before this release, the diffs of issues #1258 and #1094 were read against the integration branch, and the other work items of that release were not.
+Read on 2026-12-25, and again on 2026-12-26 for the rows of #2031 and #2017. By that day the base held the work of each other row, so what those rows say merges first has merged. The frames of issues #927, #1641, #1266, #1987 and #879 held a title alone on 2026-12-25, so their rows are read from their issues. Of release 0.20.0, which merges before this release, the diffs of issues #1258 and #1094 were read against the integration branch, and the other work items of that release were not.
 
 | Work item | Where both change | Merges first | Grounds |
 |---|---|---|---|
@@ -45,6 +45,8 @@ Read on 2026-12-25. The frames of issues #927, #1641, #1266, #1987 and #879 held
 | #1641 | Expected: `docs/design.md` *Components and their states* and the work item's view, for a merge that waits for the person. A merge's wait is no rest of a chain, so no rule meets. | either | The two add different rows, and the later one merges the base. |
 | #1258 of release 0.20.0 | `apps/desktop/src/renderer/view/facts.ts`, where the foot's sentence is left empty while a place says it, `apps/desktop/src/renderer/index.html`, `docs/design.md` and `docs/architecture.md`. Its wait for disk space is a session's in the queue, and no rest of a chain (`frame/grounding.md` F2). | #1258 | Its release merges first. |
 | #1094 of release 0.20.0 | `apps/desktop/src/shared/protocol.ts`. It adds no wait of a chain (`frame/grounding.md` F2). | #1094 | Its release merges first. |
+| #2031 | `docs/architecture.md`, `apps/desktop/src/shared/protocol-chain.ts` and `apps/desktop/src/daemon/daemon-word.ts`: what a cut stage left is told before the chain goes on. Read on its branch: it changes neither `prerequisite-hold.ts` nor `daemon-prerequisites.ts`. | either | The two change different members and rules, and the later one merges the base. |
+| #2017 | A build that waits for ever for an issue done elsewhere. It builds on this work's list and start without. | this work | It reads what this work adds. |
 
 Issues #1266 and #879 with #1681 are not expected to meet this work: the first raises notifications and could take the first part of *What the daemon could do beyond the issue*, and the second changes cases of a pane's links.
 
@@ -56,6 +58,6 @@ No migration, no new environment variable and no new dependency. The daemon send
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
 | 2026-12-25 | What the reading of the frame against the issue proposed: nothing. The issue's four items stand in the frame, and its comment is read as the stop it asks for. The build starts once #927 and #1987 stand, whose states it meets, and merges after the tag v0.20.0. Two parts of *What the daemon could do beyond the issue* met a condition and became one issue; the third is a line of #2006 | The frame as it stands in this work item's first commit, read against the issue | The plugin's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
 | 2026-12-25 | Which prefix the pull request's title takes: `feat:` | A person gains a control in the window that starts or stops work that waits | `docs/roadmap.md` *Releases and the tracker*; the AgenticSeal plugin's `skills/commit-pr-convention/SKILL.md` |
+| 2026-12-26 | The frame holds at `d9f7a6af7` but for three facts, folded in place: issue #927's way on stands and is "Continue chain", so a chain a person stops has its way on; the screenshot run's scene holds twenty-eight work items and this work makes it twenty-nine; `apps/desktop/test/screenshots-views.ts` states that count no more. H1 to H4 name units that stand as the frame read them | Each fact of `frame/grounding.md` and each `from:` text of `## Rule changes` read against that commit | The orchestrator's spawn of phase 1 |

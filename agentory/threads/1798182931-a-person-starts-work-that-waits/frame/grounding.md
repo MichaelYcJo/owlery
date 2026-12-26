@@ -29,7 +29,7 @@ F2. **The waits of a chain, and who ends each.** Read in `apps/desktop/src/share
 | `running`, a stage's session queued | a place under the cap on agents | when an agent ends | by raising the cap in the Machine dialog | the machine's memory | none |
 | `running`, a stage's session queued | free disk space, on issue #1258's branch | when space is freed | by freeing space or lowering "Disk kept free" in the Machine dialog | the disk every work item shares, so no one work item passes it | none |
 | `running`, a gate queued | a heavy command's turn | when a turn frees | by stopping the gate, or raising the limit | the machine's load | none |
-| `stopped` | nothing: it starts at no wait's end | no | issue #927 reports that the window starts none that holds no verdict and no pull request | — | issue #927's |
+| `stopped` | nothing: it starts at no wait's end | no | by "Continue chain" (`apps/desktop/src/shared/new-inspection.ts#inspectionOffer`, issue #927), which stands down where a chain waits | — | none |
 
 Issue #1094's branch adds no wait of a chain: a setup command the person has not approved does not run, and the setup then reads `succeeded` with the mark `unapproved` (executed: `git diff origin/release/next...origin/feat/1094-a-repositorys-setup-is-seen-and-asked-about -- apps/desktop/src/shared/protocol-work-item.ts`, 2026-12-25).
 
@@ -49,11 +49,11 @@ F9. **The line of a route's change is written by one writer.** `apps/desktop/src
 
 F10. **A precedent for a person ending a wait.** `apps/desktop/src/daemon/daemon-usage-hold.ts` answers the message `startPastHold` through the repository's queue of changes, refuses it where the chain does not rest on its hold or a run stands, and starts the chain through the start a hold's turn uses. It writes no record, since the usage limit is no fact of the branch.
 
-F11. **The limits a check of the tree holds the build to.** `scripts/file-sizes.mjs` refuses a file past 1,000 lines under `apps/desktop/src` and `apps/desktop/test`. At the commit `frame/design.md` names (executed: `wc -l`), `apps/desktop/src/renderer/renderer.ts` holds 963 lines, `apps/desktop/src/daemon/daemon-chain-start.ts` 844, `apps/desktop/src/daemon/repositories.ts` 790, `apps/desktop/test/screenshots-app.ts` 767 and `apps/desktop/test/screenshots-scene.ts` 679. `apps/desktop/src/renderer/index.html` is on the list of exceptions. `node scripts/documents-check.mjs` is the repository's `Fast checks`, run at each hand-back, and the `check:` lines of `## Rule changes` name files that the phase which writes each rule also writes.
+F11. **The limits a check of the tree holds the build to.** `scripts/file-sizes.mjs` refuses a file past 1,000 lines under `apps/desktop/src` and `apps/desktop/test`. At the commit `frame/design.md` names (executed: `wc -l`), `apps/desktop/src/renderer/renderer.ts` holds 963 lines, `apps/desktop/src/daemon/daemon-chain-start.ts` 844, `apps/desktop/src/daemon/repositories.ts` 790, `apps/desktop/test/screenshots-app.ts` 767 and `apps/desktop/test/screenshots-scene.ts` 679. At `d9f7a6af7` they hold 966, 860, 819, 791 and 690. `apps/desktop/src/renderer/index.html` is on the list of exceptions. `node scripts/documents-check.mjs` is the repository's `Fast checks`, run at each hand-back, and the `check:` lines of `## Rule changes` name files that the phase which writes each rule also writes.
 
 F12. **The names the frame gives are free.** No file under `apps/desktop/src/daemon`, `apps/desktop/src/renderer` or `apps/desktop/src/renderer/view` holds `wait` in its name, and no file of `apps/desktop/test` opens with `wait-word`, `daemon-wait-word`, `view-wait`, `wait-app` or `screenshots-wait` (executed: `ls` of each folder through `grep -E`).
 
-F13. **The frames of this release's other work items.** On 2026-12-25 the frames of issues #927, #1641, #1266, #1987 and #879 held no more than a title, and issue #2004's frame was written. What `frame/plan.md` *Overlap with the release* says of the first five is read from their issues.
+F13. **The frames of this release's other work items.** On 2026-12-25 the frames of issues #927, #1641, #1266, #1987 and #879 held no more than a title, and issue #2004's frame was written. What `frame/plan.md` *Overlap with the release* says of the first five is read from their issues. A chain whose start its request refused rests with `waits: "request"` at `d9f7a6af7` (`apps/desktop/src/daemon/chain-restart.ts#restartStopped`, issue #1987), as that table expected.
 
 ## Alternatives dropped
 

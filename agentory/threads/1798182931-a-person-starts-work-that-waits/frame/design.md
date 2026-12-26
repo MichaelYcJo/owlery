@@ -1,6 +1,6 @@
 # Design: a person starts work that waits (#1248)
 
-The tree as read at `4a369364f2e7513a3476e58190aec08801206fec`.
+The tree as read at `4a369364f2e7513a3476e58190aec08801206fec`, and held again before the build against `d9f7a6af7`, which holds the base with the work of issues #927, #1266, #1641, #1987 and #2004 in it (`frame/plan.md` *Judgments of the run*, 2026-12-26).
 
 ## Scope
 
@@ -19,7 +19,7 @@ Out, each with why:
 
 - **A start past the request's hold.** That wait ends with the person's answers on the question screen or with the frames of the request's other work items, and neither the issue nor its comment asks for a start past it. It is a part of *What the daemon could do beyond the issue*.
 - **The rest on the account's usage limit** (`waits: "usage"`). Its place already offers "Start now", and its wait ends at a time its sentence names. This work changes neither.
-- **The way on from a chain that stopped**, the one item 3 stops among them. Issue #927 of this release decides which stopped chains start again and how.
+- **The way on from a chain that stopped**, the one item 3 stops among them. "Continue chain" is that way (`apps/desktop/src/shared/new-inspection.ts#inspectionOffer`, issue #927): it is offered on a chain that stopped, a person's stop among them, and not on one that waits. A press of it on a chain a person stopped reads the wait again, and the chain rests on it again where it still holds.
 - **A chain that is `parked`.** It waits for an answer only the person gives, and the question screen takes it.
 - **The waits of a chain that runs**: for a session or a setup command of its work item, for a place under the cap on agents, for free disk space, and for a heavy command's turn. Each ends where its cause is changed, and none is a rest of the chain.
 - **The waits of a merge**: for checks, for the base's tip, for a release, for a review. They are a pull request's, and the chain has ended by then.
@@ -95,8 +95,8 @@ The user is a person who handed work to Owlery and opens the view of a work item
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
-  from: The app opens on a temporary repository with twenty-seven invented work items
-  to: The app opens on a temporary repository with twenty-eight invented work items
+  from: The app opens on a temporary repository with twenty-eight invented work items
+  to: The app opens on a temporary repository with twenty-nine invented work items
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -131,8 +131,8 @@ The user is a person who handed work to Owlery and opens the view of a work item
 - change
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  from: 앱은 지어낸 작업 스물일곱 개가 있는 임시 저장소에서 열립니다.
-  to: 앱은 지어낸 작업 스물여덟 개가 있는 임시 저장소에서 열립니다.
+  from: 앱은 지어낸 작업 스물여덟 개가 있는 임시 저장소에서 열립니다.
+  to: 앱은 지어낸 작업 스물아홉 개가 있는 임시 저장소에서 열립니다.
 
 ## Statements of a rewritten fact
 
@@ -158,16 +158,15 @@ git grep -n -e 'frees a work item' -e 'changes the block' -e 'changes that block
 *Scope* item 5.
 
 ```
-git grep -n -i -e 'twenty-seven' -e '스물일곱' -e '27 invented' -e '27개' -- . ':(exclude)agentory/threads'
+git grep -n -i -e 'twenty-eight' -e '스물여덟' -e '28 invented' -e '28개' -- . ':(exclude)agentory/threads'
 ```
 
 | Statement | The build |
 |---|---|
-| `docs/design.md`, *A pull request that changes the window carries its screenshots*, "The app opens on a temporary repository with twenty-seven" | rewritten |
-| `docs/design.ko.md`, *창을 바꾸는 PR은 스크린샷을 싣습니다*, "앱은 지어낸 작업 스물일곱 개가 있는" | rewritten |
-| `apps/desktop/test/screenshots.test.ts`, "repository with twenty-seven work items, one in each state" | rewritten |
-| `apps/desktop/test/screenshots.test.ts`, "which the stand-in for the CLI fails at once. Once the twenty-seven" | rewritten |
-| `apps/desktop/test/screenshots-views.ts`, "The scene's twenty-seven work items run the sidebar's list" | rewritten |
+| `docs/design.md`, *A pull request that changes the window carries its screenshots*, "The app opens on a temporary repository with twenty-eight" | rewritten |
+| `docs/design.ko.md`, *창을 바꾸는 PR은 스크린샷을 싣습니다*, "앱은 지어낸 작업 스물여덟 개가 있는" | rewritten |
+| `apps/desktop/test/screenshots.test.ts`, "repository with twenty-eight work items, one in each state" | rewritten |
+| `apps/desktop/test/screenshots.test.ts`, "which the stand-in for the CLI fails at once. Once the twenty-eight" | rewritten |
 
 ## Removes
 
@@ -176,7 +175,7 @@ git grep -n -i -e 'twenty-seven' -e '스물일곱' -e '27 invented' -e '27개' -
 
 ## What the daemon could do beyond the issue
 
-- **The inbox's line of a work item whose build waits says that it waits, and for whom.** At the commit this file names, the rule of a line's state has no row for a chain that rests on the work its build is built after, so such a line reads as one asleep. The hold already tells a wait that ends by itself from one that does not: a prerequisite whose chain stopped, whose pull request closed, that was archived, that the daemon holds no work item for, or that stands on a ring. The line could work in the first case and wait for the person in the second, and a notification could follow the second where no window is open.
+- **The inbox's line of a work item whose build waits says that it waits, and for whom.** At the commit this file names, the rule of a line's state has no row for a chain that rests on the work its build is built after, so such a line reads as one asleep. The hold already tells a wait that ends by itself from one that does not: a prerequisite whose chain stopped, whose pull request closed, that was archived, that the daemon holds no work item for, or that stands on a ring. The line could work in the first case and wait for the person in the second, and a notice (`apps/desktop/src/shared/notices.ts`, issue #1266) could follow the second where no window is open.
 - **A start past the request's hold.** A work item that holds its batch and no open question could leave its request on the person's word and start while the request's other work items frame. The store already gives a work item a request of its own where its chain stops before its batch.
 - **The hold reads an issue that another session or machine runs.** For an issue the daemon holds no work item for, the daemon could ask GitHub whether a merged pull request into the base closes it, and let the build start by itself.
 
