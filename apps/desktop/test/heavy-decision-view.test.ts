@@ -67,6 +67,8 @@ async function scene(first: string[]) {
   await app.until(`document.querySelector('${line(1)} .decided')?.textContent.startsWith("${String(first.length)} heavy")`, "the first work item's heavy decisions on its line");
   /** Writes the record of the first work item's decisions as `change` gives it from its text. */
   const rewrite = (change: (text: string) => string): void => writeFileSync(recordOf(1), change(readFileSync(recordOf(1), "utf8")));
+  // The hold's sentence takes its height from the column, so a view opened before it came would change under the case.
+  for (const id of [1, 2]) await app.until(`document.querySelector('${line(id)} .says')?.textContent === ${JSON.stringify(WAITS)}`, `the line ${String(id)} that waits for the read`);
   const merges = (id: number): string[] => gh.calls().filter((call) => call.includes(` pr merge ${urlOf(id)} `));
   return { app, decide, rewrite, merges };
 }
@@ -87,8 +89,8 @@ async function move(app: BuiltApp): Promise<void> {
 }
 /** Waits for a condition of the page while the person turns the wheel, at each look at it, so that no case hangs on how soon after one act the page gets its turn. */
 const untilActing = (app: BuiltApp, condition: string, says: string) => app.until(`(window.dispatchEvent(new WheelEvent("wheel")), ${condition})`, says);
-/** The person presses at an element of the page, lets go, or moves with no button down. */
-const button = (app: BuiltApp, selector: string, kind: "pointerdown" | "pointerup" | "pointermove"): Promise<unknown> => app.evaluate(`document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new PointerEvent("${kind}", { bubbles: true }))`);
+/** The person presses at an element of the page, or lets go. */
+const button = (app: BuiltApp, selector: string, kind: "pointerdown" | "pointerup"): Promise<unknown> => app.evaluate(`document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new PointerEvent("${kind}", { bubbles: true }))`);
 const reads = (app: BuiltApp): Promise<string[]> => app.evaluate("window.__reads");
 const size = (app: BuiltApp, width: number, px: number) => app.cdp("Emulation.setDeviceMetricsOverride", { width, height: px, deviceScaleFactor: 0, mobile: false });
 const height = (app: BuiltApp, px: number) => size(app, 1440, px);
@@ -112,10 +114,16 @@ const stands = (app: BuiltApp): Promise<"above" | "below" | "cut" | "in"> =>
     return bottom <= box.top ? "above" : top >= box.bottom ? "below" : top < box.top || bottom > Math.min(box.bottom, innerHeight) ? "cut" : "in";
   })()`);
 
+/** Scrolls the column to where the first heavy decision drawn does not stand whole in sight. */
+async function outOfSight(app: BuiltApp): Promise<void> {
+  await app.evaluate(`document.getElementById("view-scroll").scrollTop = document.getElementById("view-scroll").scrollHeight`);
+  if ((await stands(app)) === "in") await app.evaluate(`document.getElementById("view-scroll").scrollTop = 0`);
+  expect(["above", "below", "cut"]).toContain(await stands(app));
+}
+
 describe("a heavy decision the person is shown in the built app", () => {
   it("lets go the delegated merge of the work item whose view showed it, and of no work item whose line alone was listed, though the window left the front (S1, S2, S3, S5, S19)", async () => {
     const { app, merges } = await scene(["The drafts go to a file."]);
-    for (const id of [1, 2]) await app.until(`document.querySelector('${line(id)} .says')?.textContent === ${JSON.stringify(WAITS)}`, `the line ${String(id)} that waits for the read`);
     await focus(app, false);
     await app.until("window.__looks > 0", "the look told to the daemon as the window left the front");
     await pressRefresh(app, "page");
@@ -181,27 +189,33 @@ describe("a heavy decision the person is shown in the built app", () => {
     await none("a window that came back with nobody there");
     await focus(app, false);
     await height(app, 420);
-    await app.evaluate(`document.getElementById("view-scroll").scrollTop = document.getElementById("view-scroll").scrollHeight`);
-    if ((await stands(app)) === "in") await app.evaluate(`document.getElementById("view-scroll").scrollTop = 0`);
-    expect(["above", "below", "cut"]).toContain(await stands(app));
+    await outOfSight(app);
     await focus(app, true);
     await move(app);
     await none("scrolled out of the column");
     await pointerOut(app);
-    // The page is not told of the release, and a move with no button down tells that the press ended. So the page's own scroll after it is no act.
-    await button(app, "#view-scroll", "pointerdown");
-    await button(app, "#view-scroll", "pointermove");
+    // A press on a part of the column can open a menu of the system's, whose end releases it a long while later.
+    await button(app, "#view-detail", "pointerdown");
     for (let wait = 0; wait < 2; wait += 1) await stand(app);
     await app.evaluate(`document.querySelector("#view-detail [data-heavy]").scrollIntoView({ block: "center" })`);
     await none("scrolled into sight by the page, a while after the person's last act");
+    await outOfSight(app);
+    await button(app, "#view-detail", "pointerup");
+    await none("in sight only while nobody was there, and not since the person is back");
+    // The system can take the pointer in a drag of the scroll bar, and the page is then never told of its release.
+    await button(app, "#view-scroll", "pointerdown");
+    await app.evaluate(`document.querySelector("#view-detail [data-heavy]").scrollIntoView({ block: "center" })`);
+    await none("in sight under a drag that no release ended");
+    await outOfSight(app);
+    await untilActing(app, "true", "the person's next act");
+    await none("in sight before the person's next act, and not since");
+    await app.evaluate(`document.querySelector("#view-detail [data-heavy]").scrollIntoView({ block: "center" })`);
     await untilActing(app, "window.__reads.length > 0", "the read of the decision in sight");
     expect(await reads(app)).toEqual(["The drafts go to a file."]);
   }, 180_000);
 
   it("is read where large text leaves the middle of the view so little room that its tabs would run over the decision, and each tab is still reached by the keyboard", async () => {
     const { app } = await scene(["The drafts go to a file."]);
-    // The hold's sentence stands above the decision, and one that came after the view opened would push it out of so low a column.
-    await app.until(`document.querySelector('${line(1)} .says')?.textContent === ${JSON.stringify(WAITS)}`, "the line that waits for the read");
     // The page of a window of 1440 by 900 points whose text is drawn at 189%.
     await size(app, 760, 475);
     await open(app, 1);
@@ -222,7 +236,6 @@ describe("a heavy decision the person is shown in the built app", () => {
 
   it("is read in a page so low and narrow that the header's buttons would stand over it, and each of those buttons is still reached by the keyboard at every width (round 2)", async () => {
     const { app } = await scene(["The drafts go to a file."]);
-    await app.until(`document.querySelector('${line(1)} .says')?.textContent === ${JSON.stringify(WAITS)}`, "the line that waits for the read");
     await size(app, 945, 330);
     await open(app, 1);
     await untilActing(app, "window.__reads.length > 0", "the read of the decision beside the buttons");
@@ -330,26 +343,28 @@ describe("a heavy decision the person is shown in the built app", () => {
     await move(app);
     await stand(app);
     expect(await reads(app)).toEqual([]);
-    // The person holds the column's scroll bar for longer than the press counts, and then drags it. Of such a drag the page is sent the press, the column's scrolls and the release, and no move.
-    await button(app, "#view-scroll", "pointerdown");
-    for (let wait = 0; wait < 2; wait += 1) await stand(app);
-    await app.evaluate(`(async () => {
-      const [column, item] = [document.getElementById("view-scroll"), document.querySelector("#view-detail [data-heavy]")];
-      for (let pass = 0; pass < 3 && window.__reads.length === 0; pass += 1) {
-        // The pointer of the person at this Mac may have come over the window and ended the press (#2060), so each pass presses again. A press alone counts for less than a pass takes.
-        if (pass > 0) column.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    // The person holds the column's scroll bar for longer than a press counts, and drags it after. Of such a drag the page is sent the press, the column's scrolls and the release, and no move. What it showed counts at the release.
+    const through = (): Promise<void> =>
+      app.evaluate(`(async () => {
+        const [column, item] = [document.getElementById("view-scroll"), document.querySelector("#view-detail [data-heavy]")];
         item.scrollIntoView({ block: "start" });
-        for (let at = -1; at !== column.scrollTop && window.__reads.length === 0; column.scrollTop += column.clientHeight / 2) {
+        for (let at = -1; at !== column.scrollTop; column.scrollTop += column.clientHeight / 2) {
           at = column.scrollTop;
           await new Promise((done) => setTimeout(done, ${String(2 * SHOWN_MS)}));
         }
-      }
-      column.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-    })()`);
+      })()`);
+    // The pointer of the person at this Mac may come over the window and end a drag (#2060), so the person of the case drags again.
+    for (let drag = 0; drag < 3 && (await reads(app)).length === 0; drag += 1) {
+      await button(app, "#view-scroll", "pointerdown");
+      for (let wait = 0; wait < 2; wait += 1) await stand(app);
+      await through();
+      await button(app, "#view-scroll", "pointerup");
+      await stand(app);
+    }
     expect(await reads(app)).toHaveLength(1);
   }, 240_000);
 
-  it("is not read, and its merge not asked, where the sentence of a hold under it goes and the column grows a while after the person's last act, and is at their next (round 4)", async () => {
+  it("is not read, and its merge not asked, where the sentence of a hold under it goes and the column grows a while after the person's last act, a drag of text whose release the page is not told of, and is at their next (round 4, inspection)", async () => {
     const { app, rewrite, merges } = await scene([Array.from({ length: 66 }, (_, at) => `Part ${String(at)} of what was decided.`).join(" ")]);
     const refused = "\n ```aicd\ndecision: 9\n```\n";
     rewrite((text) => text + refused);
@@ -364,10 +379,23 @@ describe("a heavy decision the person is shown in the built app", () => {
     for (let px = await app.evaluate<number>("innerHeight"), by = await over(); by !== 12; by = await over()) await height(app, (px += by - 12));
     await cut();
     expect(await stands(app)).toBe("cut");
-    await pointerOut(app);
     await focus(app, true);
-    // The person's last act is a press on the words. The wait is longer than an act counts, on the page's own clock.
-    for (const kind of ["pointerdown", "pointerup"] as const) await button(app, "#view-detail [data-heavy] .what", kind);
+    // The drag is the page's own, and the port keeps it from the system's.
+    await app.rawInput("Input.setInterceptDrags", { enabled: true });
+    const [x, y] = await app.evaluate<[number, number]>(`(() => {
+      window.__cancelled = 0;
+      window.addEventListener("pointercancel", () => (window.__cancelled += 1), true);
+      const words = document.querySelector("#view-detail [data-heavy] .what");
+      getSelection().selectAllChildren(words);
+      const { left, top } = words.getBoundingClientRect();
+      return [left + 20, top + 8];
+    })()`);
+    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+    // On a Mac a press on selected text drags it only where the pointer rests first, and selects anew where it moves at once.
+    await app.evaluate("new Promise((done) => setTimeout(done, 500))");
+    for (const by of [4, 12, 24]) await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + by, y: y + by, button: "left", buttons: 1 });
+    await app.until("window.__cancelled > 0", "the press ended by the drag");
+    // The wait is longer than an act counts, on the page's own clock.
     for (let wait = 0; wait < 2; wait += 1) await stand(app);
     expect(await stands(app)).toBe("cut");
     rewrite((text) => text.replace(refused, ""));

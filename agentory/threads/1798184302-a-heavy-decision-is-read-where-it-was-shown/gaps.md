@@ -17,6 +17,8 @@ A window of another program that floats above Owlery's while Owlery keeps the ke
 
 After their last act, a person is taken to be there for five seconds, though they may have left. A decision that the page brings into sight in that time, and that stands there for a second of it, is read with nobody there (`frame/design.md` S27).
 
+A drag of a selection that scrolls the column while the pointer rests for more than five seconds shows its later parts to nobody Owlery knows of. The person scrolls through them again.
+
 A command of a pane's session can read the daemon's port and token, and so can report a heavy decision as read that nobody opened (`docs/architecture.md` *Agent adapters*). It could tell the daemon any other word of the person's in the same way before this work.
 
 The issue's first *Done when* item counts a decision read under the pull request's *Read before merging*. This work does not, and the owner took that place out of the issue on 2026-12-26 (`frame/questions.md` Q2).

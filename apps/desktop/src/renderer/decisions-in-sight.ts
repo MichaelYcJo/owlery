@@ -13,7 +13,8 @@
 // in the view and the window last came to the front, they moved the pointer
 // within the window, pressed a key or a button, turned the wheel or dragged the
 // column's scroll bar, and an opening of the view is such an act. The words also
-// stood in sight within `ACT_MS` of an act, whatever brought them there. So a
+// stood in sight within `ACT_MS` of an act, whatever brought them there, or
+// while a drag of the bar lasted that the person then ended. So a
 // decision made while the view stands open before an empty chair is not read,
 // nor is one that a change of the page brings into sight or uncovers there. A
 // pointer that only comes into the window is no act, nor is the window's focus:
@@ -42,8 +43,8 @@ let timer: number | undefined;
 let acted = 0;
 /** Where the pointer last was on the screen, as the page was told. */
 let pointerAt = "";
-/** Whether the person holds a button down. The page is sent no move of a pointer that drags the column's scroll bar, and only the column's scrolls. */
-let pressing = false;
+/** Whether the column's scroll bar was pressed and no release came yet. The page is sent nothing of the pointer that drags the bar until the release, so what stood in sight meanwhile counts only once that came. */
+let dragging = false;
 const firstDrawn = new Map<string, number>();
 /** The decisions a view was brought to as it opened. Each is brought into sight once, so a view opened again stands where the person left it. */
 const brought = new Set<string>();
@@ -113,7 +114,7 @@ function look(): void {
     const name = nameOf(decision);
     const words = wordsOf(element);
     // Until the person acts, nobody is known to look, so the decision's time in sight begins with the act. An act of a while ago tells nothing of what stands in sight now.
-    return words !== null && acted >= (firstDrawn.get(name) ?? now) && now - acted < ACT_MS && shown.look(now, name, words.bottom - words.top, inSight(element, words));
+    return words !== null && acted >= (firstDrawn.get(name) ?? now) && (dragging || now - acted < ACT_MS) && shown.look(now, name, words.bottom - words.top, inSight(element, words)) && !dragging;
   });
   if (read.length > 0) {
     keep([...reads, ...read.map((each) => each.read)]);
@@ -181,23 +182,27 @@ function looked(): void {
 
 export function initDecisionsInSight(): void {
   const act = (): void => {
+    // Any other act than the release tells that the release was lost, as where the system took the pointer. Nobody is known to have been there since the press, so what was shown is shown from nothing.
+    if (dragging) shown.clear();
+    dragging = false;
     if (inFront()) acted = performance.now();
   };
   scroller.addEventListener("scroll", () => {
-    if (pressing) act();
     if (held.viewing !== undefined && held.viewing === drawn?.id) places.set(held.viewing, scroller.scrollTop);
   });
-  window.addEventListener("pointerdown", () => (pressing = true), true);
-  window.addEventListener("pointerup", () => (pressing = false), true);
+  window.addEventListener("pointerup", () => {
+    dragging = false;
+    act();
+  }, true);
   for (const kind of ["pointerdown", "keydown", "wheel"]) window.addEventListener(kind, act, { capture: true, passive: true });
+  // A press on the bar is one on the column itself, and on no part of it.
+  window.addEventListener("pointerdown", ({ target }) => (dragging = target === scroller), true);
   const placeOf = ({ screenX, screenY }: PointerEvent): string => `${String(screenX)} ${String(screenY)}`;
   // The browser sends a move with each coming in, at the same place, and one where the window moved under a pointer that rests.
   window.addEventListener("pointerover", (event) => {
     if (event.relatedTarget === null) pointerAt = placeOf(event);
   }, { capture: true, passive: true });
   window.addEventListener("pointermove", (event) => {
-    // The release of a press that opened a menu of the system's may not reach the page.
-    if (event.buttons === 0) pressing = false;
     if (placeOf(event) === pointerAt) return;
     pointerAt = placeOf(event);
     act();
