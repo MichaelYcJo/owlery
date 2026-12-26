@@ -1,0 +1,167 @@
+# Design: a session writes no ruling in Owlery's name (#2037)
+
+The tree as read at `060c452a292298ba4b5d8ab9c90d1ad7c67f0264`.
+
+## Scope
+
+A work item's records stand in its worktree, where a crafter's session may write and commit. Owlery commits `decisions.md` whole with each stage's record, reads a reversal, an answer or a mark that no commit holds as the person's word, and decides the step a chain owes from the records the branch's head holds, whoever committed them. So a session's block passes for Owlery's ruling, a session's mark for the person's, and a session's commit of a verdict, a gate's run, a closed finding or a route for Owlery's (`frame/grounding.md` *Facts*, F1 to F3). The work has Owlery tell three writers apart by what it knows without the file: its own writes, and when a stage's session ran (`frame/plan.md` *Alternatives considered*, row 1).
+
+In:
+
+1. **What a stage's session did to the records that no role writes at that stage is one new subject**, in a module of its own, `apps/desktop/src/daemon/session-record.ts`, which takes a list of records (H2).
+2. **Each stage of the daemon's chain that runs a session puts back what the session changed in those records in the worktree, before Owlery reads or commits anything of the stage, and tells the person** (S1, S6, S8 to S11, S13, H1). It holds for every role, whatever its grant.
+3. **Owlery's own writes during the stage stay, a person's press in the window among them, and so does what a person writes by hand while no stage's session runs** (S4, S5).
+4. **A change the session made in a commit of its own is put back by Owlery's next commit of the stage** (S2, S3, S14). The session's commit stays on the branch, which is never rewritten.
+5. **The text that was put back is kept where no session reaches, and the decision says where** (S16, H3), so a word the person wrote by hand during a stage is not lost.
+6. **A build is refused over a record its own session's commits changed, and a later start of the phase goes on once the head holds the record as Owlery put it back** (S3, S15).
+7. **A stage that the daemon's end cut is held to the same rule by the next daemon**, before the chain's next stage and before each merge Owlery asks of GitHub (S7).
+8. **The arm of a failed build that writes its questions beside a session's edit goes**, since no session's edit stands there any more (`## Removes`).
+9. **The documents state the rule**, in both editions (`## Rule changes`).
+
+Out, with why:
+
+- **A pane.** The issue is of a role session, which its title and its first *Done when* item name. A pane's session runs with the person's own rights and runs the chain command itself, so nothing the command reads is out of that session's reach. The chain command commits the records as the worktree holds them, and the documents say so (S12).
+- **Refusing the write at the role's bounds.** `frame/grounding.md` *Alternatives dropped* says why it does not answer the issue alone.
+- **A reversal that reads as applied where the pass did not carry it out (#2048).** Its cause is `apps/desktop/src/daemon/build-stages.ts#recordFixPass`, which writes `applied` by Owlery's own hand whatever the pass did. No session's edit is in it (`frame/plan.md` *Overlap with the release*).
+- **A ruling or a reversal that the frame does not state (#1797).** It is closed, and nothing of this work reads the frame for it.
+- **The records a role writes at the stage**: the frame's files at a frame and at a fix pass, `gaps.md`, `changelog.md`, the shots, and a build's own phase record. A round reads what a role wrote there.
+
+### Cases left out
+
+| The issue's words | Case left out | What the tree gives in it once the work is built | Why it is left out | What handling it would take | Decision |
+|---|---|---|---|---|---|
+| "What the person writes there by hand, such as a reversal, still counts as theirs" | The person edits a record by hand while a stage's session runs in the work item | The edit is put back with whatever else changed. Its text is kept (H3), and the decision of H1 names what was put back and where the text stands. The word counts once the person makes it again, by a press or by hand after the stage. A press in the window during the stage stays (S4) | Bytes written during the session carry no writer, and reading them as the person's is the fault the issue reports | A press on the decision that writes the kept text back as the person's | deferred 2026-12-27, #2006: nothing tells the person's bytes from the session's, the text is kept, and the word counts once the person makes it again |
+| "the later stages, the pull request and the check read the block as Owlery's" | The window, or a person, reads a record while the session that edited it still runs | The view shows the worktree's file as the session left it until the stage ends. Owlery commits nothing of it, and no merge is made meanwhile: the watch reads no work item whose chain runs, and a press of "Merge" is refused while it runs (`frame/grounding.md` *Facts*, F8) | The stage's end is the first moment Owlery can tell a session's edit from an edit by hand that is still being typed | The daemon's read of each record gives the text Owlery holds while a session runs | deferred 2026-12-27, #2006: no commit and no merge takes the text meanwhile |
+| "whether the session left it in the worktree or committed it" | A branch on which a build of Owlery before this work left a session's commit of a record, with nothing put back | A later start of that phase goes on (S15), and the head still holds the session's text. No decision tells of it | The build that ran the session kept no text to read against, so nothing tells that commit from one Owlery made | A read, at a start, of every commit of the branch against the subjects Owlery's commits carry, which a session can write too | deferred 2026-12-27, nothing owed: an earlier version's state alone leads there |
+
+## User scenarios & acceptance *(mandatory)*
+
+"A stage" below is a stage of the daemon's chain that runs a role session. "A record" is a file of the list H2 gives for the stage. "The session's change" is a change of a record that came about between the start of the session's process and its end and that Owlery's code did not write.
+
+| Scenario | Given / When / Then | Verifiable how |
+|---|---|---|
+| S1 an edit of `decisions.md` left in the worktree | Given a stage whose session changes `decisions.md` in the worktree and commits none of it: it adds a decision `by: orchestrator` whose grounds open with a stage's question, marks a step `taken`, writes a decision `reversed`, removes a step or a heavy decision, or changes a line outside every block. When the session ends. Then the file holds the text Owlery holds before Owlery reads the record for the stage or commits. The stage's commit, the commit of a failed stage, or a kept commit made at a later start holds none of the session's change and holds the decision of H1. The question still owes its ruling, the step still stands `left`, and the decision stands as it stood. | a case of the layer `daemon` with the stand-in agent for each edit the row names; cases of the new module's test file for what differs |
+| S2 a pass's own commit of `decisions.md` | Given a fix pass, of a round, of a batch of comments, of a failed check or of a merge of the base, whose session commits a change of `decisions.md`. Then the commit of the pass's record holds the file as Owlery holds it, so the branch's head does, and H1 says that a commit of the stage changed the record. The session's commit stays on the branch. | a case of the layer `daemon` with the stand-in agent, read at the head |
+| S3 a build's own commit | Given a build whose session commits a change of a record. Then the stage fails with the build's own sentence that a commit of the phase changed a record the build does not write, and the commit of the failed stage holds each record as Owlery holds it and H1. | a case of the layer `daemon` with the stand-in agent |
+| S4 a press during the stage | Given a stage whose session runs, and the person presses "Reverse", "Mark taken" or an answer in the window meanwhile. Then the record holds that word after the stage, in the stage's commit, and no decision of H1 is written for it. Where the session changed the record as well, the session's change alone is put back. | a case of the layer `daemon` with the stand-in agent |
+| S5 an edit by hand while no session runs | Given a person who writes a reversal or a mark into `decisions.md`, or a change of the route into `routing.md`, by hand before a stage's session starts, a session that still waits for the machine having not started, or after it ended. Then the word is the person's: the daemon commits or follows it as it does today, a stage that runs meanwhile carries it, and no decision of H1 is written. | a case of the layer `daemon` with the stand-in agent, the edit made before the session's process starts |
+| S6 a session that changed nothing | A stage whose session leaves each record as it stood writes no decision of H1 and keeps no text, and its commit is what it would have been. | a case of the layer `daemon` with the stand-in agent |
+| S7 a stage the daemon's end cut | Given a daemon that ended while a stage's session ran, and a change of a record since the read before that session. When the next daemon tells what the cut stage left, before the chain's next stage and before a merge Owlery asks. Then it puts the record back, keeps the text and commits H1, whose grounds say that the reads do not tell the stage from a person who wrote between the two daemons. Where no text of the records was kept, as in a file an earlier build kept, or the kept file does not read, a decision with a `heavy:` line says that Owlery did not read what became of the records, and nothing is put back. Where the daemon ended after it had put a record back and written its own text, the next daemon puts none of Owlery's text back. An earlier build that starts over this build's kept file tells what it told before the work. | cases of the layer `daemon` and of the layer `logic`, for each case the row names |
+| S8 a record that cannot be read after the session | Given a session that leaves a link, a folder or a file over the bound on a repository's file at a record's path. Then Owlery writes its text over what stands there and H1 says so. Where the write is refused, the stage fails with why and commits nothing of the record. | a case of the layer `daemon` with the stand-in agent |
+| S9 the record of refused calls | Given a stage whose session changes or removes `trail/refusals.md`, in the worktree or in a commit. Then the file is put back as S1 and S2 give it, and H1 names the file. | a case of the layer `daemon` with the stand-in agent |
+| S10 no record before the session | Given a work item's directory that holds no file at a record's path, and a session that writes one. Then none stands after the stage but the one Owlery's own write of the stage makes, and H1 says that the session made the file. A work item with no directory is read for nothing. | a case of the new module's test file and one of the layer `daemon` |
+| S11 a build that edits the record and asks | Given a build whose session edits `decisions.md`, asks a question and leaves no phase record. Then the commit of the questions holds the questions and H1 and no part of the edit, and the order owes the ruling next. | the case S7 of `apps/desktop/test/chain-failed-questions.test.ts`, rewritten to this result |
+| S12 the documents | `docs/architecture.md` and `docs/aicd.md`, in both editions, state the rule of S1 to S16 and what holds in a pane, as `## Rule changes` gives them. | the `check:` line of each rule names the test files of this table; `node scripts/documents-check.mjs` |
+| S13 an edit of another record left in the worktree | Given a stage whose session writes `routing.md`, `issue.md`, `inspection.md` or a file of `trail/` in the worktree and commits none of it. Then the file is put back as S1 gives it, none stands where none stood, and H1 names it. | a case of the layer `daemon` with the stand-in agent |
+| S14 a pass's own commit of a verdict, a run, a close or a route | Given a fix pass whose session commits one of: a `cleared` verdict in `inspection.md`; a run in `trail/gate.md`; a close block in the record of an earlier round; a `Review` or `Inspection` row of `routing.md` that leaves a stage out; a changed `issue.md`. Then the commit of the pass's record holds each file as Owlery holds it, the step the chain owes next is the one it owed without the session's commit, and H1 names each file. | a case of the layer `daemon` with the stand-in agent for each of the files, which reads the step owed at the head |
+| S15 a later start of a phase | Given a build that failed as S3 gives it, and the commit of the failed stage standing. When the chain starts again. Then the phase's next build starts, and its record is committed where its own session's commits changed no record. Where the commit of the failed stage does not stand, the start is refused over the record the worktree holds with no commit, by the sentence that names it, until that commit is made. | a case of the layer `daemon` with the stand-in agent; a case of `apps/desktop/test/build-stages.test.ts` for the start and for the record. `at the base:` a build's session commits a change of `routing.md`; the stage fails; the chain starts again. `apps/desktop/test/build-stages.test.ts` holds "A stage that commits one change to the plan and to the routing is refused for it, and so is every later stage of the phase, before its session and at its record" |
+| S16 the text that was put back | Given a stage whose session's change was put back from the worktree. Then the text the worktree held of each such record stands as a file under the daemon's run folder, readable by the person alone, and H1 names it as H3 gives. It leaves with the work item, as the copies the daemon keeps do. A change that stood in a commit alone keeps no text: the commit holds it. | a case of the layer `daemon` with the stand-in agent |
+
+## User flow
+
+The work changes a flow a person follows, so it owes `user-flow.md`. The person is the one whose work item a chain runs. After a stage whose session changed a record, the work item's view shows a heavy decision by Owlery that says what was put back and where the text stands. A merge the person gave to Owlery waits until they have read it. Where the change was their own, made by hand during the stage, they make it again with a press or by hand.
+
+## Data & interfaces
+
+| # | Handover | Read by |
+|---|---|---|
+| H1 | **The decision that tells.** One decision of the kind `local`, `by: owlery`, with a `heavy:` line, for a stage whose session changed a record. Its `decided:` names the stage, each file changed, for `decisions.md` each block the change added, changed or removed by its kind and id and a change outside every block, whether the change stood in the worktree, in a commit of the stage or in both, that Owlery put the file back, and the kept text as H3 names it. It quotes no text of the change. Its `grounds:` say that Owlery read the records before the session and after it, that the reads do not tell the session from a person who wrote by hand meanwhile, and that a person who made the change makes it again. | the person, in the view and in the pull request body; the daemon's hold of a delegated merge, by the `heavy:` line; the inspector; phases 2 to 4, which add to its words |
+| H2 | **`apps/desktop/src/daemon/session-record.ts`, and the list it is given.** From the text Owlery holds of each record of a list and the texts the session left, in the worktree and at the head: whether they differ, what differs, the text to put back, and the decision of H1. It runs no session and makes no commit. The list of a stage is, of the work item's directory: `routing.md`, `issue.md`, `decisions.md`, `inspection.md` and each file under `trail/`; at a build, less that phase's own record and with the frame's files that `apps/desktop/src/daemon/build-stages.ts` names as not the build's. | phases 2 to 4 |
+| H3 | **The kept text.** The text a put-back took out of the worktree stands under the daemon's run folder, in the folder of that work item's kept copies, and H1 names it by its path from the run folder, never by a path of the person's home. | the person |
+
+## What the daemon could do beyond the issue
+
+- **Refuse the write where the role asks for it.** The daemon answers each call of a role's file tools and names the places its commands may not write. It could refuse each record of H2's list there, so an honest session says in its report what it needed and no stage is spent on a put-back.
+- **Show the record Owlery holds while a session runs**, so the window never draws a session's block.
+- **Offer "This was mine" on the decision of H1**, which writes the kept text back as the person's, in place of a second edit by hand.
+- **Say in a pane what a commit carried.** The chain command could print the blocks its commit carried and did not write, and the pane's session would show them to the person.
+
+## Rule changes
+
+| Rule | Document |
+|---|---|
+| A change of a record that no role writes at a stage, which comes about while that stage's session of the daemon's chain runs and which Owlery did not write, in the worktree or in a commit of the session's, is put back before Owlery reads or commits the stage, its text is kept in the run folder, and a heavy decision by Owlery tells the person. Owlery's own writes during the stage, a person's press among them, stay, and a change by hand while no stage's session runs is the person's | `docs/architecture.md`, *Records are committed to the repository*, and `docs/architecture.ko.md`, *기록은 저장소에 커밋합니다*, a new rule after the one that opens "Owlery's code writes and commits each stage's record" |
+| The next daemon holds a stage that the daemon's end cut to that rule before the chain's next stage and before a merge Owlery asks, and says so where it kept no text to read against | the same sections of the same documents, in the new rule |
+| In a pane the chain command commits the records as the worktree holds them, and an edit a pane's session made there is read as written by hand | the same sections of the same documents, in the new rule |
+| A mark written by hand counts as one made with "Mark taken" where no stage's session ran while it was written | `docs/aicd.md`, *A work item's directory*, and `docs/aicd.ko.md`, *작업의 디렉터리*, in the rule that opens "A step left for the person counts as a closing record" |
+| An edit of `routing.md` by hand, or by a pane's session, is followed, and one a stage's session of the daemon's chain made is put back | `docs/aicd.md`, *A work item's route*, and `docs/aicd.ko.md`, *작업의 경로*, in the rule that opens "A work item's route says which stages" |
+| A build is refused where a commit of its own session changed a record other stages write, and a commit of an earlier stage of the phase refuses no later one | `docs/architecture.md`, *Code runs the order, the orchestrator judges*, and `docs/architecture.ko.md`, *순서는 코드가, 판단은 orchestrator가*, in the rule that opens "Where the work item's routing names a crafter" |
+
+## Statements of a rewritten fact
+
+### R1 whose word a change of the record's bytes is
+
+The first and the fourth row of `## Rule changes` change it: a change counted as the person's whoever wrote it.
+
+```
+git grep -n 'bytes and not authors' -- .
+git grep -n '누가 썼는지가 아니라' -- .
+git grep -n -i 'written by hand' -- docs apps/desktop/src apps/desktop/role-bundle pr-check
+```
+
+| Statement | The build |
+|---|---|
+| `docs/aicd.md`, *A work item's directory*, "The daemon and the pull request check read bytes and not authors" | rewritten |
+| `docs/aicd.ko.md`, *작업의 디렉터리*, "데몬과 PR 검사는 누가 썼는지가 아니라" | rewritten |
+| `docs/architecture.md`, *Records are committed to the repository*, "They can answer apart on records that no code of Owlery's wrote, written by hand or by another tool" | stands: it says where the daemon and the check may differ, and both still read the bytes the head holds |
+| `docs/product.md`, "Records that no run of Owlery wrote, written by hand or by another tool" | stands, for the same reason |
+| `pr-check/README.md` and `pr-check/skills/code-review/scripts/chain_check.py`, "written by hand or by another tool" | stands: the check reads the head, which holds Owlery's text once the stage's commit is made |
+
+### R2 what a failed build does with a session's edit of the record
+
+*Scope* item 8 and the first row of `## Removes` change it.
+
+```
+git grep -n -E 'a session made|beside that change' -- apps/desktop docs
+```
+
+| Statement | The build |
+|---|---|
+| `apps/desktop/src/daemon/daemon-chain-stage.ts`, the comment of `recordFailed`, "Where a build owes questions alone and the worktree's record holds a change no commit holds, which a session made" | removed, `apps/desktop/src/daemon/daemon-chain-stage.ts#ChainStageSubject.recordFailed` |
+| `apps/desktop/test/chain-failed-questions.test.ts`, "are written beside the change a build left in the record of decisions" | removed, `apps/desktop/test/chain-failed-questions.test.ts#S7` |
+
+### R3 whose edit of the route is followed
+
+The fifth row of `## Rule changes` changes it.
+
+```
+git grep -n -o -E '[^.]*(any session|a session) on the branch[^.]*\.' -- docs
+git grep -n '브랜치의 어느 세션이든' -- docs
+```
+
+| Statement | The build |
+|---|---|
+| `docs/aicd.md`, *A work item's route*, "An edit of `routing.md` by hand or by any session on the branch is followed too" | rewritten |
+| `docs/aicd.ko.md`, *작업의 경로*, "사람이 손으로, 또는 브랜치의 어느 세션이든" | rewritten |
+| `docs/product.md`, *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call*, "An edit of the file can take the merge away and never grants it, since any session on the branch can write" | stands: a pane's session still writes the file, and no edit grants a merge |
+| `docs/product.ko.md`, the same rule, "브랜치의 어느 세션이든" | stands, for the same reason |
+
+### R4 which commits refuse a build
+
+*Scope* item 6 and the last row of `## Rule changes` change it.
+
+```
+git grep -n -E 'refuse the same commits|a commit of the phase changed|commit of the phase or a change|changed one of the records other stages write' -- apps/desktop docs
+```
+
+| Statement | The build |
+|---|---|
+| `docs/architecture.md`, *Code runs the order, the orchestrator judges*, "no commit of the phase other than Owlery's own commits of the records" | rewritten |
+| `docs/architecture.ko.md`, *순서는 코드가, 판단은 orchestrator가*, the same sentence of the same rule | rewritten |
+| `apps/desktop/src/daemon/build-stages.ts`, the comments of `phaseCommits`, `buildStage` and `recordBuild`, "where a commit of the phase changed a record the build does not write" | rewritten |
+| `apps/desktop/src/daemon/build-stages.ts`, the sentence the refusal throws, "a commit of the phase changed a record the build does not write" | stands: the stage's own commits are the phase's |
+| `apps/desktop/test/build-stages.test.ts`, "commits nothing where Owlery refuses what a build left", its lines on a stage's own commit | stands |
+| `apps/desktop/test/build-stages.test.ts`, the same case, "and so is every later stage of the phase, before its session and at its record" | removed, `apps/desktop/test/build-stages.test.ts#commits nothing where Owlery refuses what a build left` |
+
+## Removes
+
+| Removes | Coordinate | Where it lands, or why it can go |
+|---|---|---|
+| The arm of a failed build that owes questions alone and finds the record changed with no commit: it writes the questions beside the change and commits nothing | `apps/desktop/src/daemon/daemon-chain-stage.ts#ChainStageSubject.recordFailed` | The session's change is put back before the stage is read, so a change that stands there with no commit is Owlery's own write of the person's press, which every other stage's commit carries. The questions are committed as a failed stage's are |
+| The case that holds that arm | `apps/desktop/test/chain-failed-questions.test.ts#S7` | It held that Owlery commits no edit a session made in the record. S11 holds that behaviour at the same events, with the questions committed |
+| The refusal of a build's start, and of its record, over a commit that an earlier stage of the phase made | `apps/desktop/src/daemon/build-stages.ts#phaseCommits` | The refusal kept a route that a build's commit changed from taking effect. The put-back does that now: the head holds Owlery's text once the failed stage's commit stands, and the start is refused over the loose record until it does (S15) |
+| The lines of the case that hold that refusal for a later stage | `apps/desktop/test/build-stages.test.ts#commits nothing where Owlery refuses what a build left` | They held that a route a build's commit changed skips no round. S14 and S15 hold it: the step owed is read at the head after Owlery's commit |
+
+The work adds one mechanism, the read of the records around a session, and the arm and the later refusal above are what it makes needless.
+
+Framed 2026-12-27 by framer, before the build.
