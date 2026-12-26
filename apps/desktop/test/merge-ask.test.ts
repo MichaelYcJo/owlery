@@ -17,7 +17,7 @@ import { head, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { CASE_MS, pause } from "./waits";
-import { BASE, baseAgain, cleanups, urlOf, watching } from "./watch-merge-cases";
+import { baseAgain, cleanups, urlOf, watching } from "./watch-merge-cases";
 
 type World = Awaited<ReturnType<typeof watching>>;
 type Item = World["first"];
@@ -124,21 +124,35 @@ describe("the watch's last look and its merge", () => {
   });
 });
 
-describe("the watch's last look while the chain runs", () => {
-  it("asks no merge where the work item's chain was started while GitHub answered the merge's reads, though the head it read still stands (#705)", async () => {
+describe("the watch's merge and a chain that is started meanwhile", () => {
+  it("asks no merge where the work item's chain was started while GitHub answered the merge's reads, though the head it read still stands: the act before the last look finds the chain running, so the look asks nothing (#705, #2031)", async () => {
     const w = await looking("compare-held", "running-2");
     await w.c.until(() => (w.callsIn(w.first).some((call) => call.includes("/compare/")) ? true : undefined));
     const at = head(w.first.worktree);
-    // The chain runs until the case lets go its read of the stored pull request, and the look's own read of the base is answered at once.
+    // The chain runs until the case lets go its read of the stored pull request.
     w.gh.set("view-held-1");
-    w.gh.set("base-again-1", BASE);
     expect(await w.c.startChain(w.first.id)).toBe("done");
     w.gh.set("compare-released");
     // The answer comes once the read of every pull request under way has ended.
     expect(await w.c.asked({ type: "readLists", requestId: 1 })).toEqual({ type: "done", requestId: 1 });
-    expect([merges(w, w.first), w.callsIn(w.first).includes(baseAgain(1)), w.c.workItem(w.first.id)?.chain?.state, head(w.first.worktree)]).toEqual([[], true, "running", at]);
+    expect([merges(w, w.first), w.callsIn(w.first).includes(baseAgain(1)), w.c.workItem(w.first.id)?.chain?.state, head(w.first.worktree)]).toEqual([[], false, "running", at]);
     w.gh.set("view-released-1");
     await w.c.chain(w.first.id, "rested");
+  });
+
+  it("asks the merge the look judged where the chain was started while GitHub answered the look's own read of the base: the start waits for the look's turn of the worktree, so no chain comes to run under the look (#705)", async () => {
+    const w = await looking("base-again-held", "running-2");
+    await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));
+    const start = w.d.startChain(w.first.id, true).then(
+      () => "started",
+      (error: unknown) => String(error),
+    );
+    // A wait that measures time on purpose: a start that took no turn would have the chain running in this time, and the look would then ask no merge.
+    await pause(1500, "the chain's start waits for the turn of the look");
+    expect(w.c.workItem(w.first.id)?.chain?.state).not.toBe("running");
+    w.gh.set("base-again-released");
+    await start;
+    expect(merges(w, w.first)).toHaveLength(1);
   });
 });
 

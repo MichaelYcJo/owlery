@@ -365,7 +365,7 @@ describe("telling what a cut stage left (#2031)", () => {
     standIn(join(on.repo, ".git", "hooks", "pre-commit"), `touch '${holding}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     const merged = on.merge();
     await expect.poll(() => existsSync(holding), { timeout: STATE_MS }).toBe(true);
-    // The word waits for the last commit asked for in this order (`daemon-word.ts#personWrote`).
+    // The word waits for the last commit asked for in this order (`daemon-word.ts#WordSubject.personWrote`).
     const order = on.recordCommits.get(on.repo);
     const over = (): Promise<unknown> => Promise.race([Promise.resolve(order).then(() => "over"), new Promise((resolve) => setImmediate(resolve, "waits"))]);
     expect(await over()).toBe("waits");
