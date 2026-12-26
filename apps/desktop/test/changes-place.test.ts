@@ -27,7 +27,7 @@ const lines = (name: string, count: number, first = `${name} 1`): string => `${[
 
 /** The page's script that wraps its socket's `send`, as the head comment says. */
 const TAP = `(() => {
-  const tap = (window.__tap = { hold: null, held: [], waiting: new Set(), lists: 0, unknown: null, handHeld: null, listsAgain: null });
+  const tap = (window.__tap = { hold: null, held: [], waiting: new Set(), lists: 0, lines: 0, unknown: null, handHeld: null, listsAgain: null });
   // The editor watches its size from its start until it is let go, so an editor taken out of the page and not let go is counted here.
   tap.sized = new Set();
   window.ResizeObserver = class extends ResizeObserver {
@@ -51,6 +51,7 @@ const TAP = `(() => {
     const message = JSON.parse(data);
     if (message.type === "readDiffFiles" || message.type === "readDiffFile") tap.waiting.add(message.requestId);
     if (message.type === "readDiffFiles") tap.lists += 1;
+    if (message.type === "readDiffFile") tap.lines += 1;
     if (tap.unknown !== null && message.type === tap.unknown.type && message.path === tap.unknown.path) {
       tap.unknown = null;
       return send.call(socket, JSON.stringify({ ...message, type: message.type + "OfALaterBuild" }));
@@ -446,14 +447,15 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     const lists = (): Promise<number> => app.evaluate(`window.__tap.lists`);
     const holds = (held: boolean): Promise<void> => app.until(`${held ? "" : "!"}(typeof window.__tap.handHeld === "string")`, held ? "the daemon's reason that holds the work item" : "the work item held by nothing");
     await holds(false);
-    const before = await lists();
+    const asks = (): Promise<[number, number]> => app.evaluate(`[window.__tap.lists, window.__tap.lines]`);
+    const before = await asks();
     renameSync(item.worktree, away);
     readNow();
     await holds(true);
     renameSync(away, item.worktree);
     readNow();
     await holds(false);
-    expect(await lists()).toBe(before);
+    expect(await asks()).toEqual(before);
     expect(await app.evaluate(`document.querySelectorAll("#changes .diff-file").length`)).toBeGreaterThan(0);
 
     renameSync(item.worktree, away);
