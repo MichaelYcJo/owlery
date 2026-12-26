@@ -81,6 +81,11 @@ With it each of the four ends right: the block and the routing are as before, or
   });
 ```
 
+```aicd
+verdict: fixed 50d2c2b84
+answer: not by the paste-ready fix. The word no longer looks for its own lines in a file somebody else changed. A file that differs from what the word wrote in white space alone is put back whole. Any other file, and one that cannot be written back, is left byte for byte as it stands. The dialog names it with the word's own change, the `build-after:` line with what it read before or how the line of `routing.md` opens, asks the person to undo that or take the file back, and gives git's reason. The search came out in `da34af19f`, with a table of cases that holds the four states, and 50d2c2b84 words what the person does.
+```
+
 ### 2. The rule of the route's change says a file edited meanwhile stands as edited, and an edit of white space now goes back
 
 ```aicd
@@ -101,6 +106,11 @@ A reader of the rule meets this. A person who uses the app meets it only with th
 --- a/docs/architecture.ko.md
 -그 사이에 다른 편집이 있었으면 파일을 그대로 두고 다시 시도합니다.
 +그 사이에 파일의 낱말이 달리 편집되었으면 파일을 그대로 두고 다시 시도합니다. 공백만 바뀐 편집은 그 바뀜과 함께 되돌아갑니다.
+```
+
+```aicd
+verdict: fixed 6d0da9824
+answer: the replacement text stands in both editions, held against `route-change.ts#takenBack` and its case in `apps/desktop/test/route-change.test.ts`. `frame/design.md` *Rule changes* holds a row for each edition.
 ```
 
 ## Confirmations
