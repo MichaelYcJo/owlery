@@ -54,3 +54,4 @@ No migration, no new dependency and no change of a stored form. The release's ve
 |---|---|---|---|
 | | | | |
 | 2026-12-27 | What did the reading of the frame against the issues propose? Proposals 0, agree 0, agree with a change 0, reject 0 | the frame of this commit, as the framer handed it back | `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
+| 2026-12-27 | What the run before phase 3 showed: phase 3 builds the set as decided and reads no log | `questions.md` Q1. Three facts phase 3 meets: the `SubagentStop` of an agent still lists that agent as running, so its own id outranks its own list; the interruption of a turn sends no event; and a `SubagentStop` with an empty `agent_type` names an agent no event started. The run took 13 minutes of its bound of 25 | "`frame/plan.md` *Phases*, the row of phase 3" |
