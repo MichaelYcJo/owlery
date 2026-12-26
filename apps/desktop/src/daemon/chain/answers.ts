@@ -39,21 +39,27 @@ export function undecidedAsk(run: number, question: string): Ask {
 export type LeavesStep = Omit<LeftStep, "id" | "state" | "by">;
 
 /**
- * The blocks of one kind an answer holds, in its order. An answer is prose
- * around its blocks, so what the reader says of the rest of it is not read:
- * another `aicd` block, a comment's line, a fence it cannot place. It throws
- * a `ChainStop` where the reader refuses a block that opens as this kind
- * does, with the line and the reader's reason.
+ * The blocks of one kind an answer holds, in its order, and a sentence for
+ * each block that opens as this kind does and that the reader refuses, with
+ * the line and the reader's reason. An answer is prose around its blocks, so
+ * what the reader says of the rest of it is not read: another `aicd` block, a
+ * comment's line, a fence it cannot place.
  */
-export function blocksOf(answer: string, kind: Kind, what: string): Block[] {
+function blocksRead(answer: string, kind: Kind, what: string): { blocks: Block[]; refused: string[] } {
   const got = read(answer, [kind]);
   const lines = gfmLines(answer);
-  const refused = got.refusals.find(({ block }) => {
+  const refused = got.refusals.filter(({ block }) => {
     const head = block === null ? "" : (lines[block] ?? "");
     return head === kind.opener || head.startsWith(`${kind.opener} `);
   });
-  if (refused !== undefined) throw new ChainStop(`the reader refuses line ${String(refused.line)} of ${what}: ${refused.why}`);
-  return got.blocks;
+  return { blocks: got.blocks, refused: refused.map(({ line, why }) => `the reader refuses line ${String(line)} of ${what}: ${why}`) };
+}
+
+/** The blocks of one kind an answer holds, in its order (`blocksRead`). It throws a `ChainStop` with the first refusal where the reader refuses such a block. */
+export function blocksOf(answer: string, kind: Kind, what: string): Block[] {
+  const { blocks, refused: [first] } = blocksRead(answer, kind, what);
+  if (first !== undefined) throw new ChainStop(first);
+  return blocks;
 }
 
 /**
@@ -78,15 +84,19 @@ export function asksOf(answer: string): Ask[] {
  * for the person, each a `leaves:` block, in the answer's order: what each
  * does, how the person takes it and why. Where its words open as a finding's
  * step does, they stand behind words of Owlery's, since that opening alone
- * tells a finding's step, which holds no merge. It throws a `ChainStop` where
- * the reader refuses such a block.
+ * tells a finding's step, which holds no merge. Beside them stands the
+ * refusal of each such block the reader refuses, as one `ChainStop` whose
+ * sentence says that those steps stand in no record, or null: what fails on
+ * it (`answer-steps.ts#answerStepsOf`) keeps the steps that read.
  */
-export function leftStepsOf(answer: string): LeavesStep[] {
-  return blocksOf(answer, LEAVES_BLOCK, "its answer's step").map((block) => {
+export function leftStepsOf(answer: string): { steps: LeavesStep[]; refused: ChainStop | null } {
+  const { blocks, refused } = blocksRead(answer, LEAVES_BLOCK, "its answer's step");
+  const steps = blocks.map((block) => {
     // Trimmed as the record writes it, so the opening is read as it will stand there.
     const does = (field(block, "leaves:")?.value ?? "").trim();
     return { does: isFindingStep({ does, by: null }) ? `Take this action: ${does}` : does, how: field(block, "how:")?.value ?? "", grounds: field(block, "grounds:")?.value ?? "" };
   });
+  return { steps, refused: refused.length === 0 ? null : new ChainStop(`${refused.join("; ")}; ${refused.length === 1 ? "that step stands" : "those steps stand"} in no record`) };
 }
 
 /** What a sentence on a pass's closes calls the record and one of its findings: the round record and a finding, or a batch's record and a comment. */

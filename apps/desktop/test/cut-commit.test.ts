@@ -11,13 +11,13 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
+import { CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop, StageStopped } from "../src/daemon/chain/says";
 import { failureForAgent } from "../src/daemon/chain/taken-back";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { type CutActs, finishCut } from "../src/daemon/cut-commit";
-import { type NewStageQuestion, addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withAppliedReversals, withBatchQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withAppliedReversals, withBatchQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepGrounds, withStepTaken } from "../src/daemon/decision-record-text";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
 import { mergeRecordText } from "../src/daemon/merge-record";
 import type { Held } from "../src/daemon/repositories";
@@ -52,6 +52,10 @@ const NOW = 77;
 /** What stood when the pass began: a decision the person reversed. */
 const STOOD = withReversal(withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base.", by: "orchestrator" }), 1, "Start from the release.");
 const LEFT = { does: "Publish the page.", how: "`pnpm run deploy`", grounds: "It leaves the machine.", by: "crafter" };
+/** That step as a run of the pass that left it owed gives it, with Owlery's sign (`answer-steps.ts#signedGrounds`). */
+const SIGNED = { ...LEFT, grounds: "It leaves the machine. The fix pass of round 1 did not finish in the run that left this step, and a later run may leave the same act again in other words." };
+/** What the record holds of that step once the pass was taken back. */
+const KEPT_STEP = [expect.objectContaining({ id: 2, ...SIGNED, state: "left" })];
 const ENV = { kind: "local", decided: "The pass made `.env`.", grounds: "Owlery read the hashes.", heavy: "An edit.", by: "owlery" } as const;
 
 /**
@@ -153,7 +157,7 @@ describe("a kept commit at the chain's next start", () => {
     expect([decisions.map(({ decided }) => decided), steps.length]).toEqual([["Start from main.", "The person's.", ENV.decided], 1]);
   });
 
-  it("is taken back where the branch was rewritten: Owlery's text goes back to the head's, the step goes, the reversal stands again, the mark of a `.env` file and the session's file stay, and the decision that says why is committed alone (S7)", async () => {
+  it("is taken back where the branch was rewritten: Owlery's text goes back to the head's, the step stays and says that a later run may leave it again, the reversal stands again, the mark of a `.env` file and the session's file stay, and the decision that says why is committed alone (S7)", async () => {
     const on = cut();
     rewritten(on);
     git(on.repo, "add", "--", ROUND, DECISIONS);
@@ -162,19 +166,19 @@ describe("a kept commit at the chain's next start", () => {
     expect(commitsAfterMain(on.repo).at(-1)?.body).toBe(TRAILER);
     expect(again(on)).toEqual([`Its commit was to be made on ${short(on)}. The daemon ended before the commit stood. The branch no longer holds that commit.`]);
     const { decisions, steps } = on.recorded();
-    expect([decisions.map(({ id, state }) => [id, state.is]), steps]).toEqual([[[1, "reversed"], [3, "decided"], [4, "decided"]], []]);
+    expect([decisions.map(({ id, state }) => [id, state.is]), steps]).toEqual([[[1, "reversed"], [3, "decided"], [4, "decided"]], KEPT_STEP]);
     expect(decisions[0]?.state).toMatchObject({ message: "Start from the release." });
     expect([on.text(ROUND), status(on.repo)]).toEqual([OPEN, [`?? ${GAPS}`]]);
     expect([readKept(on.runDir, 1), on.state.chain.stages, on.state.read]).toEqual([{ is: "none" }, [{ ...STAGE, failure: "Owlery took back the commit of its record, and the stage runs again. The branch no longer holds that commit", endedAt: NOW }], 1]);
   });
 
-  it("leaves each block that carries the person's word and each step, question and decision the head holds, takes back the block of a batch with no question, and removes a record the head does not hold (S7, H4)", async () => {
+  it("leaves each step the person marked taken in its words, each other block that carries the person's word and each question and decision the head holds, signs a step the head holds, takes back the block of a batch with no question, and removes a record the head does not hold (S7, H4)", async () => {
     const worded = cut();
     write(worded.repo, DECISIONS, withStepTaken(worded.text(DECISIONS), 2));
     git(worded.repo, "rm", "--quiet", "--cached", "--", ROUND);
     git(worded.repo, "commit", "--quiet", "--amend", "-m", "chore: record nothing of the round");
     expect(await worded.finish()).toBe(false);
-    expect(worded.recorded().steps).toMatchObject([{ id: 2, state: "taken" }]);
+    expect(worded.recorded().steps).toMatchObject([{ id: 2, ...LEFT, state: "taken" }]);
     expect(existsSync(join(worded.repo, ROUND))).toBe(false);
 
     const added = (text: string): string => withDecision(withBatchQuestion(withStep(text, LEFT), { asks: "Does it end?", grounds: "The frame does not say." }), { kind: "default", decided: "It ends.", grounds: "The frame.", by: "orchestrator" });
@@ -182,7 +186,7 @@ describe("a kept commit at the chain's next start", () => {
     write(held.repo, DECISIONS, added(STOOD));
     git(held.repo, "commit", "--quiet", "--amend", "-m", "chore: carry the record", "--", DECISIONS);
     expect(await held.finish()).toBe(false);
-    expect([held.recorded().steps, held.recorded().questions.map(({ asks }) => asks), held.recorded().decisions.map(({ decided }) => decided)]).toMatchObject([[{ id: 2, ...LEFT, state: "left" }], ["Does it end?"], ["Start from main.", "It ends.", expect.stringContaining("runs again whole")]]);
+    expect([held.recorded().steps, held.recorded().questions.map(({ asks }) => asks), held.recorded().decisions.map(({ decided }) => decided)]).toMatchObject([KEPT_STEP, ["Does it end?"], ["Start from main.", "It ends.", expect.stringContaining("runs again whole")]]);
 
     const none = withNoBatch(STOOD, "The framer left no question.");
     const batch = cut({ blocks: addedBlocks(STOOD, none), applied: [] });
@@ -199,7 +203,7 @@ describe("a kept commit at the chain's next start", () => {
     write(loose.repo, ROUND, "A person's text.\n");
     expect(await loose.finish()).toBe(false);
     const copy = `taken-back/1/1/files/${ROUND}`;
-    expect([again(loose), loose.text(ROUND), loose.recorded().steps]).toEqual([[why(loose, ` What stood at \`${ROUND}\` is kept in \`${copy}\` of Owlery's run folder.`)], "A person's text.\n", []]);
+    expect([again(loose), loose.text(ROUND), loose.recorded().steps]).toEqual([[why(loose, ` What stood at \`${ROUND}\` is kept in \`${copy}\` of Owlery's run folder.`)], "A person's text.\n", KEPT_STEP]);
     expect(readFileSync(join(loose.runDir, copy), "utf8")).toBe("A person's text.\n");
 
     const committed = cut();
@@ -253,13 +257,13 @@ describe("a kept commit at the chain's next start", () => {
     expect(await carried.finish()).toBe(true);
   });
 
-  it("writes the mark of an edited `.env` file into the record where the daemon's end left it unwritten (H4)", async () => {
+  it("writes the step and the mark of an edited `.env` file into the record where the daemon's end left them unwritten (H4, S7)", async () => {
     const on = cut();
     rewritten(on);
     write(on.repo, DECISIONS, STOOD);
     expect(await on.finish()).toBe(false);
     expect(on.recorded().decisions.map(({ decided }) => decided)).toEqual(["Start from main.", ENV.decided, "The fix pass of round 1 runs again whole, since its first answer was not committed."]);
-    expect(on.recorded().steps).toEqual([]);
+    expect(on.recorded().steps).toEqual(KEPT_STEP);
   });
 
   it("is finished where the head holds a text of its record that is neither the one that stood when the stage began nor the one kept, as where an earlier run left the first with no commit (S8)", async () => {
@@ -302,7 +306,7 @@ describe("a kept commit at the chain's next start", () => {
     expect(await on.finish()).toBe(true);
   });
 
-  it("is said so once, though the daemon ended while the decision's commit was made: a commit that then stood is the last word, and one that did not leaves no decision behind once the kept commit is finished (H2)", async () => {
+  it("is said so once, though the daemon ended while the decision's commit was made: a commit that then stood is the last word, and one that did not leaves neither the decision nor its sign on the step behind once the kept commit is finished (H2, S8)", async () => {
     const stood = cut();
     rewritten(stood);
     const kept = readFileSync(join(stood.runDir, "stage-commits", "1.json"));
@@ -323,8 +327,8 @@ describe("a kept commit at the chain's next start", () => {
     gone.refuses(".*");
     await expect(gone.finish()).rejects.toThrow(ChainStop);
     gone.refuses(null);
-    write(gone.repo, DECISIONS, withDecision(gone.text(DECISIONS), { kind: "local", decided: "The fix pass of round 1 runs again whole, since its first answer was not committed.", grounds: `Its commit was to be made on ${short(gone)}. The daemon ended.`, by: "owlery" }));
-    expect([await gone.finish(), again(gone), gone.recorded().steps.length]).toEqual([true, [], 1]);
+    write(gone.repo, DECISIONS, withDecision(withStepGrounds(gone.text(DECISIONS), 2, SIGNED.grounds), { kind: "local", decided: "The fix pass of round 1 runs again whole, since its first answer was not committed.", grounds: `Its commit was to be made on ${short(gone)}. The daemon ended.`, by: "owlery" }));
+    expect([await gone.finish(), again(gone), gone.recorded().steps]).toEqual([true, [], [expect.objectContaining(LEFT)]]);
   });
 
   it("is said to be unread where the file does not read, but only of a stage that keeps its commit and has not finished, and otherwise goes with a line of the log (S12)", async () => {
@@ -336,7 +340,14 @@ describe("a kept commit at the chain's next start", () => {
     unread(on);
     expect(await on.finish()).toBe(false);
     expect([again(on), readKept(on.runDir, 1), said.mock.calls]).toEqual([["The daemon's end or a refusal kept its commit from standing, and what Owlery kept of that commit does not read."], { is: "none" }, []]);
-    for (const stage of [{ state: "finished" }, { kind: "judgment" }] as Partial<ChainStage>[]) {
+    // A judgment keeps its commit too, of what it left where it failed (#2021).
+    const judged = cut();
+    write(judged.repo, "agentory/README.md", `${MARKER}\n`);
+    write(judged.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "work", TODAY));
+    unread(judged);
+    judged.state.chain = { stages: [{ ...STAGE, kind: "judgment" }] } as Chain;
+    expect([await judged.finish(), judged.recorded().decisions.at(-1)?.decided, said.mock.calls]).toEqual([false, expect.stringMatching(/^The judgment .* runs again whole, since its first answer was not committed\.$/u), []]);
+    for (const stage of [{ state: "finished" }, { kind: "gate" }] as Partial<ChainStage>[]) {
       const other = cut();
       write(other.repo, "agentory/README.md", `${MARKER}\n`);
       write(other.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "work", TODAY));
@@ -461,17 +472,17 @@ describe("a stage whose record the branch holds in another text", () => {
   it("is owed still where the branch's text closes no finding the pass closed, and of a pass that closed none where the head lacks a reversal it took in", async () => {
     const open = cut({ applied: [] });
     byHand(open, ROUND, `${OPEN}\n`);
-    expect([await open.finish(), recordedNow(open)]).toEqual([false, [["docs: by hand", CUT_STAGE_SUBJECT], 1, []]]);
+    expect([await open.finish(), recordedNow(open)]).toEqual([false, [["docs: by hand", CUT_STAGE_SUBJECT], 1, ["Publish the page."]]]);
     // A pass that closed nothing and took nothing in left no record, whichever text the branch holds.
     const nothing = cut({ texts: [{ path: ROUND, before: OPEN, after: OPEN }], applied: [] });
     rewritten(nothing);
-    expect([await nothing.finish(), recordedNow(nothing).slice(1)]).toEqual([false, [1, []]]);
+    expect([await nothing.finish(), recordedNow(nothing).slice(1)]).toEqual([false, [1, ["Publish the page."]]]);
     for (const applied of [false, true]) {
       const reversed = cut({ texts: [{ path: ROUND, before: OPEN, after: OPEN }] });
       write(reversed.repo, ROUND, OPEN);
       rewritten(reversed);
       if (applied) byHand(reversed, DECISIONS, reversed.text(DECISIONS));
-      expect([await reversed.finish(), recordedNow(reversed).slice(1)]).toEqual(applied ? [true, [0, ["Publish the page."]]] : [false, [1, []]]);
+      expect([await reversed.finish(), recordedNow(reversed).slice(1)]).toEqual(applied ? [true, [0, ["Publish the page."]]] : [false, [1, ["Publish the page."]]]);
     }
   });
 
@@ -509,7 +520,7 @@ describe("a stage whose record the branch holds in another text", () => {
     expect([await holds.finish(), recordedNow(holds)]).toEqual([true, [["docs: by hand", SUBJECT], 0, ["Publish the page."]]]);
     const lacks = run(less);
     if (less === null) rewritten(lacks);
-    expect([await lacks.finish(), recordedNow(lacks).slice(1)]).toEqual([false, [1, []]]);
+    expect([await lacks.finish(), recordedNow(lacks).slice(1)]).toEqual([false, [1, ["Publish the page."]]]);
   });
 
   const QUESTION: NewStageQuestion = { asks: "Which store holds the drafts?", grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null };
@@ -562,6 +573,29 @@ describe("a stage whose record the branch holds in another text", () => {
     const gone = failed();
     rewritten(gone);
     expect([await gone.finish(), commits(gone).slice(1), asked(gone), marks(gone)]).toEqual([false, [[CUT_STAGE_SUBJECT, [DECISIONS]]], [QUESTION.asks], 1]);
+  });
+
+  it("of what a failed stage left for the person alone is made once with the stage's failure, is recorded where a commit under another subject holds the step, and otherwise leaves the step in the commit that says why, written there where the daemon's end left it unwritten, each once and signed once (S3, S4, S7)", async () => {
+    const text = withStep(STOOD, SIGNED);
+    const failed = (): On => {
+      const on = cut({ texts: [], paths: [DECISIONS], applied: [], blocks: addedBlocks(STOOD, text), subject: STAGE_STEPS_SUBJECT, then: { asks: null, stops: "the worktree holds a loose file" } });
+      write(on.repo, DECISIONS, text);
+      write(on.repo, ROUND, OPEN);
+      return on;
+    };
+    const made = failed();
+    await expect(made.finish()).rejects.toThrow("The fix pass of round 1 failed: the worktree holds a loose file.");
+    expect([commits(made).slice(1), made.recorded().steps, readKept(made.runDir, 1)]).toEqual([[[STAGE_STEPS_SUBJECT, [DECISIONS]]], KEPT_STEP, { is: "none" }]);
+    const held = failed();
+    git(held.repo, "commit", "--quiet", "--amend", "-m", "docs: by hand", "--", DECISIONS);
+    await expect(held.finish()).rejects.toThrow("the worktree holds a loose file");
+    expect([commits(held).map(([subject]) => subject), held.recorded().steps]).toEqual([["docs: by hand"], KEPT_STEP]);
+    for (const unwritten of [false, true]) {
+      const gone = failed();
+      if (unwritten) write(gone.repo, DECISIONS, STOOD);
+      rewritten(gone);
+      expect([await gone.finish(), commits(gone).slice(1), gone.recorded().steps]).toEqual([false, [[CUT_STAGE_SUBJECT, [DECISIONS]]], KEPT_STEP]);
+    }
   });
 
   it("of a stage an earlier build took back with none of its questions has them committed alone once (#2009, S5)", async () => {
@@ -624,7 +658,7 @@ describe("a kept commit that is refused", () => {
     const twice = cut({ refused: "the hook refuses" });
     write(twice.repo, ROUND, `${CLOSED}A line.\n`);
     twice.refuses(SUBJECT);
-    expect([await twice.finish(), again(twice).length, twice.recorded().steps]).toEqual([false, 1, []]);
+    expect([await twice.finish(), again(twice).length, twice.recorded().steps]).toEqual([false, 1, KEPT_STEP]);
     expect(readFileSync(join(twice.runDir, "taken-back/1/1/files", ROUND), "utf8")).toBe(`${CLOSED}A line.\n`);
 
     const removed = cut({ refused: "the hook refuses" });
@@ -721,17 +755,17 @@ describe("a kept commit that is refused", () => {
     on.refuses(SUBJECT);
     expect(await on.finish()).toBe(false);
     expect(again(on)).toEqual([`Its commit was to be made on ${short(on)}. The commit was refused: the first hook refuses. It was refused again: the hook refuses.`]);
-    expect([on.recorded().steps, on.text(ROUND), readKept(on.runDir, 1)]).toEqual([[], OPEN, { is: "none" }]);
+    expect([on.recorded().steps, on.text(ROUND), readKept(on.runDir, 1)]).toEqual([KEPT_STEP, OPEN, { is: "none" }]);
   });
 
-  it("keeps the id its step took where another block had its own: the second refusal takes that step back, and the other block stays", async () => {
+  it("keeps the id its step took where another block had its own: the second refusal signs that step under it, and the other block keeps its words", async () => {
     const on = cut();
     byHand(on, DECISIONS, withStep(STOOD, { ...LEFT, does: "Read the page.", by: "round" }));
     on.refuses(SUBJECT);
     await expect(on.finish()).rejects.toThrow(StageStopped);
     expect(on.loose().steps.map(({ id, does }) => [id, does])).toEqual([[2, "Read the page."], [3, "Publish the page."]]);
     expect(await on.finish()).toBe(false);
-    expect([again(on).length, on.recorded().steps.map(({ id, does }) => [id, does])]).toEqual([1, [[2, "Read the page."]]]);
+    expect([again(on).length, on.recorded().steps.map(({ id, does, grounds }) => [id, does, grounds])]).toEqual([1, [[2, "Read the page.", LEFT.grounds], [3, LEFT.does, SIGNED.grounds]]]);
   });
 
   it("stays kept, with no decision written and the chain stopped with git's first words, where the commit of that decision is refused too, whatever took it back, and is finished once the hook lets it through (S9)", async () => {
