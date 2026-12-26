@@ -7,4 +7,4 @@ Issue #2036: in a repository's settings, a line of "Your files to copy" that sta
 
 Owlery knows what a line matches, not what you meant. A line that keeps out another file than the one you had in mind is not named.
 
-A save that changes these lines now waits while Owlery reads the folders they name, and once more for each line without `!`. In one measurement, over about 100,000 ignored files, each such line added about a second.
+A save that changes these lines now waits while Owlery reads the folders they name, and once more for each line that does not start with `!`. In one measurement, over about 100,000 ignored files, each such line added about a second.
