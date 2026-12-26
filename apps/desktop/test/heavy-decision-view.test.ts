@@ -65,18 +65,30 @@ async function scene(first: string[]) {
   })()`);
   await inbox(app);
   await app.until(`document.querySelector('${line(1)} .decided')?.textContent.startsWith("${String(first.length)} heavy")`, "the first work item's heavy decisions on its line");
+  /** Writes the record of the first work item's decisions as `change` gives it from its text. */
+  const rewrite = (change: (text: string) => string): void => writeFileSync(recordOf(1), change(readFileSync(recordOf(1), "utf8")));
   const merges = (id: number): string[] => gh.calls().filter((call) => call.includes(` pr merge ${urlOf(id)} `));
-  return { app, decide, merges };
+  return { app, decide, rewrite, merges };
 }
 
 /** Takes the window from the front, or gives it back: what the page answers of its focus and the event the window gets then, since the inspector keeps every page of the suite focused. */
 const focus = (app: BuiltApp, front: boolean): Promise<void> => app.evaluate(`(() => { document.hasFocus = () => ${String(front)}; window.dispatchEvent(new Event("${front ? "focus" : "blur"}")); })()`);
 /** An event of the system's pointer, as the window gets one, past the debugging port. */
 const pointer = (app: BuiltApp, event: Record<string, unknown>): Promise<unknown> => app.evaluateMain(`void electron.BrowserWindow.getAllWindows()[0].webContents.sendInputEvent(${JSON.stringify(event)})`);
+/** Takes the pointer out of the page, which notes the moves it gets from then on in `window.__pointer`. A case whose fact is that nobody acts does so first: its own press left the pointer in the page, and the pointer of the person at this Mac, which the system tells the window of as it comes over it, would read as a move from there (#2060). */
+async function pointerOut(app: BuiltApp): Promise<void> {
+  await app.evaluate(`(() => { window.__pointer = []; for (const kind of ["pointerout", "pointermove"]) window.addEventListener(kind, (event) => { if (kind === "pointermove" || event.relatedTarget === null) window.__pointer.push(kind); }); })()`);
+  await pointer(app, { type: "mouseLeave", x: 0, y: 0 });
+  await app.until(`window.__pointer.includes("pointerout")`, "the pointer out of the page");
+}
 /** Moves the pointer within the window, as a person does: the first move may only bring it in. */
 async function move(app: BuiltApp): Promise<void> {
   for (const x of [700, 710]) await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: 300 });
 }
+/** Waits for a condition of the page while the person turns the wheel, at each look at it, so that no case hangs on how soon after one act the page gets its turn. */
+const untilActing = (app: BuiltApp, condition: string, says: string) => app.until(`(window.dispatchEvent(new WheelEvent("wheel")), ${condition})`, says);
+/** The person presses at an element of the page, lets go, or moves with no button down. */
+const button = (app: BuiltApp, selector: string, kind: "pointerdown" | "pointerup" | "pointermove"): Promise<unknown> => app.evaluate(`document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new PointerEvent("${kind}", { bubbles: true }))`);
 const reads = (app: BuiltApp): Promise<string[]> => app.evaluate("window.__reads");
 const size = (app: BuiltApp, width: number, px: number) => app.cdp("Emulation.setDeviceMetricsOverride", { width, height: px, deviceScaleFactor: 0, mobile: false });
 const height = (app: BuiltApp, px: number) => size(app, 1440, px);
@@ -111,6 +123,11 @@ describe("a heavy decision the person is shown in the built app", () => {
     await focus(app, true);
     await open(app, 1);
     expect(await app.evaluate(`document.getElementById("pull-request-held").textContent`)).toBe(heavyUnreadSays({ heavy: 1, steps: 0 }));
+    // The opening alone is the act that reads it. Where a slow machine gave the page no turn in the time after it, the person opens the view again.
+    while (!(await stand(app).then(() => reads(app))).length) {
+      await inbox(app);
+      await open(app, 1);
+    }
     await until(() => (merges(1).length === 1 ? true : undefined), "the merge the read lets go");
     expect(await reads(app)).toEqual(["The drafts go to a file."]);
     await inbox(app);
@@ -124,7 +141,7 @@ describe("a heavy decision the person is shown in the built app", () => {
     const { app, merges } = await scene(["The drafts go to a file."]);
     await app.evaluate("window.__lose = true");
     await open(app, 1);
-    await app.until("window.__reads.length > 0", "the report the socket loses");
+    await untilActing(app, "window.__reads.length > 0", "the report the socket loses");
     expect(merges(1)).toEqual([]);
     const daemon = app.daemonPid()!;
     process.kill(daemon, "SIGKILL");
@@ -154,6 +171,7 @@ describe("a heavy decision the person is shown in the built app", () => {
     // The dialog comes before the focus, so the decision stands under it from the window's first moment in front.
     await app.evaluate(`document.getElementById("settings-dialog").showModal()`);
     await focus(app, true);
+    await move(app);
     await none("under a dialog");
     await focus(app, false);
     await app.evaluate(`document.getElementById("settings-dialog").close()`);
@@ -169,8 +187,14 @@ describe("a heavy decision the person is shown in the built app", () => {
     await focus(app, true);
     await move(app);
     await none("scrolled out of the column");
+    await pointerOut(app);
+    // The page is not told of the release, and a move with no button down tells that the press ended. So the page's own scroll after it is no act.
+    await button(app, "#view-scroll", "pointerdown");
+    await button(app, "#view-scroll", "pointermove");
+    for (let wait = 0; wait < 2; wait += 1) await stand(app);
     await app.evaluate(`document.querySelector("#view-detail [data-heavy]").scrollIntoView({ block: "center" })`);
-    await app.until("window.__reads.length > 0", "the read of the decision in sight");
+    await none("scrolled into sight by the page, a while after the person's last act");
+    await untilActing(app, "window.__reads.length > 0", "the read of the decision in sight");
     expect(await reads(app)).toEqual(["The drafts go to a file."]);
   }, 180_000);
 
@@ -182,7 +206,7 @@ describe("a heavy decision the person is shown in the built app", () => {
     await size(app, 760, 475);
     await open(app, 1);
     expect(await stands(app)).toBe("in");
-    await app.until("window.__reads.length > 0", "the read of the decision beside the tabs");
+    await untilActing(app, "window.__reads.length > 0", "the read of the decision beside the tabs");
     await size(app, 914, 571);
     // The strip scrolls to the tab the keyboard is on, so the middle's edge cuts none for good.
     const [cut, shown] = await app.evaluate<[boolean, boolean]>(`(() => {
@@ -201,7 +225,7 @@ describe("a heavy decision the person is shown in the built app", () => {
     await app.until(`document.querySelector('${line(1)} .says')?.textContent === ${JSON.stringify(WAITS)}`, "the line that waits for the read");
     await size(app, 945, 330);
     await open(app, 1);
-    await app.until("window.__reads.length > 0", "the read of the decision beside the buttons");
+    await untilActing(app, "window.__reads.length > 0", "the read of the decision beside the buttons");
     for (const width of [860, 945, 1173, 1440]) {
       await size(app, width, 571);
       expect(await app.evaluate(`(() => {
@@ -227,7 +251,7 @@ describe("a heavy decision the person is shown in the built app", () => {
     expect(await says()).toEqual([`The drafts go to a file. ${READ_SAYS.unread}`, "The list keeps its order. none"]);
     const stood = await place();
     await focus(app, true);
-    await app.until(`document.querySelector("#view-detail .decision .read")?.textContent === ${JSON.stringify(READ_SAYS.read)}`, "the words of the read");
+    await untilActing(app, `document.querySelector("#view-detail .decision .read")?.textContent === ${JSON.stringify(READ_SAYS.read)}`, "the words of the read");
     expect(await place()).toBe(stood);
   }, 180_000);
 
@@ -263,7 +287,7 @@ describe("a heavy decision the person is shown in the built app", () => {
     await focus(app, true);
     for (const id of [1, 2]) {
       await open(app, id);
-      await app.until(`JSON.parse(sessionStorage.getItem("heavy-reads-owed") ?? "[]").some(({ workItemId }) => workItemId === ${String(id)})`, `the view ${String(id)} showed its decision`);
+      await untilActing(app, `JSON.parse(sessionStorage.getItem("heavy-reads-owed") ?? "[]").some(({ workItemId }) => workItemId === ${String(id)})`, `the view ${String(id)} showed its decision`);
       await inbox(app);
     }
     await focus(app, false);
@@ -273,11 +297,8 @@ describe("a heavy decision the person is shown in the built app", () => {
   it("is not read where it came while the view stood open and nobody acted, and is at the person's next move", async () => {
     const { app, decide } = await scene(["The drafts go to a file."]);
     await open(app, 1);
-    await app.until("window.__reads.length === 1", "the read of the first decision");
-    // The case's own press left the pointer in the page, so the pointer of the person at this Mac, which the system tells the window of as it comes over it, would read as a move from there.
-    await app.evaluate(`(() => { window.__pointer = []; for (const kind of ["pointerout", "pointermove"]) window.addEventListener(kind, (event) => { if (kind === "pointermove" || event.relatedTarget === null) window.__pointer.push(kind); }); })()`);
-    await pointer(app, { type: "mouseLeave", x: 0, y: 0 });
-    await app.until(`window.__pointer.includes("pointerout")`, "the pointer out of the page");
+    await untilActing(app, "window.__reads.length === 1", "the read of the first decision");
+    await pointerOut(app);
     decide(1, "The page keeps its address.");
     await app.until(`document.querySelectorAll("#view-detail [data-heavy]").length === 2`, "the new decision drawn");
     // Each comes with nobody at the window: what covered it goes away from over a pointer that rests and comes back, and the window gets the focus back.
@@ -292,11 +313,11 @@ describe("a heavy decision the person is shown in the built app", () => {
     await stand(app);
     expect(await reads(app)).toEqual(["The drafts go to a file."]);
     await move(app);
-    await app.until("window.__reads.length === 2", "the read after the person moved");
+    await untilActing(app, "window.__reads.length === 2", "the read after the person moved");
     expect(await reads(app)).toEqual(["The drafts go to a file.", "The page keeps its address."]);
   }, 180_000);
 
-  it("is read where it is taller than the column only once the person scrolled through the whole of it", async () => {
+  it("is read where it is taller than the column only once the person scrolled through the whole of it, by a drag of the scroll bar that lasts too", async () => {
     const tall = Array.from({ length: 90 }, (_, at) => `Part ${String(at)} of what was decided.`).join(" ");
     const { app } = await scene([tall]);
     await height(app, 420);
@@ -306,19 +327,59 @@ describe("a heavy decision the person is shown in the built app", () => {
     expect(await reads(app)).toEqual([]);
     // Straight to the foot leaves the middle unshown.
     await app.evaluate(`document.querySelector("#view-detail [data-heavy] .heavy").scrollIntoView({ block: "end" })`);
+    await move(app);
     await stand(app);
     expect(await reads(app)).toEqual([]);
+    // The person holds the column's scroll bar for longer than the press counts, and then drags it. Of such a drag the page is sent the press, the column's scrolls and the release, and no move.
+    await button(app, "#view-scroll", "pointerdown");
+    for (let wait = 0; wait < 2; wait += 1) await stand(app);
     await app.evaluate(`(async () => {
       const [column, item] = [document.getElementById("view-scroll"), document.querySelector("#view-detail [data-heavy]")];
-      item.scrollIntoView({ block: "start" });
-      while (window.__reads.length === 0) {
-        await new Promise((done) => setTimeout(done, ${String(2 * SHOWN_MS)}));
-        const at = column.scrollTop;
-        column.scrollTop += column.clientHeight / 2;
-        if (column.scrollTop === at) break;
+      for (let pass = 0; pass < 3 && window.__reads.length === 0; pass += 1) {
+        // The pointer of the person at this Mac may have come over the window and ended the press (#2060), so each pass presses again. A press alone counts for less than a pass takes.
+        if (pass > 0) column.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        item.scrollIntoView({ block: "start" });
+        for (let at = -1; at !== column.scrollTop && window.__reads.length === 0; column.scrollTop += column.clientHeight / 2) {
+          at = column.scrollTop;
+          await new Promise((done) => setTimeout(done, ${String(2 * SHOWN_MS)}));
+        }
       }
+      column.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     })()`);
-    await app.until("window.__reads.length === 1", "the read of a decision scrolled through");
+    expect(await reads(app)).toHaveLength(1);
+  }, 240_000);
+
+  it("is not read, and its merge not asked, where the sentence of a hold under it goes and the column grows a while after the person's last act, and is at their next (round 4)", async () => {
+    const { app, rewrite, merges } = await scene([Array.from({ length: 66 }, (_, at) => `Part ${String(at)} of what was decided.`).join(" ")]);
+    const refused = "\n ```aicd\ndecision: 9\n```\n";
+    rewrite((text) => text + refused);
+    // Here and below, the refresh takes the place of the daemon's next read of the file. The page presses it, so no pointer and no key of a person comes with it.
+    await pressRefresh(app, "page");
+    await focus(app, false);
+    await open(app, 1);
+    await app.until(`document.getElementById("pull-request-held").textContent.includes("was not read")`, "the hold on the line that was not read");
+    // The column is left a little lower than the decision, which the hold's sentence then cuts at the foot.
+    const cut = (): Promise<void> => app.evaluate(`document.querySelector("#view-detail [data-heavy]").scrollIntoView({ block: "start" })`);
+    const over = (): Promise<number> => app.evaluate(`(() => { const item = document.querySelector("#view-detail [data-heavy]"); return Math.round(item.querySelector(".heavy").getBoundingClientRect().bottom - item.getBoundingClientRect().top - document.getElementById("view-scroll").clientHeight); })()`);
+    for (let px = await app.evaluate<number>("innerHeight"), by = await over(); by !== 12; by = await over()) await height(app, (px += by - 12));
+    await cut();
+    expect(await stands(app)).toBe("cut");
+    await pointerOut(app);
+    await focus(app, true);
+    // The person's last act is a press on the words. The wait is longer than an act counts, on the page's own clock.
+    for (const kind of ["pointerdown", "pointerup"] as const) await button(app, "#view-detail [data-heavy] .what", kind);
+    for (let wait = 0; wait < 2; wait += 1) await stand(app);
+    expect(await stands(app)).toBe("cut");
+    rewrite((text) => text.replace(refused, ""));
+    await pressRefresh(app, "page");
+    await app.until(`!document.getElementById("pull-request-held").textContent.includes("was not read")`, "the hold's sentence gone");
+    expect(await stands(app)).toBe("in");
+    // A column that grows can scroll too, as where it stood at its foot.
+    await app.evaluate(`document.getElementById("view-scroll").dispatchEvent(new Event("scroll"))`);
+    await stand(app);
+    expect([await reads(app), merges(1)]).toEqual([[], []]);
+    await untilActing(app, "window.__reads.length > 0", "the read at the person's next act");
+    await until(() => (merges(1).length === 1 ? true : undefined), "the merge the read lets go");
   }, 240_000);
 
   it("is brought into sight as the view opens, once, and takes neither the keyboard nor the place the person left in the view, nor does a redraw", async () => {

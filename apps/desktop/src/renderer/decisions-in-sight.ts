@@ -11,11 +11,14 @@
 // column, not in a part that is hidden, and not in a window behind another
 // app's or minimised. The person was also there: since the decision first stood
 // in the view and the window last came to the front, they moved the pointer
-// within the window, pressed a key or a button or turned the wheel, and an
-// opening of the view is such an act. So a decision made while the view stands
-// open before an empty chair is not read. A pointer that only comes into the
-// window is no act, nor is the window's focus: the system sends both where
-// nobody touched anything, as when what covered the window goes away.
+// within the window, pressed a key or a button, turned the wheel or dragged the
+// column's scroll bar, and an opening of the view is such an act. The words also
+// stood in sight within `ACT_MS` of an act, whatever brought them there. So a
+// decision made while the view stands open before an empty chair is not read,
+// nor is one that a change of the page brings into sight or uncovers there. A
+// pointer that only comes into the window is no act, nor is the window's focus:
+// the system sends both where nobody touched anything, as when what covered the
+// window goes away.
 import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, connected, held, send } from "./shared";
 import { LOOK_MS, readsOwed, sameRead, Shown, type ShownRead, type Span, unreadHeavy, withholdsLook } from "./view/sight";
@@ -24,6 +27,8 @@ import { LOOK_MS, readsOwed, sameRead, Shown, type ShownRead, type Span, unreadH
 const KEPT = "heavy-reads-owed";
 /** How far apart the points stand that tell whether a line is covered, in pixels: less than a line's height. */
 const STEP = 6;
+/** How long after an act the person is taken to be there, in milliseconds: time for what the act showed to stand for `SHOWN_MS`, on a slow machine too. */
+const ACT_MS = 5_000;
 
 const scroller = byId("view-scroll");
 const viewDetail = byId("view-detail");
@@ -37,6 +42,8 @@ let timer: number | undefined;
 let acted = 0;
 /** Where the pointer last was on the screen, as the page was told. */
 let pointerAt = "";
+/** Whether the person holds a button down. The page is sent no move of a pointer that drags the column's scroll bar, and only the column's scrolls. */
+let pressing = false;
 const firstDrawn = new Map<string, number>();
 /** The decisions a view was brought to as it opened. Each is brought into sight once, so a view opened again stands where the person left it. */
 const brought = new Set<string>();
@@ -105,8 +112,8 @@ function look(): void {
   const read = waits.filter(({ read: decision, element }) => {
     const name = nameOf(decision);
     const words = wordsOf(element);
-    // Until the person acts, nobody is known to look, so the decision's time in sight begins with the act.
-    return words !== null && acted >= (firstDrawn.get(name) ?? now) && shown.look(now, name, words.bottom - words.top, inSight(element, words));
+    // Until the person acts, nobody is known to look, so the decision's time in sight begins with the act. An act of a while ago tells nothing of what stands in sight now.
+    return words !== null && acted >= (firstDrawn.get(name) ?? now) && now - acted < ACT_MS && shown.look(now, name, words.bottom - words.top, inSight(element, words));
   });
   if (read.length > 0) {
     keep([...reads, ...read.map((each) => each.read)]);
@@ -173,12 +180,15 @@ function looked(): void {
 }
 
 export function initDecisionsInSight(): void {
-  scroller.addEventListener("scroll", () => {
-    if (held.viewing !== undefined && held.viewing === drawn?.id) places.set(held.viewing, scroller.scrollTop);
-  });
   const act = (): void => {
     if (inFront()) acted = performance.now();
   };
+  scroller.addEventListener("scroll", () => {
+    if (pressing) act();
+    if (held.viewing !== undefined && held.viewing === drawn?.id) places.set(held.viewing, scroller.scrollTop);
+  });
+  window.addEventListener("pointerdown", () => (pressing = true), true);
+  window.addEventListener("pointerup", () => (pressing = false), true);
   for (const kind of ["pointerdown", "keydown", "wheel"]) window.addEventListener(kind, act, { capture: true, passive: true });
   const placeOf = ({ screenX, screenY }: PointerEvent): string => `${String(screenX)} ${String(screenY)}`;
   // The browser sends a move with each coming in, at the same place, and one where the window moved under a pointer that rests.
@@ -186,6 +196,8 @@ export function initDecisionsInSight(): void {
     if (event.relatedTarget === null) pointerAt = placeOf(event);
   }, { capture: true, passive: true });
   window.addEventListener("pointermove", (event) => {
+    // The release of a press that opened a menu of the system's may not reach the page.
+    if (event.buttons === 0) pressing = false;
     if (placeOf(event) === pointerAt) return;
     pointerAt = placeOf(event);
     act();

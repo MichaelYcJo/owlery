@@ -38,7 +38,7 @@ flowchart TD
     body -- "you decide there" --> byhand
     view --> sight
     sight -- "no" --> waits
-    waits -- "you scroll to it, or come back to the window" --> view
+    waits -- "you scroll to it, or come back to the window and move, press or scroll" --> view
     sight -- "yes" --> read
     read --> record
     broken --> ends
