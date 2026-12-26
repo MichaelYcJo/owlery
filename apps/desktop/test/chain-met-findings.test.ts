@@ -98,7 +98,7 @@ describe("a finding a stage of the chain met outside its work item", () => {
     expect((await ended(c)).state).toBe("rested");
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "inspector"]);
     expect(recorded(worktree).steps).toEqual([
-      expect.objectContaining({ does: `${FILES}The round's finding.`, by: "proofer", state: "left" }),
+      expect.objectContaining({ does: `${FILES}The round's finding.`, by: "proofer", state: "left", grounds: expect.stringContaining("on the word of the proofer") as string }),
       expect.objectContaining({ does: `${FILES}The inspector's finding.`, by: "inspector", state: "left", how: expect.stringContaining("costs: minor") as string, grounds: expect.stringContaining("a cost is one of `loses`") as string }),
     ]);
     for (const record of [ROUND, `${DIRECTORY}/inspection.md`]) expect(readsHead(worktree, record)).not.toContain("met:");

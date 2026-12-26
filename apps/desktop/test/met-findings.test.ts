@@ -62,6 +62,14 @@ describe("what a stage met outside its work item", () => {
     expect(step.grounds).toContain(why);
   });
 
+  it("keeps each line of a block that holds a fence of its own, whose lines past that fence no reader would take (S3)", () => {
+    expect(only(`~~~aicd\n${INSIDE.join("\n")}\n\`\`\`\nIt also loses the first.\n~~~\n`)).toEqual({
+      does: `${FILES}The archive loses the last lines of a pane.`,
+      how: `Owlery could not read the block that hands it over. Its lines: ${INSIDE.join(" / ")} / \`\`\` / It also loses the first.`,
+      grounds: "Owlery sorted it to an issue, since it could not read what the proofer says it costs: its lines do not make one block.",
+    });
+  });
+
   it("says so of a block whose `met:` line holds nothing, or that holds none", () => {
     for (const lines of [INSIDE.with(0, "met:"), INSIDE.slice(1)]) expect(only(`\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`).does).toBe(`${FILES}one Owlery could not read.`);
   });

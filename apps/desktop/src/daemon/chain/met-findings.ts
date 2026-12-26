@@ -77,12 +77,13 @@ const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${tex
 function stepOf(content: readonly string[], role: string): LeavesStep {
   const got = read([OPENER, ...content, "```", ""].join("\n"), [MET_BLOCK]);
   const [block] = got.blocks;
-  if (block === undefined || got.refusals.length > 0) {
+  // A block that ends before its lines do, as one between tildes that holds a fence of its own, would drop the lines past it.
+  if (block?.end !== content.length + 2) {
     const met = content.map((line) => KEYED.exec(line)).find((found) => found?.[1]?.toLowerCase() === "met" && stripped(found[2] ?? "") !== "")?.[2];
     return {
       does: `${FILES_OUTSIDE_OPENS}${met ?? "one Owlery could not read."}`,
       how: `Owlery could not read the block that hands it over. Its lines: ${content.map(stripped).filter((line) => line !== "").join(" / ")}`,
-      grounds: `Owlery sorted it to an issue, since it could not read what the ${role} says it costs: ${got.refusals[0]?.why ?? "the block holds no line Owlery reads"}.`,
+      grounds: `Owlery sorted it to an issue, since it could not read what the ${role} says it costs: ${(block === undefined ? got.refusals[0]?.why : undefined) ?? "its lines do not make one block"}.`,
     };
   }
   const value = (key: string): string => stripped(field(block, key)?.value ?? "");
