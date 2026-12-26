@@ -461,8 +461,17 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
   build: async () => {
     await openLine(BUILDING_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Crafter: ${BUILD_FAILURE.charAt(0).toUpperCase()}${BUILD_FAILURE.slice(1)}.`)}) && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(BUILDING_STEP.how)} && document.querySelector("#view-detail section.decisions li.decision")?.matches(".heavy") && document.querySelector("#view-detail section.decisions li.decision .kind")?.textContent === "Chosen, easiest to undo" && document.querySelector("#view-detail section.decisions li.decision .heavy")?.textContent === ${JSON.stringify(`Heavy: ${BUILDING_HEAVY.heavy}`)}`, `the view of ${BUILDING}, its approval line marking the crafter's place failed with the build's failure under it, its step left with its command, and its heavy decision first under the decisions with "Heavy:" and its reason`);
-    // The opening brings the heavy decision into sight, once for the page, so the column is scrolled to it for each theme, with the approval line and the step above it.
-    await app.evaluate(`document.querySelector("#view-detail section.decisions li.decision.heavy").scrollIntoView({ block: "end" })`);
+    // The opening brings the heavy decision into sight, once for the page, so the column is scrolled for each theme until the closed list of the kept findings under the decisions is the last thing in it, with the decision, the step and the approval line above it.
+    await app.until(`document.querySelector("#view-detail section.kept h3 .sum")?.textContent === "2" && document.querySelector("#view-detail section.kept li") === null`, "the list of the two kept findings, closed");
+    await app.evaluate(`document.querySelector("#view-detail section.kept").scrollIntoView({ block: "end" })`);
+  },
+  "kept-findings": async () => {
+    await openLine(BUILDING_ID);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && document.querySelector("#view-detail section.kept h3 button") !== null`, `the view of ${BUILDING} with its kept findings`);
+    await app.evaluate(`document.querySelector("#view-detail section.kept").scrollIntoView({ block: "end" })`);
+    await app.click("#view-detail section.kept h3 button");
+    await app.until(`document.querySelectorAll("#view-detail section.kept li .copy-issue").length === 2`, "the two kept findings, each with its press");
+    await app.evaluate(`document.querySelector("#view-detail section.kept").scrollIntoView({ block: "end" })`);
   },
   took: async () => {
     await openLine(TOOK_ID);
@@ -753,6 +762,11 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
 
 /** Closes what a view opened over the window, so the next view starts from the window alone. */
 export const leave: Partial<Record<View, () => Promise<void>>> = {
+  "kept-findings": async () => {
+    // The list stays open as the person left it, so it is closed for the view `build` of the next theme.
+    await app.click("#view-detail section.kept h3 button");
+    await app.until(`document.querySelector("#view-detail section.kept li") === null`, "the kept findings closed");
+  },
   ...edit.leave,
   ...release.leave,
   ...settle.leave,
