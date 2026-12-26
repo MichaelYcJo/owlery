@@ -11,7 +11,9 @@
 // the base's rules on GitHub allow, the person's default among them where it
 // is (`merge-method.ts`), and asks the merge in its turn of the base, after
 // every merge into that base the daemon asked before it, the watch's among
-// them (`merge-turns.ts`). In that turn it asks the merge with the last look
+// them (`merge-turns.ts`). In that turn it first tells what a stage left that
+// the daemon's end cut or whose commit still waits, and refuses where that told something or could not
+// (`cut-stage-files.ts`). It then asks the merge with the last look
 // in the worktree's turn (`merge-ask.ts`), and refuses, with a sentence that
 // says why, where something is under way in the worktree, where the pull
 // request's base or the branch's head is not the one it read at the press,
@@ -44,6 +46,7 @@ import { commitMarks } from "./inspection-sheet-records";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { type GitHubCli, type Viewed, ghCall, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import { basePrefix, hotfixBranch } from "./hotfix-prefix";
+import { type CutStageFilesSubject, chainRunsSays } from "./cut-stage-files";
 import { type MergeAsked, askMerge } from "./merge-ask";
 import { readMergeMethod } from "./merge-method";
 import type { MergeTurns } from "./merge-turns";
@@ -77,6 +80,8 @@ export interface MergePullRequestUses {
   broadcastInbox: () => void;
   /** The turns of the daemon's merges into each base, which the watch's merges take too (`daemon-pull-request.ts#PullRequestSubject.mergeTurns`). */
   mergeTurns: Pick<MergeTurns, "take">;
+  /** Tells what a stage left that the daemon's end cut or whose commit still waits, before the merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
+  cutFiles: Pick<CutStageFilesSubject, "beforeMerge">;
   /** Runs an act in a worktree's turn where that turn is free (`daemon-word.ts#WordSubject.inFreeWorktree`). */
   inFreeWorktree: MergeAsked<never>["inFreeWorktree"];
 }
@@ -154,15 +159,21 @@ export class MergePullRequestSubject {
    * methods the repository allows and the person's default with `gh repo
    * view`, and the rules on the base with `gh api`, and refuses where no
    * method stands (`merge-method.ts#readMergeMethod`). It then waits for its
-   * turn of the base (`merge-turns.ts`), and merges with that method and
+   * turn of the base (`merge-turns.ts`), refuses there where what a stage
+   * left that the daemon's end cut or whose commit still waits had to be told first
+   * (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`), and merges with that method and
    * `--match-head-commit` at that head, with the last look in the worktree's
    * turn (`merge-ask.ts#askMerge`), ending its turn of the base once that act has
    * ended. It refuses where the act asked no merge: where something is under
-   * way in the worktree, where the work item is one of those above by then, where the store holds another route
+   * way in the worktree, where the work item is one of those above by then, or one whose pull request, as the store holds it by then, the offer refuses, where the store holds another route
    * than `route`, the one it held when the press came, where the branch's head moved, and, with that read's sentence, where
    * the base is not the one it read or the read fails. A change of the route
    * stored before the press stands in no way, though its commit was refused:
-   * the press is the person's newer word. Where `gh pr merge` fails it refuses with what `gh` printed; where
+   * the press is the person's newer word. A press that asks no merge or that
+   * GitHub refuses leaves the hold the watch stored, and whether that hold is
+   * the person's, as they stood, until the watch's next read judges them, but
+   * where its own read found the pull request merged, closed or at another
+   * head (#1641's M16). Where `gh pr merge` fails it refuses with what `gh` printed; where
    * it goes through it stores the fields `gh pr view` reads again, or its
    * state `merged` alone where that read fails (`store`), and gives the
    * pull request with the offer it merged under, `cleared` or `hotfix`; a
@@ -203,7 +214,7 @@ export class MergePullRequestSubject {
       throw new Refused(`Owlery could not read pull request #${String(stored.number)} again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
     }
     const base = viewed.base;
-    const read = this.store(item.id, stored.url, (current) => ({ ...afterRead(current), ...viewed, readAt: now(), failure: null }));
+    const read = this.store(item.id, stored.url, (current) => ({ ...afterRead(current, viewed.state === "open" && viewed.head === current.head), ...viewed, readAt: now(), failure: null }));
     if (read === null) throw new Refused(this.closing.signal.aborted ? "The daemon closed before Owlery stored what it read." : `Work item ${String(item.id)} holds no pull request at ${stored.url} now, so Owlery does not merge it. Press Merge again.`);
     if (read.state === "merged") throw new Refused(`Pull request #${String(read.number)} merged already.`);
     if (read.state === "closed") throw new Refused(`Pull request #${String(read.number)} is closed, so it does not merge.`);
@@ -221,6 +232,9 @@ export class MergePullRequestSubject {
     const turn = this.uses.mergeTurns.take(repository.folder, base);
     try {
       await turn.ready;
+      this.runnable(workItemId);
+      const untold = await this.uses.cutFiles.beforeMerge(held);
+      if (untold !== null) throw new Refused(untold);
       const pull = `pull request #${String(read.number)}`;
       const end = await askMerge({
         inFreeWorktree: this.uses.inFreeWorktree,
@@ -234,8 +248,10 @@ export class MergePullRequestSubject {
         method,
         inTheWay: () => {
           // An archive, a delete, a removal of the repository or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, refuses the press with its own sentence. The store sets a new route at each change (`repositories.ts#RepositoryStore.setRoute`), so a change whose commit cleared it, or that needed none, is seen too.
-          this.runnable(workItemId);
-          return this.uses.store.workItem(workItemId)?.item.route === route ? null : `You changed the route of work item ${String(item.id)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again if it should still merge.`;
+          const { item: now } = this.runnable(workItemId);
+          // The offer is judged again on the work item as the store holds it, whose chain or pull request the watch or a stage can have stored meanwhile. The rest of what it takes was read at the head this act names to GitHub.
+          this.refuseOffer({ ...now, inspection, reviewed, commitMarks, hotfix, pullRequest: now.pullRequest });
+          return now.route === route ? null : `You changed the route of work item ${String(item.id)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again if it should still merge.`;
         },
       });
       if (end.is === "busy") throw new Refused(`Something is under way in the worktree of work item ${String(item.id)}, such as a commit, so Owlery does not merge ${pull} now. Press Merge again once it has ended.`);
@@ -271,7 +287,7 @@ export class MergePullRequestSubject {
     const held = this.uses.store.workItem(workItemId) as Held;
     const { item } = held;
     if (item.branch === null) throw new Refused(`Work item ${String(item.id)} has no branch, so it has no pull request to merge.`);
-    if (this.uses.chains.has(item.id)) throw new Refused(`The daemon's chain runs in work item ${String(item.id)}, so Owlery does not merge its pull request until the chain rests.`);
+    if (this.uses.chains.has(item.id)) throw new Refused(chainRunsSays(item.id));
     if (this.uses.workItems.paneStageOf(item) !== null) throw new Refused(`A pane of work item ${String(item.id)} runs a stage, so Owlery does not merge its pull request until the stage ends.`);
     return held as Held & { item: { branch: string } };
   }
@@ -318,12 +334,13 @@ export class MergePullRequestSubject {
   }
 }
 
-/** The pull request without `held`, `changesHold` and `releaseHold`, which a read of GitHub sets again or leaves out. */
-function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold`, `releaseHold` and `personHold`, which a read of GitHub sets again or leaves out. */
+function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, personHold: _person, ...rest }: PullRequest): PullRequest {
   return rest;
 }
 
-/** The pull request without `held`, `changesHold`, `releaseHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again. */
-function afterRead({ held: _, changesHold: _changes, releaseHold: _release, mergeState: __, inspectionCheck: ___, testRunner: ____, ...rest }: PullRequest): PullRequest {
-  return rest;
+/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, whether the hold is the person's, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again; but the first four stand as they were where `holdStands`, for a press whose read finds the pull request open at the same head, since that read judges no merge of Owlery's. */
+function afterRead(pullRequest: PullRequest, holdStands = false): PullRequest {
+  const { mergeState: _, inspectionCheck: __, testRunner: ___, ...rest } = pullRequest;
+  return holdStands ? rest : withoutHeld(rest);
 }

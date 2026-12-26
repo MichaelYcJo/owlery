@@ -19,7 +19,6 @@ import { branchHead } from "./branch-since-base";
 import type { MergeMethod } from "./chain/pull-request";
 import type { WordSubject } from "./daemon-word";
 import { type GitHubCli, ghCall, mergePullRequest } from "./github";
-import type { MergeHold } from "./release-hold";
 
 /** The merge as its caller judged it, and what the act reads of the daemon once GitHub and git have answered. */
 export interface MergeAsked<W> {
@@ -36,17 +35,15 @@ export interface MergeAsked<W> {
   base: string;
   head: string;
   method: MergeMethod;
-  /** What of the work item keeps the merge back as the daemon holds it now, its chain that runs and the person's change of its route among it, or null. What it throws passes out of the act with nothing asked. */
+  /** What keeps the merge back as the daemon holds it now, or null: the one place where the caller judges again what may have changed in any wait before it, since nothing is awaited after it. What it throws passes out of the act with nothing asked. */
   inTheWay: () => W | null;
-  /** The hold of a release on the merges into the base, or null. The press gives none, since no release holds it. */
-  releaseHold?: () => MergeHold | null;
 }
 
-/** How the act ended: GitHub merged the pull request; something is under way or waits in the worktree, and nothing was read; something of the work item is in the way; the branch's head is another than the one judged, or null where git gives none; the base is another or was not read; a release holds the merge; or the call of `gh pr merge` did not end well. Only the first and the last asked GitHub to merge. */
-export type MergeEnd<W> = { is: "merged" } | { is: "busy" } | { is: "in-the-way"; by: W } | { is: "moved"; head: string | null } | { is: "base"; why: string } | { is: "release"; hold: MergeHold } | { is: "refused"; error: unknown };
+/** How the act ended: GitHub merged the pull request; something is under way or waits in the worktree, and nothing was read; something is in the way; the branch's head is another than the one judged, or null where git gives none; the base is another or was not read; or the call of `gh pr merge` did not end well. Only the first and the last asked GitHub to merge. */
+export type MergeEnd<W> = { is: "merged" } | { is: "busy" } | { is: "in-the-way"; by: W } | { is: "moved"; head: string | null } | { is: "base"; why: string } | { is: "refused"; error: unknown };
 
 /** Looks at the pull request's base, the branch's head and the work item once more and merges where all stand as judged, in the worktree's turn where it is free, as the module states. */
-export async function askMerge<W>({ inFreeWorktree, worktree, folder, branch, cli, url, base, head, method, inTheWay, releaseHold }: MergeAsked<W>): Promise<MergeEnd<W>> {
+export async function askMerge<W>({ inFreeWorktree, worktree, folder, branch, cli, url, base, head, method, inTheWay }: MergeAsked<W>): Promise<MergeEnd<W>> {
   const act = async (): Promise<MergeEnd<W>> => {
     // `--match-head-commit` pins the head on GitHub and nothing pins the base, so the base is the last read of GitHub before the merge.
     const again = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), url, base);
@@ -57,8 +54,6 @@ export async function askMerge<W>({ inFreeWorktree, worktree, folder, branch, cl
     if (by !== null) return { is: "in-the-way", by };
     if (now !== head) return { is: "moved", head: now };
     if (!again.stands) return { is: "base", why: again.why };
-    const hold = releaseHold?.() ?? null;
-    if (hold !== null) return { is: "release", hold };
     try {
       await mergePullRequest(cli, url, method, head);
     } catch (error) {

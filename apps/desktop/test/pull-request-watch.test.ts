@@ -16,9 +16,9 @@
 import { describe, expect, it } from "vitest";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { Decision } from "../src/shared/protocol-decisions";
-import type { PullRequestCheck } from "../src/shared/protocol-github";
+import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
-import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unrewrittenSays, watches } from "../src/daemon/pull-request-watch";
+import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadStands, unrewrittenSays, watches } from "../src/daemon/pull-request-watch";
 
 const BRANCH = "owlery/login";
 const SENT = "a".repeat(40);
@@ -208,6 +208,15 @@ describe("what of the record the person has still to read or take before a merge
   });
 });
 
+describe("whether a merge whose end no read has said still holds its base (#1641, M5)", () => {
+  it("holds it while the work item is listed, not archived and does not store that pull request merged or closed, one that stores none or another among them", () => {
+    const url = "https://github.com/owner/project/pull/1";
+    const item = (state: PullRequest["state"], archivedAt: number | null = null, at = url) => ({ archivedAt, pullRequest: { url: at, state } });
+    expect([item("open"), { archivedAt: null, pullRequest: null }, item("closed", null, `${url}2`)].map((each) => unreadStands(each, url))).toEqual([true, true, true]);
+    expect([undefined, item("open", 5), item("merged"), item("closed")].map((each) => unreadStands(each, url))).toEqual([false, false, false, false]);
+  });
+});
+
 describe("what a read of the watch does with the merge's answer", () => {
   const HEAD = "d".repeat(40);
   const LIST: PullRequestCheck[] = [{ name: "inspection", state: "passed", link: null }];
@@ -227,8 +236,9 @@ describe("what a read of the watch does with the merge's answer", () => {
     expect(mergeTurn({ owed: "read" }, HEAD, viewed, undefined)).toEqual({ reads: asked });
   });
 
-  it("asks no merge again at the head and the checks it was asked at, and reads nothing for it, giving the hold it left, or none where it went through", () => {
+  it("asks no merge again at the head and the checks it was asked at, and reads nothing for it, giving the hold it left and whether that hold is the person's, or none where it left none", () => {
     expect(mergeTurn({ owed: "read" }, HEAD, viewed, { asked, held: "Owlery's merge did not go through: no." })).toEqual({ holds: "Owlery's merge did not go through: no." });
+    expect(mergeTurn({ owed: "read" }, HEAD, viewed, { asked, held: "Refused.", personHold: "call" })).toEqual({ holds: "Refused.", personHold: "call" });
     expect(mergeTurn({ owed: "read" }, HEAD, viewed, { asked, held: null })).toEqual({ holds: null });
   });
 
@@ -240,11 +250,5 @@ describe("what a read of the watch does with the merge's answer", () => {
       mergeTurn({ owed: "read" }, HEAD, { list: LIST, listCount: 2 }, earlier),
     ];
     expect(changed.map((turn) => "reads" in turn)).toEqual([true, true, true]);
-  });
-
-  it("says a merge that did not go through with gh's first line and one full stop at its end", () => {
-    expect(mergeRefusedSays(new Error("gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"))).toBe("Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest).");
-    expect(mergeRefusedSays(new Error("the merge timed out..."))).toBe("Owlery's merge did not go through: the merge timed out.");
-    expect(mergeRefusedSays("no remote")).toBe("Owlery's merge did not go through: no remote.");
   });
 });

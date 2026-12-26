@@ -26,11 +26,11 @@ import { dirname, join } from "node:path";
 import { ROUTING_TRAILER, commentsPassSubject, commentsSubject } from "../src/daemon/chain/record-names";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { gateText } from "../src/daemon/inspection-records";
-import { BATCH_WAITS, wayBackLine } from "../src/renderer/view/came-back";
+import { BATCH_WAITS, wayBackLine } from "../src/shared/came-back";
 import { withCloses } from "./batch-closes";
 import { inspectionWith, roundRecord } from "./chain-roles";
 import { pressRefresh } from "./refresh-press";
-import { app, listed } from "./screenshots-app";
+import { app, listed, openLine } from "./screenshots-app";
 import { OFFERED, OFFERED_RECORDS, WORK_ITEMS } from "./screenshots-scene";
 import { git } from "./repositories";
 
@@ -116,9 +116,7 @@ export const wayBackViews: { show: Record<WayBackView, () => Promise<void>>; lea
       await pressRefresh(app);
       const earlier = `document.querySelector("#back .earlier-run")`;
       const says = `The check records came back in batch 1 and was fixed in ${fix.slice(0, 7)}.`;
-      // The scene's work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
-      await app.evaluate(`document.querySelector('#repositories button[data-work-item="${String(OFFERED_ID)}"]').scrollIntoView({ block: "nearest" })`);
-      await app.click(`#repositories button[data-work-item="${String(OFFERED_ID)}"]`);
+      await openLine(OFFERED_ID);
       // The sheet's records and the work item's own inspection come in two answers of the daemon, so the view waits for the inspection to name the commit the second run cleared, in the column and in the sheet's head, as the sheet's record does.
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(OFFERED)} && document.getElementById("view-inspection-head").textContent === ${JSON.stringify(`Cleared at ${reviewed.slice(0, 7)}`)} && document.querySelector("#back .back-head .head")?.textContent === ${JSON.stringify(`Cleared at ${reviewed.slice(0, 7)}`)} && document.querySelector("#place-tabs .tab.back.active") && ${earlier}?.querySelector(".lapse")?.textContent.startsWith(${JSON.stringify(`Lapsed by ${handed.slice(0, 7)}`)}) && ${earlier}.querySelector(".came-back .event-says")?.textContent === ${JSON.stringify(says)} && document.querySelector("#back .back-record")`, `the view of ${OFFERED} with its sheet in front, the earlier inspection listing the failed check that came back with the commit that fixed it`);
     },

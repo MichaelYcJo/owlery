@@ -12,7 +12,9 @@ import { MODEL_WORDS, STAGE_WORDS } from "../../shared/stage-models";
 import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
 import { OWL_CHAIN, OWN_FOLDERS } from "../../shared/protocol-workflow-draft";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
-import { checksPassedSays, type Entry, machineWaits } from "./line";
+import { type Ahead, checksPassedSays, type Entry, machineWaits } from "./line";
+import { sessionName } from "./removal";
+import { shownText } from "./shown-command";
 import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
 import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
@@ -333,20 +335,21 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
  * The sentence of a work item's chain, which stands at its view's foot under
  * the inspection's words: where the chain of the daemon stands. It is empty where
  * no chain ran for the work item, and for a daemon of an earlier build,
- * which sends no chain. The window starts a chain only through the control
- * of the way back, which stands after the inspection's words where the work
- * item offers a new or a first inspection (./new-inspection). While the session of the stage a running chain
- * begins waits for the machine, `ahead` counts the sessions before it
- * (`stageAhead`), and the foot says so; a waiting session of the work item
+ * which sends no chain. After the inspection's words stands the control that
+ * starts the chain, where the work item offers a start of it
+ * (./new-inspection). While the session of the stage a running chain
+ * begins waits for the machine, `ahead` is what goes before it
+ * (`stageAhead`), and the foot says so, or `disk`, what the foot says where
+ * the disk holds that session (./machine, `stageDiskSays`); a waiting session of the work item
  * that no stage of its chain names leaves the stage's sentence. It is empty
  * too while the chain rests on its account's usage limit, whose place above
  * the list of the daemon's chain says the sentence with "Start now"
  * (./usage-hold, `usageHoldPlace`).
  */
-export function chainSays(workItem: WorkItem, ahead: number | null = null): string {
+export function chainSays(workItem: WorkItem, ahead: Ahead | null = null, disk: string | null = null): string {
   const chain = chainOf(workItem);
   if (usageHoldPlace(workItem) !== null) return "";
-  return chain?.state === "running" && ahead !== null ? machineWaits(ahead) : (chain?.says ?? "");
+  return chain?.state === "running" && ahead !== null ? (disk ?? machineWaits(ahead)) : (chain?.says ?? "");
 }
 
 /** The headless sessions the window holds, with one the daemon just sent: in place of the one of the same id, or after the others. */
@@ -365,9 +368,25 @@ export type HeadlessMark = Exclude<HeadlessState, "queued"> | "no-agent" | "wait
 /** The words of a headless session's line, beside its mark, where it was the session of a stage of the work item's chain that ended at its account's usage limit (`ChainStage.reached`), which is no failure of the stage's work. */
 export const USAGE_LIMIT_WORDS = "Usage limit";
 
+/** The button of a session's line, while its whole prompt is hidden and while it stands under the line. */
+export const PROMPT_SHOWS = "Show prompt";
+export const PROMPT_HIDES = "Hide prompt";
+
+/** What tells one headless session from every other the window has held: its id, and when it was begun, which its start from the queue leaves, since each daemon counts its sessions' ids from 1. A session that waited under a daemon of an earlier build, which sends no `queuedAt`, takes another at its start. */
+export function promptKey(info: HeadlessInfo): string {
+  return `${String(info.id)} ${String(info.queuedAt ?? info.startedAt)}`;
+}
+
 export interface HeadlessLine {
   id: number;
+  /** What the line says of the session: its name (./removal, `sessionName`), as in "Proofer, round 1", or the prompt of a session with no role, in which a person asked in their own words. */
+  name: string;
+  /** The whole prompt, which stands under the line while `opened`. */
   prompt: string;
+  /** What tells the session whose prompt a press shows from every other (`promptKey`). */
+  promptKey: string;
+  /** Whether the whole prompt stands under the line. */
+  opened: boolean;
   state: HeadlessState;
   /** The mark the line is drawn with (`HeadlessMark`). */
   mark: HeadlessMark;
@@ -381,8 +400,8 @@ export interface HeadlessLine {
   stop: boolean;
 }
 
-/** The lines of one work item's headless sessions, the most recent first. A session that failed as the session of a stage of the work item's chain that ended at its account's usage limit says `USAGE_LIMIT_WORDS` with the mark of a wait, since the limit is no failure of its work, and its error stands under it as any failed session's does. */
-export function headlessLines(held: readonly HeadlessInfo[], workItem: WorkItem): HeadlessLine[] {
+/** The lines of one work item's headless sessions, the most recent first, `opened` being the keys of the sessions whose prompts the person opened (`promptKey`). A session that failed as the session of a stage of the work item's chain that ended at its account's usage limit says `USAGE_LIMIT_WORDS` with the mark of a wait, since the limit is no failure of its work, and its error stands under it as any failed session's does. */
+export function headlessLines(held: readonly HeadlessInfo[], workItem: WorkItem, opened: ReadonlySet<string> = new Set()): HeadlessLine[] {
   const limitEnded = new Set((chainOf(workItem)?.stages ?? []).flatMap((stage) => (stage.reached === "usage" && stage.headlessId !== null ? [stage.headlessId] : [])));
   return held
     .filter((info) => info.workItemId === workItem.id)
@@ -391,7 +410,10 @@ export function headlessLines(held: readonly HeadlessInfo[], workItem: WorkItem)
       const limit = info.state === "failed" && limitEnded.has(info.id);
       return {
         id: info.id,
+        name: info.role ? sessionName(info, workItem) : info.prompt,
         prompt: info.prompt,
+        promptKey: promptKey(info),
+        opened: opened.has(promptKey(info)),
         state: info.state,
         mark: limit ? "waiting" : info.state === "queued" ? "no-agent" : info.state,
         words: limit ? USAGE_LIMIT_WORDS : info.state === "queued" ? "Queued" : info.state,
@@ -421,7 +443,7 @@ export interface GateLine {
   head: string;
   /** How the line's buttons name the check: "the broad gate", or "the check" and its name, as in "the check lint". */
   named: string;
-  /** The command the gate ran, as the stage holds it. */
+  /** The command the gate ran, as the window shows one (`shown-command.ts#shownText`). */
   command: string;
   /** The mark the line is drawn with: the gate's stage's state. */
   state: ChainStage["state"];
@@ -462,7 +484,7 @@ export function gateLine(workItem: WorkItem, read: GateOutput | null): GateLine 
     startedAt: stage.startedAt,
     head: check === BROAD_GATE ? GATE_HEAD : check,
     named: check === BROAD_GATE ? "the broad gate" : `the check ${check}`,
-    command: run.command,
+    command: shownText(run.command),
     state,
     words: state,
     text: stage.failure === null ? "" : asSentence(stage.failure),
@@ -476,13 +498,14 @@ export function gateLine(workItem: WorkItem, read: GateOutput | null): GateLine 
  * The list at a work item's view's foot, above the inspection's place, which a
  * screen reader names "The daemon's chain": the line of the check the
  * work item's chain ran last (`gateLine`), the lines of the headless
- * sessions the daemon lists for the work item (`headlessLines`), and
+ * sessions the daemon lists for the work item (`headlessLines`), with the
+ * prompts the person `opened`, and
  * whether the list is drawn. It is not drawn where it holds no line, and
  * the foot then holds the inspection's place alone.
  */
-export function chainList(held: readonly HeadlessInfo[], workItem: WorkItem, read: GateOutput | null): { gate: GateLine | null; lines: HeadlessLine[]; drawn: boolean } {
+export function chainList(held: readonly HeadlessInfo[], workItem: WorkItem, read: GateOutput | null, opened?: ReadonlySet<string>): { gate: GateLine | null; lines: HeadlessLine[]; drawn: boolean } {
   const gate = gateLine(workItem, read);
-  const lines = headlessLines(held, workItem);
+  const lines = headlessLines(held, workItem, opened);
   return { gate, lines, drawn: gate !== null || lines.length > 0 };
 }
 
@@ -495,7 +518,7 @@ export function headlessKey(workItemId: number, lines: readonly HeadlessLine[], 
 export interface SetupSection {
   /** How the command ended, or that it runs and for how long. */
   says: string;
-  /** The command the setup's record holds, without the white space at its ends, which "Run setup again" carries, or nothing where it names none. */
+  /** The command the setup's record holds, as the window shows one (`shown-command.ts#shownText`), or nothing where it names none. */
   command: string;
   /** The paths copied from the main checkout, as the daemon listed them. */
   copied: string[];
@@ -506,6 +529,9 @@ export interface SetupSection {
   /** Whether the view offers "Run setup again": while no setup pane's process is alive, which is while the setup does not run. */
   runAgain: boolean;
 }
+
+/** What the "Setup" section says of a command that did not run because the person had not approved it, and how it runs later. */
+export const UNAPPROVED_SAYS = "The command did not run, since you had not approved it. Approve it in the repository's settings, then press \"Run setup again\".";
 
 /** What the "Setup" section says first of a work item that took the worktree its repository kept ready (`WorktreeSetup.takenReady`), before how the command ended. */
 export const TAKEN_READY_SAYS = "The setup ran ahead, in a worktree the repository kept ready.";
@@ -523,12 +549,12 @@ export function setupSection(workItem: WorkItem, now: number): SetupSection | nu
   const setup = workItem.setup ?? null;
   if (setup === null) return null;
   const running = setup.state === "running";
-  const ended = setup.command === null ? "No command runs: .worktreesetup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
-  const how = setup.failure ?? ended;
+  const ended = setup.command === null ? "No command runs: the setup names none." : setup.exitCode === null ? "The command ended." : `The command ended with code ${setup.exitCode}.`;
+  const how = setup.failure ?? (setup.unapproved === true ? UNAPPROVED_SAYS : ended);
   const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : setup.takenReady === true ? `${TAKEN_READY_SAYS} ${how}` : how;
   const more = setup.copiedCount - setup.copied.length;
-  return { says, command: setup.command?.trim() ?? "", copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
+  return { says, command: setup.command === null ? "" : shownText(setup.command), copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
 }
 
 /** The tooltip of "Run setup again", which runs the command the section names and no other. */
-export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane. Where .worktreesetup holds another command now, none runs, and the section names the new one.";
+export const RUN_SETUP_SAYS = "Copy what is missing from the main checkout and run the command this section names in a new pane, where it is your own or you have approved it in the repository's settings. Where a new worktree runs another command now, none runs, and the section names the new one.";

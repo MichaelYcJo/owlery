@@ -78,6 +78,8 @@ export interface BranchReading {
   cameBack: CameBack | null;
   route: WorkItemRoute | null;
   reviewed: string | null;
+  /** Whether `head` holds no records root, as `WorkItem.noRecords` carries it. */
+  rootless: boolean;
   roles: WorkItemRoles | null;
   /** The skeleton of the workflow the work item runs at `head`, as `WorkItem.skeleton` carries it. */
   skeleton: SkeletonName | null;
@@ -86,6 +88,10 @@ export interface BranchReading {
   took: TakenWork | null;
   /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
+  /** Whether `head` holds a build, as `WorkItem.built` carries it. */
+  built: boolean | null;
+  /** Whether a crafter's build is owed at `head`, as `WorkItem.buildOwed` carries it. */
+  buildOwed: boolean;
   /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
   prefix: HotfixPrefix;
   /** The work item's directory of records that what is read through it was read by at `head`, from the repository's top (`record-source.ts#placePath`), or null where the read had no place of the records, and where it had the worktree and that was gone or held no `.git` when the read ended, so some of it may not have been found. */
@@ -180,8 +186,6 @@ export interface WorkItemsUses {
 export class WorkItemsSubject {
   // The stage a pane's session runs in each work item, by the work item's id, as the chain command told it on the turn socket, with the pane that told it (`stageTold`), which enters the ledger when the stage ends (`pane-stage-entries.ts`). It lives in memory alone, since a pane's process lives as long as the daemon that started it.
   private readonly paneStages = new Map<number, HeldStage>();
-  // Why a person's hand act was held in each work item in the list it was last given in, by the work item's id (`heldGiven`), which the read of the counts compares with why now (`heldMoved`). It lives in memory alone: a daemon that starts gives every client a new list at its hello.
-  private readonly heldLastGiven = new Map<number, string | null>();
   private readonly store: WorkItemsUses["store"];
   private readonly ledger: WorkItemsUses["ledger"];
   private readonly sessions: WorkItemsUses["sessions"];
@@ -637,11 +641,12 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, hotfix: hotfixBranch(read.prefix, item.branch) }),
+      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, built: read.built, buildOwed: read.buildOwed, hotfix: hotfixBranch(read.prefix, item.branch) }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
+      ...(read?.rootless === true ? { noRecords: true as const } : {}),
       ...(this.recordsRead.get(item.id) ?? NO_RECORD),
       ...(late === null ? {} : { lateReversals: late }),
       folderRemoved: this.folderRemovedOf(item.id),
@@ -650,7 +655,7 @@ export class WorkItemsSubject {
       routeOwed: this.route.routeOwedOf(item),
       ...this.branchOwedOf(item, read?.head ?? null),
       paneStage: this.paneStageOf(item),
-      handHeld: this.heldGiven(item),
+      handHeld: this.handHeldNow({ item }),
       lineComments: this.comments.count(item.id),
       unsavedEdit: this.unsavedEdits.pathOf(item.id),
     };
@@ -663,27 +668,9 @@ export class WorkItemsSubject {
     return { branchOwed: item.branch === null ? said : null, branchUnfinished: item.branch === null ? null : said };
   }
 
-  /** Why a person's hand act is held in the work item now (`hand-git-act.ts#handHeldWhy`), kept as the one a list was last given, which `heldMoved` compares. */
-  private heldGiven(item: Held["item"]): string | null {
-    const held = handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item));
-    this.heldLastGiven.set(item.id, held);
-    return held;
-  }
-
-  /**
-   * Whether why a person's hand act is held in the work item reads otherwise
-   * now than in the list it was last given in. The reason is read from the
-   * folder only as a list is composed (`whyNoRun`), and no event tells the
-   * daemon that the folder went or came back, so a list composed while the
-   * folder was away left a client holding the work item read-only after its
-   * return until another change sent the list, however short the absence
-   * (#1225). The daemon's read of the counts asks it at each read
-   * (`daemon-reads.ts#ReadsSubject.readCommits`). A work item no list has carried yet is
-   * no change.
-   */
-  heldMoved({ item }: Held): boolean {
-    const given = this.heldLastGiven.get(item.id);
-    return given !== undefined && given !== handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item));
+  /** Why a person's hand act is held in the work item now (`hand-git-act.ts#handHeldWhy`), or null where none is. */
+  handHeldNow({ item }: Pick<Held, "item">): string | null {
+    return handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item));
   }
 
   /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it, and a pane's stage or its worktree's broad gate. */

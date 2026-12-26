@@ -188,7 +188,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect(inspected[0]).toContain(NOTES_ABOVE_LINE);
   });
 
-  it("owes the pass again from the records after a pass that handed back no close and after the daemon's end, with the same output, and where the daemon keeps no output of the record's run runs the check in its place, writes no second record, and owes the pass on the record (S7, S11 of #147)", async () => {
+  it("owes the pass again from the records after a pass that handed back no close and after the daemon's end, at a press that goes on with the stopped chain, with the same output, and where the daemon keeps no output of the record's run runs the check in its place, writes no second record, and owes the pass on the record (S7, S11 of #147)", async () => {
     let passes = 0;
     const crafted: string[] = [];
     const on = await settled({
@@ -208,8 +208,13 @@ describe("a check that fails alone in the daemon's chain", () => {
     await on.d.close();
     const later = await client(await on.start(), cleanups);
     await later.message("ready");
-    expect(await later.startChain(a.id)).toBe("done");
-    const owedAgain = await later.chain(a.id, "stopped");
+    // A press of "Continue chain" is what goes on with the stopped chain (#927, W2).
+    await later.until(() => (later.workItem(a.id)?.inspection === null ? true : undefined));
+    expect(await later.asked({ type: "startInspection", requestId: 1, workItemId: a.id })).toEqual({ type: "inspectionStarted", requestId: 1, workItemId: a.id, offered: "chain" });
+    const owedAgain = await later.until(() => {
+      const chain = later.workItem(a.id)?.chain;
+      return chain?.state === "stopped" && chain.stages.length > 2 ? chain : undefined;
+    });
     expect([owedAgain.says, kinds(owedAgain)]).toEqual([noClose, [["gate", "failed"], ["fix-pass", "failed"], ["fix-pass", "failed"]]]);
     expect(crafted[1]).toBe(crafted[0]);
 

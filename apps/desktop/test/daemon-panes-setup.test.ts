@@ -16,7 +16,7 @@ import { readLoss } from "../src/daemon/worktree-loss";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
-import { FIRST_BLOCK, SETUP_FIELDS, cleanups, daemon, client, heldGit } from "./daemon-run";
+import { FIRST_BLOCK, SETUP_FIELDS, approveSetup, cleanups, daemon, client, heldGit } from "./daemon-run";
 import { until } from "./waits";
 
 describe("the setup of a new worktree", () => {
@@ -36,12 +36,12 @@ describe("the setup of a new worktree", () => {
     return made;
   }
 
-  /** A daemon and a client, and the answer to a creation of a Claude Code pane's work item in the repository, which carries `shown`, or where none is given the command `.worktreesetup` holds, as the form shows it from its plan. */
+  /** A daemon and a client, and the answer to a creation of a Claude Code pane's work item in the repository, which carries `shown`, or where none is given the command `.worktreesetup` holds, as the form shows it from its plan, and approves it. */
   async function createdIn(made: { repo: string; root: string }, options: Partial<DaemonOptions> = {}, shown?: string | null) {
     const { url, daemon: d } = await daemon({ worktreesRoot: made.root, setupCommandFor, now: () => 1234, ...options });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", kind: "claude", cols: 80, rows: 24, setupCommand: shown === undefined ? (await readSetup(made.repo)).command : shown });
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", kind: "claude", cols: 80, rows: 24, setupCommand: shown === undefined ? (await readSetup(made.repo)).command : shown, approvesSetup: true });
     return { url, d, c, answer: await c.message("workItemCreated", (m) => m.requestId === 1) };
   }
 
@@ -69,7 +69,7 @@ describe("the setup of a new worktree", () => {
     const { url } = await daemon({ worktreesRoot: made.root, setupCommandFor, now: () => 1234 });
     const c = await client(url);
     await c.message("ready");
-    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", cols: 80, rows: 24, setupCommand: (await readSetup(made.repo)).command });
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Set up", cols: 80, rows: 24, setupCommand: (await readSetup(made.repo)).command, approvesSetup: true });
     const answer = await c.until(() => c.messages.find((m): m is Extract<typeof m, { type: "workItemCreated" }> => m.type === "workItemCreated" && m.requestId === 1));
     expect(answer.session).toBeNull();
     const paneId = answer.workItem.setup?.paneId ?? null;
@@ -209,11 +209,12 @@ describe("the setup of a new worktree", () => {
     const first = answer.workItem.setup!.paneId!;
     expect((await setupEnded(c, first)).workItems[0]!.setup).toMatchObject({ state: "failed", exitCode: 1 });
     writeFileSync(join(made.repo, ".worktreesetup"), "touch fixed");
+    await approveSetup(c, "touch fixed");
     // The press carries the command the view showed, which the file no longer holds: the earlier pane leaves the lists, and no command runs.
     c.send({ type: "runSetup", requestId: 2, workItemId: answer.workItem.id, cols: 80, rows: 24, setupCommand: "test -e fixed" });
     await c.message("done", (m) => m.requestId === 2);
     const refused = await c.message("inbox", (m) => m.workItems[0]?.setup?.command === "touch fixed");
-    expect(refused.workItems[0]!.setup).toEqual({ copied: [], copiedCount: 0, failedCopies: [], command: "touch fixed", paneId: null, state: "failed", exitCode: null, failure: ".worktreesetup changed after the setup was shown, so no command ran.", startedAt: 1234, endedAt: 1234 });
+    expect(refused.workItems[0]!.setup).toEqual({ copied: [], copiedCount: 0, failedCopies: [], command: "touch fixed", paneId: null, state: "failed", exitCode: null, failure: "The setup's command changed after the setup was shown, so no command ran.", startedAt: 1234, endedAt: 1234 });
     expect(refused.sessions.map((s) => s.id)).toEqual([answer.session.id]);
     expect(existsSync(join(answer.workItem.worktree, "fixed"))).toBe(false);
     // The next press carries the command the view shows now.
@@ -253,14 +254,15 @@ describe("the setup of a new worktree", () => {
     c.send({ type: "close", id: answer.workItem.setup!.paneId! });
     await setupEnded(c);
     rmSync(join(made.repo, ".worktreesetup"));
-    expect(await refused(4, id)).toBe(`${made.repo} names no setup: it holds neither .worktreeinclude nor .worktreesetup.`);
+    expect(await refused(4, id)).toBe(`${made.repo} has no setup: it holds neither .worktreeinclude nor .worktreesetup, and you set none of your own in its settings.`);
   });
 
   it("starts no setup pane where an archive of the work item began while the setup ran again copied, and says so", async () => {
     const made = repositoryNaming({ include: ".env\n", command: "true" });
     const { url, c, answer } = await createdIn(made);
     await setupEnded(c);
-    const held = heldGit(made.base, '[ "$1" = check-ignore ]');
+    // The read of the repository's patterns, which every copy with a .worktreeinclude makes before it copies a file.
+    const held = heldGit(made.base, 'case "$*" in *--exclude-from=*) true ;; *) false ;; esac');
     c.send({ type: "runSetup", requestId: 2, workItemId: answer.workItem.id, cols: 80, rows: 24 });
     await c.until(() => (held.waiting() ? true : undefined));
     c.send({ type: "archiveWorkItem", requestId: 3, id: answer.workItem.id, running: { panes: [answer.session.id], headless: [] } });

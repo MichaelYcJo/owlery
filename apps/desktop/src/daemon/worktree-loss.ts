@@ -14,6 +14,8 @@ import { type WorkItemLoss } from "../shared/protocol-work-item";
 import { type CommitBounds, commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { branchHead } from "./branch-since-base";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
+import { type Planted, unlookedSays } from "./planted-gitlinks";
+import { plantedNow } from "./planted-gitlinks-kept";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 
@@ -134,9 +136,11 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
   const log = tips.length === 0 ? "" : await git(repo, ["log", "--format=%H%x1f%h%x1f%s", ...tips, "--not", ...(branch === null ? [] : [`--exclude=${branch}`]), "--branches", "--remotes", "--tags", "--"], BRANCH_OUTPUT_BYTES);
   let status = "";
   let others = "";
+  let planted: Planted | null = null;
   if (own !== undefined && existsSync(own.folder)) {
-    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path.
-    status = await git(own.folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES);
+    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. What changed inside a submodule goes with the folder, so this git looks inside each (`submodule-pointers.ts`), but inside none while a stage planted a repository here, which the lists then name as one nobody looked inside.
+    planted = await plantedNow(own.folder);
+    status = await git(own.folder, ["--no-optional-locks", "status", `--ignore-submodules=${planted === null ? "none" : "dirty"}`, "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES);
     others = await git(own.folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES);
   }
   const entries = status.split("\0").filter((entry) => entry.length > 3);
@@ -144,7 +148,7 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
   const commits = cut([...log.split("\n").filter((line) => line !== "").map((line) => { const [, hash = "", ...subject] = line.split("\x1f"); return { hash, subject: subject.join("\x1f") }; }), ...bundled]);
   // A path a cut restore put back and the store keeps too is named once.
   const joined = (read: string[], kept: readonly string[] | undefined): string[] => [...new Set([...read, ...(kept ?? [])])];
-  const uncommitted = cut(joined(entries.filter((entry) => !entry.startsWith("?? ")).map((entry) => entry.slice(3)), stored?.uncommitted));
+  const uncommitted = cut(joined(entries.filter((entry) => !entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...(stored?.uncommitted ?? []), ...(planted === null ? [] : unlookedSays(planted))]));
   const untracked = cut(joined(entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...(stored?.untracked ?? []), ...copies]));
   const ignored = cut(joined(others.split("\0").filter((path) => path !== ""), stored?.ignored));
   const held = { branch: tip === null ? null : branch, worktree: own?.folder ?? null, archive: stored?.folder ?? null, blocked, unreachable: false };

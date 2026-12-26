@@ -1,67 +1,44 @@
-// The setup a repository names for its new worktrees, in two files at the
-// top of its main checkout that the person keeps and Owlery only reads:
+// The setup of a repository's new worktrees: the read of the two files that
+// name it at the top of the main checkout, which the person keeps and Owlery
+// only reads, the copy of the paths they name, and the setup's begin and end.
+// The two files are
 // `.worktreeinclude`, patterns in the syntax of `.gitignore` naming the
 // ignored paths a new worktree gets from the main checkout, and
-// `.worktreesetup`, the command a new worktree runs. Git decides what the
-// patterns match, never Owlery's own reading of them, and git runs with
-// arguments, never through a shell.
+// `.worktreesetup`, the command a new worktree runs. What the person set for
+// the repository joins them (`person-setup.ts#newSetup`), and which paths the
+// patterns of both give is `included-paths.ts`'s.
 import { spawn } from "node:child_process";
 import { constants as files, type Dirent } from "node:fs";
 import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, writeFile } from "node:fs/promises";
 import { constants } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
-import { execGit } from "./bounded-git";
+import { INCLUDE_FILE, includedPaths, isFile } from "./included-paths";
+import { type RepositorySetup, newSetup, textOrNone } from "./person-setup";
+import { APPROVAL_MOVED, COMMAND_CHANGED_SINCE_APPROVED, type KeptSetup, approvalOf } from "./setup-command";
 
-export const INCLUDE_FILE = ".worktreeinclude";
 export const SETUP_FILE = ".worktreesetup";
 
 /** How many entries each list of a setup carries, as each list of a loss does. */
 const COPIES_LISTED = 500;
 
-/** Whether a file, and not a folder, stands at the path. */
-async function isFile(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isFile();
-  } catch {
-    return false;
-  }
-}
-
 /**
  * What the repository's main checkout names: whether `.worktreeinclude`
- * stands as a file, and the command `.worktreesetup` holds, whole, where it
- * holds more than white space. A folder of either name names nothing. Both
- * are read whether git tracks them or not. A `.worktreesetup` that stands
- * and cannot be read throws.
+ * stands as a file, the patterns it holds and the command `.worktreesetup`
+ * holds, each whole, where it holds more than white space. A folder of either
+ * name names nothing. Both are read whether git tracks them or not. Nothing
+ * is thrown: `unread` says why a `.worktreesetup` that stands could not be
+ * read.
  */
-export async function readSetup(repo: string): Promise<{ include: boolean; command: string | null }> {
+export async function readSetup(repo: string): Promise<RepositorySetup> {
   const include = await isFile(join(repo, INCLUDE_FILE));
-  let text: string;
+  const patterns = include ? textOrNone(await readFile(join(repo, INCLUDE_FILE), "utf8").catch(() => null)) : null;
   try {
-    text = await readFile(join(repo, SETUP_FILE), "utf8");
+    return { include, patterns, command: textOrNone(await readFile(join(repo, SETUP_FILE), "utf8")), unread: null };
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    if (code === "ENOENT" || code === "EISDIR" || code === "ENOTDIR") return { include, command: null };
-    throw error;
+    const { code, message } = error as NodeJS.ErrnoException;
+    return { include, patterns, command: null, unread: code === "ENOENT" || code === "EISDIR" || code === "ENOTDIR" ? null : message };
   }
-  return { include, command: text.trim() === "" ? null : text };
-}
-
-/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed, under the limit `bounded-git.ts#execGit` states: a git ended at it gives no exit code, and says so as its error output. The setup and the restore of an archive (`worktree-archive.ts`) run it. */
-export function gitWith(cwd: string, args: string[], input: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
-    execGit(args, { cwd, encoding: "utf8", maxBuffer: Infinity, input }, (error, stdout, stderr) => {
-      // A code that is no number is the name of why git did not start, which its message says.
-      if (typeof error?.code === "string") resolve({ code: null, stdout, stderr: error.message });
-      else resolve({ code: error === null ? 0 : error.code, stdout, stderr });
-    });
-  });
-}
-
-/** Git's first line of complaint, or the exit code where it printed none. */
-function complaint(command: string, result: { code: number | null; stderr: string }): string {
-  return result.stderr.split("\n").find((line) => line.trim() !== "")?.trim() ?? `git ${command} ended with ${String(result.code)}`;
 }
 
 /** The program that clones a path: `cp -c` clones each file on APFS, so the copy writes almost nothing to the disk. */
@@ -243,37 +220,18 @@ async function copyPath(clone: string, source: string, target: string): Promise<
 }
 
 /**
- * The paths of the main checkout `repo` that a pattern of its
- * `.worktreeinclude` matches and git ignores, each as git names it, a
- * folder with a slash at its end: those that `git ls-files --others
- * --ignored --exclude-from` lists with a folder as one path, which `git
- * check-ignore` then confirms git ignores. Where either git command fails,
- * none, and `failure` says why. `copyIncluded` copies them, and the keeper
- * of ready worktrees reads what they hold (`ready-worktree.ts`).
- */
-export async function includedPaths(repo: string): Promise<{ paths: string[]; failure: null } | { paths: []; failure: string }> {
-  const listed = await gitWith(repo, ["ls-files", "--others", "--ignored", `--exclude-from=${join(repo, INCLUDE_FILE)}`, "--directory", "-z"], "");
-  if (listed.code !== 0) return { paths: [], failure: complaint("ls-files", listed) };
-  // A folder that holds an ignored path is listed too, and git ignores no such folder itself.
-  const ignored = await gitWith(repo, ["check-ignore", "--stdin", "-z"], listed.stdout);
-  // `check-ignore` exits 1 where it prints nothing: none of the paths is ignored.
-  if (ignored.code !== 0 && !(ignored.code === 1 && ignored.stdout === "")) return { paths: [], failure: complaint("check-ignore", ignored) };
-  return { paths: ignored.stdout.split("\0").filter((entry) => entry !== ""), failure: null };
-}
-
-/**
- * Copies into `worktree` each path of the main checkout `repo` that a
- * pattern of its `.worktreeinclude` matches and git ignores. The paths are
- * those that `git ls-files --others --ignored --exclude-from` lists with a
- * folder as one path, which `git check-ignore` then confirms git ignores, so
- * a tracked file and an untracked file git does not ignore are never
- * copied. A folder is copied whole, a link as a link with its target as it
- * reads, and a path that already stands in the worktree is neither written
+ * Copies into `worktree` each path of the main checkout `repo` that its
+ * `.worktreeinclude` and `own`, the person's patterns, give a new worktree,
+ * as `included-paths.ts#includedPaths` lists them, so a tracked file, an
+ * untracked file git does not ignore and a path the person leaves out are
+ * never copied, not even beside their place. A folder in that list is copied
+ * whole, a link as a link with its target as it reads, and a path that already stands in the worktree is neither written
  * over nor listed. A path whose folder a link of the worktree leads out of
  * it is listed as not copied, and nothing is written there. In each other
  * path's folder, whether the path stands or not, a staging folder a stopped
  * copy left is removed once nothing writes in it (`removeLeftCopies`). The
- * folders the worktree lacks above a path are made, then the path is cloned
+ * folders the worktree lacks above a path are made, each open to no one the
+ * main checkout's folder is closed to, then the path is cloned
  * beside its place with
  * `clone` run as `cp -c -R -P`, which copies the bytes itself where no clone
  * can be made, as on a volume that is not APFS or across volumes. Where that
@@ -286,12 +244,12 @@ export async function includedPaths(repo: string): Promise<{ paths: string[]; fa
  * copy that holds a folder the source keeps read-only is made writable to
  * be removed. Where its staging folder still cannot be removed, the folder
  * stays, with the folders above it, and the path's error names it. Where
- * either git command fails, nothing is copied and `failure` says why;
+ * those paths cannot be told, nothing is copied and `failure` says why;
  * nothing is thrown.
  */
-export async function copyIncluded(repo: string, worktree: string, clone = CLONE): Promise<{ copied: string[]; copiedCount: number; failed: { path: string; why: string }[]; failure: string | null }> {
+export async function copyIncluded(repo: string, worktree: string, clone = CLONE, own: string | null = null): Promise<{ copied: string[]; copiedCount: number; failed: { path: string; why: string }[]; failure: string | null }> {
   const none = { copied: [], copiedCount: 0, failed: [] };
-  const included = await includedPaths(repo);
+  const included = await includedPaths(repo, own);
   if (included.failure !== null) return { ...none, failure: included.failure };
   let root: string;
   try {
@@ -327,6 +285,8 @@ export async function copyIncluded(repo: string, worktree: string, clone = CLONE
     try {
       // `cp` makes none of the folders above its target, which the check above holds inside the worktree.
       made = await mkdir(dirname(target), { recursive: true });
+      // A folder copied by its parts keeps the mode a copy of it whole has, but for the owner's bits, which the copies in it need.
+      for (let below = dirname(path); made !== undefined && join(worktree, below).startsWith(made); below = dirname(below)) await chmod(join(worktree, below), ((await stat(join(repo, below))).mode & 0o777) | 0o700);
       await copyPath(clone, source, target);
       copied.push(path);
     } catch (error) {
@@ -352,36 +312,60 @@ export function endedSetup(setup: WorktreeSetup, end: { exitCode: number | null;
   return { ...setup, state: failed ? "failed" : "succeeded", exitCode: end.exitCode, failure, endedAt: now };
 }
 
-/** The sentence of a setup whose `.worktreesetup` held another command than the one shown before the press, or one where none was shown, or none where one was: no command ran. */
-export const COMMAND_CHANGED = ".worktreesetup changed after the setup was shown, so no command ran.";
+/** The sentence of a setup whose command, the person's or the repository's, was another than the one shown before the press, or one where none was shown, or none where one was: no command ran. */
+export const COMMAND_CHANGED = "The setup's command changed after the setup was shown, so no command ran.";
 
 /**
- * Begins the setup of a worktree of the repository `repo` names: reads the
- * two files, and copies the included paths where `.worktreeinclude` stands.
- * Null where the repository names neither. Where a command stands and it is
- * `shown`, the text the person was shown before the press, whole, the setup
- * is `running` and names no pane yet: the daemon starts the pane. Where none
- * does, it has ended by the copy. Where the command the file holds is not
- * the one shown, the setup has ended by the copy too, failed with
- * `COMMAND_CHANGED`, and names the command the file holds, so the next
- * showing names it. A `.worktreesetup` that cannot be read is a setup that
- * failed, and nothing is copied. `now` is read when the setup begins, before
- * the copy, and again where it ends, after it.
+ * Begins the setup of a worktree of the repository `repo`, the one a new
+ * worktree gets (`person-setup.ts#newSetup`): reads the two files, and copies
+ * the included paths where `.worktreeinclude` stands or the person set
+ * patterns. Null where the repository names no setup and the person set none.
+ * Where a command stands, it is the person's own or the text the person
+ * approved for the repository, whole, and it is `shown`, the
+ * text the person was shown before the press, whole, the setup is `running`
+ * and names no pane yet: the daemon starts the pane. In each other case the
+ * setup has ended by the copy, and names the command a new worktree runs, so
+ * the next showing names it. It succeeded where no command stands and none
+ * was shown. Where the command is the repository's, it failed with
+ * `COMMAND_CHANGED_SINCE_APPROVED` (`setup-command.ts`) where the person
+ * approved another command of the repository. Otherwise it failed with
+ * `COMMAND_CHANGED` where the command is not the one shown. Where the person
+ * approved no command of the repository and its command is the one shown, the
+ * setup is `unapproved` and did not fail for it. `kept` gives what the store
+ * keeps of the repository's setup, the approval and what the person set
+ * (`setup-command.ts#keptIn`). It is read before the copy for the patterns
+ * and after it for the command, so an approval taken back, and a command of
+ * the person's saved or cleared, during the copy runs nothing the person was
+ * not shown. A `.worktreesetup` that cannot be read, where the person set no
+ * command, is a setup that failed, and nothing is copied. `now` is read when
+ * the setup begins, before the copy, and again where it ends, after it.
  */
-export async function beginSetup(repo: string, worktree: string, now: () => number, shown: string | null): Promise<WorktreeSetup | null> {
+export async function beginSetup(repo: string, worktree: string, now: () => number, shown: string | null, kept: () => KeptSetup): Promise<WorktreeSetup | null> {
   const begun = { copied: [], copiedCount: 0, failedCopies: [], command: null, paneId: null, state: "running" as const, exitCode: null, failure: null, startedAt: now(), endedAt: null };
-  let named: { include: boolean; command: string | null };
-  try {
-    named = await readSetup(repo);
-  } catch (error) {
-    return endedSetup(begun, { exitCode: null, failure: `${SETUP_FILE} could not be read: ${error instanceof Error ? error.message : String(error)}` }, now());
-  }
-  if (!named.include && named.command === null) return null;
-  const copy = named.include ? await copyIncluded(repo, worktree) : { copied: [], copiedCount: 0, failed: [], failure: null };
+  const unread = (setup: WorktreeSetup, why: string): WorktreeSetup => endedSetup(setup, { exitCode: null, failure: `${SETUP_FILE} could not be read: ${why}` }, now());
+  const files = await readSetup(repo);
+  const first = kept().own;
+  const before = newSetup(files, first);
+  if (before.unread !== null) return unread(begun, before.unread);
+  if (!before.includes && before.command === null) return null;
+  const copy = before.includes ? await copyIncluded(repo, worktree, CLONE, first.patterns) : { copied: [], copiedCount: 0, failed: [], failure: null };
+  // The command runs with the person's rights, so only as they wrote it or approved it, and were shown it.
+  const { approved, own } = kept();
+  const named = newSetup(files, own);
   const setup: WorktreeSetup = { ...begun, copied: copy.copied, copiedCount: copy.copiedCount, failedCopies: copy.failed, command: named.command, failure: copy.failure };
-  // The command runs with the person's rights, so only as they were shown it.
+  if (named.unread !== null) return unread(setup, named.unread);
+  const approval = own.command === null ? approvalOf(named.command, approved) : "approved";
+  if (approval === "changed") return endedSetup(setup, { exitCode: null, failure: COMMAND_CHANGED_SINCE_APPROVED }, now());
   if (named.command !== shown) return endedSetup(setup, { exitCode: null, failure: COMMAND_CHANGED }, now());
+  if (approval === "unapproved") return endedSetup({ ...setup, unapproved: true }, { exitCode: null, failure: null }, now());
   return named.command === null ? endedSetup(setup, { exitCode: null, failure: null }, now()) : setup;
+}
+
+/** Refuses the approval of `command` for the repository whose main checkout is `repo` where `.worktreesetup` holds another text now, or none, or cannot be read, so the person approves only a command they were shown and the file still holds (#1094). */
+export async function refuseMovedApproval(repo: string, command: string): Promise<void> {
+  const { command: held, unread } = await readSetup(repo);
+  if (unread !== null) throw new Error(`${SETUP_FILE} could not be read: ${unread}`);
+  if (held !== command) throw new Error(APPROVAL_MOVED);
 }
 
 /** The sentence of a setup whose pane the daemon ended, at a close, an archive, a removal or a delete. */
@@ -416,12 +400,13 @@ export function isWorktreeSetup(value: unknown): value is WorktreeSetup {
     isTextOrNull(value.failure) &&
     typeof value.startedAt === "number" &&
     isNumberOrNull(value.endedAt) &&
-    (value.takenReady === undefined || value.takenReady === true)
+    (value.takenReady === undefined || value.takenReady === true) &&
+    (value.unapproved === undefined || value.unapproved === true)
   );
 }
 
 /** A copy of a setup with only the protocol's fields, its lists among them. */
 export function setupOf(setup: WorktreeSetup): WorktreeSetup {
-  const { copied, copiedCount, failedCopies, command, paneId, state, exitCode, failure, startedAt, endedAt, takenReady } = setup;
-  return { copied: [...copied], copiedCount, failedCopies: failedCopies.map(({ path, why }) => ({ path, why })), command, paneId, state, exitCode, failure, startedAt, endedAt, ...(takenReady === true ? { takenReady } : {}) };
+  const { copied, copiedCount, failedCopies, command, paneId, state, exitCode, failure, startedAt, endedAt, takenReady, unapproved } = setup;
+  return { copied: [...copied], copiedCount, failedCopies: failedCopies.map(({ path, why }) => ({ path, why })), command, paneId, state, exitCode, failure, startedAt, endedAt, ...(takenReady === true ? { takenReady } : {}), ...(unapproved === true ? { unapproved } : {}) };
 }

@@ -32,8 +32,9 @@
 // in the modules ./work-item-view names, and what each says and decides is a
 // function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
+import { type Notice, noticesBetween } from "../shared/notices";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { AgentState, HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
+import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
 import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
@@ -57,7 +58,7 @@ import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { agentKind } from "./view/form";
 import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
-import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens, publishNotifications } from "./view/notifications";
+import { noticeOpens } from "./view/notice-opens";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { backToView, enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
 import { takeWorkflowDraft } from "./workflow-edit";
@@ -83,7 +84,7 @@ import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
 import { repositoryOf, dialogOpen, ask, answered, opened, refusalsInSight } from "./dialog";
 import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
-import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs, redrawSettingsReady } from "./repository-dialogs";
+import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs, redrawSettingsReady, settingsRefused } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
@@ -332,17 +333,30 @@ function takeRepositories(message: { repositories?: Repository[]; archived?: Wor
   held.releases = message.releases ?? [];
 }
 
-/**
- * Answers a person's click on the notification of a session: the window asks
- * the main process to bring it forward, and puts the session's work item's
- * view in front, with the session's pane in front of it, as the lists stand
- * at the click (./view/notifications, `notificationOpens`). Where the click opens no view
- * the screen in front stays. The "New work item" form stays open over it.
- */
-function onNotificationClick(session: Pick<SessionInfo, "id" | "workItemId">): void {
+/** Answers a person's click on a notification of the page's own whose notice opens `opens`: the window asks the main process to bring it forward, and opens that. */
+function onNoticeClick(opens: string): void {
   void window.owlery.comeForward();
-  const opens = notificationOpens(session, held.workItems, held.sessions);
-  if (opens) openView(opens.workItemId, opens.pane ?? undefined);
+  openNotice(opens);
+}
+
+/** Opens what a click on a notification the daemon had shown names, where one waits. The main process has brought the window forward by then. */
+async function openClicked(): Promise<void> {
+  const opens = await window.owlery.clickedNotice();
+  if (opens !== null) openNotice(opens);
+}
+
+/**
+ * Puts in front what a clicked notice opens as the lists stand at the click
+ * (./view/notice-opens, `noticeOpens`): a work item's view, where its
+ * questions are answered and its chain is started again, or the question
+ * screen at a request. Where the click opens neither, the screen in front
+ * stays. The "New work item" form stays open over it.
+ */
+function openNotice(opens: string): void {
+  const shown = noticeOpens(opens, held.workItems, held.sessions);
+  if (shown === null) return;
+  if ("request" in shown) openQuestions(shown.request);
+  else openView(shown.workItemId, shown.pane ?? undefined);
 }
 
 /**
@@ -388,43 +402,23 @@ function drawLists(): void {
   if (workItemDialog.open) issues.redraw();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish, of each check that failed at a pull request's head, of a person's new writing on a pull request and of a draft of the repository a signed Owlery updates from that was published, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
+/** Raises a notification for each notice, which answers a click with what the notice opens. */
+function raise(notices: readonly Notice[]): void {
+  for (const { title, body, opens } of notices) notifier.raise(title, body).onclick = () => onNoticeClick(opens);
+}
+
+/** Takes the daemon's lists at an `inbox`: raises a notification that answers a click for each notice of what changed since the lists before (../shared/notices, `noticesBetween`), drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
-  const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
-  const heldBefore = [...held.workItems, ...held.archived];
-  const repositoriesBefore = held.repositories;
+  const before = { sessions: held.sessions, workItems: held.workItems, archived: held.archived, repositories: held.repositories };
   held.sessions = next.sessions;
   held.workItems = next.workItems;
   forgetEdits(held.workItems);
   // An inspection the daemon read after `ready` joins the changed set once, where it cleared or lapsed since the look. No other change after `ready` joins it.
   if (held.lastLook) held.changed = changedSetAfter(held.lastLook, held.changed, held.workItems);
   takeRepositories(next);
-  for (const session of held.sessions) {
-    // A pane on the stage of a focused window is one the person is looking at, whether or not it has the keyboard.
-    const inFront = onStage(session.id) && document.hasFocus();
-    const notification = notificationFor(before.get(session.id) ?? null, session, inFront, held.workItems, held.paneKinds, held.archived);
-    if (!notification) continue;
-    notifier.raise(notification.title, notification.body).onclick = () => onNotificationClick(session);
-  }
-  // A work item whose view is in front of a focused window is one the person is looking at. A click on a park's notification, on a stopped chain's, on a lapsed inspection's or on a pull request's brings the window forward and opens the work item's view, where its questions are answered and its chain is started again, where the lists still hold it.
-  const looking = front === "view" && document.hasFocus() ? held.viewing : undefined;
-  for (const told of [...parkNotifications(heldBefore, held.workItems, looking), ...chainNotifications(heldBefore, held.workItems, looking), ...lapseNotifications(heldBefore, held.workItems, looking), ...pullRequestNotifications(heldBefore, held.workItems, held.sessions, held.paneKinds, looking, held.wayBacksTold)]) {
-    notifier.raise(told.title, told.body).onclick = () => {
-      void window.owlery.comeForward();
-      if (held.workItems.some((workItem) => workItem.id === told.workItemId)) openView(told.workItemId);
-    };
-  }
-  // A request that became ready raises one notification for all its work items, and a click on it opens the question screen at that request.
-  for (const told of batchNotifications(heldBefore, held.workItems)) {
-    notifier.raise(told.title, told.body).onclick = () => {
-      void window.owlery.comeForward();
-      openQuestions(told.request);
-    };
-  }
-  // A draft of the repository a signed Owlery updates from that a read found published says once whether installed signed apps are offered it, and a click brings the window forward.
-  for (const told of publishNotifications(repositoriesBefore, held.repositories)) {
-    notifier.raise(told.title, told.body).onclick = () => void window.owlery.comeForward();
-  }
+  // What is in front of a focused window is what the person is looking at: a pane on the stage, whether or not it has the keyboard, and the work item whose view is in front.
+  const inFront = document.hasFocus() ? { workItem: front === "view" ? held.viewing : undefined, panes: new Set(held.sessions.map(({ id }) => id).filter((id) => onStage(id))) } : null;
+  raise(noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold, mergesLeftTold: held.mergesLeftTold }));
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);
   // The Machine dialog names a session that waits by its chain's stage, which an `inbox` after the `machine` that queued it carries. It is its own draw, not a part of `drawLists`, since a `machine` message draws both.
@@ -449,7 +443,7 @@ function takeOutput(message: Extract<ServerMessage, { type: "replay" | "output" 
 
 const HANDLERS: Handlers = {
   ready(message) {
-    // The states as the window finds them, so no notification. Nothing is attached and nothing started.
+    // The states as the window finds them, so no notification but for what happened while no window was connected and nobody was told, which `ready` names at its end. Nothing is attached and nothing started.
     held.ready = true;
     // A daemon of a build before `answersUnknown` leaves a request it does not know unanswered, so each request sent to it from now on but a creation has a wait (./view/connection, `answerWaits`).
     waits.ready(message);
@@ -494,6 +488,11 @@ const HANDLERS: Handlers = {
     else openList("inbox");
     // The dialog that asks before the daemon ends can be open before the lists are here, in a window the menu's click made.
     if (daemonDialog.open) showDaemonEnding();
+    for (const { workItemId, commit } of message.wayBacksTold ?? []) held.wayBacksTold.set(workItemId, commit);
+    for (const { workItemId, refusal } of message.mergesLeftTold ?? []) held.mergesLeftTold.set(workItemId, refusal);
+    raise(message.notices ?? []);
+    // A click that opened the app, or came while the page loaded, waits for these lists.
+    void openClicked();
   },
   inbox(message) {
     takeLists(message);
@@ -582,7 +581,7 @@ const HANDLERS: Handlers = {
   },
   workItemPlan(message) {
     // A daemon of an earlier build names no setup, no disk and no held branches.
-    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
+    const plan = { branch: message.branch, worktree: message.worktree, localBases: message.localBases, remoteBases: message.remoteBases, held: message.held ?? null, defaultBase: message.defaultBase, setupCommand: message.setupCommand ?? null, setupCommandFrom: message.setupCommandFrom, repositorySetup: message.repositorySetup, includes: message.includes ?? false, disk: message.disk ?? null, owl: message.owl ?? false, defaultBranch: message.defaultBranch ?? null, personMerges: message.personMerges ?? [...PERSON_MERGES_DEFAULT] };
     if (!takeSettingsPlan(message.requestId, plan) && !takeRoutePlan(message.requestId, plan)) takePlan(message.requestId, plan);
   },
   issues: takeIssues,
@@ -650,7 +649,7 @@ const HANDLERS: Handlers = {
   // A press of "Open pull request" is over; the lists that follow carry the pull request.
   pullRequestOpened: takeOpened,
   inspectionStarted(message) {
-    // The chain a press of "New inspection" or "First inspection" asked for started, and the `inbox` that follows carries it.
+    // The chain a press of "New inspection", "First inspection" or "Continue chain" asked for started, and the `inbox` that follows carries it.
     takeInspectionStarted(message.requestId);
   },
   gateOutput(message) {
@@ -718,6 +717,7 @@ const HANDLERS: Handlers = {
     // Nothing was created or started. Where the daemon does not know the request, each place below shows the window's sentence, which names "Restart Daemon…", in place of the daemon's (./view/connection, `refusalSays`).
     const said = refusalSays(message);
     requestRefused(message.requestId);
+    settingsRefused(message.requestId);
     // A refused press of "Open pull request" is said under its control.
     if (takeOpenRefused(message.requestId, said)) return;
     // The refusal of a list, a search or a read of issues is the "Issue" field's to show, under it, with its own sentence for a daemon that lists or searches none.
@@ -738,7 +738,7 @@ const HANDLERS: Handlers = {
     if (takeDeleteLoss(message.requestId, { error: said }) || takeRemoveLoss(message.requestId, { error: said })) return;
     // So is a refused read of an archive's plan or of a restore's, or the status line's where a menu's press asked it. A daemon of an earlier build that does not know the read of an archive's plan archives with the folder kept, which the window then asks for.
     if (takeArchivePlanRefused(message.requestId, said, message.unknown === true) || takeRestorePlanRefused(message.requestId, said)) return;
-    // The refusal of the answers to a parked work item's questions is its view's section's to show, the refusal of a pane's new name the rename dialog's, and the refusal of a press of "New inspection" or "First inspection" stands under its button.
+    // The refusal of the answers to a parked work item's questions is its view's section's to show, the refusal of a pane's new name the rename dialog's, and the refusal of a press of "New inspection", "First inspection" or "Continue chain" stands under its button.
     if (takeAnswers(message.requestId, said) || takeBatchAnswers(message.requestId, said) || takeAccountChange(message.requestId, said) || takePaneName(message.requestId, said) || takeInspectionRefusal(message.requestId, said)) return;
     // The refusal of a press of "Merge" stands under the button, and so does the refusal of a press of "Retry pull request" under its own.
     if (takeMergeRefusal(message.requestId, said) || takePullRequestRetryRefusal(message.requestId, said)) return;
@@ -959,5 +959,8 @@ initCarry(draws, {
 });
 initPublishDraft();
 refusalsInSight();
+window.owlery.onNoticeClicked(() => {
+  if (held.ready) void openClicked();
+});
 
 void connect();

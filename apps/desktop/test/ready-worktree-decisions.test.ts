@@ -50,8 +50,13 @@ describe("which limit holds a ready worktree", () => {
 
   it("holds one that does not stand where the free disk less the repository's largest worktree, or less nothing where none is measured, falls under what is kept free, and one that stands where the free disk is under it", () => {
     expect(heldBy({ ...DISK, freeBytes: 10.9e9 }, false)).toBe("The disk would fall under the 10 GB kept free: 10.9 GB free, and a worktree of this repository takes 1000 MB.");
+    // What is free is rounded down, as every sentence that names it has it.
+    expect(heldBy({ ...DISK, freeBytes: 9_960_000_000, needsBytes: null }, false)).toBe("The disk would fall under the 10 GB kept free: 9.9 GB free.");
     expect(heldBy({ ...DISK, freeBytes: 11e9 }, false)).toBeNull();
     expect(heldBy({ ...DISK, freeBytes: 9.9e9, needsBytes: null }, false)).toBe("The disk would fall under the 10 GB kept free: 9.9 GB free.");
+    // The number a person set holds it in place of 10 GB, and 0 holds back none that the disk has room for (N2 of #1258).
+    expect(heldBy({ ...DISK, freeBytes: 20.9e9, keepFreeBytes: 20e9 }, false)).toBe("The disk would fall under the 20 GB kept free: 20.9 GB free, and a worktree of this repository takes 1000 MB.");
+    expect(heldBy({ ...DISK, freeBytes: 1e9, keepFreeBytes: 0 }, false)).toBeNull();
     expect(heldBy({ ...DISK, freeBytes: 10e9, needsBytes: null }, false)).toBeNull();
     expect([heldBy({ ...DISK, freeBytes: 10.5e9 }, true), heldBy({ ...DISK, freeBytes: 9.5e9 }, true)]).toEqual([null, "The disk would fall under the 10 GB kept free: 9.5 GB free, and a worktree of this repository takes 1000 MB."]);
   });
@@ -109,8 +114,10 @@ describe("the keeper's file", () => {
 describe("what a ready worktree was made from", () => {
   it("reads the same where the commit, both texts and each path's digest are the same, in any order, and differs where any of them does", () => {
     expect(sameMadeFrom(MADE, { ...MADE, paths: { "node_modules/": "d2", ".env": "d1" } })).toBe(true);
-    const others: Partial<MadeFrom>[] = [{ commit: "b".repeat(40) }, { include: null }, { setup: "npm ci\n" }, { paths: { ".env": "d1" } }, { paths: { ".env": "d9", "node_modules/": "d2" } }];
+    const others: Partial<MadeFrom>[] = [{ commit: "b".repeat(40) }, { include: null }, { setup: "npm ci\n" }, { own: { command: "make\n" } }, { own: { patterns: ".env\n" } }, { paths: { ".env": "d1" } }, { paths: { ".env": "d9", "node_modules/": "d2" } }];
     for (const other of others) expect(sameMadeFrom(MADE, { ...MADE, ...other })).toBe(false);
+    // One an earlier build wrote names no setup of the person's, which reads as none set (#1094).
+    expect([sameMadeFrom(MADE, { ...MADE, own: {} }), sameMadeFrom({ ...MADE, own: { command: "make\n" } }, { ...MADE, own: { command: "make\n" } })]).toEqual([true, true]);
   });
 
   it("digests a path and every entry under it by kind, size and modification time, without following a link, and changes where an entry changes, comes or goes", async () => {
