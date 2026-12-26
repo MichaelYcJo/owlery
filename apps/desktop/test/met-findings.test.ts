@@ -158,6 +158,10 @@ describe("what a stage met outside its work item", () => {
     const leaves = leavesBlock("Publish the page.", "`make`", "It leaves the machine.");
     const blank = metFindingsOf(`${LOSES.replace("costs:", "\ncosts:")}\n\`\`\`\nnode archive.mjs\n`, "crafter");
     expect(blank.steps.map(({ how }) => how.includes("costs: loses"))).toEqual([true]);
+    // One with no blank line whose last line bears no key, and one whose blank line stands last, above an action.
+    expect(metFindingsOf(`${LOSES.replace(/```\n$/u, "and nothing more\n```\n")}\n\`\`\`\nnode archive.mjs\n`, "crafter").steps.map(({ how }) => how.includes("and nothing more"))).toEqual([true]);
+    const last = metFindingsOf(`${LOSES.replace(/```\n$/u, "\n```\n")}\n${leaves}\n\`\`\`\nnode archive.mjs\n`, "crafter");
+    expect([last.steps.length, leftStepsOf(last.rest).map(({ does }) => does)]).toEqual([1, ["Publish the page."]]);
     const open = LOSES.replace(/```\n$/u, "");
     for (const between of ["", "```\nnode archive.mjs\n```\n\n"]) {
       const { steps, rest } = metFindingsOf(`${open}\n${between}\`\`\`\`\n${leavesBlock("An example.", "`x`", "It is quoted.")}\`\`\`\`\n\n${leaves}`, "crafter");
