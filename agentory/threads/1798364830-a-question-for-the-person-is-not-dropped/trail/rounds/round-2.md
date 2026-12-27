@@ -222,6 +222,7 @@ index 226f104b..ca88513d 100644
 ```aicd
 verdict: fixed b4567f9fc
 answer: The record's two cases, each red with its line put back: `met-findings.ts:102` to the uncut lines, and `chain-command-left.ts:43` to the exact words, where the second pass named nothing under `left`. Cases that drive another program: none in `apps/desktop/test/chain-command-left.test.ts`, `apps/desktop/test/met-findings.test.ts`, whose calls run in the case's own process and are each awaited to their end
+location: `apps/desktop/test/chain-command-left.test.ts`, `apps/desktop/test/met-findings.test.ts`
 ```
 
 ## Confirmations
