@@ -70,7 +70,7 @@ describe("the settlements of a later part, whose records open with the rounds 1 
     expect([5, 9].map((at) => before(at, 3, 4))).toEqual(["none", "none"]);
     expect(why(5, 3, 4)).toBe("unconverged");
     expect([before(5, 4, 5), before(6, 4, 5), before(9, 4, 5)]).toEqual(["none", "settlement", "settlement"]);
-    expect(why(6, 4, 5)).toBe("settled");
+    expect([why(5, 4, 5), why(6, 4, 5)]).toEqual(["unconverged", "settled"]);
     // The settlement of the earlier part's last round answers for that round, where the later part takes its fix pass.
     expect(before(4, 4)).toBe("none");
   });
