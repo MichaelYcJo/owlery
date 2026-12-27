@@ -22,9 +22,10 @@ import { INSPECTOR } from "./chain/prompts";
 import { dayOf, type RouteAnswer } from "./chain/routing";
 import { ROUTING_TRAILER } from "./chain/record-names";
 import { ChainStop, StageStopped, chainStoppedSays, withheldSays } from "./chain/says";
+import { costed, costsPrompt } from "./chain/put-off-costs";
 import { settledWhole, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementWhy, workItemCost } from "./chain/settlement";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
-import { ROUNDS_CEILING, type Standing, type Step, UNDECIDED_CEILING, type Fold, failedPass, inspectionBefore } from "./chain/step";
+import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, failedPass, inspectionBefore } from "./chain/step";
 import { weighingOf, weighingPrompt, weighingSplit } from "./chain/should-weighing";
 import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
@@ -58,6 +59,7 @@ import { inspectionRowsStop } from "./memo-hold";
 import { convergenceRecord, foldRecord, rulingRecord, unconvergedRecord } from "./judgment-records";
 import { type JudgmentActs, closingFound, recordJudgment, recordSettlement, rulingFound } from "./record-judgment";
 import type { Held, RepositoryStore } from "./repositories";
+import type { Closing } from "./judgment-left";
 import { roundMayResume } from "./session-resume";
 import { smallChangeBoundAt } from "./small-change";
 import { inspectionStage, recordVerdict } from "./stage-records";
@@ -758,12 +760,13 @@ export class ChainRunSubject {
 
   /**
    * Weighs a round's open `should` findings, which the fix pass fixes and
-   * which go to a follow-up issue, before that pass and before the judgment
+   * which are put off to the person, before that pass and before the judgment
    * of convergence. It asks the orchestrator
    * (`chain/should-weighing.ts#weighingPrompt`, `#weighingOf`), and records
    * the answer with the ones Owlery decides itself (`#weighingSplit`) as
-   * `record-judgment.ts#recordSettlement` does. Where Owlery decides each, no session starts, and
-   * the weighing is made by `owlery`. Where the record holds the weighing of
+   * `record-judgment.ts#recordSettlement` does. Where Owlery decides each, the
+   * weighing is made by `owlery`: no session starts where it gives each to the
+   * fix pass, and one is asked the cost of each it puts off (`runCosts`). Where the record holds the weighing of
    * those findings from an earlier run (`record-judgment.ts#closingFound`),
    * none is asked or made, and that one is recorded. An answer the reader refuses
    * fails the stage, a `judgment` of the round, and nothing is recorded.
@@ -774,10 +777,29 @@ export class ChainRunSubject {
     const { owlery, asked, others } = weighingSplit(standing.rounds.find((each) => each.round === round)?.findings ?? [], open, standing.directory, inspects);
     const left = await closingFound(item.worktree, directory, standing, { what: "weighing", round, findings: [...asked, ...owlery.map(({ finding }) => finding)], admits: () => true });
     if (left !== null) return recordSettlement(this.acts, item, directory, standing, { what: "weighing", round, ...left }, {});
+    if (asked.length === 0 && owlery.some(({ settles }) => settles === "follow-up")) return this.runCosts(held, directory, standing, "weighing", round, owlery);
     if (asked.length === 0) return recordSettlement(this.acts, item, directory, standing, { what: "weighing", round, settled: owlery, by: OWLERY_DECIDES }, {});
     const bound = await smallChangeBoundAt(item.worktree, standing.head, configPathOf(standing.directory));
     const prompt = weighingPrompt({ round, worktree: item.worktree, directory: standing.directory, rounds: standing.rounds.map((each) => each.round), asked, others, taken: owlery.map(({ finding }) => finding), inspects, bound, decisions: existsSync(join(directory, RECORD_FILE)) });
     await this.runStage(item.id, "judgment", round, ORCHESTRATOR, item.worktree, prompt, (answer, refused, _named, left) => recordSettlement(this.acts, item, directory, standing, { what: "weighing", round, settled: settledWhole(weighingOf(answer, asked), owlery), by: ORCHESTRATOR.role }, { refused, left }));
+  }
+
+  /**
+   * Asks the orchestrator what each finding Owlery put off itself costs a
+   * person, `putOff`, where nothing else of the round is left to judge
+   * (`chain/put-off-costs.ts#costsPrompt`), and records Owlery's settlement or
+   * weighing, `what`, with the costs its answer says
+   * (`chain/put-off-costs.ts#costed`), as made by `owlery`. A cost the
+   * answer does not say, or says so that Owlery cannot read it, files an issue
+   * for the finding and fails nothing, and a session that failed by itself is
+   * read as one that said none (`runStage`, `silent`). One that a person, its
+   * time limit or its budget stopped, or that ended at the usage limit, ends
+   * the stage as it ends any other. The
+   * stage is stored as a `judgment` of the round.
+   */
+  private async runCosts({ item }: Held, directory: string, standing: Standing, what: Closing, round: number, putOff: readonly Settled[]): Promise<void> {
+    const prompt = costsPrompt({ round, worktree: item.worktree, directory: standing.directory, putOff: putOff.map(({ finding }) => finding), settles: what === "settlement", decisions: existsSync(join(directory, RECORD_FILE)) });
+    await this.runStage(item.id, "judgment", round, ORCHESTRATOR, item.worktree, prompt, (answer, refused, _named, left) => recordSettlement(this.acts, item, directory, standing, { what, round, settled: costed(answer, putOff), by: OWLERY_DECIDES }, { refused, left }), undefined, null, true);
   }
 
   /**
@@ -791,11 +813,12 @@ export class ChainRunSubject {
    * rounds are not converging, and what the work item's stages have cost so
    * far by the ledger (`chain/settlement.ts#workItemCost`). Its answer's
    * `settles:` blocks are its part of the settlement
-   * (`chain/settlement.ts#settlementOf`), and the daemon records the whole
+   * (`chain/settlement.ts#settlementOf`) and what each `should` costs
+   * (`chain/put-off-costs.ts#costed`), and the daemon records the whole
    * in the order of the findings (`chain/settlement.ts#settledWhole`,
    * `record-judgment.ts#recordSettlement`), as made by `orchestrator`. Where the round leaves
-   * no finding open but a `should`, no session starts, and the daemon
-   * records Owlery's settlement as made by `owlery`. Where the record holds
+   * no finding open but a `should`, the orchestrator is asked the cost of each
+   * alone, and the settlement is made by `owlery` (`runCosts`). Where the record holds
    * the settlement of those findings from an earlier run
    * (`record-judgment.ts#closingFound`), none is asked or made, and that one
    * is recorded. An answer the reader
@@ -811,11 +834,11 @@ export class ChainRunSubject {
     const why = settlementWhy(step.round, ceiling, standing.settlements.some((each) => each.round < step.round));
     const left = await closingFound(item.worktree, directory, standing, { what: "settlement", round: step.round, findings: step.open, admits: ({ finding, settles }) => (followUp.includes(finding) ? settles === "follow-up" : settlementOffers(why).includes(settles)) });
     if (left !== null) return recordSettlement(this.acts, item, directory, standing, { what: "settlement", round: step.round, ...left }, {});
-    if (alone) return recordSettlement(this.acts, item, directory, standing, { what: "settlement", round: step.round, settled: owlery, by: OWLERY_DECIDES }, {});
+    if (alone) return this.runCosts(held, directory, standing, "settlement", step.round, owlery);
     const cost = workItemCost(this.ledger.ofRepository(repository.folder), repository.folder, item.id);
     const prompt = settlementPrompt({ round: step.round, worktree: item.worktree, directory: standing.directory, rounds: standing.rounds.map((each) => each.round), open: asked, followUp, chains: standing.atThird, why, ceiling, cost, decisions: existsSync(join(directory, RECORD_FILE)) });
     await this.runStage(item.id, "judgment", step.round, ORCHESTRATOR, item.worktree, prompt, async (answer, refused, _named, left) => {
-      const settled = settledWhole(settlementOf(answer, asked, settlementOffers(why), followUp), owlery);
+      const settled = settledWhole(settlementOf(answer, asked, settlementOffers(why), followUp), costed(answer, owlery));
       await recordSettlement(this.acts, item, directory, standing, { what: "settlement", round: step.round, settled, by: ORCHESTRATOR.role }, { refused, left });
     });
   }

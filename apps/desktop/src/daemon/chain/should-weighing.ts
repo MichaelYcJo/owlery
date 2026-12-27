@@ -1,16 +1,17 @@
 // The weighing of a round's open `should` findings, before the fix pass on
 // its record and while the rounds go on: which of them the pass fixes and
-// which go to a follow-up issue, since a round is then owed only by a fix
+// which are put off to the person, since a round is then owed only by a fix
 // that was made and is not small (issue #1790). It holds the findings Owlery
 // decides itself, since nothing is left to judge of them (`weighingSplit`),
 // the orchestrator's prompt for the others (`weighingPrompt`), the reading of
-// its answer (`weighingOf`) and what the daemon records of the whole: one
+// its answer (`weighingOf`), with what each finding put off costs a person
+// (`put-off-costs.ts`), and what the daemon records of the whole: one
 // decision (`weighingDecided`), read back by `weighingsOf`. The decision's
-// grounds, the close block of each finding sent to a follow-up issue, the
-// step that files those issues and whether the decision stands at the head
-// are the settlement's own
+// grounds, the close block of each finding put off, the steps that file an
+// issue for it or keep it in the work item's list, and whether the decision
+// stands at the head are the settlement's own
 // (`settlement.ts#settlementGrounds`, `#withSettlementCloses`,
-// `#followUpStep`, `#settlementStands`), since a weighing has a settlement's
+// `#putOffSteps`, `#settlementStands`), since a weighing has a settlement's
 // shape. A weighing is no settlement: its decision has a sentence of its
 // own, so it ends no round. The order that owes it stands in
 // `step.ts#gateBefore`, and the run of its stage in
@@ -24,15 +25,16 @@ import { SMALL_CHANGE_KEY, type SmallChangeBound } from "../small-change";
 import { blocksOf } from "./answers";
 import { inRecordsAlone } from "./finding-chains";
 import { type StagePrompt, openingLine } from "./prompts";
+import { LEFT_BY_COST, PUT_OFF_SAYS, costOf, costsLine } from "./put-off-costs";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
 import { ChainStop, listed } from "./says";
 import { followUpsOf, settledItems, settlementsBy } from "./settlement";
 import type { Settled, Settles, Weighing } from "./step";
 
-/** The values a weighing answers, in the order its prompt names them: fixed by the fix pass, or sent to a follow-up issue the person files. */
+/** The values a weighing answers, in the order its prompt names them: fixed by the fix pass, or put off to the person. */
 export const WEIGHS: readonly Settles[] = ["fix", "follow-up"];
 
-/** How a round's open findings are split before its weighing: Owlery's own weighing of the `should` findings it decides, `owlery`, the `should` findings the orchestrator is asked to weigh, `asked`, and the round's other open findings, `others`, which the fix pass takes. Where `asked` is empty, Owlery weighs the round alone, which starts no session. */
+/** How a round's open findings are split before its weighing: Owlery's own weighing of the `should` findings it decides, `owlery`, the `should` findings the orchestrator is asked to weigh, `asked`, and the round's other open findings, `others`, which the fix pass takes. Where `asked` is empty, Owlery weighs the round alone, and asks the orchestrator what each finding it put off costs, and nothing where it gave each to the fix pass. */
 export interface WeighingSplit {
   owlery: Settled[];
   asked: number[];
@@ -59,7 +61,7 @@ export function weighingSplit(findings: readonly Pick<Finding, "number" | "sever
   const decides = (finding: number): boolean => (inspects ? findings.some((each) => each.number === finding && inRecordsAlone(each, directory)) : others.length === 0);
   const [settles, grounds]: [Settles, string] = inspects
     ? ["fix", "a `should` located in the work item's records alone, whose fix owes no review round; Owlery gives it to the fix pass."]
-    : ["follow-up", "a `should` in a round that leaves no other finding open, on a route with no inspection, where every fix owes a review round; Owlery leaves the person the step that files it."];
+    : ["follow-up", `a \`should\` in a round that leaves no other finding open, on a route with no inspection, where every fix owes a review round; ${PUT_OFF_SAYS}`];
   return { owlery: shoulds.filter(decides).map((finding) => ({ finding, settles, grounds })), asked: shoulds.filter((finding) => !decides(finding)), others };
 }
 
@@ -108,9 +110,10 @@ export function weighingPrompt(given: { round: number; worktree: string; directo
     "```aicd",
     `settles: <the finding's number> <${WEIGHS.join(" or ")}>`,
     "grounds: <on one line: under fix, how the finding is fixed and why that fix buys no round of its own; under follow-up, what its fix would take and which clause of a small change it does not meet>",
+    costsLine("under follow-up alone, "),
     "```",
     "",
-    "Owlery records your weighing as one decision made without asking. It closes each `follow-up` finding `deferred decision <id>` in the round's record, leaves the person one step that files a follow-up issue for each, and gives the fix pass each `fix` finding with your grounds. Write no file and run no command: read the files of that worktree.",
+    `Owlery records your weighing as one decision made without asking. It closes each \`follow-up\` finding \`deferred decision <id>\` in the round's record, ${LEFT_BY_COST}, and gives the fix pass each \`fix\` finding with your grounds. Write no file and run no command: read the files of that worktree.`,
     "",
   ].join("\n");
   return { shown, diff: "" };
@@ -118,11 +121,12 @@ export function weighingPrompt(given: { round: number; worktree: string; directo
 
 /**
  * The orchestrator's weighing of the open `should` findings `asked`, from
- * its answer's `settles:` blocks, the lowest finding first. It throws a
- * `ChainStop` where the reader refuses such a block, where a block weighs a
- * finding as a value none of `WEIGHS`, where two weigh one finding, where
- * one weighs a finding that is not among `asked`, and where a finding of
- * `asked` is weighed by none.
+ * its answer's `settles:` blocks, the lowest finding first, each `follow-up`
+ * with the cost its block says (`put-off-costs.ts#costOf`), and a `costs:`
+ * line under a `fix` read as nothing. It throws a `ChainStop` where the
+ * reader refuses such a block, where a block weighs a finding as a value none
+ * of `WEIGHS`, where two weigh one finding, where one weighs a finding that
+ * is not among `asked`, and where a finding of `asked` is weighed by none.
  */
 export function weighingOf(answer: string, asked: readonly number[]): Settled[] {
   const weighed = new Map<number, Settled>();
@@ -133,7 +137,8 @@ export function weighingOf(answer: string, asked: readonly number[]): Settled[] 
     if (settles === undefined) throw new ChainStop(`its answer weighs finding ${digits} as \`${value}\`, and a finding is weighed as \`fix\` or \`follow-up\``);
     if (weighed.has(finding)) throw new ChainStop(`its answer weighs finding ${digits} twice`);
     if (!asked.includes(finding)) throw new ChainStop(`its answer weighs finding ${digits}, and its prompt asks it to weigh ${asked.length === 1 ? "finding" : "findings"} ${listed(asked)} alone`);
-    weighed.set(finding, { finding, settles, grounds: field(block, "grounds:")?.value ?? "" });
+    const costs = settles === "follow-up" ? costOf(block) : undefined;
+    weighed.set(finding, { finding, settles, grounds: field(block, "grounds:")?.value ?? "", ...(costs === undefined ? {} : { costs }) });
   }
   const left = asked.filter((finding) => !weighed.has(finding));
   if (left.length > 0) throw new ChainStop(`its answer weighs no ${left.length === 1 ? "finding" : "findings"} ${listed(left)}: no \`aicd\` block of it opens with \`settles: ${String(left[0] ?? 0)} \``);
