@@ -43,7 +43,9 @@ it("waits for the person while a step they have not taken holds the merge the bu
   // The daemon's first read of the pull request finds the step left, and the first work item's own line stays as it is.
   await c.until(() => (c.workItem(w.first.id)?.pullRequest?.heldForPerson === true && waited() !== undefined ? true : undefined));
   expect([lines(), waited()]).toMatchObject([["cleared", "waiting"], [{ issue: 7, workItems: [w.first.id], person: true }]]);
-  // No read of GitHub comes by itself here, so the lists alone say that the step is taken.
+  // The daemon reads GitHub again once the branch moves, and would find a head Owlery did not send, so that read is held from here to the merge: the lists alone say that the step is taken and what the routing gives.
+  expect(await c.asked({ type: "readLists", requestId: 3 })).toMatchObject({ type: "done" });
+  w.gh.set("view-held-1");
   expect(await c.asked({ type: "markStepTaken", requestId: 1, workItemId: w.first.id, stepId: 1 })).toMatchObject({ type: "done" });
   await c.until(() => (lines()[1] === "working" ? true : undefined));
   expect([lines(), waited()?.map(({ person }) => person)]).toEqual([["cleared", "working"], [undefined]]);
@@ -64,6 +66,7 @@ it("waits for the person while a step they have not taken holds the merge the bu
   // The merge is made, and the hold's turn that follows it is held at its read of the base.
   const turn = heldGit(cleanups, w.made.base, `[ "$1 $4" = 'rev-parse refs/heads/${BASE}^{commit}' ]`);
   w.gh.set("merged-1");
+  w.gh.set("view-released-1");
   expect(await c.asked({ type: "readLists", requestId: 2 })).toMatchObject({ type: "done" });
   await c.until(() => (c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
   await until(() => (turn.waiting() ? true : undefined), "the hold's read of the base after the merge, held");

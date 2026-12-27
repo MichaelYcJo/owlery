@@ -147,7 +147,7 @@ describe("a chain as the store reads it", () => {
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: lines.slice(0, 1) })?.held).toBe(`${first} Mend that text ${anew}`);
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: lines.slice(0, 2) })?.held).toBe(`${first} 1 more line was not read either. Mend each ${anew}`);
     expect(recordHoldOf({ heavy: 1, steps: 0, refused: lines })?.held).toBe(`${heavyUnreadSays({ heavy: 1, steps: 0 })} ${first} 2 more lines were not read either. Mend each ${anew}`);
-    expect(recordHoldOf({ heavy: 1, steps: 1, refused: [] })).toEqual({ held: heavyUnreadSays({ heavy: 1, steps: 1 }), personHold: "read" });
+    expect(recordHoldOf({ heavy: 1, steps: 1, refused: [] })).toEqual({ held: heavyUnreadSays({ heavy: 1, steps: 1 }), personHold: "read", heldForPerson: true });
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [] })).toBeNull();
     // Owlery makes the commit of a reversal, which costs an inspection as any other of the record does.
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 2 })).toEqual({ held: 'Owlery holds the merge until a commit holds your reversal of 2 heavy decisions. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.' });
