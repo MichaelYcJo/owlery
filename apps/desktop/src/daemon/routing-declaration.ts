@@ -559,7 +559,28 @@ function withWhyLine(text: string, said: string): string {
   return [...kept, end, `${said}${end}`, ...(next === -1 ? [] : [end, ...lines.slice(stop)])].join("");
 }
 
-/** The line that says a change of the route in the work item's view, in the route's words, with the person's grounds. */
+/**
+ * The text of a `routing.md` with one line added at the end of its *Why this
+ * way* that says what the person decided in the work item's view, in the
+ * words given, with the grounds, in the form of a change of the route
+ * (`inViewSaid`). Every other line stays as it is. It throws where the text
+ * declares no route, and where the text written does not read back with the
+ * route it held and the line as text a renderer shows, as under a comment
+ * that opens above it and never closes.
+ */
+export function withWordInView(text: string, words: string, grounds: string, day: string): string {
+  const rows = routeRows(text);
+  if (rows === null) throw new Error("the routing declares no branch");
+  const said = inViewSaid(words, grounds, day);
+  const next = withWhyLine(text, said);
+  const lines = gfmLines(next);
+  const walked = walk(lines);
+  const at = lines.lastIndexOf(said);
+  if (walked.kinds[at] !== "live" || walked.uncertain[at] === true || JSON.stringify(routeRows(next)) !== JSON.stringify(rows)) throw new Error("the line of the person's word would not read as text, or would change what the routing declares");
+  return next;
+}
+
+/** The line that says a change in the work item's view, of its route or of what its build waits for, in the words given, with the person's grounds. */
 export function inViewSaid(words: string, grounds: string, day: string): string {
   return `Changed ${day} by the person, in the work item's view: ${oneLine(words)}. ${groundsSaid(grounds)}`;
 }

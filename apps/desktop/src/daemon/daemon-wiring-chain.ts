@@ -7,6 +7,7 @@ import type { Wiring } from "./daemon-parts";
 import { ChainStageSubject } from "./daemon-chain-stage";
 import { ChainRunSubject } from "./daemon-chain-run";
 import { PrerequisitesSubject } from "./daemon-prerequisites";
+import { WaitWordSubject } from "./daemon-wait-word";
 import { UsageHoldSubject } from "./daemon-usage-hold";
 import { GateSubject } from "./daemon-gate";
 
@@ -63,9 +64,23 @@ export function wireChain(root: Wiring): void {
     checkIdle: () => parts.clientsSubject.checkIdle(),
     commitBounds: root.commitBounds,
     chainStage: parts.chainStage,
+    cutFiles: parts.cutStageFiles,
     releases: parts.releases,
     prerequisites: parts.prerequisites,
     runGate: (held, directory, standing, round, base, check, run) => parts.gate.runGate(held, directory, standing, round, base, check, run),
   });
   parts.usageHold = new UsageHoldSubject(options, { store: parts.store, accounts: parts.accounts, machine: parts.machine, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), chainStage: parts.chainStage, send: (socket, message) => parts.clientsSubject.send(socket, message) });
+  parts.waitWord = new WaitWordSubject(options, {
+    store: parts.store,
+    chains: root.chains,
+    whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId),
+    whatRuns: (item) => parts.workItems.whatRuns(item),
+    inWorktree: (worktree, act) => parts.word.inWorktree(worktree, act),
+    commitBounds: root.commitBounds,
+    queueChange: root.queueChange,
+    chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain),
+    readAgain: (repositoryId) => parts.prerequisites.readAgain(repositoryId),
+    readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
+    send: (socket, message) => parts.clientsSubject.send(socket, message),
+  });
 }

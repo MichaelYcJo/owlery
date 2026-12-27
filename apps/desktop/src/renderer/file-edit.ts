@@ -4,8 +4,8 @@
 // place, with the text kept, while something does; the parts of the file's
 // head, the unsaved mark after the path, the message field and "Save" once
 // the file is unsaved, the sentence of why the file takes no typing, what the
-// daemon answered of the last save, and the place of the way back to a
-// cleared inspection, as the commit bar holds one; the mark on the tab
+// daemon answered of the last save, and the place of the control that starts
+// the work item's chain, as the commit bar holds one; the mark on the tab
 // "Files"; the save sent to the daemon in the worktree's turn, and its
 // answer. A save reads the drawing's text only once a composition open in it
 // has ended. A save's answer and its refusal are each followed by a read of the

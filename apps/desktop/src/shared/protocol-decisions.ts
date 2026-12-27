@@ -20,6 +20,8 @@ export interface Decision {
   grounds: string;
   /** Why the decision is costly to undo. The daemon sends it on a decision whose block holds a `heavy:` line alone, and a client reads its absence as null, as it reads every decision a daemon of an earlier build sends. */
   heavy?: string | null;
+  /** Whether the person read the heavy decision, with the texts it holds now (`daemon/heavy-reads.ts#HeavyReads`). The daemon sends it on a decision whose block holds a `heavy:` line alone, and a client reads its absence on such a decision, as a daemon of an earlier build sends it, as unread (`heavy-decision.ts#heavyUnread`). */
+  read?: boolean;
   /** Who decided, where the block says it. */
   by: string | null;
   state: DecisionState;
@@ -29,6 +31,13 @@ export interface Decision {
   landed: string | null;
   /** The daemon's clock when it first read the block in its state, or null where it has none. */
   since: number | null;
+}
+
+/** A heavy decision as the person read it: its id, and its `says` and `heavy` as they stood, so a decision whose text changed is read again. */
+export interface HeavyRead {
+  id: number;
+  says: string;
+  heavy: string;
 }
 
 /** One question of a work item's batch, or one it is or was parked with, as the daemon read it in the work item's record. The work item is parked while one of its questions has no answer. */

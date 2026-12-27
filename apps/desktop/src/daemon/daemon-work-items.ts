@@ -30,6 +30,7 @@ import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
 import { END_WAIT_MS, type Session } from "./daemon-panes";
 import { NO_RECORD, type RecordRead, type RecordSubject } from "./daemon-record";
+import { type HeavyReads, holdShown } from "./heavy-reads";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WordSubject } from "./daemon-word";
@@ -78,6 +79,8 @@ export interface BranchReading {
   cameBack: CameBack | null;
   route: WorkItemRoute | null;
   reviewed: string | null;
+  /** Whether `head` holds no records root, as `WorkItem.noRecords` carries it. */
+  rootless: boolean;
   roles: WorkItemRoles | null;
   /** The skeleton of the workflow the work item runs at `head`, as `WorkItem.skeleton` carries it. */
   skeleton: SkeletonName | null;
@@ -86,6 +89,10 @@ export interface BranchReading {
   took: TakenWork | null;
   /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
+  /** Whether `head` holds a build, as `WorkItem.built` carries it. */
+  built: boolean | null;
+  /** Whether a crafter's build is owed at `head`, as `WorkItem.buildOwed` carries it. */
+  buildOwed: boolean;
   /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
   prefix: HotfixPrefix;
   /** The work item's directory of records that what is read through it was read by at `head`, from the repository's top (`record-source.ts#placePath`), or null where the read had no place of the records, and where it had the worktree and that was gone or held no `.git` when the read ended, so some of it may not have been found. */
@@ -129,6 +136,8 @@ export interface WorkItemsUses {
   ending: { readonly signal: AbortSignal };
   /** What was last read of each work item's record, by the work item's id, which the lists carry. */
   recordsRead: Map<number, RecordRead>;
+  /** Which heavy decisions the person read, which the lists mark and a delete drops. */
+  heavyReads: Pick<HeavyReads, "marked" | "drop">;
   /** When the daemon first read each block of each work item's record. */
   times: RecordTimes;
   /** The work items whose chain is running, by their ids. */
@@ -180,8 +189,6 @@ export interface WorkItemsUses {
 export class WorkItemsSubject {
   // The stage a pane's session runs in each work item, by the work item's id, as the chain command told it on the turn socket, with the pane that told it (`stageTold`), which enters the ledger when the stage ends (`pane-stage-entries.ts`). It lives in memory alone, since a pane's process lives as long as the daemon that started it.
   private readonly paneStages = new Map<number, HeldStage>();
-  // Why a person's hand act was held in each work item in the list it was last given in, by the work item's id (`heldGiven`), which the read of the counts compares with why now (`heldMoved`). It lives in memory alone: a daemon that starts gives every client a new list at its hello.
-  private readonly heldLastGiven = new Map<number, string | null>();
   private readonly store: WorkItemsUses["store"];
   private readonly ledger: WorkItemsUses["ledger"];
   private readonly sessions: WorkItemsUses["sessions"];
@@ -196,6 +203,7 @@ export class WorkItemsSubject {
   private readonly branchOwed: WorkItemsUses["branchOwed"];
   private readonly ending: WorkItemsUses["ending"];
   private readonly recordsRead: WorkItemsUses["recordsRead"];
+  private readonly heavyReads: WorkItemsUses["heavyReads"];
   private readonly times: WorkItemsUses["times"];
   private readonly chains: WorkItemsUses["chains"];
   private readonly isClosed: WorkItemsUses["isClosed"];
@@ -238,6 +246,7 @@ export class WorkItemsSubject {
     this.branchOwed = uses.branchOwed;
     this.ending = uses.ending;
     this.recordsRead = uses.recordsRead;
+    this.heavyReads = uses.heavyReads;
     this.times = uses.times;
     this.chains = uses.chains;
     this.isClosed = uses.isClosed;
@@ -435,9 +444,9 @@ export class WorkItemsSubject {
     void this.queueChange({ workItem: message.id }, remove);
   }
 
-  /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can (`work-item-start.ts#whyNothingStarts`, which reads the folder last). */
-  whyNoRun(workItemId: number): string | null {
-    return whyNothingStarts(workItemId, this.store.workItem(workItemId)?.item, { archiving: this.archiving, deleting: this.deleting, removing: this.removing, folderStands: existsSync });
+  /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can (`work-item-start.ts#whyNothingStarts`, which reads the folder last, by `folderStands`). */
+  whyNoRun(workItemId: number, folderStands: (folder: string) => boolean = existsSync): string | null {
+    return whyNothingStarts(workItemId, this.store.workItem(workItemId)?.item, { archiving: this.archiving, deleting: this.deleting, removing: this.removing, folderStands });
   }
 
   /** The running sessions of the work items given: the panes whose process is alive, and the headless sessions that are working or wait for the machine. */
@@ -461,7 +470,7 @@ export class WorkItemsSubject {
     return `An archive of work item ${String(id)} is ending its sessions. Try again.`;
   }
 
-  /** Takes off the daemon's lists what it holds of the work items given: their panes, the exited among them, with their records (`pane-records.ts`), their headless sessions, what was read of each branch and of each record, what each one's newest gate printed, with its file of the run folder, and the times of each record's blocks, which leave `record-times.json` with them. A delete and a repository's removal call it. The record itself goes with the worktree. The ledger keeps their entries: it is published after its work items are merged and deleted (docs/roadmap.md, "Done criteria"). What the times hold under an id that is given to a new work item is dropped where the id is given, in `daemon-creation.ts#CreationSubject.createWorkItem`. The store of the repositories is not touched. */
+  /** Takes off the daemon's lists what it holds of the work items given: their panes, the exited among them, with their records (`pane-records.ts`), their headless sessions, what was read of each branch and of each record, what each one's newest gate printed, with its file of the run folder, the heavy decisions the person read (`heavy-reads.ts`), and the times of each record's blocks, which leave `record-times.json` with them. A delete and a repository's removal call it. The record itself goes with the worktree. The ledger keeps their entries: it is published after its work items are merged and deleted (docs/roadmap.md, "Done criteria"). What the times hold under an id that is given to a new work item is dropped where the id is given, in `daemon-creation.ts#CreationSubject.createWorkItem`. The store of the repositories is not touched. */
   dropWorkItems(ids: ReadonlySet<number>): void {
     for (const [id, session] of this.sessions) {
       if (session.info.workItemId === null || !ids.has(session.info.workItemId)) continue;
@@ -484,6 +493,7 @@ export class WorkItemsSubject {
       this.dropKept(id);
     }
     this.times.drop(ids);
+    this.heavyReads.drop(ids);
     this.record.flushTimes();
     this.comments.drop(ids);
     this.unsavedEdits.letGo(ids);
@@ -617,7 +627,7 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with its account where the daemon keeps it, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words, or of its branch's new name, and of the person's change of its route wait for; and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with its account where the daemon keeps it, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, each heavy one with whether the person read it, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words, or of its branch's new name, and of the person's change of its route wait for; and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
     // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
@@ -626,6 +636,8 @@ export class WorkItemsSubject {
     const answered = stored === null ? null : { route: stored.route, destination: stored.destination };
     const route = routeChange !== null && answered !== null ? answered : (read?.route ?? answered);
     const late = this.lateReversals.of(item);
+    const record = this.recordsRead.get(item.id) ?? NO_RECORD;
+    const decisions = this.heavyReads.marked(item.id, record.decisions);
     return {
       ...shown,
       accountId: this.accountsSubject.settingHeld(item.accountId),
@@ -637,12 +649,15 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, hotfix: hotfixBranch(read.prefix, item.branch) }),
+      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, built: read.built, buildOwed: read.buildOwed, hotfix: hotfixBranch(read.prefix, item.branch) }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
-      ...(this.recordsRead.get(item.id) ?? NO_RECORD),
+      ...(read?.rootless === true ? { noRecords: true as const } : {}),
+      ...record,
+      decisions,
+      pullRequest: holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }),
       ...(late === null ? {} : { lateReversals: late }),
       folderRemoved: this.folderRemovedOf(item.id),
       machineWait: this.machine.turns.waitOf(item.worktree),
@@ -650,7 +665,7 @@ export class WorkItemsSubject {
       routeOwed: this.route.routeOwedOf(item),
       ...this.branchOwedOf(item, read?.head ?? null),
       paneStage: this.paneStageOf(item),
-      handHeld: this.heldGiven(item),
+      handHeld: this.handHeldNow({ item }),
       lineComments: this.comments.count(item.id),
       unsavedEdit: this.unsavedEdits.pathOf(item.id),
     };
@@ -663,27 +678,9 @@ export class WorkItemsSubject {
     return { branchOwed: item.branch === null ? said : null, branchUnfinished: item.branch === null ? null : said };
   }
 
-  /** Why a person's hand act is held in the work item now (`hand-git-act.ts#handHeldWhy`), kept as the one a list was last given, which `heldMoved` compares. */
-  private heldGiven(item: Held["item"]): string | null {
-    const held = handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item));
-    this.heldLastGiven.set(item.id, held);
-    return held;
-  }
-
-  /**
-   * Whether why a person's hand act is held in the work item reads otherwise
-   * now than in the list it was last given in. The reason is read from the
-   * folder only as a list is composed (`whyNoRun`), and no event tells the
-   * daemon that the folder went or came back, so a list composed while the
-   * folder was away left a client holding the work item read-only after its
-   * return until another change sent the list, however short the absence
-   * (#1225). The daemon's read of the counts asks it at each read
-   * (`daemon-reads.ts#ReadsSubject.readCommits`). A work item no list has carried yet is
-   * no change.
-   */
-  heldMoved({ item }: Held): boolean {
-    const given = this.heldLastGiven.get(item.id);
-    return given !== undefined && given !== handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item));
+  /** Why a person's hand act is held in the work item now (`hand-git-act.ts#handHeldWhy`), or null where none is, with whether its folder stands read by `folderStands` where one is given. */
+  handHeldNow({ item }: Pick<Held, "item">, folderStands?: (folder: string) => boolean): string | null {
+    return handHeldWhy(this.whyNoRun(item.id, folderStands), () => this.whatRuns(item));
   }
 
   /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it, and a pane's stage or its worktree's broad gate. */

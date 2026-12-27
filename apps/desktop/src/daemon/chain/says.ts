@@ -1,9 +1,18 @@
 // The sentences a person reads of a chain: its state while a stage runs or
 // waits and where it rests, why it stopped or did not start again, and the
-// decision a stage's edit of a `.env` file is recorded as, with the
+// decision a `.env` file that differs after a stage is recorded as, with the
 // errors that carry a stop and the lists a sentence names.
 import { BROAD_GATE, type ChainStageKind } from "../../shared/protocol-chain";
+import type { Unread } from "../../shared/protocol-decisions";
+import type { PersonHold, RecordHold } from "../../shared/protocol-github";
 import type { RoundRecord } from "../round-record";
+
+/** What of a work item's record holds a merge the person delegated (`pull-request-watch.ts#unreadBeforeMerge`): how many heavy decisions they have not read, how many steps they have not taken, and each line of `decisions.md` that was not read, in the file's order. The rest is what the lists alone do not tell (`protocol-github.ts#RecordHold`). */
+export interface UnreadCounts extends RecordHold {
+  heavy: number;
+  steps: number;
+  refused: readonly Unread[];
+}
 
 /** What stops a chain: a sentence's second half, which says why, with no capital and no full stop. */
 export class ChainStop extends Error {}
@@ -170,8 +179,103 @@ export function gateNotRunSays(why: string, check: string = BROAD_GATE): string 
   return `${gateName(check)} did not run: ${why.replace(/\.+$/u, "")}.`;
 }
 
-/** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step but a filing step (`shared/filing-step.ts#isFilingStep`) stands left (`mergeOwed`): the second sentence keeps the person from marking a filing step taken for the merge's sake, whose commit would move the head for nothing. */
-export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps. It does not wait for a step that files follow-up issues.";
+/**
+ * Why Owlery holds a merge the person delegated while a heavy decision they
+ * have not read stands decided, or a step but one that holds a finding
+ * (`shared/finding-step.ts#isFindingStep`) stands left (`mergeOwed`): how many of
+ * each, naming none of a kind that holds nothing, and where the decisions are
+ * read, under the head `renderer/view/decisions.ts#DECISIONS_HEAD` of the work
+ * item's view. Where steps hold it, the last sentence keeps the person from
+ * marking a finding's step taken for the merge's sake, whose commit would move the
+ * head for nothing.
+ */
+export function heavyUnreadSays({ heavy, steps }: Pick<UnreadCounts, "heavy" | "steps">): string {
+  const count = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? "" : "s"}`;
+  const waits = [...(heavy === 0 ? [] : [`have not read ${count(heavy, "heavy decision")}`]), ...(steps === 0 ? [] : [`have not taken ${count(steps, "step")}`])];
+  return [
+    `Owlery holds the merge, since you ${waits.join(" and ")} of the work item.`,
+    ...(heavy === 0 ? [] : [`Read ${heavy === 1 ? "it" : "them"} under "Decided without asking" in the work item's view.`]),
+    ...(steps === 0 ? [] : ["Owlery does not wait for a step that files an issue, nor for a kept finding."]),
+  ].join(" ");
+}
+
+/** Why Owlery holds a merge the person delegated while a line of the work item's `decisions.md` was not read (`shared/heavy-decision.ts#refusedLines`): the first such line with the reader's reason, how many more there are, and what ends the hold. */
+export function recordRefusedSays([first, ...more]: readonly [Unread, ...Unread[]]): string {
+  const others = more.length === 0 ? "" : ` ${String(more.length)} more ${more.length === 1 ? "line was" : "lines were"} not read either.`;
+  return `Owlery holds the merge, since line ${String(first.line)} of the work item's decisions.md was not read, and a heavy decision may stand there: ${first.why.replace(/\.+$/u, "")}.${others} Mend ${more.length === 0 ? "that text" : "each"} or take it out, and Owlery judges the merge again. A heavy decision that then stands there waits for your read.`;
+}
+
+/** A text as a word of a shell's line, as it stands where a shell reads nothing in it. */
+const shellWord = (text: string): string => (/^[\w./@:+-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
+
+/** The command that puts `path` back as the branch's last commit holds it, wherever the worktree stands, and whatever tag bears the branch's name. */
+const restores = (branch: string, path: string): string => `\`git restore --source=${shellWord(`refs/heads/${branch}`)} --staged --worktree -- ${shellWord(path)}\``;
+
+/** What a commit of the record costs (`left-steps.ts`): the inspection lapses, and the person starts the next. */
+const COMMIT_LAPSES = 'That commit lapses the inspection, so press "New inspection" after it.';
+
+/** A work item's record as its branch's head holds it beside the worktree's: where it stands, and what the worktree's file is now, `gone` where it is missing or empty, `unread` where Owlery does not read it or a line of it, and otherwise `read`. */
+export interface HeadBeside {
+  branch: string;
+  path: string;
+  file: "gone" | "unread" | "read";
+}
+
+/**
+ * What ends a hold on what the head holds, by the head and the worktree
+ * together. Where the head holds something that was not read, `mends`, it reads
+ * no better once the file is back, so only a commit of a file that reads ends
+ * the hold, and the way to such a file depends on what stands in the worktree.
+ * Everything else the head holds is read or taken once the file is back, which
+ * costs no inspection, and a file that reads can be committed instead.
+ */
+function headEndsSays({ branch, path, file }: HeadBeside, mends: boolean, then: string): string {
+  if (mends) {
+    const first = { gone: `Bring the file back with ${restores(branch, path)}, mend what was not read, and commit it`, unread: "Mend the file in the worktree, and commit it", read: "Commit the file as it stands now" }[file];
+    return `Only a commit ends that. ${first} to the branch ${branch}. ${COMMIT_LAPSES}`;
+  }
+  const back = `Bring the file back with ${restores(branch, path)}${file === "gone" ? "" : ", which drops what the file holds now"}, and ${then} in the work item's view.`;
+  return file === "read" ? `${back} Or commit the file as it stands now to the branch ${branch}. ${COMMIT_LAPSES}` : back;
+}
+
+/**
+ * Why Owlery holds a merge the person delegated while the branch's head holds
+ * in its record what the worktree's own does not show the person: heavy
+ * decisions they have not read and steps left; or lines that were not read,
+ * whatever the worktree's holds. Each stands by its count. The merge takes the
+ * head, so what the worktree shows does not answer for them. It says how the
+ * hold ends (`headEndsSays`).
+ */
+export function headApartSays(beside: HeadBeside, { heavy, steps, refused }: { heavy: number; steps: number; refused: number }): string {
+  const count = (n: number, one: string, more: string): string[] => (n === 0 ? [] : [`${String(n)} ${n === 1 ? one : more}`]);
+  const holds = [...count(heavy, "unread heavy decision", "unread heavy decisions"), ...count(steps, "step not taken", "steps not taken"), ...count(refused, "line that was not read", "lines that were not read")].join(", ");
+  const then = [...(heavy === 0 ? [] : [`read the decision${heavy === 1 ? "" : "s"}`]), ...(steps === 0 ? [] : [`take the step${steps === 1 ? "" : "s"}`])].join(" and ");
+  return `Owlery holds the merge, since the branch's last commit holds ${holds} in ${beside.path}, and the merge takes that commit. ${headEndsSays(beside, refused > 0, then)}`;
+}
+
+/** Why Owlery holds a merge the person delegated while it cannot read the record at the branch's head, and what ends that (`headEndsSays`). */
+export function headUnreadSays(beside: HeadBeside, why: string): string {
+  return `Owlery holds the merge, since it could not read ${beside.path} as the branch's last commit holds it, and a heavy decision may stand there: ${why.replace(/\.+$/u, "")}. ${headEndsSays(beside, true, "")}`;
+}
+
+/** Why Owlery holds a merge the person delegated while the worktree does not hold the head's directory of the work item, or another names the branch too, and what ends that: `lost` is the path to bring back, null where the head's directory names the branch in the worktree, and `others` are the other directories that name it there. */
+export function recordUnplacedSays({ branch, directory, lost, others }: { branch: string; directory: string; lost: string | null; others: readonly string[] }): string {
+  const ends = [...(lost === null ? [] : [`Bring it back with ${restores(branch, lost)}.`]), ...(others.length === 0 ? [] : [`Take the branch out of the routing.md of ${others.join(", ")}.`])];
+  return `Owlery holds the merge, since it cannot tell which decisions are this work item's. In the worktree only ${directory}, the folder the branch's last commit holds, may name the branch ${branch} in its routing.md. ${ends.join(" ")} Owlery then judges the merge by the decisions that stand there.`;
+}
+
+/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and whether the person ends the hold (`PersonHold`), which a step left or a commit Owlery owes does not say. Null where nothing of it holds the merge. */
+export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record"> } | null {
+  const [first, ...more] = refused;
+  const says = [
+    ...(left.heavy > 0 || left.steps > 0 ? [heavyUnreadSays(left)] : []),
+    ...(reversed === 0 ? [] : [`Owlery holds the merge until a commit holds your reversal of ${String(reversed)} heavy decision${reversed === 1 ? "" : "s"}. Owlery makes that commit itself. ${COMMIT_LAPSES}`]),
+    ...(first === undefined ? [] : [recordRefusedSays([first, ...more])]),
+    ...(apart === undefined ? [] : [apart]),
+  ];
+  if (says.length === 0) return null;
+  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : {}) };
+}
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */
 export const bodyUnwrittenSays = "The pull request's body does not carry the inspection cleared at its head, so Owlery does not merge it until it has written that inspection there.";
@@ -181,23 +285,41 @@ export function ignoredSentSays(path: string): string {
   return `The branch commits ${path}, which the repository's ignore rules ignore, and Owlery sends no such file.`;
 }
 
-/** The `heavy:` line of a decision of the kind `local`, which marks an edit of a `.env` file a stage made. */
+/** The `heavy:` line of a decision of the kind `local` that names a `.env` file. */
 export const ENV_HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
 
-/** What a stage did to a `.env` file: made it, changed it or removed it on the machine, or, where a commit of the stage carries a file the worktree held unchanged before the stage, committed it. */
+/** What opens the sentence of a decision that names what the two reads around a stage differ by, from the files with what became of each. */
+export type DiffersSays = (files: string) => string;
+
+/** `DiffersSays` of a stage that ended, by its name (`stageName`). It says when the files differ, and not that the stage wrote them, which the reads do not say. */
+export function stageDiffers(stage: string): DiffersSays {
+  return (files) => `${stage} ended with ${files} since Owlery read the worktree before it`;
+}
+
+/** A stage that the daemon's end cut, as a sentence names it inside: by its name (`stageName`), or as one of no name where the chain does not say which it was. */
+export function cutNamed(stage: string | null): string {
+  return stage === null ? "a stage that the daemon's end cut" : `${stage.replace(/^[A-Z]/u, (letter) => letter.toLowerCase())}, which the daemon's end cut`;
+}
+
+/** `DiffersSays` of a stage that the daemon's end cut (`cutNamed`). */
+export function cutDiffers(stage: string | null): DiffersSays {
+  return (files) => `What differs since Owlery read the worktree before ${cutNamed(stage)}: ${files}`;
+}
+
+/** What became of a `.env` file between the two reads around a stage: it was made, changed or removed on the machine, or a commit made between them carries a file the worktree held unchanged. */
 export type EnvEditIs = "made" | "changed" | "removed" | "committed";
 
-/** Where a `.env` file a stage edited stands: a commit of the stage adds or changes it (`commit`), git ignores it and no commit of the stage carries it (`ignored`), or neither (`none`). */
+/** Where such a `.env` file stands: a commit made between the reads adds or changes it (`commit`), git ignores it and no such commit carries it (`ignored`), or neither (`none`). */
 export type EnvCarried = "commit" | "ignored" | "none";
 
-/** A `.env` file a stage edited that Owlery marks (`env-files.ts#stageEnvEdits`). */
+/** A `.env` file that differs between the two reads and that Owlery marks (`env-files.ts#stageEnvEdits`). */
 export interface EnvEdit {
   path: string;
   is: EnvEditIs;
   carried: EnvCarried;
 }
 
-/** What a stage did to the `.env` files of its worktree, from their hashes before it and after it (`commit-reads.ts#envFileHashes`): each path it made, changed or removed, in the order of its path. */
+/** What became of the `.env` files of a worktree between two reads of their hashes (`commit-reads.ts#envFileHashes`): each path made, changed or removed, in the order of its path. */
 export function envEdits(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): { path: string; is: "made" | "changed" | "removed" }[] {
   const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
   return paths.flatMap((path) => {
@@ -216,20 +338,21 @@ const CARRIED_SAYS: Record<EnvCarried, (them: string, it: string) => string> = {
 };
 
 /**
- * What the daemon records of a stage's edits of the `.env` files, as the
- * decision of the kind `local` says it: each file and what the stage did to
- * it, in the order given, then where they stand, a commit of the branch, git's
- * ignore rules or neither. Where every file stands one way, the files are
- * `it` or `them` there; otherwise each way names its files.
+ * What the daemon records of the `.env` files that differ between the two
+ * reads around a stage, as the decision of the kind `local` says it, which
+ * `differs` opens: each file and what became of it, in the order given, then
+ * where they stand, a commit of the branch, git's ignore rules or neither.
+ * Where every file stands one way, the files are `it` or `them` there;
+ * otherwise each way names its files.
  */
-export function envDecided(stage: string, edits: readonly EnvEdit[]): string {
+export function envDecided(differs: DiffersSays, edits: readonly EnvEdit[]): string {
   const ways = (["commit", "none", "ignored"] as const).flatMap((carried) => {
     const paths = edits.filter((edit) => edit.carried === carried).map(({ path }) => `\`${path}\``);
     return paths.length === 0 ? [] : [{ carried, paths }];
   });
   const pronoun = (count: number): string => (count === 1 ? "it" : "them");
   const said = ways.map(({ carried, paths }) => CARRIED_SAYS[carried](ways.length === 1 ? pronoun(edits.length) : listedWords(paths), pronoun(paths.length)));
-  return `${stage} ${listedWords(edits.map(({ path, is }) => `${is} \`${path}\``))} on the machine; ${said.join("; ")}.`;
+  return `${[differs(listedWords(edits.map(({ path, is }) => `\`${path}\` ${is}`))), ...said].join("; ")}.`;
 }
 
 /** The sentence of a parked chain that did not go on once its questions were answered: what refused the start, as a sentence of its own. */
@@ -294,5 +417,5 @@ export function paneWorksSays(setupCommand: string | null = null): string {
 
 /** The sentence of a chain that rests where the routing names a crafter and the branch's head holds no plan and no build. */
 export function unplannedSays(): string {
-  return "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame, or answer `Implementation` with `the session` in the routing, and the chain goes on.";
+  return "The routing names a crafter, and the branch's head holds no frame/plan.md for it to build to. Commit a frame and start the chain again, or answer `Implementation` with `the session` in the routing and build the work yourself.";
 }

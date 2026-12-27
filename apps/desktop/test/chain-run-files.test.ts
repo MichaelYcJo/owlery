@@ -62,7 +62,7 @@ describe("a stage that leaves a file another program runs otherwise than it stoo
     const [commit = "", ...more] = under(worktree, CUTS["fix-pass"].subject);
     expect([more, under(worktree, FAILED), git(worktree, "show", "--format=", "--name-only", commit).split("\n").includes(DECISIONS)]).toEqual([[], [], true]);
     const says = "The fix pass of round 1 ended with `.claude/settings.json` made, `.vscode/.env` made and `.vscode/tasks.json` made since Owlery read the worktree before it; the commits made since then change `.vscode/tasks.json`; git ignores `.claude/settings.json` and `.vscode/.env`, so no commit carries them.";
-    expect(decided(worktree)).toEqual(["The fix pass of round 1 made `.vscode/.env` on the machine; git ignores it, so no commit carries it.", says]);
+    expect(decided(worktree)).toEqual(["The fix pass of round 1 ended with `.vscode/.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.", says]);
     expect(recorded(worktree).decisions.at(-1)).toMatchObject({ kind: "local", by: "owlery", heavy: RUN_HEAVY, grounds: RUN_GROUNDS, state: { is: "decided" } });
     expect(await c.until(() => c.workItem(1)?.decisions?.find((each) => each.says === says))).toMatchObject({ kind: "local", heavy: RUN_HEAVY });
   });

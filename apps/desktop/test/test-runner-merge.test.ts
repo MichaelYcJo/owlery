@@ -62,6 +62,7 @@ describe("a merge where the base names the check that runs the suite", () => {
     stood.gh.answer("view", viewAt(at, { statusCheckRollup: [inspection, suite("SUCCESS")] }));
     await c.until(() => (merges().length > 0 ? true : undefined));
     expect(merges()[0]?.slice(-2)).toEqual(["--match-head-commit", at]);
+    stood.gh.answer("view", viewAt(at, { state: "MERGED", statusCheckRollup: [inspection, suite("SUCCESS")] }));
     await c.until(() => (stored()?.testRunner?.state === "passed" && stored()?.held === undefined ? true : undefined));
   });
 

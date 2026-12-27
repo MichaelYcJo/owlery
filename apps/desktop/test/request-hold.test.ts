@@ -1,8 +1,7 @@
 // layer: logic
 // How a request holds the chains of its work items, decided from what the
 // chain's start reads (`src/daemon/request-hold.ts`): the hold's sentence,
-// what a request's turn writes again or starts, the chain a refused start of
-// the turn stores, who leaves a request at a stop and at the daemon's start,
+// what a request's turn writes again or starts, who leaves a request at a stop and at the daemon's start,
 // who takes one at the read of its record, and whether a stage that builds is owed the batch first. Each case gives
 // the functions what the subject reads, notes each read a function asks for,
 // and reads what they answer; none starts a command. The cases that run a
@@ -16,9 +15,8 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
 import { recordSent } from "../src/daemon/records-sent";
 import { readDecisionRecord, withAnswer, withBatchQuestion, withQuestion } from "../src/daemon/decision-record-text";
-import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, takesRequest, turnHolds, turnStopped } from "../src/daemon/request-hold";
+import { batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, needsWord, restingOnHold, startsAtTurn, takesRequest, turnHolds, waitedSays } from "../src/daemon/request-hold";
 
-const NOW = Date.UTC(2026, 11, 9, 12);
 const REQUEST = 4;
 const STAGE = { kind: "frame", round: 0, state: "finished", failure: null, headlessId: 1, startedAt: 1, endedAt: 2 } as unknown as Chain["stages"][number];
 const RESTING: Chain = { state: "rested", says: "The work item waits for its request's other work items to be framed: Second.", stages: [STAGE], since: 1, waits: "request" };
@@ -52,6 +50,12 @@ describe("the hold's sentence", () => {
     expect(holdSays(others(item(2, "answered")), titles(read))).toBeNull();
     expect(holdSays(others(), titles(read))).toBeNull();
     expect(read).toEqual([2, 5]);
+  });
+
+  it("is said of a chain a person stopped as what it waited for, and names the request alone where the sentence opens otherwise (#1248, S10)", () => {
+    expect(waitedSays(holdSays(others(item(2, "open")), titles([])) ?? "")).toBe("It waited for its request's answers: Second.");
+    expect(waitedSays("The work item waits: the folder of work item 3 is gone: /w.")).toBe("It waited: the folder of work item 3 is gone: /w.");
+    expect(waitedSays("Held.")).toBe("It waited for its request.");
   });
 
   it("gives none for a work item handed over in no request, and reads no title", () => {
@@ -99,16 +103,6 @@ describe("a request's turn", () => {
     expect(startsAtTurn({ ...PARKED, state: "stopped" }, answered, resting(undefined))).toBe(false);
     expect(startsAtTurn(undefined, undefined, resting(undefined))).toBe(false);
     expect(asked).toBe(4);
-  });
-
-  it("stores a chain whose start the turn made is refused as stopped with the sentence after the answers, its stages and the daemon's time, and stores none where the work item holds no chain", () => {
-    let clock = 0;
-    const now = () => (clock++, NOW);
-    expect(turnStopped(PARKED, "the folder of work item 3 is gone: /worktrees/third", now)).toEqual({ state: "stopped", says: "The chain did not go on after the answers. The folder of work item 3 is gone: /worktrees/third.", stages: [STAGE], since: NOW });
-    expect(clock).toBe(1);
-    expect(turnStopped(null, "no work item 3", now)).toBeNull();
-    expect(turnStopped(undefined, "no work item 3", now)).toBeNull();
-    expect(clock).toBe(1);
   });
 });
 

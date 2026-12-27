@@ -14,11 +14,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
 import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
+import { clearedBody } from "../src/daemon/pull-request-send";
 import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
 import { bareRemote } from "./chain-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
 import type { BaseTestRunner } from "../src/daemon/test-runner";
 import type { BackFinding } from "../src/shared/protocol-back-records";
+import { FILING_STEP_OPENS } from "../src/shared/filing-step";
+import { FILES_OUTSIDE_OPENS, KEPT_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { BACK, BACK_PART, BASE, BLOCK, DIRECTORY, ENTRIES, FIXED, GATE, NAME, OLDER, RECORDS, SECTION } from "./pull-request-cases";
@@ -498,8 +501,8 @@ function round(number: number, closed: string | null): string {
 }
 
 /** Commits a work item's records as a cleared chain leaves them, with the changelog's text and the decisions given where each is given, and gives the head. */
-function records(made: { repo: string }, parts: { changelog?: string; decisions?: string; inspection?: string } = {}): string {
-  write(made.repo, `${DIRECTORY}/routing.md`, "# Routing\n");
+function records(made: { repo: string }, parts: { routing?: string; changelog?: string; decisions?: string; inspection?: string } = {}): string {
+  write(made.repo, `${DIRECTORY}/routing.md`, parts.routing ?? "# Routing\n");
   if (parts.changelog !== undefined) write(made.repo, `${DIRECTORY}/changelog.md`, parts.changelog);
   write(made.repo, `${DIRECTORY}/trail/rounds/round-1.md`, round(1, `fixed ${OLDER.slice(0, 7)}`));
   write(made.repo, `${DIRECTORY}/trail/rounds/round-2.md`, round(2, null));
@@ -558,7 +561,7 @@ describe("the body of a pull request", () => {
     const head = records(made, { decisions: text });
     const read = await bodyRecords(made.repo, head, DIRECTORY);
     expect([read.heavy, read.steps]).toEqual([
-      [{ decided: "The ledger keeps the new field as an optional key.", heavy: "A record format that a later build reads.", grounds: "No document names the format." }],
+      [{ id: 3, decided: "The ledger keeps the new field as an optional key.", heavy: "A record format that a later build reads.", grounds: "No document names the format." }],
       [{ does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." }],
     ]);
     const first = [
@@ -583,8 +586,30 @@ describe("the body of a pull request", () => {
     expect([least.startsWith(`${first}\n\n${SECTION}\n\n${BACK_OPEN}\n`), least.endsWith(`${held("## Decided without asking", "decisions.md")}\n`)]).toEqual([true, true]);
     // A body whose inspection section is replaced keeps it as it stands.
     expect(withInspectionSection(body, SECTION).startsWith(`${first}\n\n${SECTION}`)).toBe(true);
+    // A finding a step holds is posted nowhere: neither one a role met outside the work, of either kind, nor the step that files a round's.
+    const findings = [`${FILES_OUTSIDE_OPENS}The page shows a token.`, `${KEPT_OUTSIDE_OPENS}The list is slow.`, `${FILING_STEP_OPENS} of round 1 that goes to one: round-1#2.`].reduce((held, does) => withStep(held, { does, how: "Open the page.", grounds: "Owlery sorted it.", by: "owlery" }), text);
+    expect(pullRequestBody(await bodyRecords(made.repo, records(made, { decisions: findings }), DIRECTORY), BACK).startsWith(`${first}\n\n${SECTION}`)).toBe(true);
+    const alone = pullRequestBody(await bodyRecords(made.repo, records(made, { decisions: withStep(DECISIONS, { does: `${FILES_OUTSIDE_OPENS}The page shows a token.`, how: "Open it.", grounds: "Owlery sorted it.", by: "crafter" }) }), DIRECTORY), BACK);
+    expect([alone.startsWith(SECTION), alone.includes("shows a token")]).toEqual([true, false]);
     const plain = await bodyRecords(made.repo, records(made, { decisions: DECISIONS }), DIRECTORY);
     expect([plain.heavy, plain.steps, pullRequestBody(plain, BACK).startsWith(SECTION)]).toEqual([[], [], true]);
+  });
+
+  it("says under a heavy decision that the merge given to Owlery waits for its read in the work item's view, and of none that is read, whose merge the person kept, or whose routing at the head leaves it to the person (#548)", async () => {
+    const made = repository();
+    const heavy = { kind: "chosen", grounds: "No document names the format.", heavy: "A record format." } as const;
+    const decisions = withDecision(withDecision(DECISIONS, { ...heavy, decided: "The key is optional.", by: "crafter" }), { ...heavy, decided: "The file moves.", by: "crafter" });
+    const routed = (merge: string): string => records(made, { decisions, routing: `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | feat/x |\n| Merge | ${merge} |\n` });
+    const says = "  Merge: While the merge is Owlery's and this decision stands as written here, the merge waits until you have read the decision in the work item's view in Owlery. You can still merge by hand.";
+    const items = async (head: string, unread: Parameters<typeof clearedBody>[5]): Promise<string[]> => {
+      const { records: read, back } = await clearedBody(made.repo, join(made.repo, DIRECTORY), head, { entries: [], unread: 0 }, null, unread);
+      return pullRequestBody(read, back).split("\n").slice(4, 12).filter((line) => line.startsWith("- ") || line === says);
+    };
+    const owlery = routed("Owlery");
+    expect(await items(owlery, () => true)).toEqual(["- The key is optional.", says, "- The file moves.", says]);
+    expect(await items(owlery, ({ id, says: text, heavy: why }) => !(id === 3 && text === "The key is optional." && why === "A record format."))).toEqual(["- The key is optional.", "- The file moves.", says]);
+    expect(await items(owlery, null)).toEqual(["- The key is optional.", "- The file moves."]);
+    expect(await items(routed("the person"), () => true)).toEqual(["- The key is optional.", "- The file moves."]);
   });
 
   it("leaves out a part whose record does not stand: no changelog and no record of decisions", async () => {

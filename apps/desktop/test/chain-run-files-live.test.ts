@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import type { FakeAdapterOptions, FakeAsk } from "../src/daemon/adapters/fake";
+import { RUN_NAMES } from "../src/daemon/run-files";
 import { keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
 import { type CrafterWork, fixes, roles } from "./chain-roles";
 import { type Cleanups, write } from "./chain-work-item";
@@ -144,7 +145,7 @@ describe("a file that another program runs, on the working stage that writes it 
     expect([chain.state, chain.stages.at(-1)?.state, chain.stages.filter((stage) => "runFiles" in stage)]).toEqual([state, "failed", []]);
   });
 
-  it("keeps the names and the read before the session where the daemon ends while the session runs, so the next daemon sends the stage with its path, and the stage that runs again names from its start each file the cut one left, a command's among them, and its commit marks each (M8, L7)", async () => {
+  it("keeps the names and the reads before the session where the daemon ends while the session runs, so the next daemon sends the stage with its path, and tells each file the cut stage left, a command's among them, before the stage that runs again begins, whose own commit marks what changed after that alone (M8; #2031, T3)", async () => {
     let wrote = (): void => {};
     const written = new Promise<void>((resolve) => (wrote = resolve));
     // The first session writes one file it asked for and one no call showed, and runs on until the daemon ends.
@@ -162,15 +163,16 @@ describe("a file that another program runs, on the working stage that writes it 
     await c.until(() => (named(c)?.length === 1 ? true : undefined));
     await d.close();
     const of = { id: 1, createdAt: item.createdAt, worktree };
-    expect([...(keptRunFiles(runDir, of)?.files.keys() ?? ["none kept"])]).toEqual([]);
+    const at = git(worktree, "rev-parse", "HEAD").trim();
+    expect(keptRunFiles(runDir, of)).toEqual({ is: "read", files: { names: [...RUN_NAMES], head: at, merging: null, files: new Map(), staged: new Map() }, env: { head: at, hashes: new Map() }, stood: [], ended: at });
 
     // The next daemon cannot start the chain again while the worktree stands on no branch.
     const branch = git(worktree, "branch", "--show-current").trim();
     git(worktree, "checkout", "--quiet", "--detach");
-    let go = (): void => {};
-    const goes = new Promise<void>((resolve) => (go = resolve));
-    const again: CrafterWork = async (cwd, prompt) => {
-      await goes;
+    let before: string[] | undefined;
+    const again: CrafterWork = (cwd, prompt) => {
+      before = decided(cwd);
+      write(cwd, ".vscode/launch.json", "{}\n");
       return fixes(cwd, prompt);
     };
     let sessions = 0;
@@ -179,62 +181,14 @@ describe("a file that another program runs, on the working stage that writes it 
     const stopped = await n.chain(1, "stopped");
     expect(stopped.stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "failed", runFiles: [".vscode/tasks.json"] });
     expect(stopped.stages.at(-1)).not.toHaveProperty("session");
-    expect(stopped.stages.at(-1)).not.toHaveProperty("runFilesChanged");
     git(worktree, "checkout", "--quiet", branch);
     expect(await n.startChain(1)).toBe("done");
-    const both = [".claude/settings.json", ".vscode/tasks.json"];
-    const working = await n.until(() => {
-      const newest = n.workItem(1)?.chain?.stages.at(-1);
-      return newest?.state === "working" && newest.kind === "fix-pass" ? newest : undefined;
-    });
-    // Whoever changed them, the stage was allowed no write of its own yet.
-    expect([working.runFilesChanged, working.runFiles]).toEqual([both, undefined]);
-    go();
     const chain = await ended(n);
-    expect([chain.state, chain.stages.filter((stage) => "runFiles" in stage || "runFilesChanged" in stage)]).toEqual(["rested", []]);
-    expect(decided(worktree)).toEqual(["The fix pass of round 1 ended with `.claude/settings.json` made and `.vscode/tasks.json` made since Owlery read the worktree before it; git ignores them, so no commit carries them."]);
+    expect([chain.state, chain.stages.filter((stage) => "runFiles" in stage)]).toEqual(["rested", []]);
+    const told = "What differs since Owlery read the worktree before the fix pass of round 1, which the daemon's end cut: `.claude/settings.json` made and `.vscode/tasks.json` made; git ignores them, so no commit carries them.";
+    expect(before).toEqual([told]);
+    expect(decided(worktree)).toEqual([told, "The fix pass of round 1 ended with `.vscode/launch.json` made since Owlery read the worktree before it; git ignores it, so no commit carries it."]);
     expect(existsSync(join(runDir, "run-files", "1.json"))).toBe(false);
-  });
-
-  it("holds neither the files that changed nor those it was allowed to write once a stage that followed a cut one failed (H4, L7)", async () => {
-    let wrote = (): void => {};
-    const written = new Promise<void>((resolve) => (wrote = resolve));
-    const cut = asking([writing(".vscode/tasks.json")], async (cwd) => {
-      write(cwd, ".vscode/tasks.json", "{}\n");
-      wrote();
-      await new Promise(() => {});
-    });
-    const { d, runDir, starts, start } = await upTo(CUTS["fix-pass"], { before: ignores, options: { roleAdapter: cut.adapter } });
-    cut.at(runDir);
-    cut.release();
-    await starts();
-    await written;
-    await d.close();
-    let go = (): void => {};
-    const goes = new Promise<void>((resolve) => (go = resolve));
-    const again: CrafterWork = async () => {
-      await goes;
-      return "The pass is done.";
-    };
-    let sessions = 0;
-    const n = await client(await start({ roleAdapter: roles({ crafter: again }, { session: () => ({ id: `next-${String((sessions += 1))}`, model: "fake" }) }) }), cleanups);
-    await n.until(() => (n.workItem(1)?.chain?.stages.at(-1)?.runFilesChanged?.length === 1 ? true : undefined));
-    go();
-    const chain = await ended(n);
-    expect([chain.state, chain.stages.at(-1)?.state]).toEqual(["stopped", "failed"]);
-    expect(chain.stages.at(-1)).not.toHaveProperty("runFilesChanged");
-    expect(chain.stages.at(-1)).not.toHaveProperty("runFiles");
-  });
-
-  it("leaves the kept read of a cut stage to the next stage whose grant writes, over a round and an inspection, which write nothing (M8)", async () => {
-    const { c, worktree, runDir, item, starts } = await upTo(CUTS.round);
-    const of = { id: 1, createdAt: item.createdAt, worktree };
-    const read = { head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map(), staged: new Map() };
-    keepRunFiles(runDir, of, read);
-    await starts();
-    const chain = await ended(c);
-    expect([chain.state, chain.stages.map(({ kind }) => kind)]).toEqual(["rested", expect.arrayContaining(["round", "inspection"])]);
-    expect(keptRunFiles(runDir, of)).toEqual(read);
   });
 
   it("marks a file once where the daemon ended during the commit that holds its decision, which the next daemon finishes and with which the kept read goes", async () => {
@@ -245,12 +199,12 @@ describe("a file that another program runs, on the working stage that writes it 
     const { worktree, runDir, item, next } = await cutAt({ ...CUTS["fix-pass"], given: { crafter } }, { before: ignores });
     // The read as it stood before that stage's session, which a daemon that ends during the commit leaves.
     const of = { id: 1, createdAt: item.createdAt, worktree };
-    keepRunFiles(runDir, of, { head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map(), staged: new Map() });
+    keepRunFiles(runDir, of, { files: { names: RUN_NAMES, head: git(worktree, "rev-parse", "HEAD").trim(), merging: null, files: new Map(), staged: new Map() }, env: null });
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
     expect([under(worktree, CUTS["fix-pass"].subject).length, started()]).toEqual([1, ["proofer", "inspector"]]);
     expect(decided(worktree)).toEqual(["The fix pass of round 1 ended with `.vscode/tasks.json` made since Owlery read the worktree before it; git ignores it, so no commit carries it."]);
-    expect(keptRunFiles(runDir, of)).toBeNull();
+    expect(keptRunFiles(runDir, of)).toEqual({ is: "none" });
   });
 });

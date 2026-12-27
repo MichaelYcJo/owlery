@@ -163,7 +163,7 @@ const bodyStages = (body: string): string[] => body.split("\n").filter((line) =>
  * A daemon on a copy of `otherWork`, or of the world given, that runs
  * `adapter`, with the stand-in for `gh` that reads `ISSUE` and `SECOND`;
  * `handMany`, which hands the issues given over in one creation on the
- * route given, as the form sends it with "Nothing: Owlery builds it", and
+ * route given, from the base given or the default one, as the form sends it with "Nothing: Owlery builds it", and
  * gives the ids of the work items it made, in the issues' order, once the
  * daemon answers `done`; and `hand`, which hands `ISSUE` alone over so and
  * gives its work item's id. The stand-in stands
@@ -179,11 +179,11 @@ async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof sta
   await c.message("ready");
   let requestId = 100;
   const lists = (): WorkItem[] => c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? [...m.workItems, ...m.archived] : []));
-  const handMany = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"], issues: readonly number[]): Promise<number[]> => {
+  const handMany = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"], issues: readonly number[], base?: string): Promise<number[]> => {
     requestId += 1;
     const id = requestId;
     const before = new Set(lists().map((item) => item.id));
-    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [...issues], handOver: true, route: { route, destination } });
+    c.send({ type: "createWorkItem", requestId: id, repo: stood.made.repo, title: "", kind: "shell", cols: 80, rows: 24, issues: [...issues], handOver: true, route: { route, destination }, ...(base === undefined ? {} : { base }) });
     await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id));
     const answer = c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === id);
     if (answer?.type === "error") throw new Error(answer.message);
@@ -192,7 +192,7 @@ async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof sta
       return made.every((made) => made !== undefined) ? (made as number[]) : undefined;
     });
   };
-  const hand = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"] = "stop"): Promise<number> => (await handMany(route, destination, [ISSUE.number]))[0] ?? 0;
+  const hand = async (route: RouteAnswer["route"], destination: RouteAnswer["destination"] = "stop", base?: string): Promise<number> => (await handMany(route, destination, [ISSUE.number], base))[0] ?? 0;
   return { ...stood, c, d: started.d, hand, handMany };
 }
 
@@ -376,6 +376,19 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     expect(c.workItem(id)?.decisions.at(-1)).toMatchObject({ kind: "chosen", heavy: "A record format that a later build reads." });
   });
 
+  it.each([["merge", 1], ["pull-request", 0]] as const)("opens the body of a work item handed over to %s with the wait for the read of its heavy decision said %i times (#548)", async (destination, times) => {
+    const orchestrator = (prompt: string): string => (givenQuestions(prompt) > 0 ? rulingBlock(1, "chosen", "The key is optional.", "No document names the format.", { heavy: "A record format." }) : judges(prompt));
+    const { c, gh, hand, made } = await handing(noted(handed({ orchestrator, crafterSays: () => `The phase is built.\n\n${ASK}` })).adapter);
+    // Owlery merges only into a branch it can tell from the repository's default one, which the clone names.
+    git(made.repo, "branch", "release/x", "main");
+    git(made.repo, "update-ref", "refs/remotes/origin/main", "main");
+    git(made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    const id = await hand("inspection", destination, "release/x");
+    await c.until(() => (c.workItem(id)?.chain?.atEnd === true ? true : undefined));
+    const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
+    expect([body.includes("  Heavy: A record format.\n"), body.split("\n").filter((line) => line.startsWith("  Merge: ")).length]).toEqual([true, times]);
+  });
+
   it("leaves each action a build's answer prepares as a step in the build's commit, goes on to its pull request, and opens the body with the step under Read before merging (scenario 10)", async () => {
     const leaves = leavesBlock("Publish the page.", "`pnpm run deploy` after the merge.", "A publication leaves the machine.");
     const { adapter } = noted(handed({ crafterSays: () => `The phase is built.\n\n${leaves}` }));
@@ -388,7 +401,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     expect([kinds(chain), chain.says]).toEqual([["frame", "build", "gate", "inspection", "pull-request"], "Pull request #1 is open."]);
     const worktree = c.workItem(id)?.worktree ?? "";
     const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
-    expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).steps).toEqual([{ id: 1, does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: "crafter", state: "left" }]);
+    expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).steps).toMatchObject([{ id: 1, does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine.", by: "crafter", state: "left" }]);
     expect(await c.until(() => (c.workItem(id)?.steps?.length === 1 ? c.workItem(id)?.steps : undefined))).toMatchObject([{ id: 1, state: "left" }]);
     const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
     expect(body.split("\n").slice(0, 7)).toEqual(["## Read before merging", "", "### Steps left for you", "", "- Publish the page.", "  How: `pnpm run deploy` after the merge.", "  Grounds: A publication leaves the machine."]);
@@ -410,7 +423,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const worktree = c.workItem(id)?.worktree ?? "";
     const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
     expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).decisions.filter(({ kind }) => kind === "local")).toEqual([
-      expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
+      expect.objectContaining({ kind: "local", decided: "The build of phase 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
     ]);
     expect(git(worktree, "ls-files", "--", ".env").trim()).toBe("");
     // The framer's stage, which wrote no `.env`, is marked with nothing.
@@ -431,7 +444,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const worktree = c.workItem(id)?.worktree ?? "";
     expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record what a failed stage changed on the machine");
     expect(committed(c, id).decisions.filter(({ kind }) => kind === "local")).toEqual([
-      expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` on the machine; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
+      expect.objectContaining({ kind: "local", decided: "The build of phase 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
     ]);
     expect(git(worktree, "ls-files", "--", ".env", ".gitignore").trim()).toBe("");
   });
@@ -454,7 +467,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const chain = await c.chain(id, "stopped");
     expect([kinds(chain).at(-1), chain.stages.at(-1)?.state]).toEqual(["fix-pass", "failed"]);
     const worktree = c.workItem(id)?.worktree ?? "";
-    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The fix pass of round 1 made `.env` on the machine; git ignores it, so no commit carries it."]);
+    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The fix pass of round 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it."]);
     expect(git(worktree, "log", "--format=%s", "main..HEAD").split("\n")).not.toContain("chore: record what a failed stage changed on the machine");
   });
 
@@ -477,7 +490,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const worktree = c.workItem(id)?.worktree ?? "";
     const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
     expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).decisions.filter(({ kind }) => kind === "local")).toEqual([
-      expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` and made `.env.local` on the machine; a commit of the branch carries them, and Owlery sends no such file.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
+      expect.objectContaining({ kind: "local", decided: "The build of phase 1 ended with `.env` made and `.env.local` made since Owlery read the worktree before it; a commit of the branch carries them, and Owlery sends no such file.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
     ]);
   });
 
@@ -493,7 +506,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     expect([kinds(chain), chain.says]).toEqual([["frame", "build"], "The build of phase 1 failed: the worktree holds a change no commit holds outside the work item's directory, at .env."]);
     const worktree = c.workItem(id)?.worktree ?? "";
     expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record what a failed stage changed on the machine");
-    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The build of phase 1 made `.env` on the machine; no commit carries it."]);
+    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The build of phase 1 ended with `.env` made since Owlery read the worktree before it; no commit carries it."]);
   });
 });
 

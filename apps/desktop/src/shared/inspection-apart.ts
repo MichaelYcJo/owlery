@@ -11,8 +11,8 @@
 // title (`FailedCheck.title`). The two programs read the same records, so they stand
 // apart only where something is wrong. Like every module of this folder, it
 // draws nothing.
-import { INSPECTION_CHECK } from "../../shared/protocol-github";
-import type { WorkItem } from "../../shared/protocol-work-item";
+import { INSPECTION_CHECK } from "./protocol-github";
+import type { WorkItem } from "./protocol-work-item";
 
 /** What the check did, as each sentence of it below opens. */
 const FAILED_AT_HEAD = `The check "${INSPECTION_CHECK}" failed on GitHub at the pull request's head`;

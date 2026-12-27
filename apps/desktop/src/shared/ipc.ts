@@ -26,7 +26,9 @@
 // the menu's "Check for Updates…", the person's word to download the
 // release and the second word to restart into it, since only the main
 // process asks GitHub, downloads and hands the app to Electron's updater
-// (src/main/update.ts). Everything else goes
+// (src/main/update.ts), and a click on a notification the daemon had shown
+// while no window was connected, which macOS hands the main process
+// (src/main/notice-click.ts). Everything else goes
 // between the window and the daemon, over the protocol in ./protocol.
 import type { LookChoice } from "./appearance";
 
@@ -72,6 +74,10 @@ export const Channel = {
   downloadUpdate: "owlery:download-update",
   /** The person's word to restart into the downloaded release, answered only where the app keeps running: once the hand-over holds, the app quits before it answers. */
   restartUpdate: "owlery:restart-update",
+  /** Sent by the main process without being asked, at a click on a notification the daemon had shown. */
+  noticeClicked: "owlery:notice-clicked",
+  /** What that click opens, asked by the page once it has the daemon's lists and at each `noticeClicked` after. */
+  clickedNotice: "owlery:clicked-notice",
 } as const;
 
 /**
@@ -217,4 +223,8 @@ export interface OwleryApi {
   downloadUpdate(): Promise<void>;
   /** The person's word to restart into the downloaded and checked release. It answers null where the main process holds no such release, and why the app keeps running where it does not install; where the install goes on, the app quits before it answers. */
   restartUpdate(): Promise<UpdateRestart | null>;
+  /** What the last click on a notification the daemon had shown opens, as `Notice.opens` says it (./notices), once, or null where no click waits. */
+  clickedNotice(): Promise<string | null>;
+  /** Has `listener` called whenever a person clicks such a notification. */
+  onNoticeClicked(listener: () => void): void;
 }

@@ -6,6 +6,7 @@
 // the turn at the end of their pull request stages. The rule from values
 // stands in `base-bring-up.test.ts`, and the watch's own reads through a
 // daemon in `daemon-stage-turn.test.ts`.
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type PassedWhy, passedOverSays } from "../src/daemon/base-bring-up";
 import { BringUpSubject, type BringUpUses } from "../src/daemon/daemon-bring-up";
@@ -13,7 +14,7 @@ import { BaseFetches } from "../src/daemon/worktree-bases";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, STORED_BASE, urlOf } from "./bring-up-world";
 import { NOW } from "./chain-work-item";
-import { temporaryClone } from "./repositories";
+import { commitFile, git, temporaryClone } from "./repositories";
 
 const removals: (() => void)[] = [];
 afterEach(() => {
@@ -45,7 +46,18 @@ async function held(checksLimitMs?: number) {
   /** The hold the holder's pull request carries after a read whose own hold is "Held.". */
   const says = (more: Partial<PullRequest> = {}): string | null | undefined => bringUp.heldAfter(HOLDER, { ...pullRequest(HOLDER), ...more }).held;
   await stage(HOLDER);
-  return { bringUp, stored, stores, stage, says, pullRequest };
+  return { made, bringUp, stored, stores, stage, says, pullRequest };
+}
+
+/** The two work items of `held`, the other's worktree on a head that lacks a commit of the base the remote holds and git can merge, and the hold the bring-up gives it: the sentence of the refused start where it goes on to start its chain. */
+async function turned() {
+  const all = await held();
+  const { made } = all;
+  const worktree = join(made.root, "other");
+  git(made.repo, "worktree", "add", "--quiet", "-b", "feat/other", worktree, STORED_BASE);
+  commitFile(made.origin, "more.txt");
+  const over = async (unread: string | null = null): Promise<string> => (await all.bringUp.onTip({ repository: { folder: made.repo }, item: { id: OTHER, baseBranch: STORED_BASE, worktree } }, git(worktree, "rev-parse", "HEAD").trim(), BASE, "Tip.", unread)).held;
+  return { ...all, folder: made.repo, over };
 }
 
 const passed = (why: PassedWhy): string => `Held. ${passedOverSays(BASE, why)}`;
@@ -90,6 +102,33 @@ describe("the reads of the work item that holds a base's turn (#1903)", () => {
     expect([asked, says()]).toEqual([0, "Held."]);
     await bringUp.onRead(HOLDER, none, running);
     expect([asked, says()]).toEqual([1, passed("running")]);
+  });
+});
+
+describe("a work item whose merge's end no read has said (#1641 M6)", () => {
+  const passes = { ...none, checks: "passed" } as const;
+
+  it("holds its base's turn though its read found its checks passed, through every read GitHub does not answer, and frees it at the first read that answers", async () => {
+    const { bringUp, folder, says, over } = await turned();
+    await bringUp.onRead(HOLDER, passes, ended);
+    bringUp.onUnread(folder, BASE, HOLDER);
+    for (let read = 0; read < 3; read += 1) {
+      expect(await over()).toContain("after the work item ahead of it, Work 1.");
+      bringUp.onUnanswered(HOLDER);
+    }
+    expect(says()).toBe("Held.");
+    await bringUp.onRead(HOLDER, passes, ended);
+    expect(await over()).toBe("no chain starts");
+  });
+
+  it("takes no turn another work item holds, and has the bring-up of a third start nothing while the end is not read, whoever holds the turn", async () => {
+    const { bringUp, folder, stage, over } = await turned();
+    bringUp.onUnread(folder, BASE, OTHER);
+    expect(await over()).toContain("after the work item ahead of it, Work 1.");
+    await bringUp.onRead(HOLDER, passes, ended);
+    expect(await over("Not read.")).toBe("Tip. Not read.");
+    expect(await over()).toBe("no chain starts");
+    await stage(HOLDER);
   });
 });
 

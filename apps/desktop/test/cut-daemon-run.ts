@@ -14,7 +14,7 @@ import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 /** What the roles of the daemon's process answer (`cut-judgment-daemon.ts`). */
-export type CutRoles = "settles" | "leaves" | "asks" | "judges" | "answers";
+export type CutRoles = "settles" | "leaves" | "asks" | "fails" | "judges" | "answers";
 
 /** Whether a process of that id runs. */
 function runs(pid: number): boolean {

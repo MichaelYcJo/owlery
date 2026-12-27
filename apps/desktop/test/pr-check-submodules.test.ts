@@ -1,21 +1,20 @@
 // layer: process
 // A submodule pointer the branch moved is named by the pull request check as
 // Owlery's daemon names it, whatever git's configuration or `.gitmodules`
-// says: the option on submodules each git command is given, where the check's
-// rule (`pr-check/lib/gitcmd.py#argv`) and the daemon's
-// (`src/daemon/submodule-pointers.ts`) read each example of
-// `submodule-pointer-cases.ts`, and one history whose branch moves the
+// says: the option on submodules the check gives each git command
+// (`pr-check/lib/gitcmd.py#argv`), by the examples of
+// `submodule-pointer-cases.ts`, which `submodule-pointers.test.ts` holds the
+// daemon's rule to, and one history whose branch moves the
 // pointer after its inspection, read by the check, run as its own process as
 // GitHub runs it, and by the daemon's reading of a lapse. What the daemon's
 // other reads answer stands in `submodule-pointers.test.ts`.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { namingPointers } from "../src/daemon/submodule-pointers";
 import { ownPath } from "./own-repository";
 import { check, cleanups, run, runsTheCheck } from "./pr-check-cases";
 import { DIRECTORY, lapsedAt } from "./pr-check-lapses";
-import { POINTER_EXAMPLES, SETTINGS, SUB, givenOf, inspectedPointer, movePointer, startedWith } from "./submodule-pointer-cases";
+import { POINTER_EXAMPLES, SETTINGS, SUB, givenOf, checkStartsWith, inspectedPointer, movePointer } from "./submodule-pointer-cases";
 
 const LIBRARY = join(ownPath("pr-check", __filename), "lib");
 runsTheCheck(__filename);
@@ -33,11 +32,8 @@ function checkStarts(given: readonly string[][]): string[][] {
 }
 
 describe("what git is told of submodules (H1)", () => {
-  it("is the same in the check and in the daemon, for each example", () => {
-    const given = POINTER_EXAMPLES.map(givenOf);
-    const expected = POINTER_EXAMPLES.map(startedWith);
-    expect(checkStarts(given)).toEqual(expected);
-    expect(given.map(namingPointers)).toEqual(expected);
+  it("is what the examples say of the check: as in the daemon for commits and the index, and otherwise where a command compares with the worktree", () => {
+    expect(checkStarts(POINTER_EXAMPLES.map(givenOf))).toEqual(POINTER_EXAMPLES.map(checkStartsWith));
   });
 });
 

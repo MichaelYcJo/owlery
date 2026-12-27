@@ -1,7 +1,7 @@
 // The `.env` files a repository commits on purpose, the paths a push of a
 // work item's branch sends that Owlery refuses, the sentence of a `.env`
-// file refused, and the `.env` files a stage edited that Owlery marks
-// (#547). A `.env` file is one
+// file refused, and the `.env` files that differ after a stage that Owlery
+// marks (#547). A `.env` file is one
 // whose name is `.env` or opens with `.env.` (`commit-reads.ts#isEnvFile`).
 // The repository names each one it commits on purpose in the key `Committed
 // env files` of the records root's `config.json`, a JSON array of paths from
@@ -137,8 +137,8 @@ export async function envAround(worktree: string): Promise<EnvAround> {
 }
 
 /**
- * The `.env` files a stage edited that Owlery marks, in the order of their
- * paths, from the reads before its session and after it: each file whose
+ * The `.env` files that differ after a stage that Owlery marks, in the order
+ * of their paths, from the reads before its session and after it: each file whose
  * hash moved, made, changed or removed (`chain/says.ts#envEdits`), and each
  * file a commit of the stage, `before.head..after.head`, adds or changes
  * (`commit-reads.ts#sentPaths`), made where the worktree held none before

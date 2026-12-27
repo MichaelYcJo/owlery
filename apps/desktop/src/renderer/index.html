@@ -198,6 +198,8 @@
       .decision { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); font-size: var(--size-second); }
       .decision .row { display: flex; align-items: center; gap: var(--space-4); min-height: var(--detail-line); }
       .decision .kind { font-weight: 500; color: var(--ink-strong); }
+      /* Under its grounds a heavy decision says whether the person read it. */
+      .decision .read { font-size: var(--size-caption); color: var(--ink); }
       .decision .by { font-size: var(--size-caption); color: var(--ink-muted); }
       .decision .by:empty { display: none; }
       .decision .age { flex: 1; }
@@ -223,6 +225,8 @@
       .step .grounds, .step .taken { color: var(--ink-muted); }
       .step .taken { font-size: var(--size-caption); }
       .step.taken .does { color: var(--ink-muted); }
+      /* "Copy issue" stands under a finding's texts, so its words keep the row's width. */
+      .step > button { align-self: flex-start; margin-top: var(--space-2); }
       .commit { display: grid; grid-template-columns: var(--dot) auto 1fr auto auto; grid-template-areas: "gained hash subject counts age"; column-gap: var(--space-4); align-items: center; min-height: var(--detail-line); font-size: var(--size-second); }
       .commit .gained { grid-area: gained; }
       /* The dot before a commit the branch gained since the person last looked. */
@@ -255,7 +259,7 @@
       :is(.commit, .file) > .open:hover { background: var(--hover); transition: background-color var(--motion); }
       :is(.commit, .file) > .open:active { background: var(--pressed); }
       /* The setup's section: how its command ended, the command a run again carries, the paths it copied, and each it could not with why. */
-      .detail .setup h3 .quiet { margin-left: auto; }
+      .detail .setup h3 .quiet, .detail .kept h3 .quiet { margin-left: auto; }
       .setup-says { padding: var(--space-3) 0; font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
       .setup-command { padding-bottom: var(--space-3); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .copied { display: flex; align-items: center; gap: var(--space-5); min-height: var(--detail-line); }
@@ -420,7 +424,7 @@
       /* The second row's text is a question the work item is parked with, the sentence of a chain that stopped, the agent's, a commit's subject or, in the fixed-width typeface, the branch. It takes what the marks after it leave and never less than its floor; with a basis of 0 it never shrinks, so a row that overflows takes the whole overflow from the words of a spend expected past a budget, then from the decision mark down to its first number, then from the words of a file that runs. */
       .line .says { flex: 1 1 0; min-width: var(--line-says-least); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
       .line .says.branch { font-size: var(--size-caption); }
-      /* "Wrote a file that runs" or "A file that runs changed" after the count of the decisions, where the newest stage of the chain names a file that another program runs. It gives way last: its shrink stands as far under the decision mark's as the mark's under that of the words of an expected spend, so far that its share of what the mark gives rounds to nothing, since an ellipsis takes the end of words that miss any part of a pixel. The paths stand in the part's title and its name to a screen reader. */
+      /* "Wrote a file that runs" after the count of the decisions, where the newest stage of the chain names a file that another program runs. It gives way last: its shrink stands as far under the decision mark's as the mark's under that of the words of an expected spend, so far that its share of what the mark gives rounds to nothing, since an ellipsis takes the end of words that miss any part of a pixel. The paths stand in the part's title and its name to a screen reader. */
       .line .runs { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-caption); color: var(--ink-muted); }
       .line .runs:empty { display: none; }
       /* The setup's words after the text, in the failure's colour where it failed. */
@@ -480,11 +484,14 @@
       #view-header { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); box-sizing: border-box; min-height: var(--head-height); padding: var(--space-4) 18px; border-bottom: 1px solid var(--rule); }
       #view-heading { flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); min-width: 160px; }
       #view-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #view-actions { flex: none; display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
-      #pane-area { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+      /* Where not even a line of their own holds them, the buttons scroll sideways in one strip with no scroll bar, and the keyboard brings each into it, as the tabs under them do, so none is drawn over the column beside the middle. */
+      #view-actions { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+      /* Where large text leaves the middle less room than its tabs and its sheet take, they are cut at its edge: drawn over the column beside it, they would cover a heavy decision that the person has to read there (./decisions-in-sight.ts). The header's buttons scroll in a strip of their own. */
+      #pane-area { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: clip; }
       #pane-bar { flex: none; display: flex; align-items: stretch; height: var(--tabs-height); padding: 0 10px; border-bottom: 1px solid var(--rule); }
       /* The pane bar holds the strip alone: first the tabs of the places that are no pane's, the inspection sheet's, Changes and Files, which stand still, then the panes' tabs in a part of their own, which scrolls sideways where they overflow it, then "More tabs" while they do. The part draws no scroll bar, so every tab keeps the bar's height, and the pane's tab in front is scrolled into its view (./tab-strip.ts). */
-      #tab-strip { display: flex; min-width: 0; }
+      /* The strip scrolls sideways, with no scroll bar, only where not even the places' tabs fit it. */
+      #tab-strip { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
       #place-tabs { flex: none; display: flex; }
       #tabs { flex: 0 1 auto; display: flex; overflow-x: auto; scrollbar-width: none; }
       #tabs-more { align-self: center; }
@@ -604,7 +611,7 @@
       #changes .changes-reading, #changes .file-reading, #changes .finding-reading { color: var(--ink-muted); }
       #changes .changes-refused, #changes .file-refused, #changes .finding-refused, #changes .fix-refused, #changes .editor-failed, #changes .index-refused { color: var(--state-failed); overflow-wrap: anywhere; }
       #changes .index-refused { flex-basis: 100%; white-space: pre-wrap; }
-      /* The commit bar stands at the end of the tab's bar, a row of its own: the message field, as wide as the row leaves it, then "Commit" and "Push"; under them the place of the way back: while the inspection is lapsed its sentence, in the colour of the state that needs the person, which "Inspection lapsed" draws, and where the work item offers an inspection "New inspection" or "First inspection" after it on the same line where the line has room, with the refusal of its last press under the button in the muted ink, which takes no room where none stands; then what the daemon said of the last act, git's lines as git printed them. */
+      /* The commit bar stands at the end of the tab's bar, a row of its own: the message field, as wide as the row leaves it, then "Commit" and "Push"; under them the place of the way back: while the inspection is lapsed its sentence, in the colour of the state that needs the person, which "Inspection lapsed" draws, and where the work item offers a start of its chain "New inspection", "First inspection" or "Continue chain" after it on the same line where the line has room, with the refusal of its last press under the button in the muted ink, which takes no room where none stands; then what the daemon said of the last act, git's lines as git printed them. */
       #changes .commit-bar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3) var(--space-4); }
       #changes .commit-bar textarea { flex: 1; min-width: 12rem; box-sizing: border-box; min-height: var(--control-height); padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font: inherit; resize: vertical; }
       #changes .commit-bar textarea::placeholder { color: var(--ink-faint); }
@@ -830,7 +837,7 @@
       /* The sentence of the work item's chain stands under the inspection's words, and takes no room where no chain ran. */
       #view-inspection .says { margin-top: var(--space-3); font-size: var(--size-second); line-height: 1.4; overflow-wrap: anywhere; color: var(--ink); }
       #view-inspection .says:empty { display: none; }
-      /* "New inspection" or "First inspection", where the work item offers one, after the inspection's words at the foot's end, with the refusal of its last press under it in the muted ink, which takes no room where none stands. */
+      /* "New inspection", "First inspection" or "Continue chain", where the work item offers a start of its chain, after the inspection's words at the foot's end, with the refusal of its last press under it in the muted ink, which takes no room where none stands. */
       #view-inspection .new-inspection { flex: 0 1 40%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); margin-left: auto; }
       #view-inspection .new-inspection[hidden] { display: none; }
       #view-inspection .new-inspection .refusal { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); text-align: right; overflow-wrap: anywhere; }
@@ -903,16 +910,30 @@
       #view-usage-hold .says { flex: 1; min-width: 0; font-size: var(--size-second); line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
       #view-usage-hold button { flex: none; }
 
+      /* The wait of the work item's chain, above the list of the daemon's chain, while the chain rests on its request's hold or on the work its build is built after: the chain's sentence in the ink of the text and each issue the build waits for in the ink of a note, both wrapped, which scroll by themselves where they are long, then the buttons at the right, which stay. A refused press of "Stop" says why under them, and stands alone where the wait has ended. */
+      #view-wait { flex: none; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--rule); font-size: var(--size-second); line-height: 1.4; }
+      #wait-stands .words { max-height: calc(10 * var(--detail-line)); overflow: auto; overflow-wrap: anywhere; user-select: text; }
+      #wait-says { color: var(--ink); }
+      #wait-issues { margin-top: var(--space-2); color: var(--ink-muted); }
+      #wait-issues li { padding: var(--space-1) 0; }
+      #wait-stands .acts { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-3); }
+      #wait-refusal { margin: 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
+      #wait-stands:not([hidden]) + #wait-refusal:not(:empty) { margin-top: var(--space-2); }
+      /* The column takes the keyboard from a control of it that a draw took away, and is no control itself. */
+      #view-facts:focus { outline: none; }
+
       /* The list of the daemon's chain, above the inspection's place, with no heading of its own: the line of the check the work item's chain ran last, then a line for each headless session the daemon lists for the work item, each a row of a list of records. It scrolls past 40% of the column, and is hidden while it holds no line. */
       #view-chain { flex: none; box-sizing: border-box; min-height: 0; max-height: 40%; overflow: auto; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--rule); font-size: var(--size-second); }
       #view-chain li { padding: var(--space-3) 0; border-bottom: 1px solid var(--rule-soft); }
       #view-chain li:last-child { border-bottom: 0; }
       #view-chain .row { display: flex; gap: var(--space-3); align-items: center; }
       #view-chain .prompt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      /* A session's name, on one line: a session with no role has its prompt for a name, whose line breaks the line shows as spaces. */
+      #view-chain .session-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #view-chain .state { font-size: var(--size-caption); }
       #view-chain .answer { display: block; margin-top: var(--space-2); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      /* What a failed session's process printed on its error stream, under its error, as the process printed it. */
-      #view-chain .error-output { display: block; margin-top: var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      /* What a failed session's process printed on its error stream, under its error, as the process printed it, and a session's whole prompt under its line, above its answer. */
+      #view-chain .error-output, #view-chain .whole-prompt { display: block; margin-top: var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       /* The gate's line: its command in the fixed-width face after the words "Broad gate", or the name of the check the run is of, and, above what its command printed, which is drawn as a failed session's error output is, a note where the daemon kept the end alone. */
       #view-chain .gate .command { font-family: var(--font-mono); color: var(--ink-strong); }
       #view-chain .output-note { display: block; margin-top: var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); }
@@ -994,6 +1015,11 @@
       #records-dialog { width: min(720px, 92vw); }
       #records-dialog .says { overflow-wrap: anywhere; }
       /* The repository's settings and the dialog of the records place open before the daemon answers their plan, so each keeps one height whatever it holds, or the greatest the engine gives a dialog in the window where that is less, and its buttons stand still under a press (issue #1645): a longer content scrolls behind the foot, and a shorter one leaves its room above the foot, which the form's column pushes to the dialog's lower edge. Where the system draws scroll bars that take room, that room is kept from the first frame. */
+      /* What of the work a build waits for the dialog of "Start without…" lists: each issue a choice, its words wrapped, and the sentence of what changed since it opened. */
+      #without-issues label.check { align-items: flex-start; margin: 0; padding: var(--space-1) 0; overflow-wrap: anywhere; }
+      #without-issues li > label > span { min-width: 0; }
+      #without-changed { color: var(--ink); }
+      #without-changed:empty { display: none; }
       #settings-dialog { height: 920px; scrollbar-gutter: stable; }
       #records-dialog { height: 680px; scrollbar-gutter: stable; }
       #settings-form, #records-form { display: flex; flex-direction: column; min-height: 100%; }
@@ -1447,6 +1473,20 @@
           <span id="usage-hold-says" class="says"></span>
           <button type="button" id="usage-hold-start" class="quiet"></button>
         </section>
+        <!-- Drawn while the work item's chain rests on its request's hold or on the work its build is built after, and for the refusal of a press of "Stop" (./view/wait.ts, `waitShown`). -->
+        <section id="view-wait" aria-label="What the chain waits for" hidden>
+          <div id="wait-stands">
+            <div class="words">
+              <p id="wait-says"></p>
+              <ul id="wait-issues" aria-label="The work the build waits for"></ul>
+            </div>
+            <div class="acts">
+              <button type="button" id="wait-without" class="quiet" data-keyboard="wait/without"></button>
+              <button type="button" id="wait-stop" class="quiet" data-keyboard="wait/stop"></button>
+            </div>
+          </div>
+          <p id="wait-refusal" role="alert"></p>
+        </section>
         <!-- Hidden while it holds no line (./view/facts.ts, `chainList`). -->
         <ul id="view-chain" aria-label="The daemon's chain" hidden></ul>
         <section id="view-inspection">
@@ -1836,6 +1876,24 @@
         <div class="row end">
           <button type="button" id="usage-hold-cancel" class="quiet">Cancel</button>
           <button type="submit" id="usage-hold-submit" class="primary"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="without-dialog" aria-labelledby="without-head">
+      <form id="without-form">
+        <h2 id="without-head" class="head"></h2>
+        <ul id="without-issues" class="named whole" aria-labelledby="without-head"></ul>
+        <p id="without-changed" class="says" role="status"></p>
+        <label>
+          Why
+          <!-- As many characters as the daemon keeps of the grounds (../daemon/daemon-text.ts, `STATE_TEXT_CHARS`). -->
+          <span class="row"><input id="without-why" autocomplete="off" maxlength="2000" /></span>
+        </label>
+        <p class="field-hint">Owlery writes this into routing.md with the change.</p>
+        <p id="without-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="without-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="without-submit" class="primary"></button>
         </div>
       </form>
     </dialog>

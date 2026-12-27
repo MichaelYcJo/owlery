@@ -16,6 +16,7 @@ import { DESTINATION_LABELS } from "../../shared/protocol-route";
 import { OWL_CHAIN_SKELETON, SKELETONS, type SkeletonName } from "../../shared/protocol-skeletons";
 import { type JudgedModel, MODEL_CHOICES, type StageName, isModelChoice } from "../../shared/stage-models";
 import { rangeWords } from "../../shared/stage-ranges";
+import { isFindingStep } from "../../shared/finding-step";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
 import { CONVERGENCE_BLOCK, FOLD_BLOCK, type FindingKind, RECOMMEND_ANSWER_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, field, listed as kindsListed } from "../record-blocks";
@@ -168,7 +169,7 @@ const DEFER_SHOWN = [
   "grounds: <why neither the code nor a policy settles it, on one line>",
   "```",
   "",
-  "Owlery records it as a heavy decision, which the person reads at the top of the pull request before the merge, and the inspector's later runs answer `cleared` or `withheld` alone.",
+  "Owlery records it as a heavy decision, which the person reads in the work item's view before the merge, and the inspector's later runs answer `cleared` or `withheld` alone.",
   "",
 ];
 
@@ -373,10 +374,12 @@ export function rulingsOf(answer: string, questions: number, defers = false): Ru
     if (rulings.has(question)) throw new ChainStop(`its answer rules on question ${digits} twice`);
     if (ruling === "defer" && !defers) throw new ChainStop(`its answer rules on question ${digits} as \`defer\`, which only the ruling on an inspector's question past the ceiling of rulings may give`);
     const value = (key: string): string => field(block, key)?.value ?? "";
+    // As a step a role leaves by its answer (`answers.ts#leftStepsOf`): an action that opened as a finding's step does would hold no merge.
+    const does = value("does:").trim();
     rulings.set(
       question,
       ruling === "step"
-        ? { question, is: "step", does: value("does:"), how: value("how:"), grounds: value("grounds:") }
+        ? { question, is: "step", does: isFindingStep({ does, by: null }) ? `Take this action: ${does}` : does, how: value("how:"), grounds: value("grounds:") }
         : ruling === "defer"
           ? { question, is: "defer", grounds: value("grounds:") }
           : { question, is: ruling as "default" | "scope" | "answered" | "chosen", decided: value("decided:"), grounds: value("grounds:"), heavy: field(block, "heavy:")?.value ?? null },
@@ -555,13 +558,15 @@ const JUDGED_SAYS: Record<OrchestratorRoute["route"], string> = {
  * chose, then, where the judgment's commit wrote the route question of the
  * batch (`asked`, `stages-before-build.ts#recordRouteJudgment`), that the route
  * is asked in the batch on the question screen, whether or not the branch
- * holds a build, and otherwise, where the branch holds no build yet, that
- * the chain goes on once the work is built. A chain of the daemon rests
+ * holds a build, and otherwise, where the branch holds no build yet, what
+ * goes on with the chain once the work is built, which nothing does by
+ * itself: a start of the daemon's chain, or in a pane (`inPane`), whose
+ * session runs the chain's steps, the command's `owed`. A chain of the daemon rests
  * `parked` with it where the question was written, and `rested` where
  * nothing is built.
  */
-export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean, asked: boolean): string {
-  const then = asked ? " The route is asked in the work item's batch, on the question screen." : built ? "" : " The chain goes on once the work is built.";
+export function routeJudgedSays(route: OrchestratorRoute["route"], built: boolean, asked: boolean, inPane = false): string {
+  const then = asked ? " The route is asked in the work item's batch, on the question screen." : built ? "" : inPane ? " Once the work is built and committed, run `owed` again." : " Once the work is built, start the chain again.";
   return `The orchestrator judged the route: ${JUDGED_SAYS[route]}.${then}`;
 }
 

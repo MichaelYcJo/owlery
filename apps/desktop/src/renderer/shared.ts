@@ -14,18 +14,21 @@ import type { StageModels } from "../shared/stage-models";
 import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
-import { branchOwedSays, decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { branchOwedSays, decisionLines, DECISIONS_HEAD, routeOwedSays, type StepLine, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { COPY_ISSUE } from "./view/failing-cases";
+import { COPY_FINDING_SAYS, findingIssue, KEPT_HEAD, KEPT_HIDES, KEPT_SHOWS, keptLines } from "./view/kept-findings";
+import type { ProposedIssue } from "./failing-case-issue";
 import { CARRY_OPENS } from "./view/settle";
 import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
 import { codeParts, litBy, placeShown } from "./view/inspection";
 import { type InspectionShown, inspectionShown } from "./view/inspection-words";
 import { tookUnmerged } from "../shared/line-state";
-import { choiceNote, lineMarks, stateHeading, stateSays, stateWithAge, workItemEntries, type Entry } from "./view/line";
+import { choiceNote, lineMarks, stateSays, stateWithAge, workItemEntries, type Entry } from "./view/line";
 import { BELL_CHOICE, filterChoices, matchWorkItems, type StateFilter } from "./view/lists";
 import { type Role } from "./view/stages";
 import { changesOf, type Change, type ChangedSet } from "./view/summary";
 import { OPEN_FILE } from "./view/files";
-import { SETUP_HEAD } from "./view/words";
+import { SETUP_HEAD, stateHeading } from "../shared/words";
 
 export const held = {
   /** True from the daemon's `ready` on. No screen is shown before it. */
@@ -70,8 +73,10 @@ export const held = {
   heavyRan: [] as HeavyRan[],
   /** The work items the summary lists, worked out at `ready` from that look and the lists of the load, and held until the next load: the ids of the ones that changed since the look, and the ones `ready` carried without an inspection reading, which join where their inspection was then given or lapsed since the look (./view/summary, `changedSet` and `changedSetAfter`). What each says is worked out again from the lists the window holds (`changes`). */
   changed: { ids: [], unread: [] } as ChangedSet,
-  /** The cleared commit of the last way back's end the window found for each work item, by its id, so a way back's end is told once (./view/notifications, `pullRequestNotifications`). It is kept nowhere else, so a load starts with none. */
+  /** The cleared commit of the last way back's end told for each work item, by its id, so a way back's end is told once (../shared/notices, `pullRequestNotifications`): each that `ready` names as told already, and each the window found since. */
   wayBacksTold: new Map<number, string>(),
+  /** The last merge left to the person found for each work item, by its id, so one refusal is told once (../shared/merge-left, `mergeLeftNotifications`): each that `ready` names as told already, and each the window found since. */
+  mergesLeftTold: new Map<number, string>(),
   /** The work item whose view is on screen, or nothing while another screen is. It is kept nowhere else, so a reload opens on the summary or on the inbox. */
   viewing: undefined as number | undefined,
   /** The repository whose archived work items the archived screen lists: the one it was last opened on, or nothing before it was opened. */
@@ -122,8 +127,35 @@ export function request(): number {
 }
 
 /** The daemon's reason that the work item is held, as its lists now give it: null where nothing holds it, and undefined where the lists hold no such work item or come from a daemon of an earlier build, which sends none. */
-export function handHeldNow(workItemId: number): string | null | undefined {
+function handHeldNow(workItemId: number): string | null | undefined {
   return held.workItems.find((item) => item.id === workItemId)?.handHeld;
+}
+
+/** What held a work item as a read of it was asked, and whether that has changed since (`asksAgain`). */
+export interface HoldAtAsk {
+  handHeld: string | null | undefined;
+  moved: boolean;
+}
+
+/** What holds the work item now, for a read of it that is asked now. */
+export function holdAtAsk(workItemId: number): HoldAtAsk {
+  return { handHeld: handHeldNow(workItemId), moved: false };
+}
+
+/**
+ * Whether a read of a work item is to be asked again without the person,
+ * where `refused` says that its last ask was refused: once what holds the
+ * work item has changed since that ask, as where the worktree's folder went
+ * or came back (#1225, #2087). A part of a work item's view that keeps a
+ * refusal of such a read asks here each time it draws, and so at each list. A
+ * change seen while the ask was on its way is noted in `at`, so a refusal that
+ * arrives once the reason is back where it was is asked for again too. A new
+ * ask takes a new note, so at most one follows each refusal here, and what was
+ * read stands as it is.
+ */
+export function asksAgain(workItemId: number, at: HoldAtAsk, refused: boolean): boolean {
+  if (at.handHeld !== handHeldNow(workItemId)) at.moved = true;
+  return refused && at.moved;
 }
 
 export function byId<E extends HTMLElement = HTMLElement>(id: string): E {
@@ -495,6 +527,35 @@ function askedPart(question: AskedQuestion): HTMLElement {
   return element;
 }
 
+/** The row of a step left for the person, or of a kept finding: what it asks or what happens, "Mark taken" where `take` is given and it is left, how and its grounds, and, where `copyIssue` is given and the step holds one finding met outside the work item, "Copy issue", whose press hands it the issue (./view/kept-findings). */
+function stepElement(workItem: WorkItem, line: StepLine, take: ((stepId: number) => void) | undefined, copyIssue: ((issue: ProposedIssue) => void) | undefined): HTMLElement {
+  const head = row(part("does", line.does));
+  if (line.taken) head.append(part("taken", "Taken"));
+  else if (take) {
+    const button = document.createElement("button");
+    button.className = "quiet";
+    button.textContent = "Mark taken";
+    button.title = "Mark this step as taken";
+    button.dataset.keyboard = `take ${String(workItem.id)} ${String(line.id)}`;
+    button.addEventListener("click", () => take(line.id));
+    head.append(button);
+  }
+  // What the step asks, how and why are the words of the role that left it, plain text, never markup.
+  const element = item(line.taken ? "step taken" : "step", head, part("how", line.how), part("grounds", line.grounds));
+  element.dataset.step = String(line.id);
+  const step = workItem.steps?.find(({ id }) => id === line.id);
+  const issue = copyIssue === undefined || step === undefined ? null : findingIssue(step, workItem.branch, [workItem.worktree, held.repositories.find(({ id }) => id === workItem.repoId)?.folder ?? ""]);
+  if (copyIssue !== undefined && issue !== null) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet copy-issue", textContent: COPY_ISSUE, title: COPY_FINDING_SAYS });
+    button.dataset.keyboard = `copy-finding ${String(workItem.id)} ${String(line.id)}`;
+    // Each row's press reads the same, so a screen reader hears which finding it copies.
+    button.setAttribute("aria-label", `${COPY_ISSUE} of step ${String(line.id)}`);
+    button.addEventListener("click", () => copyIssue(issue));
+    element.append(button);
+  }
+  return element;
+}
+
 /**
  * What the preview and a view's right column say of a work item alike: what
  * its agent says, the questions it asks with their choices in place of its
@@ -519,7 +580,12 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * reads it, whose press hands `carry` the decision's id and the work item's
  * directory. Where `take` is given, each step left offers
  * "Mark taken", whose press hands `take` the step's id, and a step taken
- * reads "Taken" in either place. Where `runSetup` is given, the setup offers
+ * reads "Taken" in either place. Where `copyIssue` is given, a step that holds
+ * one finding met outside the work item offers "Copy issue", whose press hands
+ * `copyIssue` the issue. Where `kept` is given, which a view does and a preview
+ * does not, the kept findings stand after the decisions under a head of their
+ * own with their count and the press that opens the list and closes it, which
+ * `kept` holds. Where `runSetup` is given, the setup offers
  * "Run setup again" while it does not run, whose press calls `runSetup`
  * with the command the section names, whole, the one the daemon may then
  * run. Where `pick` is given, each place of the approval line that has
@@ -531,7 +597,7 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * Where `openInFiles` is given, each changed file's row holds "Open file"
  * after that button, whose press hands it the file's path.
  */
-export function detail(entry: Entry, gained: number, { reverse, carry, take, runSetup, pick, picked, openCommit, openFile, openInFiles }: { reverse?: (decisionId: number) => void; carry?: (decisionId: number, directory: string) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void; openInFiles?: (path: string) => void } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { reverse, carry, take, copyIssue, kept, runSetup, pick, picked, openCommit, openFile, openInFiles }: { reverse?: (decisionId: number) => void; carry?: (decisionId: number, directory: string) => void; take?: (stepId: number) => void; copyIssue?: (issue: ProposedIssue) => void; kept?: { open: boolean; toggle: () => void }; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void; openInFiles?: (path: string) => void } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
@@ -542,26 +608,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
   const took = tookUnmerged(entry.workItem);
   if (took) parts.push(part("took", took.says));
   const steps = stepLines(entry.workItem);
-  if (steps.length > 0) {
-    const lines = steps.map((line) => {
-      const head = row(part("does", line.does));
-      if (line.taken) head.append(part("taken", "Taken"));
-      else if (take) {
-        const button = document.createElement("button");
-        button.className = "quiet";
-        button.textContent = "Mark taken";
-        button.title = "Mark this step as taken";
-        button.dataset.keyboard = `take ${String(entry.workItem.id)} ${String(line.id)}`;
-        button.addEventListener("click", () => take(line.id));
-        head.append(button);
-      }
-      // What the step asks, how and why are the orchestrator's words, plain text, never markup.
-      const element = item(line.taken ? "step taken" : "step", head, part("how", line.how), part("grounds", line.grounds));
-      element.dataset.step = String(line.id);
-      return element;
-    });
-    parts.push(section("steps", heading(STEPS_HEAD), listOf(lines)));
-  }
+  if (steps.length > 0) parts.push(section("steps", heading(STEPS_HEAD), listOf(steps.map((line) => stepElement(entry.workItem, line, take, copyIssue)))));
   // The sentence of a branch git did not finish making stands above those of the commits, since no word is committed before the branch stands. Git's words in it are plain text, never markup.
   const unmade = branchOwedSays(entry.workItem);
   if (unmade !== null) parts.push(part("word-owed branch-owed failed", unmade));
@@ -587,7 +634,9 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
       }
       // What was decided, its grounds and a person's message are plain text, never markup.
       // A heavy decision says why it is costly to undo under what was decided, and stands first in the list.
-      const element = item(line.reversed ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds));
+      const element = item(line.reversed ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds), ...(line.read ? [part("read", line.read)] : []));
+      // The view finds the decision by it, to tell when the person was shown it (./decisions-in-sight).
+      if (line.heavy) element.dataset.heavy = String(line.id);
       if (line.reversed) element.append(part("reversal", line.reversed.head), part("message", line.reversed.message));
       const late = line.late;
       if (late) element.append(part("late", late.says));
@@ -604,6 +653,16 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, run
     });
     // The reader's reason is plain text, never markup.
     parts.push(section("decisions", heading(DECISIONS_HEAD), ...(lines.length > 0 ? [listOf(lines)] : []), ...unread.map((text) => part("unread", text))));
+  }
+  // The kept findings stand after the decisions, so the list pushes none of them, open or closed.
+  const keeps = kept === undefined ? [] : keptLines(entry.workItem);
+  if (kept !== undefined && keeps.length > 0) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: kept.open ? "Hide" : "Show", title: kept.open ? KEPT_HIDES : KEPT_SHOWS });
+    button.setAttribute("aria-expanded", String(kept.open));
+    button.setAttribute("aria-label", `${kept.open ? "Hide" : "Show"} ${KEPT_HEAD.toLowerCase()}`);
+    button.dataset.keyboard = `kept ${String(entry.workItem.id)}`;
+    button.addEventListener("click", kept.toggle);
+    parts.push(section("kept", heading(KEPT_HEAD, part("sum", String(keeps.length)), button), ...(kept.open ? [listOf(keeps.map((line) => stepElement(entry.workItem, line, take, copyIssue)))] : [])));
   }
   const commits = commitLines(entry.workItem, gained, Date.now());
   if (commits) {

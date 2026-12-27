@@ -27,7 +27,12 @@ describe("what a merge held on the base's tip owes", () => {
   it("names the base and each path in conflict where git cannot merge the base alone and the chain hands no such merge over, and says Owlery merged nothing and the merge is the person's (A4, #920's A6)", () => {
     expect(conflictSays("release/x", ["a.txt", "b c.txt"])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict at `a.txt`, `b c.txt`, so Owlery merged nothing and the merge of the base is yours.");
     expect(conflictSays("release/x", [])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict, so Owlery merged nothing and the merge of the base is yours.");
-    expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] } }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]) });
+    expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] } }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]), personHold: "base" });
+    // Where no read said whether the chain hands the merge over, nothing says that it is the person's.
+    expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] }, hands: { unread: "fatal: bad object." }, rests: true }))).toEqual({
+      merges: false,
+      held: "Git cannot merge release/x into the branch alone, as it stops in conflict at `a.txt`. Owlery could not read whether that merge goes to the work item's crafter, so it merged nothing and asks again at a later read: fatal: bad object.",
+    });
   });
 
   it("owes the merge of a base git cannot merge alone where the work item's chain hands it to the crafter, with the tip's sentence until it is made, as a merge git can make (#920's A1, A9)", () => {
@@ -41,7 +46,7 @@ describe("what a merge held on the base's tip owes", () => {
     expect(limitHoldsSays("release/x", [])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict. The merge goes to the work item's crafter once the usage limit its chain waits for lets the chain go on.");
     const conflict = { merges: false as const, paths: ["a.txt"] };
     expect(bringUpOf(reads({ test: conflict, hands: true, rests: true }))).toEqual({ merges: false, held: limitHoldsSays("release/x", ["a.txt"]) });
-    expect(bringUpOf(reads({ test: conflict, rests: true }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]) });
+    expect(bringUpOf(reads({ test: conflict, rests: true }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]), personHold: "base" });
     expect(bringUpOf(reads({ rests: true }))).toEqual({ merges: true, held: TIP });
   });
 
@@ -148,6 +153,15 @@ describe("the reads of a turn's holder that pass it over (#1903 H1, H2)", () => 
     expect(reads1903([running(), 0], [running("b"), 5], [running("b"), 10.9], [running("b"), 11])).toEqual([null, null, null, "running"]);
     expect(reads1903([running(), 0], [none, 1], [running(), 7], [running(), 13])).toEqual([null, null, null, "running"]);
     expect(reads1903([running(), 0], [unanswered, 3], [running(), 6])).toEqual([null, null, "running"]);
+  });
+});
+
+describe("the turn of a holder whose merge's end no read has said (#1641 M6)", () => {
+  it("is passed over by no number of reads GitHub did not answer, though another work item asked, and counts from none again at the first read that answers", () => {
+    const left = { ...NO_READS, unread: true, asked: true };
+    expect(holderRead(left, { is: "unanswered" }, 0, CHECKS_LIMIT_MS)).toEqual({ reads: left, passes: null });
+    expect(holderRead(left, { is: "none" }, 0, CHECKS_LIMIT_MS)).toEqual({ reads: { ...NO_READS, empty: true }, passes: null });
+    expect(holderRead(left, { is: "running", head: "a" }, 5, CHECKS_LIMIT_MS)).toEqual({ reads: { ...NO_READS, running: { head: "a", since: 5 } }, passes: null });
   });
 });
 

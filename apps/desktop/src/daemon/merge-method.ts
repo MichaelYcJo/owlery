@@ -5,7 +5,8 @@
 // methods come with its default branch from one `gh repo view`
 // (`github.ts#repositoryFacts`, which reads them with `repositoryMethods`), and
 // `readMergeMethod` reads the rules on the branch through the person's `gh` in
-// a work item's worktree, with one `gh api`. It stores nothing, and it never
+// a work item's worktree, with one `gh api`, whose answer also gives the
+// status checks those rules require (#1641's M3). It stores nothing, and it never
 // throws: a call that fails, or an answer it cannot read, gives no method and
 // a sentence that names the base.
 import type { MergeMethod, RepositoryMethods } from "./chain/pull-request";
@@ -17,8 +18,14 @@ export const METHOD_FIELDS = "squashMergeAllowed,mergeCommitAllowed,rebaseMergeA
 /** The methods in the order the first that stays is taken where the person's default is not among them. */
 const ORDER: readonly MergeMethod[] = ["squash", "merge", "rebase"];
 
-/** What the read gives: the method, or none and the sentence that says why and names the base. */
-export type MergeMethodRead = { method: MergeMethod; why: null } | { method: null; why: string };
+/** A status check a rule on the base requires before a merge: its name as GitHub lists it among a head's checks, and the id of the one GitHub App whose runs of it the rule counts, or null where it counts any. */
+export interface RequiredCheck {
+  context: string;
+  app: number | null;
+}
+
+/** What the read gives: the method, with the status checks the base's rules require where they require any, which hold no merge back here and name what is missing where GitHub refused one (`merge-end.ts`); or none and the sentence that says why and names the base. */
+export type MergeMethodRead = { method: MergeMethod; why: null; required?: readonly RequiredCheck[] } | { method: null; why: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -56,6 +63,15 @@ function rulesAllow(value: unknown): readonly MergeMethod[] | null {
   return left;
 }
 
+/** The status checks the rules on a branch require, from the same answer (`rulesAllow`): each entry of each rule of the type `required_status_checks` that names a check. An entry that does not read is left out, since a check named here is one a person looks for. */
+function rulesRequire(value: unknown): RequiredCheck[] {
+  if (!Array.isArray(value)) return [];
+  return (value as unknown[]).flatMap((rule) => {
+    if (!isRecord(rule) || rule.type !== "required_status_checks" || !isRecord(rule.parameters) || !Array.isArray(rule.parameters.required_status_checks)) return [];
+    return (rule.parameters.required_status_checks as unknown[]).flatMap((entry) => (isRecord(entry) && typeof entry.context === "string" ? [{ context: entry.context, app: typeof entry.integration_id === "number" ? entry.integration_id : null }] : []));
+  });
+}
+
 /**
  * The method of a merge into `base`, from the repository's methods and the
  * rules on `base`: of the methods that both allow, the person's default where
@@ -88,17 +104,22 @@ function parsed(text: string): unknown {
 }
 
 /**
- * Reads the method of a merge into `base`, given the repository's methods,
+ * Reads the method of a merge into `base` and the status checks its rules
+ * require, given the repository's methods,
  * through the person's `gh`: `gh api repos/{owner}/{repo}/rules/branches/<base>`,
  * with the base as GitHub names it, in the folder `read` runs in.
  */
 export async function readMergeMethod(read: GhRead, base: string, repository: RepositoryMethods): Promise<MergeMethodRead> {
   let rules: readonly MergeMethod[] | null;
+  let answer: unknown;
   try {
-    rules = rulesAllow(parsed(await read("api", `repos/{owner}/{repo}/rules/branches/${branchPath(base)}`, [])));
+    answer = parsed(await read("api", `repos/{owner}/{repo}/rules/branches/${branchPath(base)}`, []));
+    rules = rulesAllow(answer);
   } catch (error) {
     return unreadable(base, said(error));
   }
   if (rules === null) return unreadable(base, "gh api printed no rules Owlery reads");
-  return mergeMethodOf(base, repository, rules);
+  const found = mergeMethodOf(base, repository, rules);
+  const required = rulesRequire(answer);
+  return found.method === null || required.length === 0 ? found : { ...found, required };
 }

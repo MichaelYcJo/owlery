@@ -8,7 +8,8 @@
 // pane's start and the messages, in their order. A refusal is thrown as an
 // error whose message is the sentence the client is sent.
 import type { WorktreeSetup } from "../shared/protocol-work-item";
-import { INCLUDE_FILE, SETUP_FILE } from "./worktree-setup";
+import { INCLUDE_FILE } from "./included-paths";
+import { SETUP_FILE } from "./worktree-setup";
 
 /** The fields of a client's `runSetup` the decision reads, each as the client sent it. */
 export interface SetupAgainMessage {

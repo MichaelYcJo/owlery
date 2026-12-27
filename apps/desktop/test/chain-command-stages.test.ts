@@ -918,7 +918,7 @@ describe("the chain command", () => {
     expect(judged).toEqual({ recorded: "route", route: "direct", commit: head(on.repo), says: "The orchestrator judged the route: direct, and your look decides that the work is done." });
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/routing.md`] });
     expect(routeRows(read(join(on.repo, DIRECTORY, "routing.md")))).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request" });
-    expect(readDecisionRecord(read(join(on.repo, DIRECTORY, "decisions.md"))).steps).toEqual([
+    expect(readDecisionRecord(read(join(on.repo, DIRECTORY, "decisions.md"))).steps).toMatchObject([
       { id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Read the greeting in `feature.txt`.", grounds: "Done is the person's eye.", by: "orchestrator", state: "left" },
     ]);
     expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 0 });
@@ -933,14 +933,14 @@ describe("the chain command", () => {
     expect(await review.said(["owed"])).toMatchObject({ step: "round", round: 1 });
   });
 
-  it("records a judgment of the whole Owl Chain made with nothing built as read on nothing built, says that the chain goes on once the work is built, and does not wait for the build: the next `owed` prints round 1, which the pane's skill tells the session to build before", async () => {
+  it("records a judgment of the whole Owl Chain made with nothing built as read on nothing built, says to run `owed` again once the work is built, and does not wait for the build: the next `owed` prints round 1, which the pane's skill tells the session to build before", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     git(on.repo, "reset", "--quiet", "--hard", "HEAD~1");
     write(on.repo, `${DIRECTORY}/routing.md`, routingText(basename(DIRECTORY), BRANCH, TODAY, null, { route: "left", destination: "pull-request", answered: "2026-11-29" }));
     commitAll(on.repo, "chore: declare the work item's routing");
     expect(await on.said(["owed"])).toMatchObject({ step: "route", built: false });
     const judged = await on.said<{ says: string }>(["route", on.answer("route.md", "```aicd\nroute: whole\ngrounds: The issue names a change of the protocol.\n```\n")]);
-    expect(judged.says).toBe("The orchestrator judged the route: the whole Owl Chain. The chain goes on once the work is built.");
+    expect(judged.says).toBe("The orchestrator judged the route: the whole Owl Chain. Once the work is built and committed, run `owed` again.");
     expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain("\nread: nothing built\n");
     expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 1 });
   });

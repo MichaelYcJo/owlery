@@ -4,7 +4,7 @@
 // it from what the daemon kept, with no second pass, before the round that
 // reads the merge; and a second refusal takes the record back, says why in the
 // record of decisions, and leaves the merge, which the round reads, with the
-// step and the question of the pass, unless the branch lost the merge. The pass
+// question of the pass, and its step unless the branch lost the merge. The pass
 // itself stands in `daemon-merge-pass.test.ts`, and its world in
 // `merge-pass-world.ts`. The other stages stand in `chain-stage-cut.test.ts`,
 // `chain-frame-cut.test.ts`, `chain-build-cut.test.ts` and
@@ -104,7 +104,7 @@ describe("a merge record whose commit was cut or refused", () => {
     expect(w.proofed.at(-1)).toContain(merged.slice(0, 7));
   });
 
-  it("is taken back with its step and its question where the branch was put back to before the merge, which the pass owes again (S7, H4)", async () => {
+  it("is taken back with its step, and leaves its question in the record, where the branch was put back to before the merge, which the pass owes again (S7, H4, #2009, S5)", async () => {
     const w = await conflicting();
     refuseOnce(w.a.worktree, SUBJECT);
     const c = await w.start();
@@ -116,6 +116,6 @@ describe("a merge record whose commit was cut or refused", () => {
     await c.until(() => (under(w.a.worktree, CUT_STAGE_SUBJECT).length === 1 && c.workItem(w.a.id)?.chain?.state !== "running" ? true : undefined));
     const [said = ""] = under(w.a.worktree, CUT_STAGE_SUBJECT);
     const { decisions, steps, stageQuestions } = w.at(said);
-    expect([decisions.map(({ decided }) => decided), steps, stageQuestions]).toEqual([["The fix pass of round 1 runs again whole, since its first answer was not committed."], [], []]);
+    expect([decisions.map(({ decided }) => decided), steps, stageQuestions.map(({ asks }) => asks)]).toEqual([["The fix pass of round 1 runs again whole, since its first answer was not committed."], [], ["Which greeting stands first?"]]);
   });
 });

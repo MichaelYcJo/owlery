@@ -20,7 +20,7 @@ import { ORCHESTRATOR, type Ruling, convergenceDecided, foldDecided } from "./ch
 import { INSPECTION_RULING_SUBJECT, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { followUpStep, settlementDecided, settlementGrounds, settlementHeavy } from "./chain/settlement";
 import { weighingDecided } from "./chain/should-weighing";
-import { stageRulingGrounds } from "./chain/stage-questions";
+import { stageRulingGrounds } from "./chain/stage-rulings";
 import type { Settled } from "./chain/step";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import type { RecordSubject } from "./daemon-record";
@@ -153,7 +153,7 @@ export function rulingStage(asked: Asker, round: number): { by: "proofer" | "cra
  * of `inspection.md`, and each ruling's grounds then open with them (`chain/inspector-ruling.ts#rulingGrounds`).
  * A question of `asks` that the record of decisions holds as a stage's gives
  * its `id`, and the grounds of its ruling open with that
- * (`chain/stage-questions.ts#stageRulingGrounds`). The commit's subject is the
+ * (`chain/stage-rulings.ts#stageRulingGrounds`). The commit's subject is the
  * judgment during the build of the phase for a build's questions,
  * `INSPECTION_RULING_SUBJECT` for an inspector's, and the judgment after the
  * round otherwise. No rulings give the commit alone, which carries a ruling

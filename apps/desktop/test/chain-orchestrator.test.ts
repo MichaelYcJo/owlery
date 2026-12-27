@@ -503,15 +503,17 @@ describe("a judgment's prompt", () => {
     expect(costsOf([entry(1, "gate", 1, 1, null, { usage: null, stage: { role: null, stage: "gate" } })])).toBe("no review round; rounds, fix passes and judgments $0.00; broad gate and inspection $0.00");
   });
 
-  it("names the judgment of the route in the chain's sentences, and says what it judged, that the route is asked in the batch where its commit wrote the route question, built or not, and otherwise that the chain goes on once the work is built where nothing is", () => {
+  it("names the judgment of the route in the chain's sentences, and says what it judged, that the route is asked in the batch where its commit wrote the route question, built or not, and otherwise, where nothing is built, to start the chain again once the work is, or in a pane to run `owed` again", () => {
     expect(stageName("route", 0)).toBe("The orchestrator's judgment of the route");
     expect(stoppedSays("route", 0, "its answer names no route")).toBe("The orchestrator's judgment of the route failed: its answer names no route.");
-    expect(routeJudgedSays("inspection", false, false)).toBe("The orchestrator judged the route: the inspection alone. The chain goes on once the work is built.");
+    expect(routeJudgedSays("inspection", false, false)).toBe("The orchestrator judged the route: the inspection alone. Once the work is built, start the chain again.");
+    expect(routeJudgedSays("inspection", false, false, true)).toBe("The orchestrator judged the route: the inspection alone. Once the work is built and committed, run `owed` again.");
+    expect(routeJudgedSays("whole", true, false, true)).toBe(routeJudgedSays("whole", true, false));
     expect(routeJudgedSays("whole", true, false)).toBe("The orchestrator judged the route: the whole Owl Chain.");
     expect(routeJudgedSays("inspection", false, true)).toBe("The orchestrator judged the route: the inspection alone. The route is asked in the work item's batch, on the question screen.");
     expect(routeJudgedSays("whole", true, true)).toBe("The orchestrator judged the route: the whole Owl Chain. The route is asked in the work item's batch, on the question screen.");
     expect(routeJudgedSays("review", true, false)).toBe("The orchestrator judged the route: the review alone, which ends at the branch.");
     expect(routeJudgedSays("direct", true, false)).toBe("The orchestrator judged the route: direct, and your look decides that the work is done.");
-    expect(routeJudgedSays("direct", false, false)).toBe("The orchestrator judged the route: direct, and your look decides that the work is done. The chain goes on once the work is built.");
+    expect(routeJudgedSays("direct", false, false)).toBe("The orchestrator judged the route: direct, and your look decides that the work is done. Once the work is built, start the chain again.");
   });
 });

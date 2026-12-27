@@ -283,6 +283,8 @@ class PortError extends Error {
 class DebugSession {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
+  /** Each point a mouse event was sent to, in the order sent. */
+  readonly pointerSent: Point[] = [];
 
   private constructor(private readonly socket: WebSocket) {
     socket.addEventListener("message", (event) => {
@@ -310,6 +312,7 @@ class DebugSession {
     const call = describeCall(method, params);
     const refused = endedCall(call);
     if (refused !== undefined) return Promise.reject(refused);
+    if (method === "Input.dispatchMouseEvent") this.pointerSent.push({ x: Number(params.x), y: Number(params.y) });
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
       this.pending.set(id, { call, resolve: resolve as (result: unknown) => void, reject });
@@ -521,6 +524,11 @@ export class BuiltApp {
   rawInput<T = unknown>(method: string, params: Record<string, unknown>): Promise<T> {
     if (!isInput(method)) throw new Error(NOT_INPUT_SAYS(method));
     return this.page.call<T>(method, params);
+  }
+
+  /** Each point of the page the harness sent a mouse event to, a press's and a hover's among them, in the order sent, which tells the harness's moves from others (`pointer-notes.ts`). */
+  get pointerSent(): readonly Point[] {
+    return this.page.pointerSent;
   }
 
   /** The page's session as the presses call it. */

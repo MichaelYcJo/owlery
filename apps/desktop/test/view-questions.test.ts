@@ -4,7 +4,7 @@ import { approvalPlaces } from "../src/renderer/view/approval-line";
 import { viewFacts } from "../src/renderer/view/facts";
 import { inboxGroups, inboxLine, inboxSummary, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { batchWait } from "../src/shared/line-state";
-import { batchNotifications, parkNotifications } from "../src/renderer/view/notifications";
+import { batchNotifications, parkNotifications } from "../src/shared/notices";
 import { answersFor, askedSection, batchAnswers, batchSection, questionKey, questionsCount, questionScreen } from "../src/renderer/view/questions";
 import { parkedWith } from "../src/shared/work-item-reads";
 import { requestBatch } from "../src/shared/batch";

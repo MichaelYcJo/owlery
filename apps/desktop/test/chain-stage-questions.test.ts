@@ -8,7 +8,8 @@
 // stopped, a cleared inspection over such a question, and a merge of the base
 // after it. The cases of the first group have a stage ask, and those of the
 // others commit the question themselves, as a head that holds one stands. A
-// stage whose commit was cut is `chain-stage-cut.test.ts`'s. Which questions lack a ruling is `stage-questions.test.ts`'s, the
+// stage whose commit was cut is `chain-stage-cut.test.ts`'s, and one that failed
+// on what it left `chain-failed-questions.test.ts`'s. Which questions lack a ruling is `stage-questions.test.ts`'s, the
 // step's place in the order `chain.test.ts`'s and `chain-skeletons.test.ts`'s,
 // and a pane at the step `chain-command-ruling.test.ts`'s. Every session runs
 // on the fake adapter with the suite's stand-in for `gh`, and no case starts

@@ -21,7 +21,7 @@ import { branchReadChange } from "./branch-read-change";
 import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
 import { ROUTING_TRAILERS_READ } from "./chain/record-names";
-import { recordedBase, takenWorkSays } from "./chain/standing";
+import { buildAt, buildOwedAt, recordedBase, takenWorkSays } from "./chain/standing";
 import type { QueueChange } from "./change-queue";
 import { blobAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
@@ -29,16 +29,19 @@ import type { RepositoriesSubject } from "./daemon-repositories";
 import { cutText } from "./daemon-text";
 import type { WordSubject } from "./daemon-word";
 import type { BranchReading } from "./daemon-work-items";
-import { standing } from "./diff-reads";
+import { whileStanding } from "./diff-reads";
 import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, workItemInspection } from "./inspection-state";
 import type { LateReversalsSubject } from "./late-reversals";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
+import type { HeldTold } from "./held-told";
 import { basePrefix } from "./hotfix-prefix";
 import { namedCheck, testRunnerAt } from "./test-runner";
 import { type RecordPlace, placePath, placeStood } from "./record-source";
+import { rootlessAt } from "./records-place";
+import { restsOnWork } from "./prerequisite-hold";
 import { restingOnHold } from "./request-hold";
 import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
@@ -100,11 +103,11 @@ export interface ReadsUses {
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the reads call, by the name the root holds each subject under. */
-  record: Pick<RecordSubject, "readRecord" | "readAtHead" | "goneByHand" | "placeOf" | "flushTimes">;
+  record: Pick<RecordSubject, "judgeAtHead" | "readRecord" | "readAtHead" | "goneByHand" | "placeOf" | "flushTimes">;
   repositories: Pick<RepositoriesSubject, "readRecords">;
   word: Pick<WordSubject, "readOwedAt">;
-  /** Whether why a person's hand act is held in a work item reads otherwise now than in the list it was last given in (`daemon-work-items.ts#WorkItemsSubject.heldMoved`). */
-  workItems: { heldMoved: (held: Held) => boolean };
+  /** What the clients were told of why a person's hand act is held in a work item. */
+  heldTold: Pick<HeldTold, "moved" | "saysGone">;
   /** Reads the merged commit of a work item with a reversed decision, and answers whether its late reversals read otherwise (`late-reversals.ts#LateReversalsSubject.read`). */
   lateReversals: Pick<LateReversalsSubject, "read">;
   /** Sends one client a message. */
@@ -113,6 +116,8 @@ export interface ReadsUses {
   broadcastInbox: () => void;
   /** Starts the chains a request's batch held, where it no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). */
   startRequest: (request: number) => void;
+  /** Has the hold of a repository's chains that rest on the work their build is built after read again (`daemon-prerequisites.ts#PrerequisitesSubject.readAgain`). */
+  readAgain: (repositoryId: number) => void;
   /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
   queueChange: QueueChange;
   /** Reads a work item's workflow at a commit, whose skeleton the reading of its inspection and of its route asks the step of (`workflow-choice.ts#workflowReader`). */
@@ -142,8 +147,9 @@ export class ReadsSubject {
   private readonly record: ReadsUses["record"];
   private readonly repositories: ReadsUses["repositories"];
   private readonly word: ReadsUses["word"];
-  private readonly workItems: ReadsUses["workItems"];
+  private readonly heldTold: ReadsUses["heldTold"];
   private readonly startRequest: ReadsUses["startRequest"];
+  private readonly readAgain: ReadsUses["readAgain"];
   private readonly lateReversals: ReadsUses["lateReversals"];
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
@@ -164,8 +170,9 @@ export class ReadsSubject {
     this.branchReads = uses.branchReads;
     this.isClosed = uses.isClosed;
     this.record = uses.record;
-    this.workItems = uses.workItems;
+    this.heldTold = uses.heldTold;
     this.startRequest = uses.startRequest;
+    this.readAgain = uses.readAgain;
     this.lateReversals = uses.lateReversals;
     this.repositories = uses.repositories;
     this.word = uses.word;
@@ -222,7 +229,7 @@ export class ReadsSubject {
    * every client where a count changed, a branch's head moved, the facts of a head were read again, a record
    * reads otherwise, a repository's records place is another, what a
    * work item's owed commit waits for changed, its late reversals changed or why a person's hand act is
-   * held reads otherwise than in the list last given, as where the work
+   * held reads otherwise than a client was told (`held-told.ts#HeldTold.moved`), as where the work
    * item's folder went or came back (#1225). An archived
    * work item keeps what was last read of its branch and of its record, and its merged commit is asked for until it was read once. The
    * records on disk are read first and without a wait, so a `ready` that goes
@@ -262,7 +269,7 @@ export class ReadsSubject {
     // Every repository is read, so `some` is not what gathers the answers: it would stop at the first that changed.
     const placed = this.store.repositories().map((repository) => this.repositories.readRecords(repository));
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
-    const held = open.map((each) => this.workItems.heldMoved(each));
+    const held = open.map((each) => this.heldTold.moved(each));
     // An archived work item is read too, until one read of it succeeded, since its preview says that the merged commit does not hold a reversal, or may not.
     const late = await Promise.all(this.store.workItems().map((each) => this.lateReversals.read(each)));
     if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true) || late.includes(true)) this.broadcastInbox();
@@ -285,13 +292,13 @@ export class ReadsSubject {
    * base branch and behind it is counted at every read, since the base moves
    * by itself, and a base that moved while the head stayed is a change. The
    * commits, the changed files, the inspection the head holds
-   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), what came back from its pull request on its way back, read after the inspection too (`cameBackOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`builtOf`) are read only where the head is another
+   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), what came back from its pull request on its way back, read after the inspection too (`cameBackOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many of its commits are not the records' alone (`buildCommitsOf`), whether it holds a build (`builtOf`) and whether a crafter's build is owed there (`buildOwedOf`) are read only where the head is another
    * commit than the one they were last read at, or where the place of the work
    * item's records (`daemon-record.ts#RecordSubject.placeOf`) names another
    * directory than the one that read was made by, or names one where that read
    * was made by none, as after the branch of a work item whose folder is gone
    * by hand was read, or a folder that was gone stands again, and so is the base's hotfix prefix
-   * (`hotfix-prefix.ts#basePrefix`); the changed files and that prefix are read again too where the
+   * (`hotfix-prefix.ts#basePrefix`); the changed files, that prefix and whether a build stands are read again too where the
    * distance from the base changed while the head stayed (`changesOf`), and an
    * inspection that stands there, with the marks and what came back, where the
    * count ahead did, since the base gained commits of the branch then and the
@@ -316,6 +323,11 @@ export class ReadsSubject {
    * writing. Where git itself failed, the read finds no branch
    * (`branch-since-base.ts#readBranches`) and is taken so, and the next read
    * brings the branch back.
+   *
+   * A read taken that finds the head moved since the read before has the hold
+   * of a chain that rests on the work its build is built after read again
+   * (`readAgain`), so a commit a person makes by hand that changes the plan's
+   * block writes the wait's list again or starts the chain.
    */
   async readBranch({ repository, item }: Held, given?: BranchReadOf): Promise<boolean> {
     // A work item from before the base commit was recorded has nothing to count from.
@@ -350,22 +362,27 @@ export class ReadsSubject {
       this.aheadCounts.set(item.id, distance);
       this.commitCounts.set(item.id, count);
       if (reading === undefined) this.branches.delete(item.id);
-      else this.branches.set(item.id, reading);
+      else {
+        this.branches.set(item.id, reading);
+        if (held !== undefined && held.head !== reading.head) this.record.judgeAtHead(item.id);
+      }
       return true;
     };
     // A base that moved while the head stayed can move the commit the two last share, as where the base took commits of the branch, and the changed files are read from that commit, so they are read again at the head that stayed. Such a move changes the count ahead, so a distance that stayed asks no read. An inspection can lapse at such a move too (`base-gained.ts`), so where the count ahead changed it is read again with what is read by it.
     if (change.head.kind === "same" || change.head.kind === "count") {
       const inspected = held !== undefined && place !== null && held.inspection !== null && distance?.ahead !== this.aheadCounts.get(item.id)?.ahead ? this.inspectedOf(item, held.head, place) : null;
-      const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected]) : null;
-      return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1], ...based[2] }) && (change.distance || change.head.kind === "count");
+      const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected, place === null && held.directory !== null ? held.built : this.builtOf(item, repo, baseCommit, held.head, distance !== null, place)]) : null;
+      return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1], built: based[3], ...based[2] }) && (change.distance || change.head.kind === "count");
     }
     // A branch that is gone takes what was read of it with it.
     if (change.head.kind === "gone") return take(undefined);
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, built, prefix] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.builtOf(item, repo, baseCommit, moved, count, place), basePrefix(repo, item.baseBranch)]);
+    const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, committed, prefix, rootless, built, buildOwed] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.buildCommitsOf(item, repo, baseCommit, moved, count, place), basePrefix(repo, item.baseBranch), rootlessAt(repo, moved), this.builtOf(item, repo, baseCommit, moved, distance !== null, place), this.buildOwedOf(item, moved, place)]);
     // The counts are kept here, with what was read at their head, and not before the reading: a client told of another change while git answered is sent the counts and the reading of one head.
-    if (!take({ head: moved, commits, changes, ...inspected, route, reviewed, roles, skeleton, workflow, took, buildCommits: built, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
+    if (!take({ head: moved, commits, changes, ...inspected, route, reviewed, rootless, roles, skeleton, workflow, took, buildCommits: committed, built, buildOwed, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
+    // A commit can change the block of the plan the hold reads, and no write of the store tells of it.
+    if (held !== undefined && held.head !== moved && restsOnWork(item)) this.readAgain(repository.id);
     if (inspected.inspection?.state === "cleared") this.noteCleared(item, repo, inspected.inspection.commit);
     return true;
   }
@@ -387,12 +404,39 @@ export class ReadsSubject {
    * head, where there is no place, and so for a work item
    * with no branch yet. Null where git could not say, which the log then says.
    */
-  private async builtOf(item: Held["item"], repo: string, baseCommit: string, head: string, count: number | null, place: RecordPlace | null): Promise<number | null> {
+  private async buildCommitsOf(item: Held["item"], repo: string, baseCommit: string, head: string, count: number | null, place: RecordPlace | null): Promise<number | null> {
     try {
       return place === null ? count : await buildCommits(repo, baseCommit, head, placePath(place));
     } catch (error) {
       console.error(`the build's commits of work item ${String(item.id)} were not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;
+    }
+  }
+
+  /**
+   * Whether a head of the work item's branch holds a build, by the reading
+   * the chain's order stands on (`chain/standing.ts#buildAt`), in the work
+   * item's own directory, the one `place` names, and at any path where there
+   * is no place. `baseNamed` says that the read of where the branch stands
+   * found the stored base, so no process asks for its commit again. Null where
+   * git could not say, which the log then says.
+   */
+  private async builtOf(item: Held["item"], repo: string, baseCommit: string, head: string, baseNamed: boolean, place: RecordPlace | null): Promise<boolean | null> {
+    try {
+      return await buildAt(place?.folder ?? repo, place?.directory ?? null, head, [item.baseBranch, baseCommit], new Map([baseCommit, ...(baseNamed && item.baseBranch !== null ? [item.baseBranch] : [])].map((base) => [base, base] as const)));
+    } catch (error) {
+      console.error(`whether work item ${String(item.id)} holds a build was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  /** Whether a crafter's build is owed at a head of the work item's branch, by the records the chain's order reads it from (`chain/standing.ts#buildOwedAt`), in the work item's own directory, the one `place` names. False where there is no place, and where git could not say, which the log then says. */
+  private async buildOwedOf(item: Held["item"], head: string, place: RecordPlace | null): Promise<boolean> {
+    try {
+      return place !== null && (await buildOwedAt(place.folder, place.directory, head));
+    } catch (error) {
+      console.error(`whether work item ${String(item.id)} owes a build was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
     }
   }
 
@@ -557,22 +601,45 @@ export class ReadsSubject {
     void read.finally(() => this.branchReads.delete(read));
   }
 
-  /** Sends a client the records of a work item's inspection sheet, read at its head in the place of its records (`daemon-record.ts#RecordSubject.placeOf`), at its `readBackRecords`. It answers that the worktree is gone where the folder is gone and there is no such place. */
+  /** Has the lists tell every client that a work item's folder is gone, where one was told otherwise, and answers whether they say so: not where the folder was back as the lists were composed. A daemon that closed tells nobody (`diff-reads.ts#whileStanding`, #1225). */
+  tellGone(held: Held): boolean {
+    if (this.closed || this.heldTold.saysGone(held)) return true;
+    this.broadcastInbox();
+    return this.heldTold.saysGone(held);
+  }
+
+  /**
+   * What `read` gives of a work item's records at their place
+   * (`daemon-record.ts#RecordSubject.placeOf`), null where they have none. Where
+   * that place is not the repository's own folder, the read is one of the
+   * worktree: it is refused as one of a worktree that is gone once the lists
+   * say so, or made again (`diff-reads.ts#whileStanding`), at the place the
+   * records have then. A worktree that is gone gives no place, and an answer
+   * from there would say that the head holds no records.
+   */
+  private atRecords<T>(held: Held, read: (place: RecordPlace | null) => Promise<T>): Promise<T> {
+    const { worktree } = held.item;
+    const kept = this.record.placeOf(held);
+    if (kept !== null && kept.folder !== worktree) return read(kept);
+    return whileStanding(worktree, () => read(this.record.placeOf(held)), () => this.tellGone(held), "the records of its stages");
+  }
+
+  /** Sends a client the records of a work item's inspection sheet, read at its head in the place of its records (`atRecords`), at its `readBackRecords`. */
   readBackRecords(socket: WebSocket, message: Extract<ClientMessage, { type: "readBackRecords" }>): void {
     const answer = async (): Promise<void> => {
       try {
         const held = this.store.workItem(message.workItemId);
         if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
         const { item } = held;
-        const place = this.record.placeOf(held);
-        // The records are found through the work item's directory, so an answer with neither a place nor the folder would say that the head holds none.
-        if (place === null) standing(item.worktree, "the records of its stages");
-        const head = await recordsHead(held);
-        // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
-        const records = place === null ? noBackRecords(head) : await backRecords(place.folder, place.directory, head, await workItemInspection(item, head, this.workflowOf, place));
-        // The base the chain reads the branch against says which check runs the suite, as in the pull request's body, and no record at the head does.
-        const runner = namedCheck(await testRunnerAt(place?.folder ?? item.worktree, [place === null ? null : await recordedBase(place.folder, place.directory, head), item.baseBranch, item.baseCommit]));
-        this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsSent({ ...records, ...(runner === null ? {} : { testRunner: runner }) }) });
+        const records = await this.atRecords(held, async (place) => {
+          const head = await recordsHead(held);
+          // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
+          const read = place === null ? noBackRecords(head) : await backRecords(place.folder, place.directory, head, await workItemInspection(item, head, this.workflowOf, place));
+          // The base the chain reads the branch against says which check runs the suite, as in the pull request's body, and no record at the head does.
+          const runner = namedCheck(await testRunnerAt(place?.folder ?? item.worktree, [place === null ? null : await recordedBase(place.folder, place.directory, head), item.baseBranch, item.baseCommit]));
+          return backRecordsSent({ ...read, ...(runner === null ? {} : { testRunner: runner }) });
+        });
+        this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -580,7 +647,7 @@ export class ReadsSubject {
     void answer();
   }
 
-  /** Sends a client the text of one file of a work item's directory, read at its head in the place of its records, as `readBackRecords` reads them, at its `readRecordFile`. */
+  /** Sends a client the text of one file of a work item's directory, read at its head in the place of its records (`atRecords`), at its `readRecordFile`. */
   readRecordFile(socket: WebSocket, message: Extract<ClientMessage, { type: "readRecordFile" }>): void {
     const answer = async (): Promise<void> => {
       try {
@@ -590,14 +657,16 @@ export class ReadsSubject {
         // The path is a client's, so it is read as whatever arrived.
         const path: unknown = message.path;
         if (!insideDirectory(path)) throw new Error(`Owlery reads a record only inside the work item's directory, and \`${String(path)}\` is not inside it.`);
-        const place = this.record.placeOf(held);
-        if (place === null) standing(item.worktree, "the records of its stages");
-        if (place === null) throw new Error(`The worktree of work item ${String(item.id)} holds no directory of its own, so it holds no record.`);
-        const head = await recordsHead(held);
-        // A read whose head git named after the daemon's close reads no record's text, and the close ended the client it would answer.
-        if (this.closed) return;
-        const text = await blobAt(place.folder, head, posix.join(placePath(place), path));
-        if (text === null) throw new Error(`The head \`${head.slice(0, 7)}\` holds no file at \`${path}\` in the work item's directory.`);
+        const text = await this.atRecords(held, async (place) => {
+          if (place === null) throw new Error(`The worktree of work item ${String(item.id)} holds no directory of its own, so it holds no record.`);
+          const head = await recordsHead(held);
+          // A read whose head git named after the daemon's close reads no record's text, and the close ended the client it would answer.
+          if (this.closed) return null;
+          const read = await blobAt(place.folder, head, posix.join(placePath(place), path));
+          if (read === null) throw new Error(`The head \`${head.slice(0, 7)}\` holds no file at \`${path}\` in the work item's directory.`);
+          return read;
+        });
+        if (text === null) return;
         const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
         this.send(socket, { type: "recordFile", requestId: message.requestId, workItemId: item.id, path, text: text.slice(0, chars), cut: text.length > chars });
       } catch (error) {

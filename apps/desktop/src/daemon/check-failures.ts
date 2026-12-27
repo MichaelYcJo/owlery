@@ -6,7 +6,8 @@
 // stored meanwhile, which failed checks a hand to the crafter takes and the
 // mark of each handed in its batch (`frame/design.md` H1 and H3 of #72), and
 // how the store reads an event. The watch's subject
-// (`daemon-pull-request.ts#PullRequestSubject`) calls these at each read it
+// (`daemon-pull-request.ts#PullRequestSubject`) calls these, itself and
+// through `daemon-check-output.ts#CheckOutputSubject`, at each read it
 // stores and at each store of a pull request a place newly read, the chain's
 // stage, the look's adoption and the person's press, which judge the events
 // of the pull request stored at the same address against the read, then reads

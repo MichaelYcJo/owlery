@@ -34,7 +34,7 @@ import type { ReadyKeeper, ReadyTaken } from "./ready-worktree";
 import type { RecordTimes } from "./record-times";
 import { newSetup, personSetupIn } from "./person-setup";
 import type { PortClaim, PortClaims } from "./port-claims";
-import { onOwlChain, rootOf } from "./records-place";
+import { onOwlChain, rootOf, rootlessAt } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { commandFrom, keptIn } from "./setup-command";
 import { recordIssue } from "./stages-before-build";
@@ -295,11 +295,11 @@ export class CreationSubject {
         // The issue's record was committed a moment ago, so the answer carries the issue.
         if (picked !== null) this.record.readRecord(stored);
         if (place.branch === null) {
-          // The worktree was checked out at its base commit a moment ago, so it holds nothing new, and git is asked only for the base's hotfix prefix and for the workflow the commit chooses: a branch the worktree takes up at that commit is read under them, and no read asks again while the head and the base stand and the worktree holds no directory that names such a branch.
+          // The worktree was checked out at its base commit a moment ago, so it holds nothing new, and git is asked only for the base's hotfix prefix, for the workflow the commit chooses and for its records root: a branch the worktree takes up at that commit is read under them, and no read asks again while the head and the base stand and the worktree holds no directory that names such a branch.
           this.commitCounts.set(stored.item.id, 0);
           if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
-          const [prefix, workflow] = await Promise.all([basePrefix(place.worktree, place.baseBranch), workflowOfNew(stored.item.id, place)]);
-          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], cameBack: null, route: null, reviewed: null, roles: null, skeleton: null, workflow, took: null, buildCommits: 0, prefix, directory: null });
+          const [prefix, workflow, rootless] = await Promise.all([basePrefix(place.worktree, place.baseBranch), workflowOfNew(stored.item.id, place), rootlessAt(place.worktree, place.baseCommit)]);
+          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, marks: [], cameBack: null, route: null, reviewed: null, rootless, roles: null, skeleton: null, workflow, took: null, buildCommits: 0, built: false, buildOwed: false, prefix, directory: null });
         } else {
           // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
           await this.readBranch(stored);

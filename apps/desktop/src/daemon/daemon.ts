@@ -23,6 +23,7 @@ import type { ReleaseCloseOptions } from "./daemon-release-close";
 import type { ReleaseMilestonesOptions } from "./daemon-release-milestones";
 import type { ReleaseNumberOptions } from "./daemon-release-number";
 import type { BranchReading } from "./daemon-work-items";
+import type { NoticesOptions } from "./daemon-notices";
 import type { StopCounts } from "./stop-record";
 import { SourceReads } from "./source-reads";
 import { removeLeftFolders } from "./gate-folders-left";
@@ -30,6 +31,7 @@ import type { ReadProcesses } from "./gate-leftovers";
 import type { PortsOptions } from "./worktree-ports";
 import { repositoryOf } from "./worktree-repository";
 import type { DaemonParts, Wiring } from "./daemon-parts";
+import { whyNoGit } from "./planted-gitlinks-kept";
 import { wireLoad } from "./daemon-wiring-load";
 import { wireSessions } from "./daemon-wiring-sessions";
 import { wireWord } from "./daemon-wiring-word";
@@ -38,7 +40,7 @@ import { wireChanges } from "./daemon-wiring-changes";
 import { wirePullRequest } from "./daemon-wiring-pull-request";
 import { wireChain } from "./daemon-wiring-chain";
 import { wireClients } from "./daemon-wiring-clients";
-export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, ReleaseCloseOptions, ReleaseMilestonesOptions, ReleaseNumberOptions {
+export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, ReleaseCloseOptions, ReleaseMilestonesOptions, ReleaseNumberOptions, Omit<NoticesOptions, "runDir" | "paneKinds"> {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
@@ -50,7 +52,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   ports?: PortsOptions;
   /** The adapter every headless session is started through. */
   roleAdapter: RoleAdapter;
-  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, each work item's pending line comments, in `line-comments.json`, each work item's unsaved edit of a file, in `unsaved-edits/`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, the releases the daemon opened with the person's answers and the close of each, in `releases.json` (`releases.ts`), each work item that cleared with the model it ran under, in `model-outcomes.jsonl`, the measures of the agents' resident memory, in `agent-memory.json`, which repositories keep a ready worktree and the one each holds, in `ready-worktrees.json`, what each work item's newest gate printed, with what the failed run its newest failure record names printed and the notes it left, in `gate-output/`, the text of what GitHub gave of each check failed at a work item's pull request's head, in `check-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, the index file of each snapshot of a pane's turn while it is written, in `snapshots/`, and the store of each work item whose folder an archive removed, in `archives/`; without it what the stores named up to `check-output/` keep is in memory alone, no heavy command's run is kept, each scratch folder and each snapshot's index file is made under the system's temporary folder, and no archive removes a folder. */
+  /** Where the repositories and their work items are kept, in `repositories.json`, the accounts, in `accounts.json`, the last look, in `last-look.json`, which heavy decisions the person read, in `heavy-reads.json`, the choice of when to keep the Mac awake, in `keep-awake.json`, the person's default model of each stage, in `stage-models.json`, the person's range of each stage, in `stage-ranges.json`, the caps a person set on the machine, in `limits.json`, the times the daemon first read each block of a work item's record at, in `record-times.json`, each work item's pending line comments, in `line-comments.json`, each work item's unsaved edit of a file, in `unsaved-edits/`, the pane records, in `panes.json` (`pane-records.ts`), the cost ledger, in `ledger.jsonl`, the releases the daemon opened with the person's answers and the close of each, in `releases.json` (`releases.ts`), each work item that cleared with the model it ran under, in `model-outcomes.jsonl`, the measures of the agents' resident memory, in `agent-memory.json`, which repositories keep a ready worktree and the one each holds, in `ready-worktrees.json`, what each work item's newest gate printed, with what the failed run its newest failure record names printed and the notes it left, in `gate-output/`, the text of what GitHub gave of each check failed at a work item's pull request's head, in `check-output/`, and what each heavy command took, in `heavy-runs.jsonl`, the scratch folder of each headless session whose commands write in one, in `scratch/`, the index file of each snapshot of a pane's turn while it is written, in `snapshots/`, and the store of each work item whose folder an archive removed, in `archives/`; without it what the stores named up to `check-output/` keep is in memory alone, no heavy command's run is kept, each scratch folder and each snapshot's index file is made under the system's temporary folder, and no archive removes a folder. */
   runDir?: string;
   /** Whether every daemon that ran on `runDir` before this one has ended, which each look for the scratch folders one of them left asks (`scratch-folders.ts#ScratchFolders.look`). A daemon given none removes no such folder. */
   earlierEnded?: () => boolean;
@@ -180,7 +182,7 @@ export class Daemon {
   private readonly commitCounts = new Map<number, number | null>();
   // How far each work item's branch was last read to be from its base branch, by the work item's id: the commits it holds that the base does not, and the commits the base holds that it does not.
   private readonly aheadCounts = new Map<number, { ahead: number; behind: number } | null>();
-  // The last act that was asked for in each worktree, by the worktree: the worktree's turn. What takes it is every act of the chain's own turn, its commits and its merge of the base among them (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), and its declaration of the routing; a chain's start, for its checks; the commits of a person's words, of a change of the route and of a renamed branch's routing; a send of line comments; a carry in a work item's worktree; the person's acts of the Changes tab and saves; a press that opens the pull request; and the last look before a merge of the work item's pull request with that merge, the watch's or a person's press of "Merge", which takes the turn only where it is free (`merge-ask.ts`). An act begins once every one before it has ended, so two commits of one worktree never run git at once, an act after a start reads its chain as running, and a start after a press or a merge makes its checks once that has ended. What holds this turn asks for no turn of a base's merges (`merge-turns.ts`), since a start waits for this turn while it holds a base's.
+  // The last act that was asked for in each worktree, by the worktree: the worktree's turn. What takes it is every act of the chain's own turn, its commits and its merge of the base among them (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), and its declaration of the routing; a chain's start, for its checks; the commits of a person's words, of a change of the route, of a build's start without work it waits for and of a renamed branch's routing; a person's stop of a chain that waits; a send of line comments; a carry in a work item's worktree; the person's acts of the Changes tab and saves; a press that opens the pull request; and the last look before a merge of the work item's pull request with that merge, the watch's or a person's press of "Merge", which takes the turn only where it is free (`merge-ask.ts`). An act begins once every one before it has ended, so two commits of one worktree never run git at once, an act after a start reads its chain as running, and a start after a press or a merge makes its checks once that has ended. What holds this turn asks for no turn of a base's merges (`merge-turns.ts`), since a start waits for this turn while it holds a base's.
   private readonly wordCommits = new Map<string, Promise<void>>();
   // The last word of a person that was taken for each worktree, by the worktree: it ends once git has said where the worktree stands and the word is written or refused, after every one before it, so the words of one worktree are written in the order they came.
   private readonly words = new Map<string, Promise<void>>();
@@ -357,7 +359,7 @@ export class Daemon {
   }
 
   /**
-   * Closes the daemon: it ends its timers, its panes, its headless runs,
+   * Closes the daemon: it ends its timers, with the notices no window and no program was handed, its panes, its headless runs,
    * its broad gates and its clients, and resolves once each of those has
    * ended, with the entry of each run in the ledger, and so has every git and `gh` it started in the background: the
    * reads of the commits and of a branch, the watch's turn under way, whose
@@ -404,6 +406,7 @@ export class Daemon {
     clearInterval(this.parts.word.wordTimer);
     clearTimeout(this.parts.pullRequest.watchTimer);
     clearTimeout(this.parts.clientsSubject.idleTimer);
+    this.parts.notices.close();
     this.parts.machine.endTimers();
     this.parts.roleSessions.queued.clear();
     // The snapshots under way are waited for, and a pane's end after this point writes none.
@@ -515,9 +518,9 @@ export class Daemon {
     return this.parts.route.routeKept(line);
   }
 
-  /** The bounds of every commit the daemon makes: the limit its options name, and the signal its close fires. */
+  /** The bounds of every commit the daemon makes: the limit its options name, the signal its close fires, and the read that holds a git off a repository a stage planted. */
   private commitBounds(): CommitBounds {
-    return { limitMs: this.options.commitLimitMs, ended: this.ending.signal };
+    return { limitMs: this.options.commitLimitMs, ended: this.ending.signal, holds: whyNoGit };
   }
 
   /**
@@ -545,7 +548,7 @@ export class Daemon {
   /**
    * Starts a work item's chain, and resolves once it has started and every
    * client was sent the lists that carry it. The daemon's own code calls
-   * this, and a client's press of the way back to a cleared inspection
+   * this, and a client's press of the control that starts the chain
    * reaches the same start (`daemon-chain-start.ts#ChainStartSubject.startInspection`), as a press of "Retry pull
    * request" does for the pull request stage alone (`daemon-chain-start.ts#ChainStartSubject.startPullRequestStage`). It rejects with a sentence that
    * says why, with nothing started and nothing written, for a work item

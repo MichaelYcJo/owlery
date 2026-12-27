@@ -1,8 +1,8 @@
 // The control in a work item's view that opens its pull request (H7 of #64):
 // the button `data-pull-request-act="open"`, its sentence in the element
 // `data-pull-request-says`, the element `data-way-back` after it, which holds
-// a control of #66's way back of its own (./new-inspection), shown where the
-// work item offers an inspection, and the daemon's refusal of a press under
+// a control of #66's of its own (./new-inspection), shown where the work item
+// offers a start of its chain, and the daemon's refusal of a press under
 // them, all in the view's pull request section. The merge button
 // (./merge-pull-request) stands in the same elements, with its own button,
 // where the pull request is open or merged, and draws #66's control through
@@ -25,7 +25,7 @@ const wayBackPlace = offer.querySelector<HTMLElement>("[data-way-back]")!;
 const wayBack = newInspectionIn();
 wayBackPlace.append(wayBack.element);
 
-/** Draws #66's control in the section's place of the way back for the work item, which hides it where the work item offers no inspection, and shows the place where `shown` holds and hides it otherwise. */
+/** Draws #66's control in the section's place of the way back for the work item, which hides it where the work item offers no start of its chain, and shows the place where `shown` holds and hides it otherwise. */
 export function drawWayBack(workItem: WorkItem, shown: boolean): void {
   wayBackPlace.hidden = !shown;
   wayBack.draw(workItem);

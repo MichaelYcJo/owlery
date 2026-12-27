@@ -3,11 +3,11 @@
 // where the checkout and the commit differ: a file of the place that one
 // holds and the other does not, or holds with other text, a staged edit of
 // the project's, and a root a sparse checkout leaves out. The plan reads the
-// commit.
+// commit. And whether a commit holds a records root (`rootlessAt`).
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { planRecords, readRecordsPlace, rootlessAt, setUpRecords, workflowText } from "../src/daemon/records-place";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -267,5 +267,20 @@ describe("the records place", () => {
     plan = await planRecords(cone, "pnpm test", VERSION);
     expect(plan.files).toEqual(kept);
     expect(plan.blocked).toBe(says);
+  });
+});
+
+describe("whether a commit holds no records root", () => {
+  it("reads the commit and not the checkout: none where no `README.md` stands there or it opens with no marker, one where it opens with one, and never none where git cannot read the commit (H3 of #927)", async () => {
+    const repo = repository();
+    const bare = head(repo);
+    write(repo, "agentory/README.md", "# A project's own folder\n");
+    commitAll(repo, "add a folder");
+    const own = head(repo);
+    write(repo, "agentory/README.md", `${MARKER}\n`);
+    expect(await rootlessAt(repo, own)).toBe(true);
+    commitAll(repo, "add the place");
+    const rooted = head(repo);
+    expect([await rootlessAt(repo, bare), await rootlessAt(repo, rooted), await rootlessAt(repo, "0".repeat(40))]).toEqual([true, false, false]);
   });
 });

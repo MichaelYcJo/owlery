@@ -88,7 +88,7 @@ function waitedSince(workItem: WorkItem, parked: readonly Question[] | null, wai
  * checks passed, or that has none, finishes, `pull-request`. The window's
  * words for each stand in `view/line.ts#pullRequestSays`, and those of a
  * check `inspection` that failed at an open pull request's cleared head in
- * `view/inspection-apart.ts#APART_LINE`. A pull request's notification
+ * `inspection-apart.ts#APART_LINE`. A pull request's notification
  * compares what two readings give.
  */
 export function pullRequestRow(pullRequest: PullRequest): { is: LineIs; why: LineWhy } {
@@ -134,7 +134,7 @@ export function commentsHolding(pullRequest: PullRequest): CommentEvent[] {
  * 12. `working`, `pane`: that pane works;
  * 13. `lapsed`, `lapsed`: the inspection its head holds lapsed and its pull request has not merged;
  * 14. `waiting`, `wrote`: its pull request is open and holds a person's writing that asks something and that the person has neither handed to the crafter nor set aside (`commentsHolding`);
- * 15. `waiting`, `changes`: its pull request is open and the daemon's last read of it held the merge the person delegated for a review that requests changes (`PullRequest.changesHold`);
+ * 15. `waiting`, on the merge the person delegated, its pull request being open: `changes` where the daemon's last read of it held that merge for a review that requests changes (`PullRequest.changesHold`), and otherwise `merge` where that read left it to the person (`PullRequest.personHold`);
  * 16. `working`, `checks`: its pull request is open and its checks run;
  * 17. `waiting`, `check`: its pull request is open and a check failed;
  * 18. `finished`, `merged`: its pull request merged;
@@ -181,6 +181,7 @@ export function lineState(workItem: WorkItem, workItems: readonly WorkItem[], se
   const holding = pullRequest ? commentsHolding(pullRequest) : [];
   if (holding.length > 0) return at("waiting", "wrote", Math.min(...holding.map(({ since }) => since)));
   if (pullRequest?.state === "open" && (pullRequest.changesHold?.length ?? 0) > 0) return at("waiting", "changes", null);
+  if (pullRequest?.state === "open" && pullRequest.personHold !== undefined) return at("waiting", "merge", null);
   const pulled = pullRequest && pullRequestRow(pullRequest);
   if (pulled && pulled.why !== "pull-request") return at(pulled.is, pulled.why, null);
   // A pull request that is not open gave its row above, so the one that holds a release here is open.

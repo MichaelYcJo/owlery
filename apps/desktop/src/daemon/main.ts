@@ -22,6 +22,7 @@ import { endedLine, recordErrors, type StopCause, stopRecord } from "./stop-reco
 import { TURN_SOCKET, TurnServer } from "./turn-socket";
 import { worktreesRoot } from "./worktrees";
 import { PANE_KINDS } from "./pane-kinds";
+import { notifierOf, takeNotifierText } from "./notifier";
 import { earlierEnded, HELD_EXIT, heldSays, holdRunFolder } from "./run-folder-hold";
 import { loadWorkflow } from "./workflow";
 
@@ -29,6 +30,8 @@ import { loadWorkflow } from "./workflow";
 declare const OWLERY_VERSION: string;
 
 async function main(): Promise<void> {
+  // Out of the environment before anything is started from it, so no pane and no session sees the program (./notifier).
+  const notifier = notifierOf(takeNotifierText(process.env));
   const runDir = process.env.OWLERY_RUN_DIR;
   if (!runDir) {
     console.error("OWLERY_RUN_DIR is not set");
@@ -48,7 +51,7 @@ async function main(): Promise<void> {
   // work item's workflow again, as it reads the bundle's documents (./workflow).
   if (process.argv[1] !== undefined) loadWorkflow(join(dirname(process.argv[1]), "bundle"));
   // Owlery's own directory, readable by the user alone, holds the file whose lock this daemon takes, the hook socket, the
-  // settings files passed to `claude`, the discovery file, the repositories with their work items, the last look, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger, the rules files of role sessions, the head and the chain command's launcher of a pane that carries the owl chain, the runner of heavy commands that a shell, a Claude Code pane and a worktree setup pane name and the turn socket it asks on, and under `chain/` what the chain command hands a pane's session.
+  // settings files passed to `claude`, the discovery file, the repositories with their work items, the last look, the heavy decisions the person read, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger, the rules files of role sessions, the head and the chain command's launcher of a pane that carries the owl chain, the runner of heavy commands that a shell, a Claude Code pane and a worktree setup pane name and the turn socket it asks on, and under `chain/` what the chain command hands a pane's session.
   // ~/.claude is never written.
   mkdirSync(runDir, { recursive: true, mode: 0o700 });
   // Taken before this daemon writes any other file there, and kept until its process ends, so a daemon that finds the folder held leaves the
@@ -91,7 +94,7 @@ async function main(): Promise<void> {
 
   const daemon = new Daemon({
     token,
-    // The repositories with their work items, the last look, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger and the runs of heavy commands sit beside the discovery file, and outlive this process.
+    // The repositories with their work items, the last look, the heavy decisions the person read, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger and the runs of heavy commands sit beside the discovery file, and outlive this process.
     runDir,
     // The scratch folders an earlier daemon left go only once every daemon before this one has ended.
     earlierEnded: earlierEnded(hold, readDiscovery(runDir)?.pid),
@@ -127,6 +130,8 @@ async function main(): Promise<void> {
     releaseNumber: true,
     // The issues of each open release's milestone are read through the person's `gh` while a window is connected, for the release's row in the dialog "Open a release".
     releaseMilestones: true,
+    // The app's program that shows a notification while no window is connected. A daemon started without `OWLERY_NOTIFIER` shows none.
+    ...(notifier === undefined ? {} : { notifier }),
     onIdle: () => void stop(0, "idle"),
   });
   // An error of the daemon's own code that nothing caught writes the stop's line before the process ends as it would have.

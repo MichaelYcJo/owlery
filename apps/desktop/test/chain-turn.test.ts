@@ -296,11 +296,12 @@ describe("what the step a turn read owes", () => {
     }
   });
 
-  it("rests a build on the hold of the work it is built after with its sentence and the mark of the prerequisites, after the request's hold passed, and owes no start of the request's others, which the run's end asks for (#917, P3)", async () => {
+  it("rests a build on the hold of the work it is built after with its sentence, the mark of the prerequisites and the issues it waits for, after the request's hold passed, and owes no start of the request's others, which the run's end asks for (#917, P3)", async () => {
     const says = "The build waits for the work it is built after: #12 (Login) has not merged into `main`.";
-    const after: BuiltAfter = { is: "waits", says };
+    const waitsFor = [{ issue: 12, says: "#12 (Login) has not merged into `main`" }];
+    const after: BuiltAfter = { is: "waits", says, waitsFor };
     for (const request of [4, null]) {
-      expect(await acted(STEPS.build, { request }, { after }), String(request)).toEqual([{ is: "rests", state: "rested", says, marks: { waits: "prerequisites" } }, ["accepted", "batchOwed", "batchHeld", "builtAfter"]]);
+      expect(await acted(STEPS.build, { request }, { after }), String(request)).toEqual([{ is: "rests", state: "rested", says, marks: { waits: "prerequisites", waitsFor } }, ["accepted", "batchOwed", "batchHeld", "builtAfter"]]);
     }
     // The request's hold is read first, so a build its request holds rests on that hold and reads nothing of the work it is built after.
     expect(await acted(STEPS.build, { request: 4 }, { held: "held", after })).toEqual([{ is: "rests", state: "rested", says: "held", marks: { waits: "request" } }, ["accepted", "batchOwed", "batchHeld"]]);
@@ -323,7 +324,7 @@ describe("what the step a turn read owes", () => {
 
   it("reads the hold of the work a build is built after at no step but the build, so a round, a fix pass, the gate, the inspection, `cleared` and the pass of line comments go on whatever it says (#917, P13)", async () => {
     for (const step of BUILDING.filter((each) => each !== "build")) {
-      const [act, read] = await acted(STEPS[step], { request: 4 }, { after: { is: "waits", says: "waits" } });
+      const [act, read] = await acted(STEPS[step], { request: 4 }, { after: { is: "waits", says: "waits", waitsFor: [] } });
       expect([act.is, read], step).toEqual([step === "cleared" ? "pull request" : "runs", ["accepted", "batchOwed", "batchHeld"]]);
     }
   });

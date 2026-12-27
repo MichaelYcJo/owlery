@@ -1,15 +1,18 @@
 // layer: process
-// A submodule pointer that a commit or the index moved is named by each read
-// of a change the daemon makes, whatever git's configuration or `.gitmodules`
-// says (`src/daemon/submodule-pointers.ts`): the option each command is
-// given, by the examples of `submodule-pointer-cases.ts`; what the reads
-// answer under no setting and under each of the two that hide a submodule,
-// over real repositories; and the prompts the chain command writes for such a branch.
+// A submodule whose commit moved is named by each read of a change the daemon
+// makes, whatever git's configuration or `.gitmodules` says, and no such read
+// runs what a submodule's configuration names
+// (`src/daemon/submodule-pointers.ts`): the options each command is given, by
+// the examples of `submodule-pointer-cases.ts`; what the reads answer under no
+// setting and under each of the two that hide a submodule, over real
+// repositories; the same reads over a submodule whose configuration names a
+// program; and the prompts the chain command writes for such a branch.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { chainCommand } from "../src/daemon/chain-command";
 import { branchChanges, branchCommits, buildCommits } from "../src/daemon/branch-since-base";
-import { changedOutside, commitsOutside, diffBetween, lineCommitsOutside, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceFork, sentPaths } from "../src/daemon/commit-reads";
+import { changedOutside, commitsOutside, diffBetween, lineCommitsOutside, pathsBetween, pathsOfCommit, pathsOfCommits, pathsSinceFork, sentPaths, uncommittedPaths } from "../src/daemon/commit-reads";
 import { type DiffPlace, sourceFile, sourceFiles } from "../src/daemon/diff-reads";
 import { readFolder } from "../src/daemon/file-reads";
 import { commitStaged } from "../src/daemon/hand-commit";
@@ -20,14 +23,15 @@ import { releaseGit } from "../src/daemon/release-close-github";
 import { roundChanges } from "../src/daemon/round-commits";
 import { smallChangeAt } from "../src/daemon/small-change";
 import { namingPointers } from "../src/daemon/submodule-pointers";
+import { gitIn } from "../src/daemon/worktree-git";
 import type { DiffSource } from "../src/shared/protocol-diff";
 import { BRANCH, type CommandWorld, commandOn, commandWorld } from "./chain-command-run";
 import { clean, givenInspection, givenRound, runSection } from "./chain-roles";
 import { commitAll, write } from "./chain-work-item";
 import { cleanups } from "./pr-check-cases";
 import { removeFolder } from "./remove-folder";
-import { git, temporaryRepository } from "./repositories";
-import { POINTER_EXAMPLES, SETTINGS, SUB, type Setting, givenOf, hide, inspectedPointer, movePointer, pointerAt, startedWith, withPointer } from "./submodule-pointer-cases";
+import { git } from "./repositories";
+import { POINTER_EXAMPLES, SETTINGS, SUB, type Setting, checkedOut, givenOf, hide, inspectedPointer, movePointer, planted, pointerAt, startedWith, withPointer } from "./submodule-pointer-cases";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -51,7 +55,7 @@ async function sourceOf(place: DiffPlace, source: DiffSource): Promise<{ paths: 
 /** The mark of the submodule's entry in the Files tab. */
 const markOf = async (place: DiffPlace) => (await readFolder(place, "")).entries.find(({ name }) => name === SUB)?.change;
 
-describe("what the daemon's git is told of submodules (H1)", () => {
+describe("what the daemon's git is told of submodules (H1, B1)", () => {
   it.each(POINTER_EXAMPLES.map((each) => [givenOf(each).join(" "), each] as const))("git %s", (_title, each) => {
     const given = givenOf(each);
     expect(namingPointers(given)).toEqual(startedWith(each));
@@ -130,36 +134,86 @@ describe.each(SETTINGS)("a pointer the branch moved, under %s", (setting) => {
   });
 });
 
-/** The branch `feature` of a repository whose submodule is checked out at the commit its pointer names, on a branch that changed nothing. */
-function checkedOut(): { repo: string; main: string; place: DiffPlace } {
-  const [lib, made] = [temporaryRepository("lib"), temporaryRepository()];
-  cleanups.push(lib.remove, made.remove);
-  const { repo } = made;
-  git(repo, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib.repo, SUB);
-  const main = commitAll(repo, "chore: a submodule");
-  git(repo, "checkout", "--quiet", "-b", "feature");
-  return { repo, main, place: placeOf(repo, main) };
+/** `submodule-pointer-cases.ts#checkedOut` with the place its reads are given. */
+function checkedOutPlace(): { repo: string; main: string; place: DiffPlace } {
+  const made = checkedOut();
+  return { ...made, place: placeOf(made.repo, made.main) };
+}
+
+/** Commits in the submodule's folder and leaves the pointer in the index as it was. */
+const moveInside = (repo: string): string => git(join(repo, SUB), "-c", "core.fsmonitor=false", "-c", "user.name=Owl", "-c", "user.email=owl@owlery.invalid", "commit", "--quiet", "--allow-empty", "-m", "moved");
+
+/** What each read of the worktree's changes says of the submodule while its commit in the index stands: the paths no commit holds, those of the source "unstaged", and the mark of the Files tab. */
+async function changesOf(repo: string, place: DiffPlace): Promise<{ uncommitted: string[]; unstaged: string[]; mark: unknown }> {
+  return { uncommitted: await uncommittedPaths(repo), unstaged: (await sourceFiles(place, { kind: "unstaged" })).files.map(({ path }) => path), mark: await markOf(place) };
 }
 
 describe("what the worktree alone holds of a submodule", () => {
-  it("is another commit than the index names: the source \"unstaged\" names it under no setting, and under either setting it does not, as git asks (S6)", async () => {
-    const { repo, place } = checkedOut();
-    git(join(repo, SUB), "-c", "user.name=Owl", "-c", "user.email=owl@owlery.invalid", "commit", "--quiet", "--allow-empty", "-m", "moved");
-    const unstaged = async () => (await sourceFiles(place, { kind: "unstaged" })).files.map(({ path }) => path);
-    expect(await unstaged()).toEqual([SUB]);
-    git(repo, "config", "diff.ignoreSubmodules", "all");
-    expect(await unstaged()).toEqual([]);
-    git(repo, "config", "--unset", "diff.ignoreSubmodules");
-    hide(repo, ".gitmodules");
+  it.each(SETTINGS)("is another commit than the index names: each read of the worktree's changes names it, under %s (S6, B2)", async (setting) => {
+    const { repo, place } = checkedOutPlace();
+    hide(repo, setting);
+    moveInside(repo);
     // The line of `.gitmodules` is itself a change that is not staged.
-    expect(await unstaged()).toEqual([".gitmodules"]);
+    const named = [...(setting === ".gitmodules" ? [".gitmodules"] : []), SUB];
+    expect(await changesOf(repo, place)).toEqual({ uncommitted: named, unstaged: named, mark: "modified" });
   });
 
-  it("is an untracked file at the pointer's commit: neither the Changes nor the Files tab marks the submodule (S9)", async () => {
-    const { repo, place } = checkedOut();
+  it("is a file changed inside it and an untracked one, at the pointer's commit: no read of the worktree's changes names the submodule (B3)", async () => {
+    const { repo, place } = checkedOutPlace();
+    writeFileSync(join(repo, SUB, "README.md"), "changed\n");
     writeFileSync(join(repo, SUB, "built.txt"), "a build's output\n");
-    expect((await sourceFiles(place, { kind: "unstaged" })).files).toEqual([]);
-    expect(await markOf(place)).toBeNull();
+    expect(await changesOf(repo, place)).toEqual({ uncommitted: [], unstaged: [], mark: null });
+  });
+});
+
+describe("a submodule whose configuration names a program (B1)", () => {
+  it("has no read of the worktree's changes run the program, whether its files changed or its commit moved", async () => {
+    const { repo, place } = checkedOutPlace();
+    const ran = planted(repo);
+    const uncommitted = async () => ({ paths: await uncommittedPaths(repo), ran: ran() });
+    const unstaged = async () => ({ paths: (await sourceFiles(place, { kind: "unstaged" })).files.map(({ path }) => path), ran: ran() });
+    const mark = async () => ({ mark: await markOf(place), ran: ran() });
+    const merged = async () => ({ tree: (await gitIn(repo, ["diff-index", "--raw", "HEAD"])).printed.length, ran: ran() });
+    writeFileSync(join(repo, SUB, "README.md"), "changed\n");
+    git(repo, "status");
+    expect(ran(), "the submodule is planted: a plain `git status` runs the program").toBe(true);
+    expect([await uncommitted(), await unstaged(), await mark(), await merged()]).toEqual([{ paths: [], ran: false }, { paths: [], ran: false }, { mark: null, ran: false }, { tree: 0, ran: false }]);
+    moveInside(repo);
+    ran();
+    expect([await uncommitted(), await unstaged(), await mark(), await merged()]).toEqual([{ paths: [SUB], ran: false }, { paths: [SUB], ran: false }, { mark: "modified", ran: false }, { tree: 1, ran: false }]);
+  });
+
+  it("has the listing of the paths not staged in a merge under way, which `drops` prints, run no program and name no submodule whose files alone changed", async () => {
+    const { repo } = checkedOutPlace();
+    git(repo, "checkout", "--quiet", "-b", "side");
+    write(repo, "side.txt", "The side's own\n");
+    commitAll(repo, "feat: the side's own file");
+    git(repo, "checkout", "--quiet", "feature");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "side");
+    write(repo, "side.txt", "Changed\n");
+    writeFileSync(join(repo, SUB, "README.md"), "changed\n");
+    const ran = planted(repo);
+    const end = await chainCommand(["drops"], { cwd: repo, env: { PATH: process.env.PATH }, bundleDir: undefined, version: undefined, now: () => 0, say: () => {} });
+    expect({ end: end.code, said: end.err, unstaged: (JSON.parse(end.out) as { unstaged: string[] }).unstaged, ran: ran() }).toEqual({ end: 0, said: "", unstaged: ["side.txt"], ran: false });
+  });
+
+  it("has no diff of the branch's commits run the program under `diff.submodule=diff`, and the diff holds the pointer's two lines", async () => {
+    const { repo, main } = checkedOutPlace();
+    writeFileSync(join(repo, SUB, "README.md"), "changed\n");
+    git(join(repo, SUB), "add", "README.md");
+    moveInside(repo);
+    const ran = planted(repo);
+    git(repo, "-c", "core.fsmonitor=false", "add", SUB);
+    git(repo, "commit", "--quiet", "-m", "chore: move the submodule");
+    const head = git(repo, "rev-parse", "HEAD").trim();
+    git(repo, "config", "diff.submodule", "diff");
+    ran();
+    git(repo, "diff", main, head);
+    expect(ran(), "a plain `git diff` runs the program").toBe(true);
+    for (const text of [(await diffBetween(repo, main, head, false)).text, (await changedOutside(repo, main, head, ITEM)).text, (await roundChanges(repo, main, head, null, [])).text]) {
+      expect(text).toMatch(/^-Subproject commit [0-9a-f]{40}\n\+Subproject commit [0-9a-f]{40}$/mu);
+      expect(ran()).toBe(false);
+    }
   });
 });
 

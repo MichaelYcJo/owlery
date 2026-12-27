@@ -16,7 +16,7 @@
 // `daemon-person-setup.test.ts`, and what the window says and sends in
 // `view-setup-approval.test.ts` and `view-repository-setup.test.ts`.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { APPROVAL_MOVED } from "../src/daemon/setup-command";
@@ -144,19 +144,21 @@ describe("a repository's setup in the built app", () => {
     await until(() => (ran(without) === "first\n" ? true : undefined), "the command's line in the first worktree", { read: () => ran(without) });
   });
 
-  it("shows both files in the settings, takes a command and patterns of the person's own there, runs that command and copies what either text names in a new worktree, and writes nothing in the main checkout (S1, S2, S3, S4)", async () => {
+  it("shows both files in the settings, takes a command and patterns of the person's own there, runs that command and copies what either text names in a new worktree but for the file and the part of a folder the person leaves out, and writes nothing in the main checkout (S1, S2, S3, S4, #2033)", async () => {
     const status = (): string => execFileSync("git", ["-C", made.repo, "status", "--porcelain"], { encoding: "utf8" });
-    appendFileSync(join(made.repo, ".git", "info", "exclude"), ".env\nlocal.key\nother.key\n");
-    writeFileSync(join(made.repo, ".worktreeinclude"), ".env\n");
-    for (const name of [".env", "local.key", "other.key"]) writeFileSync(join(made.repo, name), `${name}\n`);
+    appendFileSync(join(made.repo, ".git", "info", "exclude"), ".env\nlocal.key\nother.key\nleft.key\nconfig/\n");
+    writeFileSync(join(made.repo, ".worktreeinclude"), ".env\nleft.key\nconfig/\n");
+    mkdirSync(join(made.repo, "config"));
+    for (const name of [".env", "local.key", "other.key", "left.key", "config/dev.env", "config/prod.env"]) writeFileSync(join(made.repo, name), `${name}\n`);
     const before = status();
     const type = (field: string, text: string): Promise<void> => value(`(() => { const field = document.getElementById(${JSON.stringify(field)}); field.value = ${JSON.stringify(text)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    const PATTERNS = "local.key\n!left.key\n!config/prod.env";
     const FIELDS = `[document.getElementById("settings-own-command").value, document.getElementById("settings-own-patterns").value]`;
     await openSettings();
     await says(SHOWN, [true, FIRST, true], "the repository's command, approved");
-    expect(await value<unknown[]>(`[document.getElementById("settings-patterns-part").hidden, document.getElementById("settings-patterns-text").textContent, ...${FIELDS}]`)).toEqual([false, ".env", "", ""]);
+    expect(await value<unknown[]>(`[document.getElementById("settings-patterns-part").hidden, document.getElementById("settings-patterns-text").textContent, ...${FIELDS}]`)).toEqual([false, ".env\nleft.key\nconfig/", "", ""]);
     await type("settings-own-command", OWN);
-    await type("settings-own-patterns", "local.key");
+    await type("settings-own-patterns", PATTERNS);
     await says(SHOWN, [true, FIRST, false], "the repository's command, its box clear");
     expect(await value<boolean>(`document.getElementById("settings-command").disabled`)).toBe(true);
     await app.click("#settings-submit");
@@ -168,12 +170,13 @@ describe("a repository's setup in the built app", () => {
     await app.click("#work-item-create");
     await closed("work-item-dialog");
     await until(() => (ran(worktree) === "own\nlines\n" ? true : undefined), "both lines of the person's command in the new worktree", { read: () => ran(worktree) });
-    expect([".env", "local.key", "other.key"].map((name) => existsSync(join(worktree, name)))).toEqual([true, true, false]);
+    expect([".env", "local.key", "other.key", "left.key"].map((name) => existsSync(join(worktree, name)))).toEqual([true, true, false, false]);
+    expect(readdirSync(join(worktree, "config"))).toEqual(["dev.env"]);
     expect(status()).toBe(before);
     // Once cleared, the repository's command stands again under the approval it had.
     await openSettings();
     await says(SHOWN, [true, FIRST, false], "the repository's command, not run");
-    expect(await value<string[]>(FIELDS)).toEqual([OWN, "local.key"]);
+    expect(await value<string[]>(FIELDS)).toEqual([OWN, PATTERNS]);
     // A text typed and not saved is gone at the next opening.
     await type("settings-own-command", "echo unsaved");
     await type("settings-own-patterns", "other.key");
@@ -181,7 +184,7 @@ describe("a repository's setup in the built app", () => {
     await closed("settings-dialog");
     await openSettings();
     await says(SHOWN, [true, FIRST, false], "the settings opened again");
-    expect(await value<string[]>(FIELDS)).toEqual([OWN, "local.key"]);
+    expect(await value<string[]>(FIELDS)).toEqual([OWN, PATTERNS]);
     await type("settings-own-command", "");
     await says(SHOWN, [true, FIRST, true], "the repository's command, its approval standing");
     await app.click("#settings-submit");

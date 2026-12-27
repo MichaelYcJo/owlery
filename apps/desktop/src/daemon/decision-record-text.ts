@@ -82,9 +82,14 @@ export interface NewStageQuestion {
   default: string | null;
 }
 
-/** One question a stage asked. The record gives it no state, and whether it has its ruling is `chain/stage-questions.ts`'s to read. `line` is the 1-based line of its block's opener. */
+/** One question a stage asked. The record gives it no state, and whether it has its ruling is `chain/stage-rulings.ts`'s to read. `line` is the 1-based line of its block's opener. */
 export interface StageQuestion extends NewStageQuestion {
   id: number;
+  line: number;
+}
+
+/** One step left for the person, as `LeftStep` gives it. `line` is the 1-based line of its block's opener. */
+export interface StepBlock extends LeftStep {
   line: number;
 }
 
@@ -96,7 +101,7 @@ export interface DecisionRecord {
   noBatch: string | null;
   /** The questions the work item's stages asked, apart from `questions`: none waits for the person, and none is parked on. */
   stageQuestions: StageQuestion[];
-  steps: LeftStep[];
+  steps: StepBlock[];
   refusals: { line: number; why: string }[];
   notices: { line: number; why: string }[];
 }
@@ -242,9 +247,9 @@ function stageQuestionOf(block: Block): StageQuestion {
   return { id: idOf(block), asks: value("asks:"), grounds: value("grounds:"), by: value("by:") as StageQuestion["by"], at: { stage: stage as AskingStage["stage"], number: Number(number) }, ...optionsOf(block), line: block.line };
 }
 
-function stepOf(block: Block): LeftStep {
+function stepOf(block: Block): StepBlock {
   const value = (key: string): string => field(block, key)?.value ?? "";
-  return { id: idOf(block), does: value("does:"), how: value("how:"), grounds: value("grounds:"), by: field(block, "by:")?.value ?? null, state: value("state:") === "taken" ? "taken" : "left" };
+  return { id: idOf(block), does: value("does:"), how: value("how:"), grounds: value("grounds:"), by: field(block, "by:")?.value ?? null, state: value("state:") === "taken" ? "taken" : "left", line: block.line };
 }
 
 /**

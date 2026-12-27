@@ -466,7 +466,7 @@ export async function route(context: CommandContext, args: readonly string[]): P
     const unused = left !== null && file !== undefined ? `${ANSWER_NOT_USED_SAYS} ` : "";
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });
-    return { recorded: "route", route: recorded.route, commit, says: `${unused}${routeJudgedSays(recorded.route, step.built, recorded.asked)}` };
+    return { recorded: "route", route: recorded.route, commit, says: `${unused}${routeJudgedSays(recorded.route, step.built, recorded.asked, true)}` };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
     throw new Refusal(stoppedSays("route", 0, error.message));

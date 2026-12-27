@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AccountStore } from "../src/daemon/accounts";
 import { BUDGETS_FILE, BudgetsStore } from "../src/daemon/budgets";
+import { HEAVY_READS_FILE, HeavyReads } from "../src/daemon/heavy-reads";
 import { KeepAwakeStore } from "../src/daemon/keep-awake";
 import { LastLook } from "../src/daemon/last-look";
 import { AgentMemoryStore, LimitsStore } from "../src/daemon/machine";
@@ -21,6 +22,7 @@ import { STAGE_RANGES_FILE, StageRangesStore } from "../src/daemon/stage-ranges"
 import type { SetAside } from "../src/daemon/state-file";
 import { partialOf } from "../src/daemon/whole-file";
 import { type Budget, noBudgets } from "../src/shared/budgets";
+import type { Decision } from "../src/shared/protocol-decisions";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { removeFolder } from "./remove-folder";
 
@@ -177,6 +179,25 @@ const ROWS: Row[] = [
     refuses: [[], { at: 1, sessions: [] }, { at: 1, sessions: [], workItems: [{ id: 1 }] }],
     reads: [{ at: 1, sessions: [], workItems: [] }, { at: 1, sessions: [], workItems: [], later: 1 }],
     words: { what: "its note of when you last looked", did: "started with none", lost: "no later look" },
+  },
+  {
+    file: HEAVY_READS_FILE,
+    start: (runDir) => {
+      const store = new HeavyReads(runDir, now);
+      const heavy = (id: number): Decision => ({ id, kind: "chosen", says: "Kept.", grounds: "None.", by: "crafter", state: "decided", reversal: null, landed: null, since: null, heavy: "It costs." });
+      const held = () => [1, 2, 3].filter((id) => store.marked(7, [heavy(id)])[0]?.read);
+      return {
+        held,
+        aside: () => store.setAside(),
+        change: () => {
+          const next = heavy(held().length + 1);
+          store.record(7, [next], [next]);
+        },
+      };
+    },
+    refuses: [[], {}, { workItems: [{ id: "7", decisions: [] }] }, { workItems: [{ id: 7, decisions: [{ id: 1, says: "Kept." }] }] }],
+    reads: [{ workItems: [] }, { workItems: [{ id: 7, decisions: [{ id: 1, says: "Kept.", heavy: "It costs." }] }], later: 1 }],
+    words: { what: "its record of the heavy decisions you read", did: "started with none, so each heavy decision counts as unread", lost: "no later read" },
   },
   {
     file: "record-times.json",

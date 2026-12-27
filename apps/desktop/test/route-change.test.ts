@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { changedInView, dayOf, routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withAnswer, withBatchQuestion } from "../src/daemon/decision-record-text";
 import type { RouteChange, StoredRoute } from "../src/daemon/repositories";
-import { routeRows, withBranch, withRouteJudgment } from "../src/daemon/routing-declaration";
+import { declaredBranch, routeRows, withBranch, withRouteJudgment } from "../src/daemon/routing-declaration";
 import { type ChangeReads, type ChangedHeld, type RoutedItem, type TurnReads, changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, sameRoute, takenBack } from "../src/daemon/route-change";
 import type { WhatRuns, WordTries } from "../src/daemon/word-tries";
 
@@ -289,6 +289,17 @@ describe("what a failed commit of a change writes back", () => {
   it("is the text before the change where the file stands as the change wrote it, and that text with the branch's new name where a rename wrote it meanwhile (#1936, W1)", () => {
     expect(written).not.toBe(ROUTED);
     expect([takenBack(ROUTED, written, written), takenBack(ROUTED, written, withBranch(written, NEW))]).toEqual([ROUTED, withBranch(ROUTED, NEW)]);
+  });
+
+  it("is the text before the change too where a hook changed white space alone: a line wrapped, blank lines, line ends and the end of the file, with a rename beside it or without, and nothing where it joined two words (#1248)", () => {
+    const formatted = `\n${written.replaceAll("\n", "\r\n").replace("by the person, in", "by the person,\r\n  in")}\r\n\r\n`;
+    expect(formatted).toContain("by the person,\r\n  in");
+    expect([formatted, withBranch(formatted, NEW), written.replace("the person", "theperson")].map((now) => takenBack(ROUTED, written, now))).toEqual([ROUTED, withBranch(ROUTED, NEW), null]);
+    // A row broken across lines names no branch any more, and the words are still the change's own.
+    const broken = written.replace("| Branch |", "| Branch\n|");
+    expect([declaredBranch(broken), takenBack(ROUTED, written, broken)]).toEqual([null, ROUTED]);
+    // A plan names no branch, and one a branch's row was written into was edited otherwise.
+    expect([takenBack("a\nb: #7\n", "a\nb: none\n", "a\n\nb:  none"), takenBack("a\nb: #7\n", "a\nb: none\n", "a\nc\nb: none\n"), takenBack("a\nb: #7\n", "a\nb: none\n", ROUTED)]).toEqual(["a\nb: #7\n", null, null]);
   });
 
   it("is nothing where the file was edited otherwise, with a rename beside the edit or without, no longer reads as a routing, is gone or cannot be read (W2)", () => {

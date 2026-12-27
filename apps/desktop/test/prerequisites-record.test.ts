@@ -2,10 +2,11 @@
 // The block of a plan's prerequisites (`src/daemon/prerequisites-record.ts`,
 // `src/daemon/record-blocks.ts#PREREQUISITES_BLOCK`): the issues a work
 // item's build waits for, as `frame/plan.md` names them, read from text
-// alone. Each case calls the reader with a plan's text (H1, scenarios P1 and
+// alone, and that text with an issue taken out of the block (#1248, H3). Each
+// case calls the reader or the writer with a plan's text (H1, scenarios P1 and
 // P9 of #917).
 import { describe, expect, it } from "vitest";
-import { PrerequisitesUnread, readPrerequisites } from "../src/daemon/prerequisites-record";
+import { PrerequisitesUnread, readPrerequisites, withoutPrerequisites } from "../src/daemon/prerequisites-record";
 
 const F = "```";
 
@@ -72,5 +73,17 @@ describe("the block of a plan's prerequisites", () => {
     expect(readOf(plan(block("build-after: #12 #917")), 917)).toBe("16: the block names #917, the work item's own issue, and a work item is not built after itself");
     // A work item made from its name alone holds no issue of its own.
     expect(readOf(plan(block("build-after: #12 #917")), null)).toEqual([12, 917]);
+  });
+
+  it("takes issues out of the block, whose line then names the others in their order or `none`, and leaves every other line and every line end as it was (#1248, H3)", () => {
+    const text = plan(block("build-after: #12 #3 #7"));
+    expect(withoutPrerequisites(text, [3])).toBe(text.replace("#12 #3 #7", "#12 #7"));
+    expect(withoutPrerequisites(text, [7, 12, 3])).toBe(text.replace("#12 #3 #7", "none"));
+    expect(withoutPrerequisites(text, [40])).toBe(text);
+    const ended = text.replace(/\n/gu, "\r\n");
+    expect(withoutPrerequisites(ended, [12])).toBe(ended.replace("#12 #3 #7", "#3 #7"));
+    // A plan with no block has no line to write.
+    expect(withoutPrerequisites(plan(), [12])).toBe(plan());
+    expect(() => withoutPrerequisites(plan(block("build-after: 12")), [12])).toThrow(PrerequisitesUnread);
   });
 });

@@ -4,7 +4,8 @@
 // Each case starts a daemon on a copy of a world that holds the records root
 // and one other work item, hands over an issue a stand-in for `gh` reads,
 // ends that daemon, most cases as a crash ends it, and starts another on the
-// same run folder. Every stage runs on the fake adapter, but the build a case
+// same run folder. The cases of a start again that the work item's request
+// refuses (#1987) hand two issues over in one request. Every stage runs on the fake adapter, but the build a case
 // cuts runs on a stand-in shell for the agent's CLI (`cutBuild`), so no case
 // starts an agent or reaches GitHub. The other cases of a hand-over stand in
 // `chain-handover.test.ts` and `chain-handover-pane.test.ts`.
@@ -14,8 +15,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { LoggedUsage, RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
+import { PARKED_SAYS } from "../src/daemon/chain/says";
 import type { RouteAnswer } from "../src/daemon/chain/routing";
-import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -253,15 +256,15 @@ function entriesOf(runDir: string, id: number, kind: string): LedgerEntry[] {
   return readFileSync(join(runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as LedgerEntry).filter((entry) => entry.workItemId === id && entry.chain?.kind === kind);
 }
 
-describe("a chain the daemon's end cut starts again at the next daemon's start (#55, Scope item 8, scenario 7)", () => {
-  /** A daemon on the run folder of `stood`, which `handing` started, that runs `adapter` on the daemon's own clock, and a client of it that holds the first lists. */
-  async function restart(stood: Awaited<ReturnType<typeof handing>>, adapter: RoleAdapter, more: Parameters<typeof stood.start>[0] = {}) {
-    const started = await stood.start({ roleAdapter: adapter, gh: [join(stood.made.base, "gh-handover", "gh")], now: Date.now, ...more });
-    const c = await client(started, cleanups);
-    await c.message("ready");
-    return c;
-  }
+/** A daemon on the run folder of `stood`, which `handing` started, that runs `adapter` on the daemon's own clock, with its close, and a client of it that holds the first lists. */
+async function restart(stood: Awaited<ReturnType<typeof handing>>, adapter: RoleAdapter, more: Parameters<typeof stood.start>[0] = {}) {
+  const started = await stood.start({ roleAdapter: adapter, gh: [join(stood.made.base, "gh-handover", "gh")], now: Date.now, ...more });
+  const c = await client(started, cleanups);
+  await c.message("ready");
+  return { ...c, close: () => started.d.close() };
+}
 
+describe("a chain the daemon's end cut starts again at the next daemon's start (#55, Scope item 8, scenario 7)", () => {
   /** The stored build stage once its process has started and the stage holds its id. */
   const buildWorks = (stood: Awaited<ReturnType<typeof handing>>, id: number) =>
     stood.c.until(() => {
@@ -608,5 +611,106 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const worktree = c.workItem(id)?.worktree ?? "";
     const record = readDecisionRecord(git(worktree, "show", `HEAD:${git(worktree, "ls-files", "--", "agentory/threads/*/decisions.md").trim()}`));
     expect(record.decisions.filter(({ decided }) => decided.startsWith("The review rounds are converging after round 2")).length).toBe(1);
+  });
+});
+
+describe("a chain whose start again its request refuses rests on the request, and starts once nothing holds it (#1987)", () => {
+  const FRAMING = "The work item waits for its request's other work items to be framed: Second work.";
+  const ANSWERS = "The work item waits for its request's answers: Second work.";
+  const isSecond = (prompt: string): boolean => directoryOf(prompt).endsWith("second-work");
+
+  /**
+   * Two work items of one request at the next daemon's start: the first,
+   * framed with no question, holds its batch and its chain is stored in the
+   * state given, `parked` as an earlier build left one or `running` as a
+   * daemon's end cuts one, with an open question outside its batch where
+   * `asks`; the second, whose frame that end cut, frames again until
+   * `framed` is called, and its frame asks a question of the batch. `built`
+   * counts the first's build sessions.
+   */
+  async function halfFramed(state: "parked" | "running", asks: boolean) {
+    let cutFrame = (): void => {};
+    const never = new Promise<void>((resolve) => (cutFrame = resolve));
+    const stood = await handing(handed({ frame: (prompt) => (isSecond(prompt) ? { held: never } : {}) }), { now: Date.now });
+    const [first = 0, second = 0] = await stood.handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    await stood.c.until(() => (stood.c.workItem(first)?.chain?.waits === "request" && stood.c.workItem(second)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
+    const worktree = stood.c.workItem(first)?.worktree ?? "";
+    if (asks) {
+      const record = git(worktree, "ls-files", "--", "agentory/threads/*cleared-work/decisions.md").trim();
+      write(worktree, record, withQuestion(readFileSync(join(worktree, record), "utf8"), { asks: "May the greeting end with a stop?", grounds: "The frame does not say.", by: "crafter" }));
+      // The subject of Owlery's own commit of a stage's questions, since a build refuses a commit of another that changes the record.
+      git(worktree, "commit", "--quiet", "-am", STAGE_QUESTIONS_SUBJECT);
+    }
+    await crash(stood, (stored) => {
+      const one = stored.repositories.flatMap((each) => each.workItems).find((item) => item.id === first);
+      if (one) one.chain = { state, says: state === "parked" ? PARKED_SAYS : "Owlery reads the records.", stages: one.chain.stages, since: one.chain.since };
+    });
+    cutFrame();
+    let framed = (): void => {};
+    const held = new Promise<void>((resolve) => (framed = resolve));
+    cleanups.push(() => framed());
+    const { adapter, started } = noted(handed({ frame: (prompt) => (isSecond(prompt) ? { held, asks: "Does the greeting end with a full stop?" } : {}) }));
+    const c = await restart(stood, adapter);
+    const built = (): number => started.filter(({ role, prompt }) => role?.role === "crafter" && !isSecond(prompt)).length;
+    return { stood, adapter, c, first, second, framed, built };
+  }
+
+  type Client = Awaited<ReturnType<typeof restart>>;
+  const says = (c: Client, id: number, sentence: string): Promise<Chain> =>
+    c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain?.state === "rested" && chain.says === sentence ? chain : undefined;
+    });
+  const atEnd = (c: Client, id: number): Promise<Chain> =>
+    c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain?.atEnd === true || chain?.state === "stopped" ? chain : undefined;
+    });
+  const own = (id: number) => ({ type: "answerQuestions" as const, requestId: 1, workItemId: id, answers: [{ questionId: 1, answer: "It may." }] });
+  const batch = (c: Client, first: number, second: number) => ({ type: "answerBatch" as const, requestId: 2, request: c.workItem(first)?.request ?? 0, answers: [{ workItemId: second, questionId: 1, answer: "Default" }] });
+  const ENDED = ["frame", "build", "gate", "inspection"];
+
+  it("rests a parked chain whose own question is answered while the request's batch asks, also across the daemon's end, and starts it at the batch's answer (S1, S8)", async () => {
+    const { stood, adapter, c, first, second, framed, built } = await halfFramed("parked", true);
+    framed();
+    await c.chain(second, "parked");
+    expect(await c.asked(own(first))).toMatchObject({ type: "done" });
+    expect(await says(c, first, ANSWERS)).toMatchObject({ waits: "request", stages: [{ kind: "frame" }] });
+    await c.close();
+    const next = await restart(stood, adapter);
+    expect([next.workItem(first)?.chain?.waits, built()]).toEqual(["request", 0]);
+    expect(await next.asked(batch(next, first, second))).toMatchObject({ type: "done" });
+    const chain = await atEnd(next, first);
+    expect([chain.state, kinds(chain), built()], chain.says).toEqual(["rested", ENDED, 1]);
+  });
+
+  it("rests a chain the daemon's end cut while the request's other work item frames, says so and then that it waits for the answers, and starts it at the batch's answer (S2, S5)", async () => {
+    const { c, first, second, framed, built } = await halfFramed("running", false);
+    expect(await says(c, first, FRAMING)).toMatchObject({ waits: "request", stages: [{ kind: "frame" }] });
+    framed();
+    await c.chain(second, "parked");
+    await says(c, first, ANSWERS);
+    expect(built()).toBe(0);
+    expect(await c.asked(batch(c, first, second))).toMatchObject({ type: "done" });
+    const chain = await atEnd(c, first);
+    expect([chain.state, kinds(chain), built()], chain.says).toEqual(["rested", ENDED, 1]);
+  });
+
+  it.each(["after the batch's", "at once with the batch's"] as const)("starts a chain that rests on the request while a question of its own stands open once, where its own answer comes %s, and parks it at the request's turn meanwhile (S4)", async (when) => {
+    const { c, first, second, framed, built } = await halfFramed("running", true);
+    framed();
+    await c.chain(second, "parked");
+    await says(c, first, ANSWERS);
+    if (when === "after the batch's") {
+      expect(await c.asked(batch(c, first, second))).toMatchObject({ type: "done" });
+      const parked = await c.chain(first, "parked");
+      expect([parked.says, parked.waits, built()]).toEqual([PARKED_SAYS, undefined, 0]);
+      expect(await c.asked(own(first))).toMatchObject({ type: "done" });
+    } else {
+      const answers = [c.asked(batch(c, first, second)), c.asked(own(first))];
+      expect(await Promise.all(answers)).toMatchObject([{ type: "done" }, { type: "done" }]);
+    }
+    const chain = await atEnd(c, first);
+    expect([chain.state, kinds(chain), built()], chain.says).toEqual(["rested", ENDED, 1]);
   });
 });

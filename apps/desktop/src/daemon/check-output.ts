@@ -4,8 +4,8 @@
 // reference's name; the text they compose and its bound; its keeping in the
 // run folder, so a later daemon answers the same, and its read back; and the
 // answer to a client's `readCheckOutput`, and what it holds of a check the
-// person handed to the crafter at the pass's start (`handedFailure`). The watch's subject
-// (`daemon-pull-request.ts#PullRequestSubject`) reads an event's output once
+// person handed to the crafter at the pass's start (`handedFailure`). The subject of these
+// reads (`daemon-check-output.ts#CheckOutputSubject`) reads an event's output once
 // (`check-failures.ts#failuresAfter`), keeps what it gives, and removes the
 // text of each event that no longer stands.
 import { createHash } from "node:crypto";

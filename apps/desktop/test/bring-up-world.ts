@@ -128,7 +128,8 @@ export const urlOf = (number: number): string => `https://github.com/owner/proje
  * merged once `pr merge` of it went through or `merged-<number>` stands,
  * and fails while `view-fails-<number>` stands. `pr merge` pushes the head
  * where it runs to the remote's `release/x`, as GitHub's merge moves its
- * base, and notes `merged <number>`. GitHub's comparison counts the commits
+ * base, and notes `merged <number>`, and where `lost-<number>` stands each
+ * later `pr view` of the number fails. GitHub's comparison counts the commits
  * of the remote's `release/x` that the head lacks, or one where the clone
  * holds no such commit yet. A workflow run of the head of the pull request
  * of the folder where it runs is in progress while `running-<number>`
@@ -153,7 +154,7 @@ export function turnGh(base: string) {
       '  "pr list") [ -e "$d/pr-$(basename "$PWD")" ] || { echo \'[]\'; exit 0; }; n=$(cat "$d/pr-$(basename "$PWD")"); printf \'[{"number":%s,"url":"https://github.com/owner/project/pull/%s","headRefOid":"%s","body":"","isCrossRepository":false}]\\n\' "$n" "$n" "$h" ;;',
       '  "pr create") f=$(basename "$PWD"); [ -e "$d/opens-$f" ] || exit 1; cp "$d/opens-$f" "$d/pr-$f"; printf \'https://github.com/owner/project/pull/%s\\n\' "$(cat "$d/opens-$f")" ;;',
       '  "pr edit") [ ! -e "$d/edit-fails" ] || { echo "GraphQL: Resource not accessible by integration (updatePullRequest)" >&2; exit 1; } ;;',
-      `  "pr merge") n=\${3##*/}; git push --quiet origin "HEAD:refs/heads/${BASE}" || exit 1; touch "$d/merged-$n"; printf 'merged %s\\n' "$n" >> "$d/calls" ;;`,
+      `  "pr merge") n=\${3##*/}; git push --quiet origin "HEAD:refs/heads/${BASE}" || exit 1; touch "$d/merged-$n"; [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"; printf 'merged %s\\n' "$n" >> "$d/calls" ;;`,
       '  "run view") ;;',
       `  "api graphql") case "$*" in *reviewThreads*) echo '${NO_WRITING}' ;; *"query MergeReviews("*) echo '${NO_REVIEWS}' ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',

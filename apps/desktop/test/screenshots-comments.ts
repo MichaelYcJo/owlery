@@ -25,7 +25,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHECK_OUTPUT_SHOWS } from "../src/renderer/view/facts";
 import { pressRefresh } from "./refresh-press";
-import { app } from "./screenshots-app";
+import { app, openLine } from "./screenshots-app";
 import { FAILED_FILE } from "./screenshots-check";
 import { FINISHED, WORK_ITEMS } from "./screenshots-scene";
 
@@ -56,7 +56,7 @@ async function showComments(): Promise<void> {
   // The finished work item's view once the daemon read what others wrote on its pull request and its check `records` failed: the failed check's row with its box, the people's rows, the bot's under its label, each with its text.
   writeFileSync(COMMENTS_FILE(), "");
   writeFileSync(FAILED_FILE(), "");
-  await app.click(`#repositories button[data-work-item="${String(FINISHED_ID)}"]`);
+  await openLine(FINISHED_ID);
   await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${FINISHED} with its inspection sheet drawn`);
   await pressRefresh(app);
   await app.until(`[...document.querySelectorAll("${PART} li.comment .author")].map((author) => author.textContent).join() === ${JSON.stringify(AUTHORS.join())} && [...document.querySelectorAll("${PART} li.comment .comment-text")].length === ${String(AUTHORS.length)} && !document.querySelector("${PART} .comments-says") && document.querySelector("${CHECK_ROW} .check-pick") !== null`, "the failed check's row with its box, and the rows of what others wrote, each with its text");

@@ -5,33 +5,22 @@
 // `.worktreeinclude`, patterns in the syntax of `.gitignore` naming the
 // ignored paths a new worktree gets from the main checkout, and
 // `.worktreesetup`, the command a new worktree runs. What the person set for
-// the repository joins them (`person-setup.ts#newSetup`). Git decides what the
-// patterns match, never Owlery's own reading of them, and git runs with
-// arguments, never through a shell.
+// the repository joins them (`person-setup.ts#newSetup`), and which paths the
+// patterns of both give is `included-paths.ts`'s.
 import { spawn } from "node:child_process";
 import { constants as files, type Dirent } from "node:fs";
 import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, writeFile } from "node:fs/promises";
-import { constants, tmpdir } from "node:os";
+import { constants } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
-import { execGit } from "./bounded-git";
+import { INCLUDE_FILE, includedPaths, isFile } from "./included-paths";
 import { type RepositorySetup, newSetup, textOrNone } from "./person-setup";
 import { APPROVAL_MOVED, COMMAND_CHANGED_SINCE_APPROVED, type KeptSetup, approvalOf } from "./setup-command";
 
-export const INCLUDE_FILE = ".worktreeinclude";
 export const SETUP_FILE = ".worktreesetup";
 
 /** How many entries each list of a setup carries, as each list of a loss does. */
 const COPIES_LISTED = 500;
-
-/** Whether a file, and not a folder, stands at the path. */
-async function isFile(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isFile();
-  } catch {
-    return false;
-  }
-}
 
 /**
  * What the repository's main checkout names: whether `.worktreeinclude`
@@ -50,22 +39,6 @@ export async function readSetup(repo: string): Promise<RepositorySetup> {
     const { code, message } = error as NodeJS.ErrnoException;
     return { include, patterns, command: null, unread: code === "ENOENT" || code === "EISDIR" || code === "ENOTDIR" ? null : message };
   }
-}
-
-/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed, under the limit `bounded-git.ts#execGit` states: a git ended at it gives no exit code, and says so as its error output. The setup and the restore of an archive (`worktree-archive.ts`) run it. */
-export function gitWith(cwd: string, args: string[], input: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
-    execGit(args, { cwd, encoding: "utf8", maxBuffer: Infinity, input }, (error, stdout, stderr) => {
-      // A code that is no number is the name of why git did not start, which its message says.
-      if (typeof error?.code === "string") resolve({ code: null, stdout, stderr: error.message });
-      else resolve({ code: error === null ? 0 : error.code, stdout, stderr });
-    });
-  });
-}
-
-/** Git's first line of complaint, or the exit code where it printed none. */
-function complaint(command: string, result: { code: number | null; stderr: string }): string {
-  return result.stderr.split("\n").find((line) => line.trim() !== "")?.trim() ?? `git ${command} ended with ${String(result.code)}`;
 }
 
 /** The program that clones a path: `cp -c` clones each file on APFS, so the copy writes almost nothing to the disk. */
@@ -246,64 +219,19 @@ async function copyPath(clone: string, source: string, target: string): Promise<
   await removeStaging(staging).catch(() => {});
 }
 
-/** Runs `act` with a file outside the repository that holds the person's patterns, readable by the user alone, and removes the file once `act` ended; with null where the person set none. Git reads patterns from a file as it reads those of `.worktreeinclude`, its comments and its spaces at a line's end among them, and an argument it reads otherwise. */
-async function withPatternsFile<T>(patterns: string | null, act: (file: string | null) => Promise<T>): Promise<T> {
-  if (patterns === null) return act(null);
-  const folder = await mkdtemp(join(tmpdir(), "owlery-patterns-"));
-  try {
-    const file = join(folder, "patterns");
-    await writeFile(file, patterns, { mode: 0o600 });
-    return await act(file);
-  } finally {
-    await rm(folder, { recursive: true, force: true }).catch(() => {});
-  }
-}
-
 /**
- * The paths of the main checkout `repo` that a pattern of its
- * `.worktreeinclude` or of `own`, the person's patterns, matches and git
- * ignores, each as git names it, a folder with a slash at its end: those that
- * `git ls-files --others --ignored --exclude-from` lists with a folder as one
- * path, which `git check-ignore` then confirms git ignores. Git is given the
- * person's patterns after the repository's, so it reads the two as one list,
- * and a pattern of the person's that opens with `!` takes out a path the
- * repository's matched. Where the person set none, a `.worktreeinclude` that
- * does not stand is git's failure, and where they set some, theirs alone are
- * read. Where either git command fails, none, and `failure` says why.
- * `copyIncluded` copies them, and the keeper of ready worktrees reads what
- * they hold (`ready-worktree.ts`).
- */
-export async function includedPaths(repo: string, own: string | null = null): Promise<{ paths: string[]; failure: null } | { paths: []; failure: string }> {
-  const include = join(repo, INCLUDE_FILE);
-  let listed: Awaited<ReturnType<typeof gitWith>>;
-  try {
-    listed = await withPatternsFile(own, async (file) => {
-      const texts = file === null ? [include] : (await isFile(include)) ? [include, file] : [file];
-      return gitWith(repo, ["ls-files", "--others", "--ignored", ...texts.map((text) => `--exclude-from=${text}`), "--directory", "-z"], "");
-    });
-  } catch (error) {
-    return { paths: [], failure: `the patterns of your own could not be handed to git: ${error instanceof Error ? error.message : String(error)}` };
-  }
-  if (listed.code !== 0) return { paths: [], failure: complaint("ls-files", listed) };
-  // A folder that holds an ignored path is listed too, and git ignores no such folder itself.
-  const ignored = await gitWith(repo, ["check-ignore", "--stdin", "-z"], listed.stdout);
-  // `check-ignore` exits 1 where it prints nothing: none of the paths is ignored.
-  if (ignored.code !== 0 && !(ignored.code === 1 && ignored.stdout === "")) return { paths: [], failure: complaint("check-ignore", ignored) };
-  return { paths: ignored.stdout.split("\0").filter((entry) => entry !== ""), failure: null };
-}
-
-/**
- * Copies into `worktree` each path of the main checkout `repo` that a
- * pattern of its `.worktreeinclude` or of `own`, the person's patterns,
- * matches and git ignores, as `includedPaths` lists them, so
- * a tracked file and an untracked file git does not ignore are never
- * copied. A folder is copied whole, a link as a link with its target as it
- * reads, and a path that already stands in the worktree is neither written
+ * Copies into `worktree` each path of the main checkout `repo` that its
+ * `.worktreeinclude` and `own`, the person's patterns, give a new worktree,
+ * as `included-paths.ts#includedPaths` lists them, so a tracked file, an
+ * untracked file git does not ignore and a path the person leaves out are
+ * never copied, not even beside their place. A folder in that list is copied
+ * whole, a link as a link with its target as it reads, and a path that already stands in the worktree is neither written
  * over nor listed. A path whose folder a link of the worktree leads out of
  * it is listed as not copied, and nothing is written there. In each other
  * path's folder, whether the path stands or not, a staging folder a stopped
  * copy left is removed once nothing writes in it (`removeLeftCopies`). The
- * folders the worktree lacks above a path are made, then the path is cloned
+ * folders the worktree lacks above a path are made, each open to no one the
+ * main checkout's folder is closed to, then the path is cloned
  * beside its place with
  * `clone` run as `cp -c -R -P`, which copies the bytes itself where no clone
  * can be made, as on a volume that is not APFS or across volumes. Where that
@@ -316,7 +244,7 @@ export async function includedPaths(repo: string, own: string | null = null): Pr
  * copy that holds a folder the source keeps read-only is made writable to
  * be removed. Where its staging folder still cannot be removed, the folder
  * stays, with the folders above it, and the path's error names it. Where
- * either git command fails, nothing is copied and `failure` says why;
+ * those paths cannot be told, nothing is copied and `failure` says why;
  * nothing is thrown.
  */
 export async function copyIncluded(repo: string, worktree: string, clone = CLONE, own: string | null = null): Promise<{ copied: string[]; copiedCount: number; failed: { path: string; why: string }[]; failure: string | null }> {
@@ -357,6 +285,8 @@ export async function copyIncluded(repo: string, worktree: string, clone = CLONE
     try {
       // `cp` makes none of the folders above its target, which the check above holds inside the worktree.
       made = await mkdir(dirname(target), { recursive: true });
+      // A folder copied by its parts keeps the mode a copy of it whole has, but for the owner's bits, which the copies in it need.
+      for (let below = dirname(path); made !== undefined && join(worktree, below).startsWith(made); below = dirname(below)) await chmod(join(worktree, below), ((await stat(join(repo, below))).mode & 0o777) | 0o700);
       await copyPath(clone, source, target);
       copied.push(path);
     } catch (error) {

@@ -355,7 +355,7 @@ describe("a build waits for the work it is built after, and starts once that wor
       git(worktree, "commit", "--quiet", "-am", "chore: name no broad gate");
     });
     const stopped = await next.chain(second, "stopped");
-    expect([stopped.says.startsWith("The chain did not start after the work it is built after merged. Agentory/config.json of the worktree names no command under \"Broad gate\""), kinds(stopped), started.filter(({ role }) => role?.role === "crafter").length]).toEqual([true, ["frame"], 1]);
+    expect([stopped.says.startsWith("The chain did not start again after its wait for the work its build is built after. Agentory/config.json of the worktree names no command under \"Broad gate\""), kinds(stopped), started.filter(({ role }) => role?.role === "crafter").length]).toEqual([true, ["frame"], 1]);
   });
 
   it("stops a chain whose hold passed at the daemon's start and whose own pull request merged while it rested, with no build, since no step of its route is left to run (P11, #74 S6)", async () => {
@@ -375,7 +375,7 @@ describe("a build waits for the work it is built after, and starts once that wor
       write(runDir, "repositories.json", JSON.stringify(stored));
     });
     const stopped = await next.chain(second, "stopped");
-    expect([stopped.says, kinds(stopped), started.filter(({ role }) => role?.role === "crafter").length]).toEqual(["The chain did not start after the work it is built after merged. The work item's pull request #2 merged, so no step of its route is left to run.", ["frame"], 1]);
+    expect([stopped.says, kinds(stopped), started.filter(({ role }) => role?.role === "crafter").length]).toEqual(["The chain did not start again after its wait for the work its build is built after. The work item's pull request #2 merged, so no step of its route is left to run.", ["frame"], 1]);
   });
 
   it("looks the named issue up among the work items of the same base alone, and says that Owlery holds none where the issue's work item has another base (P6)", async () => {

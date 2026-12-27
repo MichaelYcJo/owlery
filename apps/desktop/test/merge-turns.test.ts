@@ -3,10 +3,12 @@
 // #918's H5): one merge into a base at a time, in the order the turns were
 // taken, the work item made first first where several are owed at once. Each
 // case takes turns and reads which have settled, after the promises settled
-// before it; none starts a command or reads a clock. The watch's and the
+// before it; none starts a command or reads a clock. A merge whose end no
+// read has said, which holds the others into its base (#1641's M5), is given
+// its read as a function. The watch's and the
 // press's turns through a daemon stand in `watch-merge.test.ts`.
 import { describe, expect, it } from "vitest";
-import { MergeTurns, mergeOrder } from "../src/daemon/merge-turns";
+import { MergeTurns, mergeOrder, unreadSays } from "../src/daemon/merge-turns";
 
 /** Which of the turns have settled `ready`, read once every promise settled so far has run its callbacks. */
 async function readied(turns: readonly { ready: Promise<void> }[]): Promise<boolean[]> {
@@ -65,6 +67,49 @@ describe("the turns of the merges into one base (H5)", () => {
     first.end();
     await readied([first]);
     expect(await readied([turns.take("/repo", "main")])).toEqual([true]);
+  });
+});
+
+describe("a merge into a base whose end no read has said (#1641, M5)", () => {
+  const X = "https://github.com/owner/project/pull/1";
+  const reads = (answers: () => boolean) => {
+    const asked: string[] = [];
+    return { asked, read: (url: string) => (asked.push(url), answers() ? Promise.resolve() : Promise.reject(new Error("HTTP 502"))) };
+  };
+
+  it("holds the merges into its base of its repository alone while GitHub does not answer for its pull request, which each asks first, and holds them no more once one answers", async () => {
+    const turns = new MergeTurns();
+    const merge = { url: X, of: "release 0.8.0" };
+    let answers = false;
+    const { asked, read } = reads(() => answers);
+    turns.leaveUnread("/repo", "main", merge);
+    expect([await turns.unreadInto("/repo", "release/x", read), await turns.unreadInto("/other", "main", read)]).toEqual([null, null]);
+    expect(asked).toEqual([]);
+    expect([await turns.unreadInto("/repo", "main", read), await turns.unreadInto("/repo", "main", read), asked]).toEqual([merge, merge, [X, X]]);
+    answers = true;
+    expect([await turns.unreadInto("/repo", "main", read), await turns.unreadInto("/repo", "main", read), asked.length]).toEqual([null, null, 3]);
+  });
+
+  it("holds them no more once another read of that pull request answered, which is told the base it held, and an answer for another pull request ends nothing", async () => {
+    const turns = new MergeTurns();
+    turns.leaveUnread("/repo", "main", { url: X, of: "release 0.8.0" });
+    expect([turns.answered("https://github.com/owner/project/pull/2"), turns.answered(X), turns.answered(X)]).toEqual([null, "main", null]);
+    expect(await turns.unreadInto("/repo", "main", () => Promise.reject(new Error("not asked")))).toBeNull();
+  });
+
+  it("is not held forever where GitHub never answers: the hold ends once the store shows the pull request no more as one that may be open", async () => {
+    const turns = new MergeTurns();
+    let stands = true;
+    turns.leaveUnread("/repo", "main", { url: X, of: 'the work item "First work"', stands: () => stands });
+    const { asked, read } = reads(() => false);
+    expect(await turns.unreadInto("/repo", "main", read)).not.toBeNull();
+    stands = false;
+    expect([await turns.unreadInto("/repo", "main", read), await turns.unreadInto("/repo", "main", read), asked.length]).toEqual([null, null, 2]);
+  });
+
+  it("is named in the sentence of each merge it holds, with what ends the wait", () => {
+    expect(unreadSays("main", { url: X, of: "release 0.8.0" })).toBe("Owlery has not read what became of its merge of release 0.8.0 into main, so it asks no other merge into main until GitHub answers for that pull request.");
+    expect(unreadSays("release/x", { url: X, of: 'the work item "First work"', stands: () => true })).toBe('Owlery has not read what became of its merge of the work item "First work" into release/x, so it asks no other merge into release/x until GitHub answers for that pull request or that work item is archived.');
   });
 });
 

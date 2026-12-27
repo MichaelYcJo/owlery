@@ -5,7 +5,7 @@
 // Each case calls the judgment with values (scenarios P3 and P5 to P9, P16 and
 // P19 of #917).
 import { describe, expect, it } from "vitest";
-import { type HoldBase, type Prerequisite, besideOn, notStartedSays, prerequisiteHold } from "../src/daemon/prerequisite-hold";
+import { type HoldBase, type Prerequisite, besideOn, notStartedSays, prerequisiteHold, restsOnWork } from "../src/daemon/prerequisite-hold";
 
 const REMOTE: HoldBase = { name: "origin/main", local: false };
 const LOCAL: HoldBase = { name: "main", local: true };
@@ -119,6 +119,33 @@ describe("the hold of a build on the work it is built after", () => {
   });
 });
 
+describe("the issues a wait is for (#1248, H1, S1)", () => {
+  /** The issues a judgment that waits lists. */
+  const listed = (judged: ReturnType<typeof prerequisiteHold>) => (judged.waits ? judged.waitsFor : null);
+
+  it("lists each issue that holds the build in the block's order with what the wait says of it, one on a ring among them, and none that merged", () => {
+    const items = { 3: [item("Third")], 12: [item("Merged", merged())], 5: [item("Ring", { after: [917] })] };
+    const judged = hold([5, 12, 34, 3], items);
+    expect(listed(judged)).toEqual([
+      { issue: 5, says: "#5 (Ring) has not merged into `origin/main`" },
+      { issue: 34, says: "Owlery holds no work item for #34 on `origin/main`" },
+      { issue: 3, says: "#3 (Third) has not merged into `origin/main`" },
+    ]);
+    // The sentence names the ring apart from the rest, which it says with the list's own words.
+    expect(says(judged)).toBe("This work item is built after #5, which is built after this work item's #917, so none of #917 and #5 can start. The build waits for the work it is built after: Owlery holds no work item for #34 on `origin/main`; #3 (Third) has not merged into `origin/main`.");
+  });
+
+  it("lists a merged issue whose merge commit the base does not hold yet, since it holds the build", () => {
+    expect(listed(hold([12], { 12: [item("First", merged({ baseHolds: false }))] }))).toEqual([{ issue: 12, says: "#12 (First) merged as 0123456, which `origin/main` does not hold yet" }]);
+  });
+
+  it("reads a chain as resting on that work where it rests with that mark and its work item is not archived, and no other", () => {
+    const chain = { state: "rested", waits: "prerequisites" } as const;
+    expect(restsOnWork({ archivedAt: null, chain })).toBe(true);
+    for (const other of [{ archivedAt: 1, chain }, { archivedAt: null, chain: null }, { archivedAt: null, chain: { state: "rested" as const, waits: "request" as const } }, { archivedAt: null, chain: { state: "running" as const, waits: "prerequisites" as const } }]) expect(restsOnWork(other), JSON.stringify(other)).toBe(false);
+  });
+});
+
 describe("which work items the hold looks a named issue up in (#917, H1)", () => {
   /** A work item of a repository on a base. */
   const on = (id: number, repository: number, baseBranch: string | null) => ({ item: { id, baseBranch }, repository: { id: repository } });
@@ -131,6 +158,6 @@ describe("which work items the hold looks a named issue up in (#917, H1)", () =>
   });
 
   it("says why a chain the hold freed did not start, as a sentence of its own", () => {
-    expect(notStartedSays("agentory/config.json of the worktree names no command under \"Broad gate\".")).toBe("The chain did not start after the work it is built after merged. Agentory/config.json of the worktree names no command under \"Broad gate\".");
+    expect(notStartedSays("agentory/config.json of the worktree names no command under \"Broad gate\".")).toBe("The chain did not start again after its wait for the work its build is built after. Agentory/config.json of the worktree names no command under \"Broad gate\".");
   });
 });

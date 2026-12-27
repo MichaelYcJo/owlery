@@ -44,6 +44,7 @@
 import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
+import { isFindingStep } from "../shared/finding-step";
 import { INSPECTION_CHECK, type MergeState, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
 import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
@@ -561,9 +562,9 @@ export interface BodyRecords {
   gate: string[] | null;
   /** Each decision of `decisions.md`: what was decided, its grounds and its state. */
   decisions: { decided: string; grounds: string; state: string }[];
-  /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: what was decided, why it is costly to undo, and its grounds. */
-  heavy: { decided: string; heavy: string; grounds: string }[];
-  /** Each step of `decisions.md` that stands `left`: what it does, how the person takes it, and why. */
+  /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which the composer sets over what `bodyRecords` reads (`pull-request-send.ts#clearedBody`). */
+  heavy: { id: number; decided: string; heavy: string; grounds: string; waits?: true }[];
+  /** Each step of `decisions.md` that stands `left`, but for those that hold a finding (`shared/finding-step.ts#isFindingStep`): what it does, how the person takes it, and why. A finding holds no merge, and its text may tell of a defect that nobody has mended, so the body lists none of these steps. */
   steps: { does: string; how: string; grounds: string }[];
   /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
   shots: string | null;
@@ -599,8 +600,8 @@ export async function bodyRecords(worktree: string, head: string, directory: str
     changelog: await at("changelog.md"),
     gate: run === undefined ? null : gfmLines(gateText).slice(run.line - 1, run.end),
     decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
-    heavy: (record?.decisions ?? []).flatMap(({ decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ decided, heavy, grounds }] : [])),
-    steps: (record?.steps ?? []).flatMap(({ does, how, grounds, state }) => (state === "left" ? [{ does, how, grounds }] : [])),
+    heavy: (record?.decisions ?? []).flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds }] : [])),
+    steps: (record?.steps ?? []).flatMap(({ does, how, grounds, by, state }) => (state === "left" && !isFindingStep({ does, by }) ? [{ does, how, grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
   };
@@ -686,26 +687,30 @@ export function backBlocks(back: Back, directory: string, held = 0): string[] {
   return blocks;
 }
 
+/** What the body says under a heavy decision that a merge given to Owlery waits for (`BodyRecords.heavy`, `waits`). The body stands as it was written, so the sentence holds before the read, after it, once the pull request merged, where the person takes the merge back, and where the decision is reversed or its words change. */
+const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands as written here, the merge waits until you have read the decision in the work item's view in Owlery. You can still merge by hand.";
+
 /**
  * What a person reads before a merge, above a new body's inspection section
  * and outside both of Owlery's pairs of markers: each heavy decision that
- * stands decided, with why it is costly to undo and its grounds, then each
- * step left for the person, with how they take it and why, under
- * `## Read before merging`. Null where neither stands. Every line it writes
- * opens with `#` or `-`, is two spaces and a word, or is empty, so none is a
- * marker line.
+ * stands decided, with why it is costly to undo, its grounds and, where the
+ * merge given to Owlery waits for its read, where that is, then each
+ * step left for the person that holds no finding (`BodyRecords.steps`),
+ * with how they take it and why, under `## Read before merging`. Null where
+ * neither stands. Every line it writes opens with `#` or `-`, is two spaces
+ * and a word, or is empty, so none is a marker line.
  */
 export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">): string | null {
   if (records.heavy.length === 0 && records.steps.length === 0) return null;
   const parts = ["## Read before merging"];
-  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds }) => `- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}`).join("\n"));
+  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds, waits }) => `- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}${waits === true ? `\n  Merge: ${READ_IN_OWLERY}` : ""}`).join("\n"));
   if (records.steps.length > 0) parts.push("### Steps left for you", records.steps.map(({ does, how, grounds }) => `- ${does}\n  How: ${how}\n  Grounds: ${grounds}`).join("\n"));
   return parts.join("\n\n");
 }
 
 /**
  * A new pull request's body: Read before merging where a heavy decision or
- * a step stands (`readFirstSection`), the inspection section, the back's section
+ * such a step stands (`readFirstSection`), the inspection section, the back's section
  * (`backSection`), the section of the screenshots' links where the work
  * item committed screenshots, then, each under its own heading and each only
  * where its record stands, the changelog whole, the newest run of the broad
@@ -870,6 +875,7 @@ export function isPullRequest(value: unknown): value is PullRequest {
     (value.base === undefined || typeof value.base === "string") &&
     (value.draft === undefined || typeof value.draft === "boolean") &&
     (value.held === undefined || value.held === null || typeof value.held === "string") &&
+    (value.recordHold === undefined || (isRecord(value.recordHold) && [value.recordHold.marked, value.recordHold.reversed].every((count) => count === undefined || typeof count === "number") && (value.recordHold.apart === undefined || typeof value.recordHold.apart === "string"))) &&
     (value.changesHold === undefined || (Array.isArray(value.changesHold) && value.changesHold.every((author) => author === null || typeof author === "string"))) &&
     (value.mergeState === undefined || isMergeState(value.mergeState)) &&
     (value.failedChecks === undefined || (Array.isArray(value.failedChecks) && value.failedChecks.every(isFailedCheck))) &&
@@ -880,8 +886,8 @@ export function isPullRequest(value: unknown): value is PullRequest {
   );
 }
 
-/** Only the fields of a pull request, each check with its start where it holds one, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, which release holds it, what GitHub says of the merge, the events, the newest run of `INSPECTION_CHECK`, the check that runs the suite and the merge commit only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check with its start where it holds one, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, which release holds it, whether the hold is the person's, what the store keeps of a hold on the record, what GitHub says of the merge, the events, the newest run of `INSPECTION_CHECK`, the check that runs the suite and the merge commit only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, releaseHold, failedChecks, inspectionCheck, testRunner, mergeCommit, comments } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(typeof releaseHold === "string" ? { releaseHold } : {}), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(testRunner === undefined ? {} : { testRunner: { name: testRunner.name, state: testRunner.state } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, releaseHold, personHold, recordHold, failedChecks, inspectionCheck, testRunner, mergeCommit, comments } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(typeof releaseHold === "string" ? { releaseHold } : {}), ...(personHold === "call" || personHold === "base" || personHold === "read" || personHold === "record" ? { personHold } : {}), ...(recordHold === undefined ? {} : { recordHold: { ...recordHold } }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(testRunner === undefined ? {} : { testRunner: { name: testRunner.name, state: testRunner.state } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
 }

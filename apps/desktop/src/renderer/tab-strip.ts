@@ -13,7 +13,7 @@ import { openMenu } from "./menu";
 import { byId, held } from "./shared";
 import { broughtToFront, front, putInFront, screenOf, showView, viewed } from "./screens";
 import { MORE_TABS, MORE_TABS_SAYS, moreTabsMenu, outOfSight, overflows, scrollIntoSight, sidewaysScroll, type Span } from "./view/tab-strip";
-import { tabLabel } from "./view/words";
+import { tabLabel } from "../shared/words";
 import { paneTabs } from "./view/work-item";
 
 /** The panes' part of the strip, the element that scrolls, and "More tabs". */

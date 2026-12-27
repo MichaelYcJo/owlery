@@ -9,14 +9,16 @@
 // opens with one agent working under "First item", then a press held on its
 // Cancel lasts while one agent ends and another begins; the list the dialog
 // drew before the press must still stand during it, and the release must
-// reach Cancel and close the dialog.
+// reach Cancel and close the dialog. A second case holds the press over the
+// daemon's answer that the removal, archive, delete and restore dialogs wait
+// for once they are open, which the page holds back until the press. A third
+// has the plan the archive dialog reads again come once the person left it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
-import { atRestAfterFailure } from "./built-app";
-import { app, dialogClosed, dialogOpen, line, menuGone, menuShown, pressItem, rightPress, repository, SIDEBAR, startApp } from "./menus-app";
+import { app, dialogClosed, dialogOpen, line, menuGone, menuShown, pressItem, rightPress, repository, SIDEBAR, startApp, value } from "./menus-app";
 
 /** The work item "First item", which every session of a case runs under. */
 const FIRST = 1;
@@ -93,11 +95,38 @@ async function pressedOver(cancel: string, list: string, ended: HeadlessInfo, be
   return kept;
 }
 
-describe("the dialogs that the window draws at an agent's begin or end, in the built app", () => {
-  startApp();
+/** The page's script that holds back each ask of the types `types` from here on, which `window.__letGo` sends, and counts in `window.__came` the answers to them the page has taken, once the window's own listener ran. The first call wraps the page's `send`. */
+const holdBack = (types: string[]): string => `void (() => {
+  window.__types = ${JSON.stringify(types)}; window.__held = []; window.__came = 0;
+  if (window.__letGo) return;
+  const send = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (data) {
+    if (window.__socket !== this) {
+      window.__socket = this;
+      this.addEventListener("message", (event) => { if (["workItemLoss", "archivePlan", "restorePlan"].includes(JSON.parse(String(event.data)).type)) window.__came += 1; });
+    }
+    if (window.__types.includes(JSON.parse(String(data)).type)) window.__held.push(data);
+    else send.call(this, data);
+  };
+  window.__letGo = () => { window.__types = []; for (const data of window.__held.splice(0)) send.call(window.__socket, data); };
+})()`;
 
-  // The cases share one app, so a dialog a failed case leaves open would keep the next from opening.
-  afterEach(atRestAfterFailure(() => app));
+/** Presses the button that leaves the dialog, lets the daemon's answers come during the press, and gives what the dialog says before them and after them, with the release then sent. */
+async function pressedOverAnswer(dialog: string, cancel: string, asks: number): Promise<[string, string]> {
+  await app.until(`window.__held.length === ${String(asks)}`, `${String(asks)} asks of ${dialog} held back`);
+  const said = `document.getElementById(${JSON.stringify(dialog)}).innerText`;
+  const held = await app.press(cancel);
+  const before = await value<string>(said);
+  await app.evaluate("window.__letGo()");
+  await app.until(`window.__came === ${String(asks)}`, `the daemon's answers to ${dialog}`);
+  const during = await value<string>(said);
+  await held.release();
+  await dialogClosed(dialog);
+  return [before, during];
+}
+
+describe("the dialogs that the window draws at an agent's begin or end, in the built app", () => {
+  startApp({ inspectMain: true });
 
   it("holds a press in the removal, archive, delete and daemon-ending dialogs while an agent begins or ends its work", async () => {
     let current = working(1_000);
@@ -119,5 +148,89 @@ describe("the dialogs that the window draws at an agent's begin or end, in the b
       await dialogClosed(dialog);
     }
     expect(kept).toEqual(rounds.map(({ dialog }) => [dialog, true]));
+  });
+
+  it("holds a press in the removal, archive, delete and restore dialogs while the daemon's answer to what the dialog asked comes, and draws nothing of it before the release", async () => {
+    const agent = working(2_000);
+    await told({ type: "headless", headless: agent });
+    const seen: Record<string, [string, string]> = {};
+
+    // The removal's dialog asks what the delete of each work item loses once the choice to delete them is taken.
+    await app.evaluate(holdBack(["readLoss"]));
+    await openRemove();
+    await app.click("#remove-delete");
+    seen.remove = await pressedOverAnswer("remove-dialog", "#remove-cancel", 2);
+
+    await app.evaluate(holdBack(["readLoss"]));
+    await openDelete();
+    seen.delete = await pressedOverAnswer("delete-dialog", "#delete-cancel", 1);
+
+    // The archive dialog opens on a plan, and asks for another once the daemon refused the archive.
+    await openArchive();
+    await app.evaluate(holdBack(["archiveWorkItem", "planArchive"]));
+    await app.click("#sessions-submit");
+    await app.until(`window.__held.length === 1`, "the archive held back");
+    const { requestId } = JSON.parse(await value<string>("window.__held.pop()")) as { requestId: number };
+    await told({ type: "error", requestId, message: "The archive was refused." });
+    seen.archive = await pressedOverAnswer("sessions-dialog", "#sessions-cancel", 1);
+    await told({ type: "headless", headless: { ...agent, state: "finished" } });
+
+    // The restore dialog opens for an archived work item whose folder the archive removed.
+    await rightPress(line(SIDEBAR, 2));
+    await menuShown();
+    await pressItem("Archive");
+    await menuGone();
+    await dialogOpen("sessions-dialog");
+    await app.click("#sessions-submit");
+    await dialogClosed("sessions-dialog");
+    await app.click(`${repository(1)} .repository-menu`);
+    await menuShown();
+    await pressItem("Show archived work items");
+    await app.click(line("#archived-lines", 2));
+    await app.evaluate(holdBack(["planRestore"]));
+    await app.click("#archived-open-work-item");
+    await dialogOpen("restore-dialog");
+    seen.restore = await pressedOverAnswer("restore-dialog", "#restore-cancel", 1);
+
+    for (const [dialog, [before, during]] of Object.entries(seen)) expect(during, dialog).toBe(before);
+  });
+
+  it("drops the answer to the plan the archive dialog reads again where the person left the dialog, a refusal that came during the press on Cancel and a plan that came after it", async () => {
+    await told({ type: "headless", headless: working(3_000) });
+    /** Opens the archive dialog, has its archive refused, and gives the request of the plan the dialog then reads, which the page holds back. */
+    const readAgain = async (): Promise<number> => {
+      await openArchive();
+      await app.evaluate(holdBack(["archiveWorkItem", "planArchive"]));
+      await app.click("#sessions-submit");
+      await app.until(`window.__held.length === 1`, "the archive held back");
+      const { requestId } = JSON.parse(await value<string>("window.__held.pop()")) as { requestId: number };
+      await told({ type: "error", requestId, message: "The archive was refused." });
+      await app.until(`window.__held.length === 1`, "the plan's read held back");
+      return (JSON.parse(await value<string>("window.__held[0]")) as { requestId: number }).requestId;
+    };
+    /** What stands in the window once each draw a press held has run: such a draw is put on a timer at the release, before this one. */
+    const after = async (): Promise<unknown> => {
+      await app.evaluate("void setTimeout(() => { window.__drawn = true; }, 0)");
+      await app.until("window.__drawn === true", "the draws the press held");
+      await app.evaluate("window.__drawn = false");
+      return value(`({ open: document.getElementById("sessions-dialog").open, status: document.getElementById("status").textContent })`);
+    };
+    const left = { open: false, status: await value<string>(`document.getElementById("status").textContent`) };
+
+    const refused = await readAgain();
+    const held = await app.press("#sessions-cancel");
+    await told({ type: "error", requestId: refused, message: "The plan was refused." });
+    expect(await value<string>(`document.getElementById("sessions-error").textContent`)).toBe("The archive was refused.");
+    await held.release();
+    await dialogClosed("sessions-dialog");
+    expect(await after()).toEqual(left);
+
+    await app.evaluate("window.__letGo()");
+    await readAgain();
+    await app.click("#sessions-cancel");
+    await dialogClosed("sessions-dialog");
+    await app.evaluate("window.__letGo()");
+    await app.until("window.__came === 1", "the plan");
+    expect(await after()).toEqual(left);
   });
 });

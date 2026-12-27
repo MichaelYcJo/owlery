@@ -25,6 +25,11 @@ export async function gitFolderOf(worktree: string): Promise<string> {
   return (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
 }
 
+/** The real path of a worktree's own git directory, which holds its index and its submodules' git directories: a folder below `worktrees/` of the common git folder for a linked worktree. It throws git's words where git names none. */
+export async function gitDirectoryOf(worktree: string): Promise<string> {
+  return (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-dir"])).trim();
+}
+
 /** The commit a worktree's HEAD names, whole. It throws git's words where git cannot say. */
 export async function worktreeHead(worktree: string): Promise<string> {
   return (await git(worktree, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();
@@ -59,7 +64,7 @@ export async function commitsNamed(worktree: string, names: readonly string[]): 
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });
-    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`worktree-setup.ts#gitWith`).
+    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`bounded-git.ts#gitWith`).
     child.stdin?.on("error", () => {});
     child.stdin?.end(asked.map((name) => `${name}^{commit}\n`).join(""));
   });

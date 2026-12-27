@@ -577,8 +577,8 @@ Then settle each open finding with one of the values offered:
 - `defer`: neither the code nor a policy settles the finding, so it is the
   person's to decide. Your `grounds:` line says why. The finding is closed
   `deferred` to your settlement's decision, which Owlery records as a
-  heavy decision: the person reads it at the top of the pull request, and a
-  merge the person delegated waits until they have.
+  heavy decision: the person reads it in the work item's view, and a merge
+  the person delegated waits until they have.
 
 Weigh each `fix` against what your prompt says the work item's stages have
 cost so far. A fix that would take more rounds than the work item has left
@@ -667,8 +667,8 @@ inspection, and once the inspection holds more of them than the ceiling of
 rulings, your prompt offers `defer` beside the five words and says so. Rule
 `defer` only where neither the code nor a policy settles the question: your
 `grounds:` line says why neither does, and the block holds no other line.
-Owlery records the question as one heavy decision, which the person reads at
-the top of the pull request before the merge, and a merge the person
+Owlery records the question as one heavy decision, which the person reads in
+the work item's view before the merge, and a merge the person
 delegated waits until they have. The inspector's later runs then answer
 `cleared` or `withheld` alone, so no further question comes from it. Rule
 any other word where a source settles the question: a `defer` that a source

@@ -85,8 +85,8 @@ describe("repositories", () => {
       [3, 4, "/r/docs", "docs", true, true, 3, null],
     ]);
     expect(ready.archived.map((w) => [w.id, w.repoId, w.repo, w.repoName, w.archivedAt])).toEqual([[2, 1, "/r/project", "The project", 50]]);
-    // The daemon reads no archived work item's branch, so one it has not read since it started carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton` and no `buildCommits`.
-    expect(Object.keys(ready.archived[0]!).sort()).toEqual(WORK_ITEM_FIELDS.filter((key) => key !== "inspection" && key !== "branchHead" && key !== "cameBack" && key !== "took" && key !== "roles" && key !== "skeleton" && key !== "workflow" && key !== "buildCommits" && key !== "hotfix"));
+    // The daemon reads no archived work item's branch, so one it has not read since it started carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `buildCommits`, no `built`, no `buildOwed` and no `noRecords`.
+    expect(Object.keys(ready.archived[0]!).sort()).toEqual(WORK_ITEM_FIELDS.filter((key) => key !== "inspection" && key !== "branchHead" && key !== "cameBack" && key !== "took" && key !== "roles" && key !== "skeleton" && key !== "workflow" && key !== "buildCommits" && key !== "built" && key !== "buildOwed" && key !== "noRecords" && key !== "hotfix"));
     // An inbox carries the same lists: a change to a work item sends one.
     c.send({ type: "setWorkItem", requestId: 1, id: 1, pinned: true });
     const inbox = await c.message("inbox");
@@ -182,7 +182,7 @@ describe("repositories", () => {
     const { base, root } = repository();
     const runDir = join(base, "run");
     mkdirSync(join(runDir, "unsaved-edits"), { recursive: true });
-    const names = ["repositories", "accounts", "releases", "line-comments", "panes", "unsaved-edits/7", "unsaved-edits/9", "budgets", "limits", "stage-models", "stage-ranges", "keep-awake", "ready-worktrees", "last-look", "record-times", "agent-memory"];
+    const names = ["repositories", "accounts", "releases", "line-comments", "panes", "unsaved-edits/7", "unsaved-edits/9", "budgets", "limits", "stage-models", "stage-ranges", "keep-awake", "ready-worktrees", "last-look", "heavy-reads", "record-times", "agent-memory"];
     // One file of settings reads in part, and what it reads holds.
     const texts = names.map((name) => (name === "stage-models" ? JSON.stringify({ round: "sonnet", inspection: "later" }) : "{ not json"));
     names.forEach((name, at) => writeFileSync(join(runDir, `${name}.json`), texts[at]!));
@@ -209,8 +209,9 @@ describe("repositories", () => {
       sentence("your choice of when to keep the Mac awake", 11, '"While an agent works"'),
       sentence("its list of the repositories that keep a worktree ready", 12),
       sentence("its note of when you last looked", 13),
-      sentence("the times it first read each decision and question at", 14, "none, so the age of each starts again"),
-      sentence("its measurements of the agents' memory", 15),
+      sentence("its record of the heavy decisions you read", 14, "none, so each heavy decision counts as unread"),
+      sentence("the times it first read each decision and question at", 15, "none, so the age of each starts again"),
+      sentence("its measurements of the agents' memory", 16),
     ].join(" "));
     expect(kept.map((path) => readFileSync(path, "utf8"))).toEqual(texts);
     await first.close();

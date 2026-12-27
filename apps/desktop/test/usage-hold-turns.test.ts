@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { ChangeQueue, type ChangeQueueUses, type QueueChange } from "../src/daemon/change-queue";
 import { UsageHoldSubject, type UsageHoldUses } from "../src/daemon/daemon-usage-hold";
+import { StartWaits } from "../src/daemon/chain-start-refusal";
 import type { Held } from "../src/daemon/repositories";
 import type { Chain } from "../src/shared/protocol-chain";
 
@@ -16,15 +17,16 @@ const REPOSITORIES = [{ id: 1, folder: "/work/one" }, { id: 2, folder: "/work/tw
 
 const RESTED: Chain = { state: "rested", says: "", stages: [], since: 1, waits: "usage", resumesAt: 5 };
 
-/** The hold over two repositories, `1` with the work items 1 and 2 and `2` with 3 and 4, whose chains rest on it, with the starts it asks, each of which ends as the case says. `steps` are the steps of the queue of changes it asked for, which the case runs, and `change` tells it of a change of what it reads. With `queue`, the steps run in the daemon's order of the changes in place of the case's hands. */
+/** The hold over two repositories, `1` with the work items 1 and 2 and `2` with 3 and 4, whose chains rest on it, with the starts it asks, each of which ends as the case says, and the chains it stores. `steps` are the steps of the queue of changes it asked for, which the case runs, and `change` tells it of a change of what it reads. With `queue`, the steps run in the daemon's order of the changes in place of the case's hands. */
 function holding(queue?: QueueChange) {
+  const stored: [number, Chain][] = [];
   const all = [1, 2, 3, 4].map((id) => ({ item: { id, archivedAt: null, chain: RESTED, pullRequest: null }, repository: REPOSITORIES[id < 3 ? 0 : 1] })) as unknown as Held[];
   const limit = { holds: true };
   const heard: (() => void)[] = [];
   const told = (listener: () => void): void => void heard.push(listener);
   const started: number[] = [];
   const steps: (() => Promise<void>)[] = [];
-  const ends = new Map<number, () => void>();
+  const ends = new Map<number, (refused?: Error) => void>();
   const chains = new Map<number, unknown>();
   new UsageHoldSubject(
     { now: () => 0 },
@@ -38,17 +40,17 @@ function holding(queue?: QueueChange) {
         steps.push(() => step(null));
         return Promise.resolve();
       }),
-      chainSet: () => {},
+      chainSet: (id, chain) => void stored.push([id, chain]),
       startResting: (id) => {
         started.push(id);
         chains.set(id, null);
-        return new Promise((resolve) => ends.set(id, resolve));
+        return new Promise((resolve, reject) => ends.set(id, (refused) => (refused === undefined ? resolve() : reject(refused))));
       },
       chainStage: { usageHoldOf: () => (limit.holds ? { values: [], resumesAt: 5, says: "" } : null), pastHold: new Map() } as unknown as UsageHoldUses["chainStage"],
       send: () => {},
     },
   );
-  return { limit, steps, started, ends, change: () => heard.forEach((listener) => listener()) };
+  return { limit, steps, started, stored, ends, change: () => heard.forEach((listener) => listener()) };
 }
 
 /** Lets every promise that waits on nothing outside the case settle. */
@@ -98,5 +100,20 @@ describe("the turns of the hold on the usage limit", () => {
       await settled();
       expect(started.at(-1)).toBe(next);
     }
+  });
+
+  it("rests a chain on its request where that is what refuses its start, and stops one refused by anything else (#1987, S3)", async () => {
+    const { limit, stored, ends, change } = holding(new ChangeQueue({ store: () => ({ repositories: () => REPOSITORIES, repository: (id: number) => REPOSITORIES.find((repository) => repository.id === id) }) as unknown as ReturnType<ChangeQueueUses["store"]>, repositoryOf: () => Promise.reject(new Error("the hold names no folder")), isClosed: () => false }).queue);
+    limit.holds = false;
+    change();
+    await settled();
+    const says = "The work item waits for its request's answers: Second.";
+    ends.get(1)!(new StartWaits({ waits: "request", says }));
+    ends.get(3)!(new Error("the folder is gone"));
+    await settled();
+    expect(stored).toEqual([
+      [1, { state: "rested", says, stages: [], since: 0, waits: "request" }],
+      [3, { ...RESTED, state: "stopped", says: "The chain did not start again once the usage limit no longer held it. The folder is gone.", since: 0 }],
+    ]);
   });
 });

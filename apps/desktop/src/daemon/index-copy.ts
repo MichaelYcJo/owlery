@@ -19,9 +19,8 @@ async function copied(own: string, to: string): Promise<void> {
 
 /**
  * Runs `read` with the environment of a git that reads a copy of the
- * worktree's index and takes no optional lock, so the worktree's index, its
- * lock and the index of each submodule, which git reads with a `git status`
- * of its own, stay as they were. The copy stands in a folder of its own under
+ * worktree's index and takes no optional lock, so the worktree's index and
+ * its lock stay as they were. The copy stands in a folder of its own under
  * the system's temporary folder, and is removed once `read` ends, however it
  * ends, before this gives what `read` gave. A worktree with no index file is
  * read with none, as git reads it. It throws why where the copy cannot be

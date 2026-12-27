@@ -211,6 +211,10 @@ nothing of the chain until it arrives. Where your harness hands you the
 answer inside a frame that indents each line, the answer is the text inside
 the frame, without that indentation.
 
+**Show the person each `met:` block of a role's answer**, a finding the role
+met outside the work: the command records none of them, so what you do not
+show is lost.
+
 The id that `--by` and `--inspected-by` take is the `agentId` your subagent
 tool's result names for that subagent. Passing it to the command is no
 reply to the person.

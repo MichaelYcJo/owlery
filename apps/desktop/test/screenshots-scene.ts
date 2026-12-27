@@ -73,6 +73,15 @@ export const BEHIND_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pul
 export const CLOSING_RELEASE = { version: "0.2.0", branch: "release/v0.2.0" } as const;
 /** What that work item's line says in its second row. */
 export const BEHIND_SAYS = `Cleared, the merge waits for release ${CLOSING_RELEASE.version}`;
+/** The work item the run stores as `BEHIND` is, but into `main`, where no release holds the merge: Owlery asks for it, the stand-in for `gh` refuses that one merge and reads the pull request open after it, and the rules it answers for `main` require the check `unit`, which it lists no run of. So the merge is left to the person (#1641), which the views of ./screenshots-merge-left.ts show. */
+export const MERGE_LEFT = "Name the export's sheets";
+export const MERGE_LEFT_RECORDS = "1795396369-name-the-exports-sheets";
+export const MERGE_LEFT_PULL_REQUEST_NUMBER = 17;
+export const MERGE_LEFT_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/17";
+/** The work item the run stores with a chain that rests on the work its build is built after (#1248): the run commits its routing and a frame whose plan names the two issues of `WAITED_ISSUES` in its `build-after:` block, which no work item of the scene holds, so the daemon keeps the chain at rest when it starts. It keeps no pane. Its view with the dialog of "Start without…" is the view "build-waits" (./screenshots-wait.ts). */
+export const WAITS = "Chart the export's totals";
+export const WAITS_RECORDS = "1795396370-chart-the-exports-totals";
+export const WAITED_ISSUES = [51, 52] as const;
 /**
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,
@@ -107,6 +116,10 @@ export const BEHIND_SAYS = `Cleared, the merge waits for release ${CLOSING_RELEA
  * for its head on GitHub (`UNREWRITTEN`).
  * The seventeenth is the one whose merge the person gave Owlery and which waits
  * for the release that closes on its base (`BEHIND`).
+ * The eighteenth is the one whose merge the person gave Owlery and GitHub did
+ * not make (`MERGE_LEFT`).
+ * The nineteenth is the one whose chain rests on the work its build is built
+ * after (`WAITS`).
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -154,6 +167,8 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: STOPPED, kind: "shell", events: [], setup: null },
   { title: UNREWRITTEN, kind: "shell", events: [], setup: null },
   { title: BEHIND, kind: "shell", events: [], setup: null },
+  { title: MERGE_LEFT, kind: "shell", events: [], setup: null },
+  { title: WAITS, kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -270,7 +285,12 @@ export const BUILD_FAILURE = DAEMON_ENDED;
 export const BUILDING_WROTE = ".vscode/tasks.json";
 /** The step the build of its first phase left for the person, an action that leaves the machine, which the run commits with that phase's record. */
 export const BUILDING_STEP = { does: "Publish the export's schema to the team's registry.", how: "pnpm run schema:publish -- --registry https://registry.example.com", grounds: "A publication leaves the machine, so the build prepared it and left it for you.", by: "crafter" } as const;
-/** The heavy decision a ruling during the build of its second phase took, which the run commits once the look is taken, so the line counts it as one the person has not seen. */
+/** What the builds of its first phase met outside its work and cost a person a convenience, which the run commits with that step, in the texts the daemon writes for a stage's `met:` block, so its view lists them under "Kept findings" and its line counts neither. */
+export const BUILDING_KEPT = [
+  { does: "Kept in the list, a finding outside this work: The archive's search keeps the last word typed when the archive is opened again.", how: "Search the archive, close it and open it again. Where: `src/archive/search.ts:41-58`. Shown: read.", grounds: "Owlery sorted it to the list on the word of the crafter on what it costs a person: `convenience`.", by: "crafter" },
+  { does: "Kept in the list, a finding outside this work: The archive's dates are written in the machine's language, whichever language the app is set to.", how: "Set the app to another language than the machine's and open the archive. Where: `src/archive/dates.ts:12`. Shown: read.", grounds: "Owlery sorted it to the list on the word of the crafter on what it costs a person: `convenience`.", by: "crafter" },
+] as const;
+/** The heavy decision a ruling during the build of its second phase took, which the run commits once the look is taken. The run sends the daemon no report of a read, so the line counts it as one the person has not read. */
 export const BUILDING_HEAVY = { kind: "chosen", decided: "The export writes each record as one line of JSON, with its fields in the reader's order.", grounds: "No document names the export's format, and one line a record is the choice easiest to undo.", heavy: "A file format that other programs read once it ships.", by: "orchestrator" } as const;
 /** The words of that work item's line the inbox's view waits for: the heavy decision first, then the step. */
 export const BUILDING_MARK = "1 heavy, 1 step for you";
@@ -378,7 +398,7 @@ export const HOTFIX_MERGE = { branch: "hotfix/login-redirect", number: 9, url: "
 /** The case the broad gates of the finished work item's and the shown work item's branches failed, which the run keeps in the scene's shared git folder before the app starts, as the suite's launcher keeps a failed run (`scripts/kept-failures.mjs#keep`): its file, its name, and the first line of what it threw, which names no folder. The finished one's run started `FAILING_HOURS[0]` hours before the store and the shown one's `FAILING_HOURS[1]`, so the shown one's branch stands first. */
 export const FAILING = { file: "apps/web/test/uploads.test.ts", name: "the uploads > retries a failed upload once", message: "AssertionError: expected 'failed' to be 'retried'", hours: [5, 2] } as const;
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE, STOPPED, UNREWRITTEN, BEHIND];
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE, STOPPED, UNREWRITTEN, BEHIND, MERGE_LEFT, WAITS];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";

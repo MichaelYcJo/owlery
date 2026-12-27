@@ -1,6 +1,9 @@
 // layer: app
 // The gate's line at a work item's view's foot in the built app, while the
-// daemon's chain runs the checks of the work item's inspector module (#768).
+// daemon's chain runs the checks of the work item's inspector module (#768),
+// and the line of a session beside it, with its whole prompt behind a press
+// (#2004). No daemon of today starts a session with no role, so the window
+// hears of the sessions through its own socket, as from its daemon.
 // It starts the app once, in the background, on a temporary repository whose
 // main branch holds the records root, a workflow that names the inspector
 // module `m`, and `m`, whose checks are the broad gate and then `lint`, with a
@@ -61,6 +64,11 @@ describe("the gate's line in the built app, under a module whose checks are the 
   /** The expression that is true while the gate's line says the words and the state given. */
   const says = (head: string, state: string): string => `(() => { const line = document.querySelector("#view-chain li.gate"); return Boolean(line) && line.querySelector(".prompt").textContent.startsWith(${JSON.stringify(`${head} `)}) && line.querySelector(".state:not(.state-icon)").textContent === ${JSON.stringify(state)}; })()`;
 
+  /** A session of the work item with no role, whose prompt is the person's own words, at work but for the fields given. */
+  const session = (fields: Partial<HeadlessInfo> = {}): HeadlessInfo => ({ id: 1_000, workItemId: 1, prompt: "Read the greeting", state: "working", answer: "", error: null, usage: null, startedAt: 1_234, errorOutput: "", stopped: null, role: null, accountId: 0, ...fields });
+  /** Gives the window a message as from its daemon: it comes to the socket the refresh's request of `beforeAll` went out on. */
+  const told = (message: ServerMessage): Promise<unknown> => app.evaluate(`window.__socket.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(JSON.stringify(message))} }))`);
+
   beforeAll(async () => {
     made = temporaryRepository();
     broadPasses = join(made.base, "broad-passes");
@@ -100,6 +108,8 @@ describe("the gate's line in the built app, under a module whose checks are the 
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await app.click(`#repositories button[data-work-item="1"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)}`, `the view of ${TITLE}`);
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (said) { window.__socket = this; WebSocket.prototype.send = send; send.call(this, said); }; })()`);
+    await pressRefresh(app, "page");
   }, 120_000);
 
   afterAll(async () => {
@@ -114,22 +124,18 @@ describe("the gate's line in the built app, under a module whose checks are the 
     await app.until(says("Broad gate", "working"), "the broad gate's line at work");
     expect(await drawn()).toEqual({ head: "Broad gate", command: broad, state: "working", buttons: [["Stop", "Stop the command of the broad gate"]], answer: "", printed: null });
 
-    // A draw while the same command runs leaves the keyboard on its "Stop", and one while a session works on that session's. The list is drawn again only where a line of it changed, so the window hears of a session as from its daemon: the message comes to the socket the refresh's request went out on.
+    // A draw while the same command runs leaves the keyboard on its "Stop", and one while a session works on that session's. The list is drawn again only where a line of it changed, so the window hears of a session.
     const stop = `#view-chain li.gate button[data-answer="gate:stop"]`;
     const onStop = `document.activeElement === document.querySelector('${stop}')`;
-    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (said) { window.__socket = this; WebSocket.prototype.send = send; send.call(this, said); }; })()`);
-    await pressRefresh(app, "page");
-    const session: HeadlessInfo = { id: 1_000, workItemId: 1, prompt: "Read the greeting", state: "working", answer: "", error: null, usage: null, startedAt: Date.now(), errorOutput: "", stopped: null, role: null, accountId: 0 };
-    const told = (message: ServerMessage): Promise<unknown> => app.evaluate(`window.__socket.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(JSON.stringify(message))} }))`);
     const hold = (selector: string): Promise<unknown> => app.evaluate(`(() => { window.__held = document.querySelector('${selector}'); window.__held.focus(); })()`);
     await hold(stop);
-    await told({ type: "headless", headless: session });
+    await told({ type: "headless", headless: session() });
     expect(await app.evaluate(`[window.__held.isConnected, ${onStop}]`)).toEqual([false, true]);
     const stopSession = "#view-chain li:not(.gate) button";
     await hold(stopSession);
-    await told({ type: "headless", headless: { ...session, answer: "It greets." } });
+    await told({ type: "headless", headless: session({ answer: "It greets." }) });
     expect(await app.evaluate(`[window.__held.isConnected, document.activeElement === document.querySelector('${stopSession}')]`)).toEqual([false, true]);
-    await told({ type: "headlessDropped", id: session.id });
+    await told({ type: "headlessDropped", id: session().id });
 
     // The person presses "Stop", thinks better of it and lets go beside it. The broad gate passes and lint starts meanwhile, so the one draw at the release puts lint's "Stop" in the place of the broad gate's, and an Enter pressed then stops no command the person has not seen.
     await app.evaluate(`(() => { const parse = JSON.parse; window.__lintRuns = false; JSON.parse = (...from) => { const read = parse(...from); if (read?.workItems?.some((item) => item.chain?.stages.some((stage) => stage.gate?.check === "lint" && stage.state === "working"))) window.__lintRuns = true; return read; }; window.__restore = () => { JSON.parse = parse; }; })()`);
@@ -157,5 +163,70 @@ describe("the gate's line in the built app, under a module whose checks are the 
     expect((await drawn())?.printed).toBe("lint ran\n");
     // The press put the keyboard on the button, and the drawing that brought the text left it on the button drawn anew (#1855).
     expect(await app.evaluate(`document.activeElement === document.querySelector('#view-chain li.gate button[data-answer="gate:output"]')`)).toBe(true);
+  });
+
+  it("says the words of a session with no role on one line, cut with an ellipsis, and shows its whole prompt under the line at a press of Show prompt, with its line breaks and to be selected, inside a list that scrolls; the prompt, the list's scroll and the keyboard stay while the answer grows and the session ends, and the next press takes the prompt away (A3 to A5 of #2004)", async () => {
+    const prompt = Array.from({ length: 40 }, (_, at) => `Line ${String(at + 1)} of what the session was asked about the greeting of the page, which is long.`).join("\n");
+    const line = "#view-chain li:not(.gate)";
+    const show = `${line} button[data-keyboard^="session-prompt "]`;
+    /** What the session's line draws: its buttons, whether its name stands on one line and is cut, what stands under the line in order, and whether the keyboard is on the prompt's button. */
+    const drawnSession = (): Promise<unknown> =>
+      app.evaluate(`(() => {
+        const item = document.querySelector(${JSON.stringify(line)});
+        const name = item.querySelector(".session-name");
+        const style = getComputedStyle(name);
+        return { name: name.textContent, oneLine: name.getBoundingClientRect().height < 2 * parseFloat(style.fontSize), cut: name.scrollWidth > name.clientWidth && style.textOverflow === "ellipsis", buttons: [...item.querySelectorAll("button")].map((button) => button.textContent), under: [...item.children].slice(1).map((part) => [part.className, part.textContent]), keyboard: document.activeElement === document.querySelector(${JSON.stringify(show)}) };
+      })()`);
+    const base = { name: prompt, oneLine: true, cut: true };
+    await told({ type: "headless", headless: session({ prompt }) });
+    expect(await drawnSession()).toEqual({ ...base, buttons: ["Stop", "Show prompt"], under: [["answer", ""]], keyboard: false });
+
+    await app.click(show);
+    expect(await drawnSession()).toEqual({ ...base, buttons: ["Stop", "Hide prompt"], under: [["whole-prompt", prompt], ["answer", ""]], keyboard: true });
+    // Forty lines of the prompt stand as forty rows at least, the person can select them, and the list keeps its greatest height and scrolls.
+    expect(
+      await app.evaluate(`(() => {
+        const list = document.getElementById("view-chain");
+        const whole = list.querySelector(".whole-prompt");
+        list.scrollTop = 200;
+        return { rows: whole.getBoundingClientRect().height >= 40 * parseFloat(getComputedStyle(whole).fontSize), select: getComputedStyle(whole).userSelect, bound: list.getBoundingClientRect().height <= 0.4 * list.parentElement.getBoundingClientRect().height + 1, scroll: list.scrollTop };
+      })()`),
+    ).toEqual({ rows: true, select: "text", bound: true, scroll: 200 });
+
+    await told({ type: "headless", headless: session({ prompt, answer: "It greets." }) });
+    expect(await drawnSession()).toEqual({ ...base, buttons: ["Stop", "Hide prompt"], under: [["whole-prompt", prompt], ["answer", "It greets."]], keyboard: true });
+    await told({ type: "headless", headless: session({ prompt, state: "finished", answer: "It greets the page." }) });
+    expect(await drawnSession()).toEqual({ ...base, buttons: ["Hide prompt"], under: [["whole-prompt", prompt], ["answer", "It greets the page."]], keyboard: true });
+    expect(await app.evaluate(`document.getElementById("view-chain").scrollTop`)).toBe(200);
+
+    // The person scrolls back up to the button, which stands above the prompt.
+    await app.evaluate(`document.getElementById("view-chain").scrollTop = 0`);
+    await app.click(show);
+    expect(await drawnSession()).toEqual({ ...base, buttons: ["Show prompt"], under: [["answer", "It greets the page."]], keyboard: true });
+    await told({ type: "headlessDropped", id: session().id });
+  });
+
+  it("opens the prompt at a press of Show prompt that a session's message, or the dropping of another session, arrives under, and draws what the message changed after the release (#2004)", async () => {
+    const line = `#view-chain li:has(button[data-keyboard="stop-session 1000"])`;
+    const show = `${line} button[data-keyboard^="session-prompt "]`;
+    const ended = session({ id: 999, state: "finished" });
+    /** The words of the prompt's button and what stands under the session's line, and how many sessions' lines stand. */
+    const read = (): Promise<unknown> => app.evaluate(`(() => { const item = document.querySelector(${JSON.stringify(line)}); return [item.querySelector(${JSON.stringify(`button[data-keyboard^="session-prompt "]`)}).textContent, [...item.children].slice(1).map((part) => part.textContent), document.querySelectorAll("#view-chain li:not(.gate)").length]; })()`);
+    await told({ type: "headless", headless: ended });
+    await told({ type: "headless", headless: session() });
+
+    const opens = await app.press(show);
+    await told({ type: "headless", headless: session({ answer: "It greets." }) });
+    expect(await read()).toEqual(["Show prompt", [""], 2]);
+    await opens.release();
+    await app.until(`document.querySelector(${JSON.stringify(show)}).textContent === "Hide prompt" && document.querySelector(${JSON.stringify(`${line} .answer`)}).textContent === "It greets."`, "the prompt open and the answer drawn after the release");
+    expect(await read()).toEqual(["Hide prompt", ["Read the greeting", "It greets."], 2]);
+
+    const hides = await app.press(show);
+    await told({ type: "headlessDropped", id: ended.id });
+    expect(await read()).toEqual(["Hide prompt", ["Read the greeting", "It greets."], 2]);
+    await hides.release();
+    await app.until(`document.querySelector(${JSON.stringify(show)}).textContent === "Show prompt" && document.querySelectorAll("#view-chain li:not(.gate)").length === 1`, "the prompt taken away and the dropped session's line gone after the release");
+    await told({ type: "headlessDropped", id: session().id });
   });
 });

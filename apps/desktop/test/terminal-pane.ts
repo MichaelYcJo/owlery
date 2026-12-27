@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { STATE_MS, until, within } from "./waits";
 import { KEYS, type Point, type PointOf } from "./built-app-presses";
+import { beginNotes, notesClause, withNotes } from "./pointer-notes";
 import { openReceiverPane, Received } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -51,7 +52,7 @@ export const OVER_LINK = overLink(FIRST_TILE);
 
 export const SETTINGS_OPEN = `document.getElementById("app-settings-dialog")?.open === true`;
 /** A row of the screen no case prints on, where the pointer is over no link. */
-const EMPTY_ROW = 15;
+export const EMPTY_ROW = 15;
 export const SCREEN_IN_FRONT = `["summary-screen", "inbox-screen", "history-screen", "work-item-view"].find((id) => document.getElementById(id)?.hidden === false)`;
 
 export let app: BuiltApp;
@@ -198,10 +199,48 @@ export async function pointAt(column: number, row: number, modifiers = 0, tile =
   return at;
 }
 
-/** Takes the pointer to a row of a tile, the first tile not hidden where none is named, that holds no link, and waits until the terminal has it over none and the card of the link it was on is gone: a card stands over the rows under its link, and the pointer would come onto it and not onto a link there. */
-export async function pointAway(tile = FIRST_TILE): Promise<void> {
-  await pointAt(9, EMPTY_ROW, 0, tile);
-  await app.until(`!(${overLink(tile)}) && !(${CARD_SHOWN})`, "no link under the pointer, and no card");
+/**
+ * Takes the pointer to a row of a tile, the first tile not hidden where
+ * none is named, that holds no link, and waits until the terminal has it
+ * over none and the card of the link it was on is gone, `ms` at most.
+ * The card can stand over that row too, and the app keeps a card for as long
+ * as the pointer is on it. So where the pointer came onto the card, it goes
+ * on past it, once (`pastTheCard`). The card is read after the move: once the
+ * pointer is off the link, no card shows that did not show before. A
+ * card that stays after that is one the app should have dropped, and the wait
+ * fails.
+ * The page's notes of what reaches it (./pointer-notes.ts) begin anew as the
+ * pointer sets out, and again once it is off, so a later miss names what came
+ * since. With `notesGoOn` they go on instead: a click's miss is read after the
+ * pointer left the link again, and what came before the click tells why.
+ */
+export async function pointAway(tile = FIRST_TILE, { ms = STATE_MS, notesGoOn = false } = {}): Promise<void> {
+  if (!notesGoOn) await beginNotes(app, true);
+  const at = await pointAt(9, EMPTY_ROW, 0, tile);
+  if (await app.evaluate<boolean>(`document.getElementById("link-card").contains(document.elementFromPoint(${at.x}, ${at.y}))`)) {
+    const past = await pastTheCard(tile);
+    await pointAt(past.column, past.row, 0, tile);
+  }
+  await withNotes(app, () => app.until(`!(${overLink(tile)}) && !(${CARD_SHOWN})`, "no link under the pointer, and no card", ms));
+  if (!notesGoOn) await beginNotes(app, false);
+}
+
+/** A cell of a tile that is on no link and that the card, by its box as it stands, does not cover: the last such cell of the row no case prints on, or of the tile's last row, where the cursor stands under what a case printed. It fails where the card covers both rows whole. */
+async function pastTheCard(tile: string): Promise<{ column: number; row: number }> {
+  const past = await app.evaluate<{ column: number; row: number } | null>(`(() => {
+    const box = (${tile}).querySelector(".xterm-screen").getBoundingClientRect();
+    const card = document.getElementById("link-card").getBoundingClientRect();
+    const [columns, rows] = document.getElementById("strip-size").textContent.split("×").map(Number);
+    for (const row of [${EMPTY_ROW}, rows - 1])
+      for (let column = columns - 1; column >= 0; column -= 1) {
+        const x = box.x + (box.width / columns) * (column + 0.5);
+        const y = box.y + (box.height / rows) * (row + 0.5);
+        if (x < card.left || x > card.right || y < card.top || y > card.bottom) return { column, row };
+      }
+    return null;
+  })()`);
+  if (past === null) throw new Error("the link's card covers every cell of the rows with no link, so the pointer has nowhere to go off it");
+  return past;
 }
 
 /**
@@ -214,16 +253,18 @@ export async function pointAway(tile = FIRST_TILE): Promise<void> {
  * started, and the replay of a pane whose view has just come in front,
  * can arrive after the case's pointer (#117). So the pointer comes again
  * each two seconds, from the row with no link, until `what` shows, the
- * harness's bound for a state at most.
+ * harness's bound for a state at most. Its failure ends with what reached the
+ * page since the last of these comings set out (./pointer-notes.ts). `ms` is
+ * another bound, for a case whose fact is that failure.
  */
-export async function comeOnto(column: number, row: number, expression: string, what: string, modifiers = 0, tile = FIRST_TILE): Promise<{ x: number; y: number }> {
+export async function comeOnto(column: number, row: number, expression: string, what: string, modifiers = 0, tile = FIRST_TILE, ms = STATE_MS): Promise<{ x: number; y: number }> {
   const approach = async (): Promise<{ x: number; y: number } | undefined> => {
     await pointAway(tile);
     const at = await pointAt(column, row, modifiers, tile);
     // A bound shorter than `STATE_MS` whose running out is a result: the pointer comes again after two seconds.
     return (await within(async () => ((await app.evaluate<boolean>(expression)) ? true : undefined), { ms: 2_000, poll: 50 })) ? at : undefined;
   };
-  return until(approach, what, { poll: 0, fails: () => `the window never showed ${what}` });
+  return until(approach, what, { ms, poll: 0, fails: async () => `the window never showed ${what}${await notesClause(app)}` });
 }
 
 /**

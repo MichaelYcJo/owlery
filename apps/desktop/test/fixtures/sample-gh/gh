@@ -59,13 +59,18 @@
 # the next read of the pull request. The finished work item's merge is
 # delegated to Owlery, so the daemon also reads, for it, the repository's
 # default branch and merge methods (`repo view --json defaultBranchRef,...`),
-# the rules on `main`, the runs of GitHub's Actions at the head and the head's
-# comparison with `main`, each answered with nothing that holds the merge,
+# the rules on `main`, which hold no merge Owlery reads, the runs of GitHub's
+# Actions at the head and the head's comparison with `main`, each answered
+# with nothing that holds the merge,
 # and the pull request's reviews (`api graphql` whose query is named
 # `MergeReviews`), answered with lee's review that requests changes, so the
 # merge waits for it. The merge of number 16 is delegated too, and the hold of
 # the release that closes on its base keeps it back before any of these reads
-# but the first, of the default branch and the merge methods. For the dialog
+# but the first, of the default branch and the merge methods. The merge of
+# number 17 is delegated too, and nothing holds it back: its reviews are none,
+# and the rules on `main` require the check `unit`, which no pull request
+# lists, so the daemon asks for that merge, which this refuses as GitHub does,
+# and reads the pull request open after it. For the dialog
 # "Open a release" it answers the read of the
 # repository's milestones, open or all, with one open milestone, whose issues
 # the list of the repository's open issues gives, and the daemon's read of the
@@ -73,7 +78,7 @@
 # closed ones, whatever milestone it names. It answers the close's read of the
 # pull requests into a release's branch with none. Each call's arguments are noted on one line
 # of `sample-gh.calls` in the daemon's run folder, so the run reads that every
-# call came here and was a read. A call that is none of these exits 97: the
+# call came here and was a read, but for the one merge refused. A call that is none of these exits 97: the
 # run starts no chain, so nothing opens or edits a pull request, nothing
 # writes to an issue, and no repository's topics are set. The addresses, the
 # checks, the issues and the repositories are invented examples.
@@ -86,12 +91,13 @@ scroll='"number":38,"title":"Keep the scroll position of a pane","url":"https://
 history='"number":43,"title":"Export the history as CSV","url":"https://github.com/owner/project/issues/43","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-27T09:00:00Z"'
 case "$1 $2" in
   "pr view")
+    # Number 17 reads as it does without the files, so its merge is asked for once.
     base='main'
     [ "${3##*/}" != 16 ] || base='release/v0.2.0'
     merge='"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"'
-    [ ! -e "$OWLERY_RUN_DIR/sample-gh.conflict" ] || merge='"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY"'
+    [ "${3##*/}" = 17 ] || [ ! -e "$OWLERY_RUN_DIR/sample-gh.conflict" ] || merge='"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY"'
     records='SUCCESS'
-    [ ! -e "$OWLERY_RUN_DIR/sample-gh.check-failed" ] || { records='FAILURE'; merge='"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE"'; }
+    [ "${3##*/}" = 17 ] || [ ! -e "$OWLERY_RUN_DIR/sample-gh.check-failed" ] || { records='FAILURE'; merge='"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE"'; }
     # The finished work item's pull request is number 12, and the other stored pull requests read as they do without the file.
     inspected=''
     if [ "${3##*/}" = 12 ] && [ -e "$OWLERY_RUN_DIR/sample-gh.inspection-failed" ]; then
@@ -123,6 +129,12 @@ case "$1 $2" in
         exit 97
         ;;
     esac
+    ;;
+  "pr merge")
+    # The one merge the daemon asks for, refused as GitHub refuses a merge whose base requires a check no run of which it lists.
+    [ "${3##*/}" != 17 ] || { echo 'GraphQL: Required status check "unit" is expected. (mergePullRequest)' >&2; exit 1; }
+    echo "the stand-in for gh merges nothing" >&2
+    exit 97
     ;;
   "pr list")
     printf '[]\n'
@@ -162,7 +174,7 @@ case "$1 $2" in
     esac
     ;;
   "api repos/{owner}/{repo}/rules/branches/"*)
-    printf '[]\n'
+    printf '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"unit"}]}}]\n'
     ;;
   "api repos/{owner}/{repo}/actions/runs?"*)
     printf '{"total_count":0,"workflow_runs":[]}\n'
@@ -201,6 +213,10 @@ case "$1 $2" in
         ;;
     esac
     case "$*" in
+      *"number=17 "*"query MergeReviews("*)
+        printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}}\n'
+        exit 0
+        ;;
       *"query MergeReviews("*)
         # The reviews read of the delegated merge: lee's review that requests changes stands on the pull request, as the comments read gives it while `sample-gh.comments` stands.
         printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"databaseId":401,"state":"CHANGES_REQUESTED","submittedAt":"2026-12-15T09:20:00Z","author":{"login":"lee"}}]}}}}}\n'
@@ -217,7 +233,7 @@ case "$1 $2" in
     printf '{"data":{"repository":{"nameWithOwner":"owner/project","viewerPermission":"ADMIN","releases":{"nodes":[%s,%s,%s,{"name":"Release 0.1.0","tagName":"v0.1.0","isDraft":false,"isPrerelease":false,"url":"https://github.com/owner/project/releases/tag/v0.1.0","createdAt":"2026-10-30T09:00:00Z"}]}}}}\n' "$(draft 'Release 0.3.0' v0.3.0 a3f9c1d20b7e 2026-12-12T10:20:00Z)" "$(draft '' v0.2.1 7c1e5b90d4a2 2026-12-05T08:00:00Z)" "$(draft 'Release 0.2.0' v0.2.0 e82b6a4f13c0 2026-11-24T16:45:00Z)"
     ;;
   *)
-    echo "the stand-in for gh answers pr view, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones, the read of a milestone's issues, the read of the pull requests into a branch, the reads of the failures of the checks records and inspection and the reads of the delegated merge alone" >&2
+    echo "the stand-in for gh answers pr view, the one pr merge it refuses, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones, the read of a milestone's issues, the read of the pull requests into a branch, the reads of the failures of the checks records and inspection and the reads of the delegated merge alone" >&2
     exit 97
     ;;
 esac

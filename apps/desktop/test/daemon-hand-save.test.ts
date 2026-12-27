@@ -82,7 +82,7 @@ function heldHook(worktree: string, folder: string): { holding: string; release:
 function heldStatus(worktree: string, folder: string): { holding: string; release: () => void } {
   const holding = join(folder, "holding");
   const go = join(folder, "release");
-  const monitor = standIn(join(folder, "monitor"), [`case "$(ps -o args= -p "$PPID")" in`, `  *" status --porcelain=v1 -z --untracked-files=all") touch '${holding}'; while [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done ;;`, "esac", "exit 1"].join("\n"));
+  const monitor = standIn(join(folder, "monitor"), [`case "$(ps -o args= -p "$PPID")" in`, `  *" status --ignore-submodules=dirty --porcelain=v1 -z --untracked-files=all") touch '${holding}'; while [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done ;;`, "esac", "exit 1"].join("\n"));
   git(worktree, "config", "core.fsmonitor", monitor);
   return { holding, release: () => writeFileSync(go, "") };
 }

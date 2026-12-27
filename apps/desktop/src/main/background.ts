@@ -9,8 +9,10 @@
  * macOS, a place in the Dock, and its window opens without the keyboard,
  * lets the system's pointer through and draws nothing on the screen
  * (`showInBackground`). Its page raises no notification of the system's, and
- * keeps each one it would have raised (src/renderer/notifier.ts). Absent,
- * empty or any other value, the app starts as it ships.
+ * keeps each one it would have raised (src/renderer/notifier.ts). It asks
+ * macOS for no permission to notify, and gives the daemon it starts no
+ * program of its own that would show one (./notice-process). Absent, empty or
+ * any other value, the app starts as it ships.
  */
 export function startsInBackground(env: NodeJS.ProcessEnv): boolean {
   return env.OWLERY_BACKGROUND === "1";

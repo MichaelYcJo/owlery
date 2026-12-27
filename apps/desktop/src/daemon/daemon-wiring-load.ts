@@ -1,6 +1,6 @@
 // The builder of what the daemon loads from its run folder, and of the parts
 // that settle the store as they are built: the store, the accounts, the
-// ledger, the outcomes, the chain's start, the last look, the fetches of the
+// ledger, the outcomes, the chain's start, the last look, the heavy decisions read, the fetches of the
 // bases, the stages' models and ranges, the person's budgets, the expected
 // spend, and the line comments' store. The root (`daemon.ts#Daemon`) calls it before every other
 // builder, since later constructions read the store as these leave it.
@@ -9,6 +9,7 @@ import { StageModelsStore } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
 import { BudgetsSubject } from "./daemon-budgets";
 import { ExpectedSpendSubject } from "./daemon-expected-spend";
+import { HeavyReads } from "./heavy-reads";
 import { LastLook } from "./last-look";
 import { AccountStore } from "./accounts";
 import { AccountsSubject } from "./daemon-accounts";
@@ -17,6 +18,7 @@ import { LineCommentStore } from "./line-comments";
 import { ChainStartSubject } from "./daemon-chain-start";
 import { Ledger } from "./ledger";
 import { ModelOutcomes } from "./model-outcomes";
+import { loadsStood } from "./planted-gitlinks-kept";
 import { RepositoryStore } from "./repositories";
 import { BaseFetches } from "./worktree-bases";
 
@@ -24,6 +26,8 @@ import { BaseFetches } from "./worktree-bases";
 export function wireLoad(root: Wiring): void {
   const { options, parts } = root;
   parts.store = new RepositoryStore(options.runDir, options.now);
+  // Before any git of this daemon asks whether a stage planted a repository in a worktree.
+  loadsStood(options.runDir, parts.store.workItems().map(({ item }) => item));
   parts.accounts = new AccountStore(options.runDir, options.now);
   parts.accountsSubject = new AccountsSubject<Session>(options, {
     store: parts.store,
@@ -60,6 +64,7 @@ export function wireLoad(root: Wiring): void {
     chainBase: (item, directory, head, reads) => parts.chainRun.chainBase(item, directory, head, reads),
   });
   parts.lastLook = new LastLook(options.runDir, options.now);
+  parts.heavyReads = new HeavyReads(options.runDir, options.now);
   parts.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now, fetched: (repo) => void parts.ready.refresh(repo) });
   parts.stageModels = new StageModelsStore(options.runDir, options.now);
   parts.stageRanges = new StageRangesStore(options.runDir, options.now);

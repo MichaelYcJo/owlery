@@ -7,13 +7,13 @@
 // (`RulingActs`). What a ruling writes stands in
 // `judgment-records.ts#rulingRecord`, the act that records it in
 // `record-judgment.ts#recordJudgment`, and what ties one to a stage's question
-// in `chain/stage-questions.ts`. Nothing here keeps state.
+// in `chain/stage-rulings.ts`. Nothing here keeps state.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Ask } from "./chain/answers";
 import type { AskedIn } from "./chain/inspector-ruling";
 import { ORCHESTRATOR, rulingPrompt, rulingsOf } from "./chain/judgments";
-import { unruledQuestions } from "./chain/stage-questions";
+import { unruledQuestions } from "./chain/stage-rulings";
 import type { Step } from "./chain/step";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { RECORD_FILE } from "./decision-record";

@@ -12,9 +12,11 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { PULL_REQUEST_URL, ghStandIn } from "./chain-run";
 import { branchedWorktree, branchOf, commitFile, git } from "./repositories";
-import { daemon, client, watchedGit, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld, listsRead } from "./daemon-run";
+import { type Client, cleanups, daemon, client, watchedGit, heldGit, READ_OF_THE_BRANCHES, clone, runFolderWithWorkItem, daemonWithoutBranch, daemonAtBase, branchedByRename, logged, noBranchWorld, listsRead } from "./daemon-run";
 import { world } from "./worlds";
 import { type Inbox, repository, commit, inboxes } from "./daemon-inbox-cases";
 import { pause } from "./waits";
@@ -47,12 +49,13 @@ describe("the inbox", () => {
     await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one.txt");
     await threeReads();
     // Two logs at a head: the branch's commits (`branch-since-base.ts#branchCommits`) and the work it took from another work item's branch (`commit-reads.ts#takenWork`).
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 1]);
+    // Two diffs at a head: the files the branch changed (`branch-since-base.ts#branchChanges`) and whether it holds a build (`chain/standing.ts#buildAt`).
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 2]);
     git(workItem.worktree, "commit", "--quiet", "--amend", "-m", "add one, said better");
     const amended = await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one, said better");
     expect(amended.workItems[0]).toMatchObject({ newCommits: 1, commits: [{ subject: "add one, said better", added: 1, removed: 0 }] });
     await threeReads();
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([4, 2]);
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([4, 4]);
     // One for the creation, one for the rename, one for the commit and one for the amended one.
     expect(inboxes(c).map((m) => m.workItems[0]?.commits?.[0]?.subject)).toEqual([undefined, undefined, "add one.txt", "add one, said better"]);
   });
@@ -185,8 +188,8 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection, nor the head it was read at, nor what came back on a way back, nor the work it took, nor who plans and who builds, nor its workflow's skeleton and names, nor the build's commits, nor its hotfix reading: what was read of the branch went with it, so the work item carries no `inspection`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`.
-    const { inspection: _inspection, branchHead: _branchHead, cameBack: _cameBack, took: _took, roles: _roles, skeleton: _skeleton, workflow: _workflow, buildCommits: _built, hotfix: _hotfix, ...read } = workItem;
+    // Nor an inspection, nor the head it was read at, nor what came back on a way back, nor the work it took, nor who plans and who builds, nor its workflow's skeleton and names, nor the build's commits, nor whether a build stands or is owed, nor that it holds no records root, nor its hotfix reading: what was read of the branch went with it, so the work item carries no `inspection`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits`, no `built`, no `buildOwed`, no `noRecords` and no `hotfix`.
+    const { inspection: _inspection, branchHead: _branchHead, cameBack: _cameBack, took: _took, roles: _roles, skeleton: _skeleton, workflow: _workflow, buildCommits: _buildCommits, built: _built, buildOwed: _buildOwed, noRecords: _noRecords, hotfix: _hotfix, ...read } = workItem;
     // Its folder went with the worktree, so nothing runs in it and a hand act is held for that reason.
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null, handHeld: `The folder of work item ${String(workItem.id)} is gone: ${workItem.worktree}.` }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
@@ -229,6 +232,109 @@ describe("the inbox", () => {
     c.send({ type: "readLists", requestId: 3 });
     // The read finds the hand no longer held, and tells the client that asked nothing, too.
     await watching.message("inbox", (m) => m.workItems[0]?.pinned === true && m.workItems[0]?.handHeld === null);
+  });
+
+  /** Why a hand act is held in the one work item, as the newest lists a client was sent say it. */
+  const heldAs = (c: Client): string | null | undefined => c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).at(-1)?.handHeld;
+
+  it.each(["came back", "went"])("tells every client that a work item's folder %s before the daemon's next read, though a client sent its last look in between (#1225)", async (moved) => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 600_000 });
+    const c = await client(url);
+    const watching = await client(url);
+    await c.message("ready");
+    await watching.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Moved", cols: 80, rows: 24 });
+    const { id, worktree } = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 4);
+    const gone = `The folder of work item ${String(id)} is gone: ${worktree}.`;
+    c.send({ type: "readLists", requestId: 5 });
+    await c.message("done", (m) => m.requestId === 5);
+    await watching.until(() => (heldAs(watching) === null ? true : undefined));
+    if (moved === "came back") {
+      renameSync(worktree, `${worktree}.away`);
+      c.send({ type: "setWorkItem", requestId: 2, id, pinned: true });
+      await watching.until(() => (heldAs(watching) === gone ? true : undefined));
+      renameSync(`${worktree}.away`, worktree);
+    } else renameSync(worktree, `${worktree}.away`);
+    c.send({ type: "looked" });
+    c.send({ type: "readLists", requestId: 3 });
+    await watching.until(() => (heldAs(watching) === (moved === "came back" ? null : gone) ? true : undefined));
+  });
+
+  /**
+   * Has the client `c` alone told that the work item's folder went, or that it
+   * came back where `away`: the answer to its `readLists` waits for a held read
+   * of the pull request, after the read of the counts, and the folder moves
+   * meanwhile. `watching` holds what it was told before the move.
+   */
+  async function oneTold(away: boolean) {
+    const { repo, root, base } = repository();
+    const runDir = join(base, "run");
+    mkdirSync(runDir);
+    const { repo: _repo, ...place } = await branchedWorktree({ folder: repo, title: "Moved", root });
+    const { worktree } = place;
+    const head = git(worktree, "rev-parse", "HEAD").trim();
+    const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head, pushed: head, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+    const item = { id: 1, title: "Moved", createdAt: 1, ...place, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest };
+    writeFileSync(join(runDir, "repositories.json"), JSON.stringify([{ id: 1, folder: repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: [item] }]));
+    const gh = ghStandIn(cleanups, base);
+    const view = { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: head, baseRefName: "main", mergedAt: null, statusCheckRollup: [], updatedAt: "2026-12-16T09:00:00Z" }) };
+    gh.answer("view", view);
+    // Only a hello and a `readLists` read in the case, and each answer waits for what it reads.
+    const { url } = await daemon({ runDir, worktreesRoot: root, gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, commitPollMs: 600_000, prPollMs: 600_000, prRestPollMs: 600_000, readyWaitMs: 600_000, listsWaitMs: 600_000 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "readLists", requestId: 1 });
+    await c.message("done", (m) => m.requestId === 1);
+    const gone = `The folder of work item 1 is gone: ${worktree}.`;
+    const move = (back: boolean): void => (back ? renameSync(`${worktree}.away`, worktree) : renameSync(worktree, `${worktree}.away`));
+    if (away) move(false);
+    gh.answer("view", { ...view, held: true });
+    c.send({ type: "readLists", requestId: 2 });
+    await c.until(() => (gh.calls().some((_, index) => gh.heldBy(index + 1) !== null) ? true : undefined));
+    // A hello's `ready` waits for the read of the counts, so that read has ended before the folder moves.
+    const watching = await client(url);
+    await watching.message("ready");
+    expect([heldAs(c), heldAs(watching)]).toEqual(away ? [gone, gone] : [null, null]);
+    move(away);
+    gh.release("view");
+    await c.message("done", (m) => m.requestId === 2);
+    expect([heldAs(c), heldAs(watching)]).toEqual(away ? [null, gone] : [gone, null]);
+    return { c, watching, back: () => move(true) };
+  }
+
+  it("tells a client that a work item's folder is back where it alone was told that the folder was gone (#1225)", async () => {
+    const { c, watching, back } = await oneTold(false);
+    back();
+    watching.send({ type: "readLists", requestId: 3 });
+    await c.until(() => (heldAs(c) === null ? true : undefined));
+  });
+
+  it.each(["came back", "stayed away"])("tells every client of a work item's folder that %s, where one client's `ready` alone said that the folder was gone (#1225)", async (moved) => {
+    const { repo, root, base } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 600_000, readyWaitMs: 0 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Moved", cols: 80, rows: 24 });
+    const { id, worktree } = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    await listsRead(c);
+    const gone = `The folder of work item ${String(id)} is gone: ${worktree}.`;
+    // The hello's read is held at git until its `ready` has come, so the `ready` goes out before that read compares what was told.
+    const held = heldGit(base, READ_OF_THE_BRANCHES);
+    renameSync(worktree, `${worktree}.away`);
+    const late = await client(url);
+    await late.message("ready");
+    expect([heldAs(late), heldAs(c)]).toEqual([gone, null]);
+    if (moved === "came back") renameSync(`${worktree}.away`, worktree);
+    held.release();
+    const now = moved === "came back" ? null : gone;
+    await late.until(() => (heldAs(late) === now && heldAs(c) === now ? true : undefined));
+  });
+
+  it("tells every client that a work item's folder is back where one client alone was told so (#1225)", async () => {
+    const { c, watching } = await oneTold(true);
+    c.send({ type: "readLists", requestId: 3 });
+    await watching.until(() => (heldAs(watching) === null ? true : undefined));
   });
 
   it("tells every client of a branch that is gone where the work item was cut from no branch, though its count ahead of a base and behind it read none before and none after", async () => {

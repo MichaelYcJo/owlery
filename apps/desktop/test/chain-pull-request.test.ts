@@ -23,7 +23,7 @@ import { routeRows } from "../src/daemon/routing-declaration";
 import { reviewsArgs } from "../src/daemon/merge-reviews";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
-import { mergeRefusedSays } from "../src/daemon/pull-request-watch";
+import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
@@ -625,12 +625,13 @@ describe("the pull request stage of a work item's chain", () => {
     const at = head(a.worktree);
     stood.gh.answer("view", viewAt(at));
     const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
-    // Before the look, the heavy decision unread and the step left, which the daemon reads in the worktree's record, hold the merge across the watch's reads of a cleared head with every check passed.
+    // Before the person's read, the heavy decision unread and the step left, which the daemon reads in the worktree's record, hold the merge across the watch's reads of a cleared head with every check passed.
     const unread = views();
     await c.until(() => (views() >= unread + 2 ? true : undefined));
     expect(merges(stood.gh)).toEqual([]);
     // The person reads the decision. What of the record holds the merge, the heavy decision unread, the step left and the step marked taken that no commit holds, is counted by `pull-request-watch.ts#unreadBeforeMerge`, whose cases read each.
-    c.send({ type: "looked" });
+    c.send({ type: "decisionsRead", workItemId: a.id, decisions: (c.workItem(a.id)?.decisions ?? []).map(({ id, says, heavy }) => ({ id, says, heavy })) });
+    await c.until(() => (c.workItem(a.id)?.decisions?.some(({ read }) => read === true) ? true : undefined));
     // The commit of the mark is held open, as a repository's slow pre-commit hook holds it: until it lands, the branch's head is the one the pull request carries and the inspection cleared, and the mark no commit holds yet still holds the merge, which no read of the open pull request makes at that head.
     const committing = heldGit(cleanups, stood.made.base, `[ "$1" = commit ] && case "$3" in *"took step"*) true ;; *) false ;; esac`);
     const ran = c.workItem(a.id)?.chain?.stages.length ?? 0;
@@ -699,22 +700,23 @@ describe("the pull request stage of a work item's chain", () => {
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     const create = stood.gh.calls().find((call) => call[1] === "create") ?? [];
     expect(create.slice(create.indexOf("--base"))).toEqual(["--base", "release/x"]);
-    // The stand-in's own view says the pull request goes into main, whose hold is `mergeOwed`'s, until the case answers with a view into release/x, the base the person chose. The words of the hold of a refused merge, and that a merge is asked again only once the head or the checks change, are `pull-request-watch.ts#mergeRefusedSays`'s and `#mergeTurn`'s, whose cases read them.
+    // The stand-in's own view says the pull request goes into main, whose hold is `mergeOwed`'s, until the case answers with a view into release/x, the base the person chose. The words of the hold of a refused merge are `merge-end.ts#openAfter`'s, and that a merge is asked again only once the head or the checks change is `pull-request-watch.ts#mergeTurn`'s, whose cases read them.
     const held = (): string | undefined => c.workItem(a.id)?.pullRequest?.held ?? undefined;
     const at = head(a.worktree);
     stood.gh.answer("merge", { err: "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)\n", exit: 1 });
     stood.gh.answer("view", viewAt(at));
-    const refused = mergeRefusedSays(new Error("gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"));
+    const refused = `Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest). ${WATCH_ASKS_AGAIN}`;
     expect(await c.until(() => (held() === refused ? held() : undefined))).toBe(refused);
     const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
     const seen = views();
     await c.until(() => (views() >= seen + 3 ? true : undefined));
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", at]]);
     expect(held()).toBe(refused);
-    // One more check listed on the head changes the checks, so the merge is asked again, and goes through.
+    // One more check listed on the head changes the checks, so the merge is asked again, and the read after it says GitHub merged it.
     stood.gh.answer("merge", {});
     stood.gh.answer("view", viewAt(at, {}, ["build", "inspection"]));
     await c.until(() => (merges(stood.gh).length === 2 ? true : undefined));
+    stood.gh.answer("view", viewAt(at, { state: "MERGED" }, ["build", "inspection"]));
     await c.until(() => (held() === undefined ? true : undefined));
   });
 

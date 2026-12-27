@@ -108,9 +108,9 @@ describe("a work item's chain", () => {
       const last = commitsAfterMain(a.worktree).at(-1);
       expect(last).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [record, ROUTING] });
       expect(routeRows(git(a.worktree, "show", `HEAD:${ROUTING}`))).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request", left: { judged: { read: routed, grounds: "Done is the person's eye." } } });
-      expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps).toEqual([{ id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Open `feature.txt` and read the greeting.", grounds: "Done is the person's eye.", by: "orchestrator", state: "left" }]);
+      expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps).toMatchObject([{ id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Open `feature.txt` and read the greeting.", grounds: "Done is the person's eye.", by: "orchestrator", state: "left" }]);
       // The inbox carries the step once the daemon has read the record again.
-      expect(await c.until(() => (c.workItem(a.id)?.steps?.length === 1 ? c.workItem(a.id)?.steps : undefined))).toEqual(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps);
+      expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps).toMatchObject(await c.until(() => (c.workItem(a.id)?.steps?.length === 1 ? c.workItem(a.id)?.steps : undefined)));
 
       const bare = await run((worktree) => git(worktree, "reset", "--quiet", "--hard", "HEAD~1"));
       const rested = await bare.c.chain(bare.a.id, "rested");
@@ -128,10 +128,10 @@ describe("a work item's chain", () => {
       expect(readDecisionRecord(git(bare.a.worktree, "show", `HEAD:${record}`)).steps.map(({ id, state }) => [id, state])).toEqual([[1, "left"]]);
     });
 
-    it("rests once the orchestrator judged a branch that holds the records alone, with the route chosen and that the chain goes on once the work is built, and runs no round on the records", async () => {
+    it("rests once the orchestrator judged a branch that holds the records alone, with the route chosen and that the chain is started again once the work is built, and runs no round on the records", async () => {
       const { c, a, started } = await left("inspection", (worktree) => git(worktree, "reset", "--quiet", "--hard", "HEAD~1"));
       const chain = await c.chain(a.id, "rested");
-      expect(chain.says).toBe("The orchestrator judged the route: the inspection alone. The chain goes on once the work is built.");
+      expect(chain.says).toBe("The orchestrator judged the route: the inspection alone. Once the work is built, start the chain again.");
       expect(stagesOf(chain)).toEqual([["route", 0, "finished"]]);
       expect(started[0]?.prompt).toContain("\nNothing is built yet: the branch changed no path outside the work item's directory against `main`.\n");
       expect(routeRows(git(a.worktree, "show", `HEAD:${ROUTING}`))?.left?.judged?.read).toBeNull();

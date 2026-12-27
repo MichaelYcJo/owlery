@@ -40,7 +40,7 @@ async function crossing() {
   const records = { place: (): RecordPlace | null => worktreePlace(held.item) };
   const uses: Partial<ReadsUses> = {
     store: { workItem: () => held } as unknown as ReadsUses["store"],
-    record: { placeOf: () => records.place() } as unknown as ReadsUses["record"],
+    record: { placeOf: () => records.place(), judgeAtHead: () => undefined } as unknown as ReadsUses["record"],
     renaming,
     branches,
     branchOwed: new Map(),

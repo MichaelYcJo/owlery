@@ -97,7 +97,7 @@ function isInspection(value: unknown): value is Inspection {
 
 /** Each value a line state's `is` and `why` take beside null (`protocol-work-item.ts#LineState`), as keys, so a value the protocol adds is one the type checker asks for here. */
 const LINE_IS: Record<LineIs, true> = { waiting: true, lapsed: true, working: true, cleared: true, finished: true };
-const LINE_WHY: Record<LineWhy, true> = { question: true, batch: true, request: true, stopped: true, took: true, pane: true, stage: true, between: true, usage: true, "pane-stage": true, framing: true, lapsed: true, wrote: true, changes: true, checks: true, check: true, merged: true, closed: true, release: true, cleared: true, "pull-request": true, reviewed: true };
+const LINE_WHY: Record<LineWhy, true> = { question: true, batch: true, request: true, stopped: true, took: true, pane: true, stage: true, between: true, usage: true, "pane-stage": true, framing: true, lapsed: true, wrote: true, changes: true, merge: true, checks: true, check: true, merged: true, closed: true, release: true, cleared: true, "pull-request": true, reviewed: true };
 
 /** Whether a value is null or one of the keys given. */
 const isKeyOrNull = (value: unknown, keys: object): boolean => value === null || (typeof value === "string" && Object.hasOwn(keys, value));
@@ -167,8 +167,9 @@ function isLook(value: unknown): value is { at: number; sessions: WrittenSession
  * not read. A work item's line state is kept as the lists carried it
  * (`line-state.ts#lineState`), and an absent `state`, as a build before it
  * wrote, is left out. The decisions and the questions a look holds, each under its work
- * item's id with its id and its state, are what the person has seen of the
- * work item's record.
+ * item's id with its id and its state, are what the window had listed of the
+ * work item's record as the person last looked. Which heavy decisions the
+ * person read is another record (`heavy-reads.ts`).
  */
 function lookOf(at: number, sessions: readonly WrittenSession[], workItems: readonly WrittenWorkItem[]): Look {
   return {
