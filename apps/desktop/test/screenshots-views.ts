@@ -107,7 +107,7 @@ const ROLES_DRAWN = `[...document.querySelectorAll("#view-detail section.approva
 const SKIPPED_DRAWN = `[...document.querySelectorAll("#view-detail section.approval .place.skipped")].filter((place) => place.querySelector(".note")?.textContent === "Skipped" && place.querySelector(".state-icon.skipped")?.getAttribute("aria-label") === place.querySelector(".name")?.textContent + ": Skipped" && !place.querySelector("button.press")).map((place) => place.dataset.role).join()`;
 /** Every role's place, in the approval line's order, which every drawn approval line holds (#1223). */
 const FOUR_PLACES = `${ROLES_DRAWN} === "framer,crafter,proofer,inspector"`;
-/** The note of the crafter's place of the view's approval line, which counts the branch's commits that are not the records' alone and says "Not started" or "Your session" where it holds none (#570). */
+/** The note of the crafter's place of the view's approval line, which counts the branch's own commits outside its records and says "Not started" or "Your session" where no build stands (`approval-line.ts#buildReached`). */
 const CRAFTER_NOTE = `document.querySelector('${place("crafter")} .note')?.textContent`;
 /** The route's words after the heading of the view's approval line. */
 const ROUTE_WORDS = "#view-detail section.approval h3 .route";
@@ -476,7 +476,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
   took: async () => {
     await openLine(TOOK_ID);
     // The whole sentence stands after the approval line, which the line of the inbox cuts at its width.
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TOOK)} && document.querySelector("#view-detail .took")?.textContent === ${JSON.stringify(tookSays)} && document.querySelector("#view-detail .took")?.previousElementSibling?.matches("section.approval") && ${CRAFTER_NOTE} === "2 commits"`, `the view of ${TOOK}, whose right column says the whole sentence of the commit its branch took after its approval line, whose crafter's place counts the commit it took and the merge, read against its first parent, and not its routing's commit`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TOOK)} && document.querySelector("#view-detail .took")?.textContent === ${JSON.stringify(tookSays)} && document.querySelector("#view-detail .took")?.previousElementSibling?.matches("section.approval") && ${CRAFTER_NOTE} === "1 commit"`, `the view of ${TOOK}, whose right column says the whole sentence of the commit its branch took after its approval line, whose crafter's place counts the commit it took and the merge, read against its first parent, and not its routing's commit`);
   },
   "setup-failed": async () => {
     await openLine(UPLOADS_ID);

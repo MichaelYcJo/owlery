@@ -13,7 +13,8 @@
 // before the app starts, with a chain a daemon stored as stopped, so the
 // view's foot has a chain's sentence to say. Two cases make a work item of a
 // route each: one whose branch commits a routing that takes no inspection,
-// and one the second client creates on the direct route. The last case makes one more
+// and one the second client creates on the direct route. One more, whose routing
+// names a crafter, takes a merge of the moved base and is then taken by it. The last case makes one more
 // work item, whose branch commits Owlery's workflow, and opens a Claude Code
 // pane in it, which carries the owl chain: the login shell, asked for that
 // pane's command, stands in for its session, runs the built chain command's
@@ -308,6 +309,38 @@ describe("the approval line in the built app", () => {
       }
     });
     expect(found).toEqual([]);
+  });
+
+  it("draws the crafter's place Not started, a mark and no button, on a commit of records and on a merge of the moved base, then as the one commit of code beside it, and still so once the base took the branch by a merge commit; and no sheet's tab stands before the code does (S1, S2, S4 of #590)", async () => {
+    const zeta = await createBranched("Zeta", 6);
+    const today = dayOf(Date.now());
+    const directory = join(zeta.worktree, "agentory", "threads", "3-zeta");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "routing.md"), routingText("3-zeta", zeta.branch!, today, null, { route: "whole", destination: "pull-request", answered: today }, 590, new Map(), null, true));
+    git(zeta.worktree, "add", "--all");
+    git(zeta.worktree, "commit", "--quiet", "-m", "chore: hand over the issue");
+    /** The crafter's place, whether it is a button and whether the sheet's tab stands, once the lists carry the branch at its head and the base's distance given. */
+    const placeOnce = async (aheadOfBase: number, note: string): Promise<{ place: Shown | undefined; button: boolean; tab: boolean }> => {
+      const head = git(zeta.worktree, "rev-parse", "HEAD").trim();
+      await until(() => (second.item("Zeta")?.branchHead === head && second.item("Zeta")?.aheadOfBase === aheadOfBase) || undefined, "Zeta read at its head", { read: () => second.item("Zeta") });
+      await openView(zeta);
+      await app.until(`document.querySelector('#view-detail section.approval .place[data-role="crafter"] .note')?.textContent === ${JSON.stringify(note)}`, `the crafter's place of Zeta as ${note}`);
+      return {
+        place: (await sections("#view-detail"))[0]?.places.find(({ role }) => role === "crafter"),
+        button: (await buttons("#view-detail")).find(([role]) => role === "crafter")?.[1] === true,
+        tab: await app.evaluate<boolean>(`(() => { const tab = document.querySelector("#place-tabs .tab.back"); return tab !== null && tab.getClientRects().length > 0; })()`),
+      };
+    };
+    const notStarted = { place: { role: "crafter", mark: ["no-agent"], name: "Crafter", note: "Not started", label: "Crafter: Not started", inspection: null, join: true }, button: false, tab: false };
+    const built = { place: { role: "crafter", mark: ["finished"], name: "Crafter", note: "1 commit", label: "Crafter: 1 commit", inspection: null, join: true }, button: true };
+    expect(await placeOnce(1, "Not started")).toEqual(notStarted);
+    commitFile(made.repo, "zeta-base.ts");
+    git(zeta.worktree, "merge", "--quiet", "--no-edit", "main");
+    expect(await placeOnce(2, "Not started")).toEqual(notStarted);
+    commitFile(zeta.worktree, "zeta.ts");
+    expect(await placeOnce(3, "1 commit")).toMatchObject(built);
+    git(made.repo, "merge", "--quiet", "--no-ff", "--no-edit", zeta.branch!);
+    expect(await placeOnce(0, "1 commit")).toMatchObject(built);
   });
 
   it("draws no approval section in the view or in the preview of a work item created on the direct route, which the daemon sends with what its records say, and draws nothing in its inspection's place: the line keeps the place's room and says that the route takes no inspection, and the preview and the view's foot say it with no drawing and no sentence of the inspection under the foot's head (#442)", async () => {

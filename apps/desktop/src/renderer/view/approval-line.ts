@@ -11,7 +11,7 @@ import { INSPECTION_LAPSED } from "../../shared/words";
 import { inspectionShown } from "./inspection-words";
 import { type ApprovalPlace, type Role, ROLES, STAGES } from "./stages";
 import { ageOf, asSentence, counted, shortCommit } from "./words";
-import { chainOf, parkedWith, runningStage } from "../../shared/work-item-reads";
+import { chainOf, mergedWorkItem, parkedWith, runningStage } from "../../shared/work-item-reads";
 
 /** The heading of the approval line's section in the preview and in a view's right column. */
 export const APPROVAL_HEAD = "Approval line";
@@ -38,6 +38,9 @@ type Reached = Pick<ApprovalPlace, "state" | "note" | "label" | "since"> & { tex
 
 const NOT_STARTED: Reached = { state: "no-agent", note: "Not started", label: "Not started", since: null, text: null };
 
+/** The crafter's place where Owlery has not read whether a build stands: no "Not started", which nobody read, and no place that has started. */
+const NOT_READ: Reached = { state: "no-agent", note: "Not read", label: "Not read", since: null, text: null };
+
 /** A place whose role's newest stage ended at its account's usage limit, which is no failure of the role: it waits, as the chain does for the limit's reset. */
 const USAGE_LIMIT: Pick<ApprovalPlace, "state" | "note" | "label"> = { state: "waiting", note: "Usage limit", label: "Ended at the usage limit" };
 
@@ -47,17 +50,47 @@ const YOUR_SESSION: Reached = { state: "no-agent", note: "Your session", label: 
 /** A place out of the route that nothing says of: its role's stages are not the route's, so it is not waiting to start, and it takes the mark of a skip, which no other state draws (`docs/design.md` *The themes*). */
 const SKIPPED: Reached = { state: "skipped", note: "Skipped", label: "Skipped", since: null, text: null };
 
-/** How far a role came by what the work item's records say; for the crafter by the branch's commits that are not the records' alone (`WorkItem.buildCommits`), so a branch that holds commits of the records alone has not started its build, and by every commit of the branch (`WorkItem.newCommits`) where the daemon sent no such count or a null one; and for the inspector by the inspection the branch's head holds before the verdict the worktree holds. */
+/**
+ * How far the crafter came. The place has started where the branch's head
+ * holds a build by the reading the chain's order stands on (`WorkItem.built`).
+ * That reading gives none of work the base took, so the place has started too
+ * where two of three hold: the base holds the head, the head holds commits of
+ * the branch's own that change more than its records (`WorkItem.buildCommits`),
+ * and a round, a gate's run, a verdict or a merged pull request is known. Its
+ * words are the count of those commits, and "Built" where it has none to tell.
+ * While the plan a named crafter builds to has a phase left
+ * (`WorkItem.buildOwed`) and no pull request merged, the place has started and
+ * not finished. It is not read (`NOT_READ`) where git could not say whether a
+ * build stands, or could not count the commits where the count decides. A
+ * branch the daemon has not read carries no `built`: the place then says
+ * "Built" where one of the four above is known, and is not read otherwise. A
+ * daemon of an earlier build sends no `built` either, and the count it sends
+ * says the place, or every commit's (`WorkItem.newCommits`) where it sends none.
+ */
+function buildReached(workItem: WorkItem, recorded: Recorded): Reached {
+  const { built } = workItem;
+  const merged = mergedWorkItem(workItem);
+  const commits = workItem.buildCommits ?? (built === undefined ? workItem.newCommits : null);
+  const counts = commits !== null && commits > 0;
+  const taken = workItem.aheadOfBase === 0;
+  const known = recorded.rounds > 0 || recorded.gate !== null || recorded.verdict !== null || merged;
+  const started = built === undefined ? counts || (commits === null && known) : built === true || [taken, counts, known].filter(Boolean).length > 1;
+  if (!started) {
+    const unread = built === undefined ? commits === null : built === null || (commits === null && (taken || known));
+    return unread ? NOT_READ : NOT_STARTED;
+  }
+  const words = counts ? counted(commits, "commit", "commits") : null;
+  if (workItem.buildOwed === true && workItem.roles?.implementation === "crafter" && !merged) return { state: "no-agent", note: words ?? "Not finished", label: `${words ?? "Built"}, not finished`, since: null, text: null };
+  return { state: "finished", note: words ?? "Built", label: words ?? "Built", since: null, text: null };
+}
+
+/** How far a role came by what the work item's records say; for the crafter by what the branch's head holds (`buildReached`); and for the inspector by the inspection the branch's head holds before the verdict the worktree holds. */
 function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached {
   switch (role) {
     case "framer":
       return recorded.framed ? { state: "finished", note: "Framed", label: "Framed", since: null, text: null } : NOT_STARTED;
-    case "crafter": {
-      const commits = workItem.buildCommits ?? workItem.newCommits ?? 0;
-      if (commits < 1) return NOT_STARTED;
-      const note = counted(commits, "commit", "commits");
-      return { state: "finished", note, label: note, since: null, text: null };
-    }
+    case "crafter":
+      return buildReached(workItem, recorded);
     case "proofer": {
       if (recorded.rounds < 1) return NOT_STARTED;
       const note = counted(recorded.rounds, "round", "rounds");
@@ -151,7 +184,8 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * the session in its `Implementation` row, the crafter's place the records
  * leave not started says "Your session" (`YOUR_SESSION`), since the
  * person's session builds the work, and it has not started either. A null
- * row, null roles and none say nothing. A place's state is the
+ * row, null roles and none say nothing. Where the daemon has not read whether
+ * a build stands, that place says "Not read" (`NOT_READ`) in place of both. A place's state is the
  * first of these that holds. It waits where an open
  * question of the work item names its role, exactly, as the asker, with
  * that question's text under the line. It works where the work item's chain
@@ -196,9 +230,9 @@ export function approvalRoute(workItem: WorkItem): string | null {
   return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null;
 }
 
-/** Whether a place has started, which every state but the records' "Not started" (`NOT_STARTED`), the crafter's "Your session" (`YOUR_SESSION`) and a skip (`SKIPPED`) says: in a work item's view such a place is a button. */
+/** Whether a place has started, which every state but the records' "Not started" (`NOT_STARTED`), the crafter's "Your session" (`YOUR_SESSION`) and "Not read" (`NOT_READ`) and a skip (`SKIPPED`) says: in a work item's view such a place is a button. */
 export function placeStarted(place: ApprovalPlace): boolean {
-  return place.note !== NOT_STARTED.note && place.note !== YOUR_SESSION.note && place.note !== SKIPPED.note;
+  return place.note !== NOT_STARTED.note && place.note !== YOUR_SESSION.note && place.note !== NOT_READ.note && place.note !== SKIPPED.note;
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */

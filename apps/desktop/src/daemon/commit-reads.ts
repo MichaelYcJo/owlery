@@ -436,7 +436,7 @@ export type LeftOut = (path: string, commit: string) => boolean | Promise<boolea
  * words where either names no commit.
  */
 export async function lineCommitsOutside(worktree: string, from: string, to: string, leftOut: LeftOut): Promise<{ commit: string; subject: string }[]> {
-  // Under `--first-parent` git prints a merge's paths against its first parent. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens (`branch-since-base.ts#buildCommits`).
+  // Under `--first-parent` git prints a merge's paths against its first parent. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens.
   const printed = await git(worktree, ["log", "-z", "--no-show-signature", "--first-parent", "--reverse", "--no-renames", "--name-status", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
   // Each commit prints its hash and its subject, then a status of one letter and a path for each path it changed, the first status after a line break; a hash is never one letter, so it tells where the next commit starts.
   const parts = printed.split("\0");
@@ -476,15 +476,17 @@ export async function pathsBetween(worktree: string, from: string, to: string, p
 
 /**
  * The commits of the branch's own after `from` up to `to`, the oldest first,
- * that change a path outside the folder `folder`, from the worktree's top: a
+ * that change a path outside the folder `folder`, from the worktree's top, or
+ * any path where `folder` is null: a
  * merge is none of them, and with `outside`, the base's own commit, the
  * commits it holds are left out, as `pathsOfCommits` leaves them out. A
- * commit whose changes lie in the folder alone is none of them. It throws
+ * commit whose changes lie in the folder alone is none of them, and neither
+ * is one that changes no path. It throws
  * git's words where a name names no commit.
  */
-export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string): Promise<string[]> {
-  // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it.
-  const printed = await git(worktree, ["log", "--full-history", "--no-merges", "--reverse", "--format=%H", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), "--", `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
+export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string | null): Promise<string[]> {
+  // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its lines would be read as commits. The pathspec of the whole tree leaves out a commit that changes no path, as the one that excludes a folder does.
+  const printed = await git(worktree, ["log", "--no-show-signature", "--full-history", "--no-merges", "--reverse", "--format=%H", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), "--", folder === null ? ":(top)" : `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
   return printed.split("\n").filter((line) => line !== "");
 }
 

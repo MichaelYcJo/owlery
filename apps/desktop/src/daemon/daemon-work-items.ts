@@ -90,7 +90,7 @@ export interface BranchReading {
   /** The workflow `head` chooses and the inspector module it names, as `WorkItem.workflow` carries them. */
   workflow: WorkItemWorkflow | null;
   took: TakenWork | null;
-  /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
+  /** How many commits of the branch's own `head` holds that change a path outside the work item's records, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
   /** Whether `head` holds a build, as `WorkItem.built` carries it. */
   built: boolean | null;

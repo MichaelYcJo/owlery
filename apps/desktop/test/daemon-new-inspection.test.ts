@@ -271,8 +271,8 @@ describe("the press of the control that starts the chain", () => {
     const a = workItems[0]!;
     const offered = async (commit: string) => {
       const listed = await c.until(() => (c.workItem(a.id)?.branchHead === commit && c.workItem(a.id)?.inspection === null ? c.workItem(a.id) : undefined));
-      // The count of commits holds the merge and the base's own, whatever stands on the branch.
-      expect(listed.buildCommits).toBeGreaterThan(1);
+      // The count of every commit holds the merge and the base's own, whatever stands on the branch.
+      expect(listed.newCommits).toBeGreaterThan(1);
       return inspectionOffer(listed);
     };
     let moves = 0;
@@ -333,8 +333,8 @@ describe("the press of the control that starts the chain", () => {
     git(a.worktree, "merge", "--quiet", "--no-edit", ODD_BASE);
     const readAt = (commit: string) => c.until(() => (c.workItem(a.id)?.branchHead === commit ? c.workItem(a.id) : undefined));
     const merged = await readAt(head(a.worktree));
-    // The branch is ahead of its base by the routing and the merge, so the base is found, and its own commit is on the branch.
-    expect([merged.baseBranch, merged.aheadOfBase, merged.buildCommits]).toEqual([ODD_BASE, 2, 2]);
+    // The branch is ahead of its base by the routing and the merge, so the base is found, and its own commit is on the branch; neither of the two is a commit of a build's (H1 of #590).
+    expect([merged.baseBranch, merged.aheadOfBase, merged.newCommits, merged.buildCommits]).toEqual([ODD_BASE, 2, 3, 0]);
     expect(inspectionOffer(merged)).toHaveProperty("refused");
     expect([(await press(c, 1, a.id)).type, started]).toEqual(["error", []]);
     write(a.worktree, "feature.txt", "A greeting\n");

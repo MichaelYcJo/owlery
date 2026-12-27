@@ -48,14 +48,14 @@ describe("the inbox", () => {
     commit(workItem.worktree, "one.txt");
     await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one.txt");
     await threeReads();
-    // Two logs at a head: the branch's commits (`branch-since-base.ts#branchCommits`) and the work it took from another work item's branch (`commit-reads.ts#takenWork`).
+    // Three logs at a head: the branch's commits (`branch-since-base.ts#branchCommits`), the work it took from another work item's branch (`commit-reads.ts#takenWork`) and the build's commits (`branch-since-base.ts#buildCommits`).
     // Two diffs at a head: the files the branch changed (`branch-since-base.ts#branchChanges`) and whether it holds a build (`chain/standing.ts#buildAt`).
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([2, 2]);
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([3, 2]);
     git(workItem.worktree, "commit", "--quiet", "--amend", "-m", "add one, said better");
     const amended = await c.message("inbox", (m) => m.workItems[0]?.commits?.[0]?.subject === "add one, said better");
     expect(amended.workItems[0]).toMatchObject({ newCommits: 1, commits: [{ subject: "add one, said better", added: 1, removed: 0 }] });
     await threeReads();
-    expect([watched.calls("log"), watched.calls("diff")]).toEqual([4, 4]);
+    expect([watched.calls("log"), watched.calls("diff")]).toEqual([6, 4]);
     // One for the creation, one for the rename, one for the commit and one for the amended one.
     expect(inboxes(c).map((m) => m.workItems[0]?.commits?.[0]?.subject)).toEqual([undefined, undefined, "add one.txt", "add one, said better"]);
   });

@@ -165,9 +165,9 @@ describe("work items", () => {
     expect(lists.workItems[0]).toMatchObject({ id: workItem.id, repoName: "project", baseBranch: "main" });
     // Sessions do not outlive the daemon.
     expect(lists.sessions).toEqual([]);
-    // Either order comes to the work item on the branch made at the two commits, which these lists or a later message list once it is made.
+    // Either order comes to the work item on the branch made at the two commits, which these lists or a later message list once it is made. Neither commit changes a path, so neither is a commit of a build's.
     const listed = (): unknown => second.messages.slice(second.messages.indexOf(lists)).flatMap((m) => (m.type === "inbox" ? m.workItems : [])).find((item) => item.branch === "owlery/outlives-the-daemon");
-    expect(await second.until(listed)).toEqual({ ...workItem, branch: "owlery/outlives-the-daemon", ownsBranch: true, ...read, branchHead: git(workItem.worktree, "rev-parse", "HEAD").trim(), buildCommits: 2, state: ASLEEP });
+    expect(await second.until(listed)).toEqual({ ...workItem, branch: "owlery/outlives-the-daemon", ownsBranch: true, ...read, branchHead: git(workItem.worktree, "rev-parse", "HEAD").trim(), buildCommits: 0, state: ASLEEP });
   });
 
   it("starts a pane in the worktree of the work item the start message names", async () => {
