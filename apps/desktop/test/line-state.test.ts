@@ -85,6 +85,18 @@ describe("lineState", () => {
     expect(lineState(workItem, beside ?? [workItem], sessions ?? [], KINDS)).toEqual(gives);
   });
 
+  it("reads a pane whose session ended its turn beside an agent it started as at work, with no time, under each row before it and over what the branch gives and the pane's own finish, and as finished once that agent ended (#2076, S1)", () => {
+    const beside = session(2, { state: "finished", stateSince: NOW - 50 * MINUTE, agentWorks: true });
+    const read = (workItem: WorkItem, pane: SessionInfo): LineState => lineState(workItem, [workItem], [pane], KINDS);
+    expect([read(LOGIN, beside), read({ ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open") }, beside), read({ ...LOGIN, reviewed: "1a2b3c4" }, beside)]).toEqual([0, 1, 2].map(() => state("working", "pane")));
+    expect(read(LOGIN, { ...beside, state: null, stateSince: null })).toEqual(state("working", "pane"));
+    // The session's own turn beside the agent has its time.
+    expect(read(LOGIN, { ...working, agentWorks: true })).toEqual(state("working", "pane", NOW - 40 * MINUTE));
+    expect(read(LOGIN, { ...waiting, agentWorks: true })).toEqual(state("waiting", "pane", NOW - 3 * MINUTE));
+    expect(read({ ...LOGIN, chain: chain("stopped", [ENDED]) }, beside)).toEqual(state("waiting", "stopped", NOW - 4 * MINUTE));
+    expect(read(LOGIN, finished)).toEqual(state("finished", "pane", NOW - 50 * MINUTE));
+  });
+
   it("holds its order where two sources give a state at once: a pane's wait over a running chain, a running chain over a pane that works or finished, a stopped chain over a pane that works, a running chain over a lapsed inspection, running checks over a cleared inspection, and a merge over a lapsed inspection", () => {
     const running = { ...LOGIN, chain: chain("running", [STAGE]) };
     expect([waiting, working, finished].map((pane) => lineState(running, [running], [pane], KINDS))).toEqual([state("waiting", "pane", NOW - 3 * MINUTE), state("working", "stage", NOW - 5 * MINUTE), state("working", "stage", NOW - 5 * MINUTE)]);
@@ -237,13 +249,14 @@ describe("the line of a work item whose pull request merged (#2074)", () => {
     expect(line(asking, [FRAMING])).toEqual(DONE);
   });
 
-  it("keeps the row of a chain that still runs and of a pane that waits or works, and is finished by the merge once each has ended (S4)", () => {
+  it("keeps the row of a chain that still runs, of a pane that waits or works and of one that is at work by an agent its session left (#2076), and is finished by the merge once each has ended (S4)", () => {
     const running = merged({ chain: chain("running", [STAGE]) });
     expect(line(running)).toEqual(state("working", "stage", NOW - 5 * MINUTE));
     expect(line(merged({ chain: chain("running", [ENDED]) }))).toEqual(state("working", "between"));
     const stopped = merged({ chain: chain("stopped", [ENDED]) });
     expect(line(stopped, [], waiting)).toEqual(state("waiting", "pane", NOW - 3 * MINUTE));
     expect(line(stopped, [], working)).toEqual(state("working", "pane", NOW - 40 * MINUTE));
+    expect(line(stopped, [], { ...finished, agentWorks: true })).toEqual(state("working", "pane"));
     expect([line(stopped), line(stopped, [], finished), line(merged({ chain: resting(undefined) }))]).toEqual([DONE, DONE, DONE]);
   });
 

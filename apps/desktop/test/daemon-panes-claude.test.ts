@@ -668,5 +668,8 @@ describe("a Claude Code pane and the owl chain", () => {
     // A wait that measures time on purpose: a launch of the new account after the exit would have come within it.
     await pause(300, "a launch of the new account after the exit");
     expect(await launches(pane.id, 2)).toEqual([expect.stringMatching(/^start /), "end"]);
+    // The stand-in catches the hangup the change sent, so its line says that the code came after it.
+    c.send({ type: "attach", id: pane.id });
+    expect((await c.message("replay", (m) => m.id === pane.id)).data).toMatch(/\r\n\[process exited with code 0 after Owlery ended it\]\r\n$/u);
   });
 });

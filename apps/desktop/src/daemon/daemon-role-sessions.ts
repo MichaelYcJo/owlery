@@ -30,6 +30,7 @@ import type { ResumeSubject } from "./daemon-resume";
 import { workItemDirectory } from "./decision-record";
 import { shellQuote } from "./hooks";
 import type { Ledger } from "./ledger";
+import { sessionEnded } from "./process-ends";
 import type { RepositoryStore, StoredRepository, StoredWorkItem } from "./repositories";
 import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, writableFolder } from "./role-grants";
 import { ScratchFolders, type ScratchOptions } from "./scratch-folders";
@@ -489,7 +490,7 @@ export class RoleSessionsSubject {
         if (this.headless.get(info.id) !== session) return;
         const printed = info.errorOutput !== event.errorOutput;
         info.errorOutput = event.errorOutput;
-        if (info.state === "working") failed(`the session exited with code ${event.exitCode} and gave no result`);
+        if (info.state === "working") failed(sessionEnded(event));
         else if (printed) this.headlessChanged(session);
         return;
       }

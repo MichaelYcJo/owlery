@@ -131,12 +131,17 @@ export async function buildAt(worktree: string, directory: string | null, head: 
   return buildStands(worktree, baseHead, head, directory === null ? null : relative(worktree, directory));
 }
 
-/** The numbered round records `head` holds in the work item's directory, given from the worktree's top, in git's order. */
-async function roundsAt(worktree: string, head: string, directory: string): Promise<{ round: number; path: string }[]> {
-  return (await filesAt(worktree, head, join(directory, ROUNDS_FOLDER))).flatMap((path) => {
+/** The numbered round records among `paths`, in their order. */
+function roundsIn(paths: readonly string[]): { round: number; path: string }[] {
+  return paths.flatMap((path) => {
     const round = roundNumber(path.slice(path.lastIndexOf("/") + 1));
     return round === null ? [] : [{ round, path }];
   });
+}
+
+/** The numbered round records `head` holds in the work item's directory, given from the worktree's top, in git's order. */
+async function roundsAt(worktree: string, head: string, directory: string): Promise<{ round: number; path: string }[]> {
+  return roundsIn(await filesAt(worktree, head, join(directory, ROUNDS_FOLDER)));
 }
 
 /** The phases of the plan `head` holds in the work item's directory, given from the worktree's top, or null where it holds no plan. It throws `PhasesUnread` where the plan does not read. */
@@ -146,21 +151,27 @@ async function phasesAt(worktree: string, head: string, directory: string): Prom
 }
 
 /**
- * Whether a crafter's build is owed at `head` by the records the chain's
- * order reads it from once the routing names a crafter
+ * What the frame at `head` gives the lists. `framed` is whether the head
+ * holds `frame/design.md`, as the chain's order reads that a frame stands
+ * (`Standing.framed`). `buildOwed` is whether a crafter's build is owed there
+ * by the records that order reads it from once the routing names a crafter
  * (`step.ts#stepOwed`): the head holds no round record, and its
- * `frame/plan.md` holds an open phase (`roundsAt` and `phasesAt`, which
+ * `frame/plan.md` holds an open phase (`roundsIn` and `phasesAt`, which
  * `standingOf` reads them by). True as well where the plan does not read, so
- * a start of the chain says what the reader refuses. `directory` is the work
- * item's, a folder of `worktree`. It throws git's words.
+ * a start of the chain says what the reader refuses. One process of git lists
+ * the frame with the rounds. `directory` is the work item's, a folder of
+ * `worktree`. It throws git's words.
  */
-export async function buildOwedAt(worktree: string, directory: string, head: string): Promise<boolean> {
+export async function frameAt(worktree: string, directory: string, head: string): Promise<{ framed: boolean; buildOwed: boolean }> {
   const from = relative(worktree, directory);
-  if ((await roundsAt(worktree, head, from)).length > 0) return false;
+  const design = join(from, FRAME_FOLDER, DESIGN_FILE);
+  const held = await filesAt(worktree, head, join(from, ROUNDS_FOLDER), design);
+  const framed = held.includes(design);
+  if (roundsIn(held).length > 0) return { framed, buildOwed: false };
   try {
-    return (await phasesAt(worktree, head, from))?.some((phase) => phase.open) ?? false;
+    return { framed, buildOwed: (await phasesAt(worktree, head, from))?.some((phase) => phase.open) ?? false };
   } catch (error) {
-    if (error instanceof PhasesUnread) return true;
+    if (error instanceof PhasesUnread) return { framed, buildOwed: true };
     throw error;
   }
 }

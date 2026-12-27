@@ -28,7 +28,7 @@ import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
-import { END_WAIT_MS, type Session } from "./daemon-panes";
+import { END_WAIT_MS, endEventWaits, type Session } from "./daemon-panes";
 import { NO_RECORD, type RecordRead, type RecordSubject } from "./daemon-record";
 import { type HeavyReads, holdShown } from "./heavy-reads";
 import { waitShown } from "./merge-waits";
@@ -91,10 +91,14 @@ export interface BranchReading {
   /** The workflow `head` chooses and the inspector module it names, as `WorkItem.workflow` carries them. */
   workflow: WorkItemWorkflow | null;
   took: TakenWork | null;
-  /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
+  /** How many commits of the branch's own `head` holds that change a path outside the work item's records, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
+  /** Whether the base took one of `buildCommits`, as `WorkItem.buildTaken` carries it. */
+  buildTaken: boolean;
   /** Whether `head` holds a build, as `WorkItem.built` carries it. */
   built: boolean | null;
+  /** Whether `head` holds a frame, as `WorkItem.recorded` carries it, or null where git could not say. */
+  framed: boolean | null;
   /** Whether a crafter's build is owed at `head`, as `WorkItem.buildOwed` carries it. */
   buildOwed: boolean;
   /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
@@ -482,7 +486,7 @@ export class WorkItemsSubject {
   dropWorkItems(ids: ReadonlySet<number>): void {
     for (const [id, session] of this.sessions) {
       if (session.info.workItemId === null || !ids.has(session.info.workItemId)) continue;
-      clearTimeout(session.silentStart);
+      endEventWaits(session);
       this.sessions.delete(id);
     }
     this.dropPaneRecords(ids);
@@ -662,15 +666,15 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, built: read.built, buildOwed: read.buildOwed, hotfix: hotfixBranch(read.prefix, item.branch) }),
+      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, buildTaken: read.buildTaken, built: read.built, buildOwed: read.buildOwed, hotfix: hotfixBranch(read.prefix, item.branch) }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(read?.rootless === true ? { noRecords: true as const } : {}),
       ...record,
-      // The offer of a start and the inspector's place read this verdict, and the start judges by the head, so a verdict that stands in the worktree alone is not sent. An archived work item's branch is not read again, and its archive's records give it.
-      recorded: item.archivedAt === null ? { ...record.recorded, verdict: read?.verdict ?? null } : record.recorded,
+      // The offer of a start and the inspector's place read this verdict, and the start judges by the head, so a verdict that stands in the worktree alone is not sent. The chain owes the frame until the head holds it, so the head's reading of the frame stands before the worktree's, which says it only until the branch is read and where git could not say. An archived work item's branch is not read again, and its archive's records give both.
+      recorded: item.archivedAt === null ? { ...record.recorded, framed: read?.framed ?? record.recorded.framed, verdict: read?.verdict ?? null } : record.recorded,
       decisions,
       pullRequest: waitShown(holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }), item, routeOwed),
       ...(late === null ? {} : { lateReversals: late }),

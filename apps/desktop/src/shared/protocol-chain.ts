@@ -116,9 +116,9 @@ export interface Chain {
   stoppedByPerson?: true;
 }
 
-/** What a work item's records say of its chain, as the daemon last read them in its worktree, committed or not, but for `verdict`, in the copy the store of an archive that removed its folder holds, or, where its folder is gone and no such store gives anything, as after a person removed it by hand, at a commit of its branch. */
+/** What a work item's records say of its chain, as the daemon last read them in its worktree, committed or not, but for `framed` and `verdict`, in the copy the store of an archive that removed its folder holds, or, where its folder is gone and no such store gives anything, as after a person removed it by hand, at a commit of its branch. */
 export interface Recorded {
-  /** Whether `frame/design.md` stands in the work item's directory, as a plain file. */
+  /** Whether the commit the daemon last read as the branch's head holds `frame/design.md` in the work item's directory (`daemon/chain/standing.ts#frameAt`). False where the daemon found no such directory for that read. For an archived work item, until the daemon has read the branch and where git failed at that read, whether the work item's records hold the file, as a plain file, committed or not. */
   framed: boolean;
   /** How many round records the directory holds. */
   rounds: number;

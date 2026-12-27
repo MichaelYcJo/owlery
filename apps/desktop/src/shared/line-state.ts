@@ -5,6 +5,7 @@
 // the chain, the records and git, as the lists carry them, and never what a
 // terminal prints. Like every module of this folder, it draws nothing.
 import { openInBatch, requestBatch } from "./batch";
+import { paneAtWork } from "./pane-at-work";
 import type { Chain, TakenWork } from "./protocol-chain";
 import type { Question } from "./protocol-decisions";
 import type { CommentEvent, PullRequest } from "./protocol-github";
@@ -133,7 +134,7 @@ export function commentsHolding(pullRequest: PullRequest): CommentEvent[] {
  * 11. `working`, `prerequisites`: its chain rests on the work its build is built after, and row 7 does not hold, a chain that holds no list of the issues among them, unless a merge ended the wait;
  * 12. `working`, `pane-stage`: a pane's session runs a stage of its chain through the chain command (`WorkItem.paneStage`);
  * 13. `working`, `framing`: its request is not ready, since a work item of it holds no batch yet, unless a merge ended that wait;
- * 14. `working`, `pane`: that pane works;
+ * 14. `working`, `pane`: that pane is at work: its session works, or an agent the session started has not ended (`pane-at-work.ts#paneAtWork`);
  * 15. `lapsed`, `lapsed`: the inspection its head holds lapsed and its pull request has not merged;
  * 16. `waiting`, `wrote`: its pull request is open and holds a person's writing that asks something and that the person has neither handed to the crafter nor set aside (`commentsHolding`);
  * 17. `waiting`, on the merge the person delegated, its pull request being open: `changes` where the daemon's last read of it held that merge for a review that requests changes (`PullRequest.changesHold`), and otherwise `merge` where that read left it to the person (`PullRequest.personHold`);
@@ -145,7 +146,7 @@ export function commentsHolding(pullRequest: PullRequest): CommentEvent[] {
  * 23. `cleared`, `cleared`: the inspection its head holds is cleared;
  * 24. `finished`, `pull-request`: its pull request is open and its checks passed, or it has none;
  * 25. `finished`, `reviewed`: its route takes no inspection and its head owes the step `reviewed` (`WorkItem.reviewed`);
- * 26. `finished`, `pane`: that pane finished its turn;
+ * 26. `finished`, `pane`: that pane's session finished its turn, and row 14 does not hold;
  * 27. null, null: none of these, a line asleep.
  *
  * A merge ended what the chain and the request waited for once the work
@@ -159,8 +160,10 @@ export function commentsHolding(pullRequest: PullRequest): CommentEvent[] {
  * 11 the time the chain took its rest (`Chain.since`); for row 16 the
  * earliest of the times the daemon first read each event that holds the line
  * (`CommentEvent.since`); for rows 6, 9, 12, 13, 14, 25 and 26 the time of
- * the state of the pane the line reads, where one stands; and null
- * otherwise, since the daemon keeps no time of the other rows' readings.
+ * the state of the pane the line reads, where one stands, but for a pane that
+ * row 14 finds at work by an agent alone, whose state's time is another
+ * thing's; and null otherwise, since the daemon keeps no time of the other
+ * rows' readings.
  */
 export function lineState(workItem: WorkItem, workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[]): LineState {
   const pane = lineSession(workItem, sessions, paneKinds);
@@ -187,7 +190,7 @@ export function lineState(workItem: WorkItem, workItems: readonly WorkItem[], se
   if (onWork) return at("working", "prerequisites", onWork.since);
   if (workItem.paneStage) return at("working", "pane-stage", paneSince);
   if (waits) return at("working", "framing", paneSince);
-  if (pane?.state === "working") return at("working", "pane", paneSince);
+  if (pane && paneAtWork(pane)) return at("working", "pane", pane.state === "working" ? paneSince : null);
   const pullRequest = pullRequestOf(workItem);
   const inspection = workItem.inspection ?? null;
   if (inspection?.state === "lapsed" && pullRequest?.state !== "merged") return at("lapsed", "lapsed", null);

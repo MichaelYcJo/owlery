@@ -3,11 +3,12 @@
 // each work item of a repository with one `for-each-ref` where git can
 // (`readBranches`), the commits and the files the branch changed, as the
 // daemon lists them, the commit the files are read from (`changesFrom`), and
-// how many of its commits are not the records' alone
-// (`buildCommits`).
+// how many commits of the branch's own change a path outside the work item's
+// records, with whether the base took one of them (`buildCommits`).
+import { basename } from "node:path";
 import { type Changes, type CommitInfo, type FileChange } from "../shared/protocol-work-item";
-import { worktreeHead } from "./commit-reads";
-import { buildCommitCount } from "./records-commits";
+import { ROUTING_TRAILERS_READ } from "./chain/record-names";
+import { commitsOutside, worktreeHead } from "./commit-reads";
 import { REF_FIELDS, type RefLine, baseRef, basePatterns, baseRefIn, refLines } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
@@ -22,21 +23,26 @@ export interface BranchAsk {
   baseBranch: string | null;
 }
 
-/** What `readBranches` gives of one work item: what `branchHead`, `newCommits` and `baseDistance` at that head give of it. */
-export interface BranchRead {
+/** Where a head stands from its base branch: the commit that branch stood at when it was read, or null where there is no base branch or no ref its name is read as, and how many commits the head holds that it does not and it holds that the head does not, or null where git gives no two counts. */
+export interface BaseStands {
+  base: string | null;
+  distance: { ahead: number; behind: number } | null;
+}
+
+/** What `readBranches` gives of one work item: what `branchHead`, `newCommits` and `baseStands` at that head give of it. */
+export interface BranchRead extends BaseStands {
   head: string | null;
   count: number | null;
-  distance: { ahead: number; behind: number } | null;
 }
 
 /**
  * Reads, for each work item of one repository that has a branch, the
  * branch's head, how many commits it holds after its base commit
- * (`newCommits`) and how far that head is from its base branch
- * (`baseDistance`), with one `for-each-ref` whose `ahead-behind` atoms count
+ * (`newCommits`) and where that head stands from its base branch
+ * (`baseStands`), with one `for-each-ref` whose `ahead-behind` atoms count
  * each branch against each base commit and each base against each branch.
  * The answers are in the order of the asks. The head is null where the
- * branch is gone, and the distance where there is no head, no base branch
+ * branch is gone, and the base and the distance where there is no head, no base branch
  * or no ref the base's name is read as. Nothing is kept from one read to the
  * next.
  *
@@ -44,7 +50,7 @@ export interface BranchRead {
  * knows no `ahead-behind`, and where a ref or a commit an atom names is not
  * in the repository, and where a branch's name holds `)`, which would end
  * its atom, the refs are read with `for-each-ref` alone, and each count with
- * the command `newCommits` and `baseDistance` run, at the commits that read
+ * the command `newCommits` and `baseStands` run, at the commits that read
  * gave. A count git cannot give is then null, as theirs is.
  */
 export async function readBranches(repo: string, asks: readonly BranchAsk[]): Promise<BranchRead[]> {
@@ -58,13 +64,13 @@ export async function readBranches(repo: string, asks: readonly BranchAsk[]): Pr
     if (counted !== null) {
       return asks.map(({ branch, baseCommit, baseBranch }) => {
         const line = counted.find(({ ref }) => ref === `refs/heads/${branch}`);
-        if (line === undefined) return { head: null, count: null, distance: null };
+        if (line === undefined) return { head: null, count: null, base: null, distance: null };
         const base = baseBranch === null ? null : baseRefIn(counted, baseBranch);
         const baseLine = base === null ? undefined : counted.find(({ ref }) => ref === base);
         // Against the branch, the base's line counts the base's own commits first and the branch's second.
         const at = 2 * (commits.length + branches.indexOf(branch));
         const distance = baseLine === undefined ? null : { ahead: baseLine.counts[at + 1]!, behind: baseLine.counts[at]! };
-        return { head: line.commit, count: line.counts[2 * commits.indexOf(baseCommit)]!, distance };
+        return { head: line.commit, count: line.counts[2 * commits.indexOf(baseCommit)]!, base: baseLine?.commit ?? null, distance };
       });
     }
   }
@@ -72,16 +78,15 @@ export async function readBranches(repo: string, asks: readonly BranchAsk[]): Pr
   try {
     lines = refLines(await git(repo, ["for-each-ref", `--format=${REF_FIELDS}`, ...patterns], BRANCH_OUTPUT_BYTES));
   } catch {
-    return asks.map(() => ({ head: null, count: null, distance: null }));
+    return asks.map(() => ({ head: null, count: null, base: null, distance: null }));
   }
   return Promise.all(
     asks.map(async ({ branch, baseCommit, baseBranch }) => {
       const head = lines.find(({ ref }) => ref === `refs/heads/${branch}`)?.commit ?? null;
-      if (head === null) return { head, count: null, distance: null };
-      const base = baseBranch === null ? null : baseRefIn(lines, baseBranch);
-      const baseAt = base === null ? undefined : lines.find(({ ref }) => ref === base)?.commit;
-      const [count, distance] = await Promise.all([commitsAfter(repo, baseCommit, head), baseAt === undefined ? null : distanceBetween(repo, baseAt, head)]);
-      return { head, count, distance };
+      if (head === null) return { head, count: null, base: null, distance: null };
+      const base = baseBranch === null ? null : baseCommitIn(lines, baseBranch);
+      const [count, distance] = await Promise.all([commitsAfter(repo, baseCommit, head), base === null ? null : distanceBetween(repo, base, head)]);
+      return { head, count, base, distance };
     }),
   );
 }
@@ -122,20 +127,32 @@ export async function headCounts(repo: string, worktree: string, baseCommit: str
   return [await commitsAfter(repo, baseCommit, head), head];
 }
 
+/** The commit a base's name stands at among the refs listed with `REF_FIELDS`, by `worktree-bases.ts#baseRef`'s rule, or null where no line is its ref. */
+function baseCommitIn(lines: readonly RefLine[], baseBranch: string): string | null {
+  const base = baseRefIn(lines, baseBranch);
+  return lines.find(({ ref }) => ref === base)?.commit ?? null;
+}
+
 /**
- * How far a work item's branch is from its base, read by one git command:
- * `ahead`, how many commits `head` holds that the base `baseBranch` names does
+ * Where a work item's branch stands from its base: the commit the base
+ * `baseBranch` names, and the distance between the two,
+ * `ahead`, how many commits `head` holds that the base does
  * not, and `behind`, how many the base holds that `head` does not. The name is
  * read as `worktree-bases.ts#baseRef` reads it, at every call, so the counts against a remote's
  * branch move when a fetch moves that branch, and no remote is asked. A commit
  * the base gained and the work item's branch merged in is counted in neither,
- * and both are none once the base holds `head`. Null where git gives no two
- * counts: the name is neither a local branch nor a remote's any more, or the
- * commit or the repository is gone.
+ * and `ahead` is none once the base holds `head`. Both are null where the name
+ * is neither a local branch nor a remote's any more, or the
+ * repository is gone, and the distance alone where git gives no two counts, as where `head` is gone.
  */
-export async function baseDistance(repo: string, baseBranch: string, head: string): Promise<{ ahead: number; behind: number } | null> {
-  const base = await baseRef(repo, baseBranch);
-  return base === null ? null : distanceBetween(repo, base, head);
+export async function baseStands(repo: string, baseBranch: string, head: string): Promise<BaseStands> {
+  let base: string | null;
+  try {
+    base = baseCommitIn(refLines(await git(repo, ["for-each-ref", `--format=${REF_FIELDS}`, ...basePatterns(baseBranch)], BRANCH_OUTPUT_BYTES)), baseBranch);
+  } catch {
+    base = null;
+  }
+  return { base, distance: base === null ? null : await distanceBetween(repo, base, head) };
 }
 
 /** How many commits `head` holds that `base`, a ref or a commit, does not, and how many `base` holds that `head` does not, by one `rev-list`, or null where git gives no two counts. */
@@ -208,35 +225,70 @@ export async function branchCommits(repo: string, baseCommit: string, head: stri
 }
 
 /**
- * How many of the commits `head` holds after `baseCommit` are not the
- * records' alone (`records-commits.ts#buildCommitCount`), where `directory`
- * is the work item's directory from the repository's top: the commits
- * `newCommits` counts at that head, read by one `git log` of the paths each
- * changed. A merge's paths are its difference from its first parent, as
- * `branchCommits` reads its lines, and a moved file is the path it left and
- * the path it took. It throws git's words where git gives no log: the
- * repository or a commit is gone, or the log is longer than
- * `worktree-git.ts#BRANCH_OUTPUT_BYTES`.
+ * How many commits of the branch's own `head` holds after `baseCommit` that
+ * change a path outside `directory`, the work item's directory from the
+ * repository's top, or any path where that is null (`commit-reads.ts#commitsOutside`,
+ * which counts no merge and no commit that changes no path). A commit is the
+ * branch's own where the base does not hold it, or did not before it took the
+ * commit of the branch's own line that brought it (`beforeTaken`), so the count
+ * stays as it was once the base takes the branch by a merge commit, whether or
+ * not the branch then goes on and is taken again. Where a commit of that line
+ * stands on the base's own first-parent line, as after a fast-forward either
+ * way, it and those before it count where a routing trailer names the work item
+ * by its directory's name (`chain/record-names.ts#ROUTING_TRAILERS_READ`), and
+ * no other does, since nothing else there tells the branch's commits from the
+ * base's. With no base, every commit after `baseCommit` is the
+ * branch's own. `taken` says that the base took a commit that counts, by a
+ * merge commit or on its own first-parent line, and is false where there is no
+ * base. `count`, `base` and `distance` are how many commits `head` holds
+ * after `baseCommit` and where it stands from the base, as
+ * the caller read them (`readBranches`). It throws where that read gave no
+ * distance, and git's words where git gives no log: the repository or a commit
+ * is gone, or the log is longer than `worktree-git.ts#BRANCH_OUTPUT_BYTES`.
  */
-export async function buildCommits(repo: string, baseCommit: string, head: string, directory: string): Promise<number> {
-  // `-z` ends each path with a NUL, so a path is as it is on disk, with no quoting. Each commit opens with the NUL of the format, then its hash, ended by a NUL, and a newline opens its first path.
-  // `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens, and no commit would open. The option is git 2.10's, older than the `--diff-merges` this log already needs.
-  const log = await git(repo, ["log", "-z", "--no-show-signature", "--no-renames", "--name-only", "--diff-merges=first-parent", "--format=%x00%H", `${baseCommit}..${head}`, "--"], BRANCH_OUTPUT_BYTES);
-  const commits: string[][] = [];
-  const parts = log.split("\0");
-  for (let at = 0; at < parts.length; at++) {
-    // No path is empty, so an empty part opens a commit, whose hash the next part holds.
-    if (parts[at] === "") {
-      if (at + 1 < parts.length) commits.push([]);
-      at++;
-      continue;
-    }
-    const paths = commits.at(-1);
-    if (paths === undefined) continue;
-    const part = parts[at]!;
-    paths.push(paths.length === 0 && part.startsWith("\n") ? part.slice(1) : part);
+export async function buildCommits(repo: string, baseCommit: string, head: string, { count, base, distance }: Omit<BranchRead, "head">, directory: string | null): Promise<{ count: number; taken: boolean }> {
+  // A branch that stands where it was cut holds no commit, so git is not asked.
+  if (head === baseCommit) return { count: 0, taken: false };
+  if (base === null) return { count: (await commitsOutside(repo, baseCommit, head, null, directory)).length, taken: false };
+  if (distance === null) throw new Error(`git did not say whether the base's commit ${base} holds ${head}`);
+  // The base holds none of the commits after `baseCommit`, so it took none of the branch's, and git is not asked for one.
+  if (count === distance.ahead) return { count: (await commitsOutside(repo, baseCommit, head, base, directory)).length, taken: false };
+  let own = 0;
+  let taken = false;
+  let [at, outside] = [head, distance.ahead === 0 ? await beforeTaken(repo, base, head) : base];
+  while (at !== outside) {
+    const found = (await commitsOutside(repo, baseCommit, at, outside, directory)).length;
+    own += found;
+    // Every `outside` but the base itself is the base as it stood before it took `at`.
+    taken ||= found > 0 && outside !== base;
+    // The branch's own line down to the newest commit of it that `outside` holds: one the base took before the branch went on, or the commit the branch was cut at.
+    const line = (await git(repo, ["rev-list", "--first-parent", "--parents", `${baseCommit}..${at}`, `^${outside}`, "--"], BRANCH_OUTPUT_BYTES)).trim().split("\n");
+    const held = line.at(-1)!.split(" ")[1];
+    if (held === undefined || held === baseCommit) break;
+    [at, outside] = [held, await beforeTaken(repo, outside, held)];
   }
-  return buildCommitCount(commits, directory);
+  // The walk ended on the base's own line, where a commit is told as the branch's by its trailer alone.
+  if (at === outside && directory !== null) {
+    const named = (await commitsOutside(repo, baseCommit, at, null, directory, { keys: ROUTING_TRAILERS_READ, value: basename(directory) })).length;
+    return { count: own + named, taken: taken || named > 0 };
+  }
+  return { count: own, taken };
+}
+
+/**
+ * The commit the base stood at before it took `head`, for a base `base` that
+ * is or holds `head`: the first parent of the oldest commit on the base's
+ * first-parent line that holds `head`. It is `head` itself where `head` stands
+ * on that line, as where the base was fast-forwarded to it or it was brought up
+ * to the base. It throws git's words where git fails.
+ */
+async function beforeTaken(repo: string, base: string, head: string): Promise<string> {
+  // Each commit of the base that holds `head`, with its parents: a first parent that is no such commit is the base before it took `head`.
+  const printed = await git(repo, ["rev-list", "--ancestry-path", "--parents", `${head}..${base}`, "--"], BRANCH_OUTPUT_BYTES);
+  const firstParents = new Map(printed.split("\n").map((line) => line.split(" ") as [string, string]));
+  let at = base;
+  while (firstParents.has(at)) at = firstParents.get(at)!;
+  return at;
 }
 
 /**

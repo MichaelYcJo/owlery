@@ -8,9 +8,11 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | ci/1651-a-pull-request-without-a-work-item-is-tested |
+| Branch | ci/1651-a-pull-request-with-no-work-item-runs-its-tests |
 
 Answered 2026-12-27 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
+
+The first part (#1318) merged from the branch `ci/1651-a-pull-request-without-a-work-item-is-tested` as #2120 on 2026-12-28. The row `Branch` names the second part's, cut from `release/next` after it, as `frame/plan.md` *Phases* has it.
 
 ## Why this way
 

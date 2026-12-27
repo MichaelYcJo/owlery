@@ -4,7 +4,8 @@
 // draws no scroll bar, and "More tabs" at its end while they do. The pane's
 // tab that comes in front, the one in front of a view entered and the one in
 // front when the part narrows is scrolled whole into the part's sight, and a
-// drawing that keeps the same tab in front keeps the person's own scroll. A
+// drawing that keeps the same tab in front keeps the person's own scroll, but
+// where that tab stood whole in sight and a mark or a name made it wider. A
 // wheel's vertical turn over the part scrolls it sideways, and "More tabs"
 // opens a menu of the panes' tabs out of sight at its press. What it decides
 // apart from the page is ./view/tab-strip, and the tabs themselves are
@@ -12,7 +13,8 @@
 import { openMenu } from "./menu";
 import { byId, held } from "./shared";
 import { broughtToFront, front, putInFront, screenOf, showView, viewed } from "./screens";
-import { MORE_TABS, MORE_TABS_SAYS, moreTabsMenu, outOfSight, overflows, scrollIntoSight, sidewaysScroll, type Span } from "./view/tab-strip";
+import { inSight, MORE_TABS, MORE_TABS_SAYS, moreTabsMenu, outOfSight, overflows, scrollIntoSight, sidewaysScroll, type Span } from "./view/tab-strip";
+import { paneAtWork } from "../shared/pane-at-work";
 import { tabLabel } from "../shared/words";
 import { paneTabs } from "./view/work-item";
 
@@ -44,6 +46,12 @@ function frontIntoSight(): void {
   if (tab !== null) part.scrollLeft = scrollIntoSight(span(part), span(tab), part.scrollLeft);
 }
 
+/** Whether the pane's tab in front, where one is, stands whole in the part's sight, which the drawing of the panes' tabs asks before it replaces them. */
+export function frontStands(): boolean {
+  const tab = part.querySelector(".tab.active");
+  return tab !== null && inSight(span(part), span(tab));
+}
+
 /**
  * Fits the strip to the tabs just drawn into it, `inFront` being the tab in
  * front, a pane's id or a place's name, and `setAnew` whether the drawing
@@ -54,11 +62,14 @@ function frontIntoSight(): void {
  * set anew at its first drawing (./work-item-view, `enterView`), whether it
  * was entered from another view, from another screen or while it stood on
  * screen with the same pane in front, as a click on a notification enters
- * it. A drawing that keeps the same tab in front keeps the person's scroll.
+ * it. A drawing that keeps the same tab in front keeps the person's scroll,
+ * but where that tab stood whole in sight before the drawing, `stood`
+ * (`frontStands`), it does so after it: a mark or a name can make it, or a tab
+ * before it, wider.
  */
-export function showStrip(inFront: string, setAnew: boolean): void {
+export function showStrip(inFront: string, setAnew: boolean, stood: boolean): void {
   fit();
-  if (drawnFront === inFront && !setAnew) return;
+  if (drawnFront === inFront && !setAnew && !stood) return;
   drawnFront = inFront;
   frontIntoSight();
 }
@@ -71,7 +82,7 @@ function openMore(): void {
   const setupPane = workItem.setup?.paneId ?? null;
   const out = outOfSight(span(part), [...part.children].map(span));
   const items = moreTabsMenu(
-    listed.map((session) => ({ id: session.id, label: tabLabel(session, listed, held.paneKinds, setupPane), colour: session.colour ?? null })),
+    listed.map((session) => ({ id: session.id, label: tabLabel(session, listed, held.paneKinds, setupPane), colour: session.colour ?? null, atWork: paneAtWork(session) })),
     out,
   );
   const box = more.getBoundingClientRect();
