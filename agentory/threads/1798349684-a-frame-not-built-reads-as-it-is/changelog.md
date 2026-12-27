@@ -4,9 +4,9 @@ Issue #590. The approval line in a work item's view and preview could show a bui
 
 **The crafter's place**
 
-- **The work item's records and merges of its base no longer count as a build.** A new work item whose branch has merged its base and holds no work yet reads "Not started" there, or "Your session" where your own session builds it.
+- **A merge of the base no longer counts as a build.** A new work item whose branch holds only its records and a merge of its base reads "Not started" there, or "Your session" where your own session builds it.
 - **The number counts the branch's own commits that change something outside the records.** Commits of the base and merge commits are left out, so a number you have seen before can be lower now. Where a finished build has no commit to count, the place says "Built".
-- **The place does not look finished while the crafter's plan has a phase left.** The words of its mark, which you see under the pointer, then end in "not finished". This ends with the last phase, with the commit of the first review round, or once the pull request has merged.
+- **A build does not look finished while the crafter's plan has a phase left.** Where no stage of the crafter's runs, failed or waits, the words of the place's mark, which you see under the pointer, end in "not finished". This ends with the last phase, with the commit of the first review round, or once the pull request has merged.
 - **"Not read" says that Owlery could not read whether a build stands.** Until now the place showed a number or "Not started" there. An archived work item reads "Not read" once Owlery's background part has started again, or "Built" where Owlery knows of a review round, a passed gate, a verdict or a merged pull request.
 
 **The framer's place**

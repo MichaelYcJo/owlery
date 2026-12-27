@@ -419,7 +419,7 @@ describe("the approval line", () => {
     }
   });
 
-  it("reads the count a daemon of an earlier build sends, or the count of every commit where it sends none or a null one, since such a daemon says nothing of a build (S16 of #590)", () => {
+  it("reads the count a daemon from before `built` sends, or the count of every commit where it sends none or a null one, since such a daemon says nothing of a build (S16 of #590)", () => {
     const { built: _built, buildOwed: _buildOwed, ...earlier } = roled(READ, "whole", HANDED_ROWS);
     const { buildCommits: _buildCommits, ...earliest } = earlier;
     expect(read(earlier as WorkItem)?.[1]?.slice(1)).toEqual(UNBUILT);

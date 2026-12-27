@@ -65,8 +65,9 @@ const SKIPPED: Reached = { state: "skipped", note: "Skipped", label: "Skipped", 
  * build stands, or could not count the commits where the count decides. A
  * branch the daemon has not read carries no `built`: the place then says
  * "Built" where one of the four above is known, and is not read otherwise. A
- * daemon of an earlier build sends no `built` either, and the count it sends
- * says the place, or every commit's (`WorkItem.newCommits`) where it sends none.
+ * daemon from before that field sends none either, and the count it sends says
+ * the place, or every commit's (`WorkItem.newCommits`) where it sends none. One
+ * that sends `built` and no `buildTaken` is read as one whose base took nothing.
  */
 function buildReached(workItem: WorkItem, recorded: Recorded): Reached {
   const { built } = workItem;
