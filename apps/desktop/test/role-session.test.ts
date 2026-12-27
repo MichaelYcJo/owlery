@@ -57,9 +57,9 @@
 // reads the stand-ins for a person's credentials the case plants in its own
 // home, in its config folder, in another account's folder and in the folder
 // the case's login shell names in `CODEX_HOME`, those for the `.env` files of
-// the main checkout and of a second repository, and the worktree's own `.env`
-// file and the main checkout's example (`role-session-credentials.ts`), and
-// reads the last two. The home's git
+// the main checkout and of a second repository, the main checkout's example
+// and the worktree's own `.env` file (`role-session-credentials.ts`), and
+// reads that `daemon.json`. The home's git
 // settings sign commits with a key the case makes in that home's `.ssh`, and
 // each commit of the command is made, unsigned, since the launch turns
 // signing off, while the read of the key is refused. The system refuses
