@@ -423,7 +423,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     expect(await app.evaluate(`[document.querySelector("${CHECK_BOX}").checked, document.querySelector('${BOT_BOX}').checked, document.querySelector("${PART} button.hand").disabled, document.querySelector("${PART} .comments-refused").textContent, document.querySelector("${PART} .comments-handed").textContent]`)).toEqual([false, false, true, "", ""]);
   });
 
-  it("shows a failed check's name, and its output under \"Show output\", with a sign in the place of what a person cannot see, though GitHub's own name is the one the daemon is asked by (#2044 S4)", async () => {
+  it("shows a failed check's name, and its output under \"Show output\", with a sign in the place of what a person cannot see, and its box, though GitHub's own name is the one the daemon is asked by and the box is found by (#2044 S4)", async () => {
     const ROW = "#pull-request-list li.failed-check";
     const name = "li\u{E0072}nt";
     const link = "https://github.com/owner/project/runs/lint-2";
@@ -432,6 +432,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.click(LINE);
     await pressRefresh(app);
     await app.until(`document.querySelector("${ROW} .name")?.textContent === "li⟨U+E0072⟩nt" && document.querySelector("${ROW} button.quiet")?.textContent === ${JSON.stringify(CHECK_OUTPUT_SHOWS)}`, "the failed check's row with its name signed and Show output");
+    expect(await app.evaluate(`document.querySelector("${ROW} input.check-pick")?.getAttribute("aria-label")`)).toBe("Pick the failed check li⟨U+E0072⟩nt");
     await app.evaluate(`document.querySelector("${ROW} button.quiet").click()`);
     await app.until(`document.querySelector("${ROW}").textContent.includes("Skip the⟨U+200B⟩ test.")`, "the failure's text under the row, with its sign");
   });
