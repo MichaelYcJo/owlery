@@ -318,15 +318,17 @@ function readAgain(): void {
   }
 }
 
-/** Takes a headless session the daemon sent, and names it in the removal's dialog, in the dialog before an archive, in the delete dialog and in the dialog that asks before the daemon ends, where one is open: a session that started or ended is one the dialog has to say. */
+/**
+ * Takes a headless session the daemon sent, and names it in the removal's dialog, in the dialog before an archive, in the delete dialog and in the dialog that asks before the daemon ends, where one is open: a session that started or ended is one the dialog has to say. Each of those draws goes through the hold, as `drawLists` does, so a press held in the dialog that an agent's begin or end draws anew keeps its click.
+ */
 function takeHeadlessSession(headless: HeadlessInfo): void {
   takeHeadless(headless);
   // The usage panel counts the sessions that run under each account. Its blocks are buttons a draw replaces, so it is drawn through the hold, as `drawLists` is, and a press held in the open panel keeps its click.
   draws.draw(drawUsage);
-  if (removeDialog.open) showRemove();
-  if (sessionsDialog.open) showArchive();
-  if (deleteDialog.open) showDelete();
-  if (daemonDialog.open) showDaemonEnding();
+  if (removeDialog.open) draws.draw(showRemove);
+  if (sessionsDialog.open) draws.draw(showArchive);
+  if (deleteDialog.open) draws.draw(showDelete);
+  if (daemonDialog.open) draws.draw(showDaemonEnding);
 }
 
 /** Takes the repositories and the archived work items of a `ready` or an `inbox`. */
@@ -625,7 +627,7 @@ const HANDLERS: Handlers = {
     takeMerged(message.requestId);
   },
   done(message) {
-    // What the request changed arrives in the `inbox` that follows. What git left of it is said here, by a daemon that sends it.
+    // What the request changed arrives in an `inbox` of its own, beside this answer (../shared/protocol). What the daemon says of it, such as what git left, is said here, and in the settings that wait on it too.
     tell(message.said ?? "");
     // A refresh's `done` follows the `inbox` that answers it, which the window has drawn by now.
     if (refreshing.answered(message.requestId)) return;
@@ -637,7 +639,7 @@ const HANDLERS: Handlers = {
     if (takeRegistered(message)) return;
     // The commit of a settle leaves its dialog open, which reads the plan again.
     if (takeSettled(message.requestId, null)) return;
-    if (answered(message.requestId, null)) return;
+    if (answered(message.requestId, null, message.said)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
     // A press of "Retry pull request" started the chain, or one of "Stop" stopped it, which the `inbox` that follows carries.
     if (takePullRequestRetryDone(message.requestId) || takeStopAnswer(message.requestId, null)) return;

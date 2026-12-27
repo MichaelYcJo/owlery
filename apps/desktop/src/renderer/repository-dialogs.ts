@@ -5,7 +5,11 @@
 // the list of the hidden repositories, each with the button that shows it
 // again. What each says is a function of a module of ./view/. The settings
 // take the answer to their plan through the window's hold (./press), so a
-// press in them acts on what the person saw under it.
+// press in them acts on what the person saw under it. They stay open at a
+// "Save" that was carried out and of which the daemon says something, as of a
+// line of the person's that does nothing now, so the person corrects it there
+// or closes them, and at one the person changed a field after, so the next
+// press saves that too.
 import type { Repository } from "../shared/protocol-repository";
 import { byId, held, request, send } from "./shared";
 import { keepKeyboard } from "./keyboard";
@@ -17,7 +21,7 @@ import { mergesHint, mergesText, SETTLES_SAYS, settingsBases, settingsFields, se
 import { OWN_COMMAND_SAYS, OWN_PATTERNS_SAYS, ownField, ownFields, type OwnFields, ownSays, repositoryPatterns } from "./view/repository-setup";
 import { approvalField, type CommandMark, type CommandRow, commandRow } from "./view/setup-approval";
 import { shownText } from "./view/shown-command";
-import { type Asking, repositoryOf, opened, ask, dialogOpen } from "./dialog";
+import { type Asking, repositoryOf, opened, ask, dialogOpen, showAnswer } from "./dialog";
 import type { DrawHold } from "./press";
 
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
@@ -54,7 +58,7 @@ let settingsPlanRequest: number | undefined;
 let settingsPlan: PlanAnswered | null = null;
 // The command the person ticked or cleared the settings dialog's box of, or null before a press of it.
 let settingsMark: CommandMark | null = null;
-// What the fields of the person's own setup held as the settings dialog opened, or null where it draws none.
+// What the fields of the person's own setup held as the settings dialog opened, or at its last "Save" that was carried out and left it open, or null where it draws none.
 let ownOpened: OwnFields | null = null;
 // The "Save" that approved a command, unanswered.
 let approving: number | undefined;
@@ -178,7 +182,7 @@ function askSettingsPlan(repository: Repository): void {
   send({ type: "planWorkItem", requestId: settingsPlanRequest, repo: repository.folder, title: "" });
 }
 
-/** Takes the daemon's answer to the settings dialog's plan, or its refusal, which the dialog shows, once a held press has ended, unless the dialog closed or opened anew by then. It answers whether the message was of that plan. */
+/** Takes the daemon's answer to the settings dialog's plan, or its refusal, which the dialog shows under what it says of a "Save" answered meanwhile, once a held press has ended, unless the dialog closed or opened anew by then. It answers whether the message was of that plan. */
 export function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean {
   if (requestId !== settingsPlanRequest) return false;
   hold.draw(() => {
@@ -188,25 +192,37 @@ export function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean
     // The base a person chose while the daemon was asked stays chosen.
     showSettingsBases(settingsBase.value);
     settingsMergesHint.textContent = mergesHint("error" in plan ? null : plan.defaultBranch);
-    if ("error" in plan) SETTINGS.error.textContent = plan.error;
+    if ("error" in plan) {
+      const { textContent: said, classList } = SETTINGS.error;
+      if (said === "") showAnswer(SETTINGS, plan.error);
+      else showAnswer(SETTINGS, `${said}\n${plan.error}`, classList.contains("carried-out"));
+    }
     showSettingsReady(false);
     showSettingsCommand();
   });
   return true;
 }
 
-/** Sends what the settings dialog changed, and closes it where it changed nothing. */
+/** Sends what the settings dialog changed since it opened, or since its last "Save" that was carried out and left it open, and closes it where it changed nothing. The dialog stays open at the answer where the daemon says something of the "Save", or where the person changed a field since the press, which closing would lose. */
 function saveSettings(): void {
   const repository = repositoryOf(settingsOf);
   if (!repository) return;
   // A hidden menu of accounts changes no account.
   const fields = { ...settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value), ...settlesField(repository, settingsSettles.checked), ...approvalField(repository, settingsCommandRow(repository)), ...ownField(ownOpened, ownNow()), ...keepReadyField(repository, settingsReady.checked, settingsPlan, ownNow()) };
   if (Object.keys(fields).length === 0) settingsDialog.close();
-  else
-    ask(SETTINGS, (requestId) => {
+  else {
+    const sent = ownNow();
+    let changed = false;
+    settingsDialog.addEventListener("input", () => (changed = true), { once: true });
+    const said = (text: string | undefined): string | undefined => {
+      ownOpened = sent;
+      return text ?? (changed ? "The settings are saved as they were when you pressed Save. Press it again to save what you changed since." : undefined);
+    };
+    ask({ ...SETTINGS, said }, (requestId) => {
       approving = typeof fields.setupApproved === "string" ? requestId : undefined;
       return { type: "setRepository", requestId, id: repository.id, ...fields };
     });
+  }
 }
 
 /** Reads the settings dialog's plan again at the daemon's refusal of a "Save" that approved a command, since it refuses one the file no longer holds: the dialog then shows the command it holds now, if any, its box as the approval has it. */
