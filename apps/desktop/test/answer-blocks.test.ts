@@ -94,7 +94,7 @@ describe("a block of a stage's answer (#2059)", () => {
     ["the same in a list", (block) => `- The blocks:\n${behind(`${NESTED}${"a\n".repeat(50_000)}\n${block}`, "  ")}`],
     ["comments that never close", (block) => `${"<!-- a\n".repeat(50_000)}${block}`],
     ["lines of HTML that each leave a comment open", (block) => `${"<p><!-- a\n".repeat(50_000)}${block}`],
-  ])("is read below a long text of %s (S2, S10)", (_what, place) => at(place, "read"));
+  ])("is read below a long text of %s (S2, S10)", (_what, place) => expect(read(place(ASK))).toEqual(read(ASK)));
 
   it.each<Place>([
     ["a comment that closes", (block) => `<!--\n${block}-->\n`],
