@@ -641,13 +641,12 @@ export class WordSubject {
    * something else holds the commit, a session of the work item that works
    * among it. It answers no where no word is owed, and where the commit
    * failed: the build goes on then, and the commit of its record carries the
-   * words. A word that is being written is waited for. A record that holds no
+   * words, as it carries one written after this read. A record that holds no
    * word asks git nothing. `again` is the second ask of one build: a commit
    * that failed at the first is not tried over the same text before its wait
    * is over (`word-tries.ts#tryDue`).
    */
   async commitWords(workItemId: number, again = false): Promise<boolean> {
-    await this.words.get(this.store.workItem(workItemId)?.item.worktree ?? "");
     const asked = this.store.workItem(workItemId);
     if (asked === undefined || !holdsWords(readDecisionRecord(this.recordText(asked) ?? ""))) return false;
     const owed = await this.readOwed(asked, true);
