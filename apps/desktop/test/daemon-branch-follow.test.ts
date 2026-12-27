@@ -17,7 +17,8 @@ import type { StoredWorkItem } from "../src/daemon/repositories";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import { clean, roles } from "./chain-roles";
 import { client as chainClient, stageWorld, standing as chainStanding } from "./chain-run";
-import { cleanups, client, daemon, logged, PROOFER, silent, storedWorlds, watchedGit, withDirectory, withStoredWorkItems } from "./daemon-run";
+import { answerTo } from "./daemon-archive-cases";
+import { cleanups, client, daemon, logged, NONE_RUNNING, PROOFER, silent, storedWorlds, watchedGit, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { newest, QUICK, WHO } from "./daemon-word-cases";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -214,6 +215,20 @@ describe("a branch a person renames outside Owlery", () => {
     git(a.worktree, "branch", "-m", NEW);
     await storedName(runDir, a.id, NEW);
     expect(looks()).toBeGreaterThan(2);
+  });
+
+  it("is looked for again once the work item was archived and restored, though two looks before found no rename (S12)", async () => {
+    const { a, c, made, runDir } = await standing();
+    const { looks, reads, more } = watchedLooks(made.base);
+    git(a.worktree, "switch", "--quiet", "-c", "beside");
+    git(made.repo, "branch", "--quiet", "-D", OLD);
+    await until(() => (looks() >= 2 ? true : undefined), "two looks", { read: looks });
+    await more(reads, 3);
+    const before = looks();
+    expect(await answerTo(c, { type: "archiveWorkItem", id: a.id, running: NONE_RUNNING })).toMatchObject({ type: "done" });
+    expect(await answerTo(c, { type: "restoreWorkItem", id: a.id })).toMatchObject({ type: "done" });
+    await until(() => (looks() > before ? true : undefined), "a look after the restore", { read: looks });
+    expect(inStore(runDir, a.id).branch).toBe(OLD);
   });
 
   it("is looked for again at the next read where git could not read the logs, which the log says once with git's words (S12)", async () => {

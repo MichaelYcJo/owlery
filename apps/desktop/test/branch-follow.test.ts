@@ -13,6 +13,7 @@ import { BranchFollowSubject, type BranchFollowUses } from "../src/daemon/daemon
 import type { Held } from "../src/daemon/repositories";
 import type { WhatRuns } from "../src/daemon/word-tries";
 import { MARKER } from "../src/shared/protocol-repository";
+import type { WordOwed } from "../src/shared/protocol-work-item";
 import { git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
 
@@ -35,11 +36,11 @@ function standing() {
   writeFileSync(join(worktree, ROUTING), row(OLD));
   git(worktree, "add", "--all");
   git(worktree, "commit", "--quiet", "-m", "chore: declare the routing");
-  const item = (id: number, title: string, branch: string | null) => ({ id, title, branch, worktree: id === 1 ? worktree : join(root, "other"), createdAt: 0, baseCommit: git(repo, "rev-parse", "main").trim(), baseBranch: "main", archivedAt: null as number | null, routeChange: null });
+  const item = (id: number, title: string, branch: string | null) => ({ id, title, branch, worktree: id === 1 ? worktree : join(root, "other"), createdAt: 0, baseCommit: git(repo, "rev-parse", "main").trim(), baseBranch: "main", archivedAt: null as number | null, routeChange: null as object | null });
   const items = [item(1, "First name", OLD), item(2, "Other work", null)] as const;
   const repositoryOf = { id: 1, folder: repo };
   const held = items.map((each) => ({ repository: repositoryOf, item: each })) as unknown as Held[];
-  const seen = { runs: { chain: false, works: false, paneStage: null } as WhatRuns, noRun: null as string | null, closed: false, midway: (): unknown => undefined, acts: [] as string[] };
+  const seen = { runs: { chain: false, works: false, paneStage: null } as WhatRuns, noRun: null as string | null, closed: false, owed: null as WordOwed | null, midway: (): unknown => undefined, acts: [] as string[] };
   const uses: BranchFollowUses = {
     store: {
       workItem: (id) => held.find((each) => each.item.id === id),
@@ -52,7 +53,7 @@ function standing() {
     },
     isClosed: () => seen.closed,
     workItems: { whyNoRun: () => seen.noRun, whatRuns: () => seen.runs },
-    word: { tryWord: () => void seen.acts.push("tried the commit"), wordOwedOf: () => null },
+    word: { tryWord: () => void seen.acts.push("tried the commit"), wordOwedOf: () => seen.owed },
     // The look asks this after git gave the names and before the records are read.
     folderRemovedOf: () => (seen.midway(), null),
     broadcastInbox: () => void seen.acts.push("sent the lists"),
@@ -101,6 +102,24 @@ describe("the look for what became of a branch that is gone", () => {
     expect([of.seen.acts, of.items[0].branch, of.routing()]).toEqual([[], OLD, row(OLD)]);
     git(of.worktree, "rebase", "--quit");
     expect([await of.look(), of.items[0].branch]).toEqual([undefined, NEW]);
+  });
+
+  it("waits for the person's own change of the routing, a new name of an earlier rename that is owed beside it among them, and takes the name with a change Owlery made: a route changed in the view, or a word that is owed", async () => {
+    const own = "agentory/threads/1-item/routing.md holds a change beside the branch's name that no commit holds";
+    const changed = `${row(OLD)}| Merge | Owlery |\n`;
+    const of = standing();
+    git(of.worktree, "branch", "-m", NEW);
+    writeFileSync(join(of.worktree, ROUTING), changed);
+    expect(await of.look()).toEqual(waits(1, own, "that change is committed"));
+    of.seen.owed = { waits: "retry", why: "a hook refused it", of: "branch" };
+    expect(await of.look()).toEqual(waits(2, own, "that change is committed"));
+    of.seen.owed = { waits: "retry", why: "a hook refused it" };
+    expect([await of.look(), of.items[0].branch, of.routing()]).toEqual([undefined, NEW, changed.replace(OLD, NEW)]);
+    const route = standing();
+    git(route.worktree, "branch", "-m", NEW);
+    writeFileSync(join(route.worktree, ROUTING), changed);
+    route.items[0].routeChange = { route: "whole" };
+    expect([await route.look(), route.items[0].branch, route.routing()]).toEqual([undefined, NEW, changed.replace(OLD, NEW)]);
   });
 
   it("keeps nothing and does nothing while the chain runs, where nothing may start in the work item, and once the daemon closed (S5)", async () => {
