@@ -78,6 +78,7 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
 
   it.each<[where: string, first: string, steps: number]>([
     ["another example", "", 0],
+    ["one of a block with no closing fence", `${F}\`\n${open(ASK)}${F}\`\n`, 0],
     ["a block told apart from its lines", `1. ${ASK}`, 1],
     ["a block whose closing fence stands at the left edge", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n${F}\n`, 0],
     ["a block indented as code", `The store:\n\n${indented(ASK)}`, 1],

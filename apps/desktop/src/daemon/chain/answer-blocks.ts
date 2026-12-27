@@ -156,11 +156,15 @@ function parserOf(lines: readonly string[]): Parser {
     const opener = openerOf(node);
     return opener !== null && node._string_content?.split("\n").some((line) => fenceCloses(bare(line), opener)) ? null : opener;
   };
-  /** Whether the line is the closer of the last block the node's lines show, which none of them closes. */
+  /** Whether the line is the closer of the last block the node shows and does not quote, which none of its lines closes. */
   const shownOf = (node: Node, line: string): boolean => {
     const content = (node._string_content ?? "").split("\n");
-    const at = content.findLastIndex((each) => opens(each) !== null);
-    const shown = opens(content[at] ?? "");
+    const fences = content.map((each) => {
+      const its = opens(each);
+      return its !== null && !quotes(fenceOf(node), its) ? its : null;
+    });
+    const at = fences.findLastIndex((its) => its !== null);
+    const shown = fences[at] ?? null;
     return shown !== null && fenceCloses(bare(line), shown) && !content.slice(at + 1).some((each) => fenceCloses(bare(each), shown));
   };
   // The line that closes the last fence whose lines ended above it, which opens no fence of its own.
@@ -182,7 +186,7 @@ function parserOf(lines: readonly string[]): Parser {
       finalize: (parser, block) => {
         const opener = unclosedOf(block);
         if (opener !== null) leftover = closerOf(parser.lineNumber - 1, opener);
-        // The closer of a block this one shows closed it.
+        // The closer of a block this one shows and does not quote closed it.
         else if (shownOf(block, lines[parser.lineNumber - 1] ?? "")) leftover = closerOf(parser.lineNumber, fenceOf(block));
         code.finalize(parser, block);
       },
