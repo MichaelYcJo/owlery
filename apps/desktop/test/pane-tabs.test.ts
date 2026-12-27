@@ -446,7 +446,8 @@ describe("a terminal pane's basics in the built app", () => {
     const agent = await openPane("Claude Code");
     opened.push(agent);
     await app.until(`${TAB_IN_FRONT} === "Claude Code" && document.getElementById("strip-state").classList.contains("working")`, "the Claude Code pane in front, at work");
-    await app.until(FRONT_IN_VIEW, "the tab of the Claude Code pane inside the part");
+    // Its working mark makes the tab wider once the lists say that the pane is at work, after it was scrolled into sight (#2076).
+    await app.until(`document.querySelector("#tabs .tab.active .label .state-icon.working") !== null && ${FRONT_IN_VIEW}`, "the tab of the Claude Code pane, with its working mark, inside the part");
     await app.evaluate(FRAMES_PAST);
     await app.until(`(${PART}.scrollLeft = 0, !${FRONT_IN_VIEW})`, "the part scrolled to its start before the notification");
     const kept = await app.evaluate<number>("window.__notifications.length");
