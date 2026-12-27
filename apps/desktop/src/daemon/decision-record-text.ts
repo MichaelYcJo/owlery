@@ -322,9 +322,14 @@ export function decisionLines(text: string, id: number): string {
 export const LINES_WITH_ENDS = /[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g;
 export const LINE_END = /\r\n|\r|\n/;
 
-/** A value as a block's line holds it: the white space at its two ends taken off, and each run of line breaks inside it written as one space. */
+/** A value as a block's line holds it: the white space at its two ends taken off, each run of line breaks inside it written as one space, and so is each run of other control characters but a tab, once the sequences that colour a terminal's text are taken out. */
 export function oneLine(value: string): string {
-  return value.trim().replace(/(?:\r\n|\r|\n)+/g, " ");
+  return value
+    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, "")
+    .trim()
+    .replace(/(?:\r\n|\r|\n)+/g, " ")
+    .replace(/[^\P{Cc}\t]+/gu, " ")
+    .trim();
 }
 
 /** The lines `assemble` builds between the opener and the closer, for a block of those kinds. */
