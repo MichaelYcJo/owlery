@@ -124,8 +124,9 @@ describe("the watch's last look and its merge", () => {
     expect(w.c.workItem(w.first.id)?.pullRequest?.held).toBe(askedNoneSays("busy"));
     hook.go();
     expect(await commit).toMatchObject({ type: "error", requestId: 1 });
+    // The answer waits five seconds at most for the reads, so the merge itself is waited for.
     expect(await w.c.asked({ type: "readLists", requestId: 3 })).toEqual({ type: "done", requestId: 3 });
-    expect(merges(w, w.first)).toHaveLength(1);
+    await w.c.until(() => (merges(w, w.first).length === 1 ? true : undefined));
   });
 });
 

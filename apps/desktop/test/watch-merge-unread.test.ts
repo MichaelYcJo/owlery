@@ -93,9 +93,10 @@ it("tells of each work item whose reads failed for the hour once, keeps the hold
   await until(() => (w.stored(w.first.id).personHold === undefined ? true : undefined), "the hold gone at the read that came through");
   expect(w.stored(w.first.id)).toMatchObject({ failure: null, held: expect.stringMatching(/^A check on the pull request's head still runs/u) as string });
   expect(w.stored(w.first.id)).not.toHaveProperty("unreadSince");
+  // The read that came through ended the count, so the next hour begins at a failure after it and not at one of the hour before.
+  const from = Date.now();
   w.gh.set("view-fails-1");
-  const next = await w.unread(w.first.id);
-  expect(next.unreadSince).toBeGreaterThan(one.unreadSince!);
+  expect((await w.unread(w.first.id)).unreadSince).toBeGreaterThanOrEqual(from);
   await until(() => (w.told().length >= 3 ? true : undefined), "the notice of another hour");
   expect(w.told().slice(2)).toEqual([notices[0]]);
 });
