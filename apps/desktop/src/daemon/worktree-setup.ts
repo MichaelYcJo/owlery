@@ -13,7 +13,8 @@ import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, re
 import { constants } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
-import { INCLUDE_FILE, includedPaths, isFile } from "./included-paths";
+import { idleKeepOuts } from "./idle-patterns";
+import { INCLUDE_FILE, type IncludedPaths, includedPaths, isFile } from "./included-paths";
 import { type RepositorySetup, newSetup, textOrNone } from "./person-setup";
 import { APPROVAL_MOVED, COMMAND_CHANGED_SINCE_APPROVED, type KeptSetup, approvalOf } from "./setup-command";
 
@@ -219,6 +220,14 @@ async function copyPath(clone: string, source: string, target: string): Promise<
   await removeStaging(staging).catch(() => {});
 }
 
+/** What a copy of the included paths did: the paths it copied, `COPIES_LISTED` at most, with their count, those it could not copy, and why it copied nothing where the paths could not be told. */
+interface Copies {
+  copied: string[];
+  copiedCount: number;
+  failed: { path: string; why: string }[];
+  failure: string | null;
+}
+
 /**
  * Copies into `worktree` each path of the main checkout `repo` that its
  * `.worktreeinclude` and `own`, the person's patterns, give a new worktree,
@@ -247,9 +256,13 @@ async function copyPath(clone: string, source: string, target: string): Promise<
  * those paths cannot be told, nothing is copied and `failure` says why;
  * nothing is thrown.
  */
-export async function copyIncluded(repo: string, worktree: string, clone = CLONE, own: string | null = null): Promise<{ copied: string[]; copiedCount: number; failed: { path: string; why: string }[]; failure: string | null }> {
+export async function copyIncluded(repo: string, worktree: string, clone = CLONE, own: string | null = null): Promise<Copies> {
+  return copyPaths(repo, worktree, await includedPaths(repo, own), clone);
+}
+
+/** Copies the paths of one reading of the main checkout, as `copyIncluded` states. */
+async function copyPaths(repo: string, worktree: string, included: IncludedPaths, clone: string): Promise<Copies> {
   const none = { copied: [], copiedCount: 0, failed: [] };
-  const included = await includedPaths(repo, own);
   if (included.failure !== null) return { ...none, failure: included.failure };
   let root: string;
   try {
@@ -338,7 +351,10 @@ export const COMMAND_CHANGED = "The setup's command changed after the setup was 
  * the person's saved or cleared, during the copy runs nothing the person was
  * not shown. A `.worktreesetup` that cannot be read, where the person set no
  * command, is a setup that failed, and nothing is copied. `now` is read when
- * the setup begins, before the copy, and again where it ends, after it.
+ * the setup begins, before the copy, and again where it ends, after it. The
+ * setup names each keep-out line of the person's patterns that kept nothing
+ * out by the reading the copy went by (`idle-patterns.ts#idleKeepOuts`), and
+ * such a line changes neither its state nor its failure.
  */
 export async function beginSetup(repo: string, worktree: string, now: () => number, shown: string | null, kept: () => KeptSetup): Promise<WorktreeSetup | null> {
   const begun = { copied: [], copiedCount: 0, failedCopies: [], command: null, paneId: null, state: "running" as const, exitCode: null, failure: null, startedAt: now(), endedAt: null };
@@ -348,11 +364,13 @@ export async function beginSetup(repo: string, worktree: string, now: () => numb
   const before = newSetup(files, first);
   if (before.unread !== null) return unread(begun, before.unread);
   if (!before.includes && before.command === null) return null;
-  const copy = before.includes ? await copyIncluded(repo, worktree, CLONE, first.patterns) : { copied: [], copiedCount: 0, failed: [], failure: null };
+  const included = before.includes ? await includedPaths(repo, first.patterns) : null;
+  const copy = included === null ? { copied: [], copiedCount: 0, failed: [], failure: null } : await copyPaths(repo, worktree, included, CLONE);
+  const idle = included === null || included.failure !== null ? {} : await idleKeepOuts(repo, first.patterns, included);
   // The command runs with the person's rights, so only as they wrote it or approved it, and were shown it.
   const { approved, own } = kept();
   const named = newSetup(files, own);
-  const setup: WorktreeSetup = { ...begun, copied: copy.copied, copiedCount: copy.copiedCount, failedCopies: copy.failed, command: named.command, failure: copy.failure };
+  const setup: WorktreeSetup = { ...begun, copied: copy.copied, copiedCount: copy.copiedCount, failedCopies: copy.failed, command: named.command, failure: copy.failure, ...idle };
   if (named.unread !== null) return unread(setup, named.unread);
   const approval = own.command === null ? approvalOf(named.command, approved) : "approved";
   if (approval === "changed") return endedSetup(setup, { exitCode: null, failure: COMMAND_CHANGED_SINCE_APPROVED }, now());
@@ -401,12 +419,13 @@ export function isWorktreeSetup(value: unknown): value is WorktreeSetup {
     typeof value.startedAt === "number" &&
     isNumberOrNull(value.endedAt) &&
     (value.takenReady === undefined || value.takenReady === true) &&
-    (value.unapproved === undefined || value.unapproved === true)
+    (value.unapproved === undefined || value.unapproved === true) &&
+    (value.idleKeepOuts === undefined || (Array.isArray(value.idleKeepOuts) && value.idleKeepOuts.every((line) => typeof line === "string")))
   );
 }
 
 /** A copy of a setup with only the protocol's fields, its lists among them. */
 export function setupOf(setup: WorktreeSetup): WorktreeSetup {
-  const { copied, copiedCount, failedCopies, command, paneId, state, exitCode, failure, startedAt, endedAt, takenReady, unapproved } = setup;
-  return { copied: [...copied], copiedCount, failedCopies: failedCopies.map(({ path, why }) => ({ path, why })), command, paneId, state, exitCode, failure, startedAt, endedAt, ...(takenReady === true ? { takenReady } : {}), ...(unapproved === true ? { unapproved } : {}) };
+  const { copied, copiedCount, failedCopies, command, paneId, state, exitCode, failure, startedAt, endedAt, takenReady, unapproved, idleKeepOuts } = setup;
+  return { copied: [...copied], copiedCount, failedCopies: failedCopies.map(({ path, why }) => ({ path, why })), command, paneId, state, exitCode, failure, startedAt, endedAt, ...(takenReady === true ? { takenReady } : {}), ...(unapproved === true ? { unapproved } : {}), ...(idleKeepOuts === undefined ? {} : { idleKeepOuts: [...idleKeepOuts] }) };
 }

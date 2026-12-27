@@ -627,7 +627,7 @@ const HANDLERS: Handlers = {
     takeMerged(message.requestId);
   },
   done(message) {
-    // What the request changed arrives in the `inbox` that follows. What git left of it is said here, by a daemon that sends it.
+    // What the request changed arrives in an `inbox` of its own, beside this answer (../shared/protocol). What the daemon says of it, such as what git left, is said here, and in the settings that wait on it too.
     tell(message.said ?? "");
     // A refresh's `done` follows the `inbox` that answers it, which the window has drawn by now.
     if (refreshing.answered(message.requestId)) return;
@@ -639,7 +639,7 @@ const HANDLERS: Handlers = {
     if (takeRegistered(message)) return;
     // The commit of a settle leaves its dialog open, which reads the plan again.
     if (takeSettled(message.requestId, null)) return;
-    if (answered(message.requestId, null)) return;
+    if (answered(message.requestId, null, message.said)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
     // A press of "Retry pull request" started the chain, or one of "Stop" stopped it, which the `inbox` that follows carries.
     if (takePullRequestRetryDone(message.requestId) || takeStopAnswer(message.requestId, null)) return;

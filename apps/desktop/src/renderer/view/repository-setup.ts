@@ -62,8 +62,8 @@ export function holdsSetup(fields: OwnFields | null): boolean {
 
 /**
  * What a Save sends of the person's own setup: each field the person changed
- * since the dialog opened, `opened` being what the fields held then, and null
- * for one they emptied, so a Save undoes no change another window made to a
+ * since the dialog opened, or since the last Save that left it open, `opened`
+ * being what the fields held then, and null for one they emptied, so a Save undoes no change another window made to a
  * field they left alone.
  */
 export function ownField(opened: OwnFields | null, now: OwnFields | null): { setupOwn?: { command?: string | null; patterns?: string | null } } {
