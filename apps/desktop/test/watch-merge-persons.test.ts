@@ -22,7 +22,7 @@ import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
 import { READS_AGAIN } from "../src/daemon/pull-request-watch";
 import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { bareRemote, client } from "./chain-run";
+import { client } from "./chain-run";
 import { commitAll, head, write } from "./chain-work-item";
 import { noticeStandIn } from "./notice-stand-in";
 import { branchOf, git } from "./repositories";
@@ -64,7 +64,6 @@ describe("a pull request at another commit than the branch (H1's head, S5)", () 
   it("waits for nobody while GitHub still names an older commit of the branch than the one Owlery pushed, and is the person's once the branch or the pull request moved past it with nothing at work, until the two are one commit", async () => {
     const w = await watching((gh) => (gh.set("running-1"), gh.set("running-2"), gh.set("behind", "0")));
     await firstRead(w);
-    const remote = bareRemote(w.made.base, w.made.repo);
     const old = head(w.first.worktree);
     const sent = recordCommit(w, "a note");
     // Owlery pushes the head to the branch's pull request, and GitHub goes on naming the commit before it.
@@ -72,7 +71,7 @@ describe("a pull request at another commit than the branch (H1's head, S5)", () 
     w.gh.set("list", JSON.stringify([{ ...listed(w, 1), headRefOid: old }]));
     w.gh.unset("running-1");
     expect(await w.c.asked({ type: "openPullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestOpened", opened: false });
-    expect(git(remote, "rev-parse", `refs/heads/${branchOf(w.first)}`).trim()).toBe(sent);
+    expect(git(w.remote, "rev-parse", `refs/heads/${branchOf(w.first)}`).trim()).toBe(sent);
     for (const requestId of [2, 3]) expect(await readAgain(w, requestId)).toMatchObject({ held: apart(old, sent), personHold: undefined, heldForPerson: undefined });
     // A commit nobody pushed: nothing here pushes it by itself.
     const mine = recordCommit(w, "a second note");
@@ -91,10 +90,11 @@ describe("a pull request at another commit than the branch (H1's head, S5)", () 
 
 describe("a second pull request of the branch (H1's several)", () => {
   it("is the person's, through a list that fails, until GitHub lists one again", async () => {
-    const w = await watching((gh) => (gh.set("running-1"), gh.set("running-2"), gh.set("behind", "0")));
+    // A list that failed is asked again only after a rest wait, so the waits between two reads are cut to moments.
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, { prPollMs: 50, prRestPollMs: 50 });
     await firstRead(w);
-    recordCommit(w, "a note");
     w.gh.set("list", JSON.stringify([listed(w, 1), listed(w, 7)]));
+    recordCommit(w, "a note");
     w.gh.unset("running-1");
     const several = { held: severalSays, personHold: "several", heldForPerson: true, why: "merge" };
     expect(await readAgain(w, 1)).toEqual(several);
@@ -103,7 +103,6 @@ describe("a second pull request of the branch (H1's several)", () => {
     expect(merges(w)).toEqual([]);
     w.gh.unset("list-fails");
     w.gh.set("list", JSON.stringify([listed(w, 1)]));
-    w.c.send({ type: "readLists", requestId: 3 });
     await merged(w);
   });
 });
@@ -164,16 +163,13 @@ describe("a merge GitHub took (H1's queue, S10, S11)", () => {
     w.gh.set("queue", QUEUE.letGo);
     w.gh.set("queue-fails");
     expect(await reads(w)).toMatchObject(ALL);
-    // The window leaves, so the daemon tells the person.
-    const leaves = async (c: World["c"]): Promise<void> => {
-      const closed = new Promise<void>((resolve) => c.socket.once("close", () => resolve()));
-      c.socket.close();
-      await closed;
-    };
-    await leaves(w.c);
+    // No window is connected to the next daemon, so it tells the person itself, of what changed since its first whole read.
     await w.d.close();
-    w.gh.unset("queue-fails");
+    const queued = (): number => w.callsIn(w.first).filter((call) => call.includes("query MergeQueue(")).length;
+    const from = queued();
     const second = await w.start({ gh: w.gh.gh, prPollMs: 100, prRestPollMs: 100, ...options });
+    await until(() => (queued() >= from + 3 ? true : undefined), "three reads of the queue by the next daemon");
+    w.gh.unset("queue-fails");
     await until(() => (program.said().flat().length > 0 ? true : undefined), "the notice that the queue let the merge go");
     const c = await client(second, cleanups);
     await c.message("ready");
@@ -187,6 +183,16 @@ describe("a merge GitHub took (H1's queue, S10, S11)", () => {
     await c.until(() => (line(next).held === TOOK_SAYS ? true : undefined));
     expect(line(next)).toMatchObject(ALL);
     expect(program.said().flat()).toEqual([{ title: "First work", body: "GitHub's merge queue let the pull request go" }]);
+    expect(merges(w)).toHaveLength(1);
+  });
+
+  it("ends as the person's once they merged the pull request on GitHub, and the line then says that it merged", async () => {
+    const w = await watching((gh) => (gh.set("took-1"), gh.set("queue", QUEUE.letGo), gh.set("running-2"), gh.set("behind", "0")));
+    await firstRead(w);
+    expect(await readAgain(w, 1)).toEqual(LET_GO);
+    w.gh.set("merged-1");
+    expect(await readAgain(w, 2)).toEqual({ held: undefined, personHold: undefined, heldForPerson: undefined, why: "merged" });
+    expect(w.c.workItem(w.first.id)?.state?.is).toBe("finished");
     expect(merges(w)).toHaveLength(1);
   });
 

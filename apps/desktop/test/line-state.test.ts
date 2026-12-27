@@ -212,6 +212,7 @@ describe("the line of a work item whose pull request merged (#2074)", () => {
 
   it.each<[string, WorkItem, WorkItem[]?]>([
     ["its chain stopped before the merge", merged({ chain: chain("stopped", [ENDED]) })],
+    ["its chain stopped and a hold of the person's stood on the merge as it landed (#2016)", merged({ chain: chain("stopped", [ENDED]), pullRequest: { ...pullRequest("merged"), personHold: "queue", heldForPerson: true } })],
     ["a person stopped its chain", merged({ chain: { ...chain("stopped"), stoppedByPerson: true } })],
     ["its chain stopped and its inspection lapsed after the merge", merged({ chain: chain("stopped", [ENDED]), inspection: LAPSED })],
     ["its chain rests on its account's usage limit", merged({ chain: { ...resting("usage"), resumesAt: NOW + 60 * MINUTE } })],

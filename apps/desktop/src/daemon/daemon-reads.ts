@@ -23,7 +23,7 @@ import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCom
 import { ROUTING_TRAILERS_READ } from "./chain/record-names";
 import { buildAt, buildOwedAt, recordedRead, takenWorkSays } from "./chain/standing";
 import type { QueueChange } from "./change-queue";
-import { blobAt, takenWork, worktreeHead } from "./commit-reads";
+import { blobAt, fileReadAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import { cutText } from "./daemon-text";
@@ -31,6 +31,7 @@ import type { WordSubject } from "./daemon-word";
 import type { BranchReading } from "./daemon-work-items";
 import { whileStanding } from "./diff-reads";
 import { GATE_OUTPUT_CHARS } from "./gate";
+import { INSPECTION_FILE } from "./inspection-records";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, verdictAt, workItemInspection } from "./inspection-state";
 import type { LateReversalsSubject } from "./late-reversals";
@@ -513,18 +514,30 @@ export class ReadsSubject {
     return verdict === null ? null : { ...verdict, says: cutText(verdict.says) };
   }
 
-  /** The inspection a head of the work item's branch holds, read in `place`, or, where the caller gives none, in the place of the work item's records now (`daemon-record.ts#RecordSubject.placeOf`), its sentence cut at `daemon-text.ts#STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none. It throws where git could not say. */
-  async inspectionRead(item: Held["item"], head: string, place?: RecordPlace | null): Promise<Inspection | null> {
-    const held = this.store.workItem(item.id);
-    const at = place !== undefined ? place : held === undefined ? null : this.record.placeOf(held);
-    const inspection = await workItemInspection(item, head, this.workflowOf, at);
+  /** The inspection a head of the work item's branch holds, read in `place`, its sentence cut at `daemon-text.ts#STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none, and where git did not read the file at that head. It throws what `workItemInspection` throws. */
+  private async inspectionIn(item: Held["item"], head: string, place: RecordPlace | null): Promise<Inspection | null> {
+    const inspection = await workItemInspection(item, head, this.workflowOf, place);
     return inspection?.why ? { ...inspection, why: cutText(inspection.why) } : inspection;
   }
 
-  /** The inspection `inspectionRead` gives, or null too where git could not say, which the log then says. */
+  /** The place an inspection is read in: the one given, or the place of the work item's records now (`daemon-record.ts#RecordSubject.placeOf`) where the caller gives none. */
+  private inspectionPlace(item: Held["item"], place: RecordPlace | null | undefined): RecordPlace | null {
+    const held = this.store.workItem(item.id);
+    return place !== undefined ? place : held === undefined ? null : this.record.placeOf(held);
+  }
+
+  /** The inspection `inspectionIn` gives, for the watch's merge, which a read that failed must not take for one with no cleared inspection: null only where git says that the head holds no inspection that counts, and git's words thrown where it could not read the file. */
+  async inspectionRead(item: Held["item"], head: string, place?: RecordPlace | null): Promise<Inspection | null> {
+    const at = this.inspectionPlace(item, place);
+    const inspection = await this.inspectionIn(item, head, at);
+    if (inspection === null && at !== null) await fileReadAt(at.folder, head, posix.join(placePath(at), INSPECTION_FILE));
+    return inspection;
+  }
+
+  /** The inspection `inspectionIn` gives, or null too where it throws, which the log then says. */
   async inspectionOf(item: Held["item"], head: string, place?: RecordPlace | null): Promise<Inspection | null> {
     try {
-      return await this.inspectionRead(item, head, place);
+      return await this.inspectionIn(item, head, this.inspectionPlace(item, place));
     } catch (error) {
       console.error(`the inspection of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;
