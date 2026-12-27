@@ -35,7 +35,8 @@ closure: ran `<scratch>/run.sh` at `4a676f15356ca8b07b5ad28f7e96938768b6a23e`: e
 unverified: 5
 item: The view `file-held` of the screenshot run, whose sentence the fix pass of round 1 changed. The broad run skips that run, and this work item commits no shot
 answerer: before the preflight: the orchestrator, by `pnpm run screenshots`
-state: open
+state: closed
+closure: ran `<scratch>/run.sh` at `e5a9f384ded03f0bf3d86919d6be5a65aef04329`: exit 0
 ```
 
 ## Not done

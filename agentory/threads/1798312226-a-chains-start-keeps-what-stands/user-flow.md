@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart TD
-    view["You open a work item whose branch holds a build"]
+    view["You open a work item whose route takes an inspection and whose branch holds a build that no verdict clears as it stands"]
     offer{"Does a commit of the branch hold a verdict that withholds, is undecided or has lapsed?"}
     first["The view offers First inspection, or Continue chain where the chain stopped, and the inspector's place shows no verdict"]
     new["The view offers New inspection"]
