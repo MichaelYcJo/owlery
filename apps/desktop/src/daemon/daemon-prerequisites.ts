@@ -22,10 +22,10 @@
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PrerequisitesUses`). What it alone reads and writes stands here.
-import { join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import type { Chain } from "../shared/protocol-chain";
 import type { WorkItemIssue } from "../shared/protocol-github";
-import { ROOT } from "../shared/protocol-repository";
+import { gitLimitMs } from "./bounded-git";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
 import { ChainStop } from "./chain/says";
@@ -35,12 +35,13 @@ import type { QueueChange } from "./change-queue";
 import { type GitHubCli, PR_REST_POLL_MS } from "./github";
 import type { IssueDone } from "./issue-done";
 import { IssueDoneReads } from "./issue-done-reads";
-import { commitNamed, fileAt, fileReadAt, filesAt, holdsCommit, worktreeHead } from "./commit-reads";
+import { commitNamed, fileAt, holdsCommit, worktreeHead } from "./commit-reads";
 import type { RecordRead } from "./daemon-record";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import { type Hold, type HoldBase, type Prerequisite, besideOn, prerequisiteHold, restsOnWork } from "./prerequisite-hold";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
+import { THREADS, bytesOf, filesUnderThreads } from "./record-at-commit";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { declaredBranch, routeRows } from "./routing-declaration";
@@ -89,7 +90,7 @@ export class PrerequisitesSubject {
   private readonly turns = new Map<number, Promise<void>>();
   // The next turn of each repository that comes by itself, by its id, where a chain of it rested on the hold as its last turn ended (`arm`).
   private readonly timers = new Map<number, NodeJS.Timeout>();
-  // The issue and the directory the search of a branch found for a work item with no folder, by its id, with the commit the branch stood at, since the search asks git of each record folder the branch holds (`issueOf`). None is kept while no chain rests on the hold (`changed`).
+  // The issue and the directory the search of a branch found for a work item with no folder, by its id, with the commit the branch stood at, since the search asks git for the record folders the branch holds (`issueOf`). It is kept whether or not a chain rests on the hold, since a run reads the hold at each step of the build, and it holds one entry at most for each work item the store holds (`changed`).
   private readonly searched = new Map<number, { at: string; issue: WorkItemIssue | null; inside: string | null }>();
   // What GitHub gave of the issues the builds wait for.
   private readonly issues: IssueDoneReads;
@@ -221,17 +222,15 @@ export class PrerequisitesSubject {
    * repository at an earlier one is forgotten, so the next write that leaves
    * one at rest owes a turn though the store then holds the same again, as after an archive of the one work
    * item that waited, for whose chain the turn under way then does nothing,
-   * and its restore.
+   * and its restore. At every write, what a search of a branch found is let go
+   * of for each work item the store holds no more (`searched`).
    */
   private changed(): void {
     const waiting = new Set(this.resting().map(({ repository }) => repository.id));
     for (const id of this.seen.keys()) if (!waiting.has(id)) this.seen.delete(id);
-    if (waiting.size === 0) {
-      this.searched.clear();
-      return;
-    }
     const all = this.store.workItems();
     for (const id of this.searched.keys()) if (!all.some(({ item }) => item.id === id)) this.searched.delete(id);
+    if (waiting.size === 0) return;
     for (const id of waiting) {
       const now = this.readOf(all.filter(({ repository }) => repository.id === id));
       if (now === this.seen.get(id)) continue;
@@ -436,7 +435,10 @@ export class PrerequisitesSubject {
    * the folder, the directory is the one under the records root's `threads/`
    * at the branch, read through the clone's git, whose `routing.md` names the
    * branch, where exactly one does, as `decision-record.ts#workItemDirectory`
-   * finds one on disk, and the issue is its `issue.md` at the branch. What
+   * finds one on disk, and the issue is its `issue.md` at the branch. The
+   * search asks git for one list of the plain files the branch's commit holds
+   * under `threads/` and for the bytes of each `routing.md` and `issue.md` of
+   * them at once, so it costs the same however many folders stand there. What
    * that search found is kept while the branch stands at the commit it was
    * read at (`searched`), and nothing of a search git failed in, which finds
    * neither. Where that is another issue than the one the lists carry for the
@@ -464,13 +466,14 @@ export class PrerequisitesSubject {
       if (at !== null && found?.at !== at) {
         found = undefined;
         try {
-          const naming: string[] = [];
-          for (const path of await filesAt(repository.folder, at, `${ROOT}/threads`)) {
-            const routing = await fileReadAt(repository.folder, at, `${path}/${ROUTING_FILE}`);
-            if (routing !== null && declaredBranch(routing) === branch) naming.push(path);
-          }
+          const signal = AbortSignal.timeout(gitLimitMs());
+          const files = [...(await filesUnderThreads(repository.folder, at, signal))].filter(([path]) => dirname(dirname(path)) === THREADS && [ROUTING_FILE, ISSUE_FILE].includes(basename(path)));
+          const bytes = await bytesOf(repository.folder, files.map(([, object]) => object), signal);
+          if (files.some(([, object]) => !bytes.has(object))) throw new Error("git holds no bytes of a file the branch's commit names");
+          const texts = new Map(files.map(([path, object]) => [path, bytes.get(object)?.toString("utf8")]));
+          const naming = [...texts].filter(([path, text]) => basename(path) === ROUTING_FILE && declaredBranch(text ?? "") === branch).map(([path]) => dirname(path));
           const one = naming.length === 1 ? (naming[0] ?? null) : null;
-          const text = one === null ? null : await fileReadAt(repository.folder, at, `${one}/${ISSUE_FILE}`);
+          const text = one === null ? null : (texts.get(`${one}/${ISSUE_FILE}`) ?? null);
           found = { at, issue: text === null ? null : readIssueRecord(text), inside: one };
           this.searched.set(item.id, found);
         } catch {
