@@ -222,6 +222,8 @@ describe("the lists beside an agent of a pane's session", () => {
     tell({ hook_event_name: "PermissionRequest", agent_id: "a1", tool_name: "Bash" });
     await paneIs("waiting");
     expect(listed()).toMatchObject({ stateTool: "Bash", agentWorks: true });
+    // A call of the session's own beside the ask keeps its turn running, and so the watch of its log.
+    d.agentEvent(pane, "PreToolUse", { tool_name: "Read", transcript_path: log });
     await replay(d, pane, log, TOOL_ESC, Infinity);
     await c.until(() => (listed()?.stateText?.startsWith("The turn was interrupted") ? true : undefined));
     expect(listed()).toMatchObject({ state: "waiting", stateTool: null });
