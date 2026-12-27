@@ -19,3 +19,7 @@ state: open
 - **The branch was renamed while an archive had the worktree's folder removed.** The restore makes the branch of the old name again at the archived commit and says before the press that the branch is gone. The renamed branch stands beside it. #2006.
 
 The limits of the build itself stand in `trail/phases/phase-1.md` and `trail/phases/phase-2.md`, each under *Limits*.
+
+Cases that drive another program: none in `apps/desktop/test/hand-push.test.ts`: git and the stand-in for `gh`, each run to its end before the next line, and the push the case awaits
+
+The read of the repair `cea3b7df3`: each other place that takes a branch of the remote by its remote-tracking branch was read. One is left as it was: `pull-request-find.ts#pushedAs` gives the branch's own name where a remote-tracking branch of that name stands, whoever pushed it, and a push to the branch's own name goes there too. After a rename that is met only where no earlier name is taken, as for a branch never pushed, or where other than one open pull request stands on the earlier name. It is the same with no rename, and the orchestrator files it for later.
