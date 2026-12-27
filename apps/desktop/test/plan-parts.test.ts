@@ -20,8 +20,9 @@ describe("the phases of a plan that are still to merge", () => {
   });
 
   it("names none in a plan with no table under `## Phases`, with no `Phase` or no `Status` column, with a head and no delimiter row, or whose table stands under another heading, in a fence or in a comment (S10)", () => {
-    const plan = planOf("`0123abcd`", "");
-    expect(openPhases(plan)).toEqual(["2"]);
+    // The first row's pipe is not escaped, and two rows stand below it, so a table read without its `Status` column or its delimiter row would name one.
+    const plan = planOf("`0123abcd`", "deferred #7", "").replace("`node --test`", "`node --test | tee log`");
+    expect(openPhases(plan)).toEqual(["3"]);
     const table = plan.split("\n").filter((line) => line.startsWith("|")).join("\n");
     for (const without of ["", "# Implementation Plan: x\n", plan.replace(table, "The work is one phase."), plan.replace("| Phase |", "| Part |"), plan.replace("| Status |", "| State |"), plan.replace("|---|---|---|---|---|\n", ""), plan.replace("## Phases", "## Overlap with the release"), plan.replace(table, `\`\`\`\n${table}\n\`\`\``), plan.replace(table, `<!--\n${table}\n-->`)]) {
       expect(openPhases(without), without).toEqual([]);
