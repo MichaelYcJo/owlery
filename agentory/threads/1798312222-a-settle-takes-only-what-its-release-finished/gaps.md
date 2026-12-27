@@ -37,6 +37,13 @@ answerer: the broad run: the fix pass ran the test files it changed and the daem
 state: open
 ```
 
+```aicd
+unverified: 6
+item: the files that read the change of what closes a phase after the first inspection and that its own run did not hold, those of the layer app among them, with the lint of the repository
+answerer: the broad run: the pass ran the files of the plan's reader, the settle, its removal, its judgment and the daemon's settle of a release
+state: open
+```
+
 ## Not done
 
 - **A later part none of whose bases, the one round 1 names and the ones the work item stores, names a commit the repository holds** has every round of its record counted, as at the base. `frame/design.md` *Cases left out* defers it with nothing owed: such a branch opens no pull request until a base reads, and the count is right again then.
