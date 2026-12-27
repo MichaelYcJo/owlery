@@ -35,6 +35,8 @@ declare module "commonmark" {
     blocks: Record<string, BlockRule>;
     inlineParser: { parse: (block: Node) => void; parseReference: (text: string, references: unknown) => number };
     lineNumber: number;
+    /** The block the last line stands in. */
+    tip: Node;
     /** What opens a block at a line, each 0 where it opens none. */
     blockStarts: ((parser: Parser, container: Node) => 0 | 1 | 2)[];
   }
