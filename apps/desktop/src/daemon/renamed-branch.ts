@@ -4,7 +4,10 @@
 // log of the `HEAD` of each worktree that stands on it, in words it does not
 // translate. This module reads those lines and follows them name by name, and
 // changes nothing. When it is asked, and what the daemon does with a name, are
-// `daemon-branch-follow.ts#BranchFollowSubject`'s.
+// `daemon-branch-follow.ts#BranchFollowSubject`'s. It also holds the sentence
+// the window shows of a branch that is gone and was not followed.
+import { shellQuote } from "./hooks";
+import type { NotTaken } from "./renamed-routing";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 
 /** The work item whose branch was not found: its repository's folder, its worktree, the branch's name as the store holds it, and when the work item was made, in milliseconds. */
@@ -67,4 +70,24 @@ export async function branchBecame({ repo, worktree, branch, createdAt }: Missed
   const endOf = (renames: readonly Rename[]): string => renames.reduce((name, { at, from, to }) => (at >= since && from === name ? to : name), branch);
   const ends = [...[...ofBranches].filter(([log, renames]) => endOf(renames) === log), ...ofHead].map(([, renames]) => endOf(renames));
   return { stands: false, names: [...new Set(ends)].filter((name) => standing.has(name)) };
+}
+
+/** Names in a sentence, the last two joined by "and". */
+const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`);
+
+/**
+ * What the window says of a work item's branch that is gone and was not
+ * followed (`WorkItem.branchGone`), `found` being the names the branch may
+ * have by now with why none was taken, or null where git's log leads to no
+ * branch that stands. It names the way back that holds in each case: the
+ * branch that holds the work bears the old name again. The command renames
+ * the branch of whichever folder it runs in, so it serves where another
+ * worktree has that branch checked out too, and the name stands in it as one
+ * word of the shell.
+ */
+export function branchGoneSays(branch: string, found: (NotTaken & { names: readonly string[] }) | null): string {
+  if (found === null) return `The branch ${branch} is gone, and git's log tells of no rename of it to a branch that stands. If another branch holds the work, run \`git branch -m ${shellQuote(branch)}\` where that branch is checked out, in the work item's worktree or in another folder, and Owlery reads the work item again.`;
+  const { names, why, once } = found;
+  const one = names.length === 1;
+  return `The branch ${branch} is gone, and git's log ${one ? "says that it was renamed to" : "leads from it to"} ${listed(names)}. Owlery has not taken ${one ? "that name" : "any of these names"}: ${why}. The work item can go on once ${once}. Owlery also reads it again once the branch that holds the work is named ${branch} again.`;
 }

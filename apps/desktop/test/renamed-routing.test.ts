@@ -150,8 +150,8 @@ describe("the `routing.md` of a branch that a person renamed outside Owlery (#19
   it("is not told where another directory names the new branch beside the work item's, where two name the old one or the new one, and where the one that names the new one came with the base (S8)", async () => {
     const beside = renamed("1-item");
     beside.add("2-item", NEW);
-    expect(await beside.look()).toEqual({ why: `${THREADS}/2-item already names the branch ${NEW}, beside the work item's records in ${THREADS}/1-item`, once: "it names another branch" });
-    const both = (branch: string) => ({ why: `${THREADS}/1-item and ${THREADS}/2-item both name the branch ${branch}, and Owlery cannot tell which holds the work item's records`, once: "one of them alone names it" });
+    expect(await beside.look()).toEqual({ why: `${THREADS}/2-item already names the branch ${NEW}, beside the work item's records in ${THREADS}/1-item`, once: `${THREADS}/2-item names another branch` });
+    const both = (branch: string) => ({ why: `${THREADS}/1-item and ${THREADS}/2-item both name the branch ${branch}, and Owlery cannot tell which holds the work item's records`, once: "one of them alone names that branch" });
     expect(await renamed("1-item", "2-item").look()).toEqual(both(OLD));
     writeFileSync(beside.of.file("1-item"), routing(NEW));
     expect(await beside.look()).toEqual(both(NEW));
@@ -169,7 +169,7 @@ describe("the `routing.md` of a branch that a person renamed outside Owlery (#19
     const { of, look } = renamed("1-item");
     const records = `the work item's records in ${THREADS}/1-item name the branch ${OLD}, and `;
     const gone = join(of.base, "gone");
-    expect(await look({ worktree: gone })).toEqual({ why: `${records}the worktree's folder ${gone} is gone`, once: "its worktree stands there again" });
+    expect(await look({ worktree: gone })).toEqual({ why: `${records}the worktree's folder ${gone} is gone`, once: "the worktree stands there again" });
     expect(await look({ worktree: gone, archivedAway: true })).toEqual({ why: `${records}the worktree's folder ${gone} is gone`, once: "the work item is restored" });
     git(of.repo, "checkout", "--quiet", "--detach");
     expect(await look()).toEqual({ why: `${records}the worktree ${of.worktree} stands on no branch`, once: `the worktree stands on ${NEW}` });
@@ -192,7 +192,7 @@ describe("the `routing.md` of a branch that a person renamed outside Owlery (#19
     const at = git(of.repo, "rev-parse", "HEAD").trim();
     for (const [head, says] of [["MERGE_HEAD", "a merge"], ["CHERRY_PICK_HEAD", "a cherry-pick"], ["REVERT_HEAD", "a revert"]] as const) {
       writeFileSync(join(of.repo, ".git", head), `${at}\n`);
-      expect(await look()).toEqual({ why: `${says} is under way in the worktree`, once: "it has ended" });
+      expect(await look()).toEqual({ why: `${says} is under way in the worktree`, once: "that has ended" });
       rmSync(join(of.repo, ".git", head));
     }
     const outside = join(of.base, "outside.md");
@@ -223,7 +223,7 @@ describe("the `routing.md` of a branch that a person renamed outside Owlery (#19
     expect(routingTakes(of.worktree, file, OLD, NEW)).toEqual({ why: `${THREADS}/1-item/routing.md changed while Owlery read it`, once: "Owlery has read it again" });
     writeFileSync(file, routing(OLD));
     add("2-item", NEW);
-    expect([routingTakes(of.worktree, file, OLD, NEW), readFileSync(file, "utf8")]).toEqual([{ why: `${THREADS}/2-item already names the branch ${NEW}, beside the work item's records in ${THREADS}/1-item`, once: "it names another branch" }, routing(OLD)]);
+    expect([routingTakes(of.worktree, file, OLD, NEW), readFileSync(file, "utf8")]).toEqual([{ why: `${THREADS}/2-item already names the branch ${NEW}, beside the work item's records in ${THREADS}/1-item`, once: `${THREADS}/2-item names another branch` }, routing(OLD)]);
     rmSync(of.file("2-item"));
     chmodSync(join(file, ".."), 0o555);
     cleanups.push(() => chmodSync(join(file, ".."), 0o755));

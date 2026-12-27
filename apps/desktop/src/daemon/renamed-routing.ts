@@ -182,8 +182,8 @@ const clause = (error: unknown): string => closed(error).slice(0, -1);
 /** The one `routing.md` of the worktree that names the branch `from` or, where none does, `to`, as it stands now, null where none names either, or why the work item's cannot be told or cannot take the name. */
 function rowHere(worktree: string, from: string, to: string): RowFound {
   const [old, now] = [from, to].map((name) => namingHere(worktree, name).map((directory) => relative(worktree, directory))) as [string[], string[]];
-  for (const [name, paths] of [[from, old], [to, now]] as const) if (paths.length > 1) return { why: `${paths.join(" and ")} both name the branch ${name}, and Owlery cannot tell which holds the work item's records`, once: "one of them alone names it" };
-  if (old.length > 0 && now.length > 0) return { why: `${now.join()} already names the branch ${to}, beside the work item's records in ${old.join()}`, once: "it names another branch" };
+  for (const [name, paths] of [[from, old], [to, now]] as const) if (paths.length > 1) return { why: `${paths.join(" and ")} both name the branch ${name}, and Owlery cannot tell which holds the work item's records`, once: "one of them alone names that branch" };
+  if (old.length > 0 && now.length > 0) return { why: `${now.join()} already names the branch ${to}, beside the work item's records in ${old.join()}`, once: `${now.join()} names another branch` };
   const [path] = [...old, ...now];
   if (path === undefined) return { file: null };
   const file = join(worktree, path, ROUTING_FILE);
@@ -230,7 +230,7 @@ export async function routingToFollow(of: Followed, to: string): Promise<RowFoun
   const stands = existsSync(worktree);
   try {
     const under = stands ? await underWay(worktree) : null;
-    if (under !== null) return { why: `${under} is under way in the worktree`, once: "it has ended" };
+    if (under !== null) return { why: `${under} is under way in the worktree`, once: "that has ended" };
     const on = stands ? await branchOfHead(worktree) : null;
     const here: RowFound = on === to ? rowHere(worktree, branch, to) : { file: null };
     if ("why" in here) return here;
@@ -242,7 +242,7 @@ export async function routingToFollow(of: Followed, to: string): Promise<RowFoun
       const [path] = old;
       if (path !== undefined) {
         const records = `the work item's records in ${path} name the branch ${branch}, and `;
-        if (!stands) return { why: `${records}the worktree's folder ${worktree} is gone`, once: archivedAway ? "the work item is restored" : "its worktree stands there again" };
+        if (!stands) return { why: `${records}the worktree's folder ${worktree} is gone`, once: archivedAway ? "the work item is restored" : "the worktree stands there again" };
         if (on !== to) return { why: `${records}the worktree ${worktree} stands on ${on === null ? "no branch" : `the branch ${on}`}`, once: `the worktree stands on ${to}` };
         return { why: `${records}${path}/${ROUTING_FILE} in the worktree ${worktree} is missing or names no branch ${branch}`, once: "that file stands there as the branch's head holds it" };
       }

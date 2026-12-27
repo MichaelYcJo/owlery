@@ -191,6 +191,8 @@ export interface WorkItemsUses {
   keptTexts: (workItemId: number) => string[];
   /** Drops what is known of a work item's branch that is gone (`daemon-branch-follow.ts#BranchFollowSubject.drop`). */
   dropGoneBranch: (workItemId: number) => void;
+  /** The sentence of a work item's branch that is gone and was not followed, or null where none is due (`daemon-branch-follow.ts#BranchFollowSubject.saysOf`). */
+  goneBranchSays: (item: Held["item"]) => string | null;
 }
 
 export class WorkItemsSubject {
@@ -239,6 +241,7 @@ export class WorkItemsSubject {
   private readonly dropCopies: WorkItemsUses["dropCopies"];
   private readonly keptTexts: WorkItemsUses["keptTexts"];
   private readonly dropGoneBranch: WorkItemsUses["dropGoneBranch"];
+  private readonly goneBranchSays: WorkItemsUses["goneBranchSays"];
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
@@ -284,6 +287,7 @@ export class WorkItemsSubject {
     this.dropCopies = uses.dropCopies;
     this.keptTexts = uses.keptTexts;
     this.dropGoneBranch = uses.dropGoneBranch;
+    this.goneBranchSays = uses.goneBranchSays;
   }
 
   /** Whether the daemon closed (`WorkItemsUses.isClosed`). */
@@ -678,6 +682,7 @@ export class WorkItemsSubject {
       wordOwed: this.word.wordOwedOf(item),
       routeOwed: this.route.routeOwedOf(item),
       ...this.branchOwedOf(item, read?.head ?? null),
+      branchGone: this.goneBranchSays(item),
       paneStage: this.paneStageOf(item),
       handHeld: this.handHeldNow({ item }),
       lineComments: this.comments.count(item.id),

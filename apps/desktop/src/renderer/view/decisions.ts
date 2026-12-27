@@ -216,15 +216,19 @@ export function routeOwedSays(workItem: WorkItem): { text: string; failed: boole
 
 /**
  * What the preview and a work item's view say, above the sentence of a word
- * of the person's (`wordOwedSays`), where git did not finish making the work
- * item's branch at the first commit. Where the work item has no branch,
+ * of the person's (`wordOwedSays`), of a branch that is gone, or where git
+ * did not finish making the work item's branch at the first commit. A branch
+ * that is gone has the daemon's sentence (`WorkItem.branchGone`), which
+ * stands in place of any word of its making. Where the work item has no branch,
  * because git was ended (`WorkItem.branchOwed`): why, and when Owlery tries
  * again. Where it has one (`WorkItem.branchUnfinished`): that the branch was
  * made, and git's words. Null where neither is so, and for a daemon of an
- * earlier build, which sends neither field. The inbox's line carries no mark
+ * earlier build, which sends none of the fields. The inbox's line carries no mark
  * of it.
  */
 export function branchOwedSays(workItem: WorkItem): string | null {
+  const gone = workItem.branchGone ?? null;
+  if (gone !== null) return gone;
   const unfinished = workItem.branchUnfinished ?? null;
   if (workItem.branch !== null && unfinished !== null) return madeButSays(workItem.branch, unfinished);
   const owed = workItem.branchOwed ?? null;

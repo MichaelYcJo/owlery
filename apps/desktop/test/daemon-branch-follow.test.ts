@@ -2,17 +2,20 @@
 // A branch that a person renames outside Owlery while its work item stands
 // (`src/daemon/daemon-branch-follow.ts`), on a running daemon: the name the
 // lists carry after `git branch -m`, the one commit of the row, what is never
-// touched of the person's own changes, what the follow waits for, and which
-// reads start git for it. Every daemon runs on the fake adapter, on real git
+// touched of the person's own changes, what the follow waits for, which
+// reads start git for it, and the sentence the lists carry of a branch that
+// is gone meanwhile. Every daemon runs on the fake adapter, on real git
 // and a temporary repository, and no case starts a pane or an agent. What
 // git's log tells of a rename stands in `renamed-branch.test.ts`, which
 // records take the name in `renamed-routing.test.ts`, and each reason a look
 // keeps in `branch-follow.test.ts`.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { DaemonOptions } from "../src/daemon/daemon";
+import { branchGoneSays } from "../src/daemon/renamed-branch";
 import type { StoredWorkItem } from "../src/daemon/repositories";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import { clean, roles } from "./chain-roles";
@@ -54,7 +57,12 @@ async function standing(options: Partial<DaemonOptions> = {}, titles: readonly s
     await given.c.message("inbox", (m) => m.workItems.some((item) => item.id === a.id && item.branch === name));
     await until(() => (subjects(name).includes(RENAMED_ROUTING_SUBJECT) ? true : undefined), "the commit of the row", { read: () => subjects(name) });
   };
-  return { ...given, a, routing, subjects, followed };
+  /** Waits until the newest lists carry the sentence for the work item, or null. */
+  const says = (sentence: string | null) => {
+    const newestOf = () => given.c.messages.findLast((m) => m.type === "inbox")?.workItems.find((item) => item.id === a.id)?.branchGone;
+    return until(() => (newestOf() === sentence ? true : undefined), `the lists with ${String(sentence)}`, { read: newestOf });
+  };
+  return { ...given, a, routing, subjects, followed, says };
 }
 
 /** The work of a session that ends once the case releases it, and at the case's end where the case failed before. */
@@ -152,9 +160,9 @@ describe("a branch a person renames outside Owlery", () => {
     expect([subjects(NEW), routing()]).toEqual([["ours", "the person's line", RENAMED_ROUTING_SUBJECT], changed.replace(OLD, NEW)]);
   });
 
-  it("waits for a session that works in the work item, and is followed once the session has ended", async () => {
+  it("waits for a session that works in the work item, and is followed once the session has ended, and the lists name the rename and the session meanwhile and nothing after (S11)", async () => {
     const work = held();
-    const { a, d, made, routing, runDir, followed } = await standing({ roleAdapter: fakeAdapter({ work: () => work.until }) });
+    const { a, d, made, routing, runDir, followed, says } = await standing({ roleAdapter: fakeAdapter({ work: () => work.until }) });
     const { looks, reads, more } = watchedLooks(made.base);
     const stood = routing();
     await d.startRoleSession(a.id, "Quick?", PROOFER);
@@ -165,8 +173,10 @@ describe("a branch a person renames outside Owlery", () => {
     const asked = looks();
     await more(reads, 3);
     expect([inStore(runDir, a.id).branch, routing(), looks()]).toEqual([OLD, stood, asked]);
+    await says(branchGoneSays(OLD, { names: [NEW], why: "a session of the work item, or an agent it started, is working", once: "that has ended" }));
     work.release();
     await followed();
+    await says(null);
   });
 
   it("waits for a chain that runs, which ends as it does today, and is followed after it rests (S5)", async () => {
@@ -199,8 +209,8 @@ describe("a branch a person renames outside Owlery", () => {
     expect([inStore(runDir, a.id).branch, inStore(runDir, b.id).branch, routing()]).toEqual([OLD, b.branch, stood]);
   });
 
-  it("asks git for no rename while the branch stands, twice where it is gone and no line tells of one, and again once it stood again (S12)", async () => {
-    const { a, made, runDir } = await standing();
+  it("asks git for no rename while the branch stands, twice where it is gone and no line tells of one, and again once it stood again, as after the command the lists carry, typed in the worktree, which ends their sentence (S10, S12)", async () => {
+    const { a, made, runDir, says } = await standing();
     const { looks, reads, more } = watchedLooks(made.base);
     await more(reads, 3);
     expect(looks()).toBe(0);
@@ -209,7 +219,10 @@ describe("a branch a person renames outside Owlery", () => {
     await until(() => (looks() >= 2 ? true : undefined), "two looks", { read: looks });
     await more(reads, 3);
     expect([looks(), inStore(runDir, a.id).branch]).toEqual([2, OLD]);
-    git(a.worktree, "branch", "-m", OLD);
+    const sentence = branchGoneSays(OLD, null);
+    await says(sentence);
+    execFileSync("/bin/sh", ["-c", /run `(.+)` where/u.exec(sentence)?.[1] ?? ""], { cwd: a.worktree, stdio: "pipe" });
+    await says(null);
     await more(reads, 3);
     expect(looks()).toBe(2);
     git(a.worktree, "branch", "-m", NEW);

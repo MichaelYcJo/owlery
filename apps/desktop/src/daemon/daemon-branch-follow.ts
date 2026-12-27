@@ -9,20 +9,22 @@
 // subjects it calls (`BranchFollowUses`). What git's log tells is read in
 // `renamed-branch.ts`, and whether the records can take the name, and the
 // row's write, stand in `renamed-routing.ts`.
+import { existsSync } from "node:fs";
 import { branchHead } from "./branch-since-base";
 import type { QueueChange } from "./change-queue";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { branchBecame } from "./renamed-branch";
+import { branchBecame, branchGoneSays } from "./renamed-branch";
 import { type NotTaken, type RowFound, routingTakes, routingToFollow } from "./renamed-routing";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchOfHead } from "./worktree-git";
 
-/** After how many looks in a row that found no line of a rename git is asked no more. A rename writes its line before it is over, so a second look finds what a first one met half done. */
+/** After how many looks in a row that found no line of a rename git is asked no more, and after how many that found the branch gone the window says so. A rename writes its line before it is over, so a second look finds what a first one met half done. */
 const LOOKS = 2;
 
-/** What is known of a work item's branch that is gone and was not followed: how many looks in a row found it gone, and the names it may have by now, one or more, with why Owlery took none, or null where git's log tells of no rename of it. */
+/** What is known of a work item's branch that is gone and was not followed: the name the looks were for, how many looks in a row found it gone, and the names it may have by now, one or more, with why Owlery took none, or null where git's log tells of no rename of it. */
 export interface GoneBranch {
+  branch: string;
   reads: number;
   found: (NotTaken & { names: readonly string[] }) | null;
 }
@@ -56,6 +58,30 @@ export class BranchFollowSubject {
 
   constructor(private readonly uses: BranchFollowUses) {}
 
+  /**
+   * The sentence of the work item's branch that is gone and was not followed
+   * (`renamed-branch.ts#branchGoneSays`), or null where none is due: until
+   * `LOOKS` looks in a row found it gone, for an archived work item and one
+   * whose pull request reads merged, whose branch owes nothing more, and
+   * while the chain runs, which finds its records by the old name and says
+   * itself what stops it. Where git's log tells of no rename, none stands
+   * either while the worktree's folder is gone, since the branch's old name
+   * alone then brings no worktree back.
+   */
+  saysOf(item: Held["item"]): string | null {
+    const known = this.goneOf(item.id);
+    if (known === undefined || known.branch !== item.branch || known.reads < LOOKS) return null;
+    if (item.archivedAt !== null || item.pullRequest?.state === "merged" || this.uses.workItems.whatRuns(item).chain) return null;
+    return known.found === null && !existsSync(item.worktree) ? null : branchGoneSays(known.branch, known.found);
+  }
+
+  /** Changes what is known of the work item's branch by `change`, and sends the lists where its sentence reads otherwise after it. */
+  private telling(item: Held["item"], change: () => void): void {
+    const said = this.saysOf(item);
+    change();
+    if (this.saysOf(item) !== said) this.uses.broadcastInbox();
+  }
+
   /** What is known of the work item's branch that is gone and was not followed, or undefined where it stands or was not looked for. */
   goneOf(workItemId: number): GoneBranch | undefined {
     return this.gone.get(workItemId);
@@ -79,11 +105,11 @@ export class BranchFollowSubject {
   read({ item }: Held, branch: string, head: string | null): Promise<void> | undefined {
     const { id } = item;
     if (head !== null) {
-      this.drop(id);
+      this.telling(item, () => this.drop(id));
       return undefined;
     }
     const known = this.gone.get(id);
-    if (known?.found === null && known.reads >= LOOKS) return undefined;
+    if (known?.branch === branch && known.found === null && known.reads >= LOOKS) return undefined;
     const under = this.looks.get(id);
     if (under !== undefined) return under;
     const look = this.uses
@@ -92,6 +118,8 @@ export class BranchFollowSubject {
         const said = error instanceof Error ? error.message : String(error);
         if (this.failed.get(id) !== said) console.error(`what became of the branch ${branch} of work item ${String(id)} was not read: ${said}`);
         this.failed.set(id, said);
+        // What an earlier look found is said of the branch no longer, and the looks in a row begin again.
+        this.telling(item, () => this.gone.delete(id));
       })
       .finally(() => this.looks.delete(id));
     this.looks.set(id, look);
@@ -117,14 +145,14 @@ export class BranchFollowSubject {
   /** Why nothing is written in the work item's worktree now: an agent's session works there, or a pane's stage or the broad gate stands on its files. */
   private atWork({ item }: Held): NotTaken | null {
     const { works, paneStage } = this.uses.workItems.whatRuns(item);
-    if (works) return { why: "a session of the work item is working", once: "it rests" };
-    return paneStage === null ? null : { why: paneStage.kind === "gate" ? "the worktree's broad gate is running or waits for its turn" : "a pane of the work item is running a stage of its chain", once: "it has ended" };
+    if (works) return { why: "a session of the work item, or an agent it started, is working", once: "that has ended" };
+    return paneStage === null ? null : { why: paneStage.kind === "gate" ? "the worktree's broad gate is running or waits for its turn" : "a pane of the work item is running a stage of its chain", once: "that has ended" };
   }
 
-  /** Why the name is another work item's of the repository, archived or not, or null where it is none's. The work item looked for holds the old name. */
+  /** Why the name is another work item's of the repository, archived or not, or null where it is none's. The work item looked for holds the old name. What ends it is another name and no delete of that work item, since a delete can remove the branch, which holds this one's commits. */
   private heldBy({ repository }: Held, name: string): NotTaken | null {
     const holder = this.uses.store.workItems().find((other) => other.repository.id === repository.id && other.item.branch === name)?.item;
-    return holder === undefined ? null : { why: `the ${holder.archivedAt === null ? "" : "archived "}work item "${holder.title}" already has the branch ${name}`, once: "that work item is deleted" };
+    return holder === undefined ? null : { why: `the ${holder.archivedAt === null ? "" : "archived "}work item "${holder.title}" already has the branch ${name}`, once: "the branch has another name" };
   }
 
   /**
@@ -142,22 +170,25 @@ export class BranchFollowSubject {
    * nothing is stored, and what is known is kept (`goneOf`) for the next look
    * to judge again. While a session works in the work item whose names a look
    * found already, git is not asked for them again. It throws git's words where
-   * git cannot read the repository, and keeps nothing of such a look.
+   * git cannot read the repository, and nothing is then kept of such a look or
+   * of the ones before it.
    */
   private async look(id: number, branch: string): Promise<void> {
     const asked = this.openOf(id, branch);
     if (asked === null) return;
     const { repository, item } = asked;
-    const known = this.gone.get(id);
+    const kept = this.gone.get(id);
+    const known = kept?.branch === branch ? kept : undefined;
     const reads = (known?.reads ?? 0) + 1;
+    const keep = (found: GoneBranch["found"]): void => this.telling(item, () => this.gone.set(id, { branch, reads, found }));
     const works = this.atWork(asked);
     if (known !== undefined && known.found !== null && works !== null) {
-      this.gone.set(id, { reads, found: { names: known.found.names, ...works } });
+      keep({ names: known.found.names, ...works });
       return;
     }
     const became = await branchBecame({ repo: repository.folder, worktree: item.worktree, branch, createdAt: item.createdAt });
     this.failed.delete(id);
-    if (became.stands) return this.drop(id);
+    if (became.stands) return this.telling(item, () => this.drop(id));
     const { names } = became;
     const on = names.length > 1 ? await branchOfHead(item.worktree) : null;
     const name = names.length > 1 ? names.find((each) => each === on) : names[0];
@@ -170,11 +201,11 @@ export class BranchFollowSubject {
     const held = this.openOf(id, branch);
     if (held === null) return;
     if (names.length === 0) {
-      this.gone.set(id, { reads, found: null });
+      keep(null);
       return;
     }
     const judged = (): NotTaken | null => {
-      if (name === undefined) return { why: "git's log names more than one branch it became, and the worktree stands on none of them", once: "the worktree stands on the one that holds the work" };
+      if (name === undefined) return { why: "the worktree stands on none of them", once: "the worktree stands on the one that holds the work" };
       const refused = this.heldBy(held, name) ?? this.atWork(held);
       if (refused !== null) return refused;
       if (found === null) return { why: "the work item changed while Owlery looked", once: "Owlery has looked again" };
@@ -182,7 +213,7 @@ export class BranchFollowSubject {
     };
     const refused = judged();
     if (refused !== null || name === undefined) {
-      if (refused !== null) this.gone.set(id, { reads, found: { names, ...refused } });
+      if (refused !== null) keep({ names, ...refused });
       return;
     }
     this.uses.store.setWorkItem(id, { branch: name });

@@ -79,6 +79,7 @@ export function wireWorkItems(root: Wiring): void {
     dropCopies: (workItemId) => dropCopies(options.runDir, workItemId),
     keptTexts: (workItemId) => keptTexts(options.runDir, workItemId),
     dropGoneBranch: (workItemId) => parts.branchFollow.drop(workItemId),
+    goneBranchSays: (item) => parts.branchFollow.saysOf(item),
   });
   parts.heldTold = new HeldTold((held, folderStands) => parts.workItems.handHeldNow(held, folderStands));
   parts.archive = new ArchiveSubject(options, {

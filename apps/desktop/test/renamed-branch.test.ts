@@ -3,13 +3,15 @@
 // it (`src/daemon/renamed-branch.ts`): a rename made in the worktree or
 // elsewhere, several in a row, names git takes and a pattern would not, and
 // what is no rename of the branch. Each case runs git in one repository of its
-// own, as a person types it, and starts no daemon. What the daemon does with a
-// name it was given stands in `daemon-branch-follow.test.ts`.
+// own, as a person types it, and starts no daemon. The sentence of a branch
+// that is gone and was not followed stands here too, with its command run in
+// a shell as the sentence prints it. What the daemon does with a name it was
+// given stands in `daemon-branch-follow.test.ts`.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Became, branchBecame } from "../src/daemon/renamed-branch";
+import { type Became, branchBecame, branchGoneSays } from "../src/daemon/renamed-branch";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, repository } from "./worktrees-cases";
@@ -149,5 +151,34 @@ describe("what became of a branch that is gone", () => {
   it("throws git's words where git cannot read the repository", async () => {
     const of = standing();
     await expect(of.look(0, { repo: join(of.repo, "..", "none") })).rejects.toThrow();
+  });
+});
+
+describe("the sentence of a branch that is gone and was not followed", () => {
+  it("says that git's log tells of no rename and gives the command that brings the work item back, or the name or the names the log leads to, why none was taken and what lets one through (S10, S11)", () => {
+    expect(branchGoneSays(OLD, null)).toBe("The branch owlery/first-name is gone, and git's log tells of no rename of it to a branch that stands. If another branch holds the work, run `git branch -m 'owlery/first-name'` where that branch is checked out, in the work item's worktree or in another folder, and Owlery reads the work item again.");
+    const waits = { why: "a rebase is under way in the worktree", once: "that has ended" };
+    expect(branchGoneSays(OLD, { names: [NEW], ...waits })).toBe("The branch owlery/first-name is gone, and git's log says that it was renamed to owlery/second-name. Owlery has not taken that name: a rebase is under way in the worktree. The work item can go on once that has ended. Owlery also reads it again once the branch that holds the work is named owlery/first-name again.");
+    expect(branchGoneSays(OLD, { names: ["a", "b"], ...waits })).toContain("git's log leads from it to a and b. Owlery has not taken any of these names: a rebase");
+    expect(branchGoneSays(OLD, { names: ["a", "b", "c", "d"], ...waits })).toContain("git's log leads from it to a, b, c and d. Owlery");
+  });
+
+  it("prints a command that gives the old name back as it stands, whatever a shell reads in the name, in the worktree and in another folder that has the branch checked out", () => {
+    for (const old of [OLD, "it's/mine", 'say-"it"', "feat/a+b#12", "#12", "a;b&c|d", "$HOME/`id`/$(id)", "{a,b}(c)!d<e>", "가지/이름\u00a0둘"]) {
+      const { repo, root } = repository();
+      const worktree = join(root, "first-name");
+      git(repo, "worktree", "add", "--quiet", "-b", "holds", worktree);
+      const beside = join(root, "beside");
+      git(repo, "worktree", "add", "--quiet", "--detach", beside);
+      const command = /run `(.+)` where/u.exec(branchGoneSays(old, null))?.[1] ?? "";
+      for (const [shell, folder] of [["/bin/sh", worktree], ["/bin/zsh", beside]] as const) {
+        execFileSync(shell, ["-c", command], { cwd: folder, stdio: "pipe" });
+        expect([git(folder, "symbolic-ref", "--short", "HEAD"), git(repo, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")]).toEqual([`${old}\n`, expect.stringContaining(`${old}\n`)]);
+        // The branch that holds the work is checked out in the other folder alone, and the work item's worktree stands on none.
+        git(worktree, "checkout", "--quiet", "--detach");
+        git(repo, "branch", "-m", old, "holds");
+        git(beside, "checkout", "--quiet", "holds");
+      }
+    }
   });
 });
