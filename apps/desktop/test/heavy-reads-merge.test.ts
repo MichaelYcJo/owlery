@@ -13,6 +13,7 @@ import { heavyUnreadSays, recordRefusedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { withDecision, withStep } from "../src/daemon/decision-record-text";
 import { HEAVY_READS_FILE } from "../src/daemon/heavy-reads";
+import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
 import { client } from "./chain-run";
 import { head } from "./chain-work-item";
 import { git } from "./repositories";
@@ -81,7 +82,7 @@ describe("a delegated merge and the person's read of a heavy decision (#548)", (
     w.c.send(report(w.c, w));
     await w.c.until(() => (heavyOf(w.c, w)[0]?.read === true ? true : undefined));
     const after = line(w.c, w);
-    expect([after.personHold, after.held, after.why === "merge", merges(w), tree()]).toEqual([undefined, undefined, false, [], before]);
+    expect([after.personHold, after.held, after.why === "merge", merges(w), tree()]).toEqual([undefined, NEXT_READ_SAYS, false, [], before]);
     w.gh.set("view-released-1");
     await w.c.until(() => (merges(w).length === 1 ? true : undefined));
   });

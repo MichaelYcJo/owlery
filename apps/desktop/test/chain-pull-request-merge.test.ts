@@ -21,7 +21,7 @@ import { reviewsArgs } from "../src/daemon/merge-reviews";
 import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
 import { clean, judges, noted, roles } from "./chain-roles";
 import { delegated, onOwlChain, repoView, viewAt } from "./chain-delegated";
-import { PULL_REQUEST_URL, client, heldGit, isReviewsRead, standing, stageWorld } from "./chain-run";
+import { PULL_REQUEST_URL, client, heldGit, isReviewsRead, stageWorld } from "./chain-run";
 import { type Cleanups, TODAY, commitAll, head, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";

@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { VIEW_FIELDS } from "../src/daemon/github";
 import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
+import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { client } from "./chain-run";
 import { cleanups, urlOf, watching } from "./watch-merge-cases";
@@ -88,7 +89,7 @@ describe("the end of the watch's merge (#1641)", () => {
     const answer = await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
     expect(answer).toMatchObject({ type: "error", message: expect.stringContaining("The head of pull request #1 on GitHub is bbbbbbb") as string });
     const read = await w.c.until(() => (pull(w)?.head === "b".repeat(40) ? pull(w) : undefined));
-    expect([read?.held, read?.personHold]).toEqual([undefined, undefined]);
+    expect([read?.held, read?.personHold]).toEqual([NEXT_READ_SAYS, undefined]);
   });
 
   it("says GitHub took the merge where the call ended with 0 and the pull request is open, with no wait for the person, and asks no second one at the same head and checks (M7)", async () => {

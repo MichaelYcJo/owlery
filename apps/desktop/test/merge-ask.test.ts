@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { WordSubject } from "../src/daemon/daemon-word";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
+import { askedNoneSays } from "../src/daemon/merge-waits";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { DRAFT_SAYS } from "../src/shared/merge-offer";
 import { onOwlChain } from "./chain-delegated";
@@ -120,7 +121,7 @@ describe("the watch's last look and its merge", () => {
     // The answer comes once the read of every pull request has ended.
     expect(await w.c.asked({ type: "readLists", requestId: 2 })).toEqual({ type: "done", requestId: 2 });
     expect([merges(w, w.first).length, merges(w, w.second).length, w.callsIn(w.first).filter((call) => call === baseAgain(1)).length]).toEqual([0, 1, 0]);
-    expect(w.c.workItem(w.first.id)?.pullRequest?.held).toBeUndefined();
+    expect(w.c.workItem(w.first.id)?.pullRequest?.held).toBe(askedNoneSays("busy"));
     hook.go();
     expect(await commit).toMatchObject({ type: "error", requestId: 1 });
     expect(await w.c.asked({ type: "readLists", requestId: 3 })).toEqual({ type: "done", requestId: 3 });

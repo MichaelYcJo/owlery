@@ -64,7 +64,8 @@ describe("the wait for the chain (S6)", () => {
     write(w.first.worktree, "feature.txt", "Hello again.\n");
     commitAll(w.first.worktree, "feat: greet again");
     expect(await w.c.startChain(w.first.id)).toBe("done");
-    expect(line(w)).toMatchObject({ held: CHAIN_WAIT_SAYS, personHold: undefined });
+    await says(w, CHAIN_WAIT_SAYS);
+    expect(line(w).personHold).toBeUndefined();
     expect(stored(w)).toMatchObject({ personHold: "draft", held: "The pull request is a draft, and Owlery merges none until it is marked ready for review." });
     release();
     await w.c.until(() => (["running", undefined].includes(w.c.workItem(w.first.id)?.chain?.state) ? undefined : true));
@@ -169,7 +170,7 @@ describe("a read of the merge that did not come through (S9)", () => {
     await w.c.until(() => (shown(w).state === "merged" ? true : undefined));
   });
 
-  it("says that something was under way in the worktree, and asks the merge at the next read once it is over", async () => {
+  it("says that something was under way in the worktree as the last look before the merge came, and asks none", async () => {
     const w = await watching((gh) => gh.set("compare-held"), {}, null, true, { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 200 });
     const { base } = w.made;
     const [arrived, released] = [join(base, "commit-arrived"), join(base, "commit-released")];

@@ -297,7 +297,7 @@ describe("where the bring-up adds the listing's sentence", () => {
       },
     });
     const onTip = (id: number, at: string, baseBranch = `origin/${BASE}`) => bringUp.onTip({ repository: { folder: w.repo }, item: { id, baseBranch, worktree: w.repo } }, at, BASE, TIP);
-    expect(await onTip(3, w.work)).toEqual({ merges: false, held: `The start is refused. ${LISTED}`, heldForPerson: true });
+    expect(await onTip(3, w.work)).toEqual({ merges: false, held: `${TIP} The start is refused. ${LISTED}`, heldForPerson: true });
     expect(await onTip(4, w.clash)).toEqual({ merges: false, held: `${conflictSays(BASE, ["other.txt"])} ${LISTED}`, personHold: "base" });
     expect(await onTip(5, w.moved)).toEqual({ merges: false, held: `${TIP} ${LISTED}` });
     expect(await onTip(1, w.work)).toEqual({ merges: true, held: `${TIP} ${LISTED}` });

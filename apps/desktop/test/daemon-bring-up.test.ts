@@ -37,6 +37,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, fetchFailedSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { unreadSays } from "../src/daemon/merge-turns";
+import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { StageStopped, chainStoppedSays } from "../src/daemon/chain/says";
 import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up";
@@ -99,6 +100,12 @@ const commitLines = (worktree: string, commit: string): string[] => git(worktree
 
 /** The merge commit the bring-up owes: its parents, the head it was made at and the base's commit, and its subject and trailer as `take-base.ts#mergeBase` writes them. */
 const mergeLines = (w: Awaited<ReturnType<typeof opened>>, moved: string): string[] => [`${w.at} ${moved}`, `Merge branch '${STORED_BASE}' into ${w.a.branch}`, `${ROUTING_TRAILER}: ${basename(dirname(routingOf(w.a.worktree)))}`];
+
+/** The hold a read of the watch gave the work item's pull request, as the newest lists carry it, or undefined while no read has judged the merge. */
+const judged = (c: Awaited<ReturnType<typeof client>>, workItemId: number): string | undefined => {
+  const held = c.workItem(workItemId)?.pullRequest?.held ?? undefined;
+  return held === NEXT_READ_SAYS ? undefined : held;
+};
 
 /** The commit the bare remote holds for the work item's branch, or null where it holds none. */
 const pushedHead = (w: Awaited<ReturnType<typeof opened>>): string | null => {
@@ -249,13 +256,13 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(started.map(([, { commit }]) => commit)).toEqual([moved, moved, again, again]);
   });
 
-  it("merges nothing, and carries the start's sentence, where the chain's start refuses the work item, and tries again at the next read (H2's first case)", async () => {
+  it("merges nothing, and carries the tip's sentence and then the start's, each once, where the chain's start refuses the work item, and tries again at the next read (H2's first case)", async () => {
     const w = await opened();
     const refusal = "A session of work item 1 is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.";
     const { onTip } = subject(() => refusal);
     baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
-    expect(await onTip(w)).toEqual({ merges: false, held: refusal, heldForPerson: true });
-    expect(await onTip(w)).toEqual({ merges: false, held: refusal, heldForPerson: true });
+    expect(await onTip(w)).toEqual({ merges: false, held: `${TIP} ${refusal}`, heldForPerson: true });
+    expect(await onTip(w)).toEqual({ merges: false, held: `${TIP} ${refusal}`, heldForPerson: true });
   });
 
   it("starts the chain of a work item into which git cannot merge the base where its chain hands the merge to the crafter, asking that only of a conflict, takes the base's turn so another waits behind it, and at the same head and commit starts nothing again and carries the conflict's sentence (#920's A1, A7, A9)", async () => {
@@ -420,7 +427,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     lacksOne(stood.gh, at);
     const c = await client(await stood.start({ gh: stood.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
     await c.message("ready");
-    const held = await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined);
+    const held = await c.until(() => judged(c, a.id));
     expect(held).toBe(conflictSays(BASE, ["feature.txt"]));
     // That merge is the person's, so the daemon's lists have the line wait for it (#1641's M9).
     expect([c.workItem(a.id)?.pullRequest?.personHold, c.workItem(a.id)?.state]).toEqual(["base", { is: "waiting", why: "merge", since: null }]);
@@ -517,7 +524,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     gh.release("view");
     const c = await client(started, cleanups);
     await c.message("ready");
-    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe(`A pane of work item ${String(a.id)} runs a stage, so Owlery merges nothing into its branch until the stage ends.`);
+    expect(await c.until(() => judged(c, a.id))).toBe(`${TIP} A pane of work item ${String(a.id)} runs a stage, so Owlery merges nothing into its branch until the stage ends.`);
     expect([head(a.worktree), c.workItem(a.id)?.chain ?? null, pushedHead(stood)]).toEqual([at, null, null]);
   });
 
@@ -530,7 +537,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     lacksOne(gh, at);
     const c = await client(await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
     await c.message("ready");
-    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe(`Owlery never merges into ${BASE}, which matches release/* of the branches you merge, so that merge is left to you.`);
+    expect(await c.until(() => judged(c, a.id))).toBe(`Owlery never merges into ${BASE}, which matches release/* of the branches you merge, so that merge is left to you.`);
     expect([head(a.worktree), c.workItem(a.id)?.chain ?? null, pushedHead(stood)]).toEqual([at, null, null]);
   });
 
@@ -696,9 +703,9 @@ describe("the turn of a base among the delegated work items that wait on its tip
     expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
   });
 
-  it.each<[string, (w: Awaited<ReturnType<typeof waiting>>) => void, string | undefined]>([
+  it.each<[string, (w: Awaited<ReturnType<typeof waiting>>) => void, string]>([
     ["the folder of the holder's worktree gone, whose pull request says so (S1)", (w) => rmSync(w.first.worktree, { recursive: true }), "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you."],
-    ["the holder's branch deleted (S2)", (w) => git(w.made.repo, "update-ref", "-d", `refs/heads/${w.first.branch}`), undefined],
+    ["the holder's branch deleted, whose pull request says so (S2)", (w) => git(w.made.repo, "update-ref", "-d", `refs/heads/${w.first.branch}`), "The clone holds no branch owlery/brought-work, where Owlery reads the work it merges"],
     ["no directory of the holder's records, whose pull request says so (S3)", (w) => rmSync(dirname(join(w.first.worktree, routingOf(w.first.worktree))), { recursive: true }), "Owlery holds the merge, since it cannot tell which decisions are this work item's."],
   ])("frees the turn at the read that finds %s, merges the base into the other at that read, and does not merge the holder", async (_, breaks, held) => {
     const w = await waiting("false", { "other.txt": "Other work\n" });
@@ -709,7 +716,7 @@ describe("the turn of a base among the delegated work items that wait on its tip
     await w.c.until(() => w.merged(w.second));
     expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
     const first = w.c.workItem(w.first.id)?.pullRequest;
-    expect([first?.state, held === undefined ? first?.held : first?.held?.slice(0, held.length), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", held, []]);
+    expect([first?.state, first?.held?.slice(0, held.length), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", held, []]);
   });
 
   it.each([

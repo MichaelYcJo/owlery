@@ -21,7 +21,6 @@ import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { clean, roles, roundRecord, runSection } from "./chain-roles";
-import { delegated } from "./chain-delegated";
 import { GATE_GIVEN, PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
@@ -44,8 +43,6 @@ const gatedWork = world(() => stageWorld("gated"));
 const clearedFailingLater = world(() => stageWorld("cleared", ["Cleared work"], { gate: "if [ -e fails ]; then exit 1; fi" }));
 /** The work item `Cleared work`, whose broad gate runs the command a case gives the daemon it starts on a copy (`chain-run.ts#GATE_GIVEN`). */
 const givenWork = world(() => stageWorld("built", ["Cleared work"], { gate: GATE_GIVEN }));
-/** The work item `Merged work` as `standing` builds it, which `chain-delegated.ts#delegated` starts its daemon on. */
-const mergedWork = world(() => stageWorld("built", ["Merged work"]));
 
 describe("the pull request stage of a work item's chain", () => {
   const INSPECTION = `${DIRECTORY}/inspection.md`;

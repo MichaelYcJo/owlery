@@ -306,6 +306,10 @@ describe("what a read of the watch does with the merge's answer", () => {
   const viewed = { list: LIST, listCount: 1 };
   const asked = JSON.stringify([HEAD, LIST, 1]);
 
+  it("says of a hold that is a read that failed that it is one, beside whose it is (#2016, H7)", () => {
+    expect(mergeTurn({ owed: false, why: "The base was not read.", readFailed: true, heldForPerson: true }, HEAD, viewed, undefined)).toEqual({ holds: "The base was not read.", readFailed: true, heldForPerson: true });
+  });
+
   it("gives no hold where nothing was asked of Owlery, and the hold mergeOwed gives where it holds the merge", () => {
     expect(mergeTurn({ owed: false, why: null }, HEAD, viewed, undefined)).toEqual({ holds: null });
     expect(mergeTurn({ owed: false, why: "The pull request is a draft, and Owlery merges none until it is marked ready for review." }, HEAD, viewed, { asked, held: null })).toEqual({ holds: "The pull request is a draft, and Owlery merges none until it is marked ready for review." });
