@@ -7,7 +7,7 @@
 // `watch-merge-end.test.ts`, and a release's in `release-merge.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { Viewed } from "../src/daemon/github";
-import { CLOSE_ASKS_AGAIN, type MergeCall, WATCH_ASKS_AGAIN, failedLine, mergeBecame, openAfter } from "../src/daemon/merge-end";
+import { CLOSE_ASKS_AGAIN, type MergeCall, MergeCalls, WATCH_ASKS_AGAIN, failedLine, mergeBecame, openAfter } from "../src/daemon/merge-end";
 import type { PullRequestCheck } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
@@ -61,7 +61,19 @@ describe("what became of a merge Owlery asked for (#1641)", () => {
   });
 
   it("is taken by GitHub where the call ended with 0 and the pull request is open, with a hold that is not the person's (M7)", () => {
-    expect(openAfter(call({ failed: null, required: [{ context: "check", app: null }] }), view(), WATCH_ASKS_AGAIN)).toEqual({ held: "GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks." });
+    expect(openAfter(call({ failed: null, required: [{ context: "check", app: null }] }), view(), WATCH_ASKS_AGAIN)).toEqual({ held: "GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks.", took: true });
+  });
+
+  it("keeps of a release's merge whether GitHub let it go, through a read of the queue that failed, and forgets it with the call (#2016, S10, S11)", () => {
+    const calls = new MergeCalls();
+    const url = view().url;
+    const took = { asks: "at", took: true, unread: null };
+    expect(calls.letGo(url, "let-go")).toBe(false);
+    calls.keep(url, took);
+    expect((["unread", "let-go", "unread", "holds", "unread"] as const).map((read) => calls.letGo(url, read))).toEqual([false, true, true, false, false]);
+    calls.letGo(url, "let-go");
+    calls.keep(url, { asks: "at another", took: true, unread: null });
+    expect(calls.letGo(url, "unread")).toBe(false);
   });
 
   it("is not known where the read after the call fails, with that read's line, whether or not the call failed, and the hold is not the person's (M4)", async () => {

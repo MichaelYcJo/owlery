@@ -5,8 +5,9 @@
 // apart, through the person's `gh` in a work item's worktree, with one `gh
 // api` of the runs of the commit. `headRunsOf` decides from the answer alone;
 // `readHeadRuns` makes the call, never throws, and stores nothing.
-// `readRunUnended` makes the same call for the turn of a base, whose holder
-// lists no check (#1903): whether a run of the head has still to end.
+// `runUnended` makes the same call to say whether a run of the head has still
+// to end, for a check GitHub does not list (`merge-holds.ts`), and
+// `readRunUnended` for the turn of a base, whose holder lists no check (#1903).
 import type { GhRead } from "./check-output";
 
 /** How many runs one page of the answer holds at most. */
@@ -75,16 +76,20 @@ export function headRunsOf(answer: unknown): HeadRuns {
 /** What `gh api` prints of the runs of GitHub's Actions on `head`, the newest page of them. It throws where the call fails. */
 const runsText = (read: GhRead, head: string): Promise<string> => read("api", `repos/{owner}/{repo}/actions/runs?head_sha=${encodeURIComponent(head)}&per_page=${String(PAGE)}`, []);
 
-/** Whether a workflow run of `head` has not ended, whichever workflow and attempt it is of: a run listed with a status other than `completed`. A call that fails, and an answer that is no whole list of runs, count as such a run, since neither says that none stands. */
-export async function readRunUnended(read: GhRead, head: string): Promise<boolean> {
+/** Whether a workflow run of `head` has not ended, whichever workflow and attempt it is of: a run listed with a status other than `completed`. Null where the call fails and where the answer is no whole list of runs, since neither says. */
+export async function runUnended(read: GhRead, head: string): Promise<boolean | null> {
   try {
     const answer = JSON.parse(await runsText(read, head)) as unknown;
-    if (!isRecord(answer) || !Array.isArray(answer.workflow_runs) || typeof answer.total_count !== "number" || answer.total_count > answer.workflow_runs.length) return true;
-    return (answer.workflow_runs as unknown[]).some((run) => !isRecord(run) || run.status !== "completed");
+    if (!isRecord(answer) || !Array.isArray(answer.workflow_runs) || typeof answer.total_count !== "number" || answer.total_count > answer.workflow_runs.length) return null;
+    const runs = answer.workflow_runs as unknown[];
+    return runs.every(isRecord) ? runs.some(({ status }) => status !== "completed") : null;
   } catch {
-    return true;
+    return null;
   }
 }
+
+/** Whether a workflow run of `head` has not ended (`runUnended`), an answer that does not say counting as such a run. */
+export const readRunUnended = async (read: GhRead, head: string): Promise<boolean> => (await runUnended(read, head)) ?? true;
 
 /** Reads the runs of GitHub's Actions on `head` through the person's `gh`, and judges them (`headRunsOf`). A call that fails gives a hold with its sentence. */
 export async function readHeadRuns(read: GhRead, head: string): Promise<HeadRuns> {

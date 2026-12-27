@@ -35,8 +35,10 @@ interface Told {
  * way. For one that waits for the record to be mended it is the reason of the
  * first line that was not read, since a line's number moves with every block
  * above it, and the hold's sentence where the worktree's record has no such
- * line, as where the branch's head alone holds what holds it. For an hour of
- * failed reads it is the hour, by its first failed read.
+ * line, as where the branch's head alone holds what holds it. For a check the
+ * merge needs it is the sentence too, which names the check or the workflow
+ * and says how it stands. For an hour of failed reads it is the hour, by its
+ * first failed read.
  */
 const HOLDS: Readonly<Record<PersonHold, Told>> = {
   call: { says: "GitHub did not merge the pull request", standing: false, apart: (_, held) => (held === null ? null : heldBefore(held)) },
@@ -50,6 +52,10 @@ const HOLDS: Readonly<Record<PersonHold, Told>> = {
   method: { says: "GitHub allows no merge method on the base", standing: true },
   folder: { says: "The work item's worktree is gone, so the merge is yours", standing: true },
   branch: { says: "The work item's branch is gone, so the merge is yours", standing: true },
+  head: { says: "The pull request is not at the branch's commit", standing: false },
+  several: { says: "The branch has more than one open pull request", standing: true },
+  check: { says: "A check the merge needs waits for you", standing: false, apart: (_, held) => (held === null ? null : heldBefore(held)) },
+  queue: { says: "GitHub's merge queue let the pull request go", standing: false },
   unread: { says: "For an hour Owlery could not read what the merge needs", standing: true, apart: ({ pullRequest }) => pullRequest?.unreadSince ?? null },
 };
 

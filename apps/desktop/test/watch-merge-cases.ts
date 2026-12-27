@@ -83,6 +83,14 @@ const routingOf = (worktree: string): string => git(worktree, "ls-tree", "-r", "
 
 const delegatedWork = world(delegatedCleared);
 
+/** GitHub's answers for an open pull request whose merge it took: in its merge queue, set to merge by itself, and neither, as where the queue let it go. */
+export const QUEUE = Object.fromEntries(
+  Object.entries({ holds: [true, null], auto: [false, { enabledAt: "2026-12-27T10:00:00Z" }], letGo: [false, null] }).map(([name, [isInMergeQueue, autoMergeRequest]]) => [name, JSON.stringify({ data: { repository: { pullRequest: { state: "OPEN", isInMergeQueue, autoMergeRequest } } } })]),
+) as Record<"holds" | "auto" | "letGo", string>;
+
+/** An ended check run of the name and conclusion given, as `checks-<number>` lists it. */
+export const checkRun = (name: string, conclusion: string): Record<string, unknown> => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: null, workflowName: name });
+
 /**
  * A stand-in for the person's `gh`, in a folder of its own under `base`, that
  * notes each call as the name of the folder it runs in and its arguments, and
@@ -91,7 +99,8 @@ const delegatedWork = world(delegatedCleared);
  * `base-<number>` holds, a draft where `draft-<number>` stands, until a `pr merge` of it
  * went through, at the head of the worktree it runs in, or at the one
  * `head-<number>` holds, its check
- * `inspection` passed, or running where `running-<number>` stands, and
+ * `inspection` passed, or running where `running-<number>` stands, or its
+ * whole list of checks as `checks-<number>` holds it (`checkRun`), and
  * holds while `view-held-<number>` stands until
  * `view-released-<number>` does, and fails with exit 1 while `view-fails-<number>` stands, after that hold. The read of
  * the base alone (`pr view <address> --json baseRefName`) holds while
@@ -107,7 +116,11 @@ const delegatedWork = world(delegatedCleared);
  * merges nothing where that stands, ends well with nothing merged where
  * `took-<number>` stands, and fails though it merged where `cut-<number>`
  * stands, and where `lost-<number>` stands each `pr view` of the number fails
- * from then on, until `view-fails-<number>` is taken away. `repo view` gives every method allowed and merge as the
+ * from then on, until `view-fails-<number>` is taken away. A merge GitHub took
+ * stands in its merge queue (`src/daemon/merge-queue.ts`), or in what `queue`
+ * holds (`QUEUE`), and that read fails while `queue-fails` stands. `pr list`
+ * gives no open pull request of the branch, or those `list` holds, or fails
+ * while `list-fails` stands, and `pr edit` changes nothing. `repo view` gives every method allowed and merge as the
  * person's default, or fails with exit 1 while `repo-fails` stands; the rules on a branch allow a squash alone, or say what
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
@@ -149,14 +162,16 @@ function mergeGh(base: string) {
       '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; dr=false; [ ! -e "$d/draft-$n" ] || dr=true',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$dr" "$(cat "$d/head-$n" 2>/dev/null || git rev-parse HEAD)" "$b" "$r" ;;`,
+      '    l="[{\\"__typename\\":\\"CheckRun\\",\\"name\\":\\"inspection\\",$r,\\"detailsUrl\\":null,\\"workflowName\\":\\"inspection\\"}]"; [ ! -e "$d/checks-$n" ] || l=$(cat "$d/checks-$n")',
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":%s}\\n' "$n" "$3" "$s" "$dr" "$(cat "$d/head-$n" 2>/dev/null || git rev-parse HEAD)" "$b" "$l" ;;`,
       '  "pr merge") n=${3##*/}',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
       '    if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/took-$n" ] || exit 0',
       '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls"; if [ -e "$d/cut-$n" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
-      '  "pr list") echo "[]" ;;',
-      `  "api graphql") case "$*" in *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
+      '  "pr list") if [ -e "$d/list-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/list" ]; then cat "$d/list"; else echo "[]"; fi ;;',
+      '  "pr edit") ;;',
+      `  "api graphql") case "$*" in *"query MergeQueue("*) if [ -e "$d/queue-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/queue" ]; then cat "$d/queue"; else echo '${QUEUE.holds}'; fi ;; *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["squash"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs" ]; then cat "$d/runs"; else echo \'{"total_count":0,"workflow_runs":[]}\'; fi ;;',

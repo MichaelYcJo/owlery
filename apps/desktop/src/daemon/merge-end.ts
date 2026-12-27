@@ -19,10 +19,11 @@ export interface MergeCall {
   failed: string | null;
 }
 
-/** The hold of a call no read has found merged, and whether it waits for the person (`PullRequest.personHold`). */
+/** The hold of a call no read has found merged, whether it waits for the person (`PullRequest.personHold`), and `took` only where GitHub took the merge, so each later read asks whether GitHub still has it in hand (`merge-queue.ts`). */
 export interface OpenAfter {
   held: string;
-  personHold?: Extract<PersonHold, "call">;
+  personHold?: Extract<PersonHold, "call" | "queue">;
+  took?: true;
 }
 
 /** What a read after a call found: the pull request merged or closed, as that read gave it; still open, with its hold; or nothing, with the hold that says so, where the read failed. */
@@ -36,6 +37,12 @@ export const CLOSE_ASKS_AGAIN = "Owlery asks again at each read of the release's
 
 /** What the hold of a work item's merge that waits for the end of another ends with (`merge-turns.ts#unreadSays`): the person's own way, which that wait does not hold. */
 export const PRESS_ASKS = `"Merge" in the work item's view asks at once.`;
+
+/** The hold of a merge GitHub took and holds the pull request open for, which is no wait for the person. */
+export const TOOK_SAYS = "GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks.";
+
+/** The hold of a merge GitHub took and let go, a work item's or a release's, which is the person's. It names no "Merge" of the work item's view, since that press takes a merge GitHub only queues for one it made. */
+export const LET_GO_SAYS = "GitHub took Owlery's merge, and the pull request is open now in no merge queue and not set to merge by itself, so the merge is left to you. Put it back in the queue or merge it on GitHub. Owlery asks again by itself only once the head or the checks change.";
 
 /** The first line of a thrown value, with no full stop at its end. */
 export const failedLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
@@ -67,9 +74,9 @@ function requiredSays({ base, required }: MergeCall, after: Pick<Viewed, "list" 
   return ofApp.length === 0 ? null : `The rules on ${base} count ${named(ofApp)} from one GitHub App alone, and Owlery's read does not say which app a run came from, so that may be a reason.`;
 }
 
-/** The hold of a pull request that a read after the call reads open (M2, M3 and M7): where the call ended with 0, that GitHub took it, which is no wait for the person; and otherwise `gh`'s line, what the reads show of the required checks, and `again`, when it is asked again. Where that read shows another head than the call named, GitHub refused a head that is no longer there, which the next read judges by itself: the hold says so in place of `again`, and is no wait for the person. */
+/** The hold of a pull request that a read after the call reads open (M2, M3 and M7): where the call ended with 0, that GitHub took it, which is no wait for the person while GitHub has it in hand; and otherwise `gh`'s line, what the reads show of the required checks, and `again`, when it is asked again. Where that read shows another head than the call named, GitHub refused a head that is no longer there, which the next read judges by itself: the hold says so in place of `again`, and is no wait for the person. */
 export function openAfter(call: MergeCall, after: Pick<Viewed, "head" | "list" | "listCount">, again: string): OpenAfter {
-  if (call.failed === null) return { held: "GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks." };
+  if (call.failed === null) return { held: TOOK_SAYS, took: true };
   const failed = `Owlery's merge did not go through: ${call.failed}.`;
   if (after.head !== call.head) return { held: `${failed} The pull request's head is no longer the one Owlery asked to merge, and Owlery judges the one it has now at its next read.` };
   return { held: [failed, requiredSays(call, after), again].filter((each) => each !== null).join(" "), personHold: "call" };
@@ -86,14 +93,15 @@ export async function mergeBecame(read: () => Promise<Viewed>, call: MergeCall, 
   return after.state === "open" ? { is: "open", ...openAfter(call, after, again) } : after.state === "merged" ? { is: "merged", after } : { is: "closed", after };
 }
 
-/** One call kept of a pull request that declares no work item: the head and the checks it was asked at, whether it ended with 0, and the sentence of its unread end, or null once a read of the pull request has answered. */
+/** One call kept of a pull request that declares no work item: the head and the checks it was asked at, whether it ended with 0, the sentence of its unread end, or null once a read of the pull request has answered, and whether the last read of the queue that answered found the merge let go. */
 interface KeptCall {
   asks: string;
   took: boolean;
   unread: string | null;
+  letGo?: boolean;
 }
 
-/** The last call of each merge of a release's close, by the pull request's address, in memory alone, so a pull request GitHub took a merge of is asked no second one at the same head and checks, and an end no read has given is said until one does. The watch keeps its own by the work item (`pull-request-watch.ts#MergeAsk`). */
+/** The last call of each merge of a release's close, by the pull request's address, in memory alone, so a pull request GitHub took a merge of is asked no second one at the same head and checks, whether GitHub still has it in hand or let it go, and an end no read has given is said until one does. The watch keeps its own by the work item (`pull-request-watch.ts#MergeAsk`). */
 export class MergeCalls {
   private readonly calls = new Map<string, KeptCall>();
 
@@ -117,5 +125,12 @@ export class MergeCalls {
   took(url: string, asks: string): boolean {
     const call = this.calls.get(url);
     return call?.took === true && call.asks === asks;
+  }
+
+  /** Takes what a read of the queue said of a merge GitHub took (`merge-queue.ts#QueueRead`), and gives whether GitHub let it go: as the last read that answered found it, where this one did not. */
+  letGo(url: string, read: "holds" | "let-go" | "unread"): boolean {
+    const call = this.calls.get(url);
+    if (call !== undefined && read !== "unread") call.letGo = read === "let-go";
+    return call?.letGo === true;
   }
 }

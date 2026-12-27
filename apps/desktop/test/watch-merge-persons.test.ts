@@ -1,0 +1,247 @@
+// layer: daemon
+// The holds of a merge the person gave Owlery that take more than the values
+// of one read (*Scope* items 1 and 3 of #2016; the rows `head`, `several`,
+// `check` and `queue` of H1, S5, S10 and S11), on a daemon over real clones:
+// a pull request at another commit than the branch, a second pull request of
+// the branch, a check that judges nothing or that GitHub does not list, and a
+// merge GitHub took and then let go; and two sentences that said something
+// untrue of such a merge, an inspection git failed to read and the records of
+// a hotfix that never had one. The stand-in for `gh` is
+// `watch-merge-cases.ts`'s, so nothing reaches GitHub. What each hold is, from
+// values alone, stands in `pull-request-owed.test.ts`, `merge-holds.test.ts`
+// and `merge-queue.test.ts`, what a failed read keeps of it in
+// `pull-request-watch.test.ts`, and what is told of it in `merge-left.test.ts`.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { PR_FILE } from "../src/daemon/chain/record-names";
+import { severalSays } from "../src/daemon/chain/says";
+import { LET_GO_SAYS, TOOK_SAYS } from "../src/daemon/merge-end";
+import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
+import { READS_AGAIN } from "../src/daemon/pull-request-watch";
+import { LAST_READ_FAILED } from "../src/shared/merge-left";
+import type { PullRequest } from "../src/shared/protocol-github";
+import { bareRemote, client } from "./chain-run";
+import { commitAll, head, write } from "./chain-work-item";
+import { noticeStandIn } from "./notice-stand-in";
+import { branchOf, git } from "./repositories";
+import { pause, until } from "./waits";
+import { QUEUE, checkRun, cleanups, failingGit, urlOf, watching } from "./watch-merge-cases";
+
+type World = Awaited<ReturnType<typeof watching>>;
+
+/** The first work item's pull request and state, as the newest lists carry them: what the line and the build that waits read. */
+const line = ({ c, first }: Pick<World, "c" | "first">) => {
+  const item = c.workItem(first.id)!;
+  const { held, personHold, heldForPerson } = item.pullRequest!;
+  return { held, personHold, heldForPerson, why: item.state?.why };
+};
+/** Has the daemon read each pull request again, and gives what the lists hold once that turn ended. */
+async function readAgain(w: Pick<World, "c" | "first">, requestId: number): Promise<ReturnType<typeof line>> {
+  w.c.send({ type: "readLists", requestId });
+  await w.c.message("done", (m) => m.requestId === requestId);
+  return line(w);
+}
+const merged = (w: World) => w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+/** Waits until a read of the first work item's pull request judged its merge. */
+const firstRead = (w: World) => w.c.until(() => ([undefined, NEXT_READ_SAYS].includes(w.c.workItem(w.first.id)?.pullRequest?.held ?? undefined) ? undefined : true));
+/** The calls of the first work item's merge. */
+const merges = (w: World): string[] => w.callsIn(w.first).filter((call) => call.startsWith("pr merge"));
+/** The first work item's pull request as `gh pr list` gives it, or another of the branch. */
+const listed = (w: World, number: number): Record<string, unknown> => ({ number, url: urlOf(number), headRefOid: head(w.first.worktree), body: "", isCrossRepository: false });
+/** Commits a closing record of the work item, its report, which leaves its inspection cleared, and gives the commit. */
+function recordCommit(w: World, words: string): string {
+  const inspection = git(w.first.worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/inspection.md"))!;
+  write(w.first.worktree, join(inspection, "..", PR_FILE), `${words}\n`);
+  commitAll(w.first.worktree, `docs: ${words}`);
+  return head(w.first.worktree);
+}
+
+describe("a pull request at another commit than the branch (H1's head, S5)", () => {
+  const apart = (from: string, to: string): string => `The pull request's head ${from.slice(0, 7)} is not the branch's head ${to.slice(0, 7)}, so Owlery does not merge it until the two are one commit.`;
+
+  it("waits for nobody while GitHub still names an older commit of the branch than the one Owlery pushed, and is the person's once the branch or the pull request moved past it with nothing at work, until the two are one commit", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("running-2"), gh.set("behind", "0")));
+    await firstRead(w);
+    const remote = bareRemote(w.made.base, w.made.repo);
+    const old = head(w.first.worktree);
+    const sent = recordCommit(w, "a note");
+    // Owlery pushes the head to the branch's pull request, and GitHub goes on naming the commit before it.
+    w.gh.set("head-1", old);
+    w.gh.set("list", JSON.stringify([{ ...listed(w, 1), headRefOid: old }]));
+    w.gh.unset("running-1");
+    expect(await w.c.asked({ type: "openPullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestOpened", opened: false });
+    expect(git(remote, "rev-parse", `refs/heads/${branchOf(w.first)}`).trim()).toBe(sent);
+    for (const requestId of [2, 3]) expect(await readAgain(w, requestId)).toMatchObject({ held: apart(old, sent), personHold: undefined, heldForPerson: undefined });
+    // A commit nobody pushed: nothing here pushes it by itself.
+    const mine = recordCommit(w, "a second note");
+    w.gh.set("head-1", sent);
+    expect(await readAgain(w, 4)).toEqual({ held: apart(sent, mine), personHold: "head", heldForPerson: true, why: "merge" });
+    // A commit made elsewhere, which the clone does not hold.
+    w.gh.set("head-1", "b".repeat(40));
+    expect(await readAgain(w, 5)).toEqual({ held: apart("b".repeat(40), mine), personHold: "head", heldForPerson: true, why: "merge" });
+    expect(merges(w)).toEqual([]);
+    w.gh.unset("head-1");
+    w.gh.set("list", JSON.stringify([listed(w, 1)]));
+    w.c.send({ type: "readLists", requestId: 6 });
+    await merged(w);
+  });
+});
+
+describe("a second pull request of the branch (H1's several)", () => {
+  it("is the person's, through a list that fails, until GitHub lists one again", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("running-2"), gh.set("behind", "0")));
+    await firstRead(w);
+    recordCommit(w, "a note");
+    w.gh.set("list", JSON.stringify([listed(w, 1), listed(w, 7)]));
+    w.gh.unset("running-1");
+    const several = { held: severalSays, personHold: "several", heldForPerson: true, why: "merge" };
+    expect(await readAgain(w, 1)).toEqual(several);
+    w.gh.set("list-fails");
+    expect(await readAgain(w, 2)).toEqual(several);
+    expect(merges(w)).toEqual([]);
+    w.gh.unset("list-fails");
+    w.gh.set("list", JSON.stringify([listed(w, 1)]));
+    w.c.send({ type: "readLists", requestId: 3 });
+    await merged(w);
+  });
+});
+
+describe("a check the merge needs that will not judge (H1's check)", () => {
+  it("is the person's at the read that finds it judged nothing, and ends at the read that finds it passed", async () => {
+    const w = await watching((gh) => (gh.set("checks-1", JSON.stringify([checkRun("inspection", "NEUTRAL")])), gh.set("running-2"), gh.set("behind", "0")));
+    await firstRead(w);
+    expect(line(w)).toEqual({ held: "The check inspection on the pull request's head judged nothing, as a draft's or a hotfix branch's result does, so Owlery does not merge it until a run of it judges the work.", personHold: "check", heldForPerson: true, why: "merge" });
+    w.gh.unset("checks-1");
+    w.c.send({ type: "readLists", requestId: 1 });
+    await merged(w);
+  });
+
+  it("is the person's where GitHub does not list it, once a read a rest wait later finds the same with no run left to end, stays so at a daemon that starts again, and ends once GitHub lists it", async () => {
+    const REST = 200;
+    const runs = (status: string): string => JSON.stringify({ total_count: 1, workflow_runs: [{ id: 1, workflow_id: 1, name: "inspection", event: "pull_request", status, conclusion: status === "completed" ? "success" : null, run_attempt: 1, created_at: "2026-12-27T10:00:00Z" }] });
+    const w = await watching((gh) => (gh.set("checks-1", JSON.stringify([checkRun("lint", "SUCCESS")])), gh.set("runs", runs("in_progress")), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, { prRestPollMs: REST });
+    await firstRead(w);
+    const held = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it until one does.";
+    const waits = { held, personHold: undefined, heldForPerson: true };
+    expect(line(w)).toMatchObject(waits);
+    await pause(REST, "a rest wait, after which a check GitHub has not listed may wait for the person");
+    // A run of the head may list the check yet.
+    expect(await readAgain(w, 1)).toMatchObject(waits);
+    w.gh.set("runs", runs("completed"));
+    const persons = { held, personHold: "check", heldForPerson: true, why: "merge" };
+    expect(await readAgain(w, 2)).toEqual(persons);
+    await w.d.close();
+    const again = await client(await w.start({ gh: w.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
+    await again.message("ready");
+    const next = { ...w, c: again };
+    expect(await readAgain(next, 3)).toEqual(persons);
+    expect(merges(w)).toEqual([]);
+    w.gh.unset("checks-1");
+    again.send({ type: "readLists", requestId: 4 });
+    await merged(next);
+  });
+});
+
+describe("a merge GitHub took (H1's queue, S10, S11)", () => {
+  const ALL = { held: TOOK_SAYS, personHold: undefined, heldForPerson: undefined };
+  const LET_GO = { held: LET_GO_SAYS, personHold: "queue", heldForPerson: true, why: "merge" };
+
+  it("stays as it was taken while a queue holds it, it is set to merge by itself or the read of the queue fails, and is the person's once GitHub let it go, told once, through a daemon that starts again and a queue that takes it back, with one merge asked in all", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-merge-persons-"));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    const program = noticeStandIn(folder);
+    const options = { noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier };
+    const w = await watching((gh) => (gh.set("took-1"), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, options);
+    await firstRead(w);
+    expect(line(w)).toMatchObject(ALL);
+    let requestId = 0;
+    const reads = (from: Pick<World, "c" | "first">) => readAgain(from, (requestId += 1));
+    expect(await reads(w)).toMatchObject(ALL);
+    w.gh.set("queue", QUEUE.auto);
+    expect(await reads(w)).toMatchObject(ALL);
+    w.gh.set("queue", QUEUE.letGo);
+    w.gh.set("queue-fails");
+    expect(await reads(w)).toMatchObject(ALL);
+    // The window leaves, so the daemon tells the person.
+    const leaves = async (c: World["c"]): Promise<void> => {
+      const closed = new Promise<void>((resolve) => c.socket.once("close", () => resolve()));
+      c.socket.close();
+      await closed;
+    };
+    await leaves(w.c);
+    await w.d.close();
+    w.gh.unset("queue-fails");
+    const second = await w.start({ gh: w.gh.gh, prPollMs: 100, prRestPollMs: 100, ...options });
+    await until(() => (program.said().flat().length > 0 ? true : undefined), "the notice that the queue let the merge go");
+    const c = await client(second, cleanups);
+    await c.message("ready");
+    const next = { ...w, c };
+    expect(line(next)).toEqual(LET_GO);
+    // A read of the queue that fails leaves it the person's, and one that finds it back in the queue does not.
+    w.gh.set("queue-fails");
+    expect(await reads(next)).toEqual(LET_GO);
+    w.gh.unset("queue-fails");
+    w.gh.set("queue", QUEUE.holds);
+    await c.until(() => (line(next).held === TOOK_SAYS ? true : undefined));
+    expect(line(next)).toMatchObject(ALL);
+    expect(program.said().flat()).toEqual([{ title: "First work", body: "GitHub's merge queue let the pull request go" }]);
+    expect(merges(w)).toHaveLength(1);
+  });
+
+  it("asks again by itself after GitHub let it go only where the head or the checks changed", async () => {
+    const w = await watching((gh) => (gh.set("took-1"), gh.set("queue", QUEUE.letGo), gh.set("running-2"), gh.set("behind", "0")));
+    await firstRead(w);
+    expect(await readAgain(w, 1)).toEqual(LET_GO);
+    expect(await readAgain(w, 2)).toEqual(LET_GO);
+    expect(merges(w)).toHaveLength(1);
+    w.gh.set("checks-1", JSON.stringify([checkRun("inspection", "SUCCESS"), checkRun("lint", "SUCCESS")]));
+    w.gh.unset("took-1");
+    w.c.send({ type: "readLists", requestId: 4 });
+    await merged(w);
+    expect(merges(w)).toHaveLength(2);
+  });
+});
+
+describe("two sentences that said something untrue of the merge", () => {
+  it("says that git failed where it fails at the inspection, and not that none is cleared, keeps the hold that stood, and counts the read as failed", async () => {
+    const w = await watching((gh) => (gh.set("draft-1"), gh.set("running-2"), gh.set("behind", "0")));
+    await firstRead(w);
+    const draft = "The pull request is a draft, and Owlery merges none until it is marked ready for review.";
+    expect(line(w)).toMatchObject({ held: draft, personHold: "draft" });
+    const end = failingGit(w.made.base, 'case "$*" in *inspection.md*) fails ;; esac; if [ "$*" = "cat-file --batch" ]; then given=$(cat); case "$given" in *inspection.md*) fails ;; esac; printf \'%s\\n\' "$given" | "$real" "$@"; exit; fi');
+    const unread = `Owlery could not read the clone for the merge, so it does not merge the pull request: fatal: the disk is gone. ${READS_AGAIN}`;
+    expect(await readAgain(w, 1)).toMatchObject({ held: `${draft}${LAST_READ_FAILED}${unread}`, personHold: "draft" });
+    w.gh.unset("draft-1");
+    expect(await readAgain(w, 2)).toMatchObject({ held: unread, personHold: undefined, heldForPerson: undefined });
+    expect(merges(w)).toEqual([]);
+    end();
+    w.c.send({ type: "readLists", requestId: 3 });
+    await merged(w);
+  });
+
+  it("waits for an inspection, and asks for no records to be put right, at a head with no directory of the work item that a hotfix press sent, and asks for them where the pull request was opened otherwise", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("running-2"), gh.set("behind", "0")));
+    await firstRead(w);
+    await w.d.close();
+    git(w.first.worktree, "rm", "-r", "--quiet", "agentory/threads");
+    git(w.first.worktree, "commit", "--quiet", "--message", "fix: a hotfix with no records");
+    const sent = head(w.first.worktree);
+    const started = async (hotfixPullRequests: { workItemId: number; branch: string; number: number; url: string; at: number }[]) => {
+      const store = JSON.parse(readFileSync(w.file, "utf8")) as { repositories: { hotfixPullRequests?: unknown; workItems: { id: number; pullRequest: PullRequest }[] }[] };
+      const repository = store.repositories[0]!;
+      const pull = repository.workItems.find(({ id }) => id === w.first.id)!;
+      pull.pullRequest = { ...pull.pullRequest, head: sent, pushed: sent };
+      writeFileSync(w.file, JSON.stringify({ ...store, repositories: [{ ...repository, hotfixPullRequests }] }), { mode: 0o600 });
+      const d = await w.start({ gh: w.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 });
+      const c = await client(d, cleanups);
+      await c.message("ready");
+      const read = await readAgain({ ...w, c }, 1);
+      await d.d.close();
+      return read;
+    };
+    expect(await started([{ workItemId: w.first.id, branch: branchOf(w.first), number: 1, url: urlOf(1), at: 1 }])).toMatchObject({ held: "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.", personHold: undefined, heldForPerson: undefined });
+    expect(await started([])).toMatchObject({ held: expect.stringMatching(/holds no directory/u) as string, personHold: "record" });
+  });
+});

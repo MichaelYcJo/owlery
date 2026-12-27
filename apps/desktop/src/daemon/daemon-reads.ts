@@ -513,13 +513,18 @@ export class ReadsSubject {
     return verdict === null ? null : { ...verdict, says: cutText(verdict.says) };
   }
 
-  /** The inspection a head of the work item's branch holds, read in `place`, or, where the caller gives none, in the place of the work item's records now (`daemon-record.ts#RecordSubject.placeOf`), its sentence cut at `daemon-text.ts#STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none and where git could not say, which the log then says. */
+  /** The inspection a head of the work item's branch holds, read in `place`, or, where the caller gives none, in the place of the work item's records now (`daemon-record.ts#RecordSubject.placeOf`), its sentence cut at `daemon-text.ts#STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none. It throws where git could not say. */
+  async inspectionRead(item: Held["item"], head: string, place?: RecordPlace | null): Promise<Inspection | null> {
+    const held = this.store.workItem(item.id);
+    const at = place !== undefined ? place : held === undefined ? null : this.record.placeOf(held);
+    const inspection = await workItemInspection(item, head, this.workflowOf, at);
+    return inspection?.why ? { ...inspection, why: cutText(inspection.why) } : inspection;
+  }
+
+  /** The inspection `inspectionRead` gives, or null too where git could not say, which the log then says. */
   async inspectionOf(item: Held["item"], head: string, place?: RecordPlace | null): Promise<Inspection | null> {
     try {
-      const held = this.store.workItem(item.id);
-      const at = place !== undefined ? place : held === undefined ? null : this.record.placeOf(held);
-      const inspection = await workItemInspection(item, head, this.workflowOf, at);
-      return inspection?.why ? { ...inspection, why: cutText(inspection.why) } : inspection;
+      return await this.inspectionRead(item, head, place);
     } catch (error) {
       console.error(`the inspection of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;

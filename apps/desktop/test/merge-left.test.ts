@@ -77,13 +77,13 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
 
   it("reads a hold as the same one where a later read failed and says so after it (#2016, S9)", () => {
     const failed = `${LAST_READ_FAILED}no.`;
-    for (const personHold of ["call", "record"] as const) {
+    for (const personHold of ["call", "record", "check"] as const) {
       const held = on({ personHold, held: "The hold." });
       expect(run(OPEN, held, OPEN, on({ personHold, held: `The hold.${failed}` })).map((each) => each.length), personHold).toEqual([1, 0, 0]);
     }
   });
 
-  it.each(["into", "draft", "local", "method", "folder", "branch"] as const)("is raised once for the hold %s, whatever the head, over a push, a check, and the hold gone and back, and again only for another reason (#2016, S3)", (personHold) => {
+  it.each(["into", "draft", "local", "method", "folder", "branch", "several"] as const)("is raised once for the hold %s, whatever the head, over a push, a check, and the hold gone and back, and again only for another reason (#2016, S3)", (personHold) => {
     const holds = (head: string) => on({ personHold, heldForPerson: true, held: "A hold.", head });
     const [first, pushed] = [holds(HEAD), holds("9".repeat(40))];
     const says = { ...CALL_SAYS, body: mergeLeftSays(first.pullRequest) };
@@ -93,6 +93,26 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(first, first, OPEN, pushed)).toEqual([[], [], []]);
     // Another pull request of the work item is another.
     expect(run(OPEN, first, on({ personHold, held: "A hold.", url: "https://github.com/o/r/pull/13" }))).toEqual([[says], [says]]);
+  });
+
+  it.each([
+    ["head", "The pull request is not at the branch's commit"],
+    ["check", "A check the merge needs waits for you"],
+    ["queue", "GitHub's merge queue let the pull request go"],
+  ] as const)("is raised once at each head for the hold %s, and not where it went and came back there, as at a check that ran again or a queue that took the pull request back (#2016, S3)", (personHold, body) => {
+    const holds = (head: string) => on({ personHold, heldForPerson: true, held: "A hold.", head });
+    const [first, moved, again] = [holds(HEAD), holds("9".repeat(40)), holds("8".repeat(40))];
+    const says = { ...CALL_SAYS, body };
+    expect(run(OPEN, first, first, on({ checks: "pending" }), first, on({ held: "GitHub took it." }), first)).toEqual([[says], [], [], [], [], []]);
+    expect(run(OPEN, first, moved, OPEN, moved, again)).toEqual([[says], [says], [], [], [says]]);
+    // A daemon that starts again holds it in its first lists.
+    expect(run(first, OPEN, first)).toEqual([[], []]);
+  });
+
+  it("is raised again at the same head for another check that will not judge, after the first one's hold ended (#2016, S3)", () => {
+    const holds = (held: string) => on({ personHold: "check", heldForPerson: true, held });
+    const says = { ...CALL_SAYS, body: "A check the merge needs waits for you" };
+    expect(run(OPEN, holds("The check inspection judged nothing."), OPEN, holds("The check suite was skipped."))).toEqual([[says], [], [says]]);
   });
 
   it("is raised once for a step left for the person, over a push and a check, and again for one left after they took it (#2016, S3)", () => {

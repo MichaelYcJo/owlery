@@ -7,7 +7,7 @@
 // run of the head has still to end, which the turn of a base reads (#1903).
 import { describe, expect, it } from "vitest";
 import type { GhRead } from "../src/daemon/check-output";
-import { headRunsOf, readHeadRuns, readRunUnended } from "../src/daemon/head-runs";
+import { headRunsOf, readHeadRuns, readRunUnended, runUnended } from "../src/daemon/head-runs";
 
 const HEAD = "b".repeat(40);
 
@@ -103,5 +103,10 @@ describe("whether a run of the head has not ended, for the turn of a base (#1903
 
   it("counts as so where the call fails, or the answer is no list of runs or lists fewer than stand", async () => {
     for (const bad of [new Error("HTTP 502"), "<html>", {}, answer([], 101), answer([null]), { workflow_runs: [] }, { total_count: 0 }]) expect(await readRunUnended(gh(bad), HEAD), String(bad)).toBe(true);
+  });
+
+  it("says that GitHub did not answer, in place of either, where a check that stays unlisted asks it (#2016)", async () => {
+    for (const bad of [new Error("HTTP 502"), "<html>", {}, answer([], 101), answer([null])]) expect(await runUnended(gh(bad), HEAD), String(bad)).toBeNull();
+    expect([await runUnended(gh(answer([run(1, 10, "check", "queued", null)])), HEAD), await runUnended(gh(answer([])), HEAD)]).toEqual([true, false]);
   });
 });

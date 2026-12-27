@@ -95,6 +95,7 @@ describe("the end of the watch's merge (#1641)", () => {
   it("says GitHub took the merge where the call ended with 0 and the pull request is open, with no wait for the person, and asks no second one at the same head and checks (M7)", async () => {
     const w = await alone(["took-1"]);
     expect((await heldAs(w, TOOK))?.personHold).toBeUndefined();
+    // GitHub's merge queue has the pull request, as the stand-in answers the read of it (`watch-merge-persons.test.ts` holds its other answers).
     await readAgain(w, 7);
     expect([pull(w)?.held, merges(w).length]).toEqual([TOOK, 1]);
   });
