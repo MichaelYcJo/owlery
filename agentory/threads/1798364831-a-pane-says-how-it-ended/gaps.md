@@ -13,14 +13,16 @@ state: open
 unverified: 2
 item: S7 on the real path: an agent that a session of Claude Code left in the background asks for a permission, the pane waits with what it asks, and takes back its state once the agent goes on. No recording holds such an ask, so its form is the hooks reference's
 answerer: before the preflight: the orchestrator, beside phase 4's run on the real path, by skills/implement/before-the-preflight.md Orchestrator: the runs on the real path
-state: open
+state: closed
+closure: ran `zsh run.sh`, a driver of the built app, at `7ba753e449748deb0c81a0c7a477efc60ebfec62`: exit 0. It was the built app with a session of Claude Code on Haiku, in a repository made for the run. An agent asked to run a command, the pane read `waiting` with the tool `Bash` and its line "Needs you", the command ran once it was allowed, and the pane left its wait at the agent's next event. An ask of the session's own to start an agent ended at that agent's start.
 ```
 
 ```aicd
 unverified: 3
 item: S1, S3, S4, S5 and S9 on the real path, and S13 or S15 of an archived pane: with a session of Claude Code that leaves an agent in the background, the line, the tab, the count and the notification read it, the close asks, the window's close and return change nothing, and the archived pane's last line says how it ended
 answerer: before the preflight: the orchestrator, by phase 4's run on the real path, by skills/implement/before-the-preflight.md Orchestrator: the runs on the real path
-state: open
+state: closed
+closure: ran `zsh run.sh`, a driver of the built app, at `7ba753e449748deb0c81a0c7a477efc60ebfec62`: exit 0. It was the same run. With an agent left behind, the line and the tab read "Working", the close and "Restart Daemon…" named the agent, a page that came back read the same, and the pane read finished once, after the turn on the agent's report. The archive's dialog named the pane with its agent, and the archived pane's last line was `[process exited with code 129 after Owlery ended it]`. A second run left two agents that ended 3 s apart, and the pane read finished once too. The window was drawn anew by a reload of the page, not closed.
 ```
 
 ## Not done
@@ -32,7 +34,7 @@ state: open
 - **An agent whose permission was given and whose tool runs long keeps the pane waiting until that tool ends.** `frame/plan.md` *Alternatives considered* takes this with the rule that an agent moves the state only while it asks: no event tells that the person answered.
 - **A pane whose session asked to use a tool waits until that call ends, also after the person allowed it and while an agent works beside it.** No event tells that the person allowed the call. A call that starts an agent is the exception: that agent's start ends the wait. S6 of `frame/design.md` gives both.
 - **The start of an agent is read as the answer to the session's own ask to start one, whichever agent it is.** Where an agent of the session starts an agent of its own while the person still has that ask before them, the pane reads at work, and waits again at Claude Code's notification of the ask until the next event. `SubagentStart` names no call and no parent.
-- **Two calls of the session's own that ask at once share one wait, as before this work.** The end of the first ends it, and the second shows again at its notification alone.
+- **Two calls of the session's own that ask at once share one wait, as before this work.** The end of the first ends it, and the second shows again at its notification alone, until the next event of the session or of an agent. The run on the real path met it with two calls of `Agent` that both ask, and it is #2136.
 - **Where a session takes no report of an agent that ended, the pane reads at work for 5 seconds past that end,** and what is held back beside an agent stays held for them. No event says that no turn follows. A pane whose process ends in that time is offered as one whose work was cut.
 - **The dialogs call an agent that asks the person "still working".** The line and the pane say what it asks, and the close asks first all the same.
 - **An agent the turn's end does not name by its id, such as one a workflow runs, asks no longer once the session's turn ends.** The list Claude Code gives then names the workflow alone. A notification of the ask, which Claude Code sends without an agent's id, makes the pane wait again until the next event of the session or of an agent. Read in the code, with no recording of such an agent.
