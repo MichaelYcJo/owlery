@@ -61,11 +61,6 @@ export function rowEndNamed(row: unknown, answer: unknown): RowEnd {
   return { is, id, answer: line };
 }
 
-/** The press that ends a row of that kind, as `RowEnds.does` names it. */
-export function doesOf({ is }: RowEnd): RowEnds["does"][number] {
-  return is === "step" ? "take" : "answer";
-}
-
 /** The file of the work item's directory that holds the row, which its end is written in. */
 export function fileOf({ is }: RowEnd): string {
   return is === "memo" ? CLOSING_MEMO_FILE : RECORD_FILE;
