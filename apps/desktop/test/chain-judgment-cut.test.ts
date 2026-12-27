@@ -252,7 +252,7 @@ describe("a weighing cut between its write and its commit", () => {
     expect([orchestrators(), decisions.map(({ id, decided }) => [id, decided]), steps.map(({ id, does, state }) => [id, does, state])]).toEqual([0, [[1, WEIGHING]], [[2, STEP(1), "taken"]]]);
   });
 
-  it("is committed once where Owlery made it itself, which asks nobody (S2)", async () => {
+  it("is committed once where Owlery made it itself, with the cost it was answered, and asks nothing again (S2, #2015 S18)", async () => {
     const { worktree, id, next, orchestrated } = await cut(WEIGHS, { alone: true });
     // The one session is asked what the finding costs, and the next run asks nothing again.
     expect(orchestrated).toBe(1);
