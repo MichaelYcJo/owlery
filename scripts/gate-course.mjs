@@ -65,7 +65,7 @@
 // The gate runs no file slowed, waits on no reading of the load, and makes no
 // third run.
 //
-// A pull request that no work item names has no gate, so the job `reading` of
+// A pull request that no work item names has no gate record, so the job `reading` of
 // `.github/workflows/check.yml` runs `readingCourse` over it: the same course,
 // which reads the change from the pull request's base as a gate reads it from
 // its last run, and so runs the typecheck and the files the listing names, or
@@ -272,7 +272,7 @@ export function declared(/** @type {string} */ sha, /** @type {string} */ branch
   const head = `at the head ${sha.slice(0, 12)}`;
   if (naming.length === 1) return { word: "named", why: `${naming[0]} ${head} names the branch ${branch} in its one Branch row, so its work item's broad gate runs the test files` };
   const none = naming.length === 0 ? `No routing.md of ${THREADS}/ ${head} names the branch ${branch} in its one Branch row` : `${naming.join(" and ")} ${head} each name the branch ${branch}, which is not one work item`;
-  return { word: "none", why: `${none}, so no broad gate stands for this pull request` };
+  return { word: "none", why: `${none}, so no record of a broad gate stands for this pull request` };
 }
 
 /**
@@ -642,7 +642,7 @@ async function run(
       return rerun.status;
     }
     const changed = work.ref === null ? [] : changedPaths(work.ref);
-    // A file of that change that failed in the first run and passed in the second fails the gate whichever way the second run ended, so the line the next gate reads names it. A pull request has no next gate, and the sentence below names the file.
+    // A file of that change that failed in the first run and passed in the second fails the gate whichever way the second run ended, so the line the next gate reads names it. A pull request has no next gate: the first run's line names the file, and so does the sentence below where the second run passed.
     const heldFiles = found.files.filter((file) => !still.files.includes(file) && changed.includes(file));
     if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: still.files, held: where === null ? [] : heldFiles, load: loadOf(again, ended) }, second)) return 1;
     if (rerun.status !== 0) {

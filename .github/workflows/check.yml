@@ -9,8 +9,8 @@
 # the owner's Mac, so that pull request asks for no macOS runner and waits
 # on none (issue #1334). A pull request into a release branch that no work
 # item names, such as a release's settle or a move of the version, has no
-# such gate, so the job `reading` runs the typecheck and the test files that
-# read its change (issue #1651). On a pull request into `main`, for a change
+# record of a gate that a check could ask for, so the job `reading` runs the
+# typecheck and the test files that read its change (issue #1651). On a pull request into `main`, for a change
 # that is no document, the layers before the built app run in the shards of
 # `unit` and the built-app files in `app`, each of which keeps its times
 # record as an artifact of the run, and `changes` deals the shards' files by

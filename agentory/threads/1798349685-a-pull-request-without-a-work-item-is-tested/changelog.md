@@ -8,7 +8,7 @@ Issue #1318: three test files that start the built app failed with `ENOTEMPTY`, 
 
 ## A pull request with no work item runs the tests that read its change
 
-Issue #1651: a pull request into a release branch passed the check named `check` on GitHub with no test run. The tests of a work item run on the owner's Mac before it merges, so `check` left them out for every such pull request. Nothing asks for such a run of a pull request with no work item, such as a release's settle or a move of the version. On 2026-12-20 a move of the version broke a test and merged with `check` green, and the next work item met the failure. Nothing in the app changes.
+Issue #1651: a pull request into a release branch passed the check named `check` on GitHub with no test run. The tests of a work item run on the owner's Mac before it merges, so `check` left them out for every such pull request. Nothing on GitHub asks for such a run of a pull request with no work item, such as a release's settle or a move of the version. On 2026-12-20 a move of the version broke a test and merged with `check` green, and the next work item met the failure. Nothing in the app changes.
 
 - **Such a pull request now runs the type check and the test files that read what it changed, on GitHub, and `check` passes it only where they pass.** This holds for a change of documents alone too, where a test reads one of them, as tests read `docs/architecture.md`. The log says which files run and why. A file that fails runs once more, as in the run on the Mac.
 - **A work item's pull request still runs no test on GitHub, and neither does one that changes only documents no test reads.**

@@ -578,8 +578,8 @@ describe("the gate's refusals", () => {
     commitAll(copy.repo, "the base's work item");
     expect(asked("topic", head)).toEqual({ status: 0, stdout: "named\n", stderr: `agentory/threads/1-x/routing.md at the head ${head.slice(0, 12)} names the branch topic in its one Branch row, so its work item's broad gate runs the test files.\n`, pnpm: [] });
     expect(asked("fix/$(touch made)`touch made`;.*", head).stdout).toBe("named\n");
-    expect(asked("later", head)).toEqual({ status: 0, stdout: "none\n", stderr: `No routing.md of agentory/threads/ at the head ${head.slice(0, 12)} names the branch later in its one Branch row, so no broad gate stands for this pull request.\n`, pnpm: [] });
-    expect(asked("shared", head)).toEqual({ status: 0, stdout: "none\n", stderr: `agentory/threads/3-x/routing.md and agentory/threads/4-x/routing.md at the head ${head.slice(0, 12)} each name the branch shared, which is not one work item, so no broad gate stands for this pull request.\n`, pnpm: [] });
+    expect(asked("later", head)).toEqual({ status: 0, stdout: "none\n", stderr: `No routing.md of agentory/threads/ at the head ${head.slice(0, 12)} names the branch later in its one Branch row, so no record of a broad gate stands for this pull request.\n`, pnpm: [] });
+    expect(asked("shared", head)).toEqual({ status: 0, stdout: "none\n", stderr: `agentory/threads/3-x/routing.md and agentory/threads/4-x/routing.md at the head ${head.slice(0, 12)} each name the branch shared, which is not one work item, so no record of a broad gate stands for this pull request.\n`, pnpm: [] });
     for (const branch of ["twice", "spelt", "deeper", "topi", "opic", "t.pic", ".*", "fix/x", "docs/settle-release-1.0.0"]) expect(asked(branch, head).stdout, branch).toBe("none\n");
     expect(existsSync(join(copy.repo, "made"))).toBe(false);
   });
