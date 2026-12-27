@@ -103,6 +103,8 @@ describe("a look inside a submodule whose configuration names programs", () => {
     chmodSync(join(sub, "filtered.txt"), 0o644);
     persons(base, '[filter "shout"]\n\tclean = tr a-z A-Z\n');
     expect(await lookInside(repo)).toEqual([CLEAN]);
+    writeFileSync(join(sub, "filtered.txt"), "Other\n");
+    expect(await lookInside(repo)).toEqual([{ path: SUB, changes: [{ path: "sub/filtered.txt", status: "modified", tracked: true }], unread: [] }]);
   });
 
   it("names a file whose filter no configuration names as changed, as git does, and one as not compared where the submodule's configuration includes a file, which Owlery does not read (L4)", async () => {
@@ -126,16 +128,12 @@ describe("the settings of a submodule's own a look compares by (L3)", () => {
     expect(readFileSync(join(sub, "crlf.txt"), "utf8")).toBe("one\r\ntwo\r\n");
     utimesSync(join(sub, "crlf.txt"), 1_000_000_000, 1_000_000_000);
     expect(await lookInside(repo)).toEqual([CLEAN]);
-    git(sub, "config", "--unset", "core.autocrlf");
-    git(sub, "config", "core.eol", "crlf");
-    appendFileSync(join(sub, ".gitattributes"), "crlf.txt text\n");
     symlinkSync("a.txt", join(sub, "link"));
-    commits(sub, "a text and a link");
+    commits(sub, "a link");
     git(sub, "config", "core.symlinks", "false");
     rmSync(join(sub, "link"));
     git(sub, "checkout", "--", "link");
     expect(lstatSync(join(sub, "link")).isFile()).toBe(true);
-    utimesSync(join(sub, "crlf.txt"), 1_100_000_000, 1_100_000_000);
     expect(await lookInside(repo)).toEqual([CLEAN]);
     git(sub, "config", "core.fileMode", "false");
     chmodSync(join(sub, "a.txt"), 0o755);

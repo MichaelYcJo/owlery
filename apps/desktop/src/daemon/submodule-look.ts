@@ -71,7 +71,7 @@ export interface WholeLook extends SubmoduleLook {
 }
 
 /** The settings of a submodule's own configuration its look takes, by the names git prints them under. */
-const COPIED = ["core.autocrlf", "core.eol", "core.filemode", "core.ignorecase", "core.precomposeunicode", "core.sparsecheckout", "core.symlinks", "extensions.objectformat", "extensions.refstorage"];
+const COPIED = ["core.autocrlf", "core.filemode", "core.ignorecase", "core.precomposeunicode", "core.sparsecheckout", "core.symlinks", "extensions.objectformat", "extensions.refstorage"];
 
 /** What git keeps refs in, and what bounds the history it reads, of the folder that holds them. The look links to each. */
 const LINKED = ["refs", "reftable", "logs", "worktrees", "packed-refs", "shallow"];
