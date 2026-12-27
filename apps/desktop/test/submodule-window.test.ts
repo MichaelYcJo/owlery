@@ -91,10 +91,14 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     const place = `#changes .diff-file[data-path="${SUB}"]`;
     /** Whether a head of the tab holds the control that stages its whole file. */
     const stages = (selector: string): string => `!!document.querySelector('${selector} .file-head button[data-index-act="stage"]')`;
-    await app.click("#place-tabs .tab.changes .label");
-    await app.until(`document.querySelector("#changes .changes-bar select")`, "the work item's Changes tab");
-    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
-    await app.until(`document.querySelector('${place} .inside li') && ${NOTHING_READ}`, "the submodule's place, drawn");
+    /** Opens the Changes tab on the changes not staged, and waits for the submodule's place. */
+    const unstaged = async (): Promise<void> => {
+      await app.click("#place-tabs .tab.changes .label");
+      await app.until(`document.querySelector("#changes .changes-bar select")`, "the work item's Changes tab");
+      await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
+      await app.until(`document.querySelector('${place} .inside li') && ${NOTHING_READ}`, "the submodule's place, drawn");
+    };
+    await unstaged();
     /** The place's status, the files under it, whether it holds the control that stages it, a line of a hunk and "Open file". */
     const drawn = (): Promise<unknown> => value(`(() => { const file = document.querySelector('${place}'); return [file.querySelector(".file-head .status").textContent, [...file.querySelectorAll(".inside li")].map((row) => [row.querySelector(".status").textContent, row.querySelector(".path").textContent]), ${stages(place)}, file.querySelector(".cm-line") !== null, [...file.querySelectorAll(".file-head button.quiet")].some((button) => button.textContent === "Open file")]; })()`);
     expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], false, false, false]);
@@ -111,8 +115,7 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     await app.click("#place-tabs .tab.files .label");
     expect(await row()).toEqual(MARKED);
     expect(ran()).toEqual([]);
-    await app.click("#place-tabs .tab.changes .label");
-    await app.until(`!document.getElementById("changes").hidden && document.querySelector('${place} .inside li') && ${NOTHING_READ}`, "the submodule's place in the Changes tab again");
+    await unstaged();
 
     /** Commits a file inside the submodule, so its commit moves while `a.txt` stays changed, and has the tab read that. The git is a person's, and runs what the configuration names. */
     const moves = async (path: string): Promise<void> => {
