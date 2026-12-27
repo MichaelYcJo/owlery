@@ -148,12 +148,13 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     expect(item(2).chain?.waitsFor).toEqual([{ issue: 7, says: "#7 (Issue 7) has not merged into `main`", person: true }]);
   });
 
-  it("asks git of the record folders on an archived work item's branch once while that branch stands at one commit, whether or not one of them is the work item's, and searches again after a new commit and after a search git failed in (#2017, round 1)", async () => {
+  it("asks git of the record folders on an archived work item's branch once while that branch stands at one commit, whether one of them names it or two do, which finds neither, and reads nothing of an earlier search once the branch has another commit, git fails in its search, or it is gone (#2017, round 1)", async () => {
     const { base, repo, item, set, subject, settled } = holding(2, 3);
     await settled();
-    // Two archived work items whose folders are gone: the first's branch holds its records among others', and the third's holds others' alone, as one archived before its records were committed.
+    // Two archived work items whose folders are gone: the first's branch holds its records among others', and on the third's two folders name it, each with the issue the build waits for.
     for (const id of [1, 3]) for (const other of ["a", "b", "c", "d"]) write(item(id).worktree, `agentory/threads/9-${other}/routing.md`, routing(`9-${other}`, `owlery/9-${other}`));
-    git(item(3).worktree, "rm", "--quiet", "-r", "agentory/threads/3-work");
+    write(item(3).worktree, "agentory/threads/3-again/routing.md", routing("3-again", "owlery/3"));
+    for (const name of ["3-again", "3-work"]) write(item(3).worktree, `agentory/threads/${name}/issue.md`, issueText(7));
     for (const id of [1, 3]) {
       git(item(id).worktree, "add", "--", "agentory");
       git(item(id).worktree, "commit", "--quiet", "-m", "docs: the records of others");
@@ -177,7 +178,7 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     set(1, { archivedAt: 5 });
     await settled();
     expect(item(2).chain?.says).toBe(ARCHIVED);
-    expect([await searches(), await searches(), item(2).chain?.says]).toEqual([0, 0, ARCHIVED]);
+    expect([await searches(), await searches(), item(2).chain?.says, [...subject.waitedFor()]]).toEqual([0, 0, ARCHIVED, [1]]);
     // Git fails in the search of the branch's next commit, so neither the issue read at the last one stands for it nor the failure is kept.
     const none = "The build waits for the work it is built after: Owlery holds no work item for #7 on `main`.";
     git(repo, "branch", "--force", "owlery/1", git(repo, "commit-tree", "owlery/1^{tree}", "-p", "owlery/1", "-m", "docs: one more").trim());
@@ -185,6 +186,14 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     expect([(await searches()) > 0, item(2).chain?.says]).toEqual([true, none]);
     rmSync(failing);
     expect([(await searches()) > 0, item(2).chain?.says]).toEqual([true, ARCHIVED]);
+    // The branch is deleted, and comes back at the same commit.
+    const tip = git(repo, "rev-parse", "owlery/1").trim();
+    git(repo, "branch", "--quiet", "-D", "owlery/1");
+    await searches();
+    expect(item(2).chain?.says).toBe(none);
+    git(repo, "branch", "--quiet", "owlery/1", tip);
+    await searches();
+    expect(item(2).chain?.says).toBe(ARCHIVED);
     // The branch is given to other work, whose records name another issue.
     const index = { ...process.env, GIT_INDEX_FILE: join(base, "index") };
     execFileSync("git", ["read-tree", "owlery/1"], { cwd: repo, env: index });

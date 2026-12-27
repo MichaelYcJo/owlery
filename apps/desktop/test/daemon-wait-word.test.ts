@@ -88,6 +88,7 @@ describe("a person's word that a build starts without work it waits for (#1248)"
     const { c, runDir, workItems, word, close, restart } = await waiting(cleanups, { pullRequest: { ...MERGED, state: "open" } });
     const other = workItems[1]!;
     expect(await word([7, 8])).toMatchObject({ type: "done" });
+    await c.until(() => (c.workItem(1)?.chain?.waitsFor?.length === 1 ? true : undefined));
     commitInspection(other.worktree, { workItem: "1795388700-merged-work", branch: branchOf(other), base: other.baseCommit });
     await c.until(() => (c.workItem(2)?.state?.is === "cleared" ? true : undefined));
     expect(c.workItem(1)).toMatchObject({ state: { is: "waiting", why: "prerequisites" }, chain: { waitsFor: [{ issue: 9, person: true }] } });
