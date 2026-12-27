@@ -100,7 +100,7 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
 - add
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  to: **단계는 자기 작업 밖에서 만난 것을 답의 `met:` 블록으로 넘기고, 데몬은 그것을 하나하나 `decisions.md`의 단계로 남기되 단계가 말한 사람의 손해에 따라 가릅니다.** 블록은 무슨 일이 생기는지, 그 손해가 `loses`, `stops`, `misstates`, `exposes`, `convenience`, `unsettled` 가운데 무엇인지, 사람이 어떻게 거기에 이르는지, 트리의 어디에 있는지, 단계가 돌려 보았는지 읽기만 했는지를 말합니다. `convenience`는 작업의 목록에 두고, 나머지는 이슈를 올리는 단계가 됩니다. 데몬이 읽지 못한 블록도 이슈를 올리는 단계가 됩니다. 단계는 역할의 이름을 적고, 근거는 Owlery가 누구의 말에 따라 갈랐는지, 읽지 못했다면 그 사실을 말합니다. 이런 단계는 맡긴 머지를 붙잡지 않고, Owlery는 아무것도 올리지 않습니다. 어느 쪽으로 갈렸든 사람이 작업 화면에서 이슈를 복사해 올리고 단계를 끝냈다고 표시합니다. 칸에서는 세션이 그 블록을 사람에게 보이고, 체인 명령은 기록하지 않습니다.
+  to: **단계는 자기 작업 밖에서 만난 것을 답의 `met:` 블록으로 넘기고, 데몬은 그것을 하나하나 `decisions.md`의 단계로 남기되 단계가 말한 사람의 손해에 따라 가릅니다.** 블록은 무슨 일이 생기는지, 그 손해가 `loses`, `stops`, `misstates`, `exposes`, `convenience`, `unsettled` 가운데 무엇인지, 사람이 어떻게 거기에 이르는지, 트리의 어디에 있는지, 단계가 돌려 보았는지 읽기만 했는지를 말합니다. `convenience`는 작업의 목록에 두고, 나머지는 이슈를 올리는 단계가 됩니다. 데몬이 읽지 못한 블록도 이슈를 올리는 단계가 됩니다. 단계는 역할의 이름을 적고, 근거는 Owlery가 누구의 말에 따라 갈랐는지, 읽지 못했다면 그 사실을 말합니다. 이런 단계는 맡긴 머지를 붙잡지 않고, Owlery는 아무것도 올리지 않습니다. 어느 쪽으로 갈렸든 사람이 작업 화면에서 이슈를 복사해 올리고 단계를 끝냈다고 표시합니다. 칸에서는 체인 명령이 건네받은 답에서 같은 단계를 쓰고, 세션이 사람에게 알립니다.
     check: apps/desktop/test/met-findings.test.ts apps/desktop/test/finding-step.test.ts apps/desktop/test/finding-step-merge.test.ts apps/desktop/test/kept-findings.test.ts apps/desktop/test/kept-findings-view.test.ts
 - change
   file: docs/aicd.md
