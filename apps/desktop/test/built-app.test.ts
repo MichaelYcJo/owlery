@@ -141,7 +141,7 @@ describe.each([
       return real(pid, name);
     });
     listing.ps = (args, answer) => {
-      if (args.includes("stat=") && reads(Number(args.at(-1)))) throw Object.assign(new Error("ps exits 1"), { status: 1 });
+      if (args.includes("stat=") && reads(Number(args.at(-1)))) throw Object.assign(new Error("ps exits 1"), { status: 1, stderr: "" });
       return answer();
     };
     try {
@@ -157,14 +157,19 @@ describe.each([
   });
 
   // The stop that takes no turn of the event loop also reads with `ps` whether a process still runs.
-  it.each(name === "endAppNow" ? [["environment", "-E"], ["state", "stat="]] : [["environment", "-E"]])("fails where `ps` cannot be started for a process's %s, and does not answer that the process ended", async (_what, word) => {
+  const READS = name === "endAppNow" ? [["environment", "-E"], ["state", "stat="]] : [["environment", "-E"]];
+  const FAILURES = [
+    ["cannot be started", { message: "spawnSync /bin/ps EAGAIN", status: null, stderr: undefined }],
+    ["ends with its own error", { message: "Command failed: /bin/ps", status: 1, stderr: "ps: malloc failed\n" }],
+  ] as const;
+  it.each(READS.flatMap(([what, word]) => FAILURES.map(([how, failure]) => [how, what, word, failure] as const)))("fails where a `ps` %s for a process's %s, and does not answer that the process ended", async (_how, _what, word, { message, ...given }) => {
     const daemon = await standing("daemon", "daemon.js", [], { OWLERY_RUN_DIR: join(userData, "run"), STAYS: "1" });
     const app = await endedApp();
     listing.ps = (args, answer) => {
-      if (args.includes(word) && args.at(-1) === String(daemon.pid)) throw Object.assign(new Error("spawnSync /bin/ps EAGAIN"), { code: "EAGAIN", status: null });
+      if (args.includes(word as string) && args.at(-1) === String(daemon.pid)) throw Object.assign(new Error(message), given);
       return answer();
     };
-    await expect((async () => end(app, userData, { app: 0, daemon: 300 }))()).rejects.toThrow("EAGAIN");
+    await expect((async () => end(app, userData, { app: 0, daemon: 300 }))()).rejects.toThrow(message);
     expect(alive(daemon.pid as number)).toBe(true);
   });
 });

@@ -41,7 +41,7 @@ No other issue of the milestone meets this work. #2064 speaks of the direct rout
 
 ## Operational impact
 
-- Phase 1 (#1318) changes the tests' harness alone, and nothing of how a pull request is checked or a release is closed.
+- Phase 1 (#1318) changes the tests and their harness alone, and nothing of how a pull request is checked or a release is closed.
 - Once phase 2 (#1651) has merged, a pull request into `release/next` that no work item names, such as a release's settle, waits for one macOS runner and, where it moves the version, for about 25 minutes of tests. `CLAUDE.md` has the merging party read every check, so the release's close takes that much longer.
 - No setting on GitHub changes and no workflow is dispatched. `check` is not among the checks GitHub requires for a release branch, before this work or after it (`frame/grounding.md` F13).
 - No migration, no dependency and no environment variable. This work does not carry the release's version move: the settle does.
@@ -53,3 +53,4 @@ No other issue of the milestone meets this work. #2064 speaks of the direct rout
 | 2026-12-27 | What did the reading of the frame against the issues propose? Proposals 0, agree 0, agree with a change 0, reject 0 | the frame of this commit, as the framer handed it back | `skills/implement/frame-reading.md`, *The frame is read against the issue at the spawn* |
 | 2026-12-27 | The two phases merge as two pull requests, #1318 first. The second branch is cut from `release/next` after the first merges | neither reads the other's code, and phase 2 runs the built-app files on the hosted runner, where #1318 was seen last | `CLAUDE.md`, the rule on the size of a unit of work |
 | 2026-12-27 | Is each part of *What the daemon could do beyond the issue* taken? None is. They are lines of #2006 | none meets a condition of an issue | `docs/roadmap.md` *How a finding becomes an issue* |
+| 2026-12-27 | The stand-in for `gh` of `draft-releases-view.test.ts` answers from one file, in this work | Round 1 met its race as it read phase 1's failed `test:app` run, and S9's ten runs read each such failure | `docs/roadmap.md` *How a finding becomes an issue* |

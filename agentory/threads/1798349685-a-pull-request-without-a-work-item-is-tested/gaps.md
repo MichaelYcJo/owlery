@@ -19,4 +19,4 @@ state: open
 ## Not done
 
 - A process that a daemon started before it took a signal by its own handler, or that a killed daemon leaves, is not waited for. The row of `frame/design.md` *Cases left out* on #1318 rejects a wait for every process that writes into the folder, and the removal then fails and names the path.
-- A run of the suite whose launcher `SIGTERM` ends leaves the vitest worker, the app it holds and that app's daemon running, as round 1's probe shows. Ending them needs the launcher to find the processes of its run, which neither its own process group nor `built-app.ts`'s stop does. It is handed back as an issue's text.
+- A run of the suite whose launcher `SIGTERM` ends leaves the vitest worker, the app it holds and that app's daemon running, as round 1's probe shows. Ending them needs the launcher to find the processes of its run, which neither its own process group nor `built-app.ts`'s stop does. It is #2109.

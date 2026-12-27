@@ -222,8 +222,9 @@ function printedOf(pid: number, ...columns: string[]): string {
   try {
     return execFileSync("/bin/ps", [...columns, "-p", String(pid)], { encoding: "utf8", maxBuffer: Infinity });
   } catch (error) {
-    // `ps` exits 1 where no process has the id.
-    if ((error as { status?: number | null }).status === 1) return "";
+    // `ps` exits 1 and prints nothing where no process has the id. Where it fails itself, such as for want of memory, it exits 1 too and says why on its error stream.
+    const { status, stderr } = error as { status?: number | null; stderr?: string };
+    if (status === 1 && stderr === "") return "";
     throw error;
   }
 }
