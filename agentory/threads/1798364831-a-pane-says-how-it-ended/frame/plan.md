@@ -46,7 +46,7 @@ As read on 2026-12-27. The rows name the works whose branch or frame touches a f
 
 - A daemon keeps its build until it is replaced, so the window shows the tab's mark, the note and the new line once the daemon of this build runs. The person sees nothing false before that: the window reads the absent field as today.
 - `panes.json` keeps its form. The value that says the agent worked is true in one more case.
-- Phase 1 can merge by itself: it ends #1843 and holds no part of #2076. Phases 2 to 4 close #2076 together.
+- Phase 1 can merge by itself: it ends #1843 and holds no part of #2076. Phases 2 to 4 deliver #2076 together.
 
 ## Judgments of the run
 
