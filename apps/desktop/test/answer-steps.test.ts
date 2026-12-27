@@ -38,6 +38,7 @@ describe("the steps a stage's answer leaves", () => {
   it("name in a refusal the line of the answer as it was handed over, below a finding whose block is taken out of it, for an action, a question and a close alike (#2059 S8)", () => {
     // Its blocks stand on lines 1 to 7 and from line 8, whatever ends them.
     for (const [found, end] of [[FOUND, "\n"], [FOUND.replaceAll("\n", "\r\n"), "\r\n"]] as const) {
+      expect(answerStepsOf(found, "crafter").rest).toBe(end.repeat(7));
       const below = (...lines: string[]): string => answerStepsOf(`${found}${["```aicd", ...lines, "```", ""].join(end)}`, "crafter").rest;
       expect(leftStepsOf(below("leaves: Deploy.", "grounds: It leaves.")).refused?.message).toMatch(/^the reader refuses line 8 of its answer's step: the leaves block holds no `how:` line/u);
       expect(() => asksOf(below("asks: Which store?", "grounds:"))).toThrow(/^the reader refuses line 10 of its answer's question: `grounds:` does not read whole/u);

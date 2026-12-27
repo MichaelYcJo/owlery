@@ -67,6 +67,7 @@ describe("a block of a stage's answer (#2059)", () => {
     ["a `<br>`", (block) => `<br>\n${block}`],
     ["a quoted fence", (block) => `> \`\`\`\n> node archive.mjs\n> \`\`\`\n\n${block}`],
     ["a comment that never closes", (block) => `<!-- the log\n${block}`],
+    ["a line of HTML that leaves a comment open which never closes", (block) => `<p><!-- the log\n${block}`],
     ["a comment that never closes in its list, where one below the list ends", (block) => `- <!-- the log\n${behind(block, "  ")}\nIt runs a --> b.\n`],
     ["a longer fence that never closes", (block) => `\`\`\`\`text\nnode archive.mjs\n\n${block}`],
     ["a longer fence that never closes, in a list", (block) => `- \`\`\`\`text\n  node archive.mjs\n${behind(block, "  ")}`],
@@ -76,7 +77,7 @@ describe("a block of a stage's answer (#2059)", () => {
   // A reading whose time grew with the square of the text would not end within a case's bound.
   it.each<Place>([
     ["a line of list marks", (block) => `${"- ".repeat(100_000)}x\n\n${block}`],
-    ["a list many levels deep and then empty lines", (block) => `${Array.from({ length: 190 }, (_, depth) => `${"\t".repeat(depth >> 1)}${depth % 2 === 1 ? "  " : ""}- a\n`).join("")}${"\n".repeat(1_000_000)}${block}`],
+    ["a list many levels deep and then empty lines", (block) => `${Array.from({ length: 190 }, (_, depth) => `${"\t".repeat(depth >> 1)}${depth % 2 === 1 ? "  " : ""}- a\n`).join("")}${"\n".repeat(3_000_000)}${block}`],
     ["a heading that holds a run of spaces", (block) => `# The log${" ".repeat(200_000)}#1\n${block}`],
     ["a line of backticks", (block) => `${"`".repeat(1_000_000)}x\`\n${block}`],
     ["links that never close", (block) => `${"[a](".repeat(200_000)}\n${block}`],
