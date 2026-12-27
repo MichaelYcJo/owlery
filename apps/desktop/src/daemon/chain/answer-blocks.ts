@@ -144,17 +144,17 @@ function parserOf(lines: readonly string[]): Parser {
   }
   /** Whether a line at `number` or below it can close a fence that stands in no list and no quote. */
   const closes = (block: Node, number: number): boolean => (closers[block._fenceChar === "~" ? "~" : "`"][number - 1] ?? 0) >= block._fenceLength;
-  /** The number of the line at index `at` or below it that closes `fence`, above the opener of the next block, or 0 where none does. */
+  /** The number of the line at index `at` or below it that closes `fence`, above the opener of the next block. Where none does, it is that of no line at `at` or below. */
   const closerOf = (at: number, fence: Fence): number => {
     while (at < lines.length && opens(lines[at] ?? "") === null && !fenceCloses(bare(lines[at] ?? ""), fence)) at += 1;
-    return at < lines.length && opens(lines[at] ?? "") === null ? at + 1 : 0;
+    return opens(lines[at] ?? "") === null ? at + 1 : 0;
   };
   /** The fence a block's opener opens at the first line of a parser's node, or null. */
   const openerOf = (node: Node): Fence | null => (node.type === "code_block" ? opens(lines[node.sourcepos[0][0] - 1] ?? "") : null);
-  /** That fence where the lines the node holds do not close it, as lines indented as code can. */
+  /** That fence where no line the node holds closes it, as one indented as code can. */
   const unclosedOf = (node: Node): Fence | null => {
     const opener = openerOf(node);
-    return opener !== null && !node._isFenced && node._string_content?.split("\n").some((line) => fenceCloses(bare(line), opener)) ? null : opener;
+    return opener !== null && node._string_content?.split("\n").some((line) => fenceCloses(bare(line), opener)) ? null : opener;
   };
   /** Whether the line is the closer of the last block the node's lines show, which none of them closes. */
   const shownOf = (node: Node, line: string): boolean => {

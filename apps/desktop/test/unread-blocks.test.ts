@@ -81,6 +81,7 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
     ["a block told apart from its lines", `1. ${ASK}`, 1],
     ["a block whose closing fence stands at the left edge", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n${F}\n`, 0],
     ["a block indented as code", `The store:\n\n${indented(ASK)}`, 1],
+    ["a block indented as code and a line of text", `The store:\n\n${indented(ASK)}\nThat is all.\n`, 1],
   ])("is none in an example shown below %s", (_where, first, steps) => {
     for (const outer of ["~~~", `${F}\``]) {
       const shown = `${outer}\n${LEAVES}${outer}\n`;
@@ -99,6 +100,20 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
       const answer = `${F}\n${shown}${F}\n\n${below}`;
       expect([leftStepsOf(answer).steps.length, unreadSteps(answer, "crafter").map(({ how }) => how)], answer).toEqual([steps, [ASK_LINES]]);
     }
+  });
+
+  it("is read below a fence that the closing fence of the last block it shows closed, and is none in the next one where the fence closed by its own", () => {
+    const [tildes, act] = [open(ASK).replace(F, "~~~"), LEAVES.replaceAll(F, "~~~")];
+    // The line closes the second block, so the fence's own closing line is left over and opens none.
+    expect(leftStepsOf(`${F}\n${ASK.replaceAll(/^(?=.)/gmu, "> ")}${ASK}${F}\n\n${LEAVES}`).steps.length).toBe(1);
+    // It can close no block in tildes, so it is the fence's own, and the next fence shows its block.
+    const shown = `${F}\n${tildes}${F}\n\n${F}\n${act}${F}\n`;
+    expect([leftStepsOf(shown).steps, unreadSteps(shown, "crafter")]).toEqual([[], []]);
+  });
+
+  it("is read below a block that nothing closes, where another in a comment and a fence of the text's own stand between them", () => {
+    const answer = `1. ${open(ASK)}\n<!--\n${ASK.replaceAll(F, "~~~")}-->\n\n${F}\nnode list.mjs\n${F}\n\n${LEAVES}`;
+    expect([leftStepsOf(answer).steps.length, unreadSteps(answer, "crafter").length]).toEqual([1, 1]);
   });
 
   it("is none inside a comment that a block's closing fence stands in", () => {
