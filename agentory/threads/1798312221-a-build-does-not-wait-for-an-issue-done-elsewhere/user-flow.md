@@ -19,8 +19,8 @@ flowchart TD
     stopped["The chain stops, its line stands under #quot;Needs you#quot;, and the end of the wait starts nothing"]
     stays["The build goes on waiting"]
     done["The last issue it waits for is finished: its work item here merged into the base, or the base holds a commit made elsewhere that closes the issue"]
-    look["Owlery finds that when it looks again: every five minutes while its background part runs, and at once as you open a window"]
-    goes["The chain starts again by itself and goes on to the build"]
+    look["Owlery finds a merge of its own work item here at once, and the rest when it looks again: every five minutes while its background part runs, and as you open a window"]
+    goes["The chain starts again by itself and goes on to the build, or stops under #quot;Needs you#quot; where git cannot merge the base into the branch alone"]
 
     waits --> other
     other -- "yes" --> asks
