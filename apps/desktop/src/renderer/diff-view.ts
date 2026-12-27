@@ -27,7 +27,7 @@
 // goes from one a draw took away, and what the bar says of a refused act, are
 // ./stage-controls'.
 import type { ServerMessage } from "../shared/protocol";
-import type { DiffFileBody, DiffFileEntry, DiffSource } from "../shared/protocol-diff";
+import type { DiffFileBody, DiffFileEntry, DiffSource, SubmoduleInside } from "../shared/protocol-diff";
 import type { CommentPlace } from "../shared/protocol-github";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { drawHunks, type HunksDrawing, type KeyboardOfDrawing, markedRow } from "./diff-editor";
@@ -40,8 +40,8 @@ import { keepPlace, standAt } from "./changes-place";
 import { asksAgain, byId, held, type HoldAtAsk, holdAtAsk, openFileButton, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
 import { commitBar } from "./commit-bar";
-import { giveFileKeyboard, giveListKeyboard, indexControls, indexSays, keyboardPlace, letMarksGo } from "./stage-controls";
-import { CHANGES_READING, changesKey, commentPlaceSays, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, type MarkedLines, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
+import { giveFileKeyboard, giveListKeyboard, type IndexControls, indexControls, indexSays, keyboardPlace, letMarksGo } from "./stage-controls";
+import { CHANGES_READING, changesKey, commentPlaceSays, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, insideSays, type MarkedLines, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
 import { lineOpenedAt } from "./view/files";
 
 /** How far beyond the screen a file's place counts as on screen, so a file's lines are asked for a moment before they show. */
@@ -57,7 +57,7 @@ type Shows = { body: DiffFileBody; deleted: boolean } | { refused: string };
 interface FilePlace {
   entry: DiffFileEntry;
   element: HTMLElement;
-  head: { element: HTMLElement; status: HTMLElement; counts: HTMLElement; open: HTMLElement | null };
+  head: { element: HTMLElement; status: HTMLElement; counts: HTMLElement; control: HTMLElement | null; open: HTMLElement | null };
   body: HTMLElement;
   asked: number | null;
   hold: HoldAtAsk;
@@ -195,7 +195,7 @@ export function showChanges(workItem: WorkItem): void {
   // The page says that a list is on its way as an attribute alone, since what stands is what the person reads meanwhile.
   changes.toggleAttribute("data-reading", !now.answered);
   if (!listed || now.answer === null) return;
-  if (keyboard !== null && !now.files.has(keyboard.path)) giveListKeyboard(keyboard, workItem.id, (path) => (path === null ? undefined : now.files.get(path)?.element));
+  if (keyboard !== null && !keyboard.control.isConnected) giveListKeyboard(keyboard, workItem.id, (path) => (path === null ? undefined : now.files.get(path)?.element));
   const pressed = now.scrollTo === null ? undefined : now.files.get(now.scrollTo);
   if (pressed !== undefined) standAt(changes, pressed.element);
   now.scrollTo = null;
@@ -304,8 +304,8 @@ function drawList(workItemId: number, now: Asked, bar: TabBar, answer: Extract<S
   let at = list.element.firstElementChild;
   for (const entry of answer.files) {
     const stood = files.get(entry.path);
-    const place = stood ?? newPlace(workItemId, entry, controls?.file(entry) ?? null);
-    sayHead(workItemId, place, entry);
+    const place = stood ?? newPlace(workItemId, entry);
+    sayHead(workItemId, place, entry, controls);
     if (place.element === at) at = at.nextElementSibling;
     else list.element.insertBefore(place.element, at);
     if (stood === undefined) {
@@ -328,19 +328,19 @@ function watching(workItemId: number, now: Asked): IntersectionObserver {
   }, { root: changes, rootMargin: NEAR_SCREEN });
 }
 
-/** A new file's place on the work item, its head with `control`, the staging control of the file, where the source offers one. */
-function newPlace(workItemId: number, entry: DiffFileEntry, control: HTMLElement | null): FilePlace {
+/** A new file's place on the work item, whose head `sayHead` fills. */
+function newPlace(workItemId: number, entry: DiffFileEntry): FilePlace {
   const element = document.createElement("section");
   element.className = "diff-file";
   element.dataset.path = entry.path;
   const header = document.createElement("header");
   header.className = "file-head";
   const [status, counts] = [part("status", ""), part("counts", "")];
-  header.append(part("path", fileHead(entry).path), status, counts, ...(control === null ? [] : [control]));
+  header.append(part("path", fileHead(entry).path), status, counts);
   const body = document.createElement("div");
   body.className = "file-body";
   element.append(header, body);
-  return { entry, element, head: { element: header, status, counts, open: null }, body, asked: null, hold: holdAtAsk(workItemId), shows: null, drawing: null, keyboard: null };
+  return { entry, element, head: { element: header, status, counts, control: null, open: null }, body, asked: null, hold: holdAtAsk(workItemId), shows: null, drawing: null, keyboard: null };
 }
 
 /** Has an element say `text`, and leaves the words that already do, with a selection in them. */
@@ -348,14 +348,21 @@ function sayText(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
 }
 
-/** Has a file's head say what the list says of it, its controls staying as they are but "Open file", which a file the source deleted has not, since the worktree holds none to open. */
-function sayHead(workItemId: number, place: FilePlace, entry: DiffFileEntry): void {
+/** Has a file's head say what the list says of it, and hold the controls it offers, each of which stays as it is while it is offered: the staging control, which a submodule whose commit did not move has not, since git stages its commit alone; and "Open file", which neither such a submodule nor a file the source deleted has, since the worktree holds no file there to open. */
+function sayHead(workItemId: number, place: FilePlace, entry: DiffFileEntry, controls: IndexControls | null): void {
   const { head, body } = place;
   const says = fileHead(entry);
   place.entry = entry;
   sayText(head.status, says.status);
   sayText(head.counts, says.counts);
-  if (entry.status === "deleted") {
+  if (controls?.offers(entry) !== true) {
+    head.control?.remove();
+    head.control = null;
+  } else if (head.control === null) {
+    head.control = controls.file(entry);
+    head.counts.after(head.control);
+  }
+  if (entry.status === "deleted" || entry.submodule !== undefined) {
     head.open?.remove();
     head.open = null;
   } else if (head.open === null) {
@@ -429,7 +436,8 @@ function lineOf(place: FilePlace, top: number): { top: number; now(): number | n
  * (./changes-place), and the control that takes the place of the one that
  * held the keyboard, or was owed it, takes it: the same line's, or the
  * staging control now at the place of a hunk's, the file's own where the
- * drawing holds no hunk.
+ * drawing holds no hunk, or a file's beside it where it has none
+ * (./stage-controls, `giveFileKeyboard`).
  */
 function showIn(place: FilePlace, shows: Shows, draw: () => HunksDrawing | null): void {
   letMarksGo(place.element, place.asked ?? 0);
@@ -448,17 +456,43 @@ function showIn(place: FilePlace, shows: Shows, draw: () => HunksDrawing | null)
     place.drawing?.measure();
   }, { file: place.element, lineAt: (top) => lineOf(place, top) });
   if (keyboard === null || place.drawing?.takeKeyboard(keyboard) === true) return;
-  if (keyboard.hunk !== null && stillOwed(keyboard.owed)) giveFileKeyboard(place.element);
+  if (keyboard.hunk !== null && stillOwed(keyboard.owed) && asked !== undefined) giveFileKeyboard(place.element, asked.workItemId);
 }
 
-/** Draws what a file holds in its place: its hunks, or why it draws none, with "Open in editor" for a file too large where the worktree may hold it. */
+/** What changed inside a submodule, as its place shows it (./view/diff, `insideSays`). */
+function drawInside(inside: SubmoduleInside): HTMLElement {
+  const says = insideSays(inside);
+  const element = document.createElement("div");
+  element.className = "inside";
+  if (says.lead !== null) element.append(part("inside-lead", says.lead));
+  if (says.files.length > 0) {
+    const list = document.createElement("ul");
+    list.append(
+      ...says.files.map(({ status, path }) => {
+        const row = document.createElement("li");
+        row.append(part("status", status), part("path", path));
+        return row;
+      }),
+    );
+    element.append(list);
+  }
+  if (says.more !== null) element.append(part("inside-more", says.more));
+  element.append(...says.unread.map((sentence) => part("inside-unread", sentence)));
+  return element;
+}
+
+/** Draws what a file holds in its place: its hunks, with what changed inside it under them where it is a submodule, or why it draws none, with "Open in editor" for a file too large where the worktree may hold it. */
 function drawBody(workItem: WorkItem, now: Asked, place: FilePlace, body: DiffFileBody): HunksDrawing | null {
   const { path, status } = place.entry;
   if (body.kind === "text") {
     const control = indexControls(workItem.id, now.source, () => readAgain(workItem.id))?.hunk(path);
     const marked = commentLines(path);
     // A file's place stands only in a list the daemon answered, whose source and sides its comments are matched against.
-    return now.answer === null ? drawHunks(place.body, body.hunks, { control, marked }) : drawCommented(place.body, workItem, path, body.hunks, now.source, now.answer.sides.to, control, marked);
+    const lines = (): HunksDrawing => (now.answer === null ? drawHunks(place.body, body.hunks, { control, marked }) : drawCommented(place.body, workItem, path, body.hunks, now.source, now.answer.sides.to, control, marked));
+    if (body.submodule === undefined) return lines();
+    const drawn = body.hunks.length === 0 ? null : lines();
+    place.body.append(drawInside(body.submodule));
+    return drawn;
   }
   place.body.append(part("file-not-drawn", fileNotDrawnSays(body)));
   if (body.kind === "too-large" && status !== "deleted") place.body.append(editorButton(`${workItem.worktree}/${path}`, place.body));

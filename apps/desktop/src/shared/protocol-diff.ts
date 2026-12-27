@@ -27,7 +27,12 @@ export type DiffSide = { commit: string } | { tree: string } | "index" | "worktr
  * on disk, and a moved file is two: one deleted and one added. `binary` is
  * true where git counts no lines of the file. The two counts are null where
  * `binary` is true, and for an untracked folder that is a repository of its
- * own, whose `binary` is false.
+ * own and a submodule with `submodule`, whose `binary` is false. `submodule`
+ * is set by the source `unstaged` alone, on a submodule whose commit did not
+ * move: `changed` where a file inside it changed, and `unread` where none is
+ * known to have and something in it was not looked at or could not be
+ * compared. Its `status` is `modified`. A daemon of an earlier build names no
+ * such submodule.
  */
 export interface DiffFileEntry {
   path: string;
@@ -35,6 +40,14 @@ export interface DiffFileEntry {
   binary: boolean;
   added: number | null;
   removed: number | null;
+  submodule?: "changed" | "unread";
+}
+
+/** What the source `unstaged` gives of the inside of a submodule: the changed files, by the bytes of their paths inside it, 500 at most, with how many there are, and a whole sentence for each thing that was not looked at or could not be compared. */
+export interface SubmoduleInside {
+  files: { path: string; status: DiffFileEntry["status"] }[];
+  count: number;
+  unread: string[];
 }
 
 /**
@@ -62,8 +75,8 @@ export interface DiffHunk {
   lines: DiffLine[];
 }
 
-/** What a file of a source holds: its hunks; that it is binary; that its diff passes the daemon's bound, with its counts; or that the source no longer changes it. */
-export type DiffFileBody = { kind: "text"; hunks: DiffHunk[] } | { kind: "binary" } | { kind: "too-large"; added: number | null; removed: number | null } | { kind: "gone" };
+/** What a file of a source holds: its hunks, with what changed inside it where it is a submodule, which stands beside no hunk where its commit did not move; that it is binary; that its diff passes the daemon's bound, with its counts; or that the source no longer changes it. */
+export type DiffFileBody = { kind: "text"; hunks: DiffHunk[]; submodule?: SubmoduleInside } | { kind: "binary" } | { kind: "too-large"; added: number | null; removed: number | null } | { kind: "gone" };
 
 /**
  * A turn of an agent in a pane, as the daemon sends it beside the source of
