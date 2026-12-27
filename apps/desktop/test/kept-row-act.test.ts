@@ -2,8 +2,8 @@
 // A person's press on a row that keeps a directory at a settle, in a
 // repository's main checkout (`src/daemon/kept-row-act.ts`, issue #2023): the
 // one commit that marks a step taken and the plan read after it, each state it
-// is refused in with nothing written, and what it puts back where the commit
-// is not made. Each case runs in a copy of one temporary repository, never in
+// is refused in with nothing written, and what it puts back, and leaves, where
+// the commit is not made. Each case runs in a copy of one temporary repository, never in
 // Owlery's own. The daemon's handling of the message stands in
 // `daemon-settle.test.ts`, and the dialog's words in `view-settle.test.ts`.
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { endKeptRow } from "../src/daemon/kept-row-act";
 import { ROW_DIFFERS_SAYS, ROW_GONE_SAYS } from "../src/daemon/kept-row-ends";
-import { NO_IDENTITY_SAYS } from "../src/daemon/record-in-checkout";
+import { NO_IDENTITY_SAYS, editedSays } from "../src/daemon/record-in-checkout";
 import { NO_BRANCH_SAYS, SETTLE_CHANGED_SAYS, planSettle, settleRecords } from "../src/daemon/settle-removal";
 import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -197,5 +197,26 @@ describe("a press on a kept directory's row that is refused", () => {
     ended.abort();
     await expect(marking).rejects.toThrow("the commit was ended");
     putBack();
+  });
+
+  it.each<[string, (file: string, text: string) => void, (text: string) => string | null]>([
+    ["edited the record as the press wrote it", (file, text) => writeFileSync(file, `${text}\nThe person's line.\n`), (text) => `${text}\nThe person's line.\n`],
+    ["saved the record over from the text before the press", (file) => writeFileSync(file, `${ONE_STEP}\nThe person's line.\n`), () => `${ONE_STEP}\nThe person's line.\n`],
+    ["removed the record", (file) => rmSync(file), () => null],
+  ])("leaves the record as the person left it, stages nothing of it and says so, where the person %s while a hook ran that then refuses the commit (#2023)", async (_, changes, leaves) => {
+    const { base, repo, press } = await repository();
+    const [noted, go] = [join(base, "hook-ran"), join(base, "go")];
+    standIn(join(repo, ".git/hooks/pre-commit"), `echo ran > '${noted}'\nwhile [ ! -e '${go}' ] && [ -e "$0" ]; do sleep 0.1; done\necho 'the hook refuses the mark' >&2\nexit 1`);
+    cleanups.unshift(() => writeFileSync(go, ""));
+    const marking = endKeptRow(repo, press);
+    const refused = expect(marking).rejects.toThrow(`the hook refuses the mark\n${editedSays(pathOf(ONE))}`);
+    await until(() => (existsSync(noted) ? true : undefined), "the commit's hook to start");
+    const written = read(repo, ONE) ?? "";
+    expect(written).toBe(ONE_STEP.replace("state: left", "state: taken"));
+    changes(join(repo, pathOf(ONE)), written);
+    writeFileSync(go, "");
+    await refused;
+    expect([read(repo, ONE), head(repo), git(repo, "diff", "--cached", "--name-only")]).toEqual([leaves(written), press.commit, ""]);
+    expect((await planSettle(repo)).blocked).toContain(`Git lists ${pathOf(ONE)} under ${T}/ as staged, changed or not tracked`);
   });
 });

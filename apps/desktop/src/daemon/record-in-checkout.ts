@@ -25,6 +25,11 @@ export const NOT_COMMITTED_SAYS = "Git made no commit of the record's change, so
 /** Why nothing can be committed where git knows no name or no email to commit with. */
 export const NO_IDENTITY_SAYS = "Git knows no name and email of yours to commit with in this checkout. Set `user.name` and `user.email` with `git config`, and open this again.";
 
+/** What the error of a commit that was not made says too where the record was changed by another party while the commit ran, and so was not put back. */
+export function editedSays(path: string): string {
+  return `${path} was changed while the commit ran, so Owlery left it as it stands now. Read it before you commit it, since it may hold what this press wrote.`;
+}
+
 /** The text of the record the commit holds at that path, as a file and no link, or null where the commit holds none. It throws git's words where git fails, a commit the clone does not hold among them. */
 export async function recordIn(folder: string, commit: string, path: string): Promise<string | null> {
   const listed = await git(folder, ["ls-tree", "-z", commit, "--", path]);
@@ -86,7 +91,11 @@ export interface RecordCommit {
  * checkout last writes over nothing that changed since but within the read
  * itself. Where the commit fails or is ended, and where git made none, the
  * record is put back as it stood, its permissions among it, and the error
- * says why, a hook's output among git's words. A commit ended in a hook that
+ * says why, a hook's output among git's words. It is put back only while the
+ * file holds what this call wrote: a record that another party wrote or
+ * removed since, as a person who edits it while a hook runs, is left as that
+ * party left it, and the error says so (`editedSays`). Either way the change
+ * is left out of the index. A commit ended in a hook that
  * runs after it, such as `post-commit`, was made, and stands.
  */
 export async function commitRecord(folder: string, { branch, path, change, holds, subject, trailer }: RecordCommit, bounds: CommitBounds = {}): Promise<void> {
@@ -104,13 +113,25 @@ export async function commitRecord(folder: string, { branch, path, change, holds
     // `commitPaths` makes no commit where git sees no change, as under a clean filter that takes the change out again.
     if (!holds(await recordAt(folder, "HEAD", path))) throw new Error(NOT_COMMITTED_SAYS);
   } catch (error) {
+    const stands = recordStanding(file);
+    const edited = stands !== after && stands !== before;
     try {
-      put(before);
-      // Under a clean filter the index can hold the size of the file as the change wrote it, and git then lists the file it equals as changed.
-      await git(folder, ["add", "--", literal(path)]);
+      if (stands === after) put(before);
+      // Under a clean filter the index can hold the size of the file as the change wrote it, and git then lists the file it equals as changed. An edited record is not staged: the index takes the commit's.
+      await git(folder, edited ? ["reset", "--quiet", "--", literal(path)] : ["add", "--", literal(path)]);
     } catch {
       // The caller is told why the commit was not made, not why the record could not be put back.
     }
+    if (edited) throw new Error(`${error instanceof Error ? error.message : String(error)}\n${editedSays(path)}`, { cause: error });
     throw error;
+  }
+}
+
+/** The text of the file at that path, or null where no file of the checkout's own that Owlery reads stands there. */
+function recordStanding(file: string): string | null {
+  try {
+    return repositoryFileText(file);
+  } catch {
+    return null;
   }
 }
