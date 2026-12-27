@@ -18,3 +18,20 @@ A pull request can merge while its work item's chain has stopped or waits, as wh
 - "Route…", "Send comments" and "Hand to the crafter" can still be pressed on merged work, and Owlery refuses each of them (#2121).
 
 Until the running Owlery has restarted on this build, its older background part keeps such a line where it stood. The new window leaves the three presses out already.
+
+## A word you give around a build no longer stops the chain (#2026)
+
+A word is a decision you turn over, an answer you give or a step you mark taken. Given while a chain started, between its stages or during a build, it stopped the next build or the one at work, with "the worktree holds a change no commit holds to a record the build does not write".
+
+- **A word that waits when a build comes next is committed first.** It gets a commit of its own, and the build's session starts at the head that holds it.
+- **A word you give while a build's session works goes into the commit of that build's record.** The session at work is not told of it. The next build or review round is given the record that holds it.
+- **Where git or a hook refuses the commit of a word before a build, the build goes on.** The work item's line and view say that the word is not committed, and the view says why. The commit of the build's record then carries it.
+- **A chain that runs is no longer listed as stopped because a second start was refused.** This happened where a chain ran to bring its branch up to the base, and you changed the route or marked a step taken at that moment.
+
+**What to know.**
+
+- A build is still refused over any other change of those records, such as a decision a session wrote there itself. Where a word of yours waits in `decisions.md` when a build comes next, though, its commit takes the file as it stands, and such a change with it.
+- Where a build's session commits `decisions.md` in a commit of its own, the build still stops, and so does each later start of that phase, until that change is out of the branch (#2037).
+- Where your answer also changed `routing.md`, as one that chooses the route does, and its commit was refused, the build stops over that file. Once a commit holds the file, "Continue chain" goes on.
+
+These hold once the running Owlery has restarted on this build.
