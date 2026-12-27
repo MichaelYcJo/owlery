@@ -490,17 +490,27 @@ export function givenWeighing(prompt: string): { round: number; asked: number[];
   return { round: Number(round), asked: numbers(/^- The round's record: `.*`, whose open `should` findings? you weigh (?:is|are) (.*)$/mu), others: numbers(/^- Its other open findings?, which the fix pass takes whatever you answer: (.*)$/mu) };
 }
 
-/** The orchestrator's settlement of one open finding, or its weighing of one, as its answer holds one. */
-export function settlementBlock(finding: number, settles: string, grounds = `Finding ${String(finding)}'s settlement stands on \`frame/design.md\`.`): string {
-  return ["```aicd", `settles: ${String(finding)} ${settles}`, `grounds: ${grounds}`, "```", ""].join("\n");
+/** What a prompt that asks for the cost alone gave (`chain/put-off-costs.ts#costsPrompt`): the round and the findings Owlery put off, or null for another prompt. */
+export function givenCosts(prompt: string): { round: number; putOff: number[] } | null {
+  const [, round = ""] = /^The cost of what Owlery put off after review round (\d+) /mu.exec(prompt) ?? [];
+  if (round === "") return null;
+  const [, putOff = ""] = /^- The round's record: `.*`, whose open `should` findings? Owlery put off (?:is|are) (.*)$/mu.exec(prompt) ?? [];
+  return { round: Number(round), putOff: [...putOff.matchAll(/\d+/gu)].map(([digits]) => Number(digits)) };
 }
 
-/** The answer of the orchestrator that sees the rounds converge, weighs each open `should` it is asked `fix`, settles each open finding `fix`, or `defer` where the settlement offers nothing else, finds that no open finding changes the design, and finds each question answered in the tree. */
+/** The orchestrator's settlement of one open finding, or its weighing of one, as its answer holds one, with what the finding costs a person where `costs` is given. */
+export function settlementBlock(finding: number, settles: string, grounds = `Finding ${String(finding)}'s settlement stands on \`frame/design.md\`.`, costs?: string): string {
+  return ["```aicd", `settles: ${String(finding)} ${settles}`, `grounds: ${grounds}`, ...(costs === undefined ? [] : [`costs: ${costs}`]), "```", ""].join("\n");
+}
+
+/** The answer of the orchestrator that sees the rounds converge, weighs each open `should` it is asked `fix`, settles each open finding `fix`, or `defer` where the settlement offers nothing else, and says no cost of a `should` Owlery put off beside them, says of each finding Owlery put off alone that it stops a run, finds that no open finding changes the design, and finds each question answered in the tree. */
 export function judges(prompt: string): string {
   const weighing = givenWeighing(prompt);
   if (weighing !== null) return weighing.asked.map((finding) => settlementBlock(finding, "fix", `Finding ${String(finding)}'s fix is one line, which a case holds.`)).join("\n");
   const settlement = givenSettlement(prompt);
   if (settlement !== null) return settlement.open.map((finding) => settlementBlock(finding, settlement.offered.includes("fix") ? "fix" : "defer")).join("\n");
+  const costs = givenCosts(prompt);
+  if (costs !== null) return costs.putOff.map((finding) => settlementBlock(finding, "follow-up", `Finding ${String(finding)} ends the run it is met in.`, "stops")).join("\n");
   if (asksFold(prompt)) return `I read the round and the frame.\n\n${foldBlock("no")}`;
   const questions = givenQuestions(prompt);
   if (questions === 0) return `I read the records.\n\n${convergenceBlock("yes")}`;

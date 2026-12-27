@@ -19,7 +19,7 @@ finding that breaks a policy clause, leaves a *Done when* item or a decision
 of the issue unmet, or is otherwise a defect to fix before merge.
 `severity: should` is any other defect the release would ship. A round that
 doubts whether the issue is met without the fix writes `must`, since where
-Owlery's daemon runs the chain a `should` goes to a follow-up issue unless
+Owlery's daemon runs the chain a `should` is put off to the person unless
 its fix is small, and in a pane the fix pass takes it. The agents judge
 which of the two a finding is, and the daemon decides on the word: it reads
 another word as it reads a `must`. What this round confirmed holds is a `confirms:` entry of
@@ -123,9 +123,9 @@ pass closed, does not open as `skills/implement/SKILL.md` *4. The closing
 memo — only what the diff cannot show* gives it, or names a phase, a
 commit or a path that is not there. A finding stays
 open until a fix pass's answer closes it, or the orchestrator's settlement
-rejects or defers it, or a settlement or a weighing sends it to a
-follow-up issue, whose close block Owlery writes at the end of the finding's
-section too. A second
+rejects or defers it, or a settlement or a weighing puts it off to the
+person as `follow-up`. Owlery writes the close block of such a judgment at the
+end of the finding's section too. A second
 hand on a close block gives a reader nothing: made before Owlery's commit
 it leaves no trace in the history, and made after it the round pays one
 more record commit.
