@@ -3,8 +3,9 @@
 // itself (`src/daemon/merge-waits.ts`, *Scope* item 2 of #2016, #996): what
 // holds it first, what the lists say in place of the stored sentence, and the
 // sentences of a branch, of records and of a routing that are not where Owlery
-// reads them, and of a change of the route whose commit was refused. The lists a daemon sends, and a branch and a directory git
-// itself moved, stand in `watch-merge-waits.test.ts`.
+// reads them, and of a change of the route whose commit was refused. The lists
+// a daemon sends, and a branch and a directory git itself moved, stand in
+// `watch-merge-waits.test.ts`.
 import { describe, expect, it } from "vitest";
 import { CHAIN_WAIT_SAYS, NEXT_READ_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, headUnplacedSays, mergeWait, routeRefusedSays, routedElsewhereSays, waitShown } from "../src/daemon/merge-waits";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -43,7 +44,7 @@ describe("the pull request as the lists carry it while its merge waits (S6, S7)"
   });
 
   it("is the person's, with the reason, where the last try of the route's commit was refused, in place of the stored hold and of its hour, and once no change waits is the stored one again", () => {
-    const { personHold: _, ...rest } = DRAFT;
+    const { personHold: _, heldForPerson: __, ...rest } = DRAFT;
     const says = "Owlery's merge of the pull request waits for the commit of your change of the work item's route, which was not made: pre-commit exited with code 1. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands, or merge the pull request on GitHub yourself.";
     expect(routeRefusedSays(REFUSED.why)).toBe(says);
     expect(routeRefusedSays(`${REFUSED.why}.`)).toBe(says);

@@ -458,7 +458,7 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
 
   it("lets go what the read judged ended before it failed: the head where the two are one, several where it listed one or none, each hold before the reads of GitHub where the merge waited on those alone, and every one, a request for changes too, where it was owed", () => {
     const past = (given: Partial<Parameters<typeof endedBefore>[0]>) => endedBefore({ oneHead: false, listed: undefined, facts: false, read: false, ...given });
-    expect([past({}), past({ oneHead: true }), past({ listed: 0 }), past({ listed: 1 }), past({ listed: 2 })]).toEqual([["folder", "branch"], ["folder", "branch", "head"], ["folder", "branch", "several"], ["folder", "branch", "several"],["folder", "branch"]]);
+    expect([past({}), past({ oneHead: true }), past({ listed: 0 }), past({ listed: 1 }), past({ listed: 2 })]).toEqual([["folder", "branch"], ["folder", "branch", "head"], ["folder", "branch", "several"], ["folder", "branch", "several"], ["folder", "branch"]]);
     // A merge judged beyond the repository's facts failed at a check, which comes after the base, the draft, the heads and a second pull request.
     expect(past({ facts: true })).toEqual(["folder", "branch", "into", "draft", "head", "several"]);
     const reads = past({ facts: true, read: true });
@@ -497,6 +497,9 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
     expect(withFailedRead(gone, gone, { ...SILENT, past: ["branch"] }, null)).toBe(gone);
     const read = held("read", { failure: "no", recordHold: {} });
     expect(withFailedRead(read, read, { ...SILENT, past: ["read"] }, null)).toBe(read);
+    // A hold the failed read judged itself is its own, whichever ended before it.
+    const own = held("folder", { held: SAID });
+    expect(withFailedRead(gone, own, failed(["folder"]), null)).toBe(own);
     for (const [before, past] of [[gone, "folder"], [read, "read"]] as const) expect(withFailedRead(before, before, { ...SILENT, past: [past] }, { since: 5, now: 5 + 3_600_000, cleared: true })).toEqual({ ...bare, held: unreadHourSays(5, 5 + 3_600_000, null, false), personHold: "unread", unreadSince: 5, heldForPerson: true });
   });
 
