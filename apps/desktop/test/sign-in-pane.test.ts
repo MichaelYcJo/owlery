@@ -29,9 +29,9 @@ vi.stubGlobal("document", { querySelectorAll: () => [] });
 it("writes the pane's output whole and in order where part of it came before the answer that names the pane was taken, and no other pane's (#2072, S11)", () => {
   const signIn = (requestId: number, id: number): void => {
     askedSignIn(requestId, 1);
-    // Another pane this window starts answers a request of its own.
-    joinSignIn(requestId + 100, 8);
     joinSignIn(requestId, id);
+    // Another pane this window starts meanwhile answers a request of its own.
+    joinSignIn(requestId + 100, 8);
     writeSignIn(id, "first ");
     writeSignIn(8, "another pane's ");
     writeSignIn(id, "second ");
