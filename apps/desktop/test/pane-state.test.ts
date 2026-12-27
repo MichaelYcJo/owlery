@@ -164,6 +164,24 @@ describe("an agent that asks the person", () => {
     expect(own.tell(PROMPT)).toMatchObject({ state: "working" });
   });
 
+  it("makes the pane wait at a notification no longer from each event of the session's own on: an ask, an API error, a call, a turn's end, a prompt of the person's or of the session's own, and a beginning anew (S7)", () => {
+    const report = atTurnEnd("ends by itself").after.find(({ hook_event_name }) => hook_event_name === "UserPromptSubmit")!;
+    const own: [HookInput, Partial<StateNow>][] = [
+      [{ hook_event_name: "PermissionRequest", tool_name: "Write" }, asking(5, "Write")],
+      [{ hook_event_name: "StopFailure", last_assistant_message: "API Error" }, { state: "waiting", stateSince: 5, stateText: "API Error" }],
+      [{ hook_event_name: "PreToolUse", tool_name: "Read" }, { state: "working", stateSince: 5 }],
+      [stop("a1"), FINISHED],
+      [PROMPT, { state: "working", stateSince: 5 }],
+      [report, { state: "working", stateSince: 5 }],
+      [{ hook_event_name: "SessionStart", source: "clear" }, { state: null }],
+    ];
+    for (const [event, leaves] of own) {
+      const at = left("a1");
+      expect(at.tell(NOTIFIED)).toMatchObject(notified(4));
+      expect(at.tell(event), JSON.stringify(event)).toMatchObject(leaves);
+    }
+  });
+
   it("keeps the session's own ask through its notification and through each event of an agent, until the session's next event (S6)", () => {
     const at = told(PROMPT, { hook_event_name: "PermissionRequest", tool_name: "Write" });
     expect(at.tell(NOTIFIED, by("a1", "PreToolUse", { tool_name: "Read" }), by("a1", "PostToolUse", { tool_name: "Read" }))).toEqual(asking(2, "Write"));

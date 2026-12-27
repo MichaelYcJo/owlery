@@ -130,3 +130,22 @@ Cases that drive another program:
 - `apps/desktop/test/pane-tabs.test.ts` "keeps the pane's tab in front inside the panes' part of the strip": the scroll back stands on the tab with its mark whole in sight, shown reached by the wait for both
 - `apps/desktop/test/screenshots-pane-at-work.ts`: each event stands on the second pane's tab, shown reached by the wait for one tab more; the press of the close mark stands on both marks, shown reached by the wait for them
 - none in `apps/desktop/test/view-pane.test.ts`, `apps/desktop/test/view-stage.test.ts`, `apps/desktop/test/view-tab-strip.test.ts`, `apps/desktop/test/view-accounts.test.ts`, `apps/desktop/test/view-diff.test.ts`, `apps/desktop/test/view-removal.test.ts`, `apps/desktop/test/themes.test.ts`, `apps/desktop/test/line-state.test.ts` and `apps/desktop/test/notices.test.ts`: they call the modules with values or read a file
+
+The fix pass over round 1 (2026-12-28) settled which event sets, ends or leaves each wait of a pane. The pane shows the first agent's ask that stands, then the wait of a notification, then what the session's own events left (`apps/desktop/src/daemon/pane-state.ts#PaneState`).
+
+| Event | The session's own wait | An agent's ask | The wait of a notification | Its case in `apps/desktop/test/pane-state.test.ts` |
+|---|---|---|---|---|
+| The session asks for a permission or an answer, or its turn ends on an API error | sets it | leaves it | ends it | "answers by its start no other wait of the session's", "keeps what the session's own events leave meanwhile" and "makes the pane wait at a notification no longer from each event of the session's own on" |
+| Another event of the session's own, such as a call or a call's end | ends it | leaves it | ends it | "keeps the session's own ask through its notification", "keeps what the session's own events leave meanwhile" and "makes the pane wait at a notification no longer from each event of the session's own on" |
+| The session's turn ends | ends it | ends that of an agent the end does not list | ends it | "asks no longer once a turn's end does not list it" and "makes the pane wait at a notification no longer from each event of the session's own on" |
+| The person's prompt, or a session that begins anew | ends it | ends each | ends it | "holds the pane no longer once the person interrupts the turn or gives the next prompt", "asks no longer once a turn's end does not list it" and "makes the pane wait at a notification no longer from each event of the session's own on" |
+| A prompt the session gives itself on a report | ends it | leaves it | ends it | "holds the pane no longer once the person interrupts the turn or gives the next prompt" and "makes the pane wait at a notification no longer from each event of the session's own on" |
+| The person interrupts the turn, which the log tells | sets it, as interrupted | ends each | ends it | "holds the pane no longer once the person interrupts the turn or gives the next prompt" and "makes the pane wait at a notification with no ask beside it" |
+| An agent asks | leaves it | sets that agent's, and keeps the first of two of one agent | ends it | "leaves the pane waiting with what it asks" and "shows the question an agent asks with its choices" |
+| An agent starts | ends it where the session asked to use `Agent`, `Task` or `Skill`, and otherwise leaves it | ends that agent's | ends it | "answers by its start the session's own ask" and "answers by its start no other wait of the session's" |
+| An agent's call, a call's end or an agent's failure | leaves it | ends that agent's, and leaves another's | ends it | "leaves the state, its words and its time", "stands beside another that asks", and "makes the pane wait at its notification only until an agent's next event" |
+| An agent that counts as at work ends | leaves it | ends that agent's | ends it | "leaves the pane waiting with what it asks" and "makes the pane wait at a notification with no ask beside it" |
+| An agent that Claude Code runs for itself ends | leaves it | leaves it | leaves it | "makes the pane wait at a notification with no ask beside it" |
+| A notification | leaves it | leaves it | sets it where the session does not wait, and keeps the first of two | "keeps the session's own ask through its notification", "leaves the pane waiting with what it asks" and "makes the pane wait at a notification with no ask beside it" |
+
+Two asks of the session's own at once share its one wait, so the end of the first call ends it. That is as at the base, and outside this work.
