@@ -14,7 +14,7 @@ unverified: 2
 item: S7 on the real path: an agent that a session of Claude Code left in the background asks for a permission, the pane waits with what it asks, and takes back its state once the agent goes on. No recording holds such an ask, so its form is the hooks reference's
 answerer: before the preflight: the orchestrator, beside phase 4's run on the real path, by skills/implement/before-the-preflight.md Orchestrator: the runs on the real path
 state: closed
-closure: ran `zsh run.sh`, a driver of the built app, at `7ba753e449748deb0c81a0c7a477efc60ebfec62`: exit 0. It was the built app with a session of Claude Code on Haiku, in a repository made for the run. An agent asked to run a command, the pane read `waiting` with the tool `Bash` and its line "Needs you", the command ran once it was allowed, and the pane left its wait at the agent's next event. An ask of the session's own to start an agent ended at that agent's start.
+closure: ran `zsh run.sh` at `7ba753e449748deb0c81a0c7a477efc60ebfec62`: exit 0. The script drives the built app with a session of Claude Code on Haiku, in a repository made for the run. An agent asked to run a command, the pane read `waiting` with the tool `Bash` and its line "Needs you", the command ran once it was allowed, and the pane left its wait at the agent's next event. An ask of the session's own to start an agent ended at that agent's start.
 ```
 
 ```aicd
@@ -22,7 +22,7 @@ unverified: 3
 item: S1, S3, S4, S5 and S9 on the real path, and S13 or S15 of an archived pane: with a session of Claude Code that leaves an agent in the background, the line, the tab, the count and the notification read it, the close asks, the window's close and return change nothing, and the archived pane's last line says how it ended
 answerer: before the preflight: the orchestrator, by phase 4's run on the real path, by skills/implement/before-the-preflight.md Orchestrator: the runs on the real path
 state: closed
-closure: ran `zsh run.sh`, a driver of the built app, at `7ba753e449748deb0c81a0c7a477efc60ebfec62`: exit 0. It was the same run. With an agent left behind, the line and the tab read "Working", the close and "Restart Daemon…" named the agent, a page that came back read the same, and the pane read finished once, after the turn on the agent's report. The archive's dialog named the pane with its agent, and the archived pane's last line was `[process exited with code 129 after Owlery ended it]`. A second run left two agents that ended 3 s apart, and the pane read finished once too. The window was drawn anew by a reload of the page, not closed. The run read neither the count nor the notification, which cases of the suite hold.
+closure: ran `zsh run.sh` at `7ba753e449748deb0c81a0c7a477efc60ebfec62`: exit 0. The script drives the same run. With an agent left behind, the line and the tab read "Working", the close and "Restart Daemon…" named the agent, a page that came back read the same, and the pane read finished once, after the turn on the agent's report. The archive's dialog named the pane with its agent, and the archived pane's last line was `[process exited with code 129 after Owlery ended it]`. A second run left two agents that ended 3 s apart, and the pane read finished once too. The window was drawn anew by a reload of the page, not closed. The run read neither the count nor the notification, which cases of the suite hold.
 ```
 
 ## Not done
