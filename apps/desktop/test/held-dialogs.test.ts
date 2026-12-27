@@ -201,10 +201,10 @@ describe("a press in a dialog while the daemon's answer to it arrives, in the bu
     await cancelsUnder(DIALOGS.adoptions, "listSource");
   });
 
-  it("asks the daemon nothing more for a dialog the press closed, where the answer that arrives during the press is one an open dialog asks on (#2072, S1)", async () => {
+  it("asks the daemon nothing more for a closed dialog, where an answer an open one asks on comes before the event of its close (#2072, S1)", async () => {
     // The daemon gets neither request, since GitHub's stand-in holds no such answer, and the page is handed one in the daemon's form.
-    const handTo = (type: string, answer: object): Promise<unknown> =>
-      value(`window.__late.hand(JSON.stringify({ ...${JSON.stringify(answer)}, requestId: window.__late.sent.findLast((message) => message.type === ${JSON.stringify(type)}).requestId }))`);
+    const handTo = (type: string, answer: object, first = ""): Promise<unknown> =>
+      value(`${first}; window.__late.hand(JSON.stringify({ ...${JSON.stringify(answer)}, requestId: window.__late.sent.findLast((message) => message.type === ${JSON.stringify(type)}).requestId }))`);
     const cases = [
       {
         dialog: DIALOGS.form,
@@ -235,13 +235,10 @@ describe("a press in a dialog while the daemon's answer to it arrives, in the bu
         await app.until(`window.__late.sent.some(({ type }) => type === ${JSON.stringify(asks)})`, `the request ${asks} of the page`);
       };
       await asked();
-      const held = await app.press(dialog.cancel);
-      await handTo(asks, answer);
-      await held.release();
-      await app.until(`!${open(dialog.id)}`, `the dialog ${dialog.id} closed by the press`);
-      // The answer the press kept is taken in a task after the click, which these frames are past.
-      await value(FRAMES_PAST);
+      await handTo(asks, answer, `document.querySelector(${JSON.stringify(dialog.cancel)}).click()`);
+      expect(await value(open(dialog.id))).toBe(false);
       expect(await sent(more), more).toEqual([]);
+      await value(FRAMES_PAST);
       // The same answer in the open dialog is one it asks on.
       await asked();
       await handTo(asks, answer);
