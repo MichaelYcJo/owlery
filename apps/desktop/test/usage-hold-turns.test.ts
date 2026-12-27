@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { ChangeQueue, type ChangeQueueUses, type QueueChange } from "../src/daemon/change-queue";
 import { UsageHoldSubject, type UsageHoldUses } from "../src/daemon/daemon-usage-hold";
+import { refusalStored } from "../src/daemon/chain-restart";
 import { StartWaits } from "../src/daemon/chain-start-refusal";
 import type { Held } from "../src/daemon/repositories";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -45,6 +46,10 @@ function holding(queue?: QueueChange) {
         started.push(id);
         chains.set(id, null);
         return new Promise((resolve, reject) => ends.set(id, (refused) => (refused === undefined ? resolve() : reject(refused))));
+      },
+      storeRefusal: (id, start, refused) => {
+        const refusal = refusalStored(all.find(({ item }) => item.id === id)?.item.chain, start, refused, { runs: false, closed: false }, () => 0);
+        if (refusal !== null) stored.push([id, refusal]);
       },
       chainStage: { usageHoldOf: () => (limit.holds ? { values: [], resumesAt: 5, says: "" } : null), pastHold: new Map() } as unknown as UsageHoldUses["chainStage"],
       send: () => {},

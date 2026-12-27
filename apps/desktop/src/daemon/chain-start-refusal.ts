@@ -62,6 +62,9 @@ export class StartWaits extends Error {
   }
 }
 
+/** What a start throws that is refused because a chain of the work item already runs (`daemon-chain-start.ts#ChainStartSubject.beginChain`), with the refusal's sentence as its message: nothing is stored for it (`chain-restart.ts#refusalStored`), also where that run ended before the refusal is read. */
+export class ChainRuns extends Error {}
+
 /** A work item as the refusal of its chain's start reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface RefusedItem {
   worktree: string;

@@ -10,8 +10,8 @@
 // person's "Start now" (`startPastHold`), whose run reads no hold, nor the run after it where the
 // first started no session and rested at the end of its route
 // (`usage-hold.ts#pastHoldAfter`). A chain whose start the turn asks and that
-// is refused is stored as `chain-restart.ts#restartStopped` gives it, or
-// `stopped` with the refusal alone where a value still holds it, and a press
+// is refused is stored as `chain-restart.ts#refusalStored` gives it, not at
+// all where the chain runs, and a press
 // refused is answered with why. The
 // start refuses where the work item's pull request merged while the chain
 // rested (`daemon-chain-start.ts#ChainStartSubject.startResting`), and the
@@ -26,7 +26,6 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain } from "../shared/protocol-chain";
 import { endingMerge } from "../shared/work-item-reads";
 import type { AccountStore } from "./accounts";
-import { restartStopped } from "./chain-restart";
 import type { QueueChange } from "./change-queue";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import type { MachineSubject } from "./daemon-machine";
@@ -65,6 +64,8 @@ export interface UsageHoldUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** Starts a chain that rests on a hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startResting`). */
   startResting: (workItemId: number) => Promise<void>;
+  /** Stores the refusal of such a start (`daemon-chain-start.ts#ChainStartSubject.storeRefusal`). */
+  storeRefusal: (workItemId: number, start: "usage" | "usage-held", refused: unknown) => void;
   /** What holds a stage of a work item's chain, and the work items whose run a person's "Start now" has read no hold (`daemon-chain-stage.ts#ChainStageSubject`). */
   chainStage: Pick<ChainStageSubject, "usageHoldOf" | "pastHold">;
   /** Sends one client a message. */
@@ -83,6 +84,7 @@ export class UsageHoldSubject {
   private readonly queueChange: UsageHoldUses["queueChange"];
   private readonly chainSet: UsageHoldUses["chainSet"];
   private readonly startResting: UsageHoldUses["startResting"];
+  private readonly storeRefusal: UsageHoldUses["storeRefusal"];
   private readonly chainStage: UsageHoldUses["chainStage"];
   private readonly send: UsageHoldUses["send"];
 
@@ -96,6 +98,7 @@ export class UsageHoldSubject {
     this.queueChange = uses.queueChange;
     this.chainSet = uses.chainSet;
     this.startResting = uses.startResting;
+    this.storeRefusal = uses.storeRefusal;
     this.chainStage = uses.chainStage;
     this.send = uses.send;
     uses.store.onWrite(() => this.changed());
@@ -168,8 +171,9 @@ export class UsageHoldSubject {
    * start after another, or writes it again with the sentence and the time
    * the hold gives. A chain whose work item's pull request merged while it
    * rested is not written again: its start is asked, which refuses it. A
-   * start refused leaves the chain as
-   * `chain-restart.ts#restartStopped` gives it where nothing holds it any
+   * start refused is stored as
+   * `daemon-chain-start.ts#ChainStartSubject.storeRefusal` does: not at all
+   * where the chain runs, as a start again where nothing holds the chain any
    * more, and `stopped` with the refusal's sentence alone where a value still holds
    * it. A daemon that closes ends
    * the turn at its next chain. The timer, one for the chains of every
@@ -192,10 +196,8 @@ export class UsageHoldSubject {
       try {
         await this.startResting(item.id);
       } catch (error) {
-        const chain = this.store.workItem(item.id)?.item.chain;
         // A read that still holds the chain did not release it, so the stop says the refusal alone, the merged pull request's sentence (S6), and not that the limit let it go.
-        const refused = owed === "starts" ? restartStopped(chain, "usage", error, () => this.now()) : chain ? { ...chain, state: "stopped" as const, says: error instanceof Error ? error.message : String(error), since: this.now() } : null;
-        if (refused !== null) this.chainSet(item.id, refused);
+        this.storeRefusal(item.id, owed === "starts" ? "usage" : "usage-held", error);
       }
     }
     if (!this.isClosed()) this.arm(this.resting());
