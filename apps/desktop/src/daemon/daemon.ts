@@ -120,9 +120,9 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   refreshLimitMs?: number;
   /** How many of the headless sessions that ended the daemon keeps, apart from the ones still working; `HEADLESS_KEPT` of `daemon-role-sessions.ts` when absent. */
   keptHeadless?: number;
-  /** The round at which a chain's rounds end: each open `should` is settled `follow-up` by the daemon, the round's other open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the chains of findings or the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
+  /** How many rounds a part of a work item runs before its rounds end (`chain/part-bounds.ts#roundBounds`): at the round of that count each open `should` is settled `follow-up` by the daemon, its other open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the chains of findings or the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
-  /** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling of the kinds of a stage's questions: the ruling on the next one may also carry its question to the person, and each inspection after it offers `cleared` and `withheld` alone (`chain/step.ts#inspectionBefore`); `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
+  /** For how many `undecided` verdicts on one part of a work item (`chain/part-bounds.ts#rulingsCeiling`) the daemon asks the orchestrator for a ruling of the kinds of a stage's questions: the ruling on the next one may also carry its question to the person, and each inspection after it offers `cleared` and `withheld` alone (`chain/step.ts#inspectionBefore`); `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
   undecidedCeiling?: number;
   /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;

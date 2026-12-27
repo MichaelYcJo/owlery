@@ -51,7 +51,7 @@ export interface CommandContext {
   signals?: SignalEnds;
   /** Where an interrupt, `SIGTERM` and `SIGHUP` sent to the command come from, and how the command ends by one, which `run` keeps from the making of its command's folder to its removal (`chain-command-own-ends.ts#run`): the process, in the entry. A run given none keeps no signal. */
   signalTarget?: SignalTarget;
-  /** The round the command stops at for the person where it leaves a finding open, where the daemon's chain settles the round's open findings instead; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
+  /** How many rounds a part of a work item runs before the command stops for the person where a round leaves a finding open (`chain/part-bounds.ts#roundBounds`), where the daemon's chain settles the round's open findings instead; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
   /** What the command's input holds, to its end. `ask` alone reads it, and a run given none reads an empty input. */
   input?: () => Promise<string>;

@@ -6,6 +6,10 @@
 // reader reads. Only the Phase and Status cells are read, by their header
 // cells; the framer's other columns are its own.
 //
+// The settle asks a plan another question, whether it leaves a part of the
+// work item open, and reads the table with no refusal (`plan-parts.ts`),
+// through the patterns and the cells this module gives.
+//
 // It reads no file and writes none: the caller reads the text and writes it.
 import { gfmLines, stripped, walk } from "./markdown-walk";
 
@@ -27,16 +31,16 @@ export class PhasesUnread extends Error {
 }
 
 /** The heading the table stands under. */
-const HEADING = /^## +Phases *#* *$/u;
+export const PHASES_HEADING = /^## +Phases *#* *$/u;
 /** A heading that ends the section: one of the first or the second level. */
-const SECTION_END = /^#{1,2}(?: |$)/u;
+export const SECTION_END = /^#{1,2}(?: |$)/u;
 /** A delimiter row's cell. */
-const DELIMITER = /^:?-+:?$/u;
+export const DELIMITER = /^:?-+:?$/u;
 /** A Status cell that closes its phase: a commit between backticks, or the issue the phase was handed to. */
 const CLOSED = [/^`[0-9a-f]{7,40}`$/u, /^deferred #[1-9][0-9]*$/u];
 
 /** The cells of a table's row, each with its text and its bounds in the line: the line cut at each pipe no backslash escapes, less the pipe that opens it and the one that ends it. */
-function cellsOf(line: string): { text: string; start: number; end: number }[] {
+export function cellsOf(line: string): { text: string; start: number; end: number }[] {
   const pipes: number[] = [];
   for (let index = 0; index < line.length; index += 1) if (line[index] === "|" && line[index - 1] !== "\\") pipes.push(index);
   const trimmed = line.replace(/[ \t]+$/u, "");
@@ -52,7 +56,7 @@ function rowsOf(text: string): { phase: number; index: number; status: { text: s
   const lines = gfmLines(text);
   const { kinds } = walk(lines);
   const live = (index: number): string | null => (kinds[index] === "live" ? stripped(lines[index] ?? "") : null);
-  const headings = lines.flatMap((_, index) => (HEADING.test(live(index) ?? "") ? [index] : []));
+  const headings = lines.flatMap((_, index) => (PHASES_HEADING.test(live(index) ?? "") ? [index] : []));
   const [heading, twice] = headings;
   if (heading === undefined) throw new PhasesUnread(0, "the plan holds no `## Phases` heading");
   if (twice !== undefined) throw new PhasesUnread(twice + 1, "a heading above reads `## Phases` too, so neither is read");
