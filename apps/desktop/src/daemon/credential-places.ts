@@ -120,14 +120,14 @@ function holds(place: string, path: string): boolean {
 }
 
 /**
- * `paths` as places to refuse, each once and as `realPlace` names it, without
+ * `paths` as places to refuse, each as `realPlace` names it, without
  * those whose refusal would stop a session's commands: a device, as the
  * history of a person who keeps none is, through a link to `/dev/null` or
  * `HISTFILE=/dev/null`, and the home or a folder above it.
  */
 function placesOf(paths: readonly string[], home: string): string[] {
   const whole = realPlace(home, home);
-  return [...new Set(paths.map((path) => realPlace(path, home)))].filter((place) => !holds("/dev", place) && !holds(place, whole));
+  return paths.map((path) => realPlace(path, home)).filter((place) => !holds("/dev", place) && !holds(place, whole));
 }
 
 /** The places the names of `CREDENTIAL_NAMES` give for their values in `env`, the daemon's environment or what the person's login shell holds. A path that is not absolute gives none. */
