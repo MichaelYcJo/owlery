@@ -1,7 +1,7 @@
 // layer: logic
 // Whether a work item's records name a part of it that is still to merge
 // (`src/daemon/plan-parts.ts`, #2010's `frame/design.md` H2 and H3): the
-// phases a plan leaves open beside one that is closed, the words that keep
+// phases a plan leaves open once one Status cell is filled, the words that keep
 // the directory for them, and the open rows of a closing memo on a later
 // part. Each case calls the reader with text.
 import { describe, expect, it } from "vitest";
@@ -9,11 +9,15 @@ import { laterPartRows, openPhases, planKeeps } from "../src/daemon/plan-parts";
 import { PHASE_2_ROW, partMemo, planOf } from "./part-records";
 
 describe("the phases of a plan that are still to merge", () => {
-  it("names each phase whose Status cell is empty where another's holds any text, a commit with no backticks or an issue among them, and none once each cell holds text or while none does", () => {
+  it("names each phase whose Status cell holds no commit, with or without backticks, and no `deferred` and does not open with `done`, once one cell is filled, and none while every cell is empty", () => {
     expect(openPhases(planOf("831c70062", "", "`0123abcd`", "", "deferred #7"))).toEqual(["2", "4"]);
     expect(openPhases(planOf("done", ""))).toEqual(["2"]);
     expect(openPhases(planOf("", "`0123abcd`"))).toEqual(["1"]);
     expect(openPhases(planOf("`0123abcd`", "deferred #7"))).toEqual([]);
+    expect(openPhases(planOf("built 831c70062; `trail/phases/phase-1.md`", `\`${"0123abcd".repeat(8)}\``, "Done by hand", ""))).toEqual(["4"]);
+    for (const status of ["in progress", "-", "<!-- open -->", "not done", "0123ab"]) expect(openPhases(planOf("`0123abcd`", status)), status).toEqual(["2"]);
+    // A word of a builder's own that closes nothing here leaves the work with a part to merge all the same.
+    expect(openPhases(planOf("merged", ""))).toEqual(["1", "2"]);
     expect(openPhases(planOf("", ""))).toEqual([]);
     expect(openPhases(planOf(""))).toEqual([]);
     expect(openPhases(planOf("`0123abcd`", "").replaceAll("\n", "\r\n"))).toEqual(["2"]);

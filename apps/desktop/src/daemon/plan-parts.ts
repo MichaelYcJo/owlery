@@ -1,16 +1,18 @@
 // Whether a work item's records name a part of it that is still to merge
 // (issue #2010, `frame/design.md` H2 and H3), which a settle and the settle's
 // judgment ask. Two records name one: the plan, whose table under
-// `## Phases` of `frame/plan.md` holds a phase with an empty Status cell and
-// another that is closed, and the closing memo, one of whose open rows opens
+// `## Phases` of `frame/plan.md` holds a phase that its Status cell leaves
+// open and at least one Status cell that is filled, and the closing memo, one of whose open rows opens
 // its `answerer:` line with `a later part` (`memo-openings.ts`).
 //
 // The plan is read beside `plan-record.ts#readPhases`, which refuses a plan
 // whose phases it cannot order by. This reader refuses none: a directory
 // removed with work still to do is the loss, and one kept too long is named
-// with what ends it. So any text in a Status cell closes a phase, a commit
-// with no backticks among them, and a plan with no such table, or that closes
-// no phase, names no part.
+// with what ends it. So a Status cell closes its phase where it holds a
+// commit's id, with or without backticks, or the word `deferred`, or opens
+// with `done`, which builders write by hand. Any other text, such as `in
+// progress` or a dash, leaves the phase open. A plan with no such table, or
+// whose Status cells are all empty, names no part.
 //
 // It reads no file and no git, so a test and the daemon read alike.
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
@@ -25,7 +27,7 @@ export const PLAN_PATH = `${FRAME_FOLDER}/${PLAN_FILE}`;
 /**
  * The open phases of a plan that leaves a part of the work item open, each as
  * its Phase cell names it, in the order of the rows; none where no phase is
- * open or none is closed. The phases are the rows of each table under a
+ * open or every Status cell is empty. The phases are the rows of each table under a
  * `## Phases` heading whose head holds a `Phase` and a `Status` cell, but for
  * a row whose Phase cell is empty; a table inside a fence or a comment is
  * none. A row with fewer cells than the head has an empty Status cell, as
@@ -34,10 +36,11 @@ export const PLAN_PATH = `${FRAME_FOLDER}/${PLAN_FILE}`;
  * end, where whoever closed the phase wrote it.
  */
 export function openPhases(plan: string): string[] {
+  const closes = /\b[0-9a-f]{7,64}\b|\bdeferred\b|^done\b/iu;
   const lines = gfmLines(plan);
   const { kinds } = walk(lines);
   const live = (index: number): string => (kinds[index] === "live" ? stripped(lines[index] ?? "") : "");
-  const phases: { name: string; open: boolean }[] = [];
+  const phases: { name: string; status: string }[] = [];
   let under = false;
   for (let at = 0; at < lines.length; at += 1) {
     if (SECTION_END.test(live(at))) under = PHASES_HEADING.test(live(at));
@@ -51,10 +54,10 @@ export function openPhases(plan: string): string[] {
       at += 1;
       const cells = cellsOf(live(at)).map(({ text }) => text);
       const name = cells[phase] ?? "";
-      if (read && at > top + 1 && name !== "") phases.push({ name, open: (cells[status + Math.max(0, cells.length - head.length)] ?? "") === "" });
+      if (read && at > top + 1 && name !== "") phases.push({ name, status: cells[status + Math.max(0, cells.length - head.length)] ?? "" });
     }
   }
-  return phases.some(({ open }) => !open) ? phases.filter(({ open }) => open).map(({ name }) => name) : [];
+  return phases.some(({ status }) => status !== "") ? phases.filter(({ status }) => !closes.test(status)).map(({ name }) => name) : [];
 }
 
 /** Why the plan keeps its work item's directory, as one sentence with no stop at its end, or null where it names no part still to merge: the open phases, the plan's file, and what a person writes there for the directory to go. */
