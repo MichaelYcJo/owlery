@@ -3,7 +3,8 @@
 // the built app (#2074, S1 and S6, the run on the real path). It starts the
 // app once, in the background, on a temporary repository whose store holds
 // three work items: one whose chain stopped and one whose build waits, each
-// with a merged pull request, and one whose chain stopped with none. The case
+// with a merged pull request, and one whose chain stopped with none. The
+// record of the first holds a step left for the person. The case
 // reads the lines, the bell and the views, and presses nothing that starts a
 // chain, so no agent runs. No case reaches GitHub: the daemon reads a merged
 // pull request no more, and the stand-in for `gh` answers each other read with
@@ -11,6 +12,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withStep } from "../src/daemon/decision-record-text";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -78,6 +80,7 @@ describe("a work item whose pull request merged after its chain stopped or waite
     for (const { id, title, records } of [STOPPED, WAITING, UNMERGED]) {
       const at = await branchedWorktree({ folder: made.repo, title, root: made.root });
       for (const [file, text] of Object.entries({ ...framedFiles(planNaming("#7")), "routing.md": crafterRouting(at.branch) })) write(at.worktree, `agentory/threads/${records}/${file}`, text);
+      if (id === STOPPED.id) write(at.worktree, `agentory/threads/${records}/decisions.md`, withStep("", { does: "Set the variable on the server.", how: "Open its settings.", grounds: "It leaves the machine.", by: "crafter" }));
       commitAll(at.worktree, "chore: record the frame of the work item");
       places.push({ id, title, createdAt: Date.now() - id * 60_000, worktree: at.worktree, baseCommit: at.baseCommit, baseBranch: at.baseBranch, branch: at.branch, ownsBranch: true });
     }
@@ -110,6 +113,13 @@ describe("a work item whose pull request merged after its chain stopped or waite
     expect(lines.map(({ heading }) => heading)).toEqual(["Finished", "Finished", "Needs you"]);
     expect(lines.map(({ text }) => [text.includes("Merged"), text.includes(STOP_SAYS)])).toEqual([[true, false], [true, false], [false, true]]);
     expect(await app.evaluate(`document.getElementById("bell-count").textContent`)).toBe("1");
+  });
+
+  it("counts on the merged line the step its work left for the person, and none on the lines of work that left none (S3)", async () => {
+    await branchesRead();
+    const mark = (id: number): string => `document.querySelector('#inbox-lines button[data-work-item="${String(id)}"] .decided').textContent`;
+    await app.until(`${mark(STOPPED.id)} !== ""`, "a mark on the line of the merged work");
+    expect(await Promise.all([STOPPED, WAITING, UNMERGED].map(({ id }) => app.evaluate(mark(id))))).toEqual(["1 step for you", "", ""]);
   });
 
   it("says in the view why the chain stopped, and nothing of a wait, with no button that starts, continues or stops the chain (S6)", async () => {

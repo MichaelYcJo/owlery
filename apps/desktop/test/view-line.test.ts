@@ -943,15 +943,24 @@ describe("a work item's pull request", () => {
     expect(decisionMark({ ...CLOSED, decisions }, null)).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
   });
 
-  it("counts on a merged work item's line each step left that files follow-up issues, beside no decision and no other step, until the person marks it taken (#1790 S10, S11)", () => {
+  it("counts on a merged work item's line each step left, whether it files follow-up issues or not, beside no decision, until the person marks it taken (#1790 S10, S11)", () => {
     const step = (id: number, fields: Partial<LeftStep> = {}): LeftStep => ({ id, does: "File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1.", how: "File an issue.", grounds: "Filing an issue leaves the machine.", by: "owlery", state: "left", ...fields });
     const other = step(3, { does: "Publish the page.", by: "crafter" });
     const heavy: Decision = { id: 1, kind: "chosen", says: "Keep the key optional.", grounds: "The choice easiest to undo.", heavy: "A record format.", by: "orchestrator", state: "decided", reversal: null, landed: null, since: 2000 };
     const merged = { ...MERGED, decisions: [heavy] };
-    expect(decisionMark({ ...merged, steps: [step(2), other] }, null)).toEqual({ text: "1 step for you", title: "1 step for you" });
+    expect(decisionMark({ ...merged, steps: [step(2), other] }, null)).toEqual({ text: "2 steps for you", title: "2 steps for you" });
     // The step of an earlier build words what follows its opening otherwise.
     const earlier = step(4, { does: "File one follow-up issue for each open `should` the settlement of round 2 sent to one: round-2#1." });
     expect(decisionMark({ ...merged, steps: [step(2), earlier], wordOwed: { waits: "retry", why: "the hook says no" } }, null)).toEqual({ text: "2 steps for you, word not committed", title: "2 steps for you, word not committed" });
-    expect(decisionMark({ ...merged, steps: [step(2, { state: "taken" }), other] }, null)).toEqual({ text: "", title: "" });
+    expect(decisionMark({ ...merged, steps: [step(2, { state: "taken" }), other] }, null)).toEqual({ text: "1 step for you", title: "1 step for you" });
+    expect(decisionMark({ ...merged, steps: [step(2, { state: "taken" }), { ...other, state: "taken" }] }, null)).toEqual({ text: "", title: "" });
+  });
+
+  it("keeps the count of a step left once the person merges by hand over a stopped chain, on a line that then reads \"Finished\" (#2074 S3)", () => {
+    const left: LeftStep = { id: 1, does: "Set the variable on the server.", how: "Open its settings.", grounds: "It leaves the machine.", by: "crafter", state: "left" };
+    const stopped = (workItem: WorkItem): WorkItem => ({ ...workItem, steps: [left], chain: { ...RESTS, state: "stopped", says: "The build ended with an error." } });
+    const reads = (workItem: WorkItem) => [inboxLine(workItem, [], KINDS).state, secondRow(workItem, undefined, false).text, decisionMark(workItem, null).text];
+    expect(reads(stopped(OPEN))).toEqual(["waiting", "The build ended with an error.", "1 step for you"]);
+    expect(reads(stopped(MERGED))).toEqual(["finished", "Merged", "1 step for you"]);
   });
 });

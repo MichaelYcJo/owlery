@@ -35,13 +35,14 @@ describe("the kept findings of a work item", () => {
     for (const none of [LOGIN, { ...LOGIN, steps: undefined }, holding(withStep("", OTHER))]) expect(keptLines(none)).toEqual([]);
   });
 
-  it("are counted by no line, before the merge and after it, where a step that files an issue is (S8)", () => {
+  it("are counted by no line, before the merge and after it, where each other step left is (S8)", () => {
     const merged = (record: string): WorkItem => ({ ...holding(record), pullRequest: { number: 9, url: "https://github.com/o/r/pull/9", state: "merged", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: 1, failure: null } });
     const says = (record: string): string[] => [holding(record), merged(record)].map((workItem) => decisionMark(workItem, null).text);
     expect(says([KEPT, ROUND].reduce(withStep, ""))).toEqual(["", ""]);
     expect(says(withStep("", FILES))).toEqual(["1 step for you", "1 step for you"]);
-    expect(says(text)).toEqual(["2 steps for you", "1 step for you"]);
-    expect(says(withStepTaken(text, 1))).toEqual(["1 step for you", ""]);
+    expect(says(text)).toEqual(["2 steps for you", "2 steps for you"]);
+    expect(says(withStepTaken(text, 1))).toEqual(["1 step for you", "1 step for you"]);
+    expect(says(withStepTaken(withStepTaken(text, 1), 3))).toEqual(["", ""]);
   });
 });
 

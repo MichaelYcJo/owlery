@@ -55,7 +55,6 @@ No migration, no new dependency, no new environment variable and no change of th
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
 | 2026-12-27 | What did the reading of the frame against the issues propose? Proposals 0, agree 0, agree with a change 0, reject 0 | the frame of this commit, as the framer handed it back | `skills/implement/frame-reading.md`, *The frame is read against the issue at the spawn* |
 | 2026-12-27 | May phase 3 merge before #2037, though a mark a session forges in `decisions.md` during a build is then committed as the person's with no stop? Yes, where both merge in release 0.22.0. Where #2037 leaves the release, phase 3 leaves it too | today the build stops first and the daemon then commits the same mark as the person's, so the stop holds nothing back; the release ships neither state alone | `docs/architecture.md` *Code runs the order, the orchestrator judges* |
 | 2026-12-27 | Is each part of *What the daemon could do beyond the issue* taken? None is. They are lines of #2006 | none meets a condition of an issue | `docs/roadmap.md` *How a finding becomes an issue* |
