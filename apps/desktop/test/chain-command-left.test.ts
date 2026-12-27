@@ -9,13 +9,13 @@
 // the commits they made, and one runs the pull request check over them. The
 // words of a step are `answer-steps.test.ts`'s and `met-findings.test.ts`'s. No
 // case starts an agent or reaches a remote.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixPassSubject, ROUTE_SUBJECT } from "../src/daemon/chain/record-names";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { ANSWER_NOT_USED_SAYS } from "../src/daemon/chain-command-stages";
-import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withStepTaken } from "../src/daemon/decision-record-text";
 import { clean, closesBlock, commitFix, givenInspection, givenRound, leavesBlock, metBlock, proofs, roundRecord, runSection } from "./chain-roles";
 import { TODAY, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { type Owed, commandOn, commandWorld } from "./chain-command-run";
@@ -100,6 +100,10 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     write(on.repo, DECISIONS, read(join(on.repo, DECISIONS)).replace("state: left", "state: taken"));
     commitAll(on.repo, "chore: mark a step taken");
     const second = on.answer("pass-2.md", `${closesBlock(2, `fixed ${commitFix(on.repo)}`)}\n${ACT}`);
+    // A hook that refuses that pass finds the act named, since the one taken is the first pass's, and the record as it stood.
+    refuseOnce(on.repo, fixPassSubject(1));
+    expect((await on.run(["fix-pass", second, "--by", "the session"])).err.endsWith(`.\n${uncommitted(PUBLISH)}`)).toBe(true);
+    expect(status(on.repo)).toEqual([]);
     expect(await on.said(["fix-pass", second, "--by", "the session"])).toMatchObject({ open: [], left: [PUBLISH] });
     expect(readDecisionRecord(read(join(on.repo, DECISIONS))).steps.map(({ does, state }) => [does, state])).toEqual([[PUBLISH, "taken"], [FILES, "left"], [PUBLISH, "left"]]);
   });
@@ -146,6 +150,44 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect([stepsAt(on), status(on.repo)]).toEqual([stepsBy("crafter"), []]);
     // Once a commit holds them, a refused call names none.
     expect((await on.run(call)).err).toBe("The records owe review round 2, and `fix-pass` records a fix pass. Ask `owed` for the step.\n");
+  });
+
+  it("stand in no record after a refused call, so the person is shown none to take before the same call leaves each once, another answer refused between them, and a call refused once a commit holds them names none the person took, but one of another role or on other grounds (S14)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await toPass(on, [1]);
+    const closes = closesBlock(1, `fixed ${commitFix(on.repo)}`);
+    const pass = (name: string, leaves: string): string[] => ["fix-pass", on.answer(name, `${closes}\n${leaves}`), "--by", "agent-crafter"];
+    const call = pass("pass.md", `${ACT}\n${FOUND}`);
+    for (const [refused, says] of [[call, uncommitted(PUBLISH, FILES)], [pass("other.md", leavesBlock("Publish it.", "`make`", "It leaves.")), uncommitted("Publish it.")]] as const) {
+      refuseOnce(on.repo, fixPassSubject(1));
+      expect((await on.run([...refused])).err.endsWith(`.\n${says}`)).toBe(true);
+      expect(status(on.repo)).toEqual([]);
+    }
+    expect(await on.said(call)).toMatchObject({ open: [], left: [PUBLISH, FILES] });
+    write(on.repo, DECISIONS, withStepTaken(read(join(on.repo, DECISIONS)), 1));
+    commitAll(on.repo, "chore: mark a step taken");
+    const owesRound = "The records owe review round 2, and `fix-pass` records a fix pass. Ask `owed` for the step.\n";
+    expect((await on.run(call)).err).toBe(owesRound);
+    expect((await on.run(pass("grounds.md", leavesBlock("Publish the page.", "`make`", "The page is old.")))).err).toBe(`${owesRound}${uncommitted(PUBLISH)}`);
+    expect((await on.run(["inspect", call[1] ?? ""])).err.endsWith(`\n${uncommitted(PUBLISH)}`)).toBe(true);
+    expect(stepsAt(on)).toEqual([{ ...stepsBy("crafter")[0], state: "taken" }, stepsBy("crafter")[1]]);
+  });
+
+  it("stay in the worktree's record after a refused call where a commit made meanwhile holds them, and so does one the person marked taken meanwhile (S14)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await toPass(on, [1]);
+    const call = ["fix-pass", on.answer("pass.md", `${closesBlock(1, `fixed ${commitFix(on.repo)}`)}\n${ACT}\n${FOUND}`), "--by", "agent-crafter"];
+    const file = join(on.repo, DECISIONS);
+    refuseOnce(on.repo, fixPassSubject(1), `sed '/^step: 1$/,/^state:/s/^state: left$/state: taken/' "${file}" > "${file}.new"; mv "${file}.new" "${file}"`);
+    expect((await on.run(call)).err.endsWith(`.\n${uncommitted(PUBLISH, FILES)}`)).toBe(true);
+    expect(readDecisionRecord(read(file)).steps.map(({ does, state }) => [does, state])).toEqual([[PUBLISH, "taken"]]);
+    rmSync(file);
+    // The hook commits the record of decisions alone, as Owlery commits a word of the person's while a commit waits on a hook.
+    const index = `GIT_INDEX_FILE="${join(on.folder, "index")}"`;
+    refuseOnce(on.repo, fixPassSubject(1), `${index} git read-tree HEAD; ${index} git add "${file}"; git update-ref HEAD "$(git commit-tree "$(${index} git write-tree)" -p HEAD -m "chore: record a word")"`);
+    const refused = await on.run(call);
+    expect([refused.code, refused.err.includes("the hook refuses"), refused.err.includes("No commit holds")]).toEqual([1, true, false]);
+    expect([stepsAt(on), status(on.repo)]).toEqual([stepsBy("crafter"), []]);
   });
 
   it("are named by a call refused before it records the stage: one that lacks an option, one that records another step than the records owe, and one over a round record that does not read (S14)", async () => {
