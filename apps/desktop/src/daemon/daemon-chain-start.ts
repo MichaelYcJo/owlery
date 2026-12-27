@@ -265,9 +265,8 @@ export class ChainStartSubject {
         await this.beginChain(workItemId, held.item.worktree, true);
       } catch (error) {
         const stopped = this.store.workItem(workItemId)?.item.chain;
-        const held = error instanceof StartWaits && error.wait.waits === "request" && stopped?.state === "stopped";
-        // The lists that carry the rest go out after the press's answer, below.
-        if (!held || !this.storeRefusal(workItemId, "request", error, false)) throw error;
+        const waits = error instanceof StartWaits && error.wait.waits === "request" && stopped?.state === "stopped";
+        if (!waits || !this.storeRefusal(workItemId, "request", error)) throw error;
       }
       this.send(socket, { type: "inspectionStarted", requestId, workItemId, offered: offer.offers });
       this.broadcastInbox();
@@ -855,26 +854,17 @@ export class ChainStartSubject {
    * `daemon-prerequisites.ts` and `daemon-usage-hold.ts` among them, stores it
    * here, with nothing awaited between the reads and the write, so the
    * refusal of a second start says nothing over the chain a first one runs.
-   * Every client is sent the lists that carry the chain, unless `sends` is false,
-   * where the caller sends them.
    */
-  storeRefusal(workItemId: number, start: RefusedStart, refused: unknown, sends = true): boolean {
+  storeRefusal(workItemId: number, start: RefusedStart, refused: unknown): boolean {
     const stored = refusalStored(this.store.workItem(workItemId)?.item.chain, start, refused, { runs: this.chains.has(workItemId), closed: this.closed }, () => (this.options.now ?? Date.now)());
     if (stored === null) return false;
-    if (this.chainWritten(workItemId, stored) && sends) this.broadcastInbox();
+    this.chainSet(workItemId, stored);
     return true;
   }
 
   /**
-   * Stores a work item's chain (`chainWritten`) and sends every client the lists that carry
-   * it.
-   */
-  chainSet(workItemId: number, chain: Chain): void {
-    if (this.chainWritten(workItemId, chain)) this.broadcastInbox();
-  }
-
-  /**
-   * Writes a work item's chain, and gives whether the store holds the work item. The store holds the chain whether or not its file was written, and
+   * Stores a work item's chain and sends every client the lists that carry
+   * it. The store holds the chain whether or not its file was written, and
    * the log then says so. Where `request-hold.ts#leavesAtStop` says the work
    * item leaves its request, from the chain and the work item as the store
    * held it before this write, with its batch read as `batch.ts#holdsBatch`
@@ -882,13 +872,13 @@ export class ChainStartSubject {
    * (`RepositoryStore#newRequest`), so one stopped stage holds no other work
    * item, and its batch, once a later run writes one, is asked on its own.
    */
-  private chainWritten(workItemId: number, chain: Chain): boolean {
+  chainSet(workItemId: number, chain: Chain): void {
     try {
       const leaves = leavesAtStop(chain, { held: () => this.store.workItem(workItemId), holds: (held) => holdsBatch(this.batchItemOf(held)) });
-      if (this.store.setWorkItem(workItemId, { chain, ...(leaves ? { request: this.store.newRequest() } : {}) }) === undefined) return false;
+      if (this.store.setWorkItem(workItemId, { chain, ...(leaves ? { request: this.store.newRequest() } : {}) }) === undefined) return;
     } catch (error) {
       console.error(`the chain of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
-    return true;
+    this.broadcastInbox();
   }
 }
