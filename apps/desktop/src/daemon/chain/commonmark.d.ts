@@ -1,6 +1,6 @@
 // What `answer-blocks.ts` uses of the package `commonmark`, which ships no
-// types. The members under an underscore, `blocks`, `lineNumber` and
-// `inlineParser` are the package's own and not its documented interface, so
+// types. The members under an underscore, `blocks`, `blockStarts`, `lineNumber`
+// and `inlineParser` are the package's own and not its documented interface, so
 // `package.json` pins its version whole, and the cases of
 // `test/answer-blocks.test.ts` hold what the module takes from them.
 declare module "commonmark" {
@@ -26,6 +26,8 @@ declare module "commonmark" {
   /** What one kind of block does with a line below its first: 0 where the line is the block's, 1 where the block ended above it, 2 where the line closed it. */
   export interface BlockRule {
     continue: (parser: Parser, block: Node) => 0 | 1 | 2;
+    /** What it does with a block that ended, before its lines are taken from it. */
+    finalize: (parser: Parser, block: Node) => void;
   }
 
   export class Parser {
@@ -33,5 +35,7 @@ declare module "commonmark" {
     blocks: Record<string, BlockRule>;
     inlineParser: { parse: (block: Node) => void; parseReference: (text: string, references: unknown) => number };
     lineNumber: number;
+    /** What opens a block at a line, each 0 where it opens none. */
+    blockStarts: ((parser: Parser, container: Node) => 0 | 1 | 2)[];
   }
 }

@@ -22,12 +22,13 @@
 // line. So a block that meets the opener of another below its own first line was
 // never closed and ends above it, unless the two make a quotation. One whose
 // opener ends the list or the quote it stands in, its lines at the left edge,
-// holds none of them, and is given as an opening too.
+// holds none of them, and is given as an opening too. The fence that closes
+// it opens none of its own, so it hides no block below it.
 //
 // A form that Owlery's own texts show, repeated as it stands, is a block that
 // hands nothing over (`answer-forms.ts#isForm`).
 //
-// The parser is changed in five ways for this reading, all in `parserOf`:
+// The parser is changed in six ways for this reading, all in `parserOf`:
 //
 // - An HTML block that would end at a blank line, as below `<details>`, holds
 //   its first line alone, and so does a comment that never closes. What stands
@@ -37,6 +38,8 @@
 //   list item or quote, whose lines are read again as a text of their own.
 // - A fence that opens a block ends above the opener of another it does not
 //   quote.
+// - The line that closes an opening apart from its lines, or one in a
+//   paragraph, opens nothing.
 // - No line's inline marks are read.
 // - A line's leading marks are cut at `MARKS` characters, and a fence's run at
 //   `RUN`, and of blank lines one after another the first alone is read.
@@ -48,6 +51,7 @@
 //
 // It reads no file, so a test and the daemon read alike.
 import { type Node, Parser } from "commonmark";
+import { oneLine } from "../decision-record-text";
 import { type Fence, containerOf, fenceCloses, fenceOpener, gfmLines, leavesOpen } from "../markdown-walk";
 import { type Block, type Kind, type Refusal, blockOf } from "../record-blocks";
 import { isForm } from "./answer-forms";
@@ -137,14 +141,28 @@ function parserOf(lines: readonly string[]): Parser {
   }
   /** Whether a line at `number` or below it can close a fence that stands in no list and no quote. */
   const closes = (block: Node, number: number): boolean => (closers[block._fenceChar === "~" ? "~" : "`"][number - 1] ?? 0) >= block._fenceLength;
+  // The line of the fence that closes the last opener told apart from its lines or in a paragraph, which opens no fence of its own.
+  let leftover = 0;
+  /** Finds that line at `at` or below it, where one stands above the next block's opener. */
+  const leaves = (at: number, opener: Fence): void => {
+    while (at < lines.length && opens(lines[at] ?? "") === null && !fenceCloses(bare(lines[at] ?? ""), opener)) at += 1;
+    // One that nothing closes leaves none: the next block's opener opens it.
+    leftover = opens(lines[at] ?? "") === null ? at + 1 : 0;
+  };
   const reader = new Parser();
-  const { code_block: code, html_block: html } = reader.blocks;
-  if (code === undefined || html === undefined) throw new Error("the Markdown parser has no rule for a fence or for HTML");
+  const { code_block: code, html_block: html, paragraph } = reader.blocks;
+  if (code === undefined || html === undefined || paragraph === undefined) throw new Error("the Markdown parser has no rule for a fence, for HTML or for a paragraph");
   reader.inlineParser = { parse: () => undefined, parseReference: () => 0 };
+  reader.blockStarts = reader.blockStarts.map((start) => (parser, container) => (parser.lineNumber === leftover ? 0 : start(parser, container)));
   reader.blocks = {
     ...reader.blocks,
     code_block: {
       ...code,
+      finalize: (parser, block) => {
+        const opener = block._isFenced ? opens(lines[block.sourcepos[0][0] - 1] ?? "") : null;
+        if (opener !== null && block.parent?.type !== "document" && !/\n.*\S/u.test(block._string_content ?? "")) leaves(parser.lineNumber - 1, opener);
+        code.finalize(parser, block);
+      },
       continue: (parser, block) => {
         const line = lines[parser.lineNumber - 1] ?? "";
         const inner = block._isFenced && opens(lines[block.sourcepos[0][0] - 1] ?? "") !== null ? opens(line) : null;
@@ -155,6 +173,14 @@ function parserOf(lines: readonly string[]): Parser {
           if (!closes(block, parser.lineNumber) && !BLOCK_WORDS.includes(wordOf(block._string_content ?? ""))) return 1;
         }
         return code.continue(parser, block);
+      },
+    },
+    paragraph: {
+      ...paragraph,
+      continue: (parser, block) => {
+        const opener = opens(lines[parser.lineNumber - 2] ?? "");
+        if (opener !== null) leaves(parser.lineNumber - 1, opener);
+        return paragraph.continue(parser, block);
       },
     },
     html_block: {
@@ -274,10 +300,20 @@ export const answerBlocks = (answer: string): AnswerBlock[] => answerText(answer
 /** Whether a block's first line opens as the kind does. */
 export const opensAs = (head: string, { opener }: Kind): boolean => head === opener || head.startsWith(`${opener} `);
 
+/** Whether a record would hold nothing of a text (`decision-record-text.ts#oneLine`), as of control characters alone. The parser gives a NUL as U+FFFD. */
+const saysNothing = (text: string): boolean => oneLine(text.replaceAll("\ufffd", "")) === "";
+
+/** The line as a kind's reader is given it: a value, or an option's label, that says nothing is empty, so the reader refuses it with its line and no write of a record meets it. */
+function judged(line: string): string {
+  const value = line.indexOf(" ") + 1;
+  if (value > 0 && saysNothing(line.slice(value))) return line.slice(0, value);
+  return line.replace(/^((?:option|default): `)([^`]+)(?=`)/u, (whole, before: string, label: string) => (saysNothing(label) ? before : whole));
+}
+
 /** The blocks of an answer whose first line opens as `kind` does, in its order, but for a form (`isForm`): each as the kind reads it, or why it does not read with the line of the answer, beside that first line. */
 export function blocksOpening(answer: string, kind: Kind): { opens: string; got: Block | Refusal }[] {
   return answerBlocks(answer).flatMap(({ line, lines }) => {
     const head = lines[0] ?? "";
-    return opensAs(head, kind) && !isForm(lines) ? [{ opens: head, got: blockOf(lines, line, [kind]) }] : [];
+    return opensAs(head, kind) && !isForm(lines) ? [{ opens: head, got: blockOf(lines.map(judged), line, [kind]) }] : [];
   });
 }

@@ -159,6 +159,34 @@ describe("a block of a stage's answer (#2059)", () => {
     expect(() => closesOf(closesBlock(1, "rejected").replace("closes: 1", "closes: <1>"), [{ number: 1, close: null }])).toThrow(/line 2/u);
   });
 
+  it("is refused with its line where a value or a label holds control characters alone, as where it holds nothing, so no write of the record of decisions meets it", () => {
+    const refusal = (block: string): string => {
+      const { refused } = leftStepsOf(block);
+      if (refused !== null) return refused.message;
+      try {
+        asksOf(block);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      return "read";
+    };
+    const blocks: [ofValue: (value: string) => string, line: number][] = [
+      [(value) => leavesBlock(value, "`make`", "It leaves the machine."), 2],
+      [(value) => leavesBlock("Publish the page.", value, "It leaves the machine."), 3],
+      [(value) => leavesBlock("Publish the page.", "`make`", value), 4],
+      [(value) => askBlock({ asks: value, grounds: "None." }), 2],
+      [(value) => askBlock({ asks: "Which store?", grounds: value }), 3],
+      [(value) => askBlock({ asks: "Which store?", grounds: "None.", options: [[value, "It is in use."]] }), 4],
+    ];
+    for (const [of, line] of blocks) {
+      const empty = refusal(of(""));
+      expect(empty).toContain(`line ${String(line)} of `);
+      for (const value of ["\0", "\u001b[31m\u001b[0m", "\u0007 \u009b", "\ufeff"]) expect(refusal(of(value)), JSON.stringify(value)).toBe(empty);
+      // One that says something beside them is read.
+      expect(refusal(of("\0Which?"))).toBe("read");
+    }
+  });
+
   it("is given with its opener's line in the answer and its own lines, whatever its kind, below empty lines and text that is read again", () => {
     const answer = `# The build\n\n\n\n- \`\`\`\`text\n  node\n\n\n  > ~~~aicd\n  > step: 1\n  > ~~~\n\n- <!-- the log\n  \`\`\`aicd\n  step: 2\n  \`\`\`\n\nIt runs a --> b.\n\n${ASK}`;
     expect(answerBlocks(answer)).toEqual([

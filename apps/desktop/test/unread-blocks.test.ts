@@ -65,11 +65,17 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
   it("is told with the lines up to the first empty one, or up to the next such line, where no fence closes it", () => {
     expect(unreadSteps(`<pre>\n${open(ASK)}\nThe build is done.\n</pre>\n`, "crafter")).toEqual([told(2, ASK_LINES, HTML)]);
     expect(unreadSteps(`<pre>\n${open(ASK)}${open(LEAVES)}\n</pre>\n`, "crafter")).toEqual([told(2, ASK_LINES, HTML), told(5, LEAVES_LINES, HTML)]);
-    // The closer of the first opens a fence of its own, in which Markdown shows the second.
-    expect(unreadSteps(`1. ${ASK}\n2. ${LEAVES}`, "crafter")).toEqual([told(1, ASK_LINES, APART), told(6, LEAVES_LINES, FENCE)]);
+    // The fence that closes the first opens none of its own, so the second is no text of it, and one that Markdown shows as a block is read.
+    expect(unreadSteps(`1. ${ASK}\n2. ${LEAVES}`, "crafter")).toEqual([told(1, ASK_LINES, APART), told(6, LEAVES_LINES, APART)]);
+    for (const [first, why] of [[`> ${ASK}`, APART], [`Two:\n2. ${ASK}`, PARAGRAPH]] as const) {
+      const tildes = first.replaceAll(F, "~~~");
+      for (const answer of [`${first}\n${LEAVES}`, `${tildes}\n${LEAVES}\n~~~text\nnode list.mjs\n~~~\n`]) expect([leftStepsOf(answer).steps.length, unreadSteps(answer, "crafter")], answer).toEqual([1, [told(first.split("\n").findIndex((line) => line.includes(F)) + 1, ASK_LINES, why)]]);
+    }
     expect(unreadSteps(`1. ${open(ASK).replace("\n", "\n\n")}\nThe build is done.\n`, "crafter")).toEqual([told(1, ASK_LINES, APART)]);
+    // One that nothing closes hides no block below it either.
+    for (const first of [`1. ${open(ASK)}`, `> ${open(ASK)}\n`, `Two:\n2. ${open(ASK)}`]) expect([leftStepsOf(`${first}${LEAVES}`).steps.length, unreadSteps(`${first}${LEAVES}`, "crafter").map(({ how }) => how)], first).toEqual([1, [ASK_LINES]]);
     // Below a block of a list that never closes, each of the two that follow has its own line.
-    expect(unreadSteps(`- \`\`\`\`aicd\n  decision: 3 chosen\n\n  1. ${ASK.trimEnd().replaceAll("\n", "\n  ")}\n\n  <pre>\n  ${LEAVES.trimEnd().replaceAll("\n", "\n  ")}\n  </pre>\n`, "crafter")).toEqual([told(4, ASK_LINES, APART), told(10, LEAVES_LINES, FENCE)]);
+    expect(unreadSteps(`- \`\`\`\`aicd\n  decision: 3 chosen\n\n  1. ${ASK.trimEnd().replaceAll("\n", "\n  ")}\n\n  <pre>\n  ${LEAVES.trimEnd().replaceAll("\n", "\n  ")}\n  </pre>\n`, "crafter")).toEqual([told(4, ASK_LINES, APART), told(10, LEAVES_LINES, HTML)]);
     // An empty line above the closer ends nothing.
     expect(unreadSteps(`<pre>\n${ASK.replace("\ngrounds", "\n\ngrounds")}</pre>\n`, "crafter")).toEqual([told(2, ASK_LINES, HTML)]);
   });
