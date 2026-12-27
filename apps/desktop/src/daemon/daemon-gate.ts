@@ -57,7 +57,7 @@ interface FailedRun extends GateFailed {
   left: Leftovers;
 }
 
-/** How the daemon's chain runs the gate's step beyond the check: the skeleton of the work item's workflow at the head the order was read at, and the ceiling of rounds (`chain/step.ts#ROUNDS_CEILING`, or the daemon's option). */
+/** How the daemon's chain runs the gate's step beyond the check: the skeleton of the work item's workflow at the head the order was read at, and the number of the round the ceiling of rounds falls on (`chain/part-bounds.ts#roundBounds`). */
 export interface GateChain {
   skeleton: SkeletonName;
   ceiling: number;

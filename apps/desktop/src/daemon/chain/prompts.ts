@@ -274,9 +274,9 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * none recurs, then each open finding at a chain's second finding
  * (`returning`, `finding-chains.ts#atSecond`), with the finding before it,
  * under a line that says one more return of it ends the fixing of every
- * finding, which the caller gives where no settlement stands, and no line of
- * them where none is, then, where the weighing of the round's open `should`
- * findings stands (`weighed`) and where the orchestrator's settlement of the
+ * finding, which the caller gives where no settlement of the part under
+ * review stands, and no line of them where none is, then, where the weighing
+ * of the round's open `should` findings stands (`weighed`) and where the orchestrator's settlement of the
  * round does (`settled`), each open finding it left to fix with its grounds,
  * under its decision (`toFixLines`), the decisions the
  * person reversed with the person's message for each, the path of the

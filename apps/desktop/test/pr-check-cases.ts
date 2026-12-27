@@ -103,18 +103,18 @@ export const rootedBuild = (marker = MARKER): { base: string; repo: string } => 
 };
 
 /**
- * Runs the check in the repository against `main`, as a pull request that is
- * ready or a draft. The environment is the few names the run needs and no
+ * Runs the check in the repository against `main`, or the base branch
+ * `baseline` names, as a pull request that is ready or a draft. The environment is the few names the run needs and no
  * other, and Python writes its bytecode in the file's folder `bytecode`, not into `pr-check/`.
  * `inspecting` runs it as the broad gate's step does, before the inspector has
  * written: what only the later stages write is then printed and not failed.
  * The payload's body is a line with no inspection section, and with `body` false
  * the payload holds no body: the check reads neither.
  */
-export const check = (made: { base: string; repo: string }, state: "ready" | "draft", inspecting = false, body = true): { exit: number | null; output: string } => {
+export const check = (made: { base: string; repo: string }, state: "ready" | "draft", inspecting = false, body = true, baseline = "main"): { exit: number | null; output: string } => {
   const payload = join(made.base, `${state}.json`);
   writeFileSync(payload, JSON.stringify({ pull_request: { draft: state === "draft", ...(body ? { body: "hello" } : {}) } }));
-  const run = spawnSync("python3", [CHAIN_CHECK, "--baseline", "main", ...(inspecting ? ["--inspecting"] : [])], {
+  const run = spawnSync("python3", [CHAIN_CHECK, "--baseline", baseline, ...(inspecting ? ["--inspecting"] : [])], {
     cwd: made.repo,
     encoding: "utf8",
     env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: made.base, GITHUB_EVENT_PATH: payload, PYTHONPYCACHEPREFIX: bytecode },

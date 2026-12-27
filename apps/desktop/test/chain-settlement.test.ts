@@ -18,7 +18,8 @@ import { readRoundRecord } from "../src/daemon/round-record";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { closedRecord, givenQuestions, givenSettlement, judges, linedRecord, round, roundRecord, settlementBlock } from "./chain-roles";
-import { ROUNDS_CEILING, stepOwed, type Standing } from "../src/daemon/chain/step";
+import { settledBefore } from "../src/daemon/chain/part-bounds";
+import { ROUNDS_CEILING, gateBefore, stepOwed, type Standing } from "../src/daemon/chain/step";
 import { A, B, DIRECTORY, HEADING, NAME } from "./chain-work-item";
 
 /** The top of the work item's worktree, which a stage's prompt names by its absolute path. */
@@ -46,6 +47,34 @@ describe("why the settlement is asked and what it offers", () => {
     expect(settlementOffers("past")).toEqual(["defer"]);
     for (const why of ["ceiling", "unconverged", "settled"] as const) expect(settlementOffers(why), why).toEqual(["fix", "reject", "defer"]);
     expect(SETTLES).toEqual(["fix", "reject", "defer"]);
+  });
+});
+
+describe("the settlements of a later part, whose records open with the rounds 1 to 4 of the part before it (#2010)", () => {
+  const EARLIER = 4;
+  const CEILING = EARLIER + ROUNDS_CEILING;
+  const RUN = { judged: true, first: false, settles: true, earlier: EARLIER };
+  const settlement = (at: number) => ({ id: at, round: at, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says so." }] });
+  /** What the daemon's chain does before the fix pass of round `at`, whose finding 1 is open, where settlements stand after the rounds `after`. */
+  const before = (at: number, ...after: number[]) => gateBefore({ round: at, open: [1] }, [], CEILING, RUN, { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: after.map(settlement), shoulds: [], weighings: [], atThird: [] });
+  /** Why the settlement after round `at` is asked, as the chain's run reads it. */
+  const why = (at: number, ...after: number[]) => settlementWhy(at, CEILING, settledBefore(after.map(settlement), at, EARLIER));
+
+  it("settles none of the part's rounds 5 to 9, round 10 with every value and round 11 with `defer` alone, and names round 10 as the ceiling (S15, S16)", () => {
+    expect([5, 6, 7, 8, 9, 10, 11].map((at) => before(at))).toEqual(["none", "none", "none", "none", "none", "settlement", "settlement"]);
+    expect([settlementOffers(why(10)), settlementOffers(why(11))]).toEqual([["fix", "reject", "defer"], ["defer"]]);
+    const shown = (round: number): string => settlementPrompt({ round, worktree: WORKTREE, directory: DIRECTORY, rounds: [round], open: [1], why: why(round), ceiling: CEILING, cost: null, decisions: true }).shown;
+    expect(shown(10)).toContain("\nRound 10 is the ceiling of rounds, 10, so the rounds end in your settlement of its open findings:");
+    expect(shown(11)).toContain("\nRound 11 comes after the ceiling of rounds, 10, and no round after it would read a fix or a rejection,");
+  });
+
+  it("reads no round of the part as settled by a settlement of the part before it, and each round after the part's own as settled (S17)", () => {
+    expect([5, 9].map((at) => before(at, 3, 4))).toEqual(["none", "none"]);
+    expect(why(5, 3, 4)).toBe("unconverged");
+    expect([before(5, 4, 5), before(6, 4, 5), before(9, 4, 5)]).toEqual(["none", "settlement", "settlement"]);
+    expect([why(5, 4, 5), why(6, 4, 5)]).toEqual(["unconverged", "settled"]);
+    // The settlement of the earlier part's last round answers for that round, where the later part takes its fix pass.
+    expect(before(4, 4)).toBe("none");
   });
 });
 
@@ -241,7 +270,7 @@ describe("what the daemon records of a settlement", () => {
 
 describe("the settlement of a round a hand resolution owes (#538 scenario 19, with #536's H3)", () => {
   const HEAD = "c".repeat(40);
-  const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+  const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, partHead: null, changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
   /** The round the order owes after round `at`, whose findings a settlement closed, with a merge of the base after it whose resolution changed `src/a.ts`. */
   const owed = (at: number): number => {
     const step = stepOwed({ ...NOTHING, rounds: [round(at, closedRecord(at, TARGET, { 1: "deferred decision 4" }))] });

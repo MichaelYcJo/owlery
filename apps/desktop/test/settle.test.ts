@@ -10,7 +10,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { command, listMarkdown, readSettle, readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ownPath } from "./own-repository";
+import { PART_ROW, PHASE_2_ROW, partMemo, planOf } from "./part-records";
 import { git, temporaryRepository } from "./repositories";
+import { METHODS, commitFiles, secondRelease, ship } from "./shipped-release";
 import { standIn } from "./stand-ins";
 
 const SCRIPT = ownPath("apps/desktop/scripts/settle.mjs", __filename);
@@ -302,6 +304,53 @@ describe("the directories a settle keeps", () => {
     }
   });
 
+  it("keeps and names a directory whose plan leaves a phase open beside a closed one, and one whose memo's open row names a later part, on any branch, committed or not, and exits 1 for them; it names no other row of a memo, and none once the records name no part (#2010's S7, S9, S22)", () => {
+    const repo = repository();
+    write(repo, "agentory/threads/1-p/frame/plan.md", planOf("831c70062", ""));
+    write(repo, "agentory/threads/2-m/gaps.md", partMemo("open"));
+    write(repo, "agentory/threads/3-o/gaps.md", partMemo("open").replace("a later part:", "the person:"));
+    const kept = [
+      { directory: "agentory/threads/1-p", rows: [PHASE_2_ROW] },
+      { directory: "agentory/threads/2-m", rows: [PART_ROW] },
+    ];
+    expect(readSettle(repo).kept).toEqual(kept);
+    const got = run(repo);
+    expect(got.code).toBe(1);
+    expect(got.out).toContain(`kept agentory/threads/1-p/\n  agentory/threads/1-p/: ${PHASE_2_ROW.why}\nkept agentory/threads/2-m/\n  agentory/threads/2-m/: ${PART_ROW.why}\nKept 2 directories with an open row.\n`);
+    commit(repo, "feat: the first parts");
+    git(repo, "switch", "--quiet", "-c", "feat/other");
+    expect(readSettle(repo).kept).toEqual(kept);
+    // What HEAD holds decides where the working tree lacks the file, as for a record.
+    rmSync(join(repo, "agentory/threads/1-p"), { recursive: true });
+    rmSync(join(repo, "agentory/threads/2-m/gaps.md"));
+    expect(readSettle(repo).kept).toEqual(kept);
+    write(repo, "agentory/threads/1-p/frame/plan.md", planOf("831c70062", "deferred #7"));
+    write(repo, "agentory/threads/2-m/gaps.md", partMemo("closed"));
+    expect([readSettle(repo).kept, run(repo).code]).toEqual([[], 0]);
+  });
+
+  it("stops with exit 2 and names the file where a plan or a memo cannot be read, or HEAD holds one as a link the working tree lacks, and reads no plan where a file stands in the place of its folder (#2010)", () => {
+    for (const [file, said] of [
+      ["1-a/frame/plan.md", "agentory/threads/1-a/frame/plan.md cannot be read: EISDIR"],
+      ["1-a/gaps.md", "agentory/threads/1-a/gaps.md cannot be read: EISDIR"],
+    ] as const) {
+      const repo = repository();
+      mkdirSync(join(repo, "agentory/threads", file), { recursive: true });
+      expect(run(repo), said).toEqual({ code: 2, out: "", err: `settle: ${said}\n` });
+    }
+    for (const link of ["1-a/frame/plan.md", "1-a/frame", "1-a/gaps.md"]) {
+      const repo = repository();
+      mkdirSync(dirname(join(repo, "agentory/threads", link)), { recursive: true });
+      symlinkSync("../elsewhere", join(repo, "agentory/threads", link));
+      commit(repo, "chore: a link");
+      rmSync(join(repo, "agentory/threads/1-a"), { recursive: true });
+      expect(run(repo).err, link).toBe(`settle: agentory/threads/${link} is a link in HEAD, and the settle reads a record only where one stands\n`);
+    }
+    const repo = repository();
+    write(repo, "agentory/threads/1-a/frame", "no folder\n");
+    expect(readSettle(repo).kept).toEqual([]);
+  });
+
   it("reads nothing and keeps nothing in a repository that holds no records root, and says so", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
@@ -338,7 +387,7 @@ describe("the release's decisions made without asking", () => {
     return { repo, before };
   }
 
-  it("lists the decisions of the work items added since the newest release tag, opening with a count per kind, and names a pull request where the commit that added the routing names one", () => {
+  it("lists the decisions of the work items no earlier release shipped, opening with a count per kind, and names a pull request where the commit that added the routing names one", () => {
     const { repo } = released();
     const reading = readSettle(repo);
     expect(reading.since).toBe("v0.0.1");
@@ -390,7 +439,7 @@ describe("the release's decisions made without asking", () => {
     expect(got.out).not.toContain("exposes");
   });
 
-  it("lists the work items added since the ref `--since` names, and every work item where no release tag is reachable", () => {
+  it("lists the work items added since the ref `--since` names, and every work item where no release tag stands", () => {
     const { repo, before } = released();
     const ids = (since?: string): string[] => readSettle(repo, since).release.map((item) => item.id);
     expect(ids(before)).toEqual(["1-a", "2-b", "3-c"]);
@@ -398,9 +447,10 @@ describe("the release's decisions made without asking", () => {
     git(repo, "tag", "--delete", "v0.0.1");
     expect(readSettle(repo).since).toBe(null);
     expect(ids()).toEqual(["1-a", "2-b", "3-c"]);
+    expect(run(repo).out).toContain("\nThe release's work items are every work item: no release tag shares a commit with HEAD.\n");
   });
 
-  it("takes the previous release from the newest tag reachable from HEAD, a tag on HEAD itself among them, so a release tagged at HEAD has no work item", () => {
+  it("takes the previous release from the newest tag on HEAD's own line, a tag on HEAD itself among them, so a release tagged at HEAD has no work item", () => {
     const { repo } = released();
     expect(readSettle(repo).since).toBe("v0.0.1");
     git(repo, "tag", "v0.0.2");
@@ -505,7 +555,7 @@ describe("a release's branch read as settled at a commit", () => {
     return { repo, head: git(repo, "rev-parse", "HEAD").trim() };
   }
 
-  it("names each directory of the release that stands at the commit and the newest release tag does not hold, and reads the commit settled once none stands (H2)", async () => {
+  it("names each directory of the release that stands at the commit and no earlier release shipped, and reads the commit settled once none stands (H2)", async () => {
     const { repo, head } = unsettled();
     expect(await readSettledAt(repo, head)).toEqual({
       commit: head,
@@ -531,24 +581,146 @@ describe("a release's branch read as settled at a commit", () => {
     expect(git(repo, "status", "--porcelain")).toBe(status);
   });
 
-  it("throws git's words where git cannot read the newest release tag, whether it lists the tags or not, and reads no tag as none (#1837's A12)", async () => {
+  it("throws git's words where git cannot list the release tags, find what they share with the commit or read a tag's tree, and reads no tag as none (#1837's A12, #1744's S6)", async () => {
     const { repo, head } = unsettled();
     const bin = join(repo, "..", "bin");
     mkdirSync(bin);
     const path = process.env.PATH ?? "";
-    /** Puts a `git` first on the `PATH` that refuses each call whose arguments hold one of the words. */
-    const refuse = (words: string): void => {
-      standIn(join(bin, "git"), `case " $* " in ${words}) echo "fatal: refused" >&2; exit 128 ;; esac\nPATH='${path}' exec git "$@"`);
+    for (const refused of ["tag --no-column", "merge-base --all", "merge-base --independent", "ls-tree -z --name-only"]) {
+      // A `git` first on the `PATH` that refuses each call whose arguments hold the words.
+      standIn(join(bin, "git"), `case " $* " in *" ${refused} "*) echo "fatal: refused" >&2; exit 128 ;; esac\nPATH='${path}' exec git "$@"`);
       vi.stubEnv("PATH", `${bin}:${path}`);
-    };
-    refuse('*" describe "*');
-    await expect(readSettledAt(repo, head)).rejects.toThrow("fatal: refused");
-    expect(() => readSettle(repo)).toThrow("fatal: refused");
-    refuse('*" describe "*|*" tag "*');
-    await expect(readSettledAt(repo, head)).rejects.toThrow("fatal: refused");
-    vi.unstubAllEnvs();
+      await expect(readSettledAt(repo, head), refused).rejects.toThrow("fatal: refused");
+      expect(() => readSettle(repo), refused).toThrow("fatal: refused");
+      vi.unstubAllEnvs();
+    }
     git(repo, "tag", "--delete", "v0.0.1");
     expect((await readSettledAt(repo, head)).since).toBeNull();
+  });
+
+  /** The names of the directories a reading of the close waits for. */
+  const waits = async (repo: string, revision = "HEAD"): Promise<string[]> => (await readSettledAt(repo, revision)).unsettled.map(({ directory }) => directory.slice("agentory/threads/".length));
+
+  it.each(METHODS)("reads a second release on one branch as the work the first did not ship, where the first was shipped by a %s and its tag's merge never came back: the list leaves out the directory it kept, and the close waits for it no longer once nothing keeps it (#1744's S1, S2)", async (how) => {
+    const repo = repository();
+    secondRelease(repo, how);
+    expect([readSettle(repo).since, readSettle(repo).release.map(({ id }) => id), readSettle(repo).kept.map(({ directory }) => directory)]).toEqual(["v0.1.0", ["2-new"], ["agentory/threads/1-kept"]]);
+    git(repo, "rm", "--quiet", "agentory/threads/1-kept/decisions.md");
+    commit(repo, "docs: the question was answered");
+    expect([(await readSettledAt(repo, "HEAD")).since, await waits(repo)]).toEqual(["v0.1.0", ["2-new"]]);
+  });
+
+  it("reads a release's tip as before once its own tag stands on a merge commit that holds it, and a third release as the work neither shipped (#1744's S1, S3)", async () => {
+    const repo = repository();
+    const { tip } = secondRelease(repo, "merge");
+    const before = await readSettledAt(repo, tip);
+    expect(before.unsettled.map(({ directory }) => directory)).toEqual(["agentory/threads/2-new"]);
+    ship(repo, "merge", "release/next", "main", "v0.2.0");
+    expect(await readSettledAt(repo, tip)).toEqual(before);
+    write(repo, "agentory/threads/3-next/routing.md", "# Routing: 3-next\n");
+    commit(repo, "feat: the third release (#3)");
+    expect([(await readSettledAt(repo, "HEAD")).since, await waits(repo)]).toEqual(["v0.2.0", ["3-next"]]);
+    // A tag on the commit itself is an earlier release of it.
+    git(repo, "tag", "v0.3.0");
+    expect([(await readSettledAt(repo, "HEAD")).since, await waits(repo)]).toEqual(["v0.3.0", []]);
+  });
+
+  it("reads a branch cut from a release's tag as the work added since, whether or not a later release stands on the default branch and whether its tree still holds a directory the branch holds (#1744's S4)", async () => {
+    const repo = repository();
+    secondRelease(repo, "merge");
+    git(repo, "switch", "--quiet", "-c", "release/0.1.1", "v0.1.0");
+    git(repo, "rm", "--quiet", "agentory/threads/1-kept/decisions.md");
+    commitFiles(repo, "fix: the branch's own work (#4)", { "agentory/threads/4-fix/routing.md": "# Routing: 4-fix\n" });
+    expect(await waits(repo)).toEqual(["4-fix"]);
+    git(repo, "switch", "--quiet", "release/next");
+    ship(repo, "merge", "release/next", "main", "v0.2.0");
+    expect(await waits(repo, "release/0.1.1")).toEqual(["4-fix"]);
+    git(repo, "rm", "--quiet", "-r", "agentory/threads/1-kept");
+    commit(repo, "chore: settle the kept directory");
+    ship(repo, "merge", "release/next", "main", "v0.3.0");
+    expect([(await readSettledAt(repo, "release/0.1.1")).since, await waits(repo, "release/0.1.1")]).toEqual(["v0.3.0", ["4-fix"]]);
+  });
+
+  it("takes a directory a release on another line shipped out of this one's, names the highest version of the two and not the last by its letters, whatever columns the person's git prints lists in, and reads a tag that shares no commit, or stands on none, as no earlier release (#1744's S5)", async () => {
+    const repo = repository();
+    const { first } = secondRelease(repo, "merge");
+    git(repo, "config", "column.ui", "always");
+    git(repo, "tag", "v0.2.0", "v0.1.0^{}");
+    // The release's branch holds `2-new`, which a hotfix cut from the first release's tip ships too.
+    git(repo, "switch", "--quiet", "-c", "hotfix", first);
+    commitFiles(repo, "fix: ship the new work early", { "agentory/threads/2-new/routing.md": "# Routing: 2-new\n" });
+    git(repo, "tag", "v0.10.0-rc.1");
+    git(repo, "tag", "v0.10.0");
+    git(repo, "switch", "--quiet", "release/next");
+    expect([readSettle(repo).since, readSettle(repo).release]).toEqual(["v0.10.0", []]);
+    git(repo, "tag", "--delete", "v0.1.0", "v0.2.0", "v0.10.0", "v0.10.0-rc.1");
+    git(repo, "tag", "v1.0.0", "HEAD^{tree}");
+    git(repo, "switch", "--quiet", "--orphan", "other");
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "chore: another history");
+    git(repo, "tag", "v2.0.0");
+    expect(await readSettledAt(repo, "release/next")).toMatchObject({ since: null, unsettled: [{ directory: "agentory/threads/2-new" }] });
+  });
+
+  it.each(METHODS)("waits for and lists a work item that an earlier release shipped, by a %s, with a part still to merge once its records name none, and not before, and no later release does either once it shipped whole (#2010's S13, S14)", async (how) => {
+    const repo = repository();
+    git(repo, "switch", "--quiet", "-c", "release/next");
+    const decided = record(["decision: 1 route", "decided: No framer.", "grounds: Small.", "state: decided"]);
+    const T = "agentory/threads";
+    commitFiles(repo, "feat: two first parts (#1)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", ""), [`${T}/1-p/routing.md`]: "# Routing: 1-p\n", [`${T}/1-p/decisions.md`]: decided, [`${T}/2-m/gaps.md`]: partMemo("open") });
+    ship(repo, how, "release/next", "main", "v0.1.0");
+    commitFiles(repo, "feat: other work (#2)", { [`${T}/3-n/frame/plan.md`]: planOf("831c70062", "") });
+    const listed = (since?: string): string[] => readSettle(repo, since).release.map(({ id }) => id);
+    // The part under way is no work of the release's list, but the first part this release added is.
+    expect([await waits(repo), listed(), listed("v0.1.0")]).toEqual([[], ["3-n"], ["3-n"]]);
+    commitFiles(repo, "feat: the last parts (#3)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "`0123abcd`"), [`${T}/2-m/gaps.md`]: partMemo("closed") });
+    expect([await waits(repo), listed(), listed("v0.1.0")]).toEqual([["1-p", "2-m"], ["1-p", "2-m", "3-n"], ["1-p", "2-m", "3-n"]]);
+    expect(run(repo).out).toMatch(/\nThe release's work items are those that no release up to v0\.1\.0 shipped, and those that shipped with a part still to merge, or with another plan, and name no such part now\.\n\n- `route`: 1 decision, 0 reversed by the person\n\n### 1-p \(#1\)\n/u);
+    // A second squash of one branch meets the first, and a person resolves it to what the branch holds.
+    if (how === "squash") git(repo, "tag", "v0.2.0", git(repo, "commit-tree", "release/next^{tree}", "-p", "main", "-m", "Release v0.2.0").trim());
+    else ship(repo, how, "release/next", "main", "v0.2.0");
+    commitFiles(repo, "docs: a line of the memo of work that shipped whole (#4)", { [`${T}/2-m/gaps.md`]: `${partMemo("closed")}\nA line.\n` });
+    expect([await waits(repo), listed()]).toEqual([[], []]);
+  });
+
+  it("keeps, and then waits for and lists, a work item that shipped whole and kept, whose plan a later release opens again with one more phase and then closes (#2010)", async () => {
+    const repo = repository();
+    const T = "agentory/threads";
+    // A row of the person's keeps the directory, and names no part.
+    const persons = (state: "open" | "closed"): string => partMemo(state).replace("a later part:", "the person:");
+    commitFiles(repo, "feat: a work item in one part (#1)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062"), [`${T}/1-p/gaps.md`]: persons("open") });
+    git(repo, "tag", "v0.1.0");
+    const reads = async (): Promise<unknown> => [readSettle(repo).kept.map(({ directory }) => directory), await waits(repo), readSettle(repo).release.map(({ id }) => id)];
+    commitFiles(repo, "docs: the person's row (#2)", { [`${T}/1-p/gaps.md`]: persons("closed") });
+    expect(await reads()).toEqual([[], [], []]);
+    commitFiles(repo, "docs: a second part (#3)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "") });
+    expect(await reads()).toEqual([[`${T}/1-p`], [], []]);
+    commitFiles(repo, "feat: the second part (#4)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "`0123abcd`") });
+    expect(await reads()).toEqual([[], ["1-p"], ["1-p"]]);
+    git(repo, "tag", "v0.2.0");
+    commitFiles(repo, "docs: a line of its memo (#5)", { [`${T}/1-p/gaps.md`]: `${persons("closed")}\nA line.\n` });
+    expect(await reads()).toEqual([[], [], []]);
+  });
+
+  it("throws, naming the file and the commit, where git cannot read the memo an earlier release shipped of a work item that names no part now, and asks nothing of a memo that stands as it shipped, nor of a plan that changed since (#2010)", async () => {
+    const repo = repository();
+    const path = "agentory/threads/1-p/gaps.md";
+    write(repo, path, partMemo("open"));
+    commit(repo, "feat: the first part (#1)");
+    git(repo, "tag", "v0.0.1");
+    const shipped = git(repo, "rev-parse", "HEAD").trim();
+    const object = git(repo, "rev-parse", `HEAD:${path}`).trim();
+    rmSync(join(repo, ".git", "objects", object.slice(0, 2), object.slice(2)));
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "chore: other work");
+    expect(await waits(repo)).toEqual([]);
+    write(repo, path, partMemo("closed"));
+    commit(repo, "feat: the second part (#2)");
+    const said = `1-p/gaps.md of the earlier release's commit ${shipped} cannot be read: git cannot read its object ${object}`;
+    await expect(readSettledAt(repo, "HEAD")).rejects.toThrow(said);
+    expect(run(repo).err).toContain(`settle: 1-p/gaps.md of the earlier release's commit ${shipped} cannot be read: git cat-file blob ${object} failed`);
+    // With another plan than the one that shipped, the directory did not ship whole, whatever that memo held.
+    write(repo, "agentory/threads/1-p/frame/plan.md", planOf("831c70062"));
+    commit(repo, "docs: a plan (#3)");
+    expect(await waits(repo)).toEqual(["1-p"]);
   });
 
   it("lets a directory a settle keeps stand, a reversed decision, an open question, a stage's question with no ruling or a step that files an issue among them, and holds on one whose record holds no row, whatever else the record says", async () => {
@@ -586,7 +758,7 @@ describe("a release's branch read as settled at a commit", () => {
     expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: "agentory/threads", why: "agentory/threads is a link, and the settle reads work items' directories only where one stands" }]);
   });
 
-  it("reads every directory as the release's where no release tag is reachable, and as settled a commit that holds no records root, nor a `threads` folder", async () => {
+  it("reads every directory as the release's where no release tag stands, and as settled a commit that holds no records root, nor a `threads` folder", async () => {
     const { repo, head } = unsettled();
     git(repo, "tag", "--delete", "v0.0.1");
     expect(await readSettledAt(repo, head)).toMatchObject({ since: null, unsettled: [{ directory: "agentory/threads/1-old" }, { directory: "agentory/threads/2-a" }, { directory: "agentory/threads/3-b" }] });
@@ -602,7 +774,7 @@ describe("a release's branch read as settled at a commit", () => {
     expect(await readSettledAt(rooted, "HEAD")).toMatchObject({ root: "agentory", since: null, unsettled: [] });
   });
 
-  it("reads the newest release tag reachable from the commit and not the one HEAD reaches, and reads a README that is a folder as no records root and not an error", async () => {
+  it("reads the earlier releases of the commit and not those of HEAD, and reads a README that is a folder as no records root and not an error", async () => {
     const { repo, head } = unsettled();
     git(repo, "rm", "--quiet", "-r", "agentory/threads/3-b");
     commit(repo, "chore: one of the two leaves");

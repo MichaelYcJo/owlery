@@ -186,7 +186,7 @@ describe("telling what a cut stage left (#2031)", () => {
 
   it.each<[string, (on: On) => void, string]>([
     ["the work item cannot run", (on) => void (on.state.gone = "the work item is archived"), "the work item is archived"],
-    ["a session of it works", (on) => void (on.state.works = true), "a session of the work item works"],
+    ["a session of it works", (on) => void (on.state.works = true), "a session of the work item, or an agent it started, works"],
     ["a pane of it runs a stage", (on) => void (on.state.pane = { kind: "round" }), "a pane of the work item runs a stage"],
     ["an act holds the worktree's turn", (on) => void on.word.inWorktree(on.repo, () => new Promise<void>(() => {})), "something is under way in the worktree, such as a commit"],
     ["the worktree stands on another branch", (on) => void git(on.repo, "switch", "--quiet", "--create", "other"), "the worktree is not on the branch work"],

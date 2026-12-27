@@ -128,8 +128,8 @@ export async function baseTestRunner(item: Pick<StoredWorkItem, "worktree" | "ba
  * a named check (`chain/standing.ts#standingOf`), and a caller that writes
  * the check into the pull request's body or the inspection sheet give the
  * bases the chain reads the branch against, in their order
- * (`daemon-chain-run.ts#ChainRunSubject.chainBase`): the one round 1's
- * record names, then the stored ones. No base at all names no
+ * (`daemon-chain-run.ts#ChainRunSubject.chainBase`): the one git reads for round
+ * 1's record (`chain/standing.ts#recordedRead`), then the stored ones. No base at all names no
  * check and reads `local`. None that gives a commit, and a read git fails,
  * read `unreadable`, `at` naming the base in the sentence. `asked`, where it
  * is given, takes each base this read asked git for and git answered, with

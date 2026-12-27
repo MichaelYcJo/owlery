@@ -16,6 +16,7 @@ import { settleBody } from "../src/daemon/release-settle";
 import { judgedBody } from "../src/daemon/release-settle-judgment";
 import { readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
+import { PART_ROW, PHASE_2_ROW, partMemo, planOf } from "./part-records";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -325,6 +326,66 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/1-x/decisions.md`, record(step("taken")));
     commitAll(repo, "docs: the issue is filed");
     expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/1-x`], keeps: [] });
+  });
+
+  it("keeps a directory whose plan closes one phase and leaves another open, and one whose memo's open row names a later part, on any branch and whichever release shipped it, reads the release settled with them kept, and removes each once its record names no part, for no longer than another row keeps it (#2010's S7, S9, S22)", async () => {
+    const { repo } = repository();
+    write(repo, `${T}/1-p/frame/plan.md`, planOf("831c70062", ""));
+    write(repo, `${T}/2-m/gaps.md`, partMemo("open"));
+    write(repo, `${T}/3-w/frame/plan.md`, planOf("`831c7006`", "deferred #7"));
+    write(repo, `${T}/4-b/frame/plan.md`, planOf("`831c7006`", ""));
+    write(repo, `${T}/4-b/decisions.md`, record(OPEN));
+    commitAll(repo, "feat: four released work items");
+    const keeps = [
+      { directory: `${T}/1-p`, rows: [PHASE_2_ROW] },
+      { directory: `${T}/2-m`, rows: [PART_ROW] },
+      { directory: `${T}/4-b`, rows: [OPEN_ROW, PHASE_2_ROW] },
+    ];
+    const plan = await planSettle(repo);
+    expect(plan).toMatchObject({ removes: [`${T}/3-w`], keeps, blocked: null });
+    git(repo, "tag", "v0.1.0");
+    expect(await readRemoval(repo, "HEAD", null)).toMatchObject({ removes: [`${T}/3-w`], keeps });
+    git(repo, "switch", "--quiet", "-c", "other");
+    expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/3-w`], keeps });
+    git(repo, "switch", "--quiet", "main");
+    await settleRecords(repo, plan.stamp);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([]);
+    write(repo, `${T}/1-p/frame/plan.md`, planOf("831c70062", "`0123abcd`"));
+    write(repo, `${T}/2-m/gaps.md`, partMemo("closed"));
+    write(repo, `${T}/4-b/frame/plan.md`, planOf("`831c7006`", "`0123abcd`"));
+    commitAll(repo, "feat: the later parts");
+    expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/1-p`, `${T}/2-m`], keeps: [{ directory: `${T}/4-b`, rows: [OPEN_ROW] }] });
+  });
+
+  it("keeps a directory whose plan is a link, stands in a `frame` that is a link, or is an object git cannot read, with the reader's reason beside each row its other files give, reads every other plan, and reads none in a `frame` that is a file (#2010's S11)", async () => {
+    const { repo } = repository();
+    write(repo, `${T}/1-l/decisions.md`, record(OPEN));
+    mkdirSync(join(repo, `${T}/1-l/frame`), { recursive: true });
+    symlinkSync("../../5-p/frame/plan.md", join(repo, `${T}/1-l/frame/plan.md`));
+    write(repo, `${T}/2-f/routing.md`, "# Routing\n");
+    symlinkSync("../5-p/frame", join(repo, `${T}/2-f/frame`));
+    write(repo, `${T}/3-g/frame/plan.md`, planOf("`831c7006`", "", ""));
+    write(repo, `${T}/4-n/frame`, "no folder\n");
+    write(repo, `${T}/5-p/frame/plan.md`, planOf("`831c7006`", ""));
+    commitAll(repo, "docs: the release's records");
+    const lost = git(repo, "rev-parse", `HEAD:${T}/3-g/frame/plan.md`).trim();
+    rmSync(join(repo, ".git", "objects", lost.slice(0, 2), lost.slice(2)));
+    const why = [`${T}/1-l/frame/plan.md is a link, and the settle reads a plan only where one stands`, `${T}/2-f/frame is a link, and the settle reads a plan only where one stands`, `${T}/3-g/frame/plan.md cannot be read: git cannot read its object ${lost}`];
+    expect(await readRemoval(repo, "HEAD", null)).toMatchObject({
+      removes: [`${T}/4-n`],
+      keeps: [
+        { directory: `${T}/1-l`, rows: [{ line: null, why: why[0] }, OPEN_ROW] },
+        { directory: `${T}/2-f`, rows: [{ line: null, why: why[1] }] },
+        { directory: `${T}/3-g`, rows: [{ line: null, why: why[2] }] },
+        { directory: `${T}/5-p`, rows: [PHASE_2_ROW] },
+      ],
+    });
+    // The close waits for each directory that no row keeps, with the reason its plan does not read.
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([
+      { directory: `${T}/2-f`, why: why[1] },
+      { directory: `${T}/3-g`, why: why[2] },
+      { directory: `${T}/4-n`, why: null },
+    ]);
   });
 
   it("posts no word of a finding in either body of the settle's pull request, which names the step by its id, its line and its record, also where a line of its step does not read, while the plan holds the words (#2015 S23, the inspection)", async () => {
