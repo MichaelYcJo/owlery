@@ -13,8 +13,8 @@
 // ./repository-dialogs; the dialog of its records place is ./records,
 // that of its shared workflows and inspector modules ./adoptions, and that
 // of its settle, which removes the settled work records, ./settle, with the
-// dialogs that carry a reversed decision to an issue, ./carry, and that take
-// the answer to a row of it, ./answer-row; its
+// dialogs that carry a decision or a row of it to an issue, ./carry, and that
+// take the answer to a row, ./answer-row; its
 // removal, with its two choices to delete from disk, a work item's archive
 // with the dialog that names the sessions it ends, its delete with the
 // dialog that names what would be lost, and the dialog that asks before the
@@ -618,7 +618,7 @@ const HANDLERS: Handlers = {
   settlePlan(message) {
     if (!takeSettlePlan(message.requestId, message.plan)) takeAnswerPlan(message.requestId, message.plan);
   },
-  // The answers of the dialog that carries a reversed decision to an issue (#139), each its own to take: an answer to a draft of a dialog that closed since is let go, and one to a carry is said wherever the person then is.
+  // The answers of the dialog of a carry (#139), each its own to take: an answer to a draft of a dialog that closed since is let go, and one to a carry is said wherever the person then is.
   carryDraft(message) {
     takeCarryDraft(message.requestId, message.draft);
   },
@@ -962,11 +962,11 @@ initRelease(draws);
 initSettle(draws);
 // The dialog of a carry gives the person back to the place that opened it: a work item's view, over which the status line says how a carry ended, or the dialog of the settle.
 initCarry(draws, {
-  back: (target, made) => (target.workItemId === undefined ? backToSettle : backToView)(target, made),
+  back: (target, made) => (target.workItemId === undefined ? backToSettle({ carry: target }, made) : backToView(target, made)),
   tell: (target, says, made) => (target.workItemId === undefined ? tellEnded(target.repositoryId, says, made) : tell(says)),
 });
 // The dialog of an answer to a row is opened from the dialog of the settle alone.
-initAnswerRow(draws, { back: backToSettle, tell: ({ repositoryId }, says, written) => tellEnded(repositoryId, says, written) });
+initAnswerRow(draws, { back: (target, answered) => backToSettle({ answer: target }, answered), tell: ({ repositoryId }, says, written) => tellEnded(repositoryId, says, written) });
 initPublishDraft();
 refusalsInSight();
 window.owlery.onNoticeClicked(() => {

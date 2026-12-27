@@ -7,7 +7,7 @@
 // the answer (`src/daemon/kept-row-act.ts`). Like every module of this folder,
 // it draws nothing.
 import { answerLine } from "../../shared/answer-line";
-import type { EndedRow, RowEnds, SettlePlan, SettleRow } from "../../shared/protocol-settle";
+import type { CarriedRow, RowEnds, SettlePlan, SettleRow } from "../../shared/protocol-settle";
 import { refusalSays } from "./connection";
 import type { SettlePlanned } from "./settle";
 
@@ -17,10 +17,7 @@ export interface AnswerTarget {
   directory: string;
   row: AnswerableRow;
 }
-export interface AnswerableRow {
-  is: Exclude<EndedRow["is"], "plan" | "step">;
-  id: number;
-}
+export type AnswerableRow = Exclude<CarriedRow, { is: "plan" }>;
 
 /** What a person answers: the text of the question or the memo row's `item:`, the options a question names, and its default. */
 export interface Asked {
@@ -83,8 +80,9 @@ export const ASKS_CHANGED_SAYS = "What this row asks changed since you gave the 
 export const READS_AGAIN_SAYS = "Reading the records again…";
 
 /** A row as a sentence names it, before "of" its directory. */
-export function rowName({ is, id }: AnswerableRow): string {
-  return { question: `question ${String(id)}`, ask: `the stage's question ${String(id)}`, memo: `row ${String(id)} of gaps.md` }[is];
+export function rowName(row: CarriedRow): string {
+  if (row.is === "plan") return "the plan's open phases";
+  return { question: "question ", ask: "the stage's question ", memo: "row " }[row.is] + String(row.id) + (row.is === "memo" ? " of gaps.md" : "");
 }
 
 /** The row and what it asks, where a press of this window answers it: null for a row that `answer` does not end, and for one whose daemon names no text to answer. */

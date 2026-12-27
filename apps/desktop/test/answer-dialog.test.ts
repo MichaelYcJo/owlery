@@ -173,7 +173,7 @@ describe("the dialog of an answer to a kept directory's row in the built app", (
     await hookRuns();
     await app.click("#answer-cancel");
     await app.until(`${opensIn("settle-dialog")} && !document.getElementById("settle-blocked").hidden`, "the settle's dialog, with the plan read while the commit runs");
-    expect(await value(`[...document.querySelectorAll("#settle-parts button")].map((button) => [button.textContent, button.disabled])`)).toEqual([[ANSWER_OPENS, true], [ANSWER_OPENS, true], [CARRY_OPENS, true]]);
+    expect(await value(`[...document.querySelectorAll("#settle-parts button")].map((button) => [button.textContent, button.disabled])`)).toEqual([[ANSWER_OPENS, true], [CARRY_OPENS, true], [ANSWER_OPENS, true], [CARRY_OPENS, true], [CARRY_OPENS, true]]);
     writeFileSync(go, "");
     await app.until(`document.getElementById("settle-error").textContent.startsWith(${JSON.stringify(notAnsweredSays(target(QUESTION, "question"), ""))}) && document.getElementById("settle-error").textContent.includes("not today")`, "the refusal in the settle's dialog");
     await openAnswer(QUESTION);

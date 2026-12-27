@@ -311,8 +311,17 @@ export function owedWords(committed: string | null, written: string): OwedWords 
 
 /** The lines of the decision's block as the text holds them, its opener and its closer among them, each with its own line end. Throws where the record holds no such decision that the reader returns. */
 export function decisionLines(text: string, id: number): string {
-  const block = found(text, DECISION_BLOCK, id);
-  return (text.match(LINES_WITH_ENDS) ?? []).slice(block.line - 1, block.end).join("");
+  return linesOf(text, found(text, DECISION_BLOCK, id));
+}
+
+/** The lines of the block of an open question, or of a stage's, as `decisionLines` gives a decision's. */
+export function questionLines(text: string, { is, id }: { is: "question" | "ask"; id: number }): string {
+  return linesOf(text, found(text, is === "ask" ? STAGE_QUESTION_BLOCK : QUESTION_BLOCK, id));
+}
+
+/** The lines of that block as the text holds them, its opener and its closer among them, each with its own line end. */
+export function linesOf(text: string, { line, end }: Pick<Block, "line" | "end">): string {
+  return (text.match(LINES_WITH_ENDS) ?? []).slice(line - 1, end).join("");
 }
 
 // ---------------------------------------------------------------------------

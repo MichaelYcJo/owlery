@@ -29,7 +29,7 @@ const PLAN: SettlePlan = {
   stamp: "s",
 };
 /** A row as the dialog shows it: what it says, and the decision its press carries, or none. */
-const row = (says: string, carries: number | null = null) => ({ says, carries, takes: null, answers: null });
+const row = (says: string, carries: number | null = null) => ({ says, carries: carries === null ? null : { decision: carries }, takes: null, answers: null });
 
 describe("the dialog of a repository's settle", () => {
   it("shows the commit's subject and branch, each directory it removes, and each it keeps with the rows that keep it, each opening with its line where it has one, in the plan's order, and offers Settle", () => {
@@ -53,9 +53,9 @@ describe("the dialog of a repository's settle", () => {
   });
 
   it("offers the carry on the row of a reversed decision alone, and on none of a daemon of an earlier build, whose rows name no decision (A1, A11)", () => {
-    const offers = (plan: SettlePlan): (number | null)[] => settleDialog(PROJECT, plan, false).parts?.flatMap((part) => part.directories.flatMap(({ rows }) => rows.map(({ carries }) => carries))) ?? [];
+    const offers = (plan: SettlePlan) => settleDialog(PROJECT, plan, false).parts?.flatMap((part) => part.directories.flatMap(({ rows }) => rows.map(({ carries }) => carries))) ?? [];
     expect(CARRY_OPENS).toBe("Carry to an issue…");
-    expect(offers(PLAN)).toEqual([null, 1, null, null, null]);
+    expect(offers(PLAN)).toEqual([null, { decision: 1 }, null, null, null]);
     expect(offers({ ...PLAN, keeps: PLAN.keeps.map((kept) => ({ ...kept, rows: kept.rows.map(({ line, why }) => ({ line, why })) })) })).toEqual([null, null, null, null, null]);
   });
 
@@ -76,6 +76,14 @@ describe("the dialog of a repository's settle", () => {
     expect(answers({ row: { is: "question", id: 4 }, does: ["carry"], asks: "Which?" })).toBeNull();
     expect(answers({ row: { is: "step", id: 4 }, does: ["take"] })).toBeNull();
     expect(answers({ row: { is: "plan" }, does: ["carry"] })).toBeNull();
+  });
+
+  it("offers the carry beside the answer on a row the daemon gives both, on the plan's row, and on a reversed decision's as the decision, a row that a press marks taken too among them (#2023, S13, S14)", () => {
+    const words = (ends: RowEnds, decision?: number) => rowWords({ line: 3, why: "why", ends, ...(decision === undefined ? {} : { decision }) });
+    expect(words({ row: { is: "ask", id: 4 }, does: ["answer", "carry"], asks: "Which?" })).toMatchObject({ answers: { is: "ask", id: 4 }, carries: { row: { is: "ask", id: 4 } } });
+    expect(words({ row: { is: "plan" }, does: ["carry"] })).toMatchObject({ answers: null, takes: null, carries: { row: { is: "plan" } } });
+    expect(words({ row: { is: "step", id: 4 }, does: ["take"] }, 7)).toMatchObject({ takes: 4, carries: { decision: 7 } });
+    expect(words({ row: { is: "step", id: 4 }, does: ["take"] }).carries).toBeNull();
   });
 
   it("has the presses that write on where a plan stands that is not blocked and the dialog waits on no answer, whether or not the plan removes a directory (#2023, S3)", () => {

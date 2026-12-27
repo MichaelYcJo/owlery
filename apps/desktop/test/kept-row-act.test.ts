@@ -1,22 +1,25 @@
 // layer: process
 // A person's press on a row that keeps a directory at a settle, in a
 // repository's main checkout (`src/daemon/kept-row-act.ts`, issue #2023): the
-// one commit that marks a step taken or writes the person's answer to a
-// question, a stage's question or a row of the closing memo, and the plan read
-// after it, each state it is refused in with nothing written, and what it puts
+// one commit that marks a step taken, writes the person's answer to a
+// question, a stage's question or a row of the closing memo, or writes the
+// issue such a row or the plan's open phases were carried to, and the plan read
+// after it, the draft of that carry, each state it is refused in with nothing written, and what it puts
 // back, and leaves, where the commit is not made. Each case runs in a copy of one temporary repository, never in
 // Owlery's own. The daemon's handling of the message stands in
-// `daemon-settle.test.ts`, and the dialog's words in `view-settle.test.ts`.
+// `daemon-settle.test.ts` and `daemon-carry.test.ts`, the draft's words in
+// `kept-row-draft.test.ts`, and the dialog's in `view-settle.test.ts`.
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { endKeptRow } from "../src/daemon/kept-row-act";
+import { ROW_MOVED_SAYS, checkRowCarry, endKeptRow, readRowDraft, writeRowCarried } from "../src/daemon/kept-row-act";
 import { NO_ANSWER_SAYS, ROW_DIFFERS_SAYS, ROW_GONE_SAYS } from "../src/daemon/kept-row-ends";
 import { NO_IDENTITY_SAYS, editedSays } from "../src/daemon/record-in-checkout";
 import { NO_BRANCH_SAYS, SETTLE_CHANGED_SAYS, planSettle, settleRecords } from "../src/daemon/settle-removal";
 import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { MARKER } from "../src/shared/protocol-repository";
-import type { EndedRow } from "../src/shared/protocol-settle";
+import type { CarriedRow, EndedRow } from "../src/shared/protocol-settle";
+import { planOf } from "./part-records";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -143,10 +146,10 @@ describe("the answer to a row that keeps its directory", () => {
     commitAll(repo, "docs: a work with questions");
     const rows = async () => (await planSettle(repo)).keeps.find(({ directory }) => directory === ASKED)?.rows ?? [];
     expect((await rows()).map(({ ends }) => ends)).toEqual([
-      { row: { is: "question", id: 5 }, does: ["answer"], asks: "May the run push?", options: [], default: null },
-      { row: { is: "ask", id: 6 }, does: ["answer"], asks: "Which store holds the drafts?", options: [{ label: "The kept file", implies: "It stands already." }, { label: "A new table", implies: "" }], default: "The kept file" },
-      { row: { is: "memo", id: 1 }, does: ["answer"], asks: "The run on Windows." },
-      { row: { is: "memo", id: 2 }, does: ["answer"], asks: "The export to CSV." },
+      { row: { is: "question", id: 5 }, does: ["answer", "carry"], asks: "May the run push?", options: [], default: null },
+      { row: { is: "ask", id: 6 }, does: ["answer", "carry"], asks: "Which store holds the drafts?", options: [{ label: "The kept file", implies: "It stands already." }, { label: "A new table", implies: "" }], default: "The kept file" },
+      { row: { is: "memo", id: 1 }, does: ["answer", "carry"], asks: "The run on Windows." },
+      { row: { is: "memo", id: 2 }, does: ["answer", "carry"], asks: "The export to CSV." },
     ]);
     const answers = async (row: EndedRow, answer: string): Promise<string[]> => {
       const commit = head(repo);
@@ -194,6 +197,119 @@ describe("the answer to a row that keeps its directory", () => {
     commit = commitAll(repo, "docs: answered by hand");
     await refused({ row: { is: "question", id: 5 }, answer: "Yes" }, ROW_GONE_SAYS);
     await refused({ row: { is: "memo", id: 1 }, answer: "Yes" }, ROW_GONE_SAYS);
+  });
+});
+
+describe("the carry of a row that keeps its directory", () => {
+  /** The plan of `ASKED`, whose first phase merged. */
+  const PLAN = `${ASKED}/frame/plan.md`;
+
+  /** A copy whose commit holds `ASKED` with its questions, its memo and a plan of those Status cells, and what a carry of one of its rows sends. */
+  async function withAsked(...statuses: string[]) {
+    const { base, repo } = await repository();
+    write(repo, pathOf(ASKED), recordOf(QUESTION, ASK));
+    write(repo, MEMO, MEMO_TEXT);
+    write(repo, PLAN, planOf(...statuses));
+    commitAll(repo, "docs: a work with questions");
+    const carry = (more: object = {}) => ({ directory: ASKED, branch: "main", commit: head(repo), ...more });
+    const text = (path: string): string => readFileSync(join(repo, path), "utf8");
+    return { base, repo, carry, text };
+  }
+
+  it("is offered beside the answer, and alone on the plan's open phases, and is written into the one record in one commit whose message holds no word of it: a question answered and a stage's question ruled on as carried to the issue, a memo's row closed so, and each open phase deferred to it, and then the settle removes the directory (S13, S14, S16)", async () => {
+    const { repo, carry, text } = await withAsked("`0123abcd`", "", "in progress");
+    const rows = async () => ((await planSettle(repo)).keeps.find(({ directory }) => directory === ASKED)?.rows ?? []).map(({ ends }) => [ends?.row, ends?.does]);
+    const both = ["answer", "carry"];
+    expect(await rows()).toEqual([[{ is: "question", id: 5 }, both], [{ is: "ask", id: 6 }, both], [{ is: "plan" }, ["carry"]], [{ is: "memo", id: 1 }, both], [{ is: "memo", id: 2 }, both]]);
+    const writes = async (row: CarriedRow, issue: number): Promise<string[]> => {
+      const draft = await readRowDraft(repo, ASKED, row);
+      expect(draft).toMatchObject({ directory: ASKED, row, commit: head(repo), branch: "main", repository: null, blocked: null });
+      expect([draft.title, draft.body].every((held) => held !== "")).toBe(true);
+      const sent = carry();
+      expect(await checkRowCarry(repo, sent, row)).toBe("main");
+      expect([head(repo), status(repo)]).toEqual([sent.commit, ""]);
+      await writeRowCarried(repo, sent, row, issue);
+      expect([git(repo, "rev-parse", "HEAD~1").trim(), status(repo)]).toEqual([sent.commit, ""]);
+      return [git(repo, "log", "-1", "--format=%B").trim(), git(repo, "diff", "--name-only", sent.commit, "HEAD").trim()];
+    };
+    const trailer = "\n\nAICD-Routing: no work item";
+    expect(await writes({ is: "question", id: 5 }, 12)).toEqual([`chore: carry question 5 to #12${trailer}`, pathOf(ASKED)]);
+    const answered = recordOf(QUESTION, ASK).replace("state: open", "state: answered\nanswer: carried to #12");
+    expect(text(pathOf(ASKED))).toBe(answered);
+    expect(await writes({ is: "ask", id: 6 }, 13)).toEqual([`chore: carry the stage's question 6 to #13${trailer}`, pathOf(ASKED)]);
+    const ruling = [`${F}aicd`, "question: 7", "asks: Which store holds the drafts?", "grounds: On question 6: the crafter asked it at `build 2`, and the person carried it to an issue at a settle.", "state: answered", "answer: carried to #13", F, ""];
+    expect(text(pathOf(ASKED))).toBe([answered, "", ...ruling].join("\n"));
+    expect(await writes({ is: "memo", id: 2 }, 14)).toEqual([`chore: carry row 2 of gaps.md to #14${trailer}`, MEMO]);
+    expect(text(MEMO)).toBe(MEMO_TEXT.replace("answerer: a later part\nstate: open", "answerer: a later part\nstate: closed\nclosure: carried to #14"));
+    expect(await writes({ is: "plan" }, 15)).toEqual([`chore: carry the plan's open phases to #15${trailer}`, PLAN]);
+    expect(text(PLAN)).toBe(planOf("`0123abcd`", "deferred #15", "deferred #15"));
+    expect(await rows()).toEqual([[{ is: "memo", id: 1 }, both]]);
+    await writes({ is: "memo", id: 1 }, 14);
+    const plan = await planSettle(repo);
+    expect([plan.removes, existsSync(join(repo, ASKED))]).toEqual([[ASKED], true]);
+    await settleRecords(repo, plan.stamp);
+    expect([existsSync(join(repo, ASKED)), status(repo)]).toEqual([false, ""]);
+  });
+
+  const ROW: CarriedRow = { is: "plan" };
+  /** Each state, made after the draft was read, with the sentence the carry is refused with, and whether the next draft holds the same one: one that throws has no text to show. */
+  const states: [string, (repo: string) => unknown, RegExp | string, "blocks" | "throws" | "reads"][] = [
+    ["the checkout stands at another commit", (repo) => void commitAll((write(repo, "other.txt", "new\n"), repo), "docs: other"), ROW_MOVED_SAYS, "reads"],
+    ["the checkout stands on another branch at the draft's commit", (repo) => git(repo, "checkout", "--quiet", "-b", "other"), ROW_MOVED_SAYS, "reads"],
+    ["the checkout stands on no branch", (repo) => git(repo, "checkout", "--quiet", "--detach"), NO_BRANCH_SAYS, "blocks"],
+    ["a merge is under way", (repo) => writeFileSync(join(repo, ".git", "MERGE_HEAD"), `${head(repo)}\n`), /^A merge is under way in this checkout/u, "blocks"],
+    ["another record was edited by hand", (repo) => write(repo, pathOf(ONE), `${ONE_STEP}\nmore\n`), `Git lists ${pathOf(ONE)} under ${T}/ as staged, changed or not tracked`, "blocks"],
+    ["git knows no name to commit with", (repo) => git(repo, "config", "user.name", ""), NO_IDENTITY_SAYS, "blocks"],
+    [
+      "the checkout leaves the plan out and git was told not to look",
+      (repo) => {
+        git(repo, "update-index", "--skip-worktree", PLAN);
+        rmSync(join(repo, PLAN));
+      },
+      ROW_DIFFERS_SAYS,
+      "blocks",
+    ],
+  ];
+
+  it.each(states)("says one sentence and writes nothing where %s (S3, S13)", async (_, make, says, next) => {
+    const { repo, carry } = await withAsked("`0123abcd`", "");
+    const sent = carry();
+    make(repo);
+    const stands = () => [head(repo), status(repo), git(repo, "rev-parse", "main").trim()];
+    const before = stands();
+    await expect(checkRowCarry(repo, sent, ROW)).rejects.toThrow(says);
+    await expect(writeRowCarried(repo, sent, ROW, 12)).rejects.toThrow(says);
+    const { blocked, title } = await readRowDraft(repo, ASKED, ROW);
+    expect(title).toBe("Build the phase a work item left open: `2`");
+    if (next === "reads") expect(blocked).toBeNull();
+    else expect(blocked).toMatch(says);
+    expect(stands()).toEqual(before);
+  });
+
+  it("is refused, and has no draft, on a row that keeps the directory no longer or never did, and on the own work of the branch that stands (S13, H1)", async () => {
+    const { repo, carry } = await withAsked("`0123abcd`", "deferred #7");
+    for (const row of [{ is: "plan" }, { is: "question", id: 6 }, { is: "memo", id: 3 }] as CarriedRow[]) {
+      await expect(readRowDraft(repo, ASKED, row), JSON.stringify(row)).rejects.toThrow(ROW_GONE_SAYS);
+      await expect(writeRowCarried(repo, carry(), row, 12), JSON.stringify(row)).rejects.toThrow(ROW_GONE_SAYS);
+    }
+    write(repo, `${ASKED}/routing.md`, routing("main"));
+    commitAll(repo, "docs: the branch it is built on");
+    await expect(readRowDraft(repo, ASKED, { is: "question", id: 5 })).rejects.toThrow(ROW_GONE_SAYS);
+    // A checkout that blocks the plan and holds the row no more is told of the block.
+    git(repo, "checkout", "--quiet", "--orphan", "unborn");
+    await expect(readRowDraft(repo, ASKED, { is: "question", id: 5 })).rejects.toThrow("holds no records root");
+  });
+
+  it("puts the plan back and says why where a hook refuses the commit, so the row stands and the next carry writes it (S15)", async () => {
+    const { repo, carry, text } = await withAsked("`0123abcd`", "");
+    const before = [head(repo), "", text(PLAN)];
+    const hook = join(repo, ".git/hooks/pre-commit");
+    standIn(hook, "echo 'the hook refuses the carry' >&2\nexit 1");
+    await expect(writeRowCarried(repo, carry(), ROW, 12)).rejects.toThrow("the hook refuses the carry");
+    expect([head(repo), status(repo), text(PLAN)]).toEqual(before);
+    rmSync(hook);
+    await writeRowCarried(repo, carry(), ROW, 12);
+    expect(text(PLAN)).toBe(planOf("`0123abcd`", "deferred #12"));
   });
 });
 

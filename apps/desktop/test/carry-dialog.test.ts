@@ -13,14 +13,15 @@
 // and opens it again. It then has a hook refuse the commit after the issue
 // stands, and has `gh` and the checkout refuse a carry whose draft the person
 // changed, and reads that a refusal which says GitHub may hold the issue stands
-// at the next opening. No case reaches GitHub, and what the dialog says of each
+// at the next opening. It carries a question and a plan's open phases from
+// their rows too (#2023), and settles their directory away. No case reaches GitHub, and what the dialog says of each
 // state is `view-carry.test.ts`'s.
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CARRY_MOVED_SAYS } from "../src/daemon/decision-carry";
 import { CARRIES, NEXT_PRESS_SAYS, OPENS, READING_SAYS } from "../src/renderer/view/carry";
-import { SETTLE_CHANGED_SAYS } from "../src/daemon/settle-removal";
+import { SETTLE_CHANGED_SAYS, SETTLE_SUBJECT } from "../src/daemon/settle-removal";
 import { ANSWER_OPENS } from "../src/renderer/view/answer-row";
 import { CARRY_OPENS, takenSays } from "../src/renderer/view/settle";
 import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
@@ -29,6 +30,7 @@ import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { client } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
+import { planOf } from "./part-records";
 import { git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
@@ -145,10 +147,10 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     made?.remove();
   }, STOP_MS);
 
-  it("opens from the row of a reversed decision alone, by the keyboard, keeps its buttons in place and a press under way as the draft comes, and gives the keyboard back to the row at a close that writes nothing (A1, A2)", async () => {
+  it("opens from the row of a reversed decision, by the keyboard, keeps its buttons in place and a press under way as the draft comes, and gives the keyboard back to the row at a close that writes nothing (A1, A2)", async () => {
     await openSettle();
     await keeps(...DIRECTORIES);
-    expect(await value(`[...document.querySelectorAll("#settle-parts .pressed, #settle-parts li > .why")].map((row) => [row.querySelector(".why")?.textContent.slice(0, 7) ?? row.textContent.slice(0, 7), row.querySelector("button")?.textContent ?? null])`)).toEqual([["Line 3:", CARRY_OPENS], ["Line 11", ANSWER_OPENS], ...DIRECTORIES.slice(1).map(() => ["Line 3:", CARRY_OPENS])]);
+    expect(await value(`[...document.querySelectorAll("#settle-parts .pressed, #settle-parts li > .why")].map((row) => [row.querySelector(".why")?.textContent.slice(0, 7) ?? row.textContent.slice(0, 7), ...[...row.querySelectorAll("button")].map((button) => button.textContent)])`)).toEqual([["Line 3:", CARRY_OPENS], ["Line 11", ANSWER_OPENS, CARRY_OPENS], ...DIRECTORIES.slice(1).map(() => ["Line 3:", CARRY_OPENS])]);
 
     await value(`window.__held = []`);
     await value(`document.querySelector(${JSON.stringify(press(FIRST))}).focus()`);
@@ -339,6 +341,64 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     await keeps(FIRST, FOURTH, FIFTH, SIXTH);
     expect([await at("settle-made", "textContent"), await at("settle-error", "textContent")]).toEqual([takenSays(SEVENTH, 3, "main"), ""]);
     expect(git(made.repo, "log", "--format=%s", `${carried}..HEAD`).trim()).toBe("chore: record at a settle that the person took step 3");
+  });
+
+  it("carries a question and the plan's open phases from their rows: names the branch before the press, puts the number of an issue whose commit a hook refused into the field, so the next press opens no second, gives the keyboard back to the row's own press, and Settle then removes the directory (#2023, S13 to S15)", async () => {
+    const EIGHTH = "agentory/threads/8-p";
+    mkdirSync(join(made.repo, EIGHTH, "frame"), { recursive: true });
+    writeFileSync(join(made.repo, EIGHTH, "decisions.md"), record(QUESTION));
+    writeFileSync(join(made.repo, EIGHTH, "frame/plan.md"), planOf("`0123abcd`", "", "in progress"));
+    git(made.repo, "add", "agentory");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records of an eighth released work");
+    const before = head();
+    const text = (path: string): string => readFileSync(join(made.repo, EIGHTH, path), "utf8");
+    const pressOf = (row: string): string => `#settle-parts button[data-directory="${EIGHTH}"][data-carries="${row}"]`;
+    const openRow = async (row: string): Promise<void> => {
+      await app.until(`${onScreen("settle-dialog")} && document.querySelector(${JSON.stringify(pressOf(row))})?.disabled === false`, `the press that carries ${row}`);
+      await app.click(pressOf(row));
+      await app.until(`${onScreen("carry-dialog")} && document.getElementById("carry-reading").hidden`, "the dialog of the carry with its fields");
+    };
+    const hook = join(made.repo, ".git", "hooks", "pre-commit");
+    writeFileSync(hook, "#!/bin/sh\necho 'the hook refused it' >&2\nexit 1\n");
+    chmodSync(hook, 0o755);
+    gh.answer("issue create", { out: `${address(17)}\n` });
+    gh.answer("issue view", { out: JSON.stringify({ number: 17, title: "It stands", url: address(17), state: "OPEN", labels: [], assignees: [], updatedAt: "2026-12-23T00:00:00Z" }) });
+    const opens = opened().length;
+    await app.click("#settle-close");
+    await openSettle();
+    await openRow("plan");
+    expect(await at("carry-head", "textContent")).toBe(`Carry to an issue: ${EIGHTH}, the plan's open phases`);
+    expect(await at("carry-scope", "textContent")).toContain("into the Status cell of each open phase in one commit on the branch main, which it does not push. A later part of the work is built from the directory's records.");
+    expect((await fields())[0]).toBe("Build the phases a work item left open: `2, 3`");
+    await app.click("#carry-submit");
+    await app.until(`document.getElementById("carry-error").textContent !== ""`, "the refusal of the commit");
+    const refusal = String(await at("carry-error", "textContent"));
+    expect([refusal.startsWith(`Issue #17 was opened, ${address(17)}, and the record was not written as carried to it: `), refusal.endsWith(NEXT_PRESS_SAYS)]).toEqual([true, true]);
+    await app.click("#carry-cancel");
+    await app.until(`${onScreen("settle-dialog")} && document.activeElement === document.querySelector(${JSON.stringify(pressOf("plan"))})`, "the plan row's press with the keyboard");
+    expect([head(), git(made.repo, "status", "--porcelain")]).toEqual([before, ""]);
+    // The question's own dialog holds nothing of the plan's issue.
+    await openRow("question 2");
+    expect([await at("carry-error", "textContent"), ...(await fields()).slice(4)]).toEqual(["", "", false, OPENS, false]);
+    await app.click("#carry-cancel");
+    await openRow("plan");
+    expect([await at("carry-error", "textContent"), ...(await fields()).slice(4)]).toEqual([refusal, "17", false, CARRIES, false]);
+    rmSync(hook);
+    await app.click("#carry-submit");
+    await app.until(`${onScreen("settle-dialog")} && document.getElementById("settle-made").textContent === ${JSON.stringify(`The plan's open phases of ${EIGHTH} were carried to #17 of owner/project, "It stands".`)}`, "the settle's dialog, which names the issue");
+    expect([opened().length - opens, text("frame/plan.md")]).toEqual([1, planOf("`0123abcd`", "deferred #17", "deferred #17")]);
+
+    await openRow("question 2");
+    await retype("carry-issue", "17");
+    await app.click("#carry-submit");
+    await keeps(FIRST, FOURTH, FIFTH, SIXTH);
+    await app.until(`!document.getElementById("settle-submit").disabled`, "the plan that removes the directory");
+    expect([text("decisions.md").includes("state: answered\nanswer: carried to #17"), opened().length - opens]).toEqual([true, 1]);
+    await app.click("#settle-submit");
+    await app.until(`![...document.querySelectorAll("#settle-parts .path")].some((path) => path.textContent === ${JSON.stringify(EIGHTH)}) && document.getElementById("settle-submit").disabled`, "the plan read again after the settle");
+    // The step's directory, which an earlier case left with no row, goes too.
+    expect(git(made.repo, "log", "--format=%s", `${before}..HEAD`).trim().split("\n")).toEqual([SETTLE_SUBJECT, "chore: carry question 2 to #17", "chore: carry the plan's open phases to #17"]);
+    expect([existsSync(join(made.repo, EIGHTH)), git(made.repo, "status", "--porcelain")]).toEqual([false, ""]);
   });
 
   it("says in the settle's dialog how a carry ended whose own dialog was closed before, and says again at the next opening that GitHub may hold its issue, reads the plan again with the keyboard on the row it was on or, where that row went, on Close, keeps a row's press under way as that plan comes, shows the refusal of a draft whose record holds the reversal no longer, and closes with the repository it stands on", async () => {

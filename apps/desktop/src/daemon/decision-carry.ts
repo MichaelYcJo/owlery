@@ -45,11 +45,11 @@ export function whyNotThis(path: string, differs: boolean, decision: Pick<Decisi
   return `Decision ${String(decision.id)} of ${path} is ${stands}, and only a reversed decision is carried to an issue.`;
 }
 
-/** How many characters of the reversal a drafted title holds. GitHub takes 256 in a title, and a code span of 60 backticks is 183. */
-const TITLE_CHARS = 60;
+/** How many characters of the record's text a drafted title holds, the reversal's or a row's (`kept-row-draft.ts`). GitHub takes 256 in a title, and a code span of 60 backticks is 183. */
+export const TITLE_CHARS = 60;
 
 /** The text cut to that many characters, the last of them `…` where any was cut. */
-function cutTo(text: string, most: number): string {
+export function cutTo(text: string, most: number): string {
   const characters = [...text];
   return characters.length <= most ? text : `${characters.slice(0, most - 1).join("")}…`;
 }

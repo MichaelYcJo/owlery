@@ -58,7 +58,7 @@ import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./dec
 import { ROOT } from "../shared/protocol-repository";
 import type { RowEnds } from "../shared/protocol-settle";
 import { earlierReleases, heldIn } from "./earlier-releases";
-import { askEnds, memoRowEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
+import { askEnds, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
 import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
@@ -270,10 +270,11 @@ export function memoRows(memo: MemoReading): KeptRow[] {
   });
 }
 
-/** The row that keeps a directory for its plan's sake (`plan-parts.ts#planKeeps`), or none where the plan names no part still to merge. */
+/** The row that keeps a directory for its plan's sake (`plan-parts.ts#planKeeps`), with what ends it, or none where the plan names no part still to merge. */
 function planRows(plan: string | null): KeptRow[] {
   const why = plan === null ? null : planKeeps(plan);
-  return why === null ? [] : [{ line: null, why }];
+  const ends = plan === null ? null : planEnds(plan);
+  return why === null || ends === null ? [] : [{ line: null, why, ends }];
 }
 
 /**

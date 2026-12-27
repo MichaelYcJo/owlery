@@ -9,7 +9,7 @@
 // GitHub, and `writeCarried`, which checks again, once it has the issue's
 // number.
 import { join } from "node:path";
-import type { Carry, CarryDraft } from "../shared/protocol-carry";
+import type { CarryDraft, DecisionCarry } from "../shared/protocol-carry";
 import { ROOT } from "../shared/protocol-repository";
 import type { CommitBounds } from "./bounded-git";
 import { type MergedWithout, WORD_OWED_SAYS, carryDraft, carryHome, carrySubject, whyNotHere, whyNotThis } from "./decision-carry";
@@ -99,7 +99,7 @@ export async function readCarryDraft(folder: string, directory: string, id: numb
 }
 
 /** Reads the checkout again for a carry, and throws the one sentence of why it cannot be made there, which `readCarryDraft` gives, or that the checkout moved since the draft, or what `readCarryDraft` throws. Where it can, gives the branch the commit lands on and the record's path. Nothing is written. */
-export async function checkCarry(folder: string, carry: Carry, worktree: InWorktree | null = null): Promise<{ branch: string; path: string }> {
+export async function checkCarry(folder: string, carry: DecisionCarry, worktree: InWorktree | null = null): Promise<{ branch: string; path: string }> {
   const path = recordPath(carry.directory);
   const stands = await standing(folder);
   // The commit is compared first, since another commit may hold no such record.
@@ -123,7 +123,7 @@ export async function checkCarry(folder: string, carry: Carry, worktree: InWorkt
  * but not for what holds a hand act in the work item: a session that began
  * meanwhile leaves the commit to be tried, since the issue stands.
  */
-export async function writeCarried(folder: string, carry: Carry, issue: number, bounds: CommitBounds = {}, worktree: InWorktree | null = null): Promise<void> {
+export async function writeCarried(folder: string, carry: DecisionCarry, issue: number, bounds: CommitBounds = {}, worktree: InWorktree | null = null): Promise<void> {
   const { branch, path } = await checkCarry(folder, carry, worktree === null ? null : { ...worktree, held: () => null });
   const home = carryHome(issue);
   const holds = (text: string): boolean => {

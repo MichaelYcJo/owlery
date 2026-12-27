@@ -12,7 +12,7 @@ import { CARRY_MOVED_SAYS } from "../src/daemon/decision-carry";
 import { checkCarry, readCarryDraft, writeCarried } from "../src/daemon/decision-carry-checkout";
 import { NOT_COMMITTED_SAYS, NO_IDENTITY_SAYS } from "../src/daemon/record-in-checkout";
 import { NO_BRANCH_SAYS, planSettle } from "../src/daemon/settle-removal";
-import type { Carry } from "../src/shared/protocol-carry";
+import type { DecisionCarry } from "../src/shared/protocol-carry";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -55,7 +55,7 @@ const made = world(() => {
 });
 
 /** A copy of the repository, and the carry of its decision 1 as drafted at its commit. */
-async function repository(): Promise<{ base: string; repo: string; carry: Carry }> {
+async function repository(): Promise<{ base: string; repo: string; carry: DecisionCarry }> {
   const { base, repo } = await made.copy(cleanups);
   return { base, repo, carry: { directory: DIRECTORY, decision: 1, commit: head(repo) } };
 }

@@ -1,6 +1,6 @@
 // The builder of the work items and the repositories: the work items, what the
 // clients were told of what holds a person's hand act in them, the archive, the drafts, the press that publishes a draft, the failing cases, the repositories, the adoptions, the settle of a
-// repository's records, the late reversals, the carry of a reversed decision to an issue, the calls of GitHub of the shared workflows, the
+// repository's records, the late reversals, the carry of a reversed decision or another row to an issue, the calls of GitHub of the shared workflows, the
 // creation, the releases, the follow of each open release's milestone, the proposal of a release, the reads from outside
 // and the ledger's export.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the

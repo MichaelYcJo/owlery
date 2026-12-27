@@ -1063,7 +1063,7 @@
       #records-unread .why { font-size: var(--size-second); color: var(--ink-muted); }
       #records-unread .says { margin-bottom: 0; }
       #records-gate-says { margin-top: calc(-1 * var(--space-3)); font-size: var(--size-second); }
-      /* The dialog of a repository's settle, as wide as the dialog of the records place: the commit's subject and branch in the face of facts, the sentence of a blocked plan in the ink of what is read, and under "Removes" and "Keeps" each directory in the face of facts, a kept one with each row that keeps it under it in the secondary colour, all read whole, and at the end of a row that a press ends that press: the one that carries a reversed decision to an issue, the one that marks a step taken, or the one that opens the dialog of an answer. */
+      /* The dialog of a repository's settle, as wide as the dialog of the records place: the commit's subject and branch in the face of facts, the sentence of a blocked plan in the ink of what is read, and under "Removes" and "Keeps" each directory in the face of facts, a kept one with each row that keeps it under it in the secondary colour, all read whole, and at the end of a row that a press ends its presses, side by side: the one that marks a step taken, the one that opens the dialog of an answer, and the one that opens the dialog of a carry. */
       #settle-dialog { width: min(720px, 92vw); }
       #settle-dialog .fact { margin-bottom: var(--space-2); font-family: var(--font-fact); color: var(--ink); overflow-wrap: anywhere; }
       #settle-branch { margin-bottom: var(--space-5); }
@@ -1076,8 +1076,9 @@
       #settle-parts .says { margin-bottom: 0; }
       #settle-parts .pressed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
       #settle-parts .pressed .why { min-width: 0; overflow-wrap: anywhere; }
+      #settle-parts .presses { display: flex; flex: none; gap: var(--space-3); }
       #settle-made { overflow-wrap: anywhere; }
-      /* The dialog that carries a reversed decision to an issue (./carry.ts), as wide as the dialog of the settle: under its heading what the carry does, in the secondary colour, the sentence of a blocked draft in the ink of what is read, then the title and the body of the issue in the form of a field, the body in the face of facts and scrolling inside its own box, and the number of an issue that exists with its sentence beside it. Until the draft is read its sentence stands where the fields will, which keep their room, so the draft moves no button. */
+      /* The dialog that carries a reversed decision or another row to an issue (./carry.ts), as wide as the dialog of the settle: under its heading what the carry does, in the secondary colour, the sentence of a blocked draft in the ink of what is read, then the title and the body of the issue in the form of a field, the body in the face of facts and scrolling inside its own box, and the number of an issue that exists with its sentence beside it. Until the draft is read its sentence stands where the fields will, which keep their room, so the draft moves no button. */
       #carry-dialog { width: min(720px, 92vw); }
       #carry-head, #carry-reading { overflow-wrap: anywhere; }
       #carry-above { margin-bottom: var(--space-5); color: var(--ink); overflow-wrap: anywhere; }
@@ -2074,7 +2075,7 @@
         </div>
       </form>
     </dialog>
-    <!-- The dialog that carries a reversed decision to an issue (./carry.ts): what the carry does, why it is blocked, the title and the body of the issue, the number of an issue that exists, and the carry. -->
+    <!-- The dialog that carries a reversed decision or another row to an issue (./carry.ts): what the carry does, why it is blocked, the title and the body of the issue, the number of an issue that exists, and the carry. -->
     <dialog id="carry-dialog">
       <form id="carry-form">
         <h2 id="carry-head" class="head"></h2>

@@ -158,7 +158,7 @@ export interface DaemonParts {
   settle: SettleSubject;
   /** The late reversals: the decisions that stand `reversed` in a merged work item's record as the daemon last read it, and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
   lateReversals: LateReversalsSubject;
-  /** The carry of a reversed decision to an issue: its draft, and at a person's press the issue and the commit that writes the decision `carried`, in the main checkout or in a merged work item's worktree. */
+  /** The carry to an issue of a reversed decision or of another row that keeps a directory at a settle: its draft, and at a person's press the issue and the commit that writes the carry into the record, in the main checkout or, for a decision, in a merged work item's worktree. */
   carry: CarrySubject;
   /** The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for. */
   sharedGitHub: SharedGitHubSubject;
