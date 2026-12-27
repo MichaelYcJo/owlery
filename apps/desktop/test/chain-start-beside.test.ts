@@ -204,5 +204,9 @@ describe("a start of a chain that the bring-up of its branch to the base runs al
     store.setWorkItem(1, { chain: rests({ atEnd: true }) });
     expect([String(refusal), chainStart.storeRefusal(1, "rested", refusal), storedChain(runDir)?.state]).toEqual([`Error: ${RUNS_SAYS}`, false, "rested"]);
     expect([chainStart.storeRefusal(1, "rested", gone), storedChain(runDir)?.state]).toEqual([true, "stopped"]);
+    // Nor does a refusal stop a chain stored `running` once the daemon closed: the next daemon goes on with it.
+    store.setWorkItem(1, { chain: rests({ state: "running" }) });
+    await d.close();
+    expect([chainStart.storeRefusal(1, "rested", gone), storedChain(runDir)?.state]).toEqual([false, "running"]);
   });
 });
