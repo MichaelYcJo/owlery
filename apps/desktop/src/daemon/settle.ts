@@ -51,6 +51,7 @@ import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { FRAME_FOLDER } from "./chain/record-names";
 import { CLOSING_MEMO_FILE, type MemoReading, memoKeeps, openRowSays, readClosingMemo } from "./closing-memo";
+import { costsTaken } from "./chain/costs-told";
 import { unruledQuestions } from "./chain/stage-rulings";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
@@ -563,7 +564,9 @@ function stateOf(decision: DecisionBlock): string {
  * decisions and those the person reversed, and a line counting and naming
  * each block of the release the reader refuses, which the list cannot list;
  * then each work item that holds a decision, in the order of the directories'
- * names.
+ * names. A decision's grounds leave out what the findings it put off cost a
+ * person, which may tell of a hole nobody has mended
+ * (`chain/costs-told.ts#costsTaken`).
  */
 export function listMarkdown(reading: SettleReading): string {
   const items = reading.release.filter((item) => item.decisions.length > 0);
@@ -580,7 +583,7 @@ export function listMarkdown(reading: SettleReading): string {
   for (const item of items) {
     lines.push("", `### ${literal(item.id)}${item.pullRequest === null ? "" : ` (#${item.pullRequest})`}`, "");
     for (const decision of item.decisions) {
-      lines.push(`- Decision ${decision.id}, \`${decision.kind}\`: ${literal(decision.decided)}`, `  - Grounds: ${literal(decision.grounds)}`);
+      lines.push(`- Decision ${decision.id}, \`${decision.kind}\`: ${literal(decision.decided)}`, `  - Grounds: ${literal(costsTaken(decision.grounds).line)}`);
       if (decision.by !== null) lines.push(`  - By: ${literal(decision.by)}`);
       lines.push(`  - State: ${stateOf(decision)}`);
     }

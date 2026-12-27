@@ -429,6 +429,16 @@ describe("the release's decisions made without asking", () => {
     expect([got.code, got.out, got.err]).toEqual([0, listMarkdown(reading), ""]);
   });
 
+  it("leaves out of a decision's grounds what each finding put off costs, since a release's pull request and its note carry the list", () => {
+    const repo = repository();
+    write(repo, "agentory/threads/1-a/routing.md", "# Routing\n");
+    write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 route", "decided: Round 1's open `should` findings are weighed: round-1#1 follow-up.", "grounds: On round 1's record at blob 0123456789ab: round-1#1: It changes a stored field. What each finding put off costs a person: round-1#1 `exposes`.", "by: orchestrator", "state: decided"]));
+    commit(repo, "feat: add 1-a (#3)");
+    const got = run(repo, "--list");
+    expect(got.out).toContain("It changes a stored field.\n");
+    expect(got.out).not.toContain("exposes");
+  });
+
   it("lists the work items added since the ref `--since` names, and every work item where no release tag stands", () => {
     const { repo, before } = released();
     const ids = (since?: string): string[] => readSettle(repo, since).release.map((item) => item.id);

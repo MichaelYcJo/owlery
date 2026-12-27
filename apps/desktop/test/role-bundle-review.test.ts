@@ -155,7 +155,7 @@ describe("the role bundle", () => {
     const proofer = flat("agents/proofer.md");
     for (const named of [
       "**A finding that leaves the issue unmet is a `must`.** Where a *Done when* item or a decision of the issue does not hold until a finding is fixed, write `severity: must`, whichever rule here or in `skills/code-review/SKILL.md` calls a finding of its kind a `should`.",
-      "Where you doubt whether the issue is met without the fix, write `must` too: where Owlery's daemon runs the chain, a `should` goes to a follow-up issue unless its fix is small, and in a pane the fix pass takes it.",
+      "Where you doubt whether the issue is met without the fix, write `must` too: where Owlery's daemon runs the chain, a `should` is put off to the person unless its fix is small, and in a pane the fix pass takes it.",
     ]) expect(proofer, named).toContain(named);
     const must = "a finding that breaks a policy clause, leaves a *Done when* item or a decision of the issue unmet, or is otherwise a defect to fix before merge";
     const skill = flat("skills/code-review/SKILL.md");
@@ -166,7 +166,7 @@ describe("the role bundle", () => {
     const form = flat("docs/forms/the-round-record.md");
     for (const named of [
       `\`severity: must\` is ${must}. \`severity: should\` is any other defect the release would ship.`,
-      "A round that doubts whether the issue is met without the fix writes `must`, since where Owlery's daemon runs the chain a `should` goes to a follow-up issue unless its fix is small, and in a pane the fix pass takes it.",
+      "A round that doubts whether the issue is met without the fix writes `must`, since where Owlery's daemon runs the chain a `should` is put off to the person unless its fix is small, and in a pane the fix pass takes it.",
       "the daemon decides on the word: it reads another word as it reads a `must`.",
     ]) expect(form, named).toContain(named);
     // What the form said before the daemon decided on the word.

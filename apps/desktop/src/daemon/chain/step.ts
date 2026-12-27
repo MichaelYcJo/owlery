@@ -58,7 +58,7 @@
 // route a work item takes where the person left it to the orchestrator,
 // owed as the step `route` before the first stage that route changes
 // (`stepOwed`); which open `should` findings of a round the fix pass fixes
-// and which go to a follow-up issue, asked before a fix pass where the
+// and which are put off to the person, asked before a fix pass where the
 // rounds go on (`gateBefore`, `should-weighing.ts`); whether the rounds are
 // converging, asked after that and before a fix pass
 // on the record of round 2 or a later round below the ceiling that leaves a
@@ -67,8 +67,8 @@
 // decides itself (`finding-chains.ts`, `gateBefore`); how a round's open
 // findings other than a `should` are settled, fixed, rejected or carried to
 // the person, where the rounds are not converging or reach the ceiling,
-// before the fix pass on its record, each open `should` going to a
-// follow-up issue (`gateBefore`, `settlement.ts`); whether a round's open findings change the design of a
+// before the fix pass on its record, each open `should` being put off to
+// the person (`gateBefore`, `settlement.ts`); whether a round's open findings change the design of a
 // work item a framer framed, asked before the fix pass on its record after
 // those, and followed by the framer's reframe where it folds findings
 // (`gateBefore`); and what a stage's question is decided as, from the code
@@ -111,6 +111,7 @@ import type { Phase } from "../plan-record";
 import type { LapsedPath } from "../commit-reads";
 import type { MergeAfter } from "../round-commits";
 import type { SmallChange } from "../small-change";
+import type { Cost } from "../record-blocks";
 import type { Failure, FailureClose } from "../gate-failure-record";
 import type { AskingStage, StageQuestion } from "../decision-record-text";
 import { BROAD_GATE_CHECK, type Check } from "../workflow";
@@ -152,7 +153,7 @@ export interface Fold {
   grounds: string;
 }
 
-/** A value an open finding of a round is settled with: fixed by the fix pass, rejected as not holding, or deferred to the person under a heavy decision, each the orchestrator's, or, for a `should`, sent to a follow-up issue the person files, which Owlery alone writes in a settlement (`settlement.ts#followUpsOf`) and the orchestrator answers in a weighing (`should-weighing.ts`). */
+/** A value an open finding of a round is settled with: fixed by the fix pass, rejected as not holding, or deferred to the person under a heavy decision, each the orchestrator's, or, for a `should`, put off to the person, who files an issue for it or finds it in the work item's list, which Owlery alone writes in a settlement (`settlement.ts#followUpsOf`) and the orchestrator answers in a weighing (`should-weighing.ts`). */
 export type Settles = "fix" | "reject" | "defer" | "follow-up";
 
 /** An inspector's question the orchestrator carried to the person, as the record of decisions holds it (`carried.ts#carriedOf`): the id of its decision and the question. */
@@ -161,11 +162,13 @@ export interface Carried {
   question: string;
 }
 
-/** One open finding the orchestrator settled: its number in the round's record, its value and its grounds. */
+/** One open finding the orchestrator settled: its number in the round's record, its value and its grounds, and for a `follow-up` what it costs a person, where the orchestrator said it, and why, where its answer gave the cost apart from the value (`put-off-costs.ts`). */
 export interface Settled {
   finding: number;
   settles: Settles;
   grounds: string;
+  costs?: Cost;
+  costsWhy?: string;
 }
 
 /** The settlement of a round's open findings, the orchestrator's and Owlery's `follow-up` of each `should`, as the record of decisions holds it (`settlement.ts#settlementsOf`): the id of its decision, the round, and each finding it settled, the lowest first. */
@@ -253,11 +256,11 @@ export interface Standing {
   converged: number[];
   /** The rounds after which the record of decisions holds the decision that the review rounds are not converging, the orchestrator's judgment or Owlery's own at a chain's third finding, which write one sentence, read as `converged` is, which the settlement of that round follows. */
   unconverged: number[];
-  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement that rejects, defers or sends on a finding and whose commit a cut kept from the head does not stand, and is owed: the chain's run then looks for it in the record before it asks (`record-judgment.ts#closingFound`). */
+  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or puts off as `follow-up` `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement that rejects, defers or puts off a finding and whose commit a cut kept from the head does not stand, and is owed: the chain's run then looks for it in the record before it asks (`record-judgment.ts#closingFound`). */
   settlements: Settlement[];
   /** The numbers of the last round's open findings whose `severity:` reads `should`, the lowest first (`settlement.ts#followUpsOf`), and none where no round record stands. */
   shoulds: number[];
-  /** The weighings that stand, in the record's order: each that the record of decisions holds (`should-weighing.ts#weighingsOf`) whose round's record, as the branch's head holds it, closes each finding it sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a weighing that sends a finding there and whose commit a cut kept from the head does not stand, and is owed as such a settlement is. */
+  /** The weighings that stand, in the record's order: each that the record of decisions holds (`should-weighing.ts#weighingsOf`) whose round's record, as the branch's head holds it, closes each finding it puts off as `follow-up` `deferred decision <id>` (`settlement.ts#settlementStands`), so a weighing that puts a finding off and whose commit a cut kept from the head does not stand, and is owed as such a settlement is. */
   weighings: Weighing[];
   /** The chains of the last round's open findings that are at their third finding (`finding-chains.ts#chainsOf`, `#atThird`), read from `rounds`, in the order of the findings' numbers, and none where no round record stands. */
   atThird: FindingChain[];
@@ -627,8 +630,8 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
  *   (`should-weighing.ts#weighingSplit`), before the judgment of convergence, the fold
  *   and the fix pass, so each reads the findings the weighing left open. An
  *   open finding at a chain's third finding, which owes `chained` below,
- *   comes first, since the settlement that follows sends each open `should`
- *   to a follow-up issue itself. A fold of that round says that a build
+ *   comes first, since the settlement that follows puts each open `should`
+ *   off to the person itself. A fold of that round says that a build
  *   without the weighing went past this point, and none is owed.
  * - The round is round 2 or a later one below the ceiling, and nothing
  *   answers the judgment of convergence after it: the orchestrator's
