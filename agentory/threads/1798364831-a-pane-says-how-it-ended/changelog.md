@@ -20,7 +20,7 @@ What you can still meet:
 
 Issue #1843: when a program in a pane was killed, for example by you or because the Mac ran out of memory, the pane's last line said `[process exited with code 0]`. An agent that was cut off read like one that had finished.
 
-- **The last line of an ended pane says how its program ended.** It says `[process ended by SIGKILL]` where a signal ended the program, with that signal's name. It says `[process exited with code 0]` only where the program ended by itself.
+- **The last line of an ended pane says how its program ended.** It says `[process ended by SIGKILL]` where a signal ended the program, with that signal's name. It says `[process exited with code 0]` where the program itself exited with that code and Owlery had not told it to end. A program that catches a signal another program sent, and then exits by itself, still reads so, since nothing tells Owlery of that signal.
 - **A pane that Owlery ended says so where its program gave a code of its own.** Some programs catch the signal Owlery ends a pane with, `SIGHUP`, and close down by themselves, for example when you archive their work item. The line then says `[process exited with code 0 after Owlery ended it]`. A program that does not catch the signal gets `[process ended by SIGHUP]`.
 - **A stage of the chain and a refresh of an account's usage name the signal too.** Where a signal ended their session before it gave a result, they said that it exited with code 1, a code no program gave. They now say, for example, "the signal SIGKILL ended the session before it gave a result".
 
