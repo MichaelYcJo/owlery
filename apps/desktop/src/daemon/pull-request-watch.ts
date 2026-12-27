@@ -79,6 +79,8 @@ export interface FailedRewrite {
 /** A rewrite that failed, with the sentence the read that tried it stored (`rewriteFailureSays`), which each read within its rest wait stores again (`unrewrittenSays`). */
 export interface SaidRewrite extends FailedRewrite {
   says: string;
+  /** Whether only a person's edit of the body lets a later try go (`pull-request-send.ts#followCleared`). */
+  heldForPerson?: true;
 }
 
 /** What a read of the watch takes to judge a rewrite of the body, the directory read as `rewriteOf` asks for it. */

@@ -52,6 +52,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     chosenBase: "release/x",
     pullRequest: { state: "open", head: HEAD, base: "release/x", draft: false, checks: "passed", list: [passed("build"), passed("inspection")], inspected: true, ...pullRequest },
     head: HEAD,
+    ahead: true,
     pushed: HEAD,
     inspection: CLEARED,
     testRunner: { is: "local" },
@@ -150,6 +151,8 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ facts: null }))).toEqual({ owed: false, why: "Owlery merges no pull request while gh repo view does not give the repository's default branch and the merge methods it allows." });
     expect(mergeOwed(given({}, { draft: true }))).toEqual({ owed: false, why: "The pull request is a draft, and Owlery merges none.", ...PERSONS });
     expect(mergeOwed(given({}, { head: "d".repeat(40) }))).toEqual({ owed: false, why: "The pull request's head ddddddd is not the branch's head ccccccc, so Owlery does not merge it." });
+    // A commit GitHub holds and the branch does not is the person's to bring in, as one pushed from elsewhere (#2017, round 3).
+    expect(mergeOwed(given({ ahead: false }, { head: "d".repeat(40) }))).toEqual({ owed: false, why: "The pull request's head ddddddd is not the branch's head ccccccc, so Owlery does not merge it.", ...PERSONS });
     // A head Owlery did not push is the person's to push (#2017, round 2).
     expect(mergeOwed(given({ pushed: "d".repeat(40) }, { head: "d".repeat(40) }))).toEqual({ owed: false, why: "The pull request's head ddddddd is not the branch's head ccccccc, so Owlery does not merge it.", ...PERSONS });
     for (const inspection of [null, { state: "lapsed", commit: "b".repeat(40), why: "`feature.txt` changed after the cleared commit `bbbbbbb`." } as const]) {
@@ -280,6 +283,8 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     const releaseHold = { release: "0.8.0", says: "Release 0.8.0 is closing." };
     const held = { owed: false, why: releaseHold.says, release: "0.8.0" };
     expect(mergeOwed(given({ releaseHold, reads: null }))).toEqual(held);
+    // Whether the release's close waits for a person goes with the hold (#2017, round 3).
+    expect(mergeOwed(given({ releaseHold: { ...releaseHold, heldForPerson: true }, reads: null }))).toEqual({ ...held, ...PERSONS });
     // Asked again in the merge's turn, it goes before the tip, so a held work item is not brought up to its base.
     expect(mergeOwed(given({ releaseHold, reads: { ...READS, tip: { holds: false, behind: 2, why: "The head lacks 2 commits." } } }))).toEqual(held);
     expect(mergeOwed(given({ releaseHold, unread: { heavy: 1, steps: 0, refused: [] } }))).toEqual({ owed: false, why: heavyUnreadSays({ heavy: 1, steps: 0 }), personHold: "read", recordHold: {} });

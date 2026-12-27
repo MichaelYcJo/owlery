@@ -48,8 +48,8 @@ type VersionHolds = Extract<VersionOwed, { is: "moves" | "refused" }>;
 /** Whether what the version files owe at a commit holds the close: a move owed or a refusal, and not where no file is named or every named file holds the number. */
 const versionHolds = (version: VersionOwed): version is VersionHolds => version.is === "moves" || version.is === "refused";
 
-/** Whether a close is owed, or the one sentence of what holds it. */
-export type CloseOwed = { owed: true } | { owed: false; says: string };
+/** Whether a close is owed, or the one sentence of what holds it, with `heldForPerson` where only a person's act ends it. */
+export type CloseOwed = { owed: true } | { owed: false; says: string; heldForPerson?: true };
 
 /** A work item by its issue and its branch, as the sentence names it. */
 function named({ issue, branch }: CloseWorkItem): string {
@@ -73,16 +73,20 @@ function holding({ pullRequest }: CloseWorkItem): string {
  * Where it is not, the sentence says what holds it, and says the first of
  * these that does not hold, in that order: the work, the open pull requests,
  * the settle (`closeSays.settleWaits`), the version
- * (`closeSays.versionWaits`). An archived work item holds nothing.
+ * (`closeSays.versionWaits`). An archived work item holds nothing. Each is
+ * the person's to end (`heldForPerson`), the work among them, since the hold
+ * leaves out the merges the person gave Owlery, but where the
+ * repository's setting has a settle bring what the close waits for: a
+ * directory it removes, or a move of the version files.
  */
 export function closeOwed({ branch, number, workItems, openPullRequests, unsettled, settles, version }: CloseFacts): CloseOwed {
   const live = workItems.filter((item) => !item.archived);
-  if (live.length === 0) return { owed: false, says: "No work item of this release is left that is not archived, so there is nothing to close." };
+  if (live.length === 0) return { owed: false, says: "No work item of this release is left that is not archived, so there is nothing to close.", heldForPerson: true };
   const waiting = live.filter((item) => item.pullRequest?.state !== "merged");
-  if (waiting.length > 0) return { owed: false, says: `Waits for the work to merge: ${joinedWithAnd(waiting.map((item) => `${named(item)} ${holding(item)}`))}.` };
-  if (openPullRequests.length > 0) return { owed: false, says: `Waits for the pull requests open into \`${branch}\` to merge or close: ${joinedWithAnd(openPullRequests.map(({ number, title }) => `#${String(number)} (${title})`))}.` };
-  if (unsettled.length > 0) return { owed: false, says: closeSays.settleWaits(unsettled, branch, settles) };
-  if (versionHolds(version)) return { owed: false, says: closeSays.versionWaits(version, number, branch) };
+  if (waiting.length > 0) return { owed: false, says: `Waits for the work to merge: ${joinedWithAnd(waiting.map((item) => `${named(item)} ${holding(item)}`))}.`, heldForPerson: true };
+  if (openPullRequests.length > 0) return { owed: false, says: `Waits for the pull requests open into \`${branch}\` to merge or close: ${joinedWithAnd(openPullRequests.map(({ number, title }) => `#${String(number)} (${title})`))}.`, heldForPerson: true };
+  if (unsettled.length > 0) return { owed: false, says: closeSays.settleWaits(unsettled, branch, settles), ...(settles && unsettled.some(({ why }) => why === null) ? {} : { heldForPerson: true }) };
+  if (versionHolds(version)) return { owed: false, says: closeSays.versionWaits(version, number, branch), ...(settles && version.is === "moves" ? {} : { heldForPerson: true }) };
   return { owed: true };
 }
 
@@ -202,8 +206,8 @@ export function releaseTagOf(version: string): { name: string; message: string }
 /** The release's pull request as `github.ts#viewPullRequest` gives it, with what the merge reads of it. */
 export type ClosePullRequest = Pick<PullRequest, "number" | "state" | "head" | "checks" | "list" | "inspectionCheck"> & { base: string; draft: boolean; inspected: boolean };
 
-/** What `closeMergeOwed` answers: the merge owed with its method; none, with the sentence of what it waits for; or, where `reads` was not given, that it is owed on every other condition and waits on `MergeReads`, the reviews read among them. */
-export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false; says: string } | { owed: "read" };
+/** What `closeMergeOwed` answers: the merge owed with its method; none, with the sentence of what it waits for and `heldForPerson` where only a person's act ends it; or, where `reads` was not given, that it is owed on every other condition and waits on `MergeReads`, the reviews read among them. */
+export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false; says: string; heldForPerson?: true } | { owed: "read" };
 
 /**
  * Whether the close owes Owlery's merge of the release's pull request, which
@@ -234,27 +238,31 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * ends, so it is the first of them, as in a work item's merge
  * (`chain/pull-request.ts#mergeOwed`), and its sentence is the close's own
  * (`closeSays.changesHeld`), since a release has no work item's view; a
- * read of the reviews that failed holds with the read's own sentence.
+ * read of the reviews that failed holds with the read's own sentence. Each
+ * hold says who ends it, as in a work item's merge: a check that runs, a read
+ * GitHub did not answer and what the next read of the close brings end by
+ * themselves, and so does an inspection GitHub does not list yet at the read
+ * that opened the pull request (`opened`); what else holds is the person's.
  */
-export function closeMergeOwed({ defaultBranch, number, pullRequest, unsettled, version, reads }: { defaultBranch: string; number: string; pullRequest: ClosePullRequest; unsettled: readonly UnsettledDirectory[]; version: VersionOwed; reads: MergeReads | null }): CloseMergeOwed {
-  const held = (says: string): { owed: false; says: string } => ({ owed: false, says });
+export function closeMergeOwed({ defaultBranch, number, pullRequest, opened, unsettled, version, reads }: { defaultBranch: string; number: string; pullRequest: ClosePullRequest; opened: boolean; unsettled: readonly UnsettledDirectory[]; version: VersionOwed; reads: MergeReads | null }): CloseMergeOwed {
+  const held = (says: string, ends: "person" | "itself"): { owed: false; says: string; heldForPerson?: true } => ({ owed: false, says, ...(ends === "person" ? { heldForPerson: true as const } : {}) });
   const named = `the release's pull request #${String(pullRequest.number)}`;
-  if (pullRequest.base !== defaultBranch) return held(`Owlery merges ${named} only into ${defaultBranch}, the release's default branch, and it merges into ${pullRequest.base}.`);
-  if (pullRequest.draft) return held(`Owlery merges ${named} once it is no draft.`);
-  if (pullRequest.checks === "pending") return held(`A check on the head of ${named} still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.`);
+  if (pullRequest.base !== defaultBranch) return held(`Owlery merges ${named} only into ${defaultBranch}, the release's default branch, and it merges into ${pullRequest.base}.`, "person");
+  if (pullRequest.draft) return held(`Owlery merges ${named} once it is no draft.`, "person");
+  if (pullRequest.checks === "pending") return held(`A check on the head of ${named} still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.`, "itself");
   const failed = pullRequest.list.find((check) => check.state === "failed");
-  if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the head of ${named}, so Owlery does not merge it.`);
+  if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the head of ${named}, so Owlery does not merge it.`, "person");
   if (pullRequest.checks !== "passed" || !pullRequest.inspected) {
-    if (pullRequest.inspectionCheck?.state === "passed") return held(`Owlery could not read from GitHub whether the check ${INSPECTION_CHECK} on the head of ${named} judged the work, so it does not merge it until a later read does.`);
-    return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`);
+    if (pullRequest.inspectionCheck?.state === "passed") return held(`Owlery could not read from GitHub whether the check ${INSPECTION_CHECK} on the head of ${named} judged the work, so it does not merge it until a later read does.`, "itself");
+    return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`, opened ? "itself" : "person");
   }
-  if (unsettled.length > 0) return held(`The head of ${named} holds ${joinedWithAnd(unsettled.map(({ directory }) => directory))}, which the settle removes, so Owlery does not merge it.`);
-  if (versionHolds(version)) return held(closeSays.versionHeld(version, number, pullRequest.number));
+  if (unsettled.length > 0) return held(`The head of ${named} holds ${joinedWithAnd(unsettled.map(({ directory }) => directory))}, which the settle removes, so Owlery does not merge it.`, "itself");
+  if (versionHolds(version)) return held(closeSays.versionHeld(version, number, pullRequest.number), version.is === "moves" ? "itself" : "person");
   if (reads === null) return { owed: "read" };
-  if (reads.reviews.holds) return held(reads.reviews.changes.length > 0 ? closeSays.changesHeld(pullRequest.number, reads.reviews.changes) : reads.reviews.why);
-  if (reads.method.method === null) return held(reads.method.why);
-  if (!reads.tip.holds) return held(reads.tip.why);
-  if (!reads.runs.ended) return held(reads.runs.why);
+  if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? held(closeSays.changesHeld(pullRequest.number, reads.reviews.changes), "person") : held(reads.reviews.why, "itself");
+  if (reads.method.method === null) return held(reads.method.why, reads.method.disallowed === true ? "person" : "itself");
+  if (!reads.tip.holds) return held(reads.tip.why, reads.tip.behind === null ? "itself" : "person");
+  if (!reads.runs.ended) return held(reads.runs.why, reads.runs.reason === "failed" ? "person" : "itself");
   return { owed: true, method: reads.method.method };
 }
 

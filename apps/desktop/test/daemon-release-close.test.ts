@@ -301,7 +301,7 @@ describe("the daemon's close of a release", () => {
     git(w.repo, "commit", "--quiet", "-m", "docs: settle release 0.8.0");
     git(w.repo, "push", "--quiet", "origin", "release/v0.8.0");
     const held = await w.release("0.8.0", (release) => release.state === "closing" && release.close?.says !== null);
-    expect(held.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: "The release's pull request #80 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.", readAt: NOW, holdsSince: NOW });
+    expect(held.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: "The release's pull request #80 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.", heldForPerson: true, readAt: NOW, holdsSince: NOW });
     // The person merges on GitHub, and the close reads the merge and waits for the tag.
     const tip = w.remoteAt("refs/heads/release/v0.8.0");
     const merge = git(w.remote, "commit-tree", `${tip}^{tree}`, "-p", w.remoteAt("refs/heads/main"), "-p", tip, "-m", "Merge pull request #80").trim();
@@ -505,7 +505,7 @@ describe("the daemon's close of a release", () => {
     const stopped = await w.release("0.8.0", (release) => release.close?.mergeCommit !== null && release.close?.says !== null && release.close?.says !== undefined);
     const merge = w.remoteAt("refs/heads/main");
     expect(stopped.state).toBe("closing");
-    expect(stopped.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: false, says: `The tag \`v0.8.0\` stands on the remote origin at ${first.slice(0, 7)}, not on the merge commit ${merge.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, readAt: NOW, holdsSince: NOW });
+    expect(stopped.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: false, says: `The tag \`v0.8.0\` stands on the remote origin at ${first.slice(0, 7)}, not on the merge commit ${merge.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, heldForPerson: true, readAt: NOW, holdsSince: NOW });
     expect(w.remoteAt("refs/tags/v0.8.0")).toBe(first);
   });
 
@@ -541,7 +541,7 @@ describe("the daemon's close of a release whose pull request a review requests c
     expect(unread.close?.says).toBe("Owlery could not read the reviews of the pull request, so it does not merge it: gh api graphql exited with code 1: HTTP 502: Bad Gateway.");
     const held = await w.release("0.8.0", (release) => release.close?.says === heldSays);
     expect(held.state).toBe("closing");
-    expect(held.close).toEqual({ pullRequest, mergeCommit: null, tagged: false, says: heldSays, readAt: NOW, holdsSince: NOW });
+    expect(held.close).toEqual({ pullRequest, mergeCommit: null, tagged: false, says: heldSays, heldForPerson: true, readAt: NOW, holdsSince: NOW });
     expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("merged"))).toEqual([]);
     expect(w.remoteAt("refs/tags/v0.8.0")).toBe("");
     w.gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1], ["dana", "APPROVED", 3]));
@@ -678,7 +678,7 @@ describe("the daemon's close of a release on a branch an earlier release closed 
   it("takes no merged pull request of the earlier release, opens its own, lists only its own pull requests and the issues they close, and tags nothing (C1, C5)", async () => {
     const w = await sharing();
     const closing = await w.release((release) => release.state === "closing" && release.close?.says !== null);
-    expect(closing.close).toEqual({ pullRequest: { number: 90, url: urlOf(90) }, mergeCommit: null, tagged: false, says: "The release's pull request #90 waits for your merge into `main`, then for the tag `v0.9.0` on its merge commit.", readAt: NOW, holdsSince: NOW });
+    expect(closing.close).toEqual({ pullRequest: { number: 90, url: urlOf(90) }, mergeCommit: null, tagged: false, says: "The release's pull request #90 waits for your merge into `main`, then for the tag `v0.9.0` on its merge commit.", heldForPerson: true, readAt: NOW, holdsSince: NOW });
     expect(w.gh.calls().filter((call) => call.startsWith("pr create"))).toEqual([expect.stringMatching(/^pr create --head release\/next --title Release 0\.9\.0 --body-file \S+ --base main$/u)]);
     expect(w.gh.body()).toBe("Owlery opened this pull request to close release 0.9.0, merging `release/next` into `main`.\n\n## Pull requests of the release\n\n- #1002 `feat: the work of 0.9.0`\n\n## Issues it closes\n\nCloses #8");
     expect(git(w.remote, "tag", "--list")).toBe("");

@@ -148,10 +148,14 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * Each hold says who ends it, and `heldForPerson` marks the ones only a
  * person's act ends, which a build that waits for this merge reads
  * (`shared/line-state.ts#withLineStates`). A hold that a later read, a check
- * under way, the bring-up of the branch, a commit Owlery owes or the end of a
- * release's close ends by itself carries no mark. A head Owlery did not push
- * is the person's to push, and one it pushed that GitHub does not hold yet is
- * not. A check GitHub does not list is marked, since a repository that runs no
+ * under way, the bring-up of the branch or a commit Owlery owes ends by itself
+ * carries no mark, and the hold of a release's close carries the one
+ * `mergeHold` gives it, since such a close may itself wait for a person. Where
+ * the pull request's head is not the branch's, the hold carries none only where
+ * Owlery pushed the branch's head and that head holds GitHub's (`ahead`), so
+ * GitHub has still to take the push: a head Owlery did not push is the person's
+ * to push, and a commit GitHub holds and the branch does not is the person's to
+ * bring in. A check GitHub does not list is marked, since a repository that runs no
  * such check never lists it, though GitHub lists the check of a new push a
  * moment after it and the read between them is marked too. A hold on an
  * inspection not cleared is not marked, since the line then reads no cleared
@@ -164,6 +168,8 @@ export function mergeOwed(given: {
   chosenBase: string | null;
   pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list" | "mergeState" | "inspectionCheck" | "testRunner"> & { base: string; draft: boolean; inspected: boolean };
   head: string;
+  /** Whether the branch's head is or holds the pull request's: where they differ, GitHub then has still to take the branch's, and otherwise its head is a commit made elsewhere, which nothing here brings into the branch. */
+  ahead: boolean;
   /** The stored pull request's `pushed`, after the read's rewrite of the body. */
   pushed: string;
   inspection: Inspection | null;
@@ -189,7 +195,7 @@ export function mergeOwed(given: {
     return held(`Owlery never merges into ${pullRequest.base}, which matches ${matching.join(", ")} of the branches you merge.`, "person");
   }
   if (pullRequest.draft) return held("The pull request is a draft, and Owlery merges none.", "person");
-  if (pullRequest.head !== given.head) return held(`The pull request's head ${pullRequest.head.slice(0, 7)} is not the branch's head ${given.head.slice(0, 7)}, so Owlery does not merge it.`, given.head === given.pushed ? "itself" : "person");
+  if (pullRequest.head !== given.head) return held(`The pull request's head ${pullRequest.head.slice(0, 7)} is not the branch's head ${given.head.slice(0, 7)}, so Owlery does not merge it.`, given.head === given.pushed && given.ahead ? "itself" : "person");
   if (given.inspection?.state !== "cleared") return held("No inspection is cleared at the pull request's head, so Owlery does not merge it.", "itself");
   if (pullRequest.head !== given.pushed) return held(bodyUnwrittenSays, "itself");
   const conflicts = githubSays(pullRequest.mergeState) === "conflict";
@@ -217,7 +223,7 @@ export function mergeOwed(given: {
     const { marked, reversed, apart } = given.unread;
     return { owed: false, why: recorded.held, ...(recorded.personHold === undefined ? {} : { personHold: recorded.personHold }), ...(recorded.heldForPerson === undefined ? {} : { heldForPerson: recorded.heldForPerson }), recordHold: { ...(marked === undefined ? {} : { marked }), ...(reversed === undefined ? {} : { reversed }), ...(apart === undefined ? {} : { apart }) } };
   }
-  if (given.releaseHold !== null) return { owed: false, why: given.releaseHold.says, release: given.releaseHold.release };
+  if (given.releaseHold !== null) return { owed: false, why: given.releaseHold.says, release: given.releaseHold.release, ...(given.releaseHold.heldForPerson === undefined ? {} : { heldForPerson: given.releaseHold.heldForPerson }) };
   const { reads } = given;
   if (reads === null) return { owed: "read" };
   if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? { owed: false, why: reads.reviews.why, changes: reads.reviews.changes } : held(reads.reviews.why, "itself");

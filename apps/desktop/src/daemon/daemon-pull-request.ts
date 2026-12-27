@@ -79,7 +79,7 @@ import { type RecordPlace, placePath } from "./record-source";
 import { rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
-import { fileAt, worktreeHead } from "./commit-reads";
+import { fileAt, holdsCommit, worktreeHead } from "./commit-reads";
 
 /** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
 const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
@@ -595,7 +595,9 @@ export class PullRequestSubject {
    * (`pull-request-watch.ts#rewriteFailureSays`); where none was owed, as at
    * a head the branch no longer stands at, or the body went, it holds none.
    * Where GitHub lists other than one, it holds `heldForPerson` too, since
-   * only a person closes or opens one there; a failed try is made again, and a
+   * only a person closes or opens one there, and where the body as the person
+   * left it refuses the rewrite at each try (`pull-request-send.ts#followCleared`);
+   * any other failed try may go at the next one, and a
    * worktree with no such directory gives the line no cleared inspection.
    * The inspection section names the check that the base the chain reads the
    * branch against names in `Test runner`, as the stage's does.
@@ -613,7 +615,7 @@ export class PullRequestSubject {
     const rewrite = rewriteOf(read, item.branch, { ...reads, directory: (branch) => workItemDirectory(item.worktree, branch) });
     if (rewrite === null) {
       const says = unrewrittenSays(read, item.branch, reads);
-      return says === undefined ? read : { ...read, rewriteFailure: says };
+      return says === undefined ? read : { ...read, rewriteFailure: says, ...(says === reads.failed?.says && reads.failed.heldForPerson === true ? { heldForPerson: true } : {}) };
     }
     const { branch, directory } = rewrite;
     // A reading at GitHub's head can be older than the branch, as where the stage pushed a later head while GitHub still lists the earlier one: the body is rewritten only for a head the branch still stands at, and git giving no head leaves it, so the next read judges again. Where git was asked above, it named GitHub's head, so a read asks git for the branch's head once. Either way no rewrite is owed at GitHub's head, so the read stores no sentence of one.
@@ -626,9 +628,10 @@ export class PullRequestSubject {
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }), heldForPerson: true };
     } catch (error) {
       const says = rewriteFailureSays(read.head, { failed: error });
-      this.follows.set(item.id, { head: read.head, at: Date.now(), says });
+      const persons = error instanceof Error && "heldForPerson" in error ? { heldForPerson: true as const } : {};
+      this.follows.set(item.id, { head: read.head, at: Date.now(), says, ...persons });
       console.error(`the body of pull request #${String(read.number)} was not rewritten for ${read.head.slice(0, 7)}: ${error instanceof Error ? error.message : String(error)}`);
-      return { ...read, rewriteFailure: says };
+      return { ...read, rewriteFailure: says, ...persons };
     } finally {
       body.remove();
     }
@@ -724,7 +727,9 @@ export class PullRequestSubject {
       // The inspection is the one the merge's own commit holds, whatever the worktree still names.
       const place = recorded === null ? null : { folder: item.worktree, directory: join(item.worktree, recorded.directory) };
       const [inspection, facts, chosenBase] = await Promise.all([this.inspectionOf(item, head, place), repositoryFacts(cli).catch(() => null), mergeChosen(item) ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null]);
-      given = { merge: rows.merge, destination: rows.destination, chosenBase, pullRequest: viewed, head, pushed: read.pushed, inspection, testRunner, facts };
+      // Git throws at a commit the clone does not hold, which is one made elsewhere.
+      const ahead = viewed.head === head || (await holdsCommit(repository.folder, head, viewed.head).catch(() => false));
+      given = { merge: rows.merge, destination: rows.destination, chosenBase, pullRequest: viewed, head, ahead, pushed: read.pushed, inspection, testRunner, facts };
       owed = mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, recorded), reads: null });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);

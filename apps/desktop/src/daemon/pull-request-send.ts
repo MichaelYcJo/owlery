@@ -192,7 +192,9 @@ export async function sendHead(sending: Sending): Promise<Sent> {
  * (`shot-links.ts#refuseUnlinked`), and sends it with `gh pr edit`. Every
  * other line of the body stays as the person wrote it. It throws, with the
  * second half of a sentence, where the body holds the markers of any of
- * those sections otherwise than once each, or where a step fails.
+ * those sections otherwise than once each, or where a step fails; the error of
+ * the first, which only the person's edit of the body ends, holds
+ * `heldForPerson`, as one of `refuseUnlinked` does.
  */
 async function replaceSections(cli: GitHubCli, worktree: string, head: string, open: Listed, body: Extract<SendBody, { under: "cleared" }>, bodyFile: string): Promise<void> {
   let text: string;
@@ -200,7 +202,7 @@ async function replaceSections(cli: GitHubCli, worktree: string, head: string, o
     // The links go in before the back, so the back's findings give way to the body's limit with the links counted.
     text = withBackSection(withShotsSection(withInspectionSection(open.body, inspectionSection(body.records)), body.records.shots), body.back, body.records.directory);
   } catch (error) {
-    throw new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`));
+    throw Object.assign(new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`)), { heldForPerson: true as const });
   }
   await refuseUnlinked(worktree, head, body.records.directory, text);
   writeFileSync(bodyFile, text, { mode: 0o600 });
