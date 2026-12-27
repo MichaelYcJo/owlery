@@ -4,13 +4,13 @@
 // are cut to moments: the work items whose `gh` fails are told of once each,
 // by the daemon with no window connected; the hold stands over later failures
 // and another daemon's start, ends at the first read that comes through, and
-// is told again after another hour; a git that fails at the base's
-// `Test runner` makes the same hour with git's words; a hold the person ended
-// while the reads fail gives way to the hour, one on the record and one a
-// review held; the hour after a merge Owlery asked for says so; and a draft,
-// and a work item with no cleared inspection, wait with no such hold. The count itself is held by
-// `read-failures.test.ts`, what is stored of a failed read by
-// `pull-request-watch.test.ts`, and one failed read by
+// is told again after another hour; a git that fails at the base's `Test
+// runner` makes the same hour with git's words; a hold the person ended while
+// the reads fail gives way to the hour, one on the record and one a review
+// held; the hour after a merge Owlery asked for says so; and a draft, and a
+// work item with no cleared inspection, wait with no such hold. The count
+// itself is held by `read-failures.test.ts`, what is stored of a failed read
+// by `pull-request-watch.test.ts`, and one failed read by
 // `watch-merge-waits.test.ts`. The stand-in for `gh` is
 // `watch-merge-cases.ts`'s, so nothing reaches GitHub.
 import { execFileSync } from "node:child_process";

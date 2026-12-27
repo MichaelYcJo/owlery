@@ -181,6 +181,7 @@ export class PullRequestSubject {
   private readonly readFailures = new ReadFailures();
   // The check each work item's merge needs that GitHub did not list at a read.
   private readonly unlisted = new UnlistedChecks();
+  // The head and the checks at which no run of each work item's pull request waited for an approval.
   private readonly approvals = new Approvals();
   // The watch's reads under way: one turn of reads runs at a time.
   private turn: Promise<void> | undefined;

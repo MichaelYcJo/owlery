@@ -54,9 +54,9 @@ function runOf(entry: unknown): Run | null {
  * and its conclusion, and before any other the one whose status or conclusion
  * is `action_required`, which GitHub starts only once a person approved it
  * (H1 of #2016). A run that is `waiting` counts as one that runs, since GitHub
- * gives that status to a wait for a timer too, which ends by itself. It holds
- * it too where the answer lists fewer runs than its
- * `total_count` says stand, and where it is no list of runs.
+ * gives that status to a wait for a timer too, which ends by itself. An answer
+ * holds the merge too where it lists fewer runs than its `total_count` says
+ * stand, and where it is no list of runs.
  */
 export function headRunsOf(answer: unknown): HeadRuns {
   const unread = (detail: string): HeadRuns => ({ ended: false, reason: "unread", why: `Owlery could not read the workflow runs of the pull request's head, so it does not merge it: ${detail}.` });

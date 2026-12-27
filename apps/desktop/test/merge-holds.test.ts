@@ -1,11 +1,12 @@
 // layer: logic
 // The holds of a delegated merge that take more than the values of one read
 // (`src/daemon/merge-holds.ts`, H1 of #2016): whether the work item stands
-// still, whether the branch has more than one open pull request, and whether a
-// check GitHub does not list has stayed unlisted, over a run of reads with the
-// clock given, what the runs say of an approval, and whether a stored hold ended on this Mac while GitHub's reads
-// fail. The read of a hotfix press takes git, and stands with the
-// daemon's cases (`watch-merge-persons.test.ts`).
+// still, whether the branch has more than one open pull request, whether a
+// workflow waits for an approval, over a run of reads, whether a check GitHub
+// does not list has stayed unlisted, over one with the clock given, and
+// whether a stored hold ended on this Mac while GitHub's reads fail. The read
+// of a hotfix press takes git, and stands with the daemon's cases
+// (`watch-merge-persons.test.ts`).
 import { describe, expect, it } from "vitest";
 import { UNNAMED_BASE_SAYS } from "../src/daemon/chain/pull-request";
 import type { GhRead } from "../src/daemon/check-output";
