@@ -147,7 +147,7 @@ export function workMerged(workItems: readonly CloseWorkItem[]): boolean {
   return live.length > 0 && live.every((item) => item.pullRequest?.state === "merged");
 }
 
-/** What the settle of a release does at a read of its close: nothing, so the close says what it says; keep a sentence of what it waits for or why it stopped; start, pushing its branch and opening its pull request; have a settler judge the tip before the removal (#1633's `frame/design.md` *Scope* item 5); or judge Owlery's merge of its pull request of the tip, `found`, which is open (#1107's `frame/design.md` H3). */
+/** What the settle of a release does at a read of its close: nothing, so the close says what it says; keep a sentence of what it waits for or why it stopped, each of which only a person's act ends; start, pushing its branch and opening its pull request; have a settler judge the tip before the removal (#1633's `frame/design.md` *Scope* item 5); or judge Owlery's merge of its pull request of the tip, `found`, which is open (#1107's `frame/design.md` H3). */
 export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | { does: "start" } | { does: "judge" } | { does: "merge"; found: SettlePullRequest };
 
 /**
@@ -245,28 +245,29 @@ export function settleStep({ branch, openPullRequests, found, removes, kept, per
  * each workflow at the head ended and passed, a request for changes first,
  * as the close judges the release's pull request
  * (`release-close.ts#closeMergeOwed`). Where it does not, `says` is the first
- * that fails.
+ * that fails, with who ends it as the close's says it, but for a tip the head
+ * lacks, for which the next read of the close starts another settle.
  */
 export function settleMergeOwed({ branch, tip, pullRequest, settle, reads }: { branch: string; tip: string; pullRequest: ClosePullRequest; settle: boolean; reads: MergeReads | null }): CloseMergeOwed {
-  const held = (says: string): { owed: false; says: string } => ({ owed: false, says });
+  const held = (says: string, ends: "person" | "itself"): { owed: false; says: string; heldForPerson?: true } => ({ owed: false, says, ...(ends === "person" ? { heldForPerson: true as const } : {}) });
   const named = `the settle's pull request #${String(pullRequest.number)}`;
-  if (pullRequest.state === "merged") return held(`The settle's pull request #${String(pullRequest.number)} merged into ${codeSpan(branch)}, and the close goes on at its next read.`);
-  if (pullRequest.state === "closed") return held(settleSays.closed(pullRequest.number));
-  if (pullRequest.base !== branch) return held(`Owlery merges ${named} only into ${codeSpan(branch)}, the release's branch, and it merges into ${codeSpan(pullRequest.base)}.`);
-  if (pullRequest.draft) return held(`Owlery merges ${named} once it is no draft.`);
-  if (pullRequest.checks === "pending") return held(`A check on the head of ${named} still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.`);
+  if (pullRequest.state === "merged") return held(`The settle's pull request #${String(pullRequest.number)} merged into ${codeSpan(branch)}, and the close goes on at its next read.`, "itself");
+  if (pullRequest.state === "closed") return held(settleSays.closed(pullRequest.number), "person");
+  if (pullRequest.base !== branch) return held(`Owlery merges ${named} only into ${codeSpan(branch)}, the release's branch, and it merges into ${codeSpan(pullRequest.base)}.`, "person");
+  if (pullRequest.draft) return held(`Owlery merges ${named} once it is no draft.`, "person");
+  if (pullRequest.checks === "pending") return held(`A check on the head of ${named} still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.`, "itself");
   const failed = pullRequest.list.find((check) => check.state === "failed");
-  if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the head of ${named}, so Owlery does not merge it.`);
+  if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the head of ${named}, so Owlery does not merge it.`, "person");
   if (pullRequest.checks !== "passed" || !pullRequest.inspected) {
-    if (pullRequest.inspectionCheck?.state === "passed") return held(`Owlery could not read from GitHub whether the check ${INSPECTION_CHECK} on the head of ${named} judged the work, so it does not merge it until a later read does.`);
-    return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`);
+    if (pullRequest.inspectionCheck?.state === "passed") return held(`Owlery could not read from GitHub whether the check ${INSPECTION_CHECK} on the head of ${named} judged the work, so it does not merge it until a later read does.`, "itself");
+    return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`, "person");
   }
-  if (!settle) return held(settleSays.notSettle(pullRequest.number, pullRequest.head, tip, branch));
+  if (!settle) return held(settleSays.notSettle(pullRequest.number, pullRequest.head, tip, branch), "person");
   if (reads === null) return { owed: "read" };
-  if (reads.reviews.holds) return held(reads.reviews.changes.length > 0 ? settleSays.changesHeld(pullRequest.number, reads.reviews.changes) : reads.reviews.why);
-  if (reads.method.method === null) return held(reads.method.why);
-  if (!reads.tip.holds) return held(reads.tip.why);
-  if (!reads.runs.ended) return held(reads.runs.why);
+  if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? held(settleSays.changesHeld(pullRequest.number, reads.reviews.changes), "person") : held(reads.reviews.why, "itself");
+  if (reads.method.method === null) return held(reads.method.why, reads.method.disallowed === true ? "person" : "itself");
+  if (!reads.tip.holds) return held(reads.tip.why, "itself");
+  if (!reads.runs.ended) return held(reads.runs.why, reads.runs.reason === "failed" ? "person" : "itself");
   return { owed: true, method: reads.method.method };
 }
 

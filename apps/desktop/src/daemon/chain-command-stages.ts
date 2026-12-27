@@ -26,6 +26,7 @@ import { WITHHELD_REPAIR } from "./chain/added-sentences";
 import { type ChainBase, standingOf } from "./chain/standing";
 import { ChainStop, chainStoppedSays, gateAgainSays, gateNotRunSays, gateStoppedSays, runnerUnreadSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
 import { COMMENTS_FOLDER, ROUNDS_FOLDER, batchFile, roundFile } from "./chain/record-names";
+import { type RoundBounds, roundBounds } from "./chain/part-bounds";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
@@ -232,8 +233,8 @@ function personsWord(options: ReadonlyMap<string, string>): number | null {
   return Number(word);
 }
 
-/** The round the command stops at where it leaves a finding open. */
-const ceilingOf = (context: CommandContext): number => context.roundsCeiling ?? ROUNDS_CEILING;
+/** The bounds of the part of the work item under review, whose ceiling is the round the command stops at where it leaves a finding open. */
+const boundsHere = (context: CommandContext, { worktree }: Here, standing: Standing): Promise<RoundBounds> => roundBounds(worktree, standing, context.roundsCeiling ?? ROUNDS_CEILING);
 
 /**
  * Whether the ceiling of rounds stops the fix pass the records owe, by the
@@ -246,8 +247,8 @@ const ceilingOf = (context: CommandContext): number => context.roundsCeiling ?? 
  * word names another round is not, so a word given for one round's stop
  * passes no later one.
  */
-function ceilingStops(context: CommandContext, step: Extract<Step, { is: "fix-pass" }>, word: number | null): boolean {
-  return gateBefore(step, [], ceilingOf(context), { judged: true, first: word === step.round, settles: false }) === "ceiling";
+function ceilingStops({ earlier, ceiling }: RoundBounds, step: Extract<Step, { is: "fix-pass" }>, word: number | null): boolean {
+  return gateBefore(step, [], ceiling, { judged: true, first: word === step.round, settles: false, earlier }) === "ceiling";
 }
 
 /** The pane `OWLERY_PANE_ID` names, by its id in the daemon's lists, or null where it holds no whole number. */
@@ -359,7 +360,10 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     if (stops !== null) return none({ step: "memo", before: step.is, round: step.round, says: chainStoppedSays(stops) });
   }
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head, check: step.check });
-  if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
+  if (step.is === "fix-pass") {
+    const bounds = await boundsHere(context, at, standing);
+    if (ceilingStops(bounds, step, word)) return none({ step: "ceiling", round: step.round, ceiling: bounds.ceiling, open: step.open });
+  }
   // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
   await acceptedHere(at, base);
   const routed = (await routedHere(at)).get(ROLE_OF[step.is === "comments" ? "fix-pass" : step.is].stage) ?? null;
@@ -525,7 +529,8 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
     const base = await baseHere(context, at, undefined);
     const standing = await standingHere(at, base);
     const step = owes((await owedHere(context, at, standing)).step, "fix-pass", "fix-pass");
-    if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
+    const bounds = await boundsHere(context, at, standing);
+    if (ceilingStops(bounds, step, word)) throw new Refusal(ceilingRefusesSays(step.round, bounds.ceiling));
     try {
       const place = answer.at(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), "fix-pass", step.round);
       const committed = await fixPassCommitted(place, standing, step);

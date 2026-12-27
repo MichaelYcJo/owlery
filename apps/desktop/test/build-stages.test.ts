@@ -22,7 +22,7 @@ import { stepOwed } from "../src/daemon/chain/step";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { type NewStageQuestion, withDecision, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
-import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
+import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closedRecord, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -47,7 +47,7 @@ const HEAD = "c".repeat(40);
 /** A row of a closing memo closed in free text. */
 const FREE_CLOSE = { answerer: "the orchestrator", closure: "seen on screen" };
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, partHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
 
 /** The base a chain reads a branch against, as a commit, the way the daemon reads a work item's base commit. */
 const baseAt = (commit: string): ChainBase => ({ named: commit, commit, reads: commit, branch: null });
@@ -568,6 +568,24 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     expect((await fixPassStage(kept.place, read.standing, read.step, baseAt(kept.main), NO_LISTING)).prompt.shown).not.toContain(REWRITTEN);
   });
 
+  it("gives a later part's fix pass the findings at a chain's second finding where only the part before it was settled (#2010)", async () => {
+    const on = await reviewed((target) => closedRecord(1, `${target} against main`, { 1: "rejected" }));
+    const settled = [{ finding: 1, settles: "reject" as const, grounds: "The code says it does not hold." }];
+    write(on.repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "route", decided: settlementDecided(1, settled), grounds: settlementGrounds(1, settled), by: "orchestrator" }));
+    const first = commitAll(on.repo, "chore: record the orchestrator's judgment after round 1");
+    write(on.repo, `${DIRECTORY}/trail/rounds/round-2.md`, linedRecord(HEADING(2), `${first}, fixes ${on.target}..${first}`, [1], { lines: { 1: "reopens: round-1#1" } }));
+    commitAll(on.repo, "chore: record review round 2");
+    const shown = async (): Promise<string> => {
+      const read = await owed(on.place);
+      expect(read.step).toMatchObject({ round: 2, open: [1] });
+      return (await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown;
+    };
+    expect(await shown()).not.toContain("second finding");
+    // The base comes to hold round 1, as the merge of the part before leaves it.
+    git(on.repo, "branch", "--force", "main", first);
+    expect(await shown()).toContain("\n- The open findings at a chain's second finding,");
+  });
+
   it("gives the fix pass the findings at a chain's second finding where no settlement stands, and none once the orchestrator's settlement of the round stands (scenario 22)", async () => {
     const on = await reviewed();
     const fix = commitFix(on.repo);
@@ -690,7 +708,7 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     const { worktree, place, standing, step, base, code } = built(memoOf(FREE_CLOSE, { answerer: "the orchestrator" }, { answerer: "before the inspection" }));
     expect((await buildStage(place, standing, step, baseAt(base), NO_LISTING)).shown).toContain("row 2 at line 13 is open, and its `answerer:` line opens with no kind of open row. In that form");
     write(worktree, MEMO, memoOf(FREE_CLOSE, { answerer: "a later act, phase 2" }, { answerer: "before the inspection", closure: "seen on screen" }));
-    const held = `the closing memo ${MEMO} holds a row out of its form: row 2 at line 13 is open, and its \`answerer:\` line names phase 2, and frame/plan.md at the head ${code.slice(0, 7)} holds no such phase; row 3 at line 20 was closed since the stage started, and its \`closure:\` line opens with neither opening of a closed row. In that form an open row's \`answerer:\` line opens with one of "the broad gate", "a later act, phase <N>", "the pull request checks, \`<path>\`", "the person", "before the inspection", and a closed row's \`closure:\` line opens with one of "ran \`<command>\` at \`<commit>\`", "recorded in \`<path>\`"`;
+    const held = `the closing memo ${MEMO} holds a row out of its form: row 2 at line 13 is open, and its \`answerer:\` line names phase 2, and frame/plan.md at the head ${code.slice(0, 7)} holds no such phase; row 3 at line 20 was closed since the stage started, and its \`closure:\` line opens with neither opening of a closed row. In that form an open row's \`answerer:\` line opens with one of "the broad gate", "a later act, phase <N>", "a later part", "the pull request checks, \`<path>\`", "the person", "before the inspection", and a closed row's \`closure:\` line opens with one of "ran \`<command>\` at \`<commit>\`", "recorded in \`<path>\`"`;
     await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${held}. Owlery commits the stage's record only once ${ROWS_HOLD_UNTIL}`));
     expect([head(worktree), readFileSync(join(worktree, PLAN), "utf8")]).toEqual([code, planOf([""])]);
     const next: Standing = { ...standing, head: code };

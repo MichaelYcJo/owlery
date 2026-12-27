@@ -7,10 +7,11 @@
 // the notification of a person's writing on a pull request.
 // The rule itself stands in `line-state.test.ts`.
 import { describe, expect, it } from "vitest";
-import { inboxGroups, inboxLine, inboxSummary, lineText, workItemEntries } from "../src/renderer/view/line";
+import { type Ahead, inboxGroups, inboxLine, inboxSummary, lineText, workItemEntries } from "../src/renderer/view/line";
 import { BELL_CHOICE, filterChoices, filterMark, historyLines, matchWorkItems } from "../src/renderer/view/lists";
 import { pullRequestNotifications } from "../src/shared/notices";
 import { stateHeading } from "../src/shared/words";
+import type { WaitedIssue } from "../src/shared/protocol-chain";
 import type { CommentEvent, PersonHold, PullRequest } from "../src/shared/protocol-github";
 import type { LineState, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, NOW, session } from "./view-fixtures";
@@ -76,6 +77,20 @@ describe("the state the window reads", () => {
     const pane = session(2, { state: "working", stateSince: 40, stateText: "Running the tests" });
     expect(lineText(held, inboxLine(held, [pane], KINDS), pane, false)).toEqual({ says: "chain", text: says });
     expect(stateHeading(inboxLine(held, [pane], KINDS).state)).toBe("Working");
+  });
+
+  it("names the issues a build waits for in the second row of a line whose chain rests on them, those whose wait is the person's first, the same under Needs you and under Working, and says the chain's sentence where it holds no list (#2017, S12, S13)", () => {
+    const says = "The build waits for the work it is built after: #7 has not merged.";
+    const pane = session(2, { state: "working", stateSince: 40, stateText: "Running the tests" });
+    const text = (is: "waiting" | "working", waitsFor?: WaitedIssue[], ahead: Ahead | null = null) => {
+      const item = sent(1, { is, why: "prerequisites", since: NOW }, { chain: { state: "rested", says, stages: [], since: NOW, waits: "prerequisites", ...(waitsFor === undefined ? {} : { waitsFor }) } });
+      return lineText(item, inboxLine(item, [pane], KINDS), pane, false, ahead);
+    };
+    const issue = (number: number, person = false): WaitedIssue => ({ issue: number, says: "", ...(person ? { person } : {}) });
+    expect(text("waiting", [issue(7), issue(8, true), issue(9), issue(6, true)])).toEqual({ says: "chain", text: "Build waits for #8, #6, #7 and #9" });
+    expect(text("working", [issue(9), issue(7)], 2)).toEqual({ says: "chain", text: "Build waits for #9 and #7" });
+    expect(text("waiting", [issue(9, true)])).toEqual({ says: "chain", text: "Build waits for #9" });
+    expect(text("working")).toEqual({ says: "chain", text: says });
   });
 });
 
