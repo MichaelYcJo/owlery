@@ -377,7 +377,7 @@ describe("what a work item's records say of its chain", () => {
     // Committed, the records read the same, and the verdict is read with the new commit.
     git(a.worktree, "add", "agentory");
     git(a.worktree, "commit", "--quiet", "-m", "records");
-    const committed = await c.message("inbox", (m) => itemOf(m, a.id)?.newCommits === 1);
+    const committed = await c.message("inbox", (m) => itemOf(m, a.id)?.newCommits === 1 && itemOf(m, a.id)?.recorded?.verdict != null);
     expect(itemOf(committed, a.id)?.recorded).toEqual({ ...said, verdict: { is: "cleared", commit: B, says: null } });
     // A pass that reads the records as it read them last sends nothing.
     await settled(c);
