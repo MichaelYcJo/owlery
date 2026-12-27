@@ -167,10 +167,10 @@ export function routingRenamed(worktree: string, checked: string | null, from: s
   }
 }
 
-/** Why a name that a branch bears already is not taken for the work item, as a clause with no period, and what has it taken, as the clause after "once". */
+/** Why a name that a branch bears already is not taken for the work item, as a clause with no period, and what has it taken, as the clause after "once", or null where the branch's old name alone does. */
 export interface NotTaken {
   why: string;
-  once: string;
+  once: string | null;
 }
 
 /** Whether the work item's records can take the name its branch bears by now: why not, or the `routing.md` that holds the old name or the new one, null where the work item has no records. */
@@ -221,8 +221,8 @@ export interface Followed extends Renamed {
  * - where the branch's head holds a directory that names the old name and the
  *   worktree holds none;
  * - where the file cannot take the name, or holds a change of the person's
- *   beside the row that no commit holds, which the commit of the name would
- *   take with it;
+ *   beside the row that no commit holds, in the worktree or in the index
+ *   alone, which the commit of the name would take with it or write over;
  * - where git cannot read the head.
  */
 export async function routingToFollow(of: Followed, to: string): Promise<RowFound> {
@@ -257,12 +257,31 @@ export async function routingToFollow(of: Followed, to: string): Promise<RowFoun
     if (here.file === null) return here;
     const path = relative(worktree, here.file);
     const committed = await fileAt(worktree, "HEAD", path);
-    // What the row names is Owlery's to commit, so the two are read with one name in it.
-    if (!of.ownChange && committed !== null && declaredBranch(committed) !== null && withBranch(committed, to) !== withBranch(repositoryFileText(here.file) ?? "", to)) return { why: `${path} holds a change beside the branch's name that no commit holds`, once: "that change is committed" };
+    // What the row names is Owlery's to commit, so each text is read with one name in it, and with the line endings git writes into a commit, since `core.autocrlf` turns them at a checkout. The index is read beside the file: `git add` of the row would write over a change that stands there alone.
+    const beside = (text: string | null): string => {
+      const read = (text ?? "").replaceAll("\r\n", "\n");
+      return declaredBranch(read) === null ? read : withBranch(read, to);
+    };
+    if (!of.ownChange && committed !== null && declaredBranch(committed) !== null && [repositoryFileText(here.file), await fileAt(worktree, "", path)].some((text) => beside(text) !== beside(committed))) return { why: `${path} holds a change beside the branch's name that no commit holds`, once: "that change is committed" };
     return here;
   } catch (error) {
     return { why: `Owlery could not read the work item's records: ${gitSaid(error).slice(0, -1)}`, once: "git can read them" };
   }
+}
+
+/**
+ * Whether the records of the branch `to` tell that it is the work item's: a
+ * directory at its head names the old branch, and the commit the branch left
+ * its base at holds no such row there. It is asked where no commit of the work
+ * item's branch is known to tell by. It throws where git cannot read the head.
+ */
+export async function recordsTell({ repo, branch, baseCommit, baseBranch }: Pick<Followed, "repo" | "branch" | "baseCommit" | "baseBranch">, to: string): Promise<boolean> {
+  const { signal } = new AbortController();
+  const naming = directoriesNaming(await branchesNamed(repo, await filesUnderThreads(repo, `refs/heads/${to}`, signal), signal), branch);
+  if (naming.length === 0) return false;
+  const base = baseCommit === null ? null : await changesFrom(repo, baseCommit, baseBranch, `refs/heads/${to}`);
+  const before = await Promise.all(naming.map((name) => (base === null ? null : fileAt(repo, base, `${THREADS}/${name}/${ROUTING_FILE}`))));
+  return before.some((text) => text === null || declaredBranch(text) !== branch);
 }
 
 /**

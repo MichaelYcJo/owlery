@@ -14,8 +14,8 @@ import { branchHead } from "./branch-since-base";
 import type { QueueChange } from "./change-queue";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { branchBecame, branchGoneSays } from "./renamed-branch";
-import { type NotTaken, type RowFound, routingTakes, routingToFollow } from "./renamed-routing";
+import { type Stood, branchBecame, branchGoneSays } from "./renamed-branch";
+import { type NotTaken, type RowFound, recordsTell, routingTakes, routingToFollow } from "./renamed-routing";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchOfHead } from "./worktree-git";
 
@@ -51,6 +51,8 @@ export interface BranchFollowUses {
 export class BranchFollowSubject {
   /** What is known of each branch that is gone and was not followed, by its work item's id. It lives in memory alone, so a daemon that starts looks again. */
   private readonly gone = new Map<number, GoneBranch>();
+  /** The head last read of each work item's branch, by the work item's id. It tells the branch from another that bore the name, and holds after a rename in the window too, which moves no commit. */
+  private readonly stood = new Map<number, Stood>();
   /** The look under way or queued for each work item, by its id. */
   private readonly looks = new Map<number, Promise<void>>();
   /** What the log last said of a look that failed, by the work item's id. */
@@ -90,13 +92,14 @@ export class BranchFollowSubject {
   /** Drops what is known of a work item's branch, as where it is archived or deleted. */
   drop(workItemId: number): void {
     this.gone.delete(workItemId);
+    this.stood.delete(workItemId);
     this.failed.delete(workItemId);
   }
 
   /**
    * Takes what a read of the work item's branch found, `head` being null where
    * it found no branch of the name. A branch that stands drops what was known
-   * of it, and starts no process. For one that is gone it gives the promise of
+   * of it but the head, which is kept, and starts no process. For one that is gone it gives the promise of
    * the look's end (`look`), which never rejects, in the queue of the
    * repository's changes, so no rename in the window, creation or delete runs
    * beside it, and one look of a work item stands there at a time. It asks for
@@ -106,6 +109,7 @@ export class BranchFollowSubject {
     const { id } = item;
     if (head !== null) {
       this.telling(item, () => this.drop(id));
+      this.stood.set(id, { commit: head, at: Date.now() });
       return undefined;
     }
     const known = this.gone.get(id);
@@ -165,7 +169,9 @@ export class BranchFollowSubject {
    * branch is read again. Whether Owlery made the branch stays as it was.
    *
    * Where the log names more than one branch, the one the worktree stands on is
-   * taken, and otherwise none is. What is read before git answers is read again
+   * taken, and otherwise none is. Where no commit of the work item's branch is
+   * known, a name is taken only where the records on that branch tell that it
+   * is the work item's (`renamed-routing.ts#recordsTell`). What is read before git answers is read again
    * after its last answer. Where the name is not taken, nothing is written and
    * nothing is stored, and what is known is kept (`goneOf`) for the next look
    * to judge again. While a session works in the work item whose names a look
@@ -183,10 +189,11 @@ export class BranchFollowSubject {
     const keep = (found: GoneBranch["found"]): void => this.telling(item, () => this.gone.set(id, { branch, reads, found }));
     const works = this.atWork(asked);
     if (known !== undefined && known.found !== null && works !== null) {
-      keep({ names: known.found.names, ...works });
+      // Work that ends lets no name through that the old name alone does.
+      keep(known.found.once === null ? known.found : { names: known.found.names, ...works });
       return;
     }
-    const became = await branchBecame({ repo: repository.folder, worktree: item.worktree, branch, createdAt: item.createdAt });
+    const became = await branchBecame({ repo: repository.folder, worktree: item.worktree, branch, createdAt: item.createdAt, read: this.stood.get(id) ?? null });
     this.failed.delete(id);
     if (became.stands) return this.telling(item, () => this.drop(id));
     const { names } = became;
@@ -196,7 +203,8 @@ export class BranchFollowSubject {
     const owed = this.uses.word.wordOwedOf(item);
     const ownChange = item.routeChange !== null || (owed !== null && owed.of !== "branch");
     let found: RowFound | null = null;
-    if (name !== undefined && works === null && this.heldBy(asked, name) === null) found = await routingToFollow({ repo: repository.folder, worktree: item.worktree, branch, archivedAway: this.uses.folderRemovedOf(id) !== null, baseCommit: item.baseCommit, baseBranch: item.baseBranch, ownChange }, name);
+    const told = became.known || (name !== undefined && (await recordsTell({ repo: repository.folder, branch, baseCommit: item.baseCommit, baseBranch: item.baseBranch }, name)));
+    if (name !== undefined && told && works === null && this.heldBy(asked, name) === null) found = await routingToFollow({ repo: repository.folder, worktree: item.worktree, branch, archivedAway: this.uses.folderRemovedOf(id) !== null, baseCommit: item.baseCommit, baseBranch: item.baseBranch, ownChange }, name);
     // From here nothing waits: what is judged now holds until the store has the name.
     const held = this.openOf(id, branch);
     if (held === null) return;
@@ -205,6 +213,7 @@ export class BranchFollowSubject {
       return;
     }
     const judged = (): NotTaken | null => {
+      if (!told) return { why: `neither a commit nor a record tells ${names.length === 1 ? "whether that branch" : "which of them"} holds this work`, once: null };
       if (name === undefined) return { why: "the worktree stands on none of them", once: "the worktree stands on the one that holds the work" };
       const refused = this.heldBy(held, name) ?? this.atWork(held);
       if (refused !== null) return refused;

@@ -11,7 +11,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Followed, type Renamed, routingFound, routingRenamed, routingTakes, routingToFollow, routingTried } from "../src/daemon/renamed-routing";
+import { type Followed, type Renamed, recordsTell, routingFound, routingRenamed, routingTakes, routingToFollow, routingTried } from "../src/daemon/renamed-routing";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 
@@ -210,6 +210,44 @@ describe("the `routing.md` of a branch that a person renamed outside Owlery (#19
     expect(await look({ ownChange: true })).toEqual({ file: of.file("1-item") });
     commit(of.repo);
     expect(await look()).toEqual({ file: of.file("1-item") });
+  });
+
+  it("is waited for where the person's change stands in the index alone, the file put back, or taken out of it, so the commit of the name writes over neither (#1937)", async () => {
+    const { of, look } = renamed("1-item");
+    writeFileSync(of.file("1-item"), `${routing(OLD)}\nA line of a person's.\n`);
+    git(of.repo, "add", "--all");
+    writeFileSync(of.file("1-item"), routing(OLD));
+    const waits = { why: `${THREADS}/1-item/routing.md holds a change beside the branch's name that no commit holds`, once: "that change is committed" };
+    expect([await look(), await look({ ownChange: true })]).toEqual([waits, { file: of.file("1-item") }]);
+    git(of.repo, "rm", "--quiet", "--cached", "--force", `${THREADS}/1-item/routing.md`);
+    expect(await look()).toEqual(waits);
+    git(of.repo, "reset", "--quiet");
+    expect(await look()).toEqual({ file: of.file("1-item") });
+  });
+
+  it.each([["`core.autocrlf`", "autocrlf"], ["an `eol=crlf` attribute", "eol"]])("is found where %s has git check it out with other line endings than it commits, and waited for where it holds a change beside them (#1937)", async (_of, by) => {
+    const { of, look } = renamed("1-item");
+    if (by === "eol") writeFileSync(join(of.repo, ".git", "info", "attributes"), "*.md text eol=crlf\n");
+    else git(of.repo, "config", "core.autocrlf", "true");
+    rmSync(of.file("1-item"));
+    git(of.repo, "checkout", "--quiet", "--", THREADS);
+    expect([readFileSync(of.file("1-item"), "utf8").includes("\r\n"), git(of.repo, "status", "--porcelain")]).toEqual([true, ""]);
+    expect(await look()).toEqual({ file: of.file("1-item") });
+    writeFileSync(of.file("1-item"), `${readFileSync(of.file("1-item"), "utf8")}A line of a person's.\r\n`);
+    expect(await look()).toMatchObject({ once: "that change is committed" });
+  });
+
+  it("tells whose the branch is by a directory at its head that names the old branch, and not by one its base names it in, by one that names another, or by none (S6)", async () => {
+    const one = renamed("1-item");
+    const base = git(one.of.repo, "rev-parse", "main").trim();
+    const tells = (repo: string, over: { baseCommit?: string | null } = {}) => recordsTell({ repo, branch: OLD, baseCommit: base, baseBranch: "main", ...over }, NEW);
+    expect([await tells(one.of.repo), await tells(one.of.repo, { baseCommit: null })]).toEqual([true, true]);
+    git(one.of.repo, "branch", "--force", "main", NEW);
+    expect(await tells(one.of.repo)).toBe(false);
+    const other = renamed("1-item");
+    writeFileSync(other.of.file("1-item"), routing("theirs"));
+    commit(other.of.repo);
+    expect([await tells(other.of.repo, { baseCommit: null }), await tells(renamed().of.repo, { baseCommit: null })]).toEqual([false, false]);
   });
 
   it("is written with the new name in its row alone, not written where the name stands there, and not written where the records changed since they were read", () => {

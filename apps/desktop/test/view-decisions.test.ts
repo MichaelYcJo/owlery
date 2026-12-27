@@ -243,7 +243,7 @@ describe("the person's change of the route that no commit holds", () => {
 
 describe("a branch that is gone", () => {
   it("says the daemon's sentence as it came, in place of what git had not finished of its making, and nothing where none is due or a daemon of an earlier build sends no such field (#1937, S10, S14)", () => {
-    const gone = "The branch owlery/login is gone, and git's log says that it was renamed to owlery/sign-in.";
+    const gone = "The branch owlery/login is gone, and git's log tells of a branch owlery/login that was renamed to owlery/sign-in.";
     expect(branchOwedSays({ ...LOGIN, branch: "owlery/login", branchGone: gone, branchUnfinished: "git switch was ended." })).toBe(gone);
     expect([branchOwedSays({ ...LOGIN, branchGone: null }), "branchGone" in LOGIN, branchOwedSays(LOGIN)]).toEqual([null, false, null]);
   });
