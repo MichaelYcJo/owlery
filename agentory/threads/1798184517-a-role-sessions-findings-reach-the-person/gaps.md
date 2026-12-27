@@ -4,7 +4,7 @@
 
 ```aicd
 unverified: 1
-item: the desktop suite whole and the lint of the repository. The files of the layer app ran once at `df559e3c9` and passed, but for 13 a plain run skips; of those, test/role-session-merge.test.ts, test/role-session-run-files.test.ts and test/role-session-settle.test.ts name a source file phases 1 and 4 changed, and each starts a real role session
+item: the desktop suite whole and the lint of the repository. The files of the layer app ran once at `df559e3c9` and passed, but for 13 a plain run skips; of those, test/role-session-merge.test.ts, test/role-session-run-files.test.ts and test/role-session-settle.test.ts name a source file phases 1 and 4 changed, and each starts a real role session. No file of the layer app ran for phases 5 and 6
 answerer: the broad run
 state: open
 ```
@@ -15,6 +15,13 @@ item: a role that met something outside its work hands it over in a met: block, 
 answerer: before the preflight: the run frame/plan.md gives phase 3 (S12)
 state: closed
 closure: ran `claude -p --agent owlery:proofer` at `e9e313d95`: with the prompt, the rules and the bundle the chain command gives, and the commands of `trail/phases/phase-3.md`, a proofer reviewed a change beside a function that drops the last amount it saves. Its answer held one block with `costs: loses` above the record's heading, the reader gave one step that files an issue and names `src/amounts.mjs`, and the committed round record held no such block
+```
+
+```aicd
+unverified: 3
+item: S20 on the real path: one orchestrator of the built bundle, started on the weighing prompt the daemon writes for a round with two open `should` findings, one that loses work and one that costs a convenience, answers `follow-up` for each with a `costs:` line the daemon's reader takes, `loses` on finding 1. Type the commands of `trail/phases/phase-6.md` *The run on the real path (S20)* in their order, at a commit that holds that record; the list after them says what shows the promise. Bound: 30 minutes from the build to the last command, in one shell, with one session on the model opus and no call of GitHub
+answerer: before the preflight: the orchestrator, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states: the run `frame/plan.md` gives phase 6 (S20)
+state: open
 ```
 
 ## Not done
@@ -31,7 +38,7 @@ closure: ran `claude -p --agent owlery:proofer` at `e9e313d95`: with the prompt,
 - **A code fence of another language whose lines hold both `met:` and `costs:` as keys becomes a finding** (round 2).
 - **On a public repository, what a role met outside its work is public once the branch is pushed, a hole that exposes something among it.** Owlery adds its words neither to the body of a work item's pull request nor to that of a settle's, but the committed `decisions.md` holds it in the role's own words, a path of the machine as written among them: only "Copy issue" takes a path out.
 - **A role that repeats a finding in its own text posts it.** Owlery posts a changelog, a decision, a question still open, an action left for the person, an inspector's verdict, an open row of a closing memo, a settler's account and a commit message as the role wrote them, and tells no finding in them.
-- **"Copy issue" takes out the paths it can tell by their form.** They are those of the work item's folders, of a home folder under `/Users`, and of `/private`, `/tmp`, `/var` and `/Volumes`. Where a disk's name holds a space, what follows the space stays. A name, an address or a path of another kind stays too, and the changelog says to read an issue before posting it.
+- **"Copy issue" takes out the paths it can tell by their form.** They are those of the work item's folders, of a home folder under `/Users`, and of `/private`, `/tmp`, `/var` and `/Volumes`. Where a disk's name holds a space, what follows the space stays. A name, an address or a path of another kind stays too, and the changelog of the first part (#2068) says to read an issue before posting it.
 - **Owlery does not check the cost the orchestrator gives a `should` a round puts off**, so a loss it calls a convenience is in the list.
 - **A build before this work reads the costs at the end of a decision's grounds as part of the last finding's grounds.** Put back over a judgment whose commit a cut held back, it files an issue for each finding, and a pull request's body it writes holds those words.
 - **Where a person rewrote a judgment by hand to a value it could not have made, the chain asks again, and the steps of the first answer stay beside those of the second.** The step that files did so before. The step that keeps does so too.
