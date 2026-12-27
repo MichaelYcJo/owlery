@@ -216,8 +216,10 @@ describe("the store of an archive that removes a work item's folder", () => {
     mkdirSync(shut);
     writeFileSync(join(shut, "notes.txt"), "a person's\n");
     chmodSync(shut, 0o000);
-    expect(await removable(place.worktree)).toBe("Owlery did not look inside shut: Permission denied. An archive would leave its files behind and out of the store, so the archive keeps the folder.");
+    const closed = await removable(place.worktree);
+    // Opened before the assertion, so the case's end can remove it.
     chmodSync(shut, 0o755);
+    expect(closed).toBe("Owlery did not look inside shut: Permission denied. An archive would leave its files behind and out of the store, so the archive keeps the folder.");
     expect(await removable(place.worktree)).toBeNull();
     rmSync(shut, { recursive: true });
     git(place.worktree, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", made.repo, "sub");
