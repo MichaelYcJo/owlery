@@ -47,7 +47,7 @@ describe("commentsFacts", () => {
     expect(commentsFacts(withComments([event("review", 7, { review: "commented" })]), TEXTS, NOW)?.people[0]?.what).toBe("reviewed");
   });
 
-  it("shows a text and a failed check's name with a sign in the place of what a person cannot see, the same as the batch's record gives the crafter of the same text, and keeps the text as the daemon sent it (#2044 S1, S4)", () => {
+  it("shows a text and a failed check's name with a sign in the place of what a person cannot see, the same as the batch's record gives the crafter of the same text, and hands both as the daemon sent them (#2044 S1, S4)", () => {
     const raw = "Rename it.\u{E0072}\u{E006D}\r\nThe\u202E rest\u200B stays.";
     const name = "bu\u{E0072}ild";
     const failedChecks: FailedCheck[] = [{ name, link: null, head: pullRequest.head, since: NOW, output: "kept" }];
@@ -55,6 +55,8 @@ describe("commentsFacts", () => {
     const shown = "Rename it.⟨U+E0072 and 1 more⟩\nThe⟨U+202E⟩ rest⟨U+200B⟩ stays.";
     expect([facts?.people[0], facts?.bots[0]].map((row) => [row?.text, row?.given])).toEqual([[shown, raw], [shown, raw]]);
     expect(facts?.checks[0]).toMatchObject({ key: `check:${name}`, check: { kind: "check", name }, name: "bu⟨U+E0072⟩ild" });
+    // A hand sends the text and the name as the daemon sent them, which is what the daemon compares them with.
+    expect(handCarries(facts!, new Map([["review:1", raw], [`check:${name}`, null]]))).toEqual([{ kind: "review", id: 1, text: raw }, { kind: "check", name }]);
     const record = batchRecordText({ workItem: "1-login", batch: 1, sent: "2026-12-15", head: "a".repeat(40), comments: [{ event: REQUEST, text: raw, hunk: null }, { check: { name, head: "a".repeat(40), link: null } }] });
     expect(record).toContain(`\`\`\`text\n${facts?.people[0]?.text ?? "none"}\n\`\`\``);
     expect(record).toContain(`The check \`${facts?.checks[0]?.name ?? "none"}\` failed`);
