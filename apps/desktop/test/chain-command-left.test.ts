@@ -88,7 +88,7 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await toPass(on, [1]);
     const answer = on.answer("pass.md", `${closesBlock(1, `fixed ${commitFix(on.repo)}`)}\n${ACT}\n${FOUND}`);
-    expect(await on.said(["fix-pass", answer, "--by", "agent-crafter"])).toMatchObject({ recorded: "fix-pass", round: 1, commit: head(on.repo), open: [], left: [PUBLISH, FILES] });
+    expect(await on.said(["fix-pass", answer, "--by", "agent-crafter"])).toMatchObject({ recorded: "fix-pass", round: 1, commit: head(on.repo), open: [], asks: [], left: [PUBLISH, FILES] });
     expect([stepsAt(on), changedAt(on), status(on.repo)]).toEqual([stepsBy("crafter"), [DECISIONS, recordOf(1)], []]);
   });
 
