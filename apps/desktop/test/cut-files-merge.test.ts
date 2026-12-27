@@ -87,6 +87,9 @@ describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
     const w = await watched();
     await w.says(RECORDED);
     expect([w.said()[0], w.merges(), told(w.item, w.from), kept(w.runDir, w.item)]).toEqual([RECORDED, [], { decided: [TASKS], commits: [TOLD] }, false]);
+    // The person reads what the stage left before the merge goes on, so the hold is theirs to end (#2017, round 2).
+    const held = w.c.messages.flatMap((message) => (message.type === "inbox" || message.type === "ready" ? message.workItems.filter(({ id, pullRequest }) => id === w.item.id && pullRequest?.held === RECORDED) : []))[0];
+    expect(held?.pullRequest?.heldForPerson).toBe(true);
     await w.c.until(() => (w.c.workItem(w.item.id)?.decisions?.some(({ says, heavy }) => says === TASKS && heavy !== null) ? true : undefined));
     // The commit moved the head, where no inspection is cleared, so the read after that asks no merge either.
     await w.c.asked({ type: "readLists", requestId: 9 });

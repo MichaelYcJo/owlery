@@ -51,6 +51,8 @@ describe("the watch's merge of a delegated pull request", () => {
     const one = head(w.first.worktree);
     const two = head(w.second.worktree);
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === lacks(1) ? true : undefined));
+    // Nobody but the person moves a base of the clone (#2017, round 2).
+    expect(w.c.workItem(w.second.id)?.pullRequest?.heldForPerson).toBe(true);
     const calls = w.callsIn(w.first);
     expect([calls.slice(0, 2), calls.slice(2, 6).sort(), calls.slice(6)]).toEqual([[`pr view ${urlOf(1)} --json ${VIEW_FIELDS}`, REPO_VIEW], [reviewsCall(1), RULES_PATH, runsPath(one), comparePath(one)].sort(), [baseAgain(1), `pr merge ${urlOf(1)} --squash --match-head-commit ${one}`, `pr view ${urlOf(1)} --json ${VIEW_FIELDS}`]]);
     expect(w.callsIn(w.second).filter((call) => call.startsWith("pr merge"))).toEqual([]);
@@ -146,7 +148,7 @@ describe("the watch's merge of a delegated pull request", () => {
     w.c.send({ type: "readLists", requestId: 7 });
     const says = "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you.";
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
-    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", failure: null });
+    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", failure: null, heldForPerson: true });
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
   });
 
@@ -158,11 +160,17 @@ describe("the watch's merge of a delegated pull request", () => {
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
   });
 
-  it("holds the merge while a workflow run of the head has not ended, naming the workflow, and merges at the first read after it ended and passed (A5)", async () => {
+  it("holds the merge while a workflow run of the head has not ended, naming the workflow, and where it failed, and merges at the first read after it ended and passed (A5)", async () => {
     const run = (status: string, conclusion: string | null) => JSON.stringify({ total_count: 1, workflow_runs: [{ id: 9, workflow_id: 3, event: "pull_request", name: "check", status, conclusion, run_started_at: "2026-12-16T10:00:00Z" }] });
     const w = await watching((gh) => gh.set("runs", run("in_progress", null)));
     const says = "The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.";
     for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === says ? true : undefined));
+    // One that failed runs again only where a person asks for it, and one under way ends by itself (#2017, round 2).
+    const waits = w.c.workItem(w.first.id)?.pullRequest?.heldForPerson;
+    w.gh.set("runs", run("completed", "failure"));
+    w.c.send({ type: "readLists", requestId: 6 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === "The workflow check concluded failure on the pull request's head, so Owlery does not merge it." ? true : undefined));
+    expect([waits, w.c.workItem(w.first.id)?.pullRequest?.heldForPerson]).toEqual([undefined, true]);
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
     w.gh.set("runs", run("completed", "success"));
     w.c.send({ type: "readLists", requestId: 7 });
