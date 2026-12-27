@@ -44,4 +44,5 @@ state: open
 - **Where a person rewrote a judgment by hand to a value it could not have made, the chain asks again, and the steps of the first answer stay beside those of the second.** The step that files did so before. The step that keeps does so too.
 - **What the question of the cost alone costs is not measured** (`frame/questions.md` Q3).
 - **A session asked for the costs alone that failed by itself leaves its stage finished.** The work item's list of sessions shows the failure, and the step that files says "with no word" of each finding.
+- **A work item with nothing left of its budget stops at the question of the cost alone**, where Owlery put the findings off with no session before this work. Nothing is recorded of the round's findings until the person raises or clears the budget and starts the chain again, which asks the question then.
 - **An issue a person opens to carry a reversed decision holds the decision's grounds whole**, the words on what its findings cost among them. The person reads that draft before the issue is opened.
