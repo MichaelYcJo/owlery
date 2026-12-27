@@ -7,6 +7,7 @@
 // `view-line-state.test.ts`, `view-questions.test.ts`,
 // `view-inspection.test.ts`, `inspection-apart.test.ts` and `merge-left.test.ts`.
 import { describe, expect, it } from "vitest";
+import { lineState } from "../src/shared/line-state";
 import { type Compared, keptLists, type NoticeLists, noticesBetween, opensText, readOpens } from "../src/shared/notices";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { Question } from "../src/shared/protocol-decisions";
@@ -157,7 +158,11 @@ describe("a merge and a stop of the chain (#2074, S9)", () => {
   });
 
   it("tells one Finished, of the pane, once the agent a finished session left has ended on work whose merge was read beside it, and nothing at the merge or where the pane's end cut that agent (#2076)", () => {
-    const at = (chain: Chain, pullRequest: PullRequest, ...pane: Parameters<typeof session>): NoticeLists => lists({ workItems: [of(1, { chain, pullRequest })], sessions: [session(...pane)] });
+    // The daemon sends each line's state with its lists, so the pane's row of the lists before is known once the agent has ended.
+    const at = (chain: Chain, pullRequest: PullRequest, ...pane: Parameters<typeof session>): NoticeLists => {
+      const [workItem, sessions] = [of(1, { chain, pullRequest }), [session(...pane)]];
+      return lists({ workItems: [{ ...workItem, state: lineState(workItem, [workItem], sessions, KINDS) }], sessions });
+    };
     const beside = { state: "finished", stateSince: 15, agentWorks: true } as const;
     for (const chain of [CHAIN, STOPPED]) {
       const states = [at(chain, PASSED, 3, beside), at(chain, MERGED, 3, beside), at(STOPPED, MERGED, 3, beside)];
