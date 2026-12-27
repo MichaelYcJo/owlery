@@ -15,10 +15,12 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Ruling } from "../src/daemon/chain/judgments";
-import { followUpStep } from "../src/daemon/chain/settlement";
+import { putOffSteps } from "../src/daemon/chain/settlement";
+import type { Settled } from "../src/daemon/chain/step";
 import { withStep } from "../src/daemon/decision-record-text";
+import type { Cost } from "../src/daemon/record-blocks";
 import { type JudgmentActs, recordJudgment } from "../src/daemon/record-judgment";
-import { convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord, weighingRecord } from "../src/daemon/judgment-records";
+import { type JudgmentRecord, convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord, weighingRecord } from "../src/daemon/judgment-records";
 
 const DIRECTORY = "/worktrees/judged/agentory/threads/1796778497-judged";
 const INSIDE = "agentory/threads/1796778497-judged";
@@ -110,7 +112,7 @@ describe("the record of a round's settlement", () => {
         step: {
           does: "File one follow-up issue for each open `should` of round 3 that goes to one: round-3#2.",
           how: `For the finding, file an issue in the repository from its section of \`${INSIDE}/trail/rounds/round-3.md\` on the branch \`judged\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: round-3#2, "### 2. The farewell misses its comma". Then mark this step taken.`,
-          grounds: 'An open `should` goes to a follow-up issue where its fix is not small, or once the rounds stop fixing every finding, and filing an issue leaves the machine, which is the person\'s (docs/architecture.md, "Code runs the order, the orchestrator judges").',
+          grounds: 'An open `should` is put off where its fix is not small, or once the rounds stop fixing every finding, and goes to an issue unless the orchestrator said that it costs a `convenience`. Filing an issue leaves the machine, which is the person\'s (docs/architecture.md, "Code runs the order, the orchestrator judges"). The orchestrator on what the finding costs a person: round-3#2 with no word',
           by: "owlery",
         },
         unwritten: "the step that files the follow-up issues was not written into the work item's record of decisions",
@@ -120,11 +122,44 @@ describe("the record of a round's settlement", () => {
   });
 });
 
+describe("the steps of the findings a judgment puts off, by what each costs (#2015 S14, S15)", () => {
+  const findings = [1, 2, 3].map((number) => ({ number, heading: `### ${String(number)}. Finding ${String(number)}` }));
+  const putOff = (finding: number, costs?: Cost) => ({ finding, settles: "follow-up" as const, grounds: "Its fix is not small.", ...(costs === undefined ? {} : { costs }) });
+  const given = (...settled: Settled[]) => ({ directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "orchestrator", findings, branch: "judged", blob: BLOB });
+  const does = ({ writes }: JudgmentRecord) => writes.flatMap((write) => (write.is === "step" ? [[write.step.does, write.step.by]] : []));
+  const FILES = ["File one follow-up issue for each open `should` of round 3 that goes to one: round-3#1 and round-3#3.", "owlery"];
+  const KEEPS = ["Kept in the list, each open `should` of round 3 that costs a convenience: round-3#2.", "owlery"];
+
+  it("are the one that files and then the one that keeps, by owlery, of a weighing and of a settlement alike, and one alone where the other would name no finding", () => {
+    for (const record of [weighingRecord, settlementRecord]) {
+      expect(does(record(given(putOff(1, "loses"), putOff(2, "convenience"), putOff(3))))).toEqual([FILES, KEEPS]);
+      expect(does(record(given(putOff(1, "stops"), putOff(3, "unsettled"))))).toEqual([FILES]);
+      expect(does(record(given(putOff(2, "convenience"))))).toEqual([KEEPS]);
+    }
+  });
+
+  it("are each marked found where the record holds it from an earlier run, and the one that is owed and not there is written (S18)", () => {
+    const settled = given(putOff(1, "loses"), putOff(2, "convenience"), putOff(3));
+    const [, files, keeps] = weighingRecord(settled).writes;
+    if (files?.is !== "step" || keeps?.is !== "step") throw new Error("the weighing leaves no two steps");
+    const found = (text: string) => weighingRecord({ ...settled, left: { text, decision: 9 } }).writes.map((write) => write.found);
+    expect([found(""), found(withStep("", files.step)), found(withStep("", keeps.step)), found(withStep(withStep("", files.step), keeps.step))]).toEqual([[9, undefined, undefined], [9, 1, undefined], [9, undefined, 1], [9, 1, 2]]);
+  });
+
+  it("take back what the judgment wrote before them where the second is not written, and commit nothing", async () => {
+    const did: unknown[] = [];
+    let steps = 0;
+    const acts = { decided: () => ({ id: 7 }), record: { leftStep: () => ((steps += 1) === 1 ? { id: 8 } : undefined), withdrawn: (id: number, written: unknown) => void did.push([id, written]) }, chainCommit: async () => void did.push("commit") } as unknown as JudgmentActs;
+    await expect(recordJudgment(acts, { id: 1 } as Parameters<typeof recordJudgment>[1], DIRECTORY, weighingRecord(given(putOff(1, "loses"), putOff(2, "convenience"))))).rejects.toThrow("the step that keeps the findings that cost a convenience was not written into the work item's record of decisions");
+    expect(did).toEqual([[1, { decisions: [7], steps: [8] }]]);
+  });
+});
+
 describe("a settlement whose blocks the record holds from an earlier run (#1807)", () => {
   const settled = [{ finding: 2, settles: "follow-up" as const, grounds: "A `should` past the rounds." }];
   const findings = [{ number: 2, heading: "### 2. The farewell misses its comma" }];
   const given = { directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "owlery", findings, branch: "judged", blob: BLOB };
-  const step = withStep("", { ...followUpStep(3, settled, findings, `${INSIDE}/trail/rounds/round-3.md`, "judged")!, by: "owlery" });
+  const step = withStep("", { ...putOffSteps(3, settled, findings, `${INSIDE}/trail/rounds/round-3.md`, "judged").files!, by: "owlery" });
   const found = (left: { text: string | null; decision: number | null }) => settlementRecord({ ...given, left }).writes.map((write) => write.found);
 
   it("marks the decision it is given and the step for the same findings as found, each alone and both, and neither where the record holds none, with the rest of the judgment as it is", () => {

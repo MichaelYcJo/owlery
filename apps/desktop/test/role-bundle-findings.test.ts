@@ -1,14 +1,18 @@
 // layer: logic
-// What the role bundle tells a party of a finding met outside the work item:
-// rule 25 of the contract, which each role's rules file holds, the sentence
-// of a pane's session, and the inspector's reading of the step such a finding
-// is kept as. The rule's block is read here with the daemon's own reader
-// (`src/daemon/chain/met-findings.ts`), so the text and the reader hold one
-// form.
+// What the role bundle tells a party of a finding the person gets sorted by
+// what it costs. Of one met outside the work item: rule 25 of the contract,
+// which each role's rules file holds, the sentence of a pane's session, and
+// the inspector's reading of the step such a finding is kept as. Of a
+// `should` that a round puts off: the orchestrator's rule of its cost. Each
+// block the texts show is read here with the daemon's own reader
+// (`src/daemon/chain/met-findings.ts`, `src/daemon/chain/put-off-costs.ts`),
+// so the text and the reader hold one form.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { metFindingsOf } from "../src/daemon/chain/met-findings";
+import { costed } from "../src/daemon/chain/put-off-costs";
+import { followUpSettled, settlementOf } from "../src/daemon/chain/settlement";
 import { COSTS } from "../src/daemon/record-blocks";
 import { FILES_OUTSIDE_OPENS, KEPT_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { ownPath } from "./own-repository";
@@ -51,5 +55,34 @@ describe("what the bundle says of a finding met outside the work", () => {
   it("has the inspector give no reason over a path that a finding's step names and a commit of the branch held, by the words the daemon opens such a step with (#2015 S22)", () => {
     const flat = read("agents/inspector.md").replace(/\s+/gu, " ");
     expect(flat).toContain(`No such step gives no reason. A step whose \`does:\` opens with \`${FILES_OUTSIDE_OPENS.trim()}\` or \`${KEPT_OUTSIDE_OPENS.trim()}\` says what a stage read at an earlier commit: a path or a command of it that a commit the branch holds held gives no reason, though the audited commit no longer holds it.`);
+  });
+});
+
+describe("what the orchestrator's definition says of a `should` a round puts off", () => {
+  const definition = read("agents/orchestrator.md");
+  const flat = definition.replace(/\s+/gu, " ");
+
+  it("gives the block that says the cost of a finding Owlery put off itself, which the daemon's readers take beside a settlement and where the cost is asked alone (#2015 S20)", () => {
+    const form = definition.slice(definition.indexOf("\nThe settlement is one block for each open finding"), definition.indexOf("\nThe fold is one block"));
+    const [asked = "", cost = ""] = [...form.matchAll(/```aicd\n[\s\S]*?\n```/gu)].map(([block]) => block);
+    expect(costed(cost, followUpSettled([4]))).toEqual([{ ...followUpSettled([4])[0], costs: "loses", costsWhy: expect.stringContaining("A person who exports the ledger") as string }]);
+    expect(settlementOf(`${asked}\n${cost}`, [2], ["fix", "reject", "defer"], [4]).map(({ finding }) => finding)).toEqual([2]);
+    for (const said of [
+      "Where Owlery put off each open finding of a round itself, your prompt asks what each costs a person in place of the weighing or the settlement, and nothing else.",
+      "Where your prompt names a `should` that Owlery settled or put off as `follow-up` itself, your answer holds one more block for it, which says what it costs. Where your prompt asks the cost alone, your answer holds these blocks and settles nothing:",
+    ]) expect(flat, said).toContain(said);
+  });
+
+  it("gives the words of the cost as the reader knows them, whose cost it is, where a doubt goes, and what Owlery does with each word (#2015 S20)", () => {
+    const [, words = ""] = /in one of the words that contract rule 25 gives a finding met outside the work, with the meaning it has there: ([^.]+)\./u.exec(flat) ?? [];
+    expect([...words.matchAll(/`([a-z]+)`/gu)].map(([, word]) => word)).toEqual([...COSTS]);
+    for (const said of [
+      "**A finding put off is sorted by what it costs the person who meets it as it stands.**",
+      "It says what happens to that person while nobody fixes the finding. It does not say how large the fix is, and that a finding is rare or minor is no cost. Where you cannot tell, the word is `unsettled`.",
+      "In a block for a finding Owlery put off itself, the `grounds:` line says what happens to that person and where the code shows it.",
+      "It leaves the person one step that files an issue for each finding put off, but for those you call a `convenience`, which a step of their own keeps in the work item's list.",
+      "A finding whose block holds no `costs:` line, an empty one or another word is filed too, and your answer is not refused for it. Nor is it for a finding Owlery put off itself that two blocks name or whose block does not read. In a weighing the block also holds your word on the fix, so Owlery refuses the answer where such a block does not read, as where the cost runs on to a second line.",
+      "leaves it to the person by what you say it costs, as the next rule gives it,",
+    ]) expect(flat, said).toContain(said);
   });
 });
