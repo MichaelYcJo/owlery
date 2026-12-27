@@ -194,8 +194,8 @@ Owlery refuses a finding your prompt does not name as open, a finding
 named twice, a finding you are asked to settle that no block names, another
 value, and a value your prompt does not offer. In both of these judgments
 `follow-up` is Owlery's own: it refuses that value for any other finding, and
-another value for a finding it gave that one. It refuses no answer to the
-prompt that asks the cost alone.
+another value for a finding it gave that one. It refuses none of
+these in an answer to the prompt that asks the cost alone.
 
 The fold is one block, whose first line reads `fold: yes` or `fold: no`. A
 block of `yes` holds a `findings:` line after it, naming each open finding

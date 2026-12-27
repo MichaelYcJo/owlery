@@ -11,6 +11,6 @@ Issue #2015: a review round marks each defect it finds as one to fix before the 
 
 **Owlery does not check what the orchestrator says a defect costs,** so a loss it calls a matter of time is under "Kept findings".
 
-**On a public repository, these costs are public once the branch is pushed.** The committed `decisions.md` holds them. Owlery leaves them out of the pull request's body and of a release's list of decisions, where each defect's title and the orchestrator's reason for putting it off stand as before.
+**On a public repository, these costs are public once the branch is pushed.** The committed `decisions.md` holds them. Owlery leaves them out of the pull request's body, where each defect's title and the orchestrator's reason for putting it off stand as before, and out of a release's list of decisions, where that reason stands.
 
 Nothing changes in a pane, where the session's own fix pass takes each open defect, nor for a defect that an earlier build put off. Until the running Owlery has restarted on this build, its older background part still asks you to file an issue for each one.
