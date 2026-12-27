@@ -20,6 +20,7 @@ import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueReco
 import { type ChainBase, mergeRecordsSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
+import { settledBefore } from "./chain/part-bounds";
 import { recurrencesOf } from "./chain/recurrences";
 import { type Standing, type Step, inFolder, readFrom } from "./chain/step";
 import { stageRulingGrounds, unruledQuestions } from "./chain/stage-rulings";
@@ -36,6 +37,7 @@ import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
 import { type MergeAfter, brought, mergesAfter, roundChanges } from "./round-commits";
 import { mergeDrops } from "./merge-drops";
+import { earlierRound } from "./merged-rounds";
 import type { MergeDropped } from "./chain/merge-drops-lines";
 import { workflowChanged } from "./workflow-choice";
 import { branchedAt, commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineCommitsOutside, lineSubjects, pathsBetween, uncommittedPaths, worktreeHead } from "./commit-reads";
@@ -78,14 +80,13 @@ function stageRecorded(subject: string): HeavyRuns["since"]["stage"] {
  * the heavy runs ask what this tree was not run with, and not whose work it
  * is. A merge on that line is one commit,
  * so a merge of the base is read as a commit after the stage it follows. The base is read as the
- * chain reads the branch against it, by `base.reads`, and not by the name
- * round 1's record gives (`Standing.base`), which names no commit once that
- * branch is gone. It throws a `ChainStop` where git names no commit the
+ * chain reads the branch against it, by `base.reads`, and not by
+ * `Standing.base`, which names no commit once a branch of that name is gone. It throws a `ChainStop` where git names no commit the
  * head shares with it, so the stage starts no session.
  */
 export async function runsSince(worktree: string, standing: Standing, base: ChainBase): Promise<HeavyRuns["since"]> {
   const fork = await branchedAt(worktree, standing.head, base.reads);
-  if (fork === null) throw new ChainStop(`the branch and its base ${base.named} share no commit, so no commit stands to read the heavy runs since`);
+  if (fork === null) throw new ChainStop(`the branch and its base ${base.reads} share no commit, so no commit stands to read the heavy runs since`);
   const line = await lineSubjects(worktree, fork.commit, standing.head);
   for (const { commit, subject } of line) {
     const stage = stageRecorded(subject);
@@ -509,12 +510,13 @@ function passFrom({ rounds, head }: Pick<Standing, "rounds" | "head">): string {
  * A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open
  * finding whose unit recurs, read from the round records the standing holds
  * (`chain/recurrences.ts#recurrencesOf`), each open finding at a chain's
- * second finding where no settlement stands
- * (`chain/finding-chains.ts#atSecond`), since after one the rounds already
- * stop fixing every finding, the weighing of the round's open `should`
- * findings and the orchestrator's settlement of the round, each where one
- * stands (`Standing.weighings`, `Standing.settlements`), each path of the worktree no commit
- * holds but the record of decisions, which a fix pass the daemon's end cut
+ * second finding where no settlement of the part under review stands
+ * (`chain/finding-chains.ts#atSecond`, `chain/part-bounds.ts#settledBefore`),
+ * since after one the rounds of that part already stop fixing every
+ * finding, the weighing of the round's open `should` findings and the
+ * orchestrator's settlement of the round, each where one stands
+ * (`Standing.weighings`, `Standing.settlements`), each path of the worktree
+ * no commit holds but the record of decisions, which a fix pass the daemon's end cut
  * left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read
  * against the chain's base (`heavyRunsOf`), the sentence the last pass on the
  * record stopped with where the daemon's chain gives one (`stopped`), why the
@@ -555,7 +557,9 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   const settled = standing.settlements.findLast(({ round }) => round === step.round) ?? null;
   // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
   const recurring = recurrencesOf(standing.rounds, step.round, step.open);
-  const returning = standing.settlements.length === 0 ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
+  // An earlier part is asked of git only where a settlement stands that may be its own.
+  const settles = settled !== null || (standing.settlements.length > 0 && settledBefore(standing.settlements, step.round, await earlierRound(place.worktree, standing)));
+  const returning = !settles ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
   return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, weighed, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, passFrom(standing)], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 

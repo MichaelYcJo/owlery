@@ -62,7 +62,7 @@ describe("idle exit while a pane is alive", () => {
 });
 
 describe("the daemon's log of how a daemon ended", () => {
-  it("counts the panes that are alive, and the agents that work: a pane whose state is `working` and a headless session that works", async () => {
+  it("counts the panes that are alive, and the agents that work: a pane whose state is `working`, one whose session finished its turn beside an agent it left at work, and a headless session that works", async () => {
     // The first pane exits at once, and every other stays. The role session started on "Held" works to the case's end, its work in the worktree never ending, and every other finishes.
     // A proofer's adapter is given its prompt with the paragraph that names its scratch folder after it, so "Held" is matched with that paragraph. Matched alone, it never equals what the adapter is given, and the count then read a session that had finished or not by how long the daemon took to start it.
     const adapter: ReturnType<typeof fakeAdapter> = fakeAdapter({
@@ -88,5 +88,10 @@ describe("the daemon's log of how a daemon ended", () => {
     const held = await d.startRoleSession(1, "Held", PROOFER);
     await c.message("headless", (m) => m.headless.id === held.id && m.headless.state === "working");
     expect(d.stopCounts()).toEqual({ panesAlive: 3, agentsWorking: 2 });
+    d.agentEvent(session.id, "SubagentStart", { agent_id: "a1" });
+    d.agentEvent(session.id, "Stop", { background_tasks: [{ id: "a1", type: "subagent", status: "running" }] });
+    expect([d["sessions"].get(session.id)?.info.state, d.stopCounts()]).toEqual(["finished", { panesAlive: 3, agentsWorking: 2 }]);
+    d.agentEvent(session.id, "SubagentStop", { agent_id: "a1" });
+    expect(d.stopCounts()).toEqual({ panesAlive: 3, agentsWorking: 1 });
   });
 });

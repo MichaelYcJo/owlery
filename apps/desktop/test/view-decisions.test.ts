@@ -176,8 +176,8 @@ describe("the decisions made without asking", () => {
 
 describe("a word of the person's that no commit holds", () => {
   it("says above the decisions what the commit of the word waits for: for a working session or a running chain, its why and that Owlery commits it once that has ended, not as a failure; for a failed commit, git's reason and that Owlery tries again, as a failure", () => {
-    expect(wordOwedSays({ ...LOGIN, wordOwed: { waits: "session", why: "a session of the work item is working" } })).toEqual({
-      text: "The record holds a word of yours that no commit holds yet: a session of the work item is working. Owlery commits it once that has ended.",
+    expect(wordOwedSays({ ...LOGIN, wordOwed: { waits: "session", why: "a session of the work item, or an agent it started, is working" } })).toEqual({
+      text: "The record holds a word of yours that no commit holds yet: a session of the work item, or an agent it started, is working. Owlery commits it once that has ended.",
       failed: false,
     });
     expect(wordOwedSays({ ...LOGIN, wordOwed: { waits: "session", why: "the work item's chain is running" } })).toEqual({
@@ -192,7 +192,7 @@ describe("a word of the person's that no commit holds", () => {
 
   it("marks the line with the words after the count of the decisions where the commit failed, and with nothing while the word waits for a session", () => {
     expect(wordOwedMark({ ...LOGIN, wordOwed: { waits: "retry", why: "the hook says no" } })).toBe("word not committed");
-    expect(wordOwedMark({ ...LOGIN, wordOwed: { waits: "session", why: "a session of the work item is working" } })).toBe("");
+    expect(wordOwedMark({ ...LOGIN, wordOwed: { waits: "session", why: "a session of the work item, or an agent it started, is working" } })).toBe("");
     // The line's mark joins those words after its count, to the eye and to a pointer alike, and says them alone where nothing is counted.
     const retry = { waits: "retry", why: "the hook says no" } as const;
     const decided: Decision = { id: 1, kind: "default", says: "Start from main.", grounds: "frame/questions.md Q1.", by: null, state: "decided", reversal: null, landed: null, since: null };
@@ -200,14 +200,14 @@ describe("a word of the person's that no commit holds", () => {
     expect(decisionMark({ ...LOGIN, decisions: [decided, { ...decided, id: 3 }, reversed], wordOwed: retry }, null)).toEqual({ text: "2 decided, 1 reversed, word not committed", title: "2 decisions without asking, 1 reversed, word not committed" });
     expect(decisionMark({ ...LOGIN, decisions: [reversed], wordOwed: retry }, null)).toEqual({ text: "1 reversed, word not committed", title: "1 reversed, word not committed" });
     expect(decisionMark({ ...LOGIN, wordOwed: retry }, null)).toEqual({ text: "word not committed", title: "word not committed" });
-    expect(decisionMark({ ...LOGIN, decisions: [decided], wordOwed: { waits: "session", why: "a session of the work item is working" } }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
+    expect(decisionMark({ ...LOGIN, decisions: [decided], wordOwed: { waits: "session", why: "a session of the work item, or an agent it started, is working" } }, null)).toEqual({ text: "1 decided", title: "1 decision without asking" });
   });
 
   it("says of the branch's new name, where it is all that waits, that no commit holds it, why, and what Owlery does, and marks no line with it, after a failed commit neither", () => {
     const refused = { waits: "retry", why: "the hook says no", of: "branch" } as const;
     expect(wordOwedSays({ ...LOGIN, wordOwed: refused })).toEqual({ text: "The branch's new name in routing.md was not committed: the hook says no. Owlery tries again.", failed: true });
-    expect(wordOwedSays({ ...LOGIN, wordOwed: { waits: "session", why: "a session of the work item is working", of: "branch" } })).toEqual({
-      text: "The branch's new name in routing.md is in no commit yet: a session of the work item is working. Owlery commits it once that has ended.",
+    expect(wordOwedSays({ ...LOGIN, wordOwed: { waits: "session", why: "a session of the work item, or an agent it started, is working", of: "branch" } })).toEqual({
+      text: "The branch's new name in routing.md is in no commit yet: a session of the work item, or an agent it started, is working. Owlery commits it once that has ended.",
       failed: false,
     });
     expect([wordOwedMark({ ...LOGIN, wordOwed: refused }), decisionMark({ ...LOGIN, wordOwed: refused }, null)]).toEqual(["", { text: "", title: "" }]);
@@ -224,8 +224,8 @@ describe("a word of the person's that no commit holds", () => {
 
 describe("the person's change of the route that no commit holds", () => {
   it("says what the commit of the change waits for, its why and that Owlery commits it once that has ended, not as a failure; for a failed commit, git's reason and that Owlery tries again, as a failure; and nothing where no change is owed or the daemon sends no such field (#393 scenario 5)", () => {
-    expect(routeOwedSays({ ...LOGIN, routeOwed: { waits: "session", why: "a session of the work item is working" } })).toEqual({
-      text: "Your change of the route is not in routing.md yet: a session of the work item is working. Owlery commits it once that has ended.",
+    expect(routeOwedSays({ ...LOGIN, routeOwed: { waits: "session", why: "a session of the work item, or an agent it started, is working" } })).toEqual({
+      text: "Your change of the route is not in routing.md yet: a session of the work item, or an agent it started, is working. Owlery commits it once that has ended.",
       failed: false,
     });
     expect(routeOwedSays({ ...LOGIN, routeOwed: { waits: "retry", why: "the hook says no" } })).toEqual({

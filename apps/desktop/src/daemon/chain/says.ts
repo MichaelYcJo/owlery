@@ -264,8 +264,8 @@ export function recordUnplacedSays({ branch, directory, lost, others }: { branch
   return `Owlery holds the merge, since it cannot tell which decisions are this work item's. In the worktree only ${directory}, the folder the branch's last commit holds, may name the branch ${branch} in its routing.md. ${ends.join(" ")} Owlery then judges the merge by the decisions that stand there.`;
 }
 
-/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and whether the person ends the hold (`PersonHold`), which a step left or a commit Owlery owes does not say. Null where nothing of it holds the merge. */
-export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record"> } | null {
+/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and whether the person ends the hold (`PersonHold`), which a step left or a commit Owlery owes does not say; and `heldForPerson` where a step stands left that the person has not marked taken, which holds the merge until they take it. Null where nothing of it holds the merge. */
+export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record">; heldForPerson?: true } | null {
   const [first, ...more] = refused;
   const says = [
     ...(left.heavy > 0 || left.steps > 0 ? [heavyUnreadSays(left)] : []),
@@ -274,7 +274,7 @@ export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCo
     ...(apart === undefined ? [] : [apart]),
   ];
   if (says.length === 0) return null;
-  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : {}) };
+  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : {}), ...(left.steps > (left.marked ?? 0) ? { heldForPerson: true as const } : {}) };
 }
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */
@@ -404,15 +404,15 @@ export function framedSays(): string {
 
 /**
  * The sentence of a chain that keeps running and starts no stage while a
- * session of its work item works, or, given the worktree's setup command,
- * while that command runs and no session works (`daemon-chain-run.ts#ChainRunSubject.runChain`). The
+ * session of its work item, or an agent it started, works, or, given the worktree's setup command,
+ * while that command runs and neither works (`daemon-chain-run.ts#ChainRunSubject.runChain`). The
  * setup's sentence names the command, which a person who handed the work
  * over never saw run, says the wait has no end but the command's, and that
  * ending the command lets the chain go on.
  */
 export function paneWorksSays(setupCommand: string | null = null): string {
   if (setupCommand !== null) return `The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: ${setupCommand}`;
-  return "The chain waits for the work item's pane to finish before the next stage.";
+  return "The chain waits for a session of the work item, or an agent it started, to stop working before the next stage.";
 }
 
 /** The sentence of a chain that rests where the routing names a crafter and the branch's head holds no plan and no build. */

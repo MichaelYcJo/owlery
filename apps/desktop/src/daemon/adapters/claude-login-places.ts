@@ -3,7 +3,8 @@
 // (docs/architecture.md, "Agent adapters"): `.claude.json` of the home, the
 // home's `.claude`, the config folder the person's login shell names, and the
 // session's own, wherever they stand. The daemon names the folder of each
-// account it keeps and every other place (`../credential-places.ts`).
+// account it keeps and every other place, and the adapter's start adds where
+// the login shell moves one of those (`../credential-places.ts`).
 // On macOS the CLI keeps the login itself in the Keychain, whose files stand
 // in a place the daemon names, and a `.credentials.json` in the config folder
 // where it keeps one there.

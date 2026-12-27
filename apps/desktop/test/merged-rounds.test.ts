@@ -4,8 +4,11 @@
 // (`src/daemon/merged-rounds.ts`, `chain/step.ts#readFrom`), over the
 // histories of `merged-parts.ts`. Each step is read by the chain command, as a
 // pane's session calls it, and by the pull request check on the same head,
-// and the two name one step. The check's own refusals over those histories
-// stand in `pr-check-merged-parts.test.ts`. No case starts an agent.
+// and the two name one step. The cases on the part's ceilings (#2010) read
+// the chain command alone, since the check has none, and call the readers of
+// what the base holds of an earlier part (`chain/part-bounds.ts`). The check's
+// own refusals over those histories stand in `pr-check-merged-parts.test.ts`.
+// No case starts an agent.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -15,13 +18,16 @@ import { withStageQuestions } from "../src/daemon/chain/stage-questions";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
 import { type NewStageQuestion, withDecision } from "../src/daemon/decision-record-text";
 import { CLOSED_SINCE_LINE } from "../src/daemon/memo-unread";
-import { mergedRounds } from "../src/daemon/merged-rounds";
+import { earlierRound, earlierUndecided, mergedRounds } from "../src/daemon/merged-rounds";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { standingOf } from "../src/daemon/chain/standing";
+import { roundBounds, rulingsCeiling } from "../src/daemon/chain/part-bounds";
+import { ROUNDS_CEILING, type Standing } from "../src/daemon/chain/step";
+import { ceilingRefusesSays } from "../src/daemon/chain-command-stages";
 import { BUNDLE, commandOn, MODULE_M, type Owed } from "./chain-command-run";
-import { closesBlock, givenInspection, givenRound, memoOf, roundRecord, runSection } from "./chain-roles";
+import { closeFinding, closesBlock, givenInspection, givenRound, inspectionRecord, memoOf, roundRecord, runSection } from "./chain-roles";
 import { TODAY } from "./chain-work-item";
-import { answer, cloned, commit, earlierPart, edited, head, laterPart, merged, NOTES, type Part, ROUND_OWED, roundPath } from "./merged-parts";
+import { answer, cloned, commit, earlierPart, edited, head, laterPart, merged, NOTES, type Part, ROUND_OWED, round, roundPath } from "./merged-parts";
 import { cleanups, manyLines, runsTheCheck, write } from "./pr-check-cases";
 import { DIRECTORY, merge } from "./pr-check-lapses";
 import { git } from "./repositories";
@@ -245,5 +251,113 @@ describe("a later part of a work item merged in parts, through the chain command
       await step("gate");
       expect(await inspect(1)).not.toContain(CLOSED_SINCE_LINE);
     }
+  });
+
+  it("stops a later part's fix passes at the ceiling its own rounds reach, and names the ceiling by the round it falls on: after the rounds 1 to 4 of the part before it, `owed` hands the pass of each of the rounds 5 to 9 and `fix-pass` records it, and both stop at round 10 and past it (S15 and S16 of #2010)", async () => {
+    const made = await unmerged.copy(cleanups);
+    for (const number of [3, 4]) round(made.repo, number, head(made.repo), [], []);
+    merged(made.repo, "a squash");
+    laterPart(made.repo);
+    const clone = elsewhere(made);
+    const { repo } = clone;
+    const { on } = await chain(clone);
+    /** Commits round `number` of the later part, whose finding 1 is open. */
+    const finds = (number: number): void => void commit(repo, { [roundPath(number)]: roundRecord(`# Review round ${String(number)}: 1-x`, `${head(repo)} against main`, [1]) }, `chore: record review round ${String(number)}`);
+    const passes = (...more: string[]) => on.run(["fix-pass", on.answer("rejects.md", closesBlock(1, "rejected")), "--by", "the session", ...more]);
+    for (const number of [5, 6, 7, 8, 9]) {
+      finds(number);
+      expect(await on.said(["owed"]), String(number)).toMatchObject({ step: "fix-pass", round: number, open: [1] });
+      if (number === 9) expect((await passes()).code).toBe(0);
+      else closeFinding(repo, roundPath(number), 1, "rejected");
+    }
+    finds(10);
+    expect(await on.said(["owed"])).toEqual({ step: "ceiling", round: 10, ceiling: 10, open: [1] });
+    expect(await passes()).toEqual({ code: 1, out: "", err: `${ceilingRefusesSays(10, 10)}\n` });
+    expect((await passes("--persons-word", "10")).code).toBe(0);
+    finds(11);
+    expect(await on.said(["owed"])).toEqual({ step: "ceiling", round: 11, ceiling: 10, open: [1] });
+  });
+
+  it("counts the part's own rounds and `undecided` verdicts where the branch round 1 names is gone and a base the work item stores holds the part before it, and every one where none of the stored bases does or names a commit (H5 of #2010)", async () => {
+    const made = await unmerged.copy(cleanups);
+    const { repo } = made;
+    const asks = (number: number): string => runSection({ heading: `## Run ${String(number)}`, target: `${head(repo)} against main` }, "undecided question: Is it read so?");
+    const [first, forked] = [asks(1), head(repo, "main")];
+    commit(repo, { [`${DIRECTORY}/inspection.md`]: inspectionRecord("1-x", [first]) });
+    merged(repo, "a squash");
+    laterPart(repo);
+    round(repo, 3, head(repo), [], []);
+    commit(repo, { [`${DIRECTORY}/inspection.md`]: inspectionRecord("1-x", [first, asks(2)]) });
+    // While the branch round 1 names stands, it is the one read, whatever the work item stores.
+    expect(await roundBounds(repo, await standingOf(repo, join(repo, DIRECTORY), head(repo), "main", "head", [forked]), ROUNDS_CEILING)).toEqual({ earlier: 2, ceiling: 2 + ROUNDS_CEILING });
+    git(repo, "branch", "--quiet", "--move", "main", "next");
+    const under = async (stored: (string | null)[]): Promise<unknown> => {
+      const standing = await standingOf(repo, join(repo, DIRECTORY), head(repo), "next", "head", stored);
+      expect([standing.base, standing.baseHead]).toEqual(["main", null]);
+      return [await roundBounds(repo, standing, ROUNDS_CEILING), await rulingsCeiling(repo, standing, 2)];
+    };
+    const own = [{ earlier: 2, ceiling: 2 + ROUNDS_CEILING }, 3];
+    expect(await under(["next", null])).toEqual(own);
+    expect(await under(["gone", head(repo, "next")])).toEqual(own);
+    const whole = [{ earlier: 0, ceiling: ROUNDS_CEILING }, 2];
+    expect(await under([forked])).toEqual(whole);
+    expect(await under(["gone", null])).toEqual(whole);
+    // The chain command, whose base is `next`, hands the fix pass of the part's fourth round, the record's sixth.
+    const { on } = await chain(made);
+    for (const number of [4, 5]) round(repo, number, head(repo), [], []);
+    commit(repo, { [roundPath(6)]: roundRecord("# Review round 6: 1-x", `${head(repo)} against main`, [1]) });
+    expect(await on.said(["owed"], { OWLERY_BASE: "next" })).toMatchObject({ step: "fix-pass", round: 6, open: [1] });
+  });
+
+  /** What the chain reads of the part's records at the head, against `main`. */
+  const standingAt = (repo: string): Promise<Standing> => standingOf(repo, join(repo, DIRECTORY), head(repo), "main", "head");
+
+  it("counts the rounds the base holds with the same target as an earlier part's, whichever way it merged, and none of a work item in one part, of a base that names no commit or of a record that names another target, and throws where git cannot read the base's commit (H5 of #2010)", async () => {
+    const made = await unmerged.copy(cleanups);
+    const { repo } = made;
+    expect(await roundBounds(repo, await standingAt(repo), ROUNDS_CEILING)).toEqual({ earlier: 0, ceiling: ROUNDS_CEILING });
+    for (const how of ["a squash", "a rebase", "a merge commit"] as const) {
+      const part = await unmerged.copy(cleanups);
+      merged(part.repo, how);
+      laterPart(part.repo);
+      round(part.repo, 3, head(part.repo), [], []);
+      const standing = await standingAt(part.repo);
+      expect(await roundBounds(part.repo, standing, ROUNDS_CEILING), how).toEqual({ earlier: 2, ceiling: 2 + ROUNDS_CEILING });
+      expect(await earlierRound(part.repo, { ...standing, partHead: null }), how).toBe(0);
+      await expect(earlierRound(part.repo, { ...standing, partHead: "f".repeat(40) }), how).rejects.toThrow();
+    }
+    // The base holds another record under round 2's name, so round 1 is the last the two share.
+    merged(repo, "a squash");
+    laterPart(repo);
+    git(repo, "checkout", "--quiet", "main");
+    edited(repo, 2, [made.targets[1] ?? "", made.targets[0] ?? ""]);
+    git(repo, "checkout", "--quiet", "feature-2");
+    expect(await earlierRound(repo, await standingAt(repo))).toBe(1);
+  });
+
+  it("counts the `undecided` verdicts the inspection opens with as the base holds them as an earlier part's, and none after a verdict the base does not hold there, of a base that names no commit or of a base with no inspection (S18 of #2010)", async () => {
+    const made = await unmerged.copy(cleanups);
+    const { repo } = made;
+    const path = `${DIRECTORY}/inspection.md`;
+    const at = head(repo);
+    const run = (number: number, verdict: string, target = at): string => runSection({ heading: `## Run ${String(number)}`, target: `${target} against main` }, verdict);
+    const first = [run(1, "undecided question: Is it read so?"), run(2, "cleared")];
+    commit(repo, { [path]: inspectionRecord("1-x", first) });
+    expect(await rulingsCeiling(repo, await standingAt(repo), 2)).toBe(2);
+    merged(repo, "a squash");
+    laterPart(repo);
+    const own = [run(3, "undecided question: And this?"), run(4, "undecided question: And that?")];
+    commit(repo, { [path]: inspectionRecord("1-x", [...first, ...own]) });
+    const standing = await standingAt(repo);
+    expect(standing.verdicts.filter(({ is }) => is === "undecided")).toHaveLength(3);
+    expect(await rulingsCeiling(repo, standing, 2)).toBe(3);
+    expect(await earlierUndecided(repo, { ...standing, partHead: null })).toBe(0);
+    await expect(earlierUndecided(repo, { ...standing, partHead: "f".repeat(40) })).rejects.toThrow();
+    // Nor does one that reads the same tree otherwise in the first place, though its second verdict asks.
+    commit(repo, { [path]: inspectionRecord("1-x", [run(1, "cleared"), run(2, "undecided question: Is it read so?")]) });
+    expect(await earlierUndecided(repo, await standingAt(repo))).toBe(0);
+    // An inspection the later part began anew holds none of the base's verdicts, though it opens with the same word.
+    commit(repo, { [path]: inspectionRecord("1-x", [run(1, "undecided question: Is it read so?", head(repo))]) });
+    expect(await earlierUndecided(repo, await standingAt(repo))).toBe(0);
   });
 });

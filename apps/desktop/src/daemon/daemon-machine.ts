@@ -13,6 +13,7 @@ import { agentsProposal, capRefusal, CHARS_PER_LINE, DISK_KEPT_FREE_DEFAULT, fre
 import { agentsKey } from "./agent-queue";
 import { DiskReads, diskLow } from "./disk-hold";
 import { addHeavyRun, heavyRan, readHeavyRuns } from "./heavy-runs";
+import type { PaneAgents } from "./pane-agents";
 import { type HoldAwake, KeepAwakeStore, type WakeDisplay, keepAwakeTaken, wantsAwake } from "./keep-awake";
 import { AgentMemoryStore, CAPS, LimitsStore, type MachineReader } from "./machine";
 import type { SetAside } from "./state-file";
@@ -60,6 +61,8 @@ export interface MachineUses {
   store: RepositoryStore;
   /** The panes, by their ids. */
   sessions: ReadonlyMap<number, MachinePane>;
+  /** Which panes work, an agent that a pane's session started among what works there. */
+  paneAgents: Pick<PaneAgents, "paneWorks">;
   /** The headless sessions, by their ids. */
   headless: ReadonlyMap<number, MachineHeadless>;
   /** The work items whose chain is running, by their ids. */
@@ -117,6 +120,7 @@ export class MachineSubject {
   private loadReads: NodeJS.Timeout | undefined;
   private readonly store: RepositoryStore;
   private readonly sessions: ReadonlyMap<number, MachinePane>;
+  private readonly paneAgents: MachineUses["paneAgents"];
   private readonly headless: ReadonlyMap<number, MachineHeadless>;
   private readonly chains: ReadonlyMap<number, unknown>;
   private readonly ending: { readonly signal: AbortSignal };
@@ -136,6 +140,7 @@ export class MachineSubject {
   constructor(private readonly options: MachineOptions, uses: MachineUses) {
     this.store = uses.store;
     this.sessions = uses.sessions;
+    this.paneAgents = uses.paneAgents;
     this.headless = uses.headless;
     this.chains = uses.chains;
     this.ending = uses.ending;
@@ -599,7 +604,7 @@ export class MachineSubject {
     if (!holdAwake) return false;
     const choice = this.keepAwake.get();
     const heavy = this.turns.queue().some((queued) => queued.state === "running");
-    const wanted = !this.closed && wantsAwake(choice, this.sessionList(), this.headlessList(), this.chains.size > 0, heavy);
+    const wanted = !this.closed && wantsAwake(choice, this.sessionList(), this.paneAgents, this.headlessList(), this.chains.size > 0, heavy);
     // A held Mac holds its display too while a heavy command holds a turn: a case that waits on what a page draws fails on a display that sleeps.
     const display = wanted && heavy;
     const held = this.hold !== undefined;

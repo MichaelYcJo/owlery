@@ -95,7 +95,7 @@ describe("work items", () => {
     await c.message("done", (m) => m.requestId === 2);
     await parkedByHand(c, created.workItem.id, directory, { by: "inspector", questions: [{ asks: "Which base?", grounds: "No document names it.", options: [{ label: "main", implies: "The default." }], default: "main" }] });
     writeFileSync(join(directory, RECORD_FILE), `${readFileSync(join(directory, RECORD_FILE), "utf8")}\n\`\`\`iadd\n\`\`\`\n`);
-    // A verdict, so that what the records say of the chain carries one.
+    // A verdict, which the case's own commit below holds, so that what the records say of the chain carries one.
     writeFileSync(join(directory, "inspection.md"), `\`\`\`iadd\ntarget: ${"a".repeat(40)} against main\nVerdict: withheld reason: The suite failed.\n\`\`\`\n`);
     expect(Object.keys(created).sort()).toEqual(["requestId", "session", "type", "workItem"]);
     // The work item of `workItemCreated` carries no line state: the lists that follow it carry the work item with one.
@@ -105,9 +105,8 @@ describe("work items", () => {
     // The daemon commits the reversal, so the lists carry a commit and a changed file. The case's own commit waits for it, since two commits of one worktree do not run at once.
     await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 1);
     writeFileSync(join(created.workItem.worktree, "one.txt"), "one\n");
-    git(created.workItem.worktree, "add", "one.txt");
+    git(created.workItem.worktree, "add", "one.txt", join(directory, "inspection.md"));
     git(created.workItem.worktree, "commit", "--quiet", "-m", "add one");
-    // A read that began before the verdict was written can list the second commit with no verdict, so the case waits for lists that carry both (#1961).
     const inbox = await c.message("inbox", (m) => m.workItems[0]?.commits?.length === 2 && m.workItems[0].recorded?.verdict != null);
     // A look, so that `ready` carries one; the `attach` after it is answered once the daemon has handled both.
     c.send({ type: "looked" });

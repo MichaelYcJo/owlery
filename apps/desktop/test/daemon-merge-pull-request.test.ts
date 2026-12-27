@@ -197,12 +197,12 @@ describe("the press of Merge", () => {
     p.c.send({ type: "readLists", requestId: 10 });
     await p.c.message("done", (m) => m.requestId === 10);
     const before = p.c.workItem(p.a.id)?.pullRequest;
-    expect(before).toHaveProperty("held");
+    expect(before).toMatchObject({ held: expect.any(String), heldForPerson: true });
     p.gh.answer("view", { err: "HTTP 502", exit: 1 });
     p.gh.release("merge");
     expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "hotfix" });
     await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
-    const { held: _, ...kept } = before!;
+    const { held: _, heldForPerson: __, ...kept } = before!;
     expect(p.c.workItem(p.a.id)?.pullRequest).toEqual({ ...kept, state: "merged" });
   });
 
