@@ -13,14 +13,16 @@ state: open
 unverified: 2
 item: #2044's promises on the real path, for what phase 1 gives an agent: the issue.md of an issue whose title, body and comment hold unseen characters, a joined emoji and a Persian word, and a handed comment and a handed check's failure in the batch's record and in the crafter's prompt
 answerer: before the preflight: the orchestrator, by the plugin's skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, in the one run the *Verified by* cell of phase 2 states with its stages and its bound
-state: open
+state: closed
+closure: ran `bash <scratch>/go.sh` at `8b653ae11`: 2026-12-27, 14:31 to 14:40, built at cb0c1deea, whose app's code is this commit's before the base came in, with the real Claude Code. The issue, the comment and the failed check came from the repository's stand-in for gh. issue.md, the batch's record and the crafter's prompt hold a sign for each hidden run and none of its characters, and keep the joined emoji and the Persian word. Reading real issues on GitHub showed that it gives such characters back unchanged; no text went through GitHub to Owlery
 ```
 
 ```aicd
 unverified: 3
 item: #2044's promise on the real path, for what phase 2 gives the person: the signs in the view's comments and under "Show output" of a failed check of a pull request on GitHub, and a hand of both from the view that writes the texts the person picked
 answerer: before the preflight: the orchestrator, by the plugin's skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, in the same run as row 2, which the *Verified by* cell of phase 2 states with its stages and its bound
-state: open
+state: closed
+closure: ran `bash <scratch>/go.sh` at `8b653ae11`: the same run. The comment, the check's name and its output show the signs in the view, both were handed over from it, and the texts written are the ones it drew. A second work item with no pull request showed nothing of the first. A person's own comment, a comment on lines and an edited comment were not in the run, and the cases hold those
 ```
 
 ## Not done

@@ -45,3 +45,4 @@ Item 2 (#2017), item 3 (#1744, #2010), item 4 (#2021, #2022), item 7 (#2054, #20
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-27 | What did the reading of the frame against the issues propose? Proposals 0, agree 0, agree with a change 0, reject 0 | the frame of this commit, as the framer handed it back | `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
+| 2026-12-27 | Which prefix the pull request's title takes: `fix:`. A comment or a check a person handed over could hold text they were never shown, and a view showed another work item's comments | `git diff --stat origin/release/next...HEAD`: the texts from GitHub, the pull request's section of the view and the hand to the crafter | the plugin's `skills/commit-pr-convention/SKILL.md` |
