@@ -14,7 +14,7 @@ import { type AnswerSteps, answerStepsOf } from "./chain/answer-steps";
 import type { LeavesStep } from "./chain/answers";
 import { chainStoppedSays, stageName } from "./chain/says";
 import { type CommandContext, Refusal, here } from "./chain-command-here";
-import { fileAt } from "./commit-reads";
+import { fileReadAt } from "./commit-reads";
 import { RECORD_FILE, writeRecord } from "./decision-record";
 import { addedBlockIn, addedBlocks, oneLine, readDecisionRecord, withoutAddedBlock } from "./decision-record-text";
 import { repositoryFileText } from "./repository-file";
@@ -46,10 +46,10 @@ const doneBy = (text: string, steps: readonly LeavesStep[]): string[] =>
 /** What a refused call says of the steps no commit holds. */
 export const stepsUncommittedSays = (steps: readonly LeavesStep[]): string => `No commit holds what the answer leaves for the person: ${steps.map(({ does }) => `"${oneLine(does)}"`).join(", ")}. The same call with the file records ${steps.length === 1 ? "it" : "them"} once the cause is mended.`;
 
-/** The text of the record of decisions the worktree's head holds, empty where it holds none. It throws where the worktree or its head cannot be read. */
+/** The text of the record of decisions the worktree's head holds, empty where it holds none. It throws where the worktree, its head or the record there cannot be read. */
 async function committedRecord(context: CommandContext): Promise<string> {
   const { worktree, head, directory } = await here(context);
-  return directory === null ? "" : ((await fileAt(worktree, head, relative(worktree, join(directory, RECORD_FILE)).split("\\").join("/"))) ?? "");
+  return directory === null ? "" : ((await fileReadAt(worktree, head, relative(worktree, join(directory, RECORD_FILE)).split("\\").join("/"))) ?? "");
 }
 
 /**

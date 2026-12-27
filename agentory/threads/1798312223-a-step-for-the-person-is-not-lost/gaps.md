@@ -31,4 +31,9 @@ The cases of `frame/design.md` *Cases left out* that its *Decision* column defer
 - Two runs that each finished and ask for one act in two wordings leave two steps with no sign. It goes to #2006: no run failed, so nothing Owlery reads tells the two apart, and no step is lost.
 - A session that failed, was stopped or ended at a limit before it finished leaves nothing of its text, also where a whole block stands in it. Nothing is owed: that text is a draft and no answer.
 
-One case round 1's finding leaves open: in a pane, a step the person marks taken while a hook still runs over the commit of the call that wrote it, and refuses it. The mark stays in the worktree's `decisions.md`, and the same call leaves the step a second time, for the person to mark again. The step stands in the view for the length of the hook alone, and no step is lost.
+Cases the fix of round 1's finding leaves open in a pane. No step is lost in any of them:
+
+- The person marks a step taken while a hook still runs over the commit of the call that wrote it, and the hook refuses it. Owlery commits the mark once it can, and the same call leaves the step a second time, for the person to mark again. The step stands in the view while the hook runs, and until the next call where the call was ended meanwhile or the head could not be read after it.
+- A fix pass's call ended while the hook runs leaves its closes in the round record. The same call is then refused over that record, and names the step, until the record stands as committed again.
+- The same call made again after a pass that left a finding open names a step the head holds as taken, since the round's pass is still owed.
+- A call refused before it reads what the records owe, such as one without `--by`, does not name a step in the words and on the grounds of one an earlier pass left and the person took. The call made whole leaves it.

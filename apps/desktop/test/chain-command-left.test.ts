@@ -191,6 +191,26 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect([stepsAt(on), status(on.repo)]).toEqual([stepsBy("crafter"), []]);
   });
 
+  it("stay in the worktree's record after a refused call where the head, or the record it holds, cannot be read, and are named (S14)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await toPass(on, [1]);
+    const call = ["fix-pass", on.answer("pass.md", `${closesBlock(1, `fixed ${commitFix(on.repo)}`)}\n${ACT}`), "--by", "agent-crafter"];
+    const steps = (): string[] => readDecisionRecord(read(join(on.repo, DECISIONS))).steps.map(({ does }) => does);
+    const file = join(on.repo, ".git/HEAD");
+    const names = read(file);
+    refuseOnce(on.repo, fixPassSubject(1), `git rev-parse HEAD > "${file}.new"; mv "${file}.new" "${file}"`);
+    expect((await on.run(call)).err.endsWith(`.\n${uncommitted(PUBLISH)}`)).toBe(true);
+    expect(steps()).toEqual([PUBLISH]);
+    writeFileSync(file, names);
+    // The hook commits the record of decisions alone, and git can then not read the text that commit holds.
+    const index = `GIT_INDEX_FILE="${join(on.folder, "index")}"`;
+    const record = join(on.repo, DECISIONS);
+    rmSync(record);
+    refuseOnce(on.repo, fixPassSubject(1), `${index} git read-tree HEAD; ${index} git add "${record}"; git update-ref HEAD "$(git commit-tree "$(${index} git write-tree)" -p HEAD -m "chore: record a word")"; id="$(git hash-object "${record}")"; rm -f "${join(on.repo, ".git/objects")}/$(echo "$id" | cut -c1-2)/$(echo "$id" | cut -c3-)"`);
+    expect((await on.run(call)).err.endsWith(`.\n${uncommitted(PUBLISH)}`)).toBe(true);
+    expect(steps()).toEqual([PUBLISH]);
+  });
+
   it("are named by a call refused before it records the stage: one that lacks an option, one that records another step than the records owe, and one over a round record that does not read (S14)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await started(on);
