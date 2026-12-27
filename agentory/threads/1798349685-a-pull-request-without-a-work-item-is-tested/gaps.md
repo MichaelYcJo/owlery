@@ -13,7 +13,8 @@ state: open
 unverified: 2
 item: S9: test/running-case.test.ts passes ten runs of test:app in a row while a second worktree of release/next runs the same command again and again; bound 150 minutes
 answerer: before the preflight: the orchestrator, as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states, with the commands of trail/phases/phase-1.md
-state: open
+state: closed
+closure: ran `<scratch>/run.sh` at `3879381c22ea51265ead2c407c6ae937e80881b8`: exit 0. `test/running-case.test.ts` passed in each of the ten runs, and so did every other file of each. Another worktree's runs of the suite stood beside each run from its start to its end, eight builds of this release in place of the one repeated command the item names, at a 1-minute load of 13 to 26 on 10 cores. The bound was 480 minutes, and the ten took 138
 ```
 
 ## Not done
