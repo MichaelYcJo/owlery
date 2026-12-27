@@ -3,7 +3,7 @@
 // reads the window as a person sees it starts here, and so does one that
 // reads what the main process holds, through that process's inspector.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
@@ -15,6 +15,7 @@ import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress,
 import { marks, runningCase } from "./case-mark";
 import { PageDocuments } from "./page-documents";
 import { scaleOf, scaleSwitch } from "./page-scale";
+import { removeFolder } from "./remove-folder";
 import { buildInto, runApp, runAppDist } from "./run-app";
 import { slowingOf, slowPage } from "./slowed-page";
 import { standIn } from "./stand-ins";
@@ -102,21 +103,25 @@ function shellFinding(userData: string, shell: string, folder: string): string {
 }
 
 /**
- * How long the app's main process, and each of its helpers, is given to end
- * once it is asked to, by the harness's stop or by the app's own quit,
- * before a case reads it as left. On 2026-11-29, with three built apps
- * started at once on a machine at loads of 46 to 85, the main process of an
- * app started in the background stayed runnable and got 30 ms of CPU or less
- * in the 10 s it was given before, while its daemon ended within 0.6 s; the
- * main processes that got CPU ended in 1.5 and 2.3 s (issue #444).
+ * How long the app's main process is given to end once a case has it quit,
+ * before the case reads it as left, and how long the harness's stop gives
+ * the main process and then the daemons and the helpers together. On
+ * 2026-11-29, with three built apps started at once on a machine at loads of
+ * 46 to 85, the main process of an app started in the background stayed
+ * runnable and got 30 ms of CPU or less in the 10 s it was given before,
+ * while its daemon ended within 0.6 s; the main processes that got CPU ended
+ * in 1.5 and 2.3 s (issue #444).
  */
 export const APP_END_MS = 30_000;
 
-/** How long `stop` waits for what it killed to be gone. */
+/** What of `APP_END_MS` a stop keeps for the daemons, however long the app took. */
+const DAEMON_END_MS = 5_000;
+
+/** How long a stop waits for what it killed to be gone. */
 const KILLED_MS = 5_000;
 
-/** The longest `stop` takes, and a margin: what a hook or a case that awaits it gives itself. Vitest gives a hook 10 s unless it names another time. */
-export const STOP_MS = APP_END_MS + KILLED_MS + 10_000;
+/** The longest a stop takes, and a margin: what a hook or a case that awaits it gives itself. It is `APP_END_MS`, a wait for the app it killed and one for the daemons it killed, and 5 s for the rest, such as the list of the processes and the folder's removal. Vitest gives a hook 10 s unless it names another time. */
+export const STOP_MS = APP_END_MS + 2 * KILLED_MS + 5_000;
 
 /** An expression for `evaluate` that settles two frames after it starts. An observer's callback, a `ResizeObserver`'s among them, runs at the frame after the layout that changed what it observes, after that frame's `requestAnimationFrame` callbacks: a case that awaits this before it acts, as a person would, acts after the window's own answer to a change it made or saw, and a case that awaits it after a drawing reads what that answer left. */
 export const FRAMES_PAST = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`;
@@ -175,39 +180,115 @@ export async function untilGone(pids: readonly number[], ms: number): Promise<nu
   return pids.filter(alive);
 }
 
-/** The ids of the processes whose parent is the process, as `pgrep -P` lists them at this call: none where it has no child or has ended. */
-function childrenOf(pid: number): number[] {
-  try {
-    return execFileSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).split("\n").filter((line) => line.trim() !== "").map(Number);
-  } catch {
-    // `pgrep` exits 1 where no process has the parent.
-    return [];
-  }
+/** The app's processes that outlive its main process on a user data folder: its helpers, and the daemons of its run folder. */
+interface Outliving {
+  helpers: number[];
+  daemons: number[];
 }
 
 /**
- * Asks the main process and the others to end, and waits `ms` at most for
- * them and for the main process's helpers, its children as they stood before
- * the signal, which end with it and are not asked. It kills each one still
- * there then, waits for those to be gone, and answers with them, the main
- * process and the others first. A helper still running once its main process
- * has ended has another parent, so the helpers are read before the signal.
+ * The processes of the user data folder that still run once the app's main
+ * process has ended, as `ps` lists them at this call, by the folder and
+ * never by a name alone. A daemon is the app's program on a script
+ * `daemon.js` whose environment names the folder's `run` in
+ * `OWLERY_RUN_DIR`, whether or not it has written `daemon.json`, which it
+ * writes last in its start. A helper is a process of Chromium's whose
+ * `--user-data-dir` is the folder and whose parent has ended, so a helper of
+ * another app that still runs on the folder is none.
  */
-export async function endWithHelpers(main: number, others: readonly number[], ms: number): Promise<number[]> {
-  const helpers = childrenOf(main);
-  const asked = [main, ...others];
-  for (const pid of asked) if (alive(pid)) process.kill(pid, "SIGTERM");
-  // The daemon is a child of the main process while both run, so it is named once.
-  const left = await untilGone([...new Set([...asked, ...helpers])], ms);
-  for (const pid of left) {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch {
-      // It ended after the wait read it.
-    }
+function outliving(userData: string): Outliving {
+  const helpers: number[] = [];
+  const daemons: number[] = [];
+  const inRunFolder = `OWLERY_RUN_DIR=${join(userData, "run")}`;
+  // Every process of the machine with its arguments, which can pass Node's own limit on what a command prints.
+  for (const line of execFileSync("/bin/ps", ["-axww", "-o", "pid=,ppid=,command="], { encoding: "utf8", maxBuffer: Infinity }).split("\n")) {
+    const [, pid, parent, command] = /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(line) ?? [];
+    if (pid === undefined || command === undefined) continue;
+    if (parent === "1" && command.includes(" --type=") && holds(command, `--user-data-dir=${userData}`)) helpers.push(Number(pid));
+    else if (/\/MacOS\/[^/]+ \/(?!.* \/).*\/daemon\.js$/u.test(command) && holds(environmentOf(Number(pid)), inRunFolder)) daemons.push(Number(pid));
   }
-  await untilGone(left, KILLED_MS);
+  return { helpers, daemons };
+}
+
+/** Whether `word` stands whole among the words of what `ps` printed. */
+function holds(printed: string, word: string): boolean {
+  return ` ${printed.trim()} `.includes(` ${word} `);
+}
+
+/** The process's command followed by its environment, as `ps -E` prints it, or nothing where it has ended. */
+function environmentOf(pid: number): string {
+  try {
+    return execFileSync("/bin/ps", ["-E", "-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8", maxBuffer: Infinity });
+  } catch {
+    // `ps` exits 1 where no process has the id.
+    return "";
+  }
+}
+
+/** Sends the process a signal, where it has not ended. */
+function signal(pid: number, name: NodeJS.Signals): void {
+  try {
+    process.kill(pid, name);
+  } catch {
+    // It ended before the signal.
+  }
+}
+
+/** A wait of a stop: until none of the processes runs, `ms` at most. Its answer is the ones that still run. */
+interface StopWait {
+  pids: readonly number[];
+  ms: number;
+}
+
+/** The steps that end processes: `asked` are asked to, `beside` end by themselves, and each one of either that still runs after `ms` is killed. It answers with those it killed. */
+function* endingEach(asked: readonly number[], beside: readonly number[], ms: number): Generator<StopWait, number[], number[]> {
+  for (const pid of asked) signal(pid, "SIGTERM");
+  const left = yield { pids: [...asked, ...beside], ms };
+  for (const pid of left) signal(pid, "SIGKILL");
+  if (left.length > 0) yield { pids: left, ms: KILLED_MS };
   return left;
+}
+
+/** How long a stop gives the app's main process, and at least its daemons and helpers, which also have what the main process left of its own. */
+export interface StopShares {
+  app: number;
+  daemon: number;
+}
+
+const STOP_SHARES: StopShares = { app: APP_END_MS - DAEMON_END_MS, daemon: DAEMON_END_MS };
+
+/**
+ * The order of every stop of the app: its main process ends first, and the
+ * daemons of its run folder are asked to end once it is gone. An app that
+ * still runs starts a daemon in place of one that ended, so the daemons
+ * listed while it ran could miss one, and one the stop does not wait for
+ * writes into the folder as the stop removes it (issue #1318). The helpers
+ * end with the main process and are waited for. A main process that has
+ * ended already is not signalled, since its id may be another's by then. It
+ * answers with the processes it killed.
+ */
+function* ending(app: ChildProcess, userData: string, shares: StopShares): Generator<StopWait, number[], number[]> {
+  const by = Date.now() + shares.app + shares.daemon;
+  const stands = app.pid !== undefined && app.exitCode === null && app.signalCode === null;
+  const main = yield* endingEach(stands ? [app.pid as number] : [], [], shares.app);
+  const { helpers, daemons } = outliving(userData);
+  return [...main, ...(yield* endingEach(daemons, helpers, Math.max(by - Date.now(), shares.daemon)))];
+}
+
+/** Ends the app and the daemons of its run folder, in the order `ending` gives, and answers with the processes it killed. */
+export async function endApp(app: ChildProcess, userData: string, shares = STOP_SHARES): Promise<number[]> {
+  const steps = ending(app, userData, shares);
+  let step = steps.next();
+  while (step.done !== true) step = steps.next(await untilGone(step.value.pids, step.value.ms));
+  return step.value;
+}
+
+/** `endApp` without giving the event loop a turn, so a handler of a signal can call it before the process exits. */
+export function endAppNow(app: ChildProcess, userData: string, shares = STOP_SHARES): number[] {
+  const steps = ending(app, userData, shares);
+  let step = steps.next();
+  while (step.done !== true) step = steps.next(untilGoneNow(step.value.pids, step.value.ms));
+  return step.value;
 }
 
 /** True while the process runs. One that ended and that its parent has not read yet is listed by the system and does not run. */
@@ -220,26 +301,24 @@ function running(pid: number): boolean {
   }
 }
 
+/** Waits until none of the processes runs, `ms` at most, and returns the ones that still do, without giving the event loop a turn. */
+function untilGoneNow(pids: readonly number[], ms: number): number[] {
+  // A wait that does not go through `waits.ts`: a signal's handler gets no turn of the event loop, which every wait of
+  // that module takes between its reads, so this one blocks the thread between them.
+  const deadline = Date.now() + ms;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  while (pids.some(running) && Date.now() < deadline) Atomics.wait(pause, 0, 0, 50);
+  return pids.filter(running);
+}
+
 /**
  * Asks the processes to end and waits `ms` at most, without giving the event
  * loop a turn, so a handler of a signal can call it before the process exits.
  * It kills the ones still running then, and answers with them.
  */
 export function endNow(pids: readonly number[], ms: number): number[] {
-  const signal = (pid: number, name: NodeJS.Signals): void => {
-    try {
-      process.kill(pid, name);
-    } catch {
-      // It ended before the signal.
-    }
-  };
   for (const pid of pids) signal(pid, "SIGTERM");
-  // A wait that does not go through `waits.ts`: a signal's handler gets no turn of the event loop, which every wait of
-  // that module takes between its reads, so this one blocks the thread between them.
-  const deadline = Date.now() + ms;
-  const pause = new Int32Array(new SharedArrayBuffer(4));
-  while (pids.some(running) && Date.now() < deadline) Atomics.wait(pause, 0, 0, 50);
-  const left = pids.filter(running);
+  const left = untilGoneNow(pids, ms);
   for (const pid of left) signal(pid, "SIGKILL");
   return left;
 }
@@ -332,9 +411,9 @@ class DebugSession {
   }
 }
 
-/** Removes the app's user data folder where the start made it, and leaves the folder a caller named with `userDataAt`, which is that caller's to remove: the screenshot run's hold removes its folder whole, and removes nothing where it lost the hold, since the next run's app may stand at that name by then (`screenshots-folder.ts`). */
+/** Removes the app's user data folder once, where the start made it (`remove-folder.ts`), and leaves the folder a caller named with `userDataAt`, which is that caller's to remove: the screenshot run's hold removes its folder whole, and removes nothing where it lost the hold, since the next run's app may stand at that name by then (`screenshots-folder.ts`). */
 function removeUserData(userData: string, made: boolean): void {
-  if (made) rmSync(userData, { recursive: true, force: true });
+  if (made) removeFolder(userData);
 }
 
 /** What a debugging port lists: a page, or the main process. */
@@ -433,13 +512,14 @@ export class BuiltApp {
     if (userDataAt !== undefined) mkdirSync(userDataAt, { recursive: true });
     const userData = realpathSync(userDataAt ?? mkdtempSync(join(tmpdir(), "owlery-app-")));
     const madeUserData = userDataAt === undefined;
-    /** Ends a start that failed: the app stopped where it was spawned, and the user data folder removed where the start made it. It throws what failed. */
+    /** Ends a start that failed: the app stopped where it was spawned, with the daemons of its run folder (`endApp`), and the user data folder removed where the start made it. It throws what failed, whose message then says too where that end failed. */
     const failed = async (error: unknown, child?: ChildProcess): Promise<never> => {
-      if (child !== undefined) {
-        child.kill("SIGTERM");
-        if (child.pid !== undefined) for (const pid of await untilGone([child.pid], APP_END_MS)) process.kill(pid, "SIGKILL");
+      try {
+        if (child !== undefined) await endApp(child, userData);
+        removeUserData(userData, madeUserData);
+      } catch (left) {
+        if (error instanceof Error) error.message += `; and the end of the failed start failed: ${left instanceof Error ? left.message : String(left)}`;
       }
-      removeUserData(userData, madeUserData);
       throw error;
     };
     // The Claude Code config folder of the app's own, which holds nothing unless the caller names another. The stand-in for the login shell prints it as the folder the shell names, so no case reads the person's settings.
@@ -672,15 +752,15 @@ export class BuiltApp {
   }
 
   /**
-   * Stops the app and the daemon its run folder names at this call, each by
-   * its process id, and removes the user data folder where the start made
-   * it, and not one `userDataAt` named (`removeUserData`). The daemon outlives
-   * the app while a pane's process runs, so it is stopped here. It waits
-   * too for the app's helpers, the main process's children as they stood
-   * before the signal, which end with the main process. It answers with the
-   * process ids of the app, its helpers and the daemon that were still there
-   * `APP_END_MS` after the app and the daemon were asked to end, which it
-   * then kills. A second call answers what the first did.
+   * Stops the app, then every daemon of its run folder, each by its process
+   * id (`ending`), and removes the user data folder where the start made it,
+   * and not one `userDataAt` named (`removeUserData`). A daemon outlives the
+   * app while a pane's process runs, so it is stopped here. It waits too for
+   * the app's helpers, which end with the main process. It answers with the
+   * process ids of the app, its daemons and its helpers that did not end
+   * within their share of `APP_END_MS`, which it killed. It fails where a
+   * file came into the folder during the removal, naming it. A second call
+   * answers what the first did.
    */
   stop(): Promise<number[]> {
     this.stopped ??= this.end();
@@ -688,23 +768,20 @@ export class BuiltApp {
   }
 
   /**
-   * Stops the app and the daemon and removes the user data folder before it
-   * returns, where the start made it, for a run that a signal ends: `stop`
-   * needs turns of the event loop that such a run does not get.
+   * Stops the app, its daemons and its helpers as `stop` does, and removes the
+   * user data folder where the start made it, before it returns, for a run
+   * that a signal ends: `stop` needs turns of the event loop that such a run
+   * does not get.
    */
   stopNow(): void {
-    endNow(
-      [this.child.pid, this.daemonPid()].filter((pid): pid is number => pid !== undefined),
-      APP_END_MS,
-    );
+    endAppNow(this.child, this.userData);
     removeUserData(this.userData, this.madeUserData);
   }
 
   private async end(): Promise<number[]> {
     this.page.close();
     this.main?.close();
-    const daemon = this.daemonPid();
-    const left = await outsideTheCase(() => endWithHelpers(this.pid, daemon === undefined ? [] : [daemon], APP_END_MS));
+    const left = await outsideTheCase(() => endApp(this.child, this.userData));
     removeUserData(this.userData, this.madeUserData);
     return left;
   }

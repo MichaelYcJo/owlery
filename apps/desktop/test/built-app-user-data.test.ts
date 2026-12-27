@@ -4,13 +4,15 @@
 // caller's, which neither removes. The screenshot run names its app's folder under the folder its hold keeps, and the hold's
 // release alone removes what stands there, nothing where the run lost its hold, since the next run's app may stand at that
 // name by then (./screenshots-folder.ts, ./screenshots-app.ts).
-import { existsSync, mkdtempSync, realpathSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { holdDaemonsStart, programsOn, untilDaemonRuns } from "./app-programs";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
+import { STATE_MS } from "./waits";
 
 describe("the user data folder the built app's harness removes", () => {
   let app: BuiltApp | undefined;
@@ -55,6 +57,26 @@ describe("the user data folder the built app's harness removes", () => {
     expect(existsSync(userData)).toBe(false);
   });
 
+  it("fails a start with its own error and says beside it why the folder it made was not removed", async () => {
+    let userData = "";
+    const start = BuiltApp.start(
+      {},
+      {
+        writeRun: (runDir) => {
+          userData = dirname(runDir);
+          cleanups.push(() => {
+            chmodSync(runDir, 0o700);
+            removeFolder(userData);
+          });
+          chmodSync(runDir, 0o000);
+          throw new Error("the run folder could not be written");
+        },
+      },
+    );
+    await expect(start).rejects.toThrow(/^the run folder could not be written; and the end of the failed start failed: EACCES/u);
+    expect(existsSync(userData)).toBe(true);
+  });
+
   it("leaves the folder the caller named, where the start fails", async () => {
     const { named } = ownGround();
     expect(await failedStart({ userDataAt: named })).toBe(named);
@@ -78,10 +100,13 @@ describe("the user data folder the built app's harness removes", () => {
     expect(existsSync(join(named, "suite-gh", "gh"))).toBe(true);
   });
 
-  it("removes the folder of a random name it made, at the stop of a run that a signal ends", async () => {
+  it("removes the folder of a random name it made at the stop of a run that a signal ends, once the app and a daemon that has written no daemon.json yet have ended", { timeout: 2 * STATE_MS + STOP_MS }, async () => {
     const { worktrees } = ownGround();
-    const started = await BuiltApp.start({ OWLERY_WORKTREES: worktrees });
+    const started = await BuiltApp.start({ OWLERY_WORKTREES: worktrees, SHELL: "/usr/bin/true" }, { writeRun: holdDaemonsStart });
+    await untilDaemonRuns(started.userData);
     started.stopNow();
+    // Read in the turn of the call's return, as the end of a run that a signal ends is.
+    expect(programsOn(started.userData)).toEqual([]);
     expect(existsSync(started.userData)).toBe(false);
   });
 

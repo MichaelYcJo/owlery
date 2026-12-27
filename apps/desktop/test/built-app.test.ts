@@ -1,30 +1,110 @@
 // layer: process
-// How the harness of the built app ends a main process with its helpers, and ends processes at once, shown with plain processes in place of the app's.
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+// How the harness of the built app ends the app with its daemons and helpers, and ends processes at once, shown with plain processes in place of the app's. The stops of the app itself stand in `built-app-stop.test.ts` and `built-app-user-data.test.ts`.
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { alive, endNow, endWithHelpers } from "./built-app";
-import { until } from "./waits";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { alive, endApp, endAppNow, endNow, untilGone } from "./built-app";
+import { removeFolder } from "./remove-folder";
+import { STATE_MS, until } from "./waits";
 
-describe("endWithHelpers", () => {
-  it("waits for the helpers the main process had before the signal, kills each one still running at the bound with the main process, answers them all, and leaves none running", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "owlery-helpers-"));
-    const noted = join(folder, "helper");
-    // A main process that ignores the request to end, and a helper of it that is never asked to end: as an app's helpers are, which end with their main process. The shell replaces itself with a `sleep` that ignores the request, so only the kill ends it: a shell that rested on `wait` could see that builtin return and exit 0 on its own (#477).
-    const main = spawn("sh", ["-c", `sleep 60 & echo $! > '${noted}'; trap "" TERM; exec sleep 60`], { stdio: "ignore" });
-    let helper: number | undefined;
+describe.each([
+  ["endApp", endApp],
+  ["endAppNow", endAppNow],
+])("%s", (_name, end) => {
+  /** The stand-ins' scripts and notes, and `data`, the app's user data folder. */
+  let base: string;
+  let userData: string;
+  let notes: string;
+  const started: ChildProcess[] = [];
+
+  /** How long the daemon's stand-in takes to end once it is asked. */
+  const DAEMON_TAKES_MS = 500;
+  // Each notes its id once it stands. The app asked to end starts a daemon, waits until that one stands, and ends, unless it is told to stay; it starts its helper as it starts.
+  const NOTE = `const { appendFileSync, readFileSync } = require("node:fs"); const { spawn } = require("node:child_process"); const note = (line) => appendFileSync(process.env.NOTES, line + "\\n"); const stays = process.env.STAYS === "1"; setInterval(() => {}, 1000);`;
+  const APP = `${NOTE}
+    process.on("SIGTERM", () => {
+      if (stays) return;
+      const daemon = spawn(process.execPath, [require("node:path").join(__dirname, "daemon.js")], { detached: true, stdio: "ignore", env: { ...process.env, OWLERY_RUN_DIR: process.env.RUN } });
+      daemon.unref();
+      setInterval(() => { if (readFileSync(process.env.NOTES, "utf8").includes("daemon " + daemon.pid + "\\n")) { note("app ended"); process.exit(0); } }, 10);
+    });
+    if (stays) spawn(process.execPath, [require("node:path").join(__dirname, "helper.js"), "--type=gpu-process", "--user-data-dir=" + process.env.DATA], { stdio: "ignore" });
+    note("app " + process.pid);`;
+  const DAEMON = `${NOTE} process.on("SIGTERM", () => { if (!stays) setTimeout(() => { note("daemon ended"); process.exit(0); }, ${DAEMON_TAKES_MS}); }); note("daemon " + process.pid);`;
+  const OTHER = `${NOTE} note(process.env.AS + " " + process.pid);`;
+  const HELPER = `${NOTE} note("helper " + process.pid);`;
+
+  beforeEach(() => {
+    base = realpathSync(mkdtempSync(join(tmpdir(), "owlery-ending-")));
+    userData = join(base, "data");
+    notes = join(base, "notes");
+    mkdirSync(userData);
+    for (const [name, script] of Object.entries({ "app.js": APP, "daemon.js": DAEMON, "chain.js": OTHER, "helper.js": HELPER })) writeFileSync(join(base, name), script);
+  });
+
+  afterEach(async () => {
+    const pids = [...started.splice(0).map((child) => child.pid as number), ...ids()];
+    for (const pid of pids.filter(alive)) process.kill(pid, "SIGKILL");
+    await untilGone(pids, STATE_MS);
+    removeFolder(base);
+  });
+
+  const lines = (): string[] => (existsSync(notes) ? readFileSync(notes, "utf8").trim().split("\n") : []);
+  /** The id each stand-in noted, or those of the stand-ins named `name`. */
+  const ids = (name?: string): number[] => lines().flatMap((line) => {
+    const [, who, pid] = /^(\w+) (\d+)$/u.exec(line) ?? [];
+    return pid === undefined || (name !== undefined && who !== name) ? [] : [Number(pid)];
+  });
+
+  /** Starts a stand-in and waits until `stand` of its name stand. */
+  async function standing(name: string, script: string, args: string[], env: Record<string, string>, stand = 1): Promise<ChildProcess> {
+    const child = spawn(process.execPath, [join(base, script), ...args], { stdio: "ignore", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NOTES: notes, DATA: userData, RUN: join(userData, "run"), ...env } });
+    started.push(child);
+    await until(() => (ids(name).length >= stand ? true : undefined), `the stand-in of ${name}`, { read: lines });
+    return child;
+  }
+
+  it("asks the daemons of the run folder to end once the app has ended, one the app started as it ended among them, gives them what the app left of its time, answers that it killed none, and leaves another folder's daemon and another program of the run folder running", async () => {
+    const run = join(userData, "run");
+    const first = await standing("daemon", "daemon.js", [], { OWLERY_RUN_DIR: run });
+    const beside = await standing("daemon", "daemon.js", [], { OWLERY_RUN_DIR: `${run}-beside` }, 2);
+    const other = await standing("other", "chain.js", [], { OWLERY_RUN_DIR: run, AS: "other" });
+    const app = await standing("app", "app.js", [], {});
+    expect(await end(app, userData, { app: STATE_MS, daemon: DAEMON_TAKES_MS / 10 })).toEqual([]);
+    expect(lines().filter((line) => line.endsWith(" ended"))).toEqual(["app ended", "daemon ended", "daemon ended"]);
+    const [, , fromTheApp] = ids("daemon");
+    expect(await untilGone([app.pid as number, first.pid as number, fromTheApp as number], STATE_MS)).toEqual([]);
+    expect([beside.pid as number, other.pid as number].map(alive)).toEqual([true, true]);
+  });
+
+  it("kills an app, a daemon and a helper that do not end, answers with them, and leaves running a helper of an app that still runs on the folder", async () => {
+    const daemon = await standing("daemon", "daemon.js", [], { OWLERY_RUN_DIR: join(userData, "run"), STAYS: "1" });
+    const app = await standing("app", "app.js", [], { STAYS: "1" });
+    await until(() => ids("helper")[0], "the app's helper", { read: lines });
+    const [helper] = ids("helper");
+    // Its parent is this case's process, which runs on.
+    const beside = await standing("beside", "chain.js", ["--type=gpu-process", `--user-data-dir=${userData}`], { AS: "beside" });
+    // The shares run out on purpose: what is left then is what the stop kills.
+    expect(await end(app, userData, { app: 300, daemon: 300 })).toEqual([app.pid, daemon.pid, helper]);
+    expect(await untilGone([app.pid as number, daemon.pid as number, helper as number], STATE_MS)).toEqual([]);
+    expect(alive(beside.pid as number)).toBe(true);
+  });
+
+  it("sends no signal to the id of an app that has ended, and still ends the daemon it left", async () => {
+    const daemon = await standing("daemon", "daemon.js", [], { OWLERY_RUN_DIR: join(userData, "run") });
+    const app = await standing("other", "chain.js", [], { AS: "other" });
+    const ended = new Promise((resolve) => app.once("exit", resolve));
+    app.kill("SIGKILL");
+    await ended;
+    const kill = vi.spyOn(process, "kill");
     try {
-      helper = Number(await until(() => (existsSync(noted) && readFileSync(noted, "utf8").trim() !== "" ? readFileSync(noted, "utf8").trim() : undefined), "the helper's process id"));
-      expect(alive(helper)).toBe(true);
-
-      expect(await endWithHelpers(main.pid as number, [], 500)).toEqual([main.pid, helper]);
-      expect([main.pid as number, helper].map(alive)).toEqual([false, false]);
+      expect(await end(app, userData)).toEqual([]);
+      const signalled = kill.mock.calls.filter(([, name]) => name !== 0).map(([pid, name]) => [pid, name]);
+      expect(signalled).toEqual([[daemon.pid, "SIGTERM"]]);
     } finally {
-      // A case that failed above leaves neither process running.
-      for (const pid of [main.pid, helper]) if (pid !== undefined && alive(pid)) process.kill(pid, "SIGKILL");
-      rmSync(folder, { recursive: true, force: true });
+      kill.mockRestore();
     }
   });
 });
