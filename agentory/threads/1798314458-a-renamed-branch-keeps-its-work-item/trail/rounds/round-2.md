@@ -96,6 +96,7 @@ Owlery reads the new name from git's own log, and takes it only where a commit o
 
 ```aicd
 verdict: fixed 83a854e24
+location: `agentory/threads/1798314458-a-renamed-branch-keeps-its-work-item/changelog.md`
 answer: Both sentences are replaced. The first is the record's text. The second says that the push "can go on" to the old name and otherwise "can make" a branch of the new name, since a branch another local branch or work item has taken, and one whose records name it, go other ways than the plain rule. A line on a remote that is not GitHub is added for finding 2. The `git grep` of the evidence prints neither sentence in the changelog. The nit is corrected in `trail/phases/phase-1.md` with the record's words.
 ```
 
