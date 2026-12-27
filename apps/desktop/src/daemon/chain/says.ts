@@ -208,6 +208,12 @@ export function recordRefusedSays([first, ...more]: readonly [Unread, ...Unread[
 /** A text as a word of a shell's line, as it stands where a shell reads nothing in it. */
 export const shellWord = (text: string): string => (/^[\w./@:+-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
 
+/** What ends a refusal over a file git does not track in the submodule at `path`, which git names `name`: the command that has the chain pass over such files, and what else it then passes over (`submodule-loose.ts#insideSays`). */
+export const passOverSays = (name: string, path: string): string => ` Or run \`git config ${shellWord(`submodule.${name}.ignore`)} untracked\`, and the chain passes over each file git does not track in ${path}, your own among them, in every work item of the repository.`;
+
+/** A sentence without what `passOverSays` adds, for an agent: which files the chain passes over in every work item is the person's to say. */
+export const withoutPassOver = (says: string): string => says.replace(/\.? Or run `git config '?submodule\..*? in every work item of the repository\.?/su, "");
+
 /** The command that puts `path` back as the branch's last commit holds it, wherever the worktree stands, and whatever tag bears the branch's name. */
 const restores = (branch: string, path: string): string => `\`git restore --source=${shellWord(`refs/heads/${branch}`)} --staged --worktree -- ${shellWord(path)}\``;
 

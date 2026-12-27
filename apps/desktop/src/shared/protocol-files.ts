@@ -15,8 +15,8 @@ import type { DraftNamed } from "./protocol-workflow-draft";
  * `deleted` for a file, a link or a repository, `holds` for a folder that
  * holds such a file at any depth, and null for an entry no change touches and
  * for every ignored entry. A deleted file is an entry though the disk holds it
- * no more. A submodule something changed inside is `modified` where its commit
- * did not move. `unread` is true for a submodule whose `change` is null and
+ * no more. A submodule something changed inside is `modified`, and `added`
+ * where the branch added it. `unread` is true for a submodule whose `change` is null and
  * that Owlery could not look at whole, so nothing says whether it changed. A
  * daemon of an earlier build sends no `unread`, and marks no submodule whose
  * files alone changed.

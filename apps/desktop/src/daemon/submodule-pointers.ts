@@ -17,7 +17,7 @@
 // a delete's loss, the Changes tab's source `unstaged`, the marks of the Files
 // tab and the paths no commit holds (`commit-reads.ts#uncommittedPaths`), by
 // `submodule-look.ts`, whose git reads a configuration Owlery writes in the
-// place of the submodule's. Any other read, that of
+// place of the submodule's. Any other read told `dirty`, that of
 // `chain-command-drops.ts#unstagedOf` among them, names no submodule whose
 // files alone changed. `diff.submodule=diff` of the person's
 // configuration has a command that prints a patch run a `git diff` inside each

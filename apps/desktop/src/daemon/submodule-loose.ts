@@ -1,18 +1,18 @@
 // What the chain takes of the files changed inside a submodule: which of them
 // are paths no commit holds (`looseInside`, for
-// `commit-reads.ts#uncommittedPaths`), and what a refusal over one adds
-// (`insideSays`).
+// `commit-reads.ts#uncommittedPaths`), and what a refusal over one, of a
+// start or of what a stage left, adds (`insideSays`).
 //
 // A build can write into a submodule files its repository does not ignore,
 // and a person cannot always change that repository. Git's setting
 // `submodule.<name>.ignore` says to pass over them, and the chain follows it
 // where git's configuration of the repository holds it. It does not where
 // `.gitmodules` alone does: a branch can write that file, and would so hide a
-// change from a round and a broad gate. The Changes tab, the Files tab and a
-// delete's loss follow neither and go on naming the files.
+// change from a round and a broad gate. The Changes tab, the Files tab's mark
+// and a delete's loss follow neither.
 import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
-import { shellWord } from "./chain/says";
+import { passOverSays } from "./chain/says";
 import { initializedIn, lookInside, pathsByName } from "./submodule-look";
 import { git } from "./worktree-git";
 
@@ -69,5 +69,5 @@ export async function insideSays(worktree: string, path: string): Promise<string
     : ` It stands in the submodule ${at}: commit it there${at === outer ? "" : `, and then in each submodule around it, up to ${outer}`}`;
   if (change.tracked) return `${commit}, or take the change back.`;
   const [name = outer] = [...(await pathsByName((args) => git(worktree, args)))].find(([, stands]) => stands === outer) ?? [];
-  return `${commit}${path.endsWith("/") ? "" : "."} Or run \`git config ${shellWord(`submodule.${name}.ignore`)} untracked\`, and the chain passes over each new file in ${outer}, your own among them, in every work item of the repository.`;
+  return `${commit}${path.endsWith("/") ? "" : "."}${passOverSays(name, outer)}`;
 }

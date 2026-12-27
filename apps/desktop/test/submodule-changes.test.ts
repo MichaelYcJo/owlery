@@ -127,7 +127,7 @@ describe("the chain", () => {
     return { ...on, refusal, runs: (command: string) => execFileSync("/bin/sh", ["-c", command], { cwd: on.repo }) };
   };
   const COMMAND = "git config 'submodule.the library'\\''s.ignore' untracked";
-  const PASSES = ` Or run \`${COMMAND}\`, and the chain passes over each new file in sub, your own among them, in every work item of the repository.`;
+  const PASSES = ` Or run \`${COMMAND}\`, and the chain passes over each file git does not track in sub, your own among them, in every work item of the repository.`;
 
   it.each([
     ["sub/build/x.o", " It stands in the submodule sub: commit it there."],
@@ -170,7 +170,7 @@ describe("the chain", () => {
     const owed = () => gateOwed(place, standing, { named: "main", commit: main, reads: "main", branch: "main" }, BROAD_GATE);
     expect(await owed()).toMatchObject({ command: "true" });
     put(repo, "sub/a.txt", "changed\n");
-    await expect(owed()).rejects.toThrow("the worktree holds a change no commit holds outside the work item's directory, at sub/a.txt");
+    await expect(owed()).rejects.toThrow("the worktree holds a change no commit holds outside the work item's directory, at sub/a.txt. It stands in the submodule sub: commit it there, or take the change back.");
   });
 });
 

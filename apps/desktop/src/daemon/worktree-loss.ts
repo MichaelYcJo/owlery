@@ -128,8 +128,8 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * its submodule's path, and a sentence for each thing Owlery could not read
  * among the files with changes, a folder of the worktree git could not open
  * among them. `submodules` names those whose repositories
- * go. Git removes a worktree that holds a submodule only by force, whether or
- * not anything there would be lost, which `forced` says.
+ * go. Git removes a worktree whose submodule was made ready only by force,
+ * whether or not anything there would be lost, which `forced` says.
  *
  * `stored` is what the store of an archive that removed the work item's
  * folder keeps, or null where no archive did. Its kept paths join the lists

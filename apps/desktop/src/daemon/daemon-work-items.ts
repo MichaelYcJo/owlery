@@ -525,7 +525,7 @@ export class WorkItemsSubject {
    * - It reads the loss once more and refuses in the same ways, so what a
    *   session wrote as it ended is not removed unread.
    * - It has git remove the worktree, with `--force` for a forced delete and
-   *   where a submodule stands there, which git removes in no other way
+   *   where a submodule of it was made ready, which git removes in no other way
    *   (`worktree-loss.ts#LossRead`): the read before it then found nothing a
    *   delete would lose. Git then removes the branch where Owlery made it (`removedBranch`): a
    *   work item with no branch removes none, and a branch Owlery did not
