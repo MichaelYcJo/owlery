@@ -30,7 +30,7 @@ Out, with why:
 
 - **The chain's order.** No step the chain owes changes. `built`, `buildOwed` and the offers that read them keep their meaning.
 - **The other counts of commits**: the inbox's new commits, the badge, the summary, a view's facts and the foot of the commits' list. They count news of the branch, and none says that a build stands.
-- **The rounds and the gate the approval line reads from the worktree.** They are the proofer's and the inspector's places. #2054's work moves the verdict to the branch's head.
+- **The rounds and the gate the approval line reads from the worktree.** They are the proofer's and the inspector's places. The verdict it reads is the branch head's, since #2054.
 
 ### Cases left out
 
