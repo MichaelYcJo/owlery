@@ -23,6 +23,13 @@ answerer: before the preflight: the orchestrator, as skills/implement/before-the
 state: open
 ```
 
+```aicd
+unverified: 4
+item: H4 for the example files: on the installed Claude Code, a role session's command reads the .env.example of the main checkout, whose .env the system refuses it
+answerer: before the preflight: by the runs that close rows 2 and 3, which now plant and read that file, bound 40 minutes with them, from apps/desktop: pnpm run role:refusal, then pnpm run role:refusal:crafter:build
+state: open
+```
+
 ## Not done
 
 - **A script the approved command calls that changed since the approval** (#2012). The command runs, and nothing says that the script changed. `frame/design.md` *Cases left out* defers it with nothing owed: the issue takes the ask that says what it does not cover, and a command such as `pnpm install` names no file a notice could follow.
