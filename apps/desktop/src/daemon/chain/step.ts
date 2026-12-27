@@ -116,13 +116,14 @@ import type { Failure, FailureClose } from "../gate-failure-record";
 import type { AskingStage, StageQuestion } from "../decision-record-text";
 import { BROAD_GATE_CHECK, type Check } from "../workflow";
 import type { FindingChain } from "./finding-chains";
+import { settledBefore } from "./part-bounds";
 import { closingRecordName } from "./record-names";
 import { failureForAgent } from "./taken-back";
 
-/** The round at which the rounds end, where the daemon's options, or the chain command's context in a pane, name no other. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
+/** How many rounds a part of a work item runs before its rounds end, where the daemon's options, or the chain command's context in a pane, name no other number. The part's round of that count is its ceiling (`part-bounds.ts#roundBounds`), which in a work item merged in one pull request is the round of that number. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
 export const ROUNDS_CEILING = 6;
 
-/** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling of the kinds of a stage's questions, where the daemon's options name no other number. The ruling on the next one may also carry its question to the person (`carried.ts`), and each inspection after it offers `cleared` and `withheld` alone (`inspectionBefore`), so the inspector's `undecided` ends no chain. It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
+/** For how many `undecided` verdicts on one part of a work item (`part-bounds.ts#rulingsCeiling`) the daemon asks the orchestrator for a ruling of the kinds of a stage's questions, where the daemon's options name no other number. The ruling on the next one may also carry its question to the person (`carried.ts`), and each inspection after it offers `cleared` and `withheld` alone (`inspectionBefore`), so the inspector's `undecided` ends no chain. It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
 export const UNDECIDED_CEILING = 2;
 
 /** One round's record as the order reads it: the round, its target, and its findings. */
@@ -195,6 +196,8 @@ export interface Standing {
   base: string;
   /** The commit `base` names, whole, read once for the standing (`standing.ts#standingOf`), and null where it names none. `changed`, `resolved`, the walk of each check's input, a verifying round's changes (`build-stages.ts#roundStage`) and the commits the inspector is told no round read (`stage-records.ts#inspectionStage`) leave out the commits it holds, and none where it is null, so these read the base at one moment. */
   baseHead: string | null;
+  /** The commit an earlier part's records are read at (`merged-rounds.ts#earlierRound`, `#earlierUndecided`): `baseHead`, or, where that is null, as once the branch round 1's record names is gone, the commit of the first base the reader was given as stored that names one. Null where none does. */
+  partHead: string | null;
   /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out (`commit-reads.ts#pathsOfCommits`), which `resolved` completes with each merge's resolution, as the pull request check's rounds arm walks them. */
   changed: string[];
   /** The merges after the last record's target, the oldest first, that owe a verifying round: each whose resolution changed a path outside the work item's directory, with those paths, and each whose resolution cannot be read, with why and no path (`round-commits.ts#owingRound`). The commits of the base a merge brought are not read, and a merge git made is none of them. */
@@ -598,7 +601,10 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
 /**
  * What a chain does before the fix pass on a round's record, from its
  * stored stages, from its run and, where `frame` is given, from the records
- * of the work item: the first of these that holds decides.
+ * of the work item: the first of these that holds decides. `ceiling` is the
+ * number of the round the ceiling of the part under review falls on, and
+ * `run.earlier` the last round an earlier part of the work item ran, 0 where
+ * none did (`part-bounds.ts#roundBounds`).
  *
  * - The record holds no open finding: nothing. The pass takes in a reversal
  *   alone, and the round left nothing to converge on.
@@ -607,10 +613,10 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
  * - Where the run settles (`run.settles`), as the daemon's chain does, and
  *   the record of decisions holds no settlement of that round that stands
  *   (`Standing.settlements`): the settlement of the round's open findings,
- *   where the round is the ceiling or a later one, where a settlement stands
- *   after an earlier round, or where the record holds the decision that the
- *   rounds are not converging after that round (`Standing.unconverged`),
- *   the orchestrator's or Owlery's own. So the ceiling and a `no` stop
+ *   where the round is the ceiling or a later one, where a settlement of the
+ *   same part stands after an earlier round (`part-bounds.ts#settledBefore`),
+ *   or where the record holds the decision that the rounds are not
+ *   converging after that round (`Standing.unconverged`), the orchestrator's or Owlery's own. So the ceiling and a `no` stop
  *   nothing, and no person's start is needed.
  * - Where the run does not settle, as in a pane, the round is the ceiling
  *   or a later one, and the step is not the first of a run a person's word
@@ -667,14 +673,14 @@ export function gateBefore(
   { round, open }: { round: number; open: readonly number[] },
   stages: readonly ChainStage[],
   ceiling: number,
-  run: { judged: boolean; first: boolean; settles: boolean },
+  run: { judged: boolean; first: boolean; settles: boolean; earlier: number },
   frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "shoulds" | "weighings" | "atThird">,
 ): Gate {
   if (open.length === 0 || passedBefore(stages, round)) return "none";
   const settled = frame?.settlements.some((each) => each.round === round) === true;
   if (!run.settles) {
     if (round >= ceiling && !run.first) return "ceiling";
-  } else if (!settled && (round >= ceiling || frame?.unconverged.includes(round) === true || frame?.settlements.some((each) => each.round < round) === true)) return "settlement";
+  } else if (!settled && (round >= ceiling || frame?.unconverged.includes(round) === true || settledBefore(frame?.settlements ?? [], round, run.earlier))) return "settlement";
   const fold = frame?.folds.find((each) => each.round === round);
   const answered = run.judged || settled || fold !== undefined || frame?.converged.includes(round) === true;
   const judging = round >= 2 && round < ceiling && !answered;
@@ -692,9 +698,11 @@ export function gateBefore(
 export type InspectionAt = { is: "ruling"; run: number; question: string; defers: boolean } | { is: "inspect"; carried: Carried[] | null };
 
 /**
- * What a chain does at the step `inspection`, from the standing and the
- * ceiling of rulings, where `run.settles` says that the daemon's chain runs
- * it, as in `gateBefore`: the first of these that holds decides.
+ * What a chain does at the step `inspection`, from the standing and
+ * `ceiling`, the number of `undecided` verdicts the inspection holds at the
+ * ceiling of rulings of the part under review, an earlier part's among them
+ * (`part-bounds.ts#rulingsCeiling`), where `run.settles` says that the
+ * daemon's chain runs it, as in `gateBefore`: the first of these that holds decides.
  *
  * - The run does not settle, as in a pane: the inspector's run, which offers
  *   all three verdicts, as before the ceiling.

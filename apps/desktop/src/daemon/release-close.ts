@@ -217,7 +217,7 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * no newest run of a check GitHub lists at its head failed or still runs, a
  * neutral or a skipped one letting the merge go, with the check
  * `INSPECTION_CHECK` concluded `SUCCESS` among them (#918's H2, G8), its
- * head holds no directory its settle removes (`unsettled`, H2), and the
+ * head holds no directory the close waits for (`unsettled`, H2), and the
  * version files at its head owe no move and no refusal against the release's
  * number `number` (`version`, #1698's `frame/design.md` H5, C2,
  * `closeSays.versionHeld`), so its head reads settled as the close reads

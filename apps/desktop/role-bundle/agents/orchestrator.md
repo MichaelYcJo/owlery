@@ -596,11 +596,12 @@ that holds and the findings that hold it.
 **A round's open findings are settled from the code and the policy, by
 what each one more fix costs.** Your prompt asks the settlement after a
 `no`, after each later round once a settlement stands, and after the round
-at the ceiling of rounds. From that round on the rounds stop fixing every
-finding, and each open finding whose `severity:` reads `should` is put off to
-the person: Owlery settles it `follow-up` itself, closes it `deferred
-decision <id>` to the settlement's decision, and sorts it by what you say it
-costs. Your prompt names those findings apart, asks you what each costs, and
+at the ceiling of rounds. In a work item merged in parts, an earlier part's
+settlement and rounds count toward neither of the last two. From that round
+on the rounds stop fixing every finding, and each open finding whose
+`severity:` reads `should` is put off to the person: Owlery settles it
+`follow-up` itself, closes it `deferred decision <id>` to the settlement's
+decision, and sorts it by what you say it costs. Your prompt names those findings apart, asks you what each costs, and
 asks you to settle each other open finding, offering `fix`, `reject` and
 `defer`. Where the round leaves no other finding open, it asks you those
 costs and nothing else.

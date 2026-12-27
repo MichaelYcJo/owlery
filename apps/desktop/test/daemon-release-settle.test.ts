@@ -27,6 +27,7 @@ import { RELEASES_FILE } from "../src/daemon/releases";
 import { stopsSays } from "../src/daemon/version-files";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { BRANCH, CLOSING, NOW, OWLERY, RELEASE, SETTLE_TITLE, T, WORK, addWork, named, openInto, pullLine, refusingGit, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
+import { PHASE_2_ROW, planOf } from "./part-records";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
@@ -113,6 +114,32 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(w.opened(w.settle)).toHaveLength(1);
     // The person kept the release's merge, so no read judged Owlery's merge of the settle's pull request (#1107's A2).
     expect(w.calls().filter((call) => call.startsWith(`pr view ${urlOf(91)}`) || call.startsWith("pr merge") || call.startsWith("repo view"))).toEqual([]);
+  });
+
+  it("keeps the directory of a work item with a part still to merge in the settle's commit, names the row in the pull request, and the close goes on to the release's pull request with that directory standing (#2010's S7, S8)", async () => {
+    const w = await settling();
+    git(w.repo, "switch", "--quiet", BRANCH);
+    write(w.repo, `${T}/3-p/routing.md`, routing("feat/part"));
+    write(w.repo, `${T}/3-p/frame/plan.md`, planOf("831c70062", ""));
+    git(w.repo, "add", "--all");
+    git(w.repo, "commit", "--quiet", "-m", "feat: the first part");
+    git(w.repo, "push", "--quiet", "origin", BRANCH);
+    git(w.repo, "switch", "--quiet", "main");
+    const tip = w.remoteAt(BRANCH);
+    const settle = settleBranch(RELEASE.version, tip);
+    const run = await w.start();
+    await run.release((release) => release.close?.says === settleSays.waits(91, BRANCH));
+    const commit = w.remoteAt(settle);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, commit).trim()).toBe(`D\t${T}/1-a/routing.md`);
+    expect(w.body(settle)).toContain(`- \`${T}/3-p\`\n  - \`\` ${PHASE_2_ROW.why} \`\``);
+    // The person merges the settle's pull request, and the close waits for nothing that `3-p` holds.
+    git(w.remote, "update-ref", `refs/heads/${BRANCH}`, commit);
+    w.set(`listed-${named(settle)}`, JSON.stringify([{ number: 91, url: urlOf(91), state: "MERGED" }]));
+    w.closePull(91, true);
+    const closing = await run.release((release) => release.state === "closing" && release.close?.says !== null);
+    expect(closing.close?.says).toBe("The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.");
+    expect(w.opened(BRANCH)).toHaveLength(1);
+    expect(git(w.remote, "ls-tree", "--name-only", BRANCH, `${T}/`).trim().split("\n")).toEqual([`${T}/2-b`, `${T}/3-p`]);
   });
 
   it("starts no settle with the repository's setting off, and the release says what the close says (A2)", async () => {
@@ -486,7 +513,7 @@ describe("the settle the daemon starts in a release's close", () => {
           tipOf(w, () => write(w.repo, `${T}/0-old/routing.md`, routing("feat/old")));
           git(w.repo, "tag", "v0.7.0", BRANCH);
         },
-        "describe --tags ",
+        "tag --no-column --sort",
         { others: pullLine(85, "feat: more work", "open") },
       );
       await run.release((release) => release.close?.says?.includes("fatal: refused") === true);

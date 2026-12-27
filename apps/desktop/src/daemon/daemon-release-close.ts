@@ -82,6 +82,7 @@ import { delegatedMerge } from "./release-merge";
 import type { ReleaseStore } from "./releases";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
+import { RELEASE_TAGS } from "./earlier-releases";
 import { type UnsettledDirectory, readSettledAt } from "./settle";
 import { declaredAt, ownWork } from "./settle-removal";
 import { versionAt } from "./version-files-git";
@@ -406,6 +407,11 @@ export class ReleaseCloseSubject {
       this.keep(asRead.id, { says: judging });
       return null;
     }
+    // A release that a person or another machine tagged leaves its tag on the remote alone, and each reader of the settle takes the earlier releases from the clone's tags (`earlier-releases.ts`). So each release tag of the remote whose name the clone lacks is fetched, and one the clone holds is not asked for, so none is moved and none refuses the fetch.
+    const inClone = new Set((await git(["tag", "--no-column", "--list", RELEASE_TAGS])).split("\n").map((name) => `refs/tags/${name}`));
+    const onRemote = (await git(["ls-remote", "--tags", "--refs", asRead.remote, `refs/tags/${RELEASE_TAGS}`])).split("\n").flatMap((line) => line.split("\t")[1] ?? []);
+    const lacks = onRemote.filter((ref) => !inClone.has(ref));
+    if (lacks.length > 0) await git(["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", asRead.remote, ...lacks.map((ref) => `${ref}:${ref}`)]);
     // The release as the store holds it after the step: a judgment that ended while this read waited on git or GitHub took its number, which the settle's branch and the release's pull request carry.
     const release = this.uses.releases.release(asRead.id) ?? asRead;
     // A release that waits for the person's word after its number (`protocol-release.ts#waitsForWord`: one whose merge the person kept and whose number no daemon of release 0.15.0 took) waits whatever the step gave, before the settle and its pull request, and its milestone is not renamed meanwhile (#1699's W1, #1777's H3).
