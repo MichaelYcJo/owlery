@@ -162,6 +162,8 @@ describe("a terminal pane's basics in the built app", () => {
     const CLOSE = "#tabs .tab:nth-child(2) .close";
     /** What the second tab shows and says: whether it carries the working mark, its tooltip and its name to a screen reader. */
     const SAYS = `(() => { const label = ${TAB}.querySelector(".label"); return [label.querySelector(".state-icon.working") !== null, label.getAttribute("title"), label.getAttribute("aria-label")]; })()`;
+    /** The top of the words of the second tab's label. */
+    const WORDS_TOP = `(() => { const words = document.createRange(); words.selectNodeContents(${TAB}.querySelector(".label").lastChild); return words.getBoundingClientRect().top; })()`;
     const SENTENCE = `document.getElementById("close-pane-sentence").textContent`;
     const WORKS = "An agent that Claude Code started is still working. Closing the pane ends that agent.";
     const ENDED = "The pane is no longer at work. Closing it ends its session.";
@@ -176,6 +178,8 @@ describe("a terminal pane's basics in the built app", () => {
     await besideAgent();
     expect(await app.evaluate(SAYS)).toEqual([true, "Claude Code, Working", "Claude Code, Working"]);
 
+    const wordsTop = await app.evaluate<number>(WORDS_TOP);
+
     // The agent ends while the dialog is open, so the dialog says so.
     await app.click(CLOSE);
     await app.until(DIALOG_OPEN, "the dialog that asks before the close");
@@ -183,6 +187,7 @@ describe("a terminal pane's basics in the built app", () => {
     tell(pane, ENDS);
     await app.until(`${SENTENCE} === ${JSON.stringify(ENDED)}`, "the dialog saying that the pane is no longer at work");
     expect(await app.evaluate(SAYS)).toEqual([false, null, null]);
+    expect(await app.evaluate<number>(WORDS_TOP)).toBe(wordsTop);
     await app.click("#close-pane-cancel");
     await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Cancel");
 
