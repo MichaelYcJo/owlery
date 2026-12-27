@@ -9,10 +9,15 @@
 // whose phases it cannot order by. This reader refuses none: a directory
 // removed with work still to do is the loss, and one kept too long is named
 // with what ends it. So a Status cell closes its phase where it holds a
-// commit's id, with or without backticks, or the word `deferred`, or opens
+// commit's id, with or without backticks, or `deferred #<issue>`, or opens
 // with `done`, which builders write by hand. Any other text, such as `in
-// progress` or a dash, leaves the phase open. A plan with no such table, or
-// whose Status cells are all empty, names no part.
+// progress`, a dash or `deferred` with no issue's number, leaves the phase
+// open. What reads as a commit's id is 7 to 64 digits and letters `a` to `f`
+// that stand as a word of their own: no piece of a name a hyphen or an
+// underscore joins, such as a work item's directory or a session's id, and no
+// date in eight digits. No git is asked, so another number of that length,
+// such as that of a run on GitHub, reads as one too. A plan with no such
+// table, or whose Status cells are all empty, names no part.
 //
 // It reads no file and no git, so a test and the daemon read alike.
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
@@ -36,7 +41,7 @@ export const PLAN_PATH = `${FRAME_FOLDER}/${PLAN_FILE}`;
  * end, where whoever closed the phase wrote it.
  */
 export function openPhases(plan: string): string[] {
-  const closes = /\b[0-9a-f]{7,64}\b|\bdeferred\b|^done\b/iu;
+  const closes = /(?<![\w-])(?!20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b)[0-9a-f]{7,64}(?![\w-])|\bdeferred #\d+\b|^done\b/iu;
   const lines = gfmLines(plan);
   const { kinds } = walk(lines);
   const live = (index: number): string => (kinds[index] === "live" ? stripped(lines[index] ?? "") : "");

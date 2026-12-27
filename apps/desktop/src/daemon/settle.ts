@@ -25,9 +25,10 @@
 // The release's work items are the directories the working tree holds and no
 // earlier release shipped, as `earlier-releases.ts` reads the earlier releases
 // of `HEAD` (issue #1744), and those that an earlier release shipped with a
-// part still to merge, or with another plan, and that name none now: the
-// release that finishes a work item is the one that lists it, judges it and
-// waits for its directory (`shippedWhole`).
+// part still to merge, or with another plan, and that name none now
+// (`shippedWhole`). So the release of a work item's first part lists it, and
+// the release that finishes it lists it again, judges it and waits for its
+// directory.
 //
 // `readSettle` reads the working tree and asks git these things alone: the
 // earlier releases, the directories they shipped with the plan and the memo

@@ -9,7 +9,7 @@ import { laterPartRows, openPhases, planKeeps } from "../src/daemon/plan-parts";
 import { PHASE_2_ROW, partMemo, planOf } from "./part-records";
 
 describe("the phases of a plan that are still to merge", () => {
-  it("names each phase whose Status cell holds no commit, with or without backticks, and no `deferred` and does not open with `done`, once one cell is filled, and none while every cell is empty", () => {
+  it("names each phase whose Status cell holds no commit, with or without backticks, and no `deferred #<issue>` and does not open with `done`, once one cell is filled, and none while every cell is empty", () => {
     expect(openPhases(planOf("831c70062", "", "`0123abcd`", "", "deferred #7"))).toEqual(["2", "4"]);
     expect(openPhases(planOf("done", ""))).toEqual(["2"]);
     expect(openPhases(planOf("", "`0123abcd`"))).toEqual(["1"]);
@@ -21,6 +21,18 @@ describe("the phases of a plan that are still to merge", () => {
     expect(openPhases(planOf("", ""))).toEqual([]);
     expect(openPhases(planOf(""))).toEqual([]);
     expect(openPhases(planOf("`0123abcd`", "").replaceAll("\n", "\r\n"))).toEqual(["2"]);
+  });
+
+  it.each(["deferred", "deferred to the next release", "deferred until phase 1 merges", "not deferred"])("leaves a phase open at `%s`, since the word closes it with an issue's number alone", (status) => {
+    expect(openPhases(planOf("`0123abcd`", status))).toEqual(["2"]);
+  });
+
+  it.each(["in progress in 1798312222-a-settle", "built by de46b940-3576-4a45-b0b0-d0d5ca81bd8a", "see phase_0123abcd", "see 0123abcd_notes"])("leaves a phase open at `%s`, since a piece of a longer name is no commit's id", (status) => {
+    expect(openPhases(planOf("`0123abcd`", status))).toEqual(["2"]);
+  });
+
+  it("leaves a phase open at a date in eight digits, and closes one at a commit's id in digits alone", () => {
+    expect(openPhases(planOf("`0123abcd`", "in progress since 20261227", "498555455", "97920139", "20269999", "since 20261227, at 97920139"))).toEqual(["2"]);
   });
 
   it("names none in a plan with no table under `## Phases`, with no `Phase` or no `Status` column, with a head and no delimiter row, or whose table stands under another heading, in a fence or in a comment (S10)", () => {
