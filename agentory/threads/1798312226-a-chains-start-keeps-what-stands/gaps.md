@@ -31,6 +31,13 @@ state: closed
 closure: ran `<scratch>/run.sh` at `4a676f15356ca8b07b5ad28f7e96938768b6a23e`: exit 0, every point held. The app was built at `4c493b42e`, after which only this work item's records changed, and the session was Claude Code 2.1.341. The start was refused beside a pane that read finished, with the sentence that names the agent, and it was taken once the agent had ended by itself, once it was stopped from /tasks, and once its pane was closed. Sending comments, staging and committing were held with the sentence that names the agent it started
 ```
 
+```aicd
+unverified: 5
+item: The view `file-held` of the screenshot run, whose sentence the fix pass of round 1 changed. The broad run skips that run, and this work item commits no shot
+answerer: before the preflight: the orchestrator, by `pnpm run screenshots`
+state: open
+```
+
 ## Not done
 
 Two cases of phase 1 are left out, as `frame/design.md` *Cases left out* decides them:

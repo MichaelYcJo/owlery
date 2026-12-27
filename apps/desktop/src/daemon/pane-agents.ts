@@ -9,7 +9,8 @@
 // What the events tell is read in `agent-events.ts#agentsTold`, and nothing
 // here is stored: a pane ends with its daemon. A hold that never ends costs a
 // person more than one that ends early, so an agent whose end no event told
-// leaves at the end of the session's next turn, which lists what still runs,
+// leaves at the next `Stop` of the session, which lists what still runs and
+// which neither an interrupted turn nor one an API error ended gives,
 // at an interruption of the turn it ran in, where the session begins anew
 // and at the end of the pane's process, and an agent dropped too early comes
 // back at its next tool call.
