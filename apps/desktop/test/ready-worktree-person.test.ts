@@ -3,7 +3,8 @@
 // the person set for the repository (#1094): it runs the person's command
 // under no approval, copies what their patterns add and nothing they leave out, makes the ready
 // worktree again after a save that changes either, and gives a creation none
-// that was made before the save. Each case gives the keeper a start that runs
+// that was made before the save. What the setup a creation takes says of the
+// keep-out lines is read as it takes the ready worktree (#2036). Each case gives the keeper a start that runs
 // no process, and runs git in a copy of the file's world
 // (`ready-keeper.ts`). A save sent to a running daemon stands in
 // `daemon-person-setup.test.ts`.
@@ -125,6 +126,28 @@ describe("the keeper of ready worktrees and the setup the person set", () => {
     writeFileSync(join(k.repo, "config", "dev.env"), "changed\n");
     void next.refresh(k.repo);
     expect(readFileSync(join((await startOf(k.started, 2)).cwd, "config", "dev.env"), "utf8")).toBe("changed\n");
+  });
+
+  it.each([
+    ["not a line whose file came to stand once it was made, which is kept out, and the line that kept nothing out all along", false, ["!.env.prdo"]],
+    ["a line whose file stood as it was made and is gone since, beside the line that kept nothing out all along", true, ["!.env.prod", "!.env.prdo"]],
+  ])("names, of the keep-out lines at the take, %s (S16 of #2036)", async (_, stoodAtTheMaking, expected) => {
+    const k = await keeperOf();
+    for (const name of [".gitignore", ".worktreeinclude"]) writeFileSync(join(k.repo, name), ".env*\n");
+    git(k.repo, "commit", "--quiet", "-am", "ignore every .env file");
+    const file = join(k.repo, ".env.prod");
+    if (stoodAtTheMaking) writeFileSync(file, "SECRET=1\n");
+    k.own.now = { patterns: "!.env.prod\n!.env.prdo\n" };
+    await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
+    (await startOf(k.started, 0)).exit(0);
+    await reaches(k.keeper, k.repo, "ready");
+    if (stoodAtTheMaking) rmSync(file);
+    else writeFileSync(file, "SECRET=1\n");
+    const folder = join(k.root, "project", "taken");
+    const taken = await k.keeper.take(k.repo, git(k.repo, "rev-parse", "main").trim(), folder, COMMAND);
+    expect(taken?.setup).toMatchObject({ copied: [".env"], state: "succeeded", failure: null, takenReady: true, idleKeepOuts: expected });
+    expect(existsSync(join(folder, ".env.prod"))).toBe(false);
+    taken?.done();
   });
 
   it("writes the rest of a save before it keeps the switch, keeps the command the save leaves in place of the one shown, and writes nothing where the switch is refused", async () => {

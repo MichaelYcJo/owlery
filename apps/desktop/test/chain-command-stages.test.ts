@@ -86,7 +86,7 @@ describe("the chain command", () => {
     // The inspector's stage names its model in the Owl Chain's inspector module, which the session starts the subagent on.
     expect(inspection).toMatchObject({ step: "inspection", round: 1, run: 1, commit: gate.head, target: `${gate.head ?? ""} against main@${on.main}`, agent: "owlery:inspector", model: "opus", from: "workflow" });
     expect(givenInspection(read(inspection.prompt))).toEqual({ run: 1, heading: "## Run 1", target: `${gate.head ?? ""} against main@${on.main}`, owed: [] });
-    expect(await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ recorded: "inspection", run: 1, verdict: "cleared", says: null, commit: gate.head });
+    expect(await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"])).toEqual({ recorded: "inspection", run: 1, verdict: "cleared", says: null, commit: gate.head, left: [] });
 
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
     expect(commitsAfterMain(on.repo).slice(1).map(({ body }) => body)).toEqual(Array.from({ length: 4 }, () => "AICD-Routing: 1795388700-greet"));
@@ -312,7 +312,7 @@ describe("the chain command", () => {
       { step: "fix-pass", round: 3, open: [1], chains: [["round-1#1", "round-2#1", "round-3#1"]] },
     ]);
     expect(read(passes[0]?.prompt)).not.toContain("second finding");
-    expect(read(passes[1]?.prompt)).toContain("\n- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` goes to a follow-up issue, and in a pane the chain stops for the person's word.\n  - finding 1, after `round-1#1`\n");
+    expect(read(passes[1]?.prompt)).toContain("\n- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` is put off to the person, and in a pane the chain stops for the person's word.\n  - finding 1, after `round-1#1`\n");
     expect(read(passes[2]?.prompt)).not.toContain("second finding");
   });
 
@@ -823,7 +823,7 @@ describe("the chain command", () => {
     expect(await on.run(["route", framed])).toEqual({ code: 1, out: "", err: "The orchestrator's judgment of the route failed: a `recommend:` block names `frame`, and the orchestrator recommends a model for a stage of build, round, fix-pass, inspection or judgment.\n" });
     expect(head(on.repo)).toBe(at);
     const judged = await on.said<{ recorded: string; route: string; commit: string; says: string }>(["route", on.answer("route.md", "```aicd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")]);
-    expect(judged).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: "The orchestrator judged the route: the inspection alone." });
+    expect(judged).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: "The orchestrator judged the route: the inspection alone.", left: [] });
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the orchestrator's judgment of the work item's route"]);
     expect(read(join(on.repo, DIRECTORY, "routing.md"))).toContain(`| Review | straight to the PR |`);
     expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo), check: "broad gate" });
@@ -915,7 +915,7 @@ describe("the chain command", () => {
     const on = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: LEFT } });
     await on.said(["start"]);
     const judged = await on.said(["route", on.answer("route.md", "```aicd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting in `feature.txt`.\n```\n")]);
-    expect(judged).toEqual({ recorded: "route", route: "direct", commit: head(on.repo), says: "The orchestrator judged the route: direct, and your look decides that the work is done." });
+    expect(judged).toEqual({ recorded: "route", route: "direct", commit: head(on.repo), says: "The orchestrator judged the route: direct, and your look decides that the work is done.", left: [] });
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the orchestrator's judgment of the work item's route", paths: [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/routing.md`] });
     expect(routeRows(read(join(on.repo, DIRECTORY, "routing.md")))).toMatchObject({ review: "straight to the PR", inspection: "none", destination: "open the pull request" });
     expect(readDecisionRecord(read(join(on.repo, DIRECTORY, "decisions.md"))).steps).toMatchObject([

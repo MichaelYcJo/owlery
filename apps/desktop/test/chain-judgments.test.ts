@@ -16,7 +16,7 @@ import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
-import { builds, framedForBuild, planOf, askBlock, closesBlock, type CrafterWork, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, givenWeighing, judges, linedRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock, REVIEW_ALONE } from "./chain-roles";
+import { givenCosts, metBlock, builds, framedForBuild, planOf, askBlock, closesBlock, type CrafterWork, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, givenWeighing, judges, linedRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock, REVIEW_ALONE } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, WORLD_BOUND, refuseOnce, status, write } from "./chain-work-item";
 import { keepsNoCommit } from "./cut-stages";
@@ -694,22 +694,90 @@ describe("the weighing of a round's open `should` findings (#1790)", () => {
     expect(record.steps).toEqual([]);
   });
 
-  it("sends every `should` to a follow-up issue itself, with no session, no fix pass and no further round, where the route takes no inspection and the round leaves nothing else open (S5)", async () => {
+  it("sorts the `should` findings sent on by what the orchestrator says each costs: one step files an issue for the one that loses work and one keeps the convenience in the list, beside the decision and the closes, in one commit (#2015 S14)", async () => {
+    const orchestrator = (prompt: string): string => (givenWeighing(prompt) === null ? judges(prompt) : `${settlementBlock(1, "follow-up", "Its fix changes a stored file.", "loses")}\n${settlementBlock(2, "follow-up", "Its fix moves a label.", "convenience")}`);
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: finds([1, 2], [1, 2]), orchestrator }) });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const record = recordAtHead(a.worktree);
+    expect(record.decisions.map(({ decided, grounds }) => [decided, unnamed(grounds)])).toEqual([["Round 1's open `should` findings are weighed: round-1#1 follow-up and round-1#2 follow-up.", "On round 1's record at blob <id>: round-1#1: Its fix changes a stored file.; round-1#2: Its fix moves a label. What each finding put off costs a person: round-1#1 `loses`, round-1#2 `convenience`."]]);
+    expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([
+      ["File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1.", "owlery", "left"],
+      ["Kept in the list, each open `should` of round 1 that costs a convenience: round-1#2.", "owlery", "left"],
+    ]);
+    expect(closesAt(a.worktree)).toEqual([[1, "deferred", "decision 1"], [2, "deferred", "decision 1"]]);
+    const commits = commitsAfterMain(a.worktree);
+    const at = commits.findIndex(({ subject }) => subject === "chore: record review round 1");
+    expect(commits.slice(at + 1, at + 3).map(({ subject, paths }) => [subject, paths.includes(DECISIONS)])).toEqual([["chore: record the orchestrator's judgment after round 1", true], ["chore: record the broad gate's run", false]]);
+    expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("puts every `should` off itself, with no fix pass and no further round, where the route takes no inspection and the round leaves nothing else open, and asks the orchestrator what each costs and nothing more (S5, #2015 S16)", async () => {
     const proofer = (given: { heading: string; target: string }): string => inRecords(linedRecord(given.heading, given.target, [1, 2], { should: [1, 2] }), 2);
-    const { adapter, started } = noted(roles({ proofer }));
+    const orchestrator = (prompt: string): string => (givenCosts(prompt) === null ? judges(prompt) : `${metBlock("The orchestrator's finding.", "loses")}\n${settlementBlock(2, "follow-up", "The note is hard to find.", "convenience")}`);
+    const { adapter, started } = noted(roles({ proofer, orchestrator }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
     commitAll(a.worktree, "chore: declare the work item's routing");
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
-    expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"]]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
+    expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"], ["judgment", 1, "finished"]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "orchestrator"]);
+    expect([givenCosts(started[1]?.prompt ?? ""), givenWeighing(started[1]?.prompt ?? "")]).toEqual([{ round: 1, putOff: [1, 2] }, null]);
+    expect(started[1]?.prompt).toContain("and the work item's route takes no inspection, so every fix would owe a review round.");
     const record = recordAtHead(a.worktree);
     expect(record.decisions.map(({ decided, by }) => [decided, by])).toEqual([["Round 1's open `should` findings are weighed: round-1#1 follow-up and round-1#2 follow-up.", "owlery"]]);
-    expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([["File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1 and round-1#2.", "owlery", "left"]]);
+    // The answer said nothing of finding 1, so an issue is filed for it.
+    expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([
+      ["File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1.", "owlery", "left"],
+      ["Kept in the list, each open `should` of round 1 that costs a convenience: round-1#2.", "owlery", "left"],
+      ["File an issue for a finding outside this work: The orchestrator's finding.", "orchestrator", "left"],
+    ]);
     expect(closesAt(a.worktree)).toEqual([[1, "deferred", "decision 1"], [2, "deferred", "decision 1"]]);
     expect(status(a.worktree)).toEqual([]);
+  });
+
+  it.each(["does not start", "fails after it said a cost"])("files an issue for each `should` it puts off itself where the session asked what they cost %s, and the chain ends as it does with an answer (#2015 S16, S17)", async (how) => {
+    const adapter = roles({ proofer: finds([1, 2], [1, 2]), orchestrator: () => settlementBlock(2, "follow-up", "The note is hard to find.", "convenience") });
+    const silent: typeof adapter = {
+      ...adapter,
+      start: (options, listener) => {
+        if (options.role?.role !== "orchestrator") return adapter.start(options, listener);
+        return how === "does not start" ? Promise.reject(new Error("the agent did not start")) : adapter.start(options, (event) => listener(event.type === "result" ? { ...event, isError: true } : event));
+      },
+    };
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: silent });
+    const a = workItems[0]!;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "rested");
+    expect(chain.stages.map(({ kind, state, failure }) => [kind, state, failure])).toEqual([["round", "finished", null], ["judgment", "finished", null]]);
+    expect(recordAtHead(a.worktree).steps.map(({ does, by, state }) => [does, by, state])).toEqual([["File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1 and round-1#2.", "owlery", "left"]]);
+  });
+
+  it.each(["the usage limit", "a person"])("puts nothing off where %s ended the session asked what it costs, as in any judgment (#2015 S16)", async (by) => {
+    const isOrchestrator = (role?: { role: string }): boolean => role?.role === "orchestrator";
+    let release: () => void = () => undefined;
+    const open = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    cleanups.push(() => release());
+    const roleAdapter = roles({ proofer: finds([1, 2], [1, 2]) }, by === "a person" ? { work: (_cwd, _prompt, role) => (isOrchestrator(role) ? open : undefined) } : { limitEnd: (_prompt, role) => (isOrchestrator(role) ? { status: "reached", used: 1, resetsAt: NOW + 3_600_000, window: "five_hour" } : null) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter });
+    const a = workItems[0]!;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    expect(await c.startChain(a.id)).toBe("done");
+    if (by === "a person") {
+      const { headless } = await c.message("headless", (m) => m.headless.workItemId === a.id && m.headless.role?.role === "orchestrator");
+      c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
+    }
+    const chain = await c.chain(a.id, by === "a person" ? "stopped" : "rested");
+    expect([chain.waits, chain.stages.at(-1)?.kind, chain.stages.at(-1)?.state]).toEqual([by === "a person" ? undefined : "usage", "judgment", "failed"]);
+    expect(existsSync(join(a.worktree, DECISIONS))).toBe(false);
   });
 
   it("tells the orchestrator that every fix owes a round where the route takes no inspection and a `must` is open beside the `should` (S5)", async () => {
@@ -769,8 +837,9 @@ describe("the rounds where a chain of findings reaches its third finding (#801)"
       return chain !== undefined && chain !== null && chain.state !== "running" ? chain : undefined;
     });
 
-  it("asks the judgment at a chain's second finding and tells the fix pass so, then at its third records that the rounds are not converging with no session, asks the orchestrator to settle the `must` alone, sends the `should` to a follow-up issue with one step, and commits the settlement, its closes and the step together (scenarios 1, 2, 8 and 21)", async () => {
-    const { adapter, started } = noted(roles({ proofer: reopening }));
+  it("asks the judgment at a chain's second finding and tells the fix pass so, then at its third records that the rounds are not converging with no session, asks the orchestrator to settle the `must` and to say what the `should` costs, leaves the `should` in one step, and commits the settlement, its closes and the step together (scenarios 1, 2, 8 and 21)", async () => {
+    const orchestrator = (prompt: string): string => `${judges(prompt)}\n${givenSettlement(prompt) === null ? "" : settlementBlock(2, "follow-up", "The label is hard to find.", "convenience")}`;
+    const { adapter, started } = noted(roles({ proofer: reopening, orchestrator }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
@@ -792,9 +861,10 @@ describe("the rounds where a chain of findings reaches its third finding (#801)"
     expect(record.decisions.map(({ id, kind, decided, grounds, heavy, by }) => [id, kind, decided, unnamed(grounds), heavy, by])).toEqual([
       [1, "route", "The review rounds are converging after round 2, so the fix pass on its record runs.", "Round 2 confirms the fix of round 1, and its one finding is new.", null, "orchestrator"],
       [2, "route", UNCONVERGED, CHAIN_GROUNDS, null, "owlery"],
-      [3, "route", "Round 3's open findings are settled: round-3#1 fix and round-3#2 follow-up.", "On round 3's record at blob <id>: round-3#1: Finding 1's settlement stands on `frame/design.md`.; round-3#2: a `should`, which goes to a follow-up issue once the rounds stop fixing every finding; Owlery leaves the person the step that files it.", null, "orchestrator"],
+      [3, "route", "Round 3's open findings are settled: round-3#1 fix and round-3#2 follow-up.", "On round 3's record at blob <id>: round-3#1: Finding 1's settlement stands on `frame/design.md`.; round-3#2: a `should`, which is put off once the rounds stop fixing every finding; Owlery leaves it to the person, sorted by what it costs. What each finding put off costs a person: round-3#2 `convenience`.", null, "orchestrator"],
     ]);
-    expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([["File one follow-up issue for each open `should` of round 3 that goes to one: round-3#2.", "owlery", "left"]]);
+    expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([["Kept in the list, each open `should` of round 3 that costs a convenience: round-3#2.", "owlery", "left"]]);
+    expect(record.steps[0]?.grounds).toContain("round-3#2 `convenience`: The label is hard to find.");
     expect(record.steps[0]?.how).toContain(`\`${DIRECTORY}/trail/rounds/round-3.md\``);
     const third = round(3, readFileSync(recordAt(a.worktree, 3), "utf8"));
     expect(third.findings.map(({ number, close }) => [number, close?.verdict ?? null, close?.home ?? null])).toEqual([
@@ -813,18 +883,21 @@ describe("the rounds where a chain of findings reaches its third finding (#801)"
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("starts no orchestrator session where the settled round leaves `should` findings alone open: Owlery writes the settlement and the step, and the chain goes on (scenario 9)", async () => {
+  it("asks the orchestrator the cost alone where the settled round leaves `should` findings alone open: Owlery writes the settlement and the step, and the chain goes on (scenario 9, #2015 S16)", async () => {
     const proofer = (given: { round: number; heading: string; target: string }): string => (given.round === 1 ? proofs(given) : linedRecord(given.heading, given.target, given.round === 2 ? [1] : [], { should: [1], confirms: [`round-${String(given.round - 1)}#1`] }));
     const { adapter, started } = noted(roles({ proofer }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, roundsCeiling: 2 });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await rested(c, a.id);
-    expect(stagesOf(chain).slice(0, 4)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"]]);
-    expect(started.map(({ role }) => role?.role)).not.toContain("orchestrator");
+    expect(stagesOf(chain).slice(0, 5)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["judgment", 2, "finished"], ["gate", 2, "finished"]]);
+    const asked = started.filter(({ role }) => role?.role === "orchestrator").map(({ prompt }) => prompt);
+    expect([asked.map(givenCosts), asked.map(givenSettlement)]).toEqual([[{ round: 2, putOff: [1] }], [null]]);
+    expect(asked[0]).toContain("and the rounds have stopped fixing every finding.");
     const record = recordAtHead(a.worktree);
     expect(record.decisions.map(({ decided, heavy, by }) => [decided, heavy, by])).toEqual([["Round 2's open findings are settled: round-2#1 follow-up.", null, "owlery"]]);
-    expect(record.steps.map(({ by, state }) => [by, state])).toEqual([["owlery", "left"]]);
+    expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([["File one follow-up issue for each open `should` of round 2 that goes to one: round-2#1.", "owlery", "left"]]);
+    expect(record.steps[0]?.grounds).toContain("round-2#1 `stops`: ");
     expect(round(2, readFileSync(recordAt(a.worktree, 2), "utf8")).findings.map(({ close }) => close?.home ?? null)).toEqual(["decision 1"]);
   });
 

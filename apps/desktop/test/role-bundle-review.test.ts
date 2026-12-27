@@ -155,7 +155,7 @@ describe("the role bundle", () => {
     const proofer = flat("agents/proofer.md");
     for (const named of [
       "**A finding that leaves the issue unmet is a `must`.** Where a *Done when* item or a decision of the issue does not hold until a finding is fixed, write `severity: must`, whichever rule here or in `skills/code-review/SKILL.md` calls a finding of its kind a `should`.",
-      "Where you doubt whether the issue is met without the fix, write `must` too: where Owlery's daemon runs the chain, a `should` goes to a follow-up issue unless its fix is small, and in a pane the fix pass takes it.",
+      "Where you doubt whether the issue is met without the fix, write `must` too: where Owlery's daemon runs the chain, a `should` is put off to the person unless its fix is small, and in a pane the fix pass takes it.",
     ]) expect(proofer, named).toContain(named);
     const must = "a finding that breaks a policy clause, leaves a *Done when* item or a decision of the issue unmet, or is otherwise a defect to fix before merge";
     const skill = flat("skills/code-review/SKILL.md");
@@ -166,7 +166,7 @@ describe("the role bundle", () => {
     const form = flat("docs/forms/the-round-record.md");
     for (const named of [
       `\`severity: must\` is ${must}. \`severity: should\` is any other defect the release would ship.`,
-      "A round that doubts whether the issue is met without the fix writes `must`, since where Owlery's daemon runs the chain a `should` goes to a follow-up issue unless its fix is small, and in a pane the fix pass takes it.",
+      "A round that doubts whether the issue is met without the fix writes `must`, since where Owlery's daemon runs the chain a `should` is put off to the person unless its fix is small, and in a pane the fix pass takes it.",
       "the daemon decides on the word: it reads another word as it reads a `must`.",
     ]) expect(form, named).toContain(named);
     // What the form said before the daemon decided on the word.
@@ -426,7 +426,7 @@ describe("the role bundle", () => {
       "**A promise is read four ways.** A promise is a *Scope* item or a row of *User scenarios & acceptance* of the work item's `frame/design.md`. For each promise the round reads that the code keeps it, that a test holds it, that the test can fail, and, where its phase's *Verified by* cell in `frame/plan.md` names a run on the real path, that the run was taken.",
       "A promise the code does not keep, that no test holds, that only a test which cannot fail holds, or whose run the build owed does not show is a finding.",
       // S6 of #1995: the row a round would miss for an act that leaves the machine is none.
-      "An act that leaves the machine, which the cell names as the person's, is no run. Its one record is its step of `decisions.md`, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states, and a row of `gaps.md` missing for it is no finding. In a pane, where no step is written, a row whose `answerer:` opens with `the person` holds it.",
+      "An act that leaves the machine, which the cell names as the person's, is no run. Its one record is its step of `decisions.md`, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states, in a pane too, whose chain command writes the step, and a row of `gaps.md` missing for it is no finding. Where a pane's session made the build itself, which hands Owlery no answer, a row whose `answerer:` opens with `the person` holds an act the build left.",
       "**A handover and a fixed decision are compared word for word, and a difference is a finding where it changes behaviour.** A handover is an `H<n>` row of `frame/design.md` *Data & interfaces*, and a fixed decision is a `chosen` row of `frame/plan.md` *Alternatives considered*.",
       "A difference is a finding where it changes behaviour, as stage 2 above defines it, or where it puts a subject's logic outside the module the frame gave it, and a nit otherwise.",
       "**A choice the frame leaves is judged as code.**",

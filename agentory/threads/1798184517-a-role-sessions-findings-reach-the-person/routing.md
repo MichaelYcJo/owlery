@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2015-a-role-sessions-findings-reach-the-person |
+| Branch | fix/2015-a-put-off-finding-is-sorted-by-its-cost |
 
 Answered 2026-12-25 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
@@ -23,3 +23,7 @@ The owner's words that hand this work over, verbatim, all of 2026-12-25: "0.20.0
 The frame is drawn while release 0.20.0 is built and reviewed. Nothing of this work merges into `release/next` before `v0.20.0` is tagged.
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*).
+
+## The second part
+
+The first part, phases 1 to 4, merged into `release/next` as pull request #2068 for release 0.21.0. Phases 5 and 6 go on in release 0.22.0 on the branch the table names, with the same answers. The owner's words that hand it over, verbatim, of 2026-12-27: "그다음 0.22.0, 0.23.0, 0.24.0, 0.25.0, 0.26.0도 차례로 태그까지 쭉 진행해줘. 방식은 agentic이고, release/next 병합, 정리, main 병합, 태그까지 모두 맡길게. 이 범위는 다시 묻지 마." (take 0.22.0 to 0.26.0 through their tags one after another; the way is agentic, and the merge into release/next, the settle, the merge into main and the tag are all yours; do not ask again about these). Nothing of it merges into `release/next` before `v0.21.0` is tagged.

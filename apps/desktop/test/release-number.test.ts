@@ -18,6 +18,7 @@ import { type CloseWorkItem, closingIssues, codeSpan, pullRequestBody } from "..
 import { NUMBER_SAYS, TEXT_LEFT_OUT, WORD_REFUSED, closeChangesOf, closeNumberOf, numberOwed, numberParagraph, numberPrompt, renameLine, renameOwed, renamedDescription, tagsRefusal, wordRefusal } from "../src/daemon/release-number";
 import { type Release, type ReleaseAnswers, type TakenNumber, releaseMergeWords, takesWord, waitsForWord } from "../src/shared/protocol-release";
 import { BODY_BYTES, PROPOSAL_ISSUES, changesShown } from "../src/daemon/release-proposal";
+import { SIGN_SAYS, seenText } from "../src/shared/unseen-text";
 
 const F = "```";
 const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F].join("\n");
@@ -68,6 +69,14 @@ describe("the set of changes of a close", () => {
       { reference: "#51", title: "fix: a word", labels: [], state: "merged", text: "" },
     ]);
     expect(set[2]?.text).toBe(`${"a".repeat(1000)}\n\n(Owlery cut this text at the last line end inside its first 4000 bytes: the pull request's description holds 5001 bytes.)`);
+  });
+
+  it("gives a pull request's title and description with a sign in the place of what a person cannot see, and the prompt says once what a sign stands for (#2044 S5)", () => {
+    const set = closeChangesOf([{ number: 52, title: "feat: a\u200B review", body: "What it gives.\u{E0072}\u{E0075}" }]);
+    expect(set).toEqual([{ reference: "#52", title: "feat: a⟨U+200B⟩ review", labels: [], state: "merged", text: "What it gives.⟨U+E0072 and 1 more⟩", signed: true }]);
+    const { shown } = numberPrompt({ checkout: "/repo/main", changes: set, lastTag: null, planned: "0.15.0", held: [] });
+    expect(seenText(shown)).toBe(shown);
+    expect(shown.split(`\n${SIGN_SAYS}\n`)).toHaveLength(2);
   });
 
   it("gives each change past the bound its title and a sentence that its text is left out (H3)", () => {

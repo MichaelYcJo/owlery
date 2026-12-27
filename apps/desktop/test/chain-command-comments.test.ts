@@ -179,7 +179,7 @@ describe("the pass of a batch of line comments in a pane", () => {
     // A record of the work item's directory the pass corrected and left, as its definition gives it to, is committed with the batch's record (round 4 of #147).
     write(on.repo, `${DIRECTORY}/gaps.md`, READING_MEMO);
     const recorded = await on.said<{ recorded: string; batch: number; commit: string }>(["comments", full, "--by", "agent-crafter"]);
-    expect(recorded).toEqual({ recorded: "comments", batch: 1, commit: head(on.repo) });
+    expect(recorded).toEqual({ recorded: "comments", batch: 1, commit: head(on.repo), left: [] });
     expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record the fix pass of line comments, batch 1", body: "AICD-Routing: 1795388700-greet\nAICD-Built-By: agent-crafter", paths: [`${DIRECTORY}/gaps.md`, RECORD] });
     expect(readBatchRecord(readFileSync(file, "utf8")).comments.map(({ number, close }) => [number, close?.verdict, close?.commit, close?.answer])).toEqual([
       [1, "fixed", fix, null],
