@@ -27,7 +27,8 @@ state: open
 unverified: 4
 item: A1 to A5 on the real path, the first two Done when items of #2050: the built app, a work item whose branch holds a build, and a Claude Code pane of it. (1) Ask the session to leave an agent in the background that runs one silent command of a minute and then ends; press the start the view offers during the silence: it is refused with the sentence that names the agent. The agent's tool call sets the pane to working, so to see the refusal beside a pane that reads finished, ask the session a short question during the silence and press once its answer ended. (2) After the agent's end and the turn that follows it, press again: the chain starts; stop it. (3) Leave another agent, stop it in the pane from /tasks, let the session's own turn end, and press: the chain starts; stop it. (4) Leave a third, close the pane and press: the chain starts; stop it. Bound: 30 minutes, with the build of the app
 answerer: before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*
-state: open
+state: closed
+closure: ran `<scratch>/run.sh` at `4a676f15356ca8b07b5ad28f7e96938768b6a23e`: exit 0, every point held. The app was built at `4c493b42e`, after which only this work item's records changed, and the session was Claude Code 2.1.341. The start was refused beside a pane that read finished, with the sentence that names the agent, and it was taken once the agent had ended by itself, once it was stopped from /tasks, and once its pane was closed. Sending comments, staging and committing were held with the sentence that names the agent it started
 ```
 
 ## Not done
