@@ -152,8 +152,8 @@ export function walked(rows: Walk[]): void {
     while (met.length <= holds.length && w.merges().length === 0 && !Object.values(ENDS).includes(w.hold(c).held ?? "")) {
       const said = w.hold(c).held;
       met.push(spelt({ held: said }).held);
-      // A step left and a commit Owlery owes alone name no hold of the person's, as before.
-      expect(w.hold(c).personHold).toBe(said?.startsWith(UNREAD_1) ? "read" : said?.includes("the branch's last commit") ? "record" : undefined);
+      // A step left alone is the person's to take (#2016, H1), and a commit Owlery owes alone names no hold of the person's.
+      expect(w.hold(c).personHold).toBe(said?.startsWith(UNREAD_1) ? "read" : said?.includes("the branch's last commit") ? "record" : said === heavyUnreadSays({ heavy: 0, steps: 1 }) ? "step" : undefined);
       follows(w, c, commits === true);
       await c.until(() => (w.merges().length > 0 || w.hold(c).held !== said ? true : undefined));
       // The lists say at once what the worktree shows, and what the head holds beside it from the next judgment on.

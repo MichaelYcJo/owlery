@@ -663,7 +663,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", cleared]]);
   });
 
-  it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone of two remotes neither named origin, and keeps the pull request it found with no sentence of a hold (scenario 9)", async () => {
+  it("makes no merge where git cannot name the base the person chose as GitHub names it, as in a clone of two remotes neither named origin, and holds the pull request it found for the person, saying so (scenario 9, and H1 of #2016)", async () => {
     // The chain clears with no gh on its PATH, so its pull request stage stores no pull request, as a pane's chain leaves it.
     const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
@@ -688,7 +688,6 @@ describe("the pull request stage of a work item's chain", () => {
     expect(merges(stood.gh)).toEqual([]);
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", base: "release/x", personHold: "local", heldForPerson: true });
     expect(c.workItem(a.id)?.pullRequest?.held).toMatch(/^Owlery cannot tell how GitHub names the base the person chose the merge into, as the clone has the remotes fork and mirror, none of them named origin/u);
-    expect(c.workItem(a.id)?.state).toMatchObject({ is: "waiting", why: "merge" });
   });
 
   it("keeps on the pull request the hold of a merge GitHub refused across the watch's reads, asks that merge once with --match-head-commit at the head, asks it again once the checks changed, and clears the hold once it went through (scenario 9)", async () => {

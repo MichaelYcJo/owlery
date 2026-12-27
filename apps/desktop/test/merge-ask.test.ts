@@ -131,7 +131,7 @@ describe("the watch's last look and its merge", () => {
 describe("what the daemon holds of a merge, judged again as the last thing before the call (#2031)", () => {
   const HEAVY = { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" } as const;
 
-  it.each<[string, (w: World) => unknown, string, "read" | undefined]>([
+  it.each<[string, (w: World) => unknown, string, "read" | "into"]>([
     [
       "a heavy decision came into the worktree's record that the person has not read",
       (w) => {
@@ -141,7 +141,7 @@ describe("what the daemon holds of a merge, judged again as the last thing befor
       heavyUnreadSays({ heavy: 1, steps: 0 }),
       "read",
     ],
-    ["the person took the base for merges of their own", (w) => w.c.asked({ type: "setRepository", requestId: 1, id: 1, personMerges: ["release/*"] }), "Owlery never merges into release/x, which matches release/* of the branches you merge.", undefined],
+    ["the person took the base for merges of their own", (w) => w.c.asked({ type: "setRepository", requestId: 1, id: 1, personMerges: ["release/*"] }), "Owlery never merges into release/x, which matches release/* of the branches you merge.", "into"],
   ])("asks no merge of the watch, and says why, where %s while GitHub answered the look's own read of the base, and the head did not move", async (_what, meanwhile, says, personHold) => {
     const w = await looking("base-again-held", "running-2");
     await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));

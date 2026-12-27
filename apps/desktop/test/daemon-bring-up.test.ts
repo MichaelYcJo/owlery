@@ -712,7 +712,24 @@ describe("the turn of a base among the delegated work items that wait on its tip
     expect([first?.state, held === undefined ? first?.held : first?.held?.slice(0, held.length), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", held, []]);
   });
 
-  it("frees the turn at the read an error ends while it judges the holder's merge, as where the clone lost the remote of the holder's base and no other is named origin, which the log says, and merges the base into the other, whose base another remote holds, at that read (S4)", async () => {
+  it.each([
+    [
+      "that finds no name on GitHub for the holder's base, as where the clone lost its remote and no other is named origin, which is a hold of the person's and no error (#2016, H1)",
+      (w: Awaited<ReturnType<typeof waiting>>) => {
+        git(w.made.repo, "remote", "remove", "origin");
+        // The stand-in for `gh` reads the bare remote under the name `origin`, which git then takes for an address and no remote.
+        git(w.made.repo, "config", `url.${w.remote}.insteadOf`, "origin");
+      },
+      `as the clone has the remotes fork and upstream, none of them named origin, and the work item's base branch ${STORED_BASE} is on none of them`,
+      () => [],
+    ],
+    [
+      "an error ends while it judges the holder's merge, as where git reads nothing in the holder's worktree, which the log says",
+      (w: Awaited<ReturnType<typeof waiting>>) => writeFileSync(join(w.first.worktree, ".git"), "gitdir: nowhere\n"),
+      null,
+      (id: number) => [`the merge of work item ${String(id)} was not read: git did not list the clone's remotes`],
+    ],
+  ])("frees the turn at the read %s, and merges the base into the other, whose base another remote holds, at that read (S4)", async (_, lose, holds, logged) => {
     const w = await waiting("false", { "other.txt": "Other work\n" }, (made, remote, items) => {
       for (const name of ["fork", "upstream"]) git(made.repo, "remote", "add", name, remote);
       git(made.repo, "fetch", "--quiet", "upstream");
@@ -720,15 +737,18 @@ describe("the turn of a base among the delegated work items that wait on its tip
     });
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
     await w.c.chain(w.first.id, "rested");
-    git(w.made.repo, "remote", "remove", "origin");
-    // The stand-in for `gh` reads the bare remote under the name `origin`, which git then takes for an address and no remote.
-    git(w.made.repo, "config", `url.${w.remote}.insteadOf`, "origin");
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     cleanups.push(() => log.mockRestore());
+    lose(w);
     w.c.send({ type: "readLists", requestId: 7 });
     await w.c.until(() => w.merged(w.second));
     expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
-    expect(log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith(`the merge of work item ${String(w.first.id)} was not read: `))).toEqual([`the merge of work item ${String(w.first.id)} was not read: the clone has the remotes fork and upstream, none of them named origin, and the work item's base branch ${STORED_BASE} is on none of them, so Owlery cannot tell which to push to`]);
+    // The lost remote took the base's branch with it, so the inspection the merge of the base passed over reads as cleared no more, and the hold stands with no wait of the line.
+    if (holds !== null) {
+      const read = await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held?.includes(holds) === true ? w.c.workItem(w.first.id) : undefined));
+      expect([read.pullRequest?.heldForPerson, read.pullRequest?.personHold, read.inspection?.state]).toEqual([true, undefined, "lapsed"]);
+    }
+    expect([...new Set(log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith(`the merge of work item ${String(w.first.id)} was not read: `)))]).toEqual(logged(w.first.id));
     expect(w.gh.calls().filter((call) => call.startsWith("merged "))).toEqual([]);
   });
 
