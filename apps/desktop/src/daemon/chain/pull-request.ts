@@ -146,7 +146,9 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * `tip`, since the daemon can merge those commits into the branch; one whose
  * comparison was not read is not, as it says nothing of what the head lacks.
  * Each hold says who ends it, and `heldForPerson` marks the ones only a
- * person's act ends, which a build that waits for this merge reads
+ * person's act ends, but for a request for changes, an unread heavy decision
+ * and a record that does not read, which `changes` and `personHold` say; it is
+ * what a build that waits for this merge reads
  * (`shared/line-state.ts#withLineStates`). A hold that a later read, a check
  * under way, the bring-up of the branch or a commit Owlery owes ends by itself
  * carries no mark, and the hold of a release's close carries the one

@@ -132,7 +132,8 @@ export class BringUpSubject {
    * pull request's sentence in each of these, separated by one space, where
    * it says one. A base the clone holds no branch of, a start that was refused
    * and one made before at the same head and commit are marked as the person's
-   * (`BringUp.heldForPerson`), since a later read alone changes none of them.
+   * (`BringUp.heldForPerson`), since no read changes the first and the last,
+   * and a refused start is marked until the next read tries it again.
    * Where no work item is named ahead and `unread` says that no
    * read has said what became of a merge Owlery asked for into the base
    * (`merge-turns.ts#unreadSays`), nothing starts either, and the pull request

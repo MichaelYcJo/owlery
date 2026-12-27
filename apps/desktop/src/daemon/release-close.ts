@@ -74,9 +74,10 @@ function holding({ pullRequest }: CloseWorkItem): string {
  * these that does not hold, in that order: the work, the open pull requests,
  * the settle (`closeSays.settleWaits`), the version
  * (`closeSays.versionWaits`). An archived work item holds nothing. Each is
- * the person's to end (`heldForPerson`), the work among them, since the hold
- * leaves out the merges the person gave Owlery, but where the
- * repository's setting has a settle bring what the close waits for: a
+ * the person's to end (`heldForPerson`), the work among them, since a release
+ * that holds leaves out the merges the person gave Owlery, and the mark of one
+ * that does not hold is read by nothing (`release-hold.ts#mergeHold`), but
+ * where the repository's setting has a settle bring what the close waits for: a
  * directory it removes, or a move of the version files.
  */
 export function closeOwed({ branch, number, workItems, openPullRequests, unsettled, settles, version }: CloseFacts): CloseOwed {

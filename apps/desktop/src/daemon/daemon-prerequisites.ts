@@ -380,8 +380,8 @@ export class PrerequisitesSubject {
    * through one `take-base.ts#baseHoldsRead` for the read, which fetches a
    * remote's base once where it does not, and a fetch that failed gives its
    * reason to the sentence (`HoldBase.fetchFailed`). GitHub is asked last, and
-   * only of the issues that hold the build by then, whatever the daemon holds
-   * of them (`Hold.asks`), all at once: its answer can give a closing commit
+   * only of the issues that hold the build by then and the others on a ring
+   * with them, whatever the daemon holds of them (`Hold.asks`), all at once: its answer can give a closing commit
    * the base holds, by the same read of the base, and can show another ring,
    * whose issues are then asked too. Where the hold passes on
    * a merged pull request that names no merge commit (`Hold.unnamed`), a

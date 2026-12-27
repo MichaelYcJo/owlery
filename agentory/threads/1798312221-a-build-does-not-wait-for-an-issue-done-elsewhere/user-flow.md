@@ -25,7 +25,7 @@ flowchart TD
     waits --> other
     other -- "yes" --> asks
     other -- "no" --> ends
-    ends -- "no: nothing here works on one of them, or only you can move that work on" --> needs
+    ends -- "no: nothing here works on one of them, its work item stopped, their plans wait for each other, or only you can move that work on" --> needs
     ends -- "yes, also while the work item that goes on with it here waits for you on its own line" --> works
     asks --> view
     needs --> view

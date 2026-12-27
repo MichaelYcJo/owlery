@@ -78,7 +78,7 @@ export interface WaitedIssue {
   says: string;
   /** True where nothing on this machine ends the wait for the issue, so the work item's line waits for the person (`line-state.ts#lineState`), and absent otherwise. The hold sets it on each issue but one that carries `workItems` (`daemon/prerequisite-hold.ts#prerequisiteHold`), and each list a client is sent sets it on one of those too while none of its `workItems` goes on (`line-state.ts#withLineStates`). A daemon of an earlier build sends no such field, and drops it at its load. */
   person?: true;
-  /** The ids of the work items here whose own progress can end the wait: those of the issue that have not merged, stopped, ended or been put away, where the issue stands on no ring of plans. Whether one of them goes on is read from its own line, anew for each list. Absent on an issue with none, and from a daemon of an earlier build, which drops it at its load. */
+  /** The ids of the work items here whose own progress can end the wait: those of the issue that have not merged, stopped, ended, been put away or had their pull request closed, where the issue stands on no ring of plans. Whether one of them goes on is read from its own line, anew for each list. Absent on an issue with none, and from a daemon of an earlier build, which drops it at its load. */
   workItems?: number[];
 }
 
