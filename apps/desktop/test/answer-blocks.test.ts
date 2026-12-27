@@ -71,10 +71,19 @@ describe("a block of a stage's answer (#2059)", () => {
     ["a longer fence that never closes", (block) => `\`\`\`\`text\nnode archive.mjs\n\n${block}`],
     ["a longer fence that never closes, in a list", (block) => `- \`\`\`\`text\n  node archive.mjs\n${behind(block, "  ")}`],
     ["two fences of the other character that never close", (block) => `~~~~text\n~~~text\n${block}`],
-    ["a line of more list marks than a line's marks are read", (block) => `${"- ".repeat(100_000)}x\n\n${block}`],
-    ["a heading that holds a long run of spaces", (block) => `# The log${" ".repeat(200_000)}#1\n${block}`],
-    ["more fences that never close than one reading for each would end on", (block) => `${"```text\n".repeat(50_000)}${block.replaceAll("```", "~~~")}`],
   ])("is read below %s (S2)", (_what, place) => at(place, "read"));
+
+  // A reading whose time grew with the square of the text would not end within a case's bound.
+  it.each<Place>([
+    ["a line of list marks", (block) => `${"- ".repeat(100_000)}x\n\n${block}`],
+    ["a list many levels deep and then empty lines", (block) => `${Array.from({ length: 190 }, (_, depth) => `${"\t".repeat(depth >> 1)}${depth % 2 === 1 ? "  " : ""}- a\n`).join("")}${"\n".repeat(1_000_000)}${block}`],
+    ["a heading that holds a run of spaces", (block) => `# The log${" ".repeat(200_000)}#1\n${block}`],
+    ["a line of backticks", (block) => `${"`".repeat(1_000_000)}x\`\n${block}`],
+    ["links that never close", (block) => `${"[a](".repeat(200_000)}\n${block}`],
+    ["fences that never close", (block) => `${"```text\n".repeat(50_000)}${block.replaceAll("```", "~~~")}`],
+    ["comments that never close", (block) => `${"<!-- a\n".repeat(50_000)}${block}`],
+    ["lines of HTML that each leave a comment open", (block) => `${"<p><!-- a\n".repeat(50_000)}${block}`],
+  ])("is read below a long text of %s (S2, S10)", (_what, place) => at(place, "read"));
 
   it.each<Place>([
     ["a comment that closes", (block) => `<!--\n${block}-->\n`],
@@ -94,10 +103,11 @@ describe("a block of a stage's answer (#2059)", () => {
   });
 
   it("is given with its opener's line in the answer and its own lines, whatever its kind, below empty lines and text that is read again", () => {
-    const answer = `# The build\n\n\n\n- \`\`\`\`text\n  node\n\n\n  > ~~~aicd\n  > step: 1\n  > ~~~\n\n${ASK}`;
+    const answer = `# The build\n\n\n\n- \`\`\`\`text\n  node\n\n\n  > ~~~aicd\n  > step: 1\n  > ~~~\n\n- <!-- the log\n  \`\`\`aicd\n  step: 2\n  \`\`\`\n\nIt runs a --> b.\n\n${ASK}`;
     expect(answerBlocks(answer)).toEqual([
       { line: 9, lines: ["step: 1"] },
-      { line: 13, lines: ASK.split("\n").slice(1, -2) },
+      { line: 14, lines: ["step: 2"] },
+      { line: 20, lines: ASK.split("\n").slice(1, -2) },
     ]);
   });
 });
