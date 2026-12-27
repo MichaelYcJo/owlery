@@ -55,6 +55,12 @@ function readRefusedLinesAgain(workItem: WorkItem, now: Asked): void {
   if (refused && asked.moved) askFinding(asked.workItemId, asked.opening);
 ```
 
+```aicd
+verdict: fixed 19efbf153
+answer: One unit now decides which refused asks are made again, `shared.ts#asksAgain`, on what `holdAtAsk` notes at the ask, and the tree, the open file, a workflow file's draft, the list, a file's lines, a finding's file with its fix and the inspection sheet all ask it; the three copies of that decision in `file-tree.ts`, `files-view.ts` and `workflow-edit.ts` are gone, each of whose items `asksAgain` keeps: the reason compared with the one at the ask, a change seen while the ask is on its way noted, one ask after each refusal, and what was read left alone. `38f4c1e44` holds the change, and `19efbf153` adds that a file's lines whose refusal is drawn after the list that tells of the return are asked for again at once, since no later list need come. The two cases of #2087 are "reads again the lines of each file that were refused while the work item's folder was gone" in `changes-place.test.ts` and "reads again, once the work item's folder is back and with no press" in `diff-view.test.ts`, the second for the file with its fix and for the fix alone; each failed with the sources of `b23f05d27`. Of the mutants of `shared.ts` (2), `finding-view.ts` (4) and `diff-view.ts` (5) none survives at HEAD: the condition on a waiting ask survived and was taken out of the code, and "every file is asked for again at a change of the reason" survived until the case A13 of `changes-place.test.ts` counted the reads of lines too. The evidence's `git grep` prints `apps/desktop/src/daemon/chain/settlement.ts`, `apps/desktop/src/daemon/daemon-pull-request.ts`, `apps/desktop/src/daemon/leftover-ends.ts` and `docs/architecture.md`, each on a question, a pull request or a process and none on a read of a worktree, and this round record. The second bullet of `gaps.md` *Not done* and the sentence of `changelog.md` are taken out, and both editions of `docs/product.md` say what the Changes tab and the sheet read again. Cases that drive another program: `apps/desktop/test/changes-place.test.ts` "reads again the lines of each file that were refused": the move of the folder away stands on the asks of the lines held in the page, shown reached by the wait for "the lines of the files near the screen asked for"; the lists given to the page once more and the move back stand on every ask answered and refused with the list that says that the folder is gone, shown reached by the wait for "the lines refused again once a list said that the folder is gone"; the last count of lists stands on the lines drawn and no read on its way, shown reached by the wait for "the lines drawn once the folder is back" and by `read`; `apps/desktop/test/changes-place.test.ts` "draws the list once the work item's folder came back": the count of the reads stands on the list that says that nothing holds the work item, shown reached by `holds(false)`; `apps/desktop/test/diff-view.test.ts` "reads again, once the work item's folder is back and with no press": the press of the finding's place stands on the sheet drawn, shown reached by the wait for "the finding's place as a button"; the move away stands on the reads held in the page and each other one answered, shown reached by the wait for "the reads the folder goes under held back, and each other one answered"; the read of the refusals and the move back stand on the refusals drawn and no read on its way, shown reached by the wait for "the refusals in their halves, with no read on its way"; the counts and the status line stand on the file and the fix drawn, shown reached by the wait for "the finding's file and the fix's diff once the folder is back"
+location: `apps/desktop/src/renderer/shared.ts`, `apps/desktop/src/renderer/file-tree.ts`, `apps/desktop/src/renderer/files-view.ts`, `apps/desktop/src/renderer/workflow-edit.ts`, `docs/product.md`, `docs/product.ko.md`
+```
+
 ### 2. The inspection sheet answers with what a git said that found no folder: that the head holds no such record, or "spawn git ENOENT"
 
 ```aicd
@@ -102,6 +108,12 @@ Where the release is not to take this finding or the next one, the words that ch
 // In `readBackRecords` and `readRecordFile`, `this.record.placeOf(held)` and the `standing` line under it go, and what follows them, up to the message each sends, is the `read` handed to `this.atPlace(held, async (place) => …)`, which returns that message. `readRecordFile` returns null where the daemon closed, and then sends nothing.
 ```
 
+```aicd
+verdict: fixed c35028e8b
+answer: Both reads of the sheet go through `daemon-reads.ts#ReadsSubject.atRecords`, which gives the read to `whileStanding` with the sentence of the sheet, unless the records' place is the repository's own folder, whose read the worktree does not touch; each turn looks for the place anew, so a record is read where it has a place by then. The two parts the round did not run are run now: the lists tell that the folder is gone before the refusal is sent, by `ReadsSubject.tellGone`, which moved there from `daemon-wiring-changes.ts` so that the diffs, the drafts and the sheet share it; and `sheet.ts#showBack` asks again for the records and for each record shown under a line that was refused, by the `asksAgain` of finding 1. In place of the round's own loop in `atPlace` stands `whileStanding`, which keeps its items: the place looked for at each turn, the bound of the turns, the refusal in the sheet's words, and a read from the repository's folder that a missing worktree does not refuse. The race cases are S3 of `daemon-gone-reads.test.ts` for "the words of a git that found no folder" and "the head without the record", where a stand-in git moves the worktree away once it answered `rev-parse` and before the daemon has the answer, and S4 for the record, where the look of the lists at the folder is held until the case put it back. Of the seven mutants of `daemon-reads.ts` and the five of `sheet.ts` none survives at HEAD: "a record that was read is asked for again" survived until `da82ee8bb` had the case show a record while nothing held the work item. What stays is named in `gaps.md` *Not done*: where the folder stays gone and the branch gave the records a place meanwhile, no reason changes and the sheet asks again only once its tab is left and entered. Cases that drive another program: `apps/desktop/test/inspection-sheet-view.test.ts` "asks again for its records, and for a record shown under a line": the moves of the folder stand on the refusal drawn, shown reached by the wait for "the refusal in the sheet's place" and the wait for "the refusal under round 1's line"; the press of "Show the record" stands on the sheet drawn, shown reached by the wait for "the sheet once the folder is back"; the count of the asks stands on the second refusal given, shown reached by the wait for "the record refused again, as the folder is gone"; the look at the record that stood stands on the lists of both moves, shown reached by `moves`; none in `apps/desktop/test/daemon-gone-reads.test.ts`: a daemon in the case's own process, whose answers and lists each read waits for
+location: `apps/desktop/src/daemon/daemon-wiring-changes.ts`, `apps/desktop/src/daemon/held-told.ts`
+```
+
 ### 3. A folder above the worktree that goes and comes back within one read leaves the answer git's failure, and tells no list
 
 ```aicd
@@ -141,6 +153,11 @@ function placedAnew(before: Placed | null, after: Placed): boolean {
 }
 ```
 
+```aicd
+verdict: fixed 38f4c1e44
+answer: `placedAt` reads the times of the worktree and of each folder above it up to the disk's top, from the folder a link stands for, and `placedAnew` sees a move where two neighbours both changed, as the round gave it. The case "is made again where %s went and stands again before the answer" in `while-standing.test.ts` holds it for the folder it stands in, for a folder further above and for the folder a link stands for, whose read does the rename itself, so nothing else runs in the window; the folder of each case stands one deeper, so another file's temporary folder moves neither time. All five mutants of `diff-reads.ts` are red. The evidence's `git grep` prints `trail/phases/phase-1.md` and this round record. The sentence of `trail/phases/phase-1.md` that opens "What the sign does not see is a folder further above the worktree" and the one after it are true of that phase's commit and false of HEAD, where such a move is seen and the read is made again. The last sentence of the head comment of `whileStanding`, the bullet of `gaps.md` and the sentence of `changelog.md` are taken out. Cases that drive another program: none in `apps/desktop/test/while-standing.test.ts`: a unit called in the case's own process
+```
+
 ### 4. A read of a worktree whose attributes the disk refuses is never answered, and sends every client a list at each turn
 
 ```aicd
@@ -161,6 +178,11 @@ Finding 3's `placedAt` closes it, since both sides then ask `existsSync`: the re
     // Whether it stands is asked as the lists ask it, so the two cannot differ for good.
     return existsSync(worktree) ? { own: -1n, above: -1n } : null;
   }
+```
+
+```aicd
+verdict: fixed 38f4c1e44
+answer: `placedAt` answers whether the worktree stands as the lists ask it, by `existsSync`, where the disk refuses the times of it or of a folder above, so the read is made once and no list is sent. The case "is made once, and tells no list, where the folder stands and the disk refuses its times" in `while-standing.test.ts` holds it, with `statSync` refusing both looks at the folder; `chmod` with a permission entry starts a process, which a case of the layer `logic` may not. The mutant that calls such a folder gone is red. Where the times are refused, a move of the folder within one read is not seen, and the read answers as it did before this work.
 ```
 
 ## Confirmations

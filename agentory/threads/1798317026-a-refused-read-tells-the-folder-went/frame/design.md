@@ -6,7 +6,7 @@ The tree as read at `060c452a2`.
 
 The window asks a refused read of a work item's worktree again only where the reason a hand act is held, `handHeld`, moves between two lists. The daemon tells its lists of a folder that went or came back at its read of the counts, every 3 seconds. Where a folder goes and comes back between two of those reads, no list says so, and what the window read meanwhile stays: the tree is refused, the open file takes no typing, and the reading of a workflow file is not made again, until something else of the work item changes.
 
-1. **A read the daemon refuses because the worktree's folder is gone has the lists tell it** (S1, S2). The next read of the counts then tells the folder's return, and the window asks again. The readers are those `apps/desktop/src/daemon/daemon-diffs.ts` and `apps/desktop/src/daemon/daemon-workflow-drafts.ts` answer.
+1. **A read the daemon refuses because the worktree's folder is gone has the lists tell it** (S1, S2). The next read of the counts then tells the folder's return, and the window asks again. The readers are those `apps/desktop/src/daemon/daemon-diffs.ts` and `apps/desktop/src/daemon/daemon-workflow-drafts.ts` answer, and the two reads of the inspection sheet in `apps/desktop/src/daemon/daemon-reads.ts`. The window asks each of them again by one unit, `apps/desktop/src/renderer/shared.ts#asksAgain`, the lines of a file in the Changes tab and a finding's file among them (#2087, folded after round 1).
 2. **A read whose folder went under it is never answered with what a git without a folder said** (S3, S4). It is refused as a read of a folder that is gone, or made again where the folder stands.
 3. **The case S12 of `apps/desktop/test/workflow-edit.test.ts` ends once the list of its own commit came** (S6), so that the list does not reach the next case.
 
@@ -20,7 +20,7 @@ The window asks a refused read of a work item's worktree again only where the re
 
 | Scenario | Given / When / Then | Verifiable how |
 |---|---|---|
-| S1 a refused read tells the lists | Given a work item's folder that went and no read of the counts since, when a client asks the tree, a file or a workflow draft's reading of it, then the client is refused with the sentence of today, and every client is sent a list that says the folder is gone | a case of the layer `daemon` for each of the three, with the daemon's own read a minute away, red without the change |
+| S1 a refused read tells the lists | Given a work item's folder that went and no read of the counts since, when a client asks the tree, a file, a workflow draft's reading, the list of changes, a file's lines, a finding's file or a record of the inspection sheet of it, then the client is refused with the sentence of today, and every client is sent a list that says the folder is gone | a case of the layer `daemon` for the tree, the file and the draft and for the sheet's two reads, and one of the layer `app` for the window's part of a file's lines, with the daemon's own read a minute away, red without the change |
 | S2 the return is told | Given S1, when the folder is back and the daemon reads the counts, then a list says that nothing holds the work item, and the window has its refused reads again with no act of the person | the same case |
 | S3 the folder goes under a read | Given a read of a file, or of a draft, that has begun, when the folder goes before a git of the read starts, then the read is refused as in S1, and no answer says that the file is read-only or that the draft could not be read | a case with a git that moves the folder away, red without the change |
 | S4 the folder is back before the read ends | Given S3, when the folder stands again before the answer, then the read is made again and the answer is the one of the standing folder. Where the folder is back between the refusal and the look the lists are told by, the read is made again too, so no refusal goes out that nothing will take back | a case for each of the two orders, red without the change |
@@ -40,6 +40,7 @@ The work has no handover: it is one phase, and no message, file or setting chang
 | Rule | Document |
 |---|---|
 | A read that meets its work item's folder gone has the lists say so, and the window asks what was refused again once a list tells of the folder's return | `docs/product.md` and `docs/product.ko.md`, the item on a file edited in the Files tab, where it says what holds while the folder is gone |
+| The Changes tab and the inspection sheet read again what they could not read, once the reason that holds the work item has changed since | `docs/product.md` and `docs/product.ko.md`, the item on the tab "Changes" |
 
 ## Statements of a rewritten fact
 
