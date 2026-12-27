@@ -6,7 +6,8 @@
 unverified: 1
 item: The run on the real path of phase 1: in a scratch clone with the person's real gh, a build that names #1248, whose pull request #2058 merged into origin/release/next, starts and holds the base, and one that names #2006, which nothing closes, rests; nothing is written to GitHub. Bound: 25 minutes.
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
-state: open
+state: closed
+closure: ran `bash <scratch>/run.sh` at `c785ba0d45e7cdd8d55c3244f48ca703c537b4c4`: exit 0, 7 minutes with the build of the app, of the bound of 25. The build that names #1248 took the base in, with #2058's merge, and started the crafter, a stand-in; the one that names #2006 rested, its branch where it stood. The app read GitHub 6 times and asked for no write. Left unread: a chain at rest that starts again once its issue closes
 ```
 
 ```aicd
@@ -28,7 +29,8 @@ state: open
 unverified: 4
 item: The line of phase 2 on the real path, inside the run and the bound of row 1: in the inbox of the built app, the work item that names #2006 stands under "Needs you" and its line reads "Build waits for #2006".
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
-state: open
+state: closed
+closure: ran `bash <scratch>/run.sh` at `c785ba0d45e7cdd8d55c3244f48ca703c537b4c4`: exit 0, in the same run: the work item that names #2006 stood under "Needs you" and its line read "Build waits for #2006"
 ```
 
 ## Not done
