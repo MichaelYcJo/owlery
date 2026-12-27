@@ -17,6 +17,7 @@ Issues #2054, #2055 and #2050: three things could go wrong around the start of a
 
 - **Owlery starts no chain for a work item while an agent that the Claude Code session in one of its panes started still works, even where that session's own turn has ended.** Owlery says so when you press. The chain can start once the agent has ended, and closing the pane ends the agent.
 - **A running chain waits for such an agent before its next stage** and goes on by itself. Sending comments is refused while the agent works, and so are staging, committing and saving a file in the work item's view. Owlery commits your answers and a changed route once it has ended. Each of these says that a session of the work item, or an agent it started, is working.
+- **A chain that was to start by itself, such as a build whose wait has just ended, stops instead and says why.** Press "Continue chain" once the agent has ended.
 - **The Mac stays awake for such an agent too**, where "Keep awake" is set to "While an agent works".
 - **The refusal does not last for good.** It ends when the agent ends. Where the agent was stopped, it ends once the session's next turn has ended. It also ends when you close the pane or change its account, when its program ends, and when you clear the session or open another conversation in the pane. If you interrupt a turn, an agent that the session had not left in the background no longer counts, until its next tool call shows that it goes on.
 
