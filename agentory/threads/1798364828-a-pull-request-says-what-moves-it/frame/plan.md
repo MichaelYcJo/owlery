@@ -33,7 +33,7 @@ No phase gives a run to the orchestrator, so no bound is stated. What stays unru
 
 `pnpm --filter @owlery/desktop run screenshots` runs once in the work item, since its diff touches `apps/desktop/src/shared/` and `apps/desktop/src/renderer/`. The views of the scene's work items on "Direct, no records", on "Review only" and on the route judged direct lose a button or change a sentence, and their shots are the ones to open.
 
-Phase 1 merges alone, as a pull request of its own that closes #2064, where the work is cut. S18 then goes with phase 2.
+Phase 1 merges alone, as a pull request of its own that delivers #2064, where the work is cut. S18 then goes with phase 2.
 
 ## Overlap with the release
 
@@ -61,3 +61,4 @@ No migration, no new dependency and no new environment variable. `PullRequest.ma
 | | | | |
 | 2026-12-27 | What did the reading of the frame against the issue propose? Proposals 0, agree 0, agree with a change 0, reject 0 | the frame of this commit, as the framer handed it back | `skills/implement/frame-reading.md`, *The frame is read against the issue at the spawn* |
 | 2026-12-27 | Is each part of *What the daemon could do beyond the issue* taken? None is. They are lines of #2006, and opening a direct route's pull request at a press changes a rule the owner settled | none meets a condition of an issue | `docs/roadmap.md` *How a finding becomes an issue* |
+| 2026-12-27 | Does phase 1 (#2064) merge as a pull request of its own? No, unless #2016 slips past the release: it waits on the branch for phase 2, and one review and one inspection read both | what the body copies from the frame, `user-flow.md` among it, is said of both phases, and no other work item waits for phase 1 | `CLAUDE.md` *Work items across sessions and machines* |
