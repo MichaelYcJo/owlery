@@ -43,8 +43,8 @@ Out:
 | S3 the notification | Given S1, when the session's turn ends, then no notification says "Finished". It comes once, when the pane stops being at work | a case of `apps/desktop/test/view-notifications.test.ts` that compares the lists before, between and after |
 | S4 the window closes | Given a helper at work, when the person closes the window or quits Owlery with the plain Quit, then nothing is asked, the helper goes on, and the window shows the pane at work when it opens again | at the base: `apps/desktop/src/daemon/daemon-clients.ts` keeps the daemon while a pane's process runs; the run on the real path |
 | S5 the tab | Given a pane at work, then its tab carries the working mark, and its tooltip, its name to a screen reader and its item in "More tabs" say so. A pane that is not at work carries no mark | cases on the words, one case in the built app, and the screenshots |
-| S6 a helper's tool call | Given a session that waits for the person or whose turn ended, when a helper calls a tool, then the session's state, its question and its time stay as they were | cases of the new state module, and one on the daemon's lists |
-| S7 a helper asks the person | Given a helper that asks for a permission or asks a question, then the pane waits for the person with what the helper asks. When the helper goes on or ends, the pane takes back the state, the words and the time the session's own events gave it. A notification that follows the ask changes neither | cases of the new state module |
+| S6 a helper's tool call | Given a session that waits for the person or whose turn ended, when a helper calls a tool, then the session's state, its question and its time stay as they were. The same holds for each event that names an agent the session did not leave, whose end Claude Code can tell with no start before it: that end moves no state, puts nothing at work and ends no other agent's ask | cases of the new state module, one of them with the end of an agent that no event started, and one on the daemon's lists |
+| S7 a helper asks the person | Given a helper that asks for a permission or asks a question, then the pane waits for the person with what the helper asks. When the helper goes on or ends, the pane takes back the state, the words and the time the session's own events gave it. A notification that follows the ask changes neither. While the ask stands the helper has not ended, so the pane stays at work: its tab keeps the mark, and each act #2050 holds back stays held, with the sentence it has, that a session or an agent it started "is working" | cases of the new state module, and one on the daemon's lists that reads the pane's state beside the held act's sentence |
 | S8 the ask is cut | Given S7, when the person interrupts the turn or the session's next prompt comes, then the helper's ask no longer holds the pane | cases of the new state module |
 | S9 a press that closes panes | Given a pane at work, when the person closes it by any of the ways that close a pane, alone or with others, then the dialog opens first. For a pane whose session's own turn ended, it says that an agent the session started still works and that the close ends it. For one whose session works, it says what it says today. With no pane at work, it asks nothing, as today | cases of `apps/desktop/test/view-pane.test.ts`; at the base: "asks before a pane whose session is working closes" of `apps/desktop/test/terminal-basics.test.ts` |
 | S10 the other presses that end a pane | Given a pane whose session's own turn ended beside a helper, when the dialog of an archive, of a delete, of a repository's removal, of "Restart Daemon…", of "Quit Owlery Completely…" or of an update's restart names the pane, then it says beside the name that an agent of it still works. The dialog that changes the pane's account says that such an agent is cut with the turn | cases of `apps/desktop/test/view-removal.test.ts` and `apps/desktop/test/view-accounts.test.ts` |
@@ -89,7 +89,7 @@ None of these is in the work.
 
 ## Statements of a rewritten fact
 
-The searches ran on `d09214f37`. #2050 adds statements to the same documents and code, so the build runs them again once it has taken that work.
+The searches ran on `d09214f37`. #2050 adds statements to the same documents and code, so the build runs them again once it has taken that work. Those of its statements that this work makes false are R8's.
 
 ### R1 from whose events a pane's state is judged
 
@@ -211,11 +211,31 @@ git grep -n -E "tabSays|A pane's tab \||터미널 칸의 탭 \|" d09214f37 -- do
 | `docs/design.md` *Components and their states* "A pane's tab" and `docs/design.ko.md` *부분과 그 상태* "터미널 칸의 탭" | `rewritten` |
 | `apps/desktop/test/view-stage.test.ts` "tabSays", on a pane that is not at work | `stands` |
 
+### R8 what a pane shows beside an agent its session left
+
+*Scope* items 1 and 2 change it. #2050 adds these statements, so the searches ran on its branch, on 2026-12-27, and the build runs them in its own tree once that work is in it.
+
+```
+git grep -n -i -E "(reads?|shows?|shown|listed) (as )?finished|finished (meanwhile|before)|state the pane shows|change of the pane's state|끝난 것으로 보" -- docs apps/desktop/src apps/desktop/test
+git grep -n -i -E "next tool call" -- docs apps/desktop/src apps/desktop/test
+```
+
+| Statement | The build |
+|---|---|
+| `apps/desktop/src/daemon/chain-start-refusal.ts` "Why no chain starts for a work item while an agent that a pane's session of it started has not ended" | `rewritten`: "the session's own turn can have ended meanwhile" stands in place of "the pane can read finished meanwhile" |
+| `apps/desktop/src/daemon/pane-agents.ts` "The agents that a pane's session started itself" | `rewritten`: "the session's state is then finished" stands in place of "the pane then reads finished". Its words on an agent's next tool call stand, since they speak of the set |
+| `docs/architecture.md` *Overall layout* "An agent that a pane's session started counts as work until it ends" and its Korean edition, in "The pane then reads finished until the agent's next tool call" and in "The state the pane shows does not change with this" | `rewritten` |
+| `apps/desktop/test/daemon-pane-agents.test.ts` "is let go in the event of the agent's own end, where the pane read finished before it" | `rewritten`: the name of the case says it of the session's state |
+| `apps/desktop/test/chain-handover-pane.test.ts` "with no change of the pane's state" and "The pane was finished before the agent's end and stays so" | `rewritten`, in the same way |
+| `apps/desktop/test/pane-agents.test.ts` "counts an agent whose start was not told from its next tool call" | `stands`, since it speaks of the set |
+| the other statements the first search prints, on a stage, a build, an inspection, a pull request or a line with no agent beside it | `stands`, since none speaks of an agent a session left |
+
 ## Removes
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
 | The sentence that a pane's shown state does not change with its agents, so a pane can read finished while its agent counts, which #2050 adds | `docs/architecture.md` *Overall layout* and `docs/architecture.ko.md` *전체 구성* | The first row of `## Rule changes`. The build finds it once #2050's work is in the branch |
+| The words that a pane reads finished while an agent of its session works, in two comments that #2050 adds | `apps/desktop/src/daemon/chain-start-refusal.ts` and `apps/desktop/src/daemon/pane-agents.ts` | The words R8 gives for each |
 | A code of 1 made up for a process that a signal ended | `apps/desktop/src/daemon/adapters/claude.ts`, where its event `exit` is told | The signal's name on the event (S16, S17) |
 
 Framed 2026-12-27 by framer, before the build.
