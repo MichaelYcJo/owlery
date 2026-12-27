@@ -62,7 +62,7 @@ function standing() {
     readBranchNow: () => void seen.acts.push("read the branch"),
   };
   const follow = new BranchFollowSubject(uses);
-  return { repo, worktree, items, seen, follow, look: async () => (await follow.read(held[0]!, OLD, null), follow.goneOf(1)), says: () => follow.saysOf(held[0]!.item), written: () => seen.acts.filter((act) => act !== "sent the lists"), stands: () => follow.read(held[0]!, OLD, "a commit"), routing: () => readFileSync(join(worktree, ROUTING), "utf8") };
+  return { repo, worktree, items, seen, follow, look: async () => (await follow.read(held[0]!, items[0].branch ?? OLD, null), follow.goneOf(1)), says: () => follow.saysOf(held[0]!.item), written: () => seen.acts.filter((act) => act !== "sent the lists"), stands: () => follow.read(held[0]!, OLD, "a commit"), routing: () => readFileSync(join(worktree, ROUTING), "utf8") };
 }
 
 /** What a look keeps of a rename to `NEW` it did not take. */
@@ -257,6 +257,11 @@ describe("the sentence of a branch that is gone and was not followed", () => {
     expect(under(() => (item.pullRequest = { state: "merged" }), () => (item.pullRequest = { state: "closed" }))).toEqual([null, says]);
     expect(under(() => (of.seen.runs = { chain: true, works: false, paneStage: null }), () => (of.seen.runs = { chain: false, works: false, paneStage: null }))).toEqual([null, says]);
     expect(under(() => (item.branch = "renamed/in-the-window"), () => (item.branch = OLD))).toEqual([null, says]);
+    // The look for the other name begins a row of its own.
+    item.branch = "renamed/in-the-window";
+    await of.look();
+    expect([of.says(), of.follow.goneOf(1)]).toEqual([null, { branch: "renamed/in-the-window", reads: 1, found: null }]);
+    item.branch = OLD;
     of.stands();
     git(of.worktree, "branch", "-m", "waits");
     git(of.repo, "branch", OLD, "waits");
