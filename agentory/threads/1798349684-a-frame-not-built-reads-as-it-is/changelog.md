@@ -1,0 +1,22 @@
+# Changelog: the approval line reads a build and a frame from the work item's branch
+
+Issue #590. The approval line in a work item's view and preview could show a build where there was none: once the branch had merged its base, the base's commits counted at the crafter's place. The framer's place could say "Framed" of a frame that nobody had committed.
+
+**The crafter's place**
+
+- **The work item's records and merges of its base no longer count as a build.** A new work item whose branch has merged its base and holds no work yet reads "Not started" there, or "Your session" where your own session builds it.
+- **The number counts the branch's own commits that change something outside the records.** Commits of the base and merge commits are left out, so a number you have seen before can be lower now. Where a finished build has no commit to count, the place says "Built".
+- **The place does not look finished while the crafter's plan has a phase left.** The words of its mark, which you see under the pointer, then end in "not finished". This ends with the last phase, with the first review round, or once the pull request has merged.
+- **"Not read" says that Owlery could not read whether a build stands.** Until now the place showed a number or "Not started" there. An archived work item reads "Not read" once Owlery's background part has started again, or "Built" where Owlery knows of a review round, a passed gate, a verdict or a merged pull request.
+
+**The framer's place**
+
+- **A frame that nobody has committed no longer reads "Framed".** It does once a commit of the branch holds it. An uncommitted edit or deletion of that file then changes nothing at the place.
+
+**What still reads otherwise**
+
+- The crafter's place can say "Not started" of finished work whose base took it by hand: by a fast-forward, or by a squash that the branch then merged back. This happens where Owlery knows of no review round, passed gate, verdict or merged pull request.
+- Once the base branch is deleted, what the branch merged from it counts as the work item's own.
+- A frame that nobody has committed still reads "Framed" on an archived work item. On any other it does until Owlery has read the branch, and where git fails at that read.
+
+**Until the running Owlery has restarted on this build, its older background part still counts the base's commits and still reads an uncommitted frame as "Framed".**

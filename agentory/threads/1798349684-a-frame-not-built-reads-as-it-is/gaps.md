@@ -4,8 +4,8 @@
 
 ```aicd
 unverified: 1
-item: The suite over this phase's commits, beside the test files the phase ran
-answerer: the broad run: the orchestrator's broad run; the phase ran the files that name what it changed, and tests-reading.mjs prints nearly the whole suite for its paths
+item: The suite over the commits of both phases, beside the test files each phase ran
+answerer: the broad run: the orchestrator's broad run; each phase ran the files that name what it changed, and tests-reading.mjs prints nearly the whole suite for its paths
 state: open
 ```
 
@@ -16,3 +16,5 @@ state: open
 - A base that took a part of the branch by a merge commit while the branch went on: the number is that of the commits the base does not hold, so it falls. H1 of `frame/design.md` counts so, and a number over both parts would need the walk to the base's merge for each part.
 - A pane's chain started against a base other than the work item's own: whether a build stands is read against the base round 1's record names, and the number against the work item's own, so the number can hold commits of the other base. The mark is the chain's either way.
 - No view of the screenshot scene draws a crafter's place that is not finished with no stage of the crafter's running or failed. `apps/desktop/test/view-approval-line.test.ts` holds its words and its mark's class, which is the mark of a place not started.
+- Where git fails at the read of the frame at a head, the framer's place keeps what the worktree says until the head moves, as H2 of `frame/design.md` has it. The log says why.
+- A directory of records renamed in the worktree and not committed there: the head holds no directory of that name, so the framer's place stops saying "Framed" until a commit holds the new name. The chain reads the head's records by that name too. This was read in the code and not run.
