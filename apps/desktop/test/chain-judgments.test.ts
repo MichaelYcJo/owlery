@@ -739,9 +739,15 @@ describe("the weighing of a round's open `should` findings (#1790)", () => {
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("files an issue for each `should` it puts off itself where the session asked what they cost does not start, and the chain ends as it does with an answer (#2015 S16, S17)", async () => {
-    const adapter = roles({ proofer: finds([1, 2], [1, 2]) });
-    const silent: typeof adapter = { ...adapter, start: (options, listener) => (options.role?.role === "orchestrator" ? Promise.reject(new Error("the agent did not start")) : adapter.start(options, listener)) };
+  it.each(["does not start", "fails after it said a cost"])("files an issue for each `should` it puts off itself where the session asked what they cost %s, and the chain ends as it does with an answer (#2015 S16, S17)", async (how) => {
+    const adapter = roles({ proofer: finds([1, 2], [1, 2]), orchestrator: () => settlementBlock(2, "follow-up", "The note is hard to find.", "convenience") });
+    const silent: typeof adapter = {
+      ...adapter,
+      start: (options, listener) => {
+        if (options.role?.role !== "orchestrator") return adapter.start(options, listener);
+        return how === "does not start" ? Promise.reject(new Error("the agent did not start")) : adapter.start(options, (event) => listener(event.type === "result" ? { ...event, isError: true } : event));
+      },
+    };
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: silent });
     const a = workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
