@@ -72,7 +72,9 @@ describe("an event of an agent the session started", () => {
   it.each(["Agent", "Task", "Skill"])("answers by its start the session's own ask to use %s, so the session works from then on, through the calls of the agent (S6)", (tool) => {
     const at = told(PROMPT, { hook_event_name: "PermissionRequest", tool_name: tool }, NOTIFIED);
     expect(at.pane.shown).toEqual(asking(2, tool));
-    const works: StateNow = { state: "working", stateSince: 4, stateText: null, stateTool: null, stateQuestions: null };
+    // A call of an agent that works already is no answer to it.
+    expect(at.tell(by("a0", "PreToolUse", { tool_name: "Read" }))).toEqual(asking(2, tool));
+    const works: StateNow = { state: "working", stateSince: 5, stateText: null, stateTool: null, stateQuestions: null };
     expect(at.tell(by("a1", "SubagentStart"))).toEqual(works);
     expect([at.moved(), at.pane.turnRuns]).toEqual([true, true]);
     expect(at.tell(by("a1", "PreToolUse", { tool_name: "Read" }), by("a1", "PostToolUse", { tool_name: "Read" }))).toEqual(works);

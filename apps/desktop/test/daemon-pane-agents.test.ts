@@ -232,6 +232,16 @@ describe("the lists beside an agent of a pane's session", () => {
     expect(told()).toEqual(["Finished"]);
   });
 
+  it("say at once that an agent has ended which ended while the session's own turn runs (S2 of #2076)", async () => {
+    const { d, url, pane, paneIs, tell } = await withPane();
+    tell({ hook_event_name: "UserPromptSubmit", prompt: "Build it." }, { hook_event_name: "SubagentStart", agent_id: "a1" });
+    await paneIs("working");
+    const seenBy = async (): Promise<unknown> => (await (await client({ url, d }, cleanups)).message("ready")).sessions.find((session) => session.id === pane);
+    expect(await seenBy()).toMatchObject({ state: "working", agentWorks: true });
+    tell({ hook_event_name: "SubagentStop", agent_id: "a1" });
+    expect(await seenBy()).not.toHaveProperty("agentWorks");
+  });
+
   it("go on saying that an agent works which asks the person or is started again after its end was told, past the wait for its report (S2 and S7 of #2076)", async () => {
     for (const again of [{ hook_event_name: "PermissionRequest", agent_id: "a1", tool_name: "Bash" }, { hook_event_name: "SubagentStart", agent_id: "a1" }]) {
       const { d, pane, seen } = await leaving(["a1"]);

@@ -37,7 +37,7 @@ export class PaneState {
   private cut = false;
   /** What each agent of the session asks the person now, by the agent's id, the one that asked first at the front. */
   private readonly asks = new Map<string, StateNow>();
-  /** What a notification said that came with no ask beside it, until the next event of the session or of an agent. It can be of an agent whose ask an earlier event of that agent ended here. */
+  /** What a notification said, until the next event of the session or of an agent. It can be of an agent whose ask an earlier event of that agent ended here. */
   private notified: StateNow | null = null;
 
   /** What the pane shows: what the first agent that still waits for its answer asks, what a notification with no ask beside it said, or what the session's own events left. It is the same object for as long as nothing moved it. */
@@ -91,8 +91,8 @@ export class PaneState {
     const said = agentSaid(hookName, payload);
     const state = agentStateAfter(event, said.questions !== null, this.cut);
     if (event === "notification") {
-      // Beside an agent's ask it is of that ask, and a session that waits already goes on waiting as it did. The first of two is kept.
-      if (this.asks.size === 0 && this.own.state !== "waiting") this.notified ??= { state, stateSince: now, ...stateFields(said) };
+      // An agent's ask is shown before it, and the event that ends that ask ends it too. A session that waits already goes on waiting as it did. The first of two is kept.
+      if (this.own.state !== "waiting") this.notified ??= { state, stateSince: now, ...stateFields(said) };
       return;
     }
     if (state === this.own.state) return;
