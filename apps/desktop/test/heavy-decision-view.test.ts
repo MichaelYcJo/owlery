@@ -11,18 +11,26 @@
 // reaches GitHub and no shell of the person's starts.
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { READ_SAYS } from "../src/renderer/view/decisions";
 import { SHOWN_MS } from "../src/renderer/view/sight";
-import { BuiltApp } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
 import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
-import { cleanups, delegated, urlOf } from "./watch-merge-cases";
+import { delegated, urlOf } from "./watch-merge-cases";
+
+/** The app of the case. It has a hook of its own, since the one of `watch-merge-cases.ts` has Vitest's 10 s and the stop takes up to `STOP_MS`. The hooks run in the reverse order of their registration, so the app ends before that one removes the world. */
+let running: BuiltApp | undefined;
+afterEach(async () => {
+  const app = running;
+  running = undefined;
+  await app?.stop();
+}, STOP_MS);
 
 const HEAVY = "A later change moves every draft.";
 const WAITS = "A heavy decision waits for your read before the merge";
@@ -46,9 +54,7 @@ async function scene(first: string[]) {
   const shell = join(made.base, "login-shell");
   standIn(shell, `if [ ! -t 0 ]; then printf '\\n__owlery_path=%s\\n' '${dirname(gh.gh[0])}:/usr/bin:/bin'; exit 0; fi\nexec sleep 3600`);
   const app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { gh: gh.gh[0], writeRun: (runDir) => copyFileSync(file, join(runDir, "repositories.json")) });
-  cleanups.push(async () => {
-    await app.stop();
-  });
+  running = app;
   await app.evaluate(`(() => {
     window.__reads = [];
     window.__looks = 0;
