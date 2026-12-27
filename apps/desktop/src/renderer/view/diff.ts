@@ -7,6 +7,7 @@
 // module of this folder, it draws nothing.
 import type { BackRecords } from "../../shared/protocol-back-records";
 import type { DiffFileEntry, DiffSide, DiffSource, SubmoduleInside, TurnInfo } from "../../shared/protocol-diff";
+import { paneAtWork } from "../../shared/pane-at-work";
 import type { CommentPlace } from "../../shared/protocol-github";
 import type { SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -157,11 +158,13 @@ export function fileNotDrawnSays(body: { kind: "binary" } | { kind: "too-large";
 
 /**
  * The key of what the tab shows that the lists can move: the branch's head
- * and its changes, and the state of each pane of the work item, whose end of
- * a turn changes it. The tab reads its source again where the key moves.
+ * and its changes, and of each pane of the work item its state, whose end of
+ * a turn changes it, and whether the pane is at work, which ends later where
+ * an agent of the session outlives the turn. The tab reads its source again
+ * where the key moves.
  */
 export function changesKey(workItem: WorkItem, sessions: readonly SessionInfo[]): string {
-  return JSON.stringify({ head: workItem.commits?.[0]?.hash ?? null, changes: workItem.changes ?? null, panes: sessions.filter((session) => session.workItemId === workItem.id).map((session) => [session.id, session.state, session.stateSince]) });
+  return JSON.stringify({ head: workItem.commits?.[0]?.hash ?? null, changes: workItem.changes ?? null, panes: sessions.filter((session) => session.workItemId === workItem.id).map((session) => [session.id, session.state, session.stateSince, paneAtWork(session)]) });
 }
 
 /** The lines a finding's place names, first and last, from the line or the span its record writes after the colon, or null for a place with no line or one the window cannot read as lines. */

@@ -20,7 +20,7 @@ const CLAUDE_CODE: Record<string, AgentEvent> = {
  * maps to no event.
  */
 export function agentEventFor(hookName: string, payload: Record<string, unknown> = {}): AgentEvent | undefined {
-  if (hookName === "StopFailure" && typeof payload.agent_id === "string") return undefined;
+  if (hookName === "StopFailure" && agentOf(payload) !== null) return undefined;
   return Object.hasOwn(CLAUDE_CODE, hookName) ? CLAUDE_CODE[hookName] : undefined;
 }
 
@@ -48,6 +48,25 @@ const MOST_CHOICES = 8;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
+/**
+ * The id of the agent a Claude Code hook fired inside, which its input names
+ * as `agent_id`, or null for an event of the session's own. A version of
+ * Claude Code that names no agent sends an agent's events as the session's
+ * own, and they are read as such.
+ */
+export function agentOf(payload: Record<string, unknown>): string | null {
+  return isText(payload.agent_id) ? payload.agent_id : null;
+}
+
+/** How the prompt of a turn the session starts by itself opens: with the report of an agent it left in the background, or with the news that one ended (`test/fixtures/claude-background-agents.json`). */
+const CLAUDE_CODE_OWN_PROMPTS = ["<agent-message", "<task-notification"];
+
+/** Whether the input of a `UserPromptSubmit` holds a prompt the session gave itself, which a person did not type. A prompt that opens in no form known here is read as the person's. */
+export function promptsItself(payload: Record<string, unknown>): boolean {
+  const { prompt } = payload;
+  return typeof prompt === "string" && CLAUDE_CODE_OWN_PROMPTS.some((opens) => prompt.startsWith(opens));
+}
+
 /** The texts of the entry Claude Code writes into its session log when the person interrupts a turn: of a reply, and of a tool call. No hook event says so. */
 const CLAUDE_CODE_INTERRUPTED = ["[Request interrupted by user]", "[Request interrupted by user for tool use]"];
 
@@ -73,19 +92,27 @@ export function isInterruptionEntry(line: string): boolean {
 
 /**
  * What an event tells of the agents a session started itself: one started,
- * one ended, one goes on, or one goes on whatever becomes of the turn; the
- * session's turn ended and these still run, `idle` naming the ones that stay
- * with the session between their turns; or the session began anew. An agent
- * is named by its id.
+ * one ended, one goes on, one asks the person, or one goes on whatever
+ * becomes of the turn; the session's turn ended and these still run, `idle`
+ * naming the ones that stay with the session between their turns; or the
+ * session began anew. An agent is named by its id.
  */
-export type AgentsTold = { is: "started" | "ended" | "goes-on" | "outlives-turn"; agent: string } | { is: "turn-ended"; running: string[]; idle: string[] } | { is: "anew" };
+export type AgentsTold = { is: "started" | "ended" | "goes-on" | "asks" | "outlives-turn"; agent: string } | { is: "turn-ended"; running: string[]; idle: string[] } | { is: "anew" };
 
 /** The kinds of an entry of a `Stop`'s `background_tasks` that are an agent at work, and the kind that is listed for as long as it stays with the session, at work or not. A shell, a monitor and a cloud session are neither. */
 const CLAUDE_CODE_AGENTS = ["subagent", "workflow"];
 const CLAUDE_CODE_STAYS = "teammate";
 
-/** The hooks of an agent's own that show it goes on. The end of a tool call shows none: it can close a call that began before the person cut the turn. */
-const CLAUDE_CODE_GOES_ON = ["PreToolUse", "PermissionRequest"];
+/** The tools a session starts an agent of its own through: `Agent`, which an earlier Claude Code names `Task`, and a skill, which can run in an agent. A call of each can ask the person first. */
+const CLAUDE_CODE_STARTS = ["Agent", "Task", "Skill"];
+
+/** Whether a call of the tool can be what starts an agent, so that the start of one answers an ask to use it. */
+export function startsAgent(tool: string | null): boolean {
+  return tool !== null && CLAUDE_CODE_STARTS.includes(tool);
+}
+
+/** The hook of an agent's own that shows it goes on. The end of a tool call shows none: it can close a call that began before the person cut the turn. */
+const CLAUDE_CODE_GOES_ON = "PreToolUse";
 
 /** The `source` values of a `SessionStart` at which a session takes the place of the one the pane held. A compaction and a fork leave the pane's session as it is. */
 const CLAUDE_CODE_ANEW = ["startup", "resume", "clear"];
@@ -94,18 +121,20 @@ const CLAUDE_CODE_ANEW = ["startup", "resume", "clear"];
  * What a Claude Code hook tells of the agents the session started, or
  * undefined where it tells nothing of them. A `SubagentStop` still lists its
  * own agent as running, so its id alone is read. A `StopFailure` that names
- * an `agent_id` is that agent's end on an API error. A `Stop` whose input
+ * an `agent_id` is that agent's end on an API error. An agent asks the
+ * person where it requests a permission or calls the question tool. A `Stop` whose input
  * holds no list says nothing. The answer of a call that left its agent in
  * the background names the agent as one the turn's end does not end. The
  * recording `test/fixtures/claude-background-agents.json` holds the events
  * of a real session.
  */
 export function agentsTold(hookName: string, payload: Record<string, unknown>): AgentsTold | undefined {
-  const agent = isText(payload.agent_id) ? payload.agent_id : null;
+  const agent = agentOf(payload);
   if (agent !== null) {
     if (hookName === "SubagentStart") return { is: "started", agent };
     if (hookName === "SubagentStop" || hookName === "StopFailure") return { is: "ended", agent };
-    return CLAUDE_CODE_GOES_ON.includes(hookName) ? { is: "goes-on", agent } : undefined;
+    if (hookName === "PermissionRequest" || questionsOf(hookName, payload) !== null) return { is: "asks", agent };
+    return hookName === CLAUDE_CODE_GOES_ON ? { is: "goes-on", agent } : undefined;
   }
   if (hookName === "SessionStart") return CLAUDE_CODE_ANEW.includes(payload.source as string) ? { is: "anew" } : undefined;
   if (hookName === "PostToolUse") {

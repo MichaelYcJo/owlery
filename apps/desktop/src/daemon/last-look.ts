@@ -36,7 +36,8 @@ function isSession(value: unknown): value is WrittenSession {
     isNumberOrNull(session.stateSince) &&
     isTextOrNull(session.stateText) &&
     isTextOrNull(session.stateTool) &&
-    (session.stateQuestions === undefined || session.stateQuestions === null || (Array.isArray(session.stateQuestions) && session.stateQuestions.every(isAskedQuestion)))
+    (session.stateQuestions === undefined || session.stateQuestions === null || (Array.isArray(session.stateQuestions) && session.stateQuestions.every(isAskedQuestion))) &&
+    (session.agentWorks === undefined || session.agentWorks === true)
   );
 }
 
@@ -157,7 +158,8 @@ function isLook(value: unknown): value is { at: number; sessions: WrittenSession
  * questions and what the reader did not read of its record among it: what
  * the lists or a file's entries carry beyond them, or become afterwards, is
  * not the look's. A session without a field that came later is read with no
- * question. A work item without a field that came later
+ * question, and one without `agentWorks` is read without it, by its state
+ * alone. A work item without a field that came later
  * gets that field's empty value: the id 0, which no repository bears, no
  * pin, no mute, no group, no archive, no setup, no decision, no question,
  * nothing unread, no permission request, no count behind the base, no chain and no pull request. A work item's inspection reading is kept as the
@@ -174,7 +176,7 @@ function isLook(value: unknown): value is { at: number; sessions: WrittenSession
 function lookOf(at: number, sessions: readonly WrittenSession[], workItems: readonly WrittenWorkItem[]): Look {
   return {
     at,
-    sessions: sessions.map(({ id, kind, alive, workItemId, state, stateSince, stateText, stateTool, stateQuestions }) => ({
+    sessions: sessions.map(({ id, kind, alive, workItemId, state, stateSince, stateText, stateTool, stateQuestions, agentWorks }) => ({
       id,
       kind,
       alive,
@@ -184,6 +186,7 @@ function lookOf(at: number, sessions: readonly WrittenSession[], workItems: read
       stateText,
       stateTool,
       stateQuestions: stateQuestions ? stateQuestions.map(({ asks, options, multiple }) => ({ asks, options: options.map(({ label, implies }) => ({ label, implies })), multiple })) : null,
+      ...(agentWorks === undefined ? {} : { agentWorks }),
     })),
     workItems: workItems.map(({ id, title, repoId, repo, repoName, branch, worktree, createdAt, baseCommit, baseBranch, aheadOfBase, behindBase, newCommits, commits, changes, pinned, muted, groupId, archivedAt, setup, decisions, questions, unread, chain, pullRequest, inspection, state }) => ({
       id,

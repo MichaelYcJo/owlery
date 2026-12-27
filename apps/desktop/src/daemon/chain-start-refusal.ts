@@ -50,7 +50,7 @@ export interface StartWait {
   says: string;
 }
 
-/** Why no chain starts for a work item while an agent that a pane's session of it started has not ended: the pane can read finished meanwhile, so the sentence names the agent, and the close of the pane, which ends the refusal where the agent's end never comes. */
+/** Why no chain starts for a work item while an agent that a pane's session of it started has not ended: the session's own turn can have ended meanwhile, so the sentence names the agent, and the close of the pane, which ends the refusal where the agent's end never comes. */
 export function paneAgentWorksSays(workItemId: number): string {
   return `An agent that the session in a pane of work item ${String(workItemId)} started still works, and a round reads a tree nothing is changing. The work item's chain can start once that agent has ended. Closing the pane ends the agent.`;
 }

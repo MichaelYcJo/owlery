@@ -91,6 +91,27 @@ describe("what a person sets on a work item", () => {
     expect((await c.message("started", (m) => m.requestId === 6)).session.workItemId).toBe(workItem.id);
   });
 
+  it("ends the output of each pane an archive ended with how its process ended: by the hangup, or with the code a program that catches the hangup gave after Owlery ended it", async () => {
+    // The second program's loop ends by itself with another code, so a hangup that never came fails the case and leaves no process.
+    const programs = ["echo ready; exec sleep 30", "trap 'exit 0' HUP; echo ready; i=0; while [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done; exit 9"];
+    const { c, workItem, session } = await withWorkItem(repository(), { commandFor: () => ({ command: "/bin/sh", args: ["-c", programs.shift()!], env: {} }) });
+    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: workItem.id });
+    const panes = [session.id, (await c.message("started", (m) => m.requestId === 1)).session.id];
+    c.send({ type: "attach", id: session.id });
+    // The trap stands once the program printed.
+    const printed = (id: number) => c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === id && m.data.includes("ready")) ? true : undefined));
+    for (const id of panes) await printed(id);
+    c.send({ type: "archiveWorkItem", requestId: 2, id: workItem.id, running: { panes, headless: [] } });
+    for (const id of panes) await c.message("exit", (m) => m.id === id);
+    c.messages.length = 0;
+    const said: string[] = [];
+    for (const id of panes) {
+      c.send({ type: "attach", id });
+      said.push((await c.message("replay", (m) => m.id === id)).data);
+    }
+    expect(said).toEqual(["ready\r\n\r\n[process ended by SIGHUP]\r\n", "ready\r\n\r\n[process exited with code 0 after Owlery ended it]\r\n"]);
+  });
+
   it("archives a work item though a pane of it outlives the wait for its end, and starts no pane in it meanwhile", async () => {
     const made = repository();
     // The pane's process ignores the signal that ends it, says so, and exits at a line it is handed, so it outlives the wait for its end however late that wait begins.

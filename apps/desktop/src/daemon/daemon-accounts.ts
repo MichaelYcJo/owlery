@@ -18,6 +18,7 @@ import type { AccountLogins, LoggedUsage, LoginCommand, LoginStatus, RoleAdapter
 import { addAsked, checkNothingRunsUnder, removalAsked, runningUnder } from "./account-requests";
 import type { AccountStore, StoredAccount } from "./accounts";
 import { accountUnit } from "./budget-hold";
+import { refreshEnded } from "./process-ends";
 import type { RepositoryStore } from "./repositories";
 
 /** How long a refresh of an account's usage may run, from its start, before the daemon stops it, where the options name no time. */
@@ -500,7 +501,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
         // The refresh's turn ran under the account as its sessions do, so its cost says how the login is billed; `end` sends the accounts.
         if (usage !== null) this.accounts.setKeyed(id, !usage.converted);
         end(event.isError ? event.text || "The refresh's session ended with an error." : null);
-      } else if (event.type === "exit") end(`The refresh's session exited with code ${String(event.exitCode)} and gave no result.`);
+      } else if (event.type === "exit") end(refreshEnded(event));
     };
     try {
       run = await adapter.start({ prompt: REFRESH_PROMPT, cwd, refresh: true, ...(accountDir === undefined ? {} : { accountDir }) }, onEvent);
