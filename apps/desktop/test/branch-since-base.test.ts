@@ -535,7 +535,7 @@ describe("buildCommits", () => {
     expect(await countOf(repo, rebased)).toBe(1);
   });
 
-  it("counts none where the head stands on the base's own first-parent line: a base fast-forwarded to the branch, a branch with no commit of its own brought up to a base that moved, and a merged branch brought up to it (S6, S7 of #590)", async () => {
+  it("counts none where the head stands on the base's own first-parent line and no trailer names the work item: a base fast-forwarded to the branch, a branch with no commit of its own brought up to a base that moved, and a merged branch brought up to it (S6, S7 of #590)", async () => {
     const { repo, root } = repository();
     const taken = await branchedWorktree({ folder: repo, title: "Forwarded", root });
     const merged = await branchedWorktree({ folder: repo, title: "Merged", root });
@@ -552,7 +552,7 @@ describe("buildCommits", () => {
     for (const each of [taken, merged, idle]) expect(await countOf(repo, each)).toBe(0);
   });
 
-  it("goes on counting the commits the base took by a merge commit once a commit of records, more code or a merge of the base follows on the branch, and once the base took it again, and says from the first of them on that the base took one; and none of those a base took by a fast-forward (S4, S9 of #590)", async () => {
+  it("goes on counting the commits the base took by a merge commit once a commit of records, more code or a merge of the base follows on the branch, and once the base took it again, and says from the first of them on that the base took one; and none with no trailer of those a base took by a fast-forward (S4, S9 of #590)", async () => {
     const { repo, root } = repository();
     const made = await branchedWorktree({ folder: repo, title: "Went on", root });
     committed(repo, "on main", { "main.txt": "main\n" });
