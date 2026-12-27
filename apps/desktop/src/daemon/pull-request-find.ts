@@ -195,8 +195,9 @@ export interface RefsItem {
  * The branch of the remote that each of the branches given goes on with after
  * a rename in git, by the branch: the latest of the names the branch bore
  * before (`renamed-branch.ts#namesBefore`) that the remote the daemon pushes
- * to holds, and only where the clone holds no remote-tracking branch of the
- * branch's own name there, since a push of that name came after the rename.
+ * to holds, and only where this clone pushed no branch of the branch's own
+ * name there since the rename, as the log of its remote-tracking branch tells:
+ * a branch of that name that another person pushed does not stand in the way.
  * A name is passed over where a local branch bears it by now, where another
  * work item stores it, where it is the work item's base, where this clone
  * never pushed to it while the branch bore the name
@@ -216,7 +217,8 @@ async function boreOn(folder: string, items: readonly RefsItem[]): Promise<Map<s
     if (remote === null) continue;
     const tracking = (name: string): string => `refs/remotes/${remote}/${name}`;
     const refs = new Set((await git(folder, ["for-each-ref", "--format=%(refname)", tracking(branch), ...names.flatMap(({ name }) => [`refs/heads/${name}`, tracking(name)])], BRANCH_OUTPUT_BYTES)).split("\n"));
-    if (refs.has(tracking(branch))) continue;
+    // A branch of the new name that another person pushed is no push of this one's, so only a push of this clone since the rename tells.
+    if (refs.has(tracking(branch)) && (await pushedWhile(folder, tracking(branch), { name: branch, from: before.get(branch)?.[0]?.until ?? 0, until: Infinity })) !== null) continue;
     for (const borne of names) {
       const { name } = borne;
       if (refs.has(`refs/heads/${name}`) || !refs.has(tracking(name)) || isBase(remote, name, baseBranch)) continue;
@@ -244,7 +246,7 @@ async function boreOn(folder: string, items: readonly RefsItem[]): Promise<Map<s
  * remote-tracking branch and that upstream is not the base, it adds one `git
  * show-ref`, which tells whether that branch stands, and, where it does not,
  * those reads of `pushTarget`. For the branches whose upstream is then not
- * taken and that no remote holds by their own name, it adds the reads of
+ * taken and is no branch of their own name on a remote, it adds the reads of
  * `boreOn`. It
  * throws where either of the first two calls fails, or that one's. A `git cat-file -e` that
  * exits other than 0 reads as a record that does not stand, since git exits

@@ -6,7 +6,7 @@ flowchart TD
     log{"Does git's log lead from the old name to a branch that stands, and does that branch hold the last commit known of the work item's, if one is known?"}
     takes{"Can the new name be taken now: nothing works in the work item, no merge or rebase is half done, no other work item has the name, a commit or a record tells that the branch holds this work, and the work item's records can take the name?"}
     chain{"Does the work item's chain run?"}
-    new["The work item stands under the new name, with its commits, its records and its pull request. One commit of its routing.md names the new branch"]
+    new["The work item stands under the new name, with its commits, its records and its pull request. Where it has records, one commit of its routing.md names the new branch"]
     waits["The preview and the view say that the branch is gone, which name or names the log leads to, why Owlery has taken none and what ends that"]
     ends["That ends: the session rests, you finish or abort the merge, you commit your change, or you give the branch another name"]
     silent["The view does not say that the branch is gone until the chain has ended"]

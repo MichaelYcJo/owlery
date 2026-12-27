@@ -405,6 +405,22 @@ describe("the branch the person's push goes to, by the pull request stage's rule
       expect(await by.names()).toEqual([[NEW], NEW]);
     });
 
+    it("goes on to the old name where the remote's branch of the new name is another person's, or one this clone pushed before the rename, and leaves that one as it stood", async () => {
+      const anHourAgo = { ...process.env, GIT_COMMITTER_DATE: `${String(Math.floor(Date.now() / 1000) - 3600)} +0000` };
+      const theirs = (of: Awaited<ReturnType<typeof renamed>>) => {
+        git(of.origin, "branch", NEW, "main");
+        git(of.worktree, "fetch", "--quiet", "origin");
+      };
+      const before = (of: Awaited<ReturnType<typeof renamed>>) => execFileSync("git", ["push", "--quiet", "origin", `main:refs/heads/${NEW}`], { cwd: of.worktree, env: anHourAgo, stdio: "pipe" });
+      for (const [how, stands] of [[{ records: false, upstream: true }, theirs], [{ records: true, upstream: false }, theirs], [{ records: false, upstream: true }, before]] as const) {
+        const of = await renamed(how);
+        stands(of);
+        expect(await of.names()).toEqual([[of.old], of.old]);
+        expect((await pushWorkItem(of.place, of.bounds)).branch).toBe(of.old);
+        expect(git(of.origin, "rev-parse", `refs/heads/${NEW}`)).toBe(git(of.origin, "rev-parse", "refs/heads/main"));
+      }
+    });
+
     it("takes no earlier name that another local branch bears by now, that another work item stores, that is the base, or that the branch bore before the work item was made, and goes back past it to one it can take", async () => {
       const of = await renamed({ upstream: false });
       const none: [string[], string] = [[], NEW];

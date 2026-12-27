@@ -222,7 +222,8 @@ export interface Followed extends Renamed {
  *   worktree holds none;
  * - where the file cannot take the name, or holds a change of the person's
  *   beside the row that no commit holds, in the worktree or in the index
- *   alone, which the commit of the name would take with it or write over;
+ *   alone, which the commit of the name would take with it or write over,
+ *   unless Owlery itself still owes a commit there (`Followed.ownChange`);
  * - where git cannot read the head.
  */
 export async function routingToFollow(of: Followed, to: string): Promise<RowFound> {

@@ -19,7 +19,7 @@ import { type NotTaken, type RowFound, recordsTell, routingTakes, routingToFollo
 import type { Held, RepositoryStore } from "./repositories";
 import { branchOfHead } from "./worktree-git";
 
-/** After how many looks in a row that found no line of a rename git is asked no more, and after how many that found the branch gone the window says so. A rename writes its line before it is over, so a second look finds what a first one met half done. */
+/** After how many looks in a row that found the branch gone the window says so, and git is asked no more where the last of them found no line of a rename. A rename writes its line before it is over, so a second look finds what a first one met half done. */
 const LOOKS = 2;
 
 /** What is known of a work item's branch that is gone and was not followed: the name the looks were for, how many looks in a row found it gone, and the names it may have by now, one or more, with why Owlery took none, or null where git's log tells of no rename of it. */
@@ -103,7 +103,8 @@ export class BranchFollowSubject {
    * the look's end (`look`), which never rejects, in the queue of the
    * repository's changes, so no rename in the window, creation or delete runs
    * beside it, and one look of a work item stands there at a time. It asks for
-   * none where `LOOKS` looks in a row found no line of a rename.
+   * none where `LOOKS` looks in a row found the branch gone and the last of
+   * them found no line of a rename.
    */
   read({ item }: Held, branch: string, head: string | null): Promise<void> | undefined {
     const { id } = item;
