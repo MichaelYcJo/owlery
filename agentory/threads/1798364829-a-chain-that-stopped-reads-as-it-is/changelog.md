@@ -6,7 +6,7 @@ A pull request can merge while its work item's chain has stopped or waits, as wh
 
 - **The line of merged work stands under "Finished", and the bell does not count it.** This holds whether the chain stopped, or waits for the usage limit, for other work or for the work items made together with it. A chain that still runs, an agent's pane that works or waits for you, and an open question of the work item that you can answer now still come first.
 - **A step left for you still counts on the line of merged work.** The line reads "1 step for you" until you mark the step taken. Before, only a step that files an issue counted there once the pull request merged. A finding kept in the list still counts on no line.
-- **The view of merged work no longer offers those three presses.** Where the chain stopped, the view still says why. If you press one of the three after Owlery has read the merge and before your window shows it, Owlery says that the pull request merged, and changes nothing.
+- **The view of merged work no longer offers those three presses.** Where the chain stopped, the view still says why. Owlery refuses any of the three that still reaches it after it has read the merge, and changes nothing.
 - **A chain that stops on merged work no longer sends you "Needs you".** Where the chain still ran, or had stopped or waited, as Owlery read the merge, you get one "Finished" for that merge once the line stands under "Finished". As before, none comes for a work item you muted or whose view you have in front.
 
 **What to know.**
