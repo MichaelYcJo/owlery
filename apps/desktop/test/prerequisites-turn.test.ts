@@ -6,7 +6,8 @@
 // a store of its own and one repository with git real, or two where the case
 // reads the turns of both (#1981), and holds the window
 // open: the first by the promise of the run, the second by a git command that
-// waits. GitHub reads each issue as open, with nothing that closes it. The same hold in a daemon stands in `daemon-prerequisites.test.ts`.
+// waits. One case counts what its turns ask git of an archived work item's
+// branch (#2017). GitHub reads each issue as open, with nothing that closes it. The same hold in a daemon stands in `daemon-prerequisites.test.ts`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
