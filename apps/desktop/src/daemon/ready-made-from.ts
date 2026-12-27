@@ -12,7 +12,7 @@ import { type Stats } from "node:fs";
 import * as nodeFs from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { INCLUDE_FILE, includedPaths } from "./included-paths";
+import { INCLUDE_FILE, type Included, includedPaths } from "./included-paths";
 import { type PersonSetup, type StoredPersonSetup, isStoredPersonSetup, personSetupOf, samePersonSetup, storedPersonSetup } from "./person-setup";
 import { SETUP_FILE } from "./worktree-setup";
 import { defaultStart } from "./worktrees";
@@ -79,20 +79,24 @@ async function textOf(file: string): Promise<string | null> {
  * person set, `own`, and the digest of each path the include file and the
  * person's patterns give a new worktree (`included-paths.ts#includedPaths`),
  * so a file the person leaves out has no part in it. A take compares it at
- * the commit the creation starts from (`ready-worktree.ts#ReadyKeeper.take`). It throws
+ * the commit the creation starts from (`ready-worktree.ts#ReadyKeeper.take`),
+ * and judges the person's lines by `included`, the reading that gave those
+ * paths, null where neither text names any. It throws
  * where git cannot read the included paths.
  */
-export async function filesNow(repo: string, own: PersonSetup): Promise<Omit<MadeFrom, "commit">> {
+export async function filesNow(repo: string, own: PersonSetup): Promise<{ files: Omit<MadeFrom, "commit">; included: Included | null }> {
   const [include, setup] = await Promise.all([textOf(join(repo, INCLUDE_FILE)), textOf(join(repo, SETUP_FILE))]);
   const paths: Record<string, string> = {};
+  let read: Included | null = null;
   if (include !== null || own.patterns !== null) {
     const included = await includedPaths(repo, own.patterns);
     if (included.failure !== null) throw new Error(included.failure);
+    read = included;
     // A folder is named with a slash at its end, and stands in the checkout without it.
     for (const path of included.paths) paths[path] = await walkDigest(join(repo, path.replace(/\/$/u, "")));
   }
   const stored = storedPersonSetup(own);
-  return { include, setup, ...(stored === undefined ? {} : { own: stored }), paths };
+  return { files: { include, setup, ...(stored === undefined ? {} : { own: stored }), paths }, included: read };
 }
 
 /**
@@ -102,7 +106,7 @@ export async function filesNow(repo: string, own: PersonSetup): Promise<Omit<Mad
  * commit or the included paths.
  */
 export async function madeFromNow(repo: string, chosenBase: (repo: string) => string | null, own: PersonSetup): Promise<MadeFrom> {
-  const [{ commit }, files] = await Promise.all([defaultStart(repo, chosenBase), filesNow(repo, own)]);
+  const [{ commit }, { files }] = await Promise.all([defaultStart(repo, chosenBase), filesNow(repo, own)]);
   return { commit, ...files };
 }
 

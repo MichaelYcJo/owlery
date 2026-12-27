@@ -152,7 +152,9 @@ export type SetupCommandFrom = "person" | "approved" | "unapproved";
  * `.worktreeinclude` and the person's gave, copied from the main checkout,
  * and the person's command, or else the one of `.worktreesetup`, run
  * in a pane of the work item, or ahead, with no pane, in a worktree the
- * daemon kept ready and the work item took (`takenReady`).
+ * daemon kept ready and the work item took (`takenReady`). It also names the
+ * lines of the person's that were to keep a file out and kept nothing out
+ * (`idleKeepOuts`).
  */
 export interface WorktreeSetup {
   /** The ignored paths copied from the main checkout, 500 at most, a folder as one path, such as `node_modules/`, but by its parts where the person's patterns leave out something in it. A path that stood in the worktree already is not copied and not listed. */
@@ -173,10 +175,12 @@ export interface WorktreeSetup {
   startedAt: number;
   /** When the setup ended, or null while it runs and where the daemon stopped before it ended. */
   endedAt: number | null;
-  /** True on the setup of a work item whose creation took the worktree its repository kept ready (`protocol-repository.ts#Repository.readyWorktree`): the setup's other fields are that worktree's setup as it ended, with no pane and `succeeded`. Absent from every other setup, and from a daemon of an earlier build; a window of an earlier build shows the setup as one that succeeded. */
+  /** True on the setup of a work item whose creation took the worktree its repository kept ready (`protocol-repository.ts#Repository.readyWorktree`): the setup's other fields are that worktree's setup as it ended, with no pane and `succeeded`, except `idleKeepOuts`, which is read at the take. Absent from every other setup, and from a daemon of an earlier build; a window of an earlier build shows the setup as one that succeeded. */
   takenReady?: true;
   /** True where `command` did not run because the person had approved no command of the repository (`protocol-repository.ts#Repository.setupApproved`). The setup copied the included paths and has not failed for it. Absent from every other setup, one whose command differs from the approved one among them, which failed and says so in `failure`, and from a daemon of an earlier build. */
   unapproved?: true;
+  /** The lines of the person's patterns (`protocol-repository.ts#Repository.setupOwn`) that open with `!` and kept nothing out, as git read them for the copy of the setup, or at the take of a worktree kept ready: a line whose match is copied all the same, or that matches nothing the patterns name. In the order the person wrote them, each whole without its line end. The setup's `state` and `failure` say nothing of them. Absent where there is none, where the paths to copy or the lines could not be read, and from a daemon of an earlier build. */
+  idleKeepOuts?: string[];
 }
 
 /**
