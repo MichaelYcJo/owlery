@@ -74,8 +74,11 @@ async function designsAt(folder: string, commit: string, threads: string): Promi
 }
 
 /**
- * Each directory under `threads`, in the order the commits that added its
- * `routing.md` stand on the commit's first-parent line, oldest first: a
+ * Each directory under `threads`, by where the commit that merged it stands
+ * on the commit's first-parent line, oldest first: the first commit that
+ * added its `routing.md`, or, for one of `continued`, which an earlier
+ * release shipped with a part still to merge, the last that changed the
+ * directory, the merge of its last part. A
  * work item squashed into the release's branch is placed by its squash, and
  * one merged by a merge commit by that merge, since a merge's change is read
  * against its first parent. A commit that removes one `routing.md` and adds
@@ -86,13 +89,20 @@ async function designsAt(folder: string, commit: string, threads: string): Promi
  * branch holds none of the branch's commits it shipped, so one removed and
  * added again across it is placed by its first add.
  */
-async function mergeOrder(folder: string, commit: string, threads: string, earlier: readonly string[]): Promise<Map<string, number>> {
-  const printed = await gitOut(folder, ["log", "--reverse", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--diff-filter=A", "--name-only", "--format=", "-z", commit, ...earlier.map((held) => `^${held}`), "--", `${threads}/`]);
+async function mergeOrder(folder: string, commit: string, threads: string, earlier: readonly string[], continued: ReadonlySet<string>): Promise<Map<string, number>> {
+  // Each commit prints its id, and then each path it changed after the change's letter, all of them ended by a NUL.
+  const printed = await gitOut(folder, ["log", "--reverse", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-status", "--format=%H", "-z", commit, ...earlier.map((held) => `^${held}`), "--", `${threads}/`]);
   const order = new Map<string, number>();
-  for (const path of printed.split(/[\0\n]/u)) {
-    const parts = path.startsWith(`${threads}/`) ? path.slice(threads.length + 1).split("/") : [];
-    const directory = `${threads}/${parts[0] ?? ""}`;
-    if (parts.length === 2 && parts[1] === ROUTING_FILE && !order.has(directory)) order.set(directory, order.size);
+  let place = -1;
+  let change = "";
+  for (const [, token = ""] of printed.matchAll(/\n?([^\0]+)/gu)) {
+    if (/^[0-9a-f]{40,}$/u.test(token)) place += 1;
+    else if (/^[A-Z]$/u.test(token)) change = token;
+    else {
+      const parts = token.slice(threads.length + 1).split("/");
+      const directory = `${threads}/${parts[0] ?? ""}`;
+      if (continued.has(directory) || (change === "A" && parts.length === 2 && parts[1] === ROUTING_FILE && !order.has(directory))) order.set(directory, place);
+    }
   }
   return order;
 }
@@ -104,22 +114,26 @@ async function mergeOrder(folder: string, commit: string, threads: string, earli
  * commit's full id; the policy root, where the commit holds it as a
  * directory; and the release's directories there, the directories under the
  * records root's `threads/` that no earlier release of the commit shipped
- * (`earlier-releases.ts`) and whose `routing.md` does not declare `branch`,
- * each with whether it holds a `frame/design.md`, how its `gaps.md` reads
+ * whole (`settle.ts#readCommit`), whose records name no part of the work item
+ * still to merge, since the release that finishes a work item judges it
+ * (`frame/design.md` H4 of #2010), and whose `routing.md` does not declare
+ * `branch`, each with whether it holds a `frame/design.md`, how its `gaps.md` reads
  * and why the settle's reader cannot read it (`settle.ts#readCommit`), in the
- * order their work merged (`mergeOrder`), a directory whose `routing.md` no
- * commit of that line added last, in text order. Where the commit holds no
+ * order their work merged (`mergeOrder`), a directory that order does not
+ * hold last, in text order. With `unfinished` true, a directory whose records
+ * name such a part is read too, as the read of the judgment's own commit
+ * needs it: a settler may have rewritten a memo into one that names a part. Where the commit holds no
  * records root, it holds no policy root and no directory. Throws with git's
  * words where git cannot read the commit. It writes nothing.
  */
-export async function readJudgmentTip(folder: string, revision: string, branch: string): Promise<JudgmentTip> {
+export async function readJudgmentTip(folder: string, revision: string, branch: string, unfinished = false): Promise<JudgmentTip> {
   const reading = await readCommit(folder, revision, false);
   if (reading.root === null) return { commit: reading.commit, policyRoot: null, directories: [] };
   const threads = `${reading.root}/threads`;
-  const [declared, designs, order, policyRoot] = await Promise.all([declaredAt(folder, reading.commit, threads), designsAt(folder, reading.commit, threads), mergeOrder(folder, reading.commit, threads, reading.earlier), policyRootAt(folder, reading.commit, reading.root)]);
-  const placed = (directory: string): number => order.get(directory) ?? order.size;
+  const [declared, designs, order, policyRoot] = await Promise.all([declaredAt(folder, reading.commit, threads), designsAt(folder, reading.commit, threads), mergeOrder(folder, reading.commit, threads, reading.earlier, reading.continued), policyRootAt(folder, reading.commit, reading.root)]);
+  const placed = (directory: string): number => order.get(directory) ?? Number.MAX_SAFE_INTEGER;
   const directories = reading.directories
-    .filter(({ directory }) => declared.get(directory) !== branch)
+    .filter((each) => declared.get(each.directory) !== branch && (unfinished || !each.unfinished))
     .map(({ directory, memo, unread }) => ({ directory, design: designs.has(directory), memo, unread }))
     .sort((a, b) => placed(a.directory) - placed(b.directory) || (a.directory < b.directory ? -1 : a.directory > b.directory ? 1 : 0));
   return { commit: reading.commit, policyRoot, directories };

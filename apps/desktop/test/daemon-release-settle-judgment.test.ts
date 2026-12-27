@@ -36,6 +36,7 @@ import { stageDiskSays } from "../src/renderer/view/machine";
 import { READING } from "./daemon-machine-cases";
 import { told } from "./daemon-role-sessions-cases";
 import { BRANCH, F, NOW, RELEASE, T, routing, settling, write } from "./release-settle-world";
+import { PART_ROW, partMemo, planOf } from "./part-records";
 import { git } from "./repositories";
 import { ship } from "./shipped-release";
 
@@ -236,6 +237,20 @@ describe("the settler's judgment of a release's settle", () => {
     expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, judged).trim()).toBe(`M\t${T}/1-a/gaps.md`);
     expect(git(w.remote, "show", `${judged}:${T}/1-a/gaps.md`)).toBe(NONE_MEMO);
     expect(git(w.remote, "diff", "--name-status", "--no-renames", judged, settled).trim().split("\n")).toEqual([`D\t${T}/1-a/gaps.md`, `D\t${T}/1-a/routing.md`]);
+  });
+
+  it("hands the settler no work item with a part still to merge, commits no change of its memo, and keeps a directory whose memo the settler rewrote into one that names a later part (#2010's S12, S22)", async () => {
+    const w = await settling();
+    const parts = { [`${T}/3-p/frame/design.md`]: "# Design\n", [`${T}/3-p/frame/plan.md`]: planOf("831c70062", ""), [`${T}/4-m/gaps.md`]: partMemo("open") };
+    const tip = tipWith(w, { "docs/rules.md": "# Rules\n", [`${T}/1-a/gaps.md`]: OLD_MEMO, ...parts });
+    const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n", [`${T}/1-a/gaps.md`]: partMemo("open"), [`${T}/4-m/gaps.md`]: partMemo("closed") });
+    const run = await w.start({ roleAdapter: adapter });
+    await run.release((release) => release.close?.says === WAITS);
+    expect((adapter.starts[0]?.prompt ?? "").match(/^- `agentory\/threads\/[^`]+`/gmu)).toEqual([`- \`${T}/1-a\``, `- \`${T}/2-b\``]);
+    const branch = settleBranch("0.8.0", tip);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, w.remoteAt(branch)).trim().split("\n")).toEqual([`M\t${T}/1-a/gaps.md`, "M\tdocs/rules.md"]);
+    expect(w.body(branch)).toContain(`- \`${T}/1-a\`\n  - \`${PART_ROW.why}\``);
+    expect(w.body(branch)).toContain(`does not hold\n\n- \`${T}/4-m/gaps.md\``);
   });
 
   it("settles as the removal alone on the tip where the session changed no path the commit takes, and names the path it left nowhere (A11)", async () => {

@@ -1,0 +1,64 @@
+// layer: logic
+// Whether a work item's records name a part of it that is still to merge
+// (`src/daemon/plan-parts.ts`, #2010's `frame/design.md` H2 and H3): the
+// phases a plan leaves open beside one that is closed, the words that keep
+// the directory for them, and the open rows of a closing memo on a later
+// part. Each case calls the reader with text.
+import { describe, expect, it } from "vitest";
+import { laterPartRows, openPhases, planKeeps } from "../src/daemon/plan-parts";
+import { PHASE_2_ROW, partMemo, planOf } from "./part-records";
+
+describe("the phases of a plan that are still to merge", () => {
+  it("names each phase whose Status cell is empty where another's holds any text, a commit with no backticks or an issue among them, and none once each cell holds text or while none does", () => {
+    expect(openPhases(planOf("831c70062", "", "`0123abcd`", "", "deferred #7"))).toEqual(["2", "4"]);
+    expect(openPhases(planOf("done", ""))).toEqual(["2"]);
+    expect(openPhases(planOf("", "`0123abcd`"))).toEqual(["1"]);
+    expect(openPhases(planOf("`0123abcd`", "deferred #7"))).toEqual([]);
+    expect(openPhases(planOf("", ""))).toEqual([]);
+    expect(openPhases(planOf(""))).toEqual([]);
+    expect(openPhases(planOf("`0123abcd`", "").replaceAll("\n", "\r\n"))).toEqual(["2"]);
+  });
+
+  it("names none in a plan with no table under `## Phases`, with no `Phase` or no `Status` column, with a head and no delimiter row, or whose table stands under another heading, in a fence or in a comment (S10)", () => {
+    const plan = planOf("`0123abcd`", "");
+    expect(openPhases(plan)).toEqual(["2"]);
+    const table = plan.split("\n").filter((line) => line.startsWith("|")).join("\n");
+    for (const without of ["", "# Implementation Plan: x\n", plan.replace(table, "The work is one phase."), plan.replace("| Phase |", "| Part |"), plan.replace("| Status |", "| State |"), plan.replace("|---|---|---|---|---|\n", ""), plan.replace("## Phases", "## Overlap with the release"), plan.replace(table, `\`\`\`\n${table}\n\`\`\``), plan.replace(table, `<!--\n${table}\n-->`)]) {
+      expect(openPhases(without), without).toEqual([]);
+      expect(planKeeps(without), without).toBeNull();
+    }
+  });
+
+  it("reads each table under the heading, one after a table of other columns or after a line of prose among them, and takes no table below the next heading", () => {
+    const [head, rows] = [planOf("`0123abcd`", "").split("## Operational impact")[0] ?? "", "| Phase | Status |\n|---|---|\n| 3 | |\n"];
+    expect(openPhases(`${head}### The second part\n\n${rows}`)).toEqual(["2", "3"]);
+    expect(openPhases(`${head}## Later\n\n${rows}`)).toEqual(["2"]);
+    expect(openPhases(planOf("`0123abcd`", "").replace("| Phase | Stands on", "| Word | Means |\n|---|---|\n| slice | a phase |\n\n| Phase | Stands on"))).toEqual(["2"]);
+    expect(openPhases(`## Phases\n\n| Phase | Status |\n## Phases\n\n| Phase | Status |\n|---|---|\n| 1 | done |\n| 2 | |\n`)).toEqual(["2"]);
+  });
+
+  it("reads the Status cell a row was closed or left open in where a pipe in another cell is not escaped, as an empty cell where the row ends before it, and passes over a row that names no phase", () => {
+    const piped = planOf("`0123abcd`", "").replaceAll("`node --test`", "`node --test | tee log`");
+    expect(openPhases(piped)).toEqual(["2"]);
+    expect(openPhases(piped.replace("tee log` |  |", "tee log` | `4567abcd` |"))).toEqual([]);
+    expect(openPhases("## Phases\n\n| Phase | Delivers | Status |\n|---|---|---|\n| 1 | a | done |\n| 2 | b |\n| | c | |")).toEqual(["2"]);
+  });
+
+  it("says why the plan keeps the directory: each open phase by its number, the plan's file, that a part is still to merge, and what a person writes for the directory to go (H3)", () => {
+    expect(planKeeps(planOf("831c70062", ""))).toBe(PHASE_2_ROW.why);
+    expect(planKeeps(planOf("831c70062", "", "", "", "deferred #7"))).toBe(
+      "a part of the work item is still to merge: phases 2, 3 and 4 of frame/plan.md are open; the directory goes once each such phase's Status cell names its commit or `deferred #<issue>`",
+    );
+    expect(planKeeps(planOf("831c70062", "", ""))).toContain(": phases 2 and 3 of frame/plan.md are open;");
+  });
+});
+
+describe("the rows of a closing memo that name a later part", () => {
+  it("takes the open rows whose `answerer:` opens with `a later part`, and no closed row, no row of another opening and no row of a memo that does not read", () => {
+    expect(laterPartRows(partMemo("open")).map(({ id, line }) => [id, line])).toEqual([[1, 3]]);
+    expect(laterPartRows(partMemo("closed"))).toEqual([]);
+    expect(laterPartRows(partMemo("open").replace("a later part:", "the person:"))).toEqual([]);
+    expect(laterPartRows(`${partMemo("open")}\n<!-- a comment -->\n`)).toEqual([]);
+    expect(laterPartRows("")).toEqual([]);
+  });
+});
