@@ -1,6 +1,6 @@
 // Which step left for the person is a filing step: the one Owlery leaves
 // where a weighing or a settlement sends a review round's open `should`
-// findings to follow-up issues (`daemon/chain/settlement.ts#followUpStep`),
+// findings to follow-up issues (`daemon/chain/settlement.ts#putOffSteps`),
 // whose issues the person files. It is one of the steps that hold a finding,
 // which `finding-step.ts` tells for the daemon and the window.
 import type { LeftStep } from "./protocol-decisions";
