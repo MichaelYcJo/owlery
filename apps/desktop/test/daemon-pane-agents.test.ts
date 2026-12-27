@@ -3,7 +3,8 @@
 // work item's chain and the hold that keeps the Mac awake meet it (A1 to A5,
 // A7 and A8 of #2050): the start is refused while the agent has not ended,
 // and each end of the hold lets it go, the ones where no event tells of the
-// agent's end among them. Each case starts a pane and reads its state, its
+// agent's end among them. The lists the daemon sends say meanwhile that the
+// agent works, and stop saying so at the same ends (#2076). Each case starts a pane and reads its state, its
 // end or its session's log, so it needs this layer; which event ends which
 // agent stands in `pane-agents.test.ts`, the wait of a running chain in
 // `chain-handover-pane.test.ts` and the change of a pane's account in
@@ -13,6 +14,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { paneAgentWorksSays } from "../src/daemon/chain-start-refusal";
 import type { Daemon } from "../src/daemon/daemon";
+import { PANE_KINDS } from "../src/daemon/pane-kinds";
+import { noticesBetween } from "../src/shared/notices";
 import type { AgentState } from "../src/shared/protocol-sessions";
 import { type HookInput, atTurnEnd } from "./background-agents";
 import { clean, noted, roles } from "./chain-roles";
@@ -49,7 +52,9 @@ async function withPane() {
       const listed = sessions?.find((session) => session.id === pane);
       return sessions !== undefined && (listed === undefined ? "gone" : listed.state) === state ? true : undefined;
     });
-  return { ...stood, id, pane, paneIs, started, seen, tell: (...events: HookInput[]) => tellPane(d, pane, events) };
+  /** The pane as the newest lists carry it. */
+  const listed = () => c.messages.findLast((m) => m.type === "inbox")?.sessions.find((session) => session.id === pane);
+  return { ...stood, id, pane, paneIs, listed, started, seen, tell: (...events: HookInput[]) => tellPane(d, pane, events) };
 }
 
 /** Delivers the events for the pane, with no session log named, since a case that reads one names its own. */
@@ -81,11 +86,12 @@ describe("a start of the chain beside an agent of a pane's session", () => {
     expect(await c.asked({ type: "startInspection", requestId: 3, workItemId: id })).toEqual({ type: "inspectionStarted", requestId: 3, workItemId: id, offered: "first" });
   });
 
-  /** An agent the session left in the background, whose turn has ended, and one that runs in the session's turn. */
+  /** An agent the session left in the background, whose turn has ended, one it stopped later, and one that runs in the session's turn. */
   const LEFT = atTurnEnd("still running at the session's end").until;
+  const STOPPED = atTurnEnd("stopped by the session");
   const IN_TURN: HookInput[] = [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "SubagentStart", agent_id: "a1", agent_type: "general-purpose" }];
 
-  it("is let go in the event of the agent's own end, where the pane read finished before it and the state stays: the lists go out with it, which lets the Mac sleep, asks a chain that waits and holds a person's acts by hand no more, whose sentence named the agent until then (A2 and A8 of #2050)", async () => {
+  it("is let go in the event of the agent's own end, where the session's state was finished before it and stays so: the lists go out with it, which lets the Mac sleep, asks a chain that waits and holds a person's acts by hand no more, whose sentence named the agent until then (A2 and A8 of #2050)", async () => {
     const { c, d, id, pane, paneIs, seen } = await withPane();
     tellPane(d, pane, [{ hook_event_name: "SubagentStart", agent_id: "a1" }, { hook_event_name: "Stop", background_tasks: [{ id: "a1", type: "subagent", status: "running" }] }]);
     await paneIs("finished");
@@ -109,18 +115,22 @@ describe("a start of the chain beside an agent of a pane's session", () => {
   });
 
   it.each([
+    ["the session stopped it and ended its next turn", STOPPED.until, ({ tell }) => Promise.resolve(tell(...STOPPED.after))],
     ["the pane is closed", LEFT, ({ c, pane, paneIs }) => (c.send({ type: "close", id: pane }), paneIs("gone"))],
     ["the pane's program ends", LEFT, ({ c, pane }) => (c.send({ type: "input", id: pane, data: "go\n" }), c.message("exit", (m) => m.id === pane))],
     ["the person clears the session", LEFT, ({ tell, paneIs }) => (tell({ hook_event_name: "SessionStart", source: "clear" }), paneIs(null))],
     ["the person goes back to another conversation", LEFT, ({ tell, paneIs }) => (tell({ hook_event_name: "SessionStart", source: "resume" }), paneIs(null))],
     ["the person interrupts the turn the agent ran in", IN_TURN, async ({ d, pane, paneIs }) => (await interruptToolCall(d, pane, sessionLog(cleanups)), paneIs("waiting"))],
-  ] satisfies [string, HookInput[], (at: Awaited<ReturnType<typeof withPane>>) => Promise<unknown>][])("is taken again where no event tells of the agent's end, once %s (A4, A5 and A7 of #2050)", async (_end, events, ends) => {
+  ] satisfies [string, HookInput[], (at: Awaited<ReturnType<typeof withPane>>) => Promise<unknown>][])("is taken again where no event tells of the agent's end, and the lists say no longer that the agent works, once %s (A4, A5 and A7 of #2050; S2 of #2076)", async (_end, events, ends) => {
     const at = await withPane();
     at.tell(...events);
-    await at.paneIs(events === LEFT ? "finished" : "working");
+    await at.paneIs(events === IN_TURN ? "working" : "finished");
     expect(await at.c.startChain(at.id)).toBe(paneAgentWorksSays(at.id));
+    // The newest lists hold every event told, since the start above was answered after them.
+    if (events !== IN_TURN) expect(at.listed()).toMatchObject({ state: "finished", agentWorks: true });
     await ends(at);
     expect(await at.c.startChain(at.id)).toBe("done");
+    expect(at.listed()?.agentWorks).toBeUndefined();
   });
 
   it("is taken by the next daemon, which lists the pane of the agent as ended", async () => {
@@ -133,5 +143,39 @@ describe("a start of the chain beside an agent of a pane's session", () => {
     const { sessions } = await next.message("ready");
     expect(sessions.map(({ alive, state }) => [alive, state])).toEqual([[false, null]]);
     expect(await next.startChain(id)).toBe("done");
+  });
+});
+
+describe("the lists beside an agent of a pane's session", () => {
+  it("say from the end of the session's turn that its agent works, with the work item's line at work and no finish told, until the turn that follows the agent's end has ended, and tell the finish then, once (S1, S2 and S3 of #2076)", async () => {
+    const { c, id, listed, paneIs, tell } = await withPane();
+    const { until, after } = atTurnEnd("ends by itself");
+    const from = c.messages.findLastIndex((m) => m.type === "inbox" || m.type === "ready");
+    const lists = () => c.messages.slice(from).filter((m) => m.type === "inbox" || m.type === "ready");
+    /** What a window that is sent every one of the lists would tell. */
+    const told = () => lists().flatMap((now, index, all) => (index === 0 ? [] : noticesBetween({ before: all[index - 1]!, now, paneKinds: PANE_KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map() }).map(({ body }) => body)));
+    tell(...until);
+    await paneIs("finished");
+    expect(listed()?.agentWorks).toBe(true);
+    expect(c.workItem(id)?.state).toEqual({ is: "working", why: "pane", since: null });
+    expect(told()).toEqual([]);
+    tell(...after.slice(0, after.findIndex(({ hook_event_name }) => hook_event_name === "Stop") + 1));
+    await c.until(() => (listed()?.state === "finished" && listed()?.agentWorks === undefined ? true : undefined));
+    expect(c.workItem(id)?.state).toEqual({ is: "finished", why: "pane", since: expect.any(Number) });
+    expect(told()).toEqual(["Finished"]);
+  });
+
+  it("go out at the start and at the end of an agent beside a session whose own turn has ended, and carry it to a window that connects (H1, S1 and S2 of #2076)", async () => {
+    const { c, d, url, pane, listed, paneIs, tell } = await withPane();
+    tell({ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "Stop", background_tasks: [] });
+    await paneIs("finished");
+    expect(listed()?.agentWorks).toBeUndefined();
+    tell({ hook_event_name: "SubagentStart", agent_id: "a1", agent_type: "general-purpose" });
+    await c.until(() => listed()?.agentWorks);
+    const { sessions } = await (await client({ url, d }, cleanups)).message("ready");
+    expect(sessions.find((session) => session.id === pane)).toMatchObject({ state: "finished", agentWorks: true });
+    tell({ hook_event_name: "SubagentStop", agent_id: "a1", agent_type: "general-purpose" });
+    await c.until(() => (listed()?.agentWorks === undefined ? true : undefined));
+    expect(listed()?.state).toBe("finished");
   });
 });

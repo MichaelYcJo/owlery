@@ -257,7 +257,7 @@ describe("a work item's chain", () => {
 
   it("notifies of a chain that stopped since the window's lists were held, titled with the work item's title, with the words a waiting pane's notification has, and of none of a muted work item, of the work item whose view is in front, or of a chain the window already held as stopped", () => {
     const told = { workItemId: 1, title: "Fix the login bug", body: "Needs you" };
-    expect(told.body).toBe(notificationFor("working", session(3, { state: "waiting" }), false, [LOGIN], KINDS)?.body);
+    expect(told.body).toBe(notificationFor(session(3, { state: "working" }), session(3, { state: "waiting" }), false, [LOGIN], KINDS)?.body);
     expect(chainNotifications([RUNNING, SEARCH], [STOPPED, SEARCH], undefined)).toEqual([told]);
     expect(chainNotifications([LOGIN], [STOPPED], undefined)).toEqual([told]);
     expect(chainNotifications([PARKED], [STOPPED], undefined)).toEqual([told]);

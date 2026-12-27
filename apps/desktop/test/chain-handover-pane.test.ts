@@ -196,7 +196,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
   });
 
-  it("waits between two stages for an agent that the pane's session left at work when its turn ended, and starts the next once the agent ended, with no change of the pane's state (A2 of #2050)", async () => {
+  it("waits between two stages for an agent that the pane's session left at work when its turn ended, and starts the next once the agent ended, with no change of the session's state (A2 of #2050)", async () => {
     let release = (): void => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     const { adapter, started } = noted(handed({ frame: () => ({ held }) }));
@@ -213,7 +213,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
       return chain?.says === paneWorksSays() ? chain : undefined;
     });
     expect([waits.state, kinds(waits), started.length]).toEqual(["running", ["frame"], 1]);
-    // The pane was finished before the agent's end and stays so. That the end alone sends the lists, at which the wait is asked again, stands in `daemon-pane-agents.test.ts`.
+    // The session's state was finished before the agent's end and stays so. That the end alone sends the lists, at which the wait is asked again, stands in `daemon-pane-agents.test.ts`.
     d.agentEvent(session.id, "SubagentStop", { agent_id: "a1", agent_type: "general-purpose" });
     expect(kinds(await c.chain(id, "rested"))).toEqual(["frame", "build", "gate", "inspection"]);
   });

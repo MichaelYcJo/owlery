@@ -165,6 +165,8 @@ export interface Session {
   exited: Promise<void>;
   /** Whether the daemon ended the pane's process, at a close, an archive, a removal or a delete. A start of the pane's agent again (`relaunch`) sets it back to false. */
   ended: boolean;
+  /** Whether the end of the pane's latest process cut work its state does not hold: an agent its session started that had not ended, or, for a pane listed again from its record at the daemon's start, the work that record says was under way. */
+  cutBeside: boolean;
   /** The folder the pane's process runs in, and the size a client last gave it, with which a process that takes its place starts. */
   cwd: string;
   size: { cols: number; rows: number };
@@ -516,6 +518,7 @@ export class PanesSubject {
       interrupted: false,
       exited: Promise.resolve(),
       ended: false,
+      cutBeside: record.working,
       cwd,
       size: { cols: 80, rows: 24 },
       conversation: record.conversation,
@@ -636,6 +639,7 @@ export class PanesSubject {
       interrupted: false,
       exited: Promise.resolve(),
       ended: false,
+      cutBeside: false,
       cwd,
       size,
       conversation: resume ?? undefined,
@@ -682,6 +686,7 @@ export class PanesSubject {
     terminal.onExit((exitCode, signal) => {
       session.info.alive = false;
       // So do the agents its session started, whichever end it is: the pane's close, its program's own end, or the change of its account.
+      session.cutBeside = this.paneAgents.works(id);
       this.paneAgents.forget(id);
       // A turn the process ran ends with it, a process a change of the account ended among them.
       this.turns.ended(id, "pane-ended");

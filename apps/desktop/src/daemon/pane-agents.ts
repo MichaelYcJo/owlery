@@ -1,10 +1,12 @@
 // The agents that a pane's session started itself and that have not ended,
 // and with them whether a pane works. A session can end its turn and leave
-// an agent at work in the background: the pane then reads finished, and the
-// agent goes on changing the worktree. Every reader in the daemon of whether
-// an agent works asks `PaneAgents.paneWorks`, so the start of a chain, its
-// wait between two stages and the hold that keeps the Mac awake give one
-// answer.
+// an agent at work in the background: the session's state is then finished,
+// and the agent goes on changing the worktree. Every reader in the daemon of
+// whether an agent works asks `PaneAgents.paneWorks`, so the start of a chain,
+// its wait between two stages and the hold that keeps the Mac awake give one
+// answer, and the lists carry `PaneAgents.works` to the window
+// (`SessionInfo.agentWorks`), which reads it by the same rule
+// (`pane-at-work.ts#paneAtWork`).
 //
 // What the events tell is read in `agent-events.ts#agentsTold`, and nothing
 // here is stored: a pane ends with its daemon. A hold that never ends costs a
@@ -14,6 +16,7 @@
 // at an interruption of the turn it ran in, where the session begins anew
 // and at the end of the pane's process, and an agent dropped too early comes
 // back at its next tool call.
+import { paneAtWork } from "../shared/pane-at-work";
 import type { SessionInfo } from "../shared/protocol-sessions";
 import type { AgentsTold } from "./agent-events";
 
@@ -75,8 +78,8 @@ export class PaneAgents {
     return (this.panes.get(paneId)?.working.size ?? 0) > 0;
   }
 
-  /** Whether a pane works: its process runs, and its session's state is `working` or an agent that session started has not ended. A pane whose process ended keeps its last state, so `alive` is read beside it. */
+  /** Whether a pane works, by the rule the window reads the lists by (`pane-at-work.ts#paneAtWork`), asked of the agents held here. */
   paneWorks({ id, alive, state }: Pick<SessionInfo, "id" | "alive" | "state">): boolean {
-    return alive && (state === "working" || this.works(id));
+    return paneAtWork({ alive, state, agentWorks: this.works(id) });
   }
 }

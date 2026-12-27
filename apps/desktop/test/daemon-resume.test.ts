@@ -22,7 +22,7 @@ import type { RunningConversation } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { ARCHIVE_CHANGED } from "../src/daemon/archive-delete";
 import type { Daemon } from "../src/daemon/daemon";
-import { CUT_TURN_LINE } from "../src/daemon/daemon-resume";
+import { CUT_WORK_LINE } from "../src/daemon/daemon-resume";
 import { HookServer } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { PANES_FILE } from "../src/daemon/pane-records";
@@ -54,7 +54,7 @@ function heldEnds(at: { made: { base: string } }): { atEnd: string; hold: (pane:
 }
 
 describe("a Claude Code pane after its daemon", () => {
-  it("keeps the conversation a pane's own hook command named in the run folder past its daemon, and the next daemon on the run folder lists the pane with its name and colour as one whose process ended, offers its resume through the tree's pane kinds with no conversation's id over the protocol, and resumes it on that conversation in the same pane, the cut turn's line first, and logs its first hook event (Done when 1 and 7; S1, S2, S4, S15; Scope item 10)", async () => {
+  it("keeps the conversation a pane's own hook command named in the run folder past its daemon, and the next daemon on the run folder lists the pane with its name and colour as one whose process ended, offers its resume through the tree's pane kinds with no conversation's id over the protocol, and resumes it on that conversation in the same pane, the cut work's line first, and logs its first hook event (Done when 1 and 7; S1, S2, S4, S15; Scope item 10)", async () => {
     const at = place();
     const staying = stayingShell();
     const hooks = await HookServer.listen(join(at.runDir, "hooks.sock"));
@@ -100,9 +100,9 @@ describe("a Claude Code pane after its daemon", () => {
     const alive = await until(second.c, id, (session) => session.alive && session.state === "working");
     expect(alive).toMatchObject({ name: "review", colour: "pink", accountId: 0 });
     expect(alive.resume).toBeUndefined();
-    // The cut turn's line comes before anything the agent printed.
+    // The cut work's line comes before anything the agent printed.
     const printed = second.c.messages.filter((m): m is Extract<ServerMessage, { type: "output" }> => m.type === "output" && m.id === id).map((m) => m.data);
-    expect(printed[0]).toBe(CUT_TURN_LINE);
+    expect(printed[0]).toBe(CUT_WORK_LINE);
     expect(said.filter((line) => line.startsWith(`pane ${String(id)},`))).toEqual([expect.stringMatching(new RegExp(`^pane ${String(id)}, resumed from its pane record, sent its first hook event \\d+ ms after its start$`, "u"))]);
     expect(said.join("\n")).not.toContain(CONVERSATION);
     expect(said.join("\n")).not.toContain(worktree);
@@ -128,7 +128,7 @@ describe("a Claude Code pane after its daemon", () => {
     expect((await again.launches(id, 1))[0]).toContain(`--resume '${LATER}'`);
   });
 
-  it("offers a resume on a pane whose process ended while its daemon ran, with no cut where its agent had finished, and resumes it in the same pane with no cut turn's line (S3, S4)", async () => {
+  it("offers a resume on a pane whose process ended while its daemon ran, with no cut where its agent had finished, and resumes it in the same pane with no cut work's line (S3, S4)", async () => {
     const at = place();
     const staying = stayingShell();
     const { d, c } = await resuming(at, staying.shell);
@@ -146,12 +146,61 @@ describe("a Claude Code pane after its daemon", () => {
     expect(await answer(c, 3)).toEqual({ type: "done", requestId: 3 });
     expect((await staying.launches(pane.id, 3))[2]).toContain(`--resume '${CONVERSATION}'`);
     await until(c, pane.id, (session) => session.alive);
-    expect(c.messages.slice(from).some((m) => m.type === "output" && m.data === CUT_TURN_LINE)).toBe(false);
+    expect(c.messages.slice(from).some((m) => m.type === "output" && m.data === CUT_WORK_LINE)).toBe(false);
     expect(recordsIn(at.runDir)).toEqual([expect.objectContaining({ endedAt: null })]);
     // The place is read again at the pane's next end, once the account's folder no longer keeps the conversation.
     rmSync(join(at.config, "projects", "-a-project", `${CONVERSATION}.jsonl`));
     process.kill(staying.pidOf(pane.id), "SIGTERM");
     expect((await until(c, pane.id, (session) => session.resume?.can === false)).resume).toEqual({ can: false, why: "conversation-gone" });
+  });
+
+  /** An agent the session of a pane left in the background, whose own turn has ended: the events a daemon is told of it. */
+  function leavesAgent(d: Daemon, pane: number): void {
+    d.agentEvent(pane, "UserPromptSubmit", { session_id: CONVERSATION });
+    d.agentEvent(pane, "SubagentStart", { session_id: CONVERSATION, agent_id: "a1", agent_type: "general-purpose" });
+    d.agentEvent(pane, "Stop", { session_id: CONVERSATION, background_tasks: [{ id: "a1", type: "subagent", status: "running" }] });
+  }
+
+  it("offers a pane whose process ended beside an agent its session started as one whose work was cut, though the session's own turn had ended, prints the cut work's line first at its resume, and offers it without a cut at an end where nothing worked (S12 of #2076)", async () => {
+    const at = place();
+    const staying = stayingShell();
+    const { d, c } = await resuming(at, staying.shell);
+    const { pane } = await claudePane(c, at.made, 1);
+    await staying.launches(pane.id, 1);
+    leavesAgent(d, pane.id);
+    expect(recordsIn(at.runDir)).toEqual([expect.objectContaining({ working: true, endedAt: null })]);
+    process.kill(staying.pidOf(pane.id), "SIGTERM");
+    const ended = await until(c, pane.id, (session) => !session.alive);
+    expect(ended).toMatchObject({ state: "finished", resume: { can: true, cut: true } });
+    expect(ended.agentWorks).toBeUndefined();
+    expect(recordsIn(at.runDir)).toEqual([expect.objectContaining({ working: true, endedAt: expect.any(Number) })]);
+    c.send({ type: "attach", id: pane.id });
+    await c.message("replay", (m) => m.id === pane.id);
+    const from = c.messages.length;
+    c.send({ type: "resume", requestId: 3, id: pane.id });
+    expect(await answer(c, 3)).toEqual({ type: "done", requestId: 3 });
+    expect(c.messages.slice(from).find((m) => m.type === "output" && m.id === pane.id)).toMatchObject({ data: CUT_WORK_LINE });
+    await staying.launches(pane.id, 3);
+    d.agentEvent(pane.id, "Stop", { session_id: CONVERSATION, background_tasks: [] });
+    await until(c, pane.id, (session) => session.alive && session.state === "finished");
+    process.kill(staying.pidOf(pane.id), "SIGTERM");
+    expect((await until(c, pane.id, (session) => !session.alive && session.resume?.can === true)).resume).toEqual({ can: true, cut: false });
+  });
+
+  it("offers after its daemon a pane beside whose finished session an agent worked as one whose work was cut, and still does once its tab was named (S12 of #2076)", async () => {
+    const at = place();
+    const staying = stayingShell();
+    const first = await resuming(at, staying.shell);
+    const { pane, workItemId } = await claudePane(first.c, at.made, 1);
+    await staying.launches(pane.id, 1);
+    leavesAgent(first.d, pane.id);
+    await first.d.close();
+    const { c } = await resuming(at, stayingShell().shell);
+    const back = c.messages.find((m): m is Extract<ServerMessage, { type: "ready" }> => m.type === "ready")?.sessions.find((session) => session.workItemId === workItemId && session.kind === "claude");
+    expect(back).toMatchObject({ alive: false, resume: { can: true, cut: true } });
+    c.send({ type: "setPane", requestId: 3, id: back?.id ?? -1, name: "review" });
+    expect(await answer(c, 3)).toEqual({ type: "done", requestId: 3 });
+    expect((await until(c, back?.id ?? -1, (session) => session.name === "review")).resume).toEqual({ can: true, cut: true });
   });
 
   it("names a gone place and offers no resume, and refuses a resume with the sentence: a removed worktree folder, a deleted branch, and a conversation the account's folder no longer keeps (S6; Done when 4)", async () => {

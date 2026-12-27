@@ -41,7 +41,7 @@ export interface PaneKindInfo {
 /** Why a pane whose process ended offers no resume: its work item's worktree folder is gone, the branch its work item names is gone, the agent no longer keeps its conversation, or its work item is archived or an archive is under way for it. */
 export type ResumeRefusal = "folder-gone" | "branch-gone" | "conversation-gone" | "archived";
 
-/** What a pane whose process ended offers: a resume, with whether a turn was under way at the pane's end and is cut, or why it offers none. */
+/** What a pane whose process ended offers: a resume, with whether work was under way at the pane's end and is cut, the session's own turn or an agent the session started, or why it offers none. */
 export type PaneResume = { can: true; cut: boolean } | { can: false; why: ResumeRefusal };
 
 /** The sessions a person was told of before a request that ends them: the panes whose process is alive and the headless sessions that work or wait for the machine, each by its id. */
@@ -83,6 +83,8 @@ export interface SessionInfo {
   colour?: TabColour | null;
   /** What a pane whose process ended offers, for a kind that declares `resumes` and whose agent's hook events named the pane's conversation. Absent where the pane offers nothing: its process runs, its kind resumes nothing, no conversation of it is known, or its work item is being deleted or its repository is being removed, unless the work item is archived or being archived. A daemon of an earlier build sends no such field. The pane's conversation itself stays in the daemon. */
   resume?: PaneResume | null;
+  /** Whether an agent that the pane's session started has not ended (`daemon/pane-agents.ts#PaneAgents.works`), while the pane's process runs: the session's own turn can have ended beside it, so `pane-at-work.ts#paneAtWork` reads it beside `state`. Absent where none works, for a kind that reports no state, and from a daemon of an earlier build, which a client reads as none. */
+  agentWorks?: true;
 }
 
 /** One question an agent asks the person in its own pane, with the choices it offers. */
