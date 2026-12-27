@@ -308,7 +308,7 @@ describe("the daemon's close of a release", () => {
     const merge = git(w.remote, "commit-tree", `${tip}^{tree}`, "-p", w.remoteAt("refs/heads/main"), "-p", tip, "-m", "Merge pull request #80").trim();
     git(w.remote, "update-ref", "refs/heads/main", merge);
     w.gh.set("merged-80", merge);
-    await w.release("0.8.0", (release) => release.close?.says === `The release's pull request #80 merged as ${merge.slice(0, 7)}, and the close waits for the tag \`v0.8.0\` on that commit.`);
+    await w.release("0.8.0", (release) => release.close?.says === `The release's pull request #80 merged as ${merge.slice(0, 7)}, and the close waits for the tag \`v0.8.0\` on that commit.` && release.close.heldForPerson === true);
     git(w.remote, "tag", "v0.8.0", merge);
     const closed = await w.release("0.8.0", (release) => release.state === "closed");
     expect(closed.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: true, says: null, readAt: NOW, holdsSince: NOW });
