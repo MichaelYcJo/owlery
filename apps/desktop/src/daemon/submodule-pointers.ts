@@ -14,7 +14,9 @@
 // while a session works in it. So a command that compares with the worktree
 // is told `dirty`, under which git compares the commit a submodule stands at
 // and starts nothing in it. A submodule whose files alone changed is then not
-// named. `diff.submodule=diff` of the person's configuration has a command
+// named by git. What changed inside each is read by `submodule-look.ts`,
+// whose git enters a submodule and reads none of its configuration, for what
+// a delete would lose (`submodule-loss.ts`). `diff.submodule=diff` of the person's configuration has a command
 // that prints a patch run a `git diff` inside each submodule that moved, so a
 // `diff`, a `log` told to print patches and a `show` of a commit are told
 // `--submodule=short`, git's own default.
@@ -43,8 +45,8 @@
 // `--submodule` after the command's other options and revisions, before `--`.
 // Git's own options before the name are passed over, each with its value. A command that
 // carries one of the two options already is not given that one, so a read
-// that has to look inside a submodule says so itself
-// (`worktree-loss.ts#readLoss`, `worktree-archive.ts#contentOf`). Every
+// that has git look inside a submodule says so itself
+// (`worktree-archive.ts#contentOf`). Every
 // argument of a `diff` that is no option, no option's value and stands before
 // `--` is read as a revision, so a caller puts `--` before its paths.
 // `test/submodule-pointer-cases.ts` holds examples of each form.

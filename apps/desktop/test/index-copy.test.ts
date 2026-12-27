@@ -119,13 +119,13 @@ describe("a read of a worktree whose index holds a stale stat leaves the index a
     expect(left()).toEqual(before);
   });
 
-  it("in what a delete would lose and in what an archive would keep, which both name a submodule whose files alone changed, whatever git's settings hide", async () => {
+  it("in what a delete would lose, which names the file changed inside a submodule, and in what an archive would keep, which counts the submodule, whatever git's settings hide", async () => {
     const { base, repo, worktree, branch } = await workItem();
     const left = stale(withSubmodule(worktree), "README.md");
     const before = left();
     writeFileSync(join(worktree, "sub", "more.txt"), "changed\n");
     git(worktree, "config", "diff.ignoreSubmodules", "all");
-    expect((await readLoss(repo, branch, worktree)).uncommitted).toEqual(["changed.txt", "sub"]);
+    expect((await readLoss(repo, branch, worktree)).uncommitted).toEqual(["changed.txt", "sub/more.txt"]);
     expect((await readArchive(repo, worktree, { store: join(base, "store"), sizes: false })).kept).toMatchObject({ changed: 2, untracked: 0 });
     expect(left()).toEqual(before);
   });

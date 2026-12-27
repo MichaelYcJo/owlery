@@ -33,6 +33,8 @@ import { type PersonSetup, newSetup } from "./person-setup";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { SHOTS_FOLDER } from "./shot-links";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
+import { standsAt } from "./submodule-look";
+import { submodulesHeld } from "./submodule-loss";
 import { type StoredWork, linkedAt, listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
 import { addWorktree } from "./worktree-making";
 import { MAIN_CHECKOUT } from "./worktree-repository";
@@ -185,9 +187,11 @@ async function contentOf(worktree: string, own: { folder: string; head: string |
     if (!found) continue;
     const [, mode = "", object = "", stage = "", path = ""] = found;
     if (stage === "0") index.set(path, { mode, object });
-    // An initialized submodule holds its own `.git` in the worktree.
-    if (mode === "160000" && existsSync(join(worktree, path, ".git"))) submodules.push(path);
+    // An initialized submodule holds a `.git`, and git names no file in the folder of one that holds none.
+    if (mode === "160000" && (await standsAt(worktree, path)) !== null) submodules.push(path);
   }
+  // The repository of a deinitialized one stands in the worktree's git directory, which goes with the folder.
+  submodules.push(...(await submodulesHeld((await git(worktree, ["rev-parse", "--absolute-git-dir"])).trim())).filter((path) => !submodules.includes(path)));
   const paths = sorted(status, index);
   const listedOthers = others.split("\0").filter((path) => path !== "");
   // Git lists a folder that holds no tracked file and whose ignored files it lists one by one, and each folder between: such a folder is no ignored folder, and its files are kept. A folder it lists whole has nothing of it listed under it.
@@ -232,9 +236,10 @@ async function heldIn(repo: string, worktree: string): Promise<string | null> {
  * lists, the worktree is locked, a rebase, a merge, a cherry-pick, a revert
  * or a `git am` is under way in it, a stage planted a repository in it
  * (`planted-gitlinks-kept.ts#whyNoGit`), it holds a conflict git has not
- * resolved, or it holds an initialized submodule, which `git worktree
- * remove` refuses. The ignored entries git lists as a folder are left out,
- * the first `LEFT_OUT_LISTED` of them, and an ignored file is kept. With
+ * resolved, or a submodule's files or its repository stand in it, a
+ * deinitialized one's among them, of which the store keeps neither. The
+ * ignored entries git lists as a folder are left out, the first
+ * `LEFT_OUT_LISTED` of them, and an ignored file is kept. With
  * `sizes`, each left-out folder is measured with `du`, and so is the folder,
  * less the kept files, for what the removal frees; without it no size is
  * read, which the act of the archive does not need. The stamp is read from
@@ -269,7 +274,7 @@ export async function readArchive(repo: string, worktree: string, options: { sto
   const planted = await whyNoGit(worktree);
   if (planted !== null) return refused(`${planted}. Until then the archive keeps the folder.`);
   const [{ paths, folders, submodules, copied, head, held }, under] = await Promise.all([contentOf(worktree, own), underWay(worktree)]);
-  const removable = under !== null ? `${under.charAt(0).toUpperCase()}${under.slice(1)} is under way in the worktree, so the archive keeps the folder.` : paths.conflict ? "The worktree holds a conflict git has not resolved, so the archive keeps the folder." : submodules.length > 0 ? `The worktree holds the submodule ${submodules[0] ?? ""}, and git removes no worktree that holds one, so the archive keeps the folder.` : null;
+  const removable = under !== null ? `${under.charAt(0).toUpperCase()}${under.slice(1)} is under way in the worktree, so the archive keeps the folder.` : paths.conflict ? "The worktree holds a conflict git has not resolved, so the archive keeps the folder." : submodules.length > 0 ? `The worktree holds the submodule ${submodules[0] ?? ""}, and an archive keeps neither its files nor its commits, so the archive keeps the folder.` : null;
   const stamp = createHash("sha256").update(JSON.stringify([removable, held])).digest("hex");
   const listedFolders = folders.slice(0, LEFT_OUT_LISTED);
   let sizes = new Map<string, number>();

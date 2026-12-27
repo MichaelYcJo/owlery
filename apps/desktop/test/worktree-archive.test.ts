@@ -213,7 +213,18 @@ describe("the store of an archive that removes a work item's folder", () => {
     git(place.worktree, "checkout", "--quiet", "HEAD", "--", "README.md");
     expect(await removable(place.worktree)).toBeNull();
     git(place.worktree, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", made.repo, "sub");
-    expect(await removable(place.worktree)).toBe("The worktree holds the submodule sub, and git removes no worktree that holds one, so the archive keeps the folder.");
+    const HOLDS_SUB = "The worktree holds the submodule sub, and an archive keeps neither its files nor its commits, so the archive keeps the folder.";
+    expect(await removable(place.worktree)).toBe(HOLDS_SUB);
+    // The repository of a deinitialized one still stands in the worktree's git directory, and its folder is empty.
+    git(place.worktree, "commit", "--quiet", "-m", "a submodule");
+    git(place.worktree, "submodule", "--quiet", "deinit", "--force", "sub");
+    expect(readdirSync(join(place.worktree, "sub"))).toEqual([]);
+    expect(await removable(place.worktree)).toBe(HOLDS_SUB);
+    // One that was never made ready holds nothing, unless a person put a file into its folder, which git names nowhere.
+    rmSync(join(git(place.worktree, "rev-parse", "--absolute-git-dir").trim(), "modules"), { recursive: true });
+    expect(await removable(place.worktree)).toBeNull();
+    writeFileSync(join(place.worktree, "sub", "notes.txt"), "a person's\n");
+    expect(await removable(place.worktree)).toBe(HOLDS_SUB);
   });
 
   it("plans a restore that the folder's path or a branch checked out elsewhere blocks, names the archived commit and the tip of a branch that moved, and restores on the tip with the kept files laid over it", async () => {
