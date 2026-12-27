@@ -8,7 +8,8 @@
 // it answers the first by the person's own words, over a hook that waits and
 // then refuses the commit, and settles its directory away, then answers the
 // others while the dialog closes and the checkout moves, and reads that what
-// was typed stands until the row is ended. The commits are read with git. The
+// was typed stands until the row is ended, and at last takes the repository off
+// the list as another window would. The commits are read with git. The
 // repository has no remote, so nothing can be pushed. What the dialog says of
 // each state is `view-answer-row.test.ts`'s.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,9 +17,11 @@ import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { SETTLE_CHANGED_SAYS, SETTLE_SUBJECT } from "../src/daemon/settle-removal";
 import { ANSWER_OPENS, answeredSays, type AnswerTarget, notAnsweredSays, ROW_ENDED_SAYS } from "../src/renderer/view/answer-row";
+import { CARRY_OPENS } from "../src/renderer/view/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
+import { client } from "./daemon-run";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -27,6 +30,8 @@ const F = "```";
 const STAGE = "agentory/threads/1-x";
 const QUESTION = "agentory/threads/2-y";
 const MEMO = "agentory/threads/3-z";
+/** The directory one case adds and takes out again, whose record holds a reversed decision, a row with the press of a carry. */
+const REVERSED = "agentory/threads/4-w";
 const record = (...lines: string[]): string => ["# Decisions and questions", "", `${F}aicd`, ...lines, F, ""].join("\n");
 const STAGE_RECORD = record("ask: 1", "asks: Which store holds the drafts?", "grounds: The frame names none.", "by: crafter", "at: build 1", "option: `The kept file` It stands already.", "option: `A new table`", "default: `The kept file`");
 const QUESTION_RECORD = record("question: 1", "asks: May the run push?", "grounds: No document grants it.", "state: open");
@@ -156,7 +161,7 @@ describe("the dialog of an answer to a kept directory's row in the built app", (
     await openAnswer(QUESTION);
     expect(await fields()).toEqual([[], "Yes, it may.", false, "Cancel", false]);
 
-    write("agentory/note.md", "Another commit.\n");
+    write(`${REVERSED}/decisions.md`, record("decision: 1 route", "decided: No framer.", "grounds: The change reaches no protocol.", "state: reversed", "reversal: Frame it first."));
     const moved = commitAll("docs: a commit made meanwhile");
     await app.click("#answer-submit");
     await app.until(`${says("answer-error", SETTLE_CHANGED_SAYS)} && !document.getElementById("answer-submit").disabled`, "the refusal, and the plan read again");
@@ -167,7 +172,8 @@ describe("the dialog of an answer to a kept directory's row in the built app", (
     await app.click("#answer-submit");
     await hookRuns();
     await app.click("#answer-cancel");
-    await app.until(`${opensIn("settle-dialog")} && document.querySelector(${JSON.stringify(press(QUESTION))})?.disabled === true`, "the settle's dialog, whose presses wait for the answer's end");
+    await app.until(`${opensIn("settle-dialog")} && !document.getElementById("settle-blocked").hidden`, "the settle's dialog, with the plan read while the commit runs");
+    expect(await value(`[...document.querySelectorAll("#settle-parts button")].map((button) => [button.textContent, button.disabled])`)).toEqual([[ANSWER_OPENS, true], [ANSWER_OPENS, true], [CARRY_OPENS, true]]);
     writeFileSync(go, "");
     await app.until(`document.getElementById("settle-error").textContent.startsWith(${JSON.stringify(notAnsweredSays(target(QUESTION, "question"), ""))}) && document.getElementById("settle-error").textContent.includes("not today")`, "the refusal in the settle's dialog");
     await openAnswer(QUESTION);
@@ -183,6 +189,8 @@ describe("the dialog of an answer to a kept directory's row in the built app", (
     await app.until(`${says("settle-made", answeredSays(target(QUESTION, "question"), "main"))} && [...document.querySelectorAll("#settle-parts section:first-child .path")].map((path) => path.textContent).join() === ${JSON.stringify(QUESTION)}`, "the answer's end in the settle's dialog, whose plan removes the directory");
     expect([last(), read(`${QUESTION}/decisions.md`)]).toEqual(["chore: record at a settle that the person answered question 1", QUESTION_RECORD.replace("state: open", "state: answered\nanswer: Yes, it may.")]);
     rmSync(join(made.repo, ".git/hooks/pre-commit"));
+    rmSync(join(made.repo, REVERSED), { recursive: true });
+    commitAll("docs: the reversed decision's record out");
     await app.click("#settle-close");
     await app.until(`!${opensIn("settle-dialog")}`, "the dialog closed");
   });
@@ -210,7 +218,42 @@ describe("the dialog of an answer to a kept directory's row in the built app", (
     await app.click("#answer-submit");
     await app.until(`${opensIn("settle-dialog")} && ${says("settle-made", answeredSays(target(MEMO, "memo"), "main"))}`, "the close of the row in the settle's dialog");
     expect([last(), read(`${MEMO}/gaps.md`)]).toEqual(["chore: record at a settle that the person closed row 1 of gaps.md", MEMO_TEXT.replace("state: open", "state: closed\nclosure: the person, at a settle: Given up: nobody asked for it.")]);
+
+    // The words are let go with the row they ended, so a row that opens again asks anew.
+    write(`${MEMO}/gaps.md`, MEMO_TEXT);
+    commitAll("docs: the row opened once more");
+    await app.click("#settle-close");
+    await openSettle();
+    await openAnswer(MEMO);
+    expect(await fields()).toEqual([[], "", false, "Cancel", true]);
+    await app.click("#answer-cancel");
+    await app.until(opensIn("settle-dialog"), "the settle's dialog");
     await app.click("#settle-close");
     await app.until(`!${opensIn("settle-dialog")}`, "the dialog closed");
+  });
+
+  it("says why the plan it reads again after a refusal was not given, over the words the person typed, and closes where another window takes the repository off the list", async () => {
+    await openSettle();
+    await openAnswer(MEMO);
+    await app.click("#answer-words");
+    await app.type("#answer-words", "Given up.");
+    // Git cannot read the commit the checkout stands at. No commit of the repository was ever packed, so its object is a loose file.
+    const stands = head();
+    const object = join(made.repo, ".git", "objects", stands.slice(0, 2), stands.slice(2));
+    const kept = readFileSync(object);
+    rmSync(object);
+    try {
+      await app.click("#answer-submit");
+      await app.until(says("answer-above", `git rev-parse --verify ${stands}^{commit} failed: fatal: Needed a single revision`), "the plan's refusal over the words");
+      expect((await fields()).slice(1)).toEqual(["Given up.", false, "Cancel", true]);
+    } finally {
+      writeFileSync(object, kept, { mode: 0o444 });
+    }
+
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const other = await client(`ws://127.0.0.1:${String(port)}`, token);
+    await other.message("ready");
+    other.send({ type: "removeRepository", requestId: 1, id: 1, workItems: [], running: { panes: [], headless: [] } });
+    await app.until(`!${opensIn("answer-dialog")} && !${opensIn("settle-dialog")}`, "both dialogs closed once the lists hold no repository");
   });
 });
