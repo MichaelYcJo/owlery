@@ -11,9 +11,10 @@ state: open
 
 ## Not done
 
-- A base fast-forwarded to the branch by hand, or one that squashed it by hand and that the branch then merged back, with no round, gate's run, verdict or merged pull request known: the place says "Not started". `frame/design.md` *Cases left out* defers it to #2013, and a merge by hand with no pull request to #2006.
+- A base fast-forwarded to the branch by hand, one that squashed it by hand and that the branch then merged back, or one that took it by a merge commit that a commit of records then follows, with no round, gate's run, verdict or merged pull request known: the place says "Not started". `frame/design.md` *Cases left out* defers it to #2013, and a merge by hand with no pull request to #2006.
 - A base branch that is gone: what the branch merged from it counts as a build and in the number, as the chain reads it. `frame/design.md` *Cases left out* defers it to #2006.
-- A base that took a part of the branch by a merge commit while the branch went on: the number is that of the commits the base does not hold, so it falls. H1 of `frame/design.md` counts so, and a number over both parts would need the walk to the base's merge for each part.
+- A base fast-forwarded to the branch, or a merged branch brought up to its base, and then a commit of records on the branch: the place says "Not started", whatever round, gate's run, verdict or merged pull request is known. `frame/design.md` *Cases left out* defers it to #2006.
+- "First inspection" is offered while a phase of the build is still owed, beside a crafter's place that says "not finished". The offer was so before this work, and #2129 holds it.
 - A pane's chain started against a base other than the work item's own: whether a build stands is read against the base round 1's record names, and the number against the work item's own, so the number can hold commits of the other base. The mark is the chain's either way.
 - No view of the screenshot scene draws a crafter's place that is not finished with no stage of the crafter's running or failed. `apps/desktop/test/view-approval-line.test.ts` holds its words and its mark's class, which is the mark of a place not started.
 - Where git fails at the read of the frame at a head, the framer's place keeps what the worktree says until the head moves, as H2 of `frame/design.md` has it. The log says why.

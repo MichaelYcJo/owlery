@@ -22,6 +22,7 @@ import { planOf } from "./chain-roles";
 import { TODAY, commitAll, write } from "./chain-work-item";
 import { answerTo } from "./daemon-archive-cases";
 import { type Client, NONE_RUNNING, READ_OF_THE_BRANCHES, cleanups, client, daemon, heldGit, itemOf, logged, watchedGit } from "./daemon-run";
+import { gitThat } from "./hanging-hook";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -98,7 +99,7 @@ describe("the build's commits", () => {
     expect(await listed((item) => item.buildCommits !== undefined)).toMatchObject({ newCommits: 2, buildCommits: 2 });
   });
 
-  it("reads the count with no git process where nothing moved, with one where the head or the base did, and with two where the base holds the head, at the head's commit and not at the branch's name (scenario 8; S9 of #590)", async () => {
+  it("reads the count with no git process where nothing moved, with one where the head or the base did, and with three where the base holds the head, at the head's commit and not at the branch's name (scenario 8; S9 of #590)", async () => {
     const { c, base, repo, worktree, branch, baseCommit } = await started({ commitPollMs: 60_000 });
     expect(await readNow(c)).toMatchObject({ buildCommits: 0, built: false });
     const watched = watchedGit(base);
@@ -125,7 +126,7 @@ describe("the build's commits", () => {
     const merge = git(repo, "rev-parse", "HEAD").trim();
     const taken = await passed();
     expect(taken.item).toMatchObject({ aheadOfBase: 0, built: false, buildCommits: 1 });
-    expect([counts(taken.ran), taken.ran.filter((line) => line.startsWith("rev-list "))]).toEqual([[walk(head, onMain)], [`rev-list --ancestry-path --parents ${head}..${merge} --`]]);
+    expect([counts(taken.ran), taken.ran.filter((line) => line.startsWith("rev-list "))]).toEqual([[walk(head, onMain)], [`rev-list --ancestry-path --parents ${head}..${merge} --`, `rev-list --first-parent --parents ${baseCommit}..${head} ^${onMain} --`]]);
     expect((await passed()).ran.map((line) => line.split(" ")[0])).toEqual(["for-each-ref"]);
   });
 
@@ -162,6 +163,39 @@ describe("the build's commits", () => {
     const again = await client((await daemon({ runDir, worktreesRoot: root, commitPollMs: 60_000, readyWaitMs: 60_000, listsWaitMs: 60_000 })).url);
     await again.message("ready");
     expect(crafterNote(await readNow(again))).toBe("2 commits");
+  });
+
+  it("keeps the count at the crafter's place where a commit of records follows the merge that took the branch, as a step marked taken makes one, beside a round (S4 of #590)", async () => {
+    const { c, repo, worktree, branch } = await started({ commitPollMs: 60_000 });
+    for (const file of ["dates", "hours"]) {
+      write(worktree, `src/${file}.ts`, `export const name = "${file}";\n`);
+      commitAll(worktree, `feat: read the ${file}`);
+    }
+    write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, "# Round 1\n");
+    commitAll(worktree, "docs: round 1");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", branch);
+    expect(crafterNote(await readNow(c))).toBe("2 commits");
+    write(worktree, `${DIRECTORY}/left.md`, "taken\n");
+    commitAll(worktree, "docs: a step is taken");
+    const after = await readNow(c);
+    expect([after.built, after.aheadOfBase, after.buildCommits, crafterNote(after)]).toEqual([false, 1, 2, "2 commits"]);
+  });
+
+  it("counts none of the base's commits for a work item whose branch git refuses to make, once its detached worktree merged the base", async () => {
+    const { c, repo, worktree } = await started({ commitPollMs: 60_000 }, ({ base, runDir, worktree: at, branch }) => {
+      git(at, "switch", "--quiet", "--detach");
+      const file = join(runDir, "repositories.json");
+      writeFileSync(file, readFileSync(file, "utf8").replace(`"branch":"${branch}"`, '"branch":null'));
+      gitThat(cleanups, base, '[ "$1" = switch ]', "refuse");
+    });
+    // No routing names the directory of a work item with no branch, so its records count too.
+    expect(await readNow(c)).toMatchObject({ branch: null, buildCommits: 2 });
+    write(repo, "main.txt", "The base's own\n");
+    commitAll(repo, "feat: the base moves");
+    write(worktree, "src/dates.ts", "export const zone = 'local';\n");
+    commitAll(worktree, "feat: read the person's time zone");
+    git(worktree, "merge", "--quiet", "--no-edit", "main");
+    expect(await readNow(c)).toMatchObject({ branch: null, newCommits: 5, buildCommits: 3 });
   });
 
   it("says the crafter's place Not started of code that was taken back, though its commit and its revert count, and Built where a merge of the base alone holds a file of the branch's own (S3, S8 of #590)", async () => {

@@ -221,26 +221,37 @@ export async function branchCommits(repo: string, baseCommit: string, head: stri
  * change a path outside `directory`, the work item's directory from the
  * repository's top, or any path where that is null (`commit-reads.ts#commitsOutside`,
  * which counts no merge and no commit that changes no path). A commit is the
- * branch's own where the base does not hold it, and where the base holds
- * `head` too, where the base did not hold it before it took `head`
- * (`beforeTaken`), so the count stays as it was once the base takes the branch
- * by a merge commit. It is 0 where `head` stands on the base's own first-parent
- * line, since nothing there tells the branch's commits from the base's. With no
- * base, every commit after `baseCommit` is the branch's own. `base` and
- * `distance` are where `head` stands from the base, as the caller read it
- * (`baseStands`). It throws where that read gave no distance, and git's words
- * where git gives no log: the repository or a commit is gone, or the log is
- * longer than `worktree-git.ts#BRANCH_OUTPUT_BYTES`.
+ * branch's own where the base does not hold it, or did not before it took the
+ * commit of the branch's own line that brought it (`beforeTaken`), so the count
+ * stays as it was once the base takes the branch by a merge commit, whether or
+ * not the branch then goes on and is taken again. Where a commit of that line
+ * stands on the base's own first-parent line, as after a fast-forward, neither
+ * it nor one before it counts, since nothing there tells the branch's commits
+ * from the base's. With no base, every commit after `baseCommit` is the
+ * branch's own. `count`, `base` and `distance` are how many
+ * commits `head` holds after `baseCommit` and where it stands from the base, as
+ * the caller read them (`readBranches`). It throws where that read gave no
+ * distance, and git's words where git gives no log: the repository or a commit
+ * is gone, or the log is longer than `worktree-git.ts#BRANCH_OUTPUT_BYTES`.
  */
-export async function buildCommits(repo: string, baseCommit: string, head: string, { base, distance }: BaseStands, directory: string | null): Promise<number> {
+export async function buildCommits(repo: string, baseCommit: string, head: string, { count, base, distance }: Omit<BranchRead, "head">, directory: string | null): Promise<number> {
   // A branch that stands where it was cut holds no commit, so git is not asked.
   if (head === baseCommit) return 0;
-  let outside = base;
-  if (base !== null) {
-    if (distance === null) throw new Error(`git did not say whether the base's commit ${base} holds ${head}`);
-    if (distance.ahead === 0) outside = await beforeTaken(repo, base, head);
+  if (base === null) return (await commitsOutside(repo, baseCommit, head, null, directory)).length;
+  if (distance === null) throw new Error(`git did not say whether the base's commit ${base} holds ${head}`);
+  // The base holds none of the commits after `baseCommit`, so it took none of the branch's, and git is not asked for one.
+  if (count === distance.ahead) return (await commitsOutside(repo, baseCommit, head, base, directory)).length;
+  let own = 0;
+  let [at, outside] = [head, distance.ahead === 0 ? await beforeTaken(repo, base, head) : base];
+  while (at !== outside) {
+    own += (await commitsOutside(repo, baseCommit, at, outside, directory)).length;
+    // The branch's own line down to the newest commit of it that `outside` holds: one the base took before the branch went on, or the commit the branch was cut at.
+    const line = (await git(repo, ["rev-list", "--first-parent", "--parents", `${baseCommit}..${at}`, `^${outside}`, "--"], BRANCH_OUTPUT_BYTES)).trim().split("\n");
+    const held = line.at(-1)!.split(" ")[1];
+    if (held === undefined || held === baseCommit) break;
+    [at, outside] = [held, await beforeTaken(repo, outside, held)];
   }
-  return (await commitsOutside(repo, baseCommit, head, outside, directory)).length;
+  return own;
 }
 
 /**
