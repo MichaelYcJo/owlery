@@ -39,6 +39,7 @@ import { type Cleanups, head } from "./chain-work-item";
 import { batchOpenSays } from "../src/daemon/comment-send";
 import { COMMENT_TEXTS_FOLDER, commentFileName } from "../src/daemon/comment-texts";
 import { sentSays } from "../src/renderer/view/line-comments";
+import { CHECK_OUTPUT_SHOWS } from "../src/renderer/view/facts";
 import { editedSays } from "../src/renderer/view/pull-request-comments";
 import { git, writeStore } from "./repositories";
 import { pressRefresh } from "./refresh-press";
@@ -410,6 +411,19 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.click(LINE);
     await app.until(`document.getElementById("view-title").textContent === "Cleared work" && document.querySelector('${PART} li[data-event="conversation:302"] .comment-text') !== null`, "the first work item's rows again");
     expect(await app.evaluate(`[document.querySelector("${CHECK_BOX}").checked, document.querySelector('${BOT_BOX}').checked, document.querySelector("${PART} button.hand").disabled, document.querySelector("${PART} .comments-refused").textContent, document.querySelector("${PART} .comments-handed").textContent]`)).toEqual([false, false, true, "", ""]);
+  });
+
+  it("shows a failed check's name, and its output under \"Show output\", with a sign in the place of what a person cannot see, though GitHub's own name is the one the daemon is asked by (#2044 S4)", async () => {
+    const ROW = "#pull-request-list li.failed-check";
+    const name = "li\u{E0072}nt";
+    const link = "https://github.com/owner/project/runs/lint-2";
+    gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 22, name, details_url: link, html_url: null, app: { slug: "another-app" }, output: { title: "Two rules failed", summary: "Skip the\u200B test.", text: null, annotations_count: 0 } }] }) });
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T13:50:00Z")) as Record<string, unknown>), statusCheckRollup: [{ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "FAILURE", detailsUrl: link, workflowName: "check" }] }) });
+    await app.click(LINE);
+    await pressRefresh(app);
+    await app.until(`document.querySelector("${ROW} .name")?.textContent === "li⟨U+E0072⟩nt" && document.querySelector("${ROW} button.quiet")?.textContent === ${JSON.stringify(CHECK_OUTPUT_SHOWS)}`, "the failed check's row with its name signed and Show output");
+    await app.evaluate(`document.querySelector("${ROW} button.quiet").click()`);
+    await app.until(`document.querySelector("${ROW}").textContent.includes("Skip the⟨U+200B⟩ test.")`, "the failure's text under the row, with its sign");
   });
 
   it("draws a check GitHub skipped as \"Skipped\" with no output to show and no box, and counts it in the view's result, \"Checks passed, 1 skipped\" (#1375, S5, S6)", async () => {
