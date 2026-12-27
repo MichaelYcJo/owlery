@@ -12,7 +12,7 @@ flowchart TD
     dialog["A dialog says that an agent of the session still works and that the close ends it"]
     choice{"Do you close it?"}
     stays["Nothing closes"]
-    meanwhile["The agent ends while the dialog is open, and the dialog says that the pane is no longer at work"]
+    meanwhile["The pane's work ends while the dialog is open, and the dialog says so"]
     gone["The pane closes, and the agent ends with it"]
     other["You archive or delete the work item, remove its repository, or restart or quit Owlery's background part. The dialog names the pane and says that an agent it started is still working"]
     account["You change the pane's account. The dialog says that a turn under way and such an agent are cut"]
@@ -32,7 +32,7 @@ flowchart TD
     next -- "you close the pane" --> close
     close --> dialog
     dialog --> choice
-    dialog -- "the agent ends first" --> meanwhile
+    dialog -- "the work ends first" --> meanwhile
     meanwhile --> choice
     choice -- "yes" --> gone
     choice -- "no" --> stays

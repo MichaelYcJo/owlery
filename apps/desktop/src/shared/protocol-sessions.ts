@@ -22,7 +22,7 @@ export type AgentEvent =
   /** The person interrupted the agent's turn. No hook says so: the daemon reads it from the session's log. */
   | "interrupted";
 
-/** What a session's agent is doing, as the last event of its own says, except that a tool's end after an interruption leaves it waiting. An event of an agent the session started changes nothing of it, but that the pane is `waiting` while such an agent asks the person (`daemon/pane-state.ts`). `waiting` is also what a pane that sent no event in the time after its start is called. */
+/** What a pane shows of its session's agent, judged from the session's own events and, in the cases `daemon/pane-state.ts` names, from those of an agent the session started. `waiting` is also what a pane that sent no event in the time after its start is called. */
 export type AgentState = "working" | "waiting" | "finished";
 
 /** A kind of pane the daemon offers: the label a person reads, and whether its panes report an agent's state. */
