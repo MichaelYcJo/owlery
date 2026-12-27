@@ -94,8 +94,9 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     await app.until(`document.querySelector("#changes .changes-bar select")`, "the work item's Changes tab");
     await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
     await app.until(`document.querySelector('${place} .inside li') && ${NOTHING_READ}`, "the submodule's place, drawn");
-    const drawn = (): Promise<unknown> => value(`(() => { const file = document.querySelector('${place}'); return [file.querySelector(".file-head .status").textContent, [...file.querySelectorAll(".inside li")].map((row) => [row.querySelector(".status").textContent, row.querySelector(".path").textContent]), ${stages(place)}, file.querySelector(".cm-line") !== null]; })()`);
-    expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], false, false]);
+    /** The place's status, the files under it, whether it holds the control that stages it, a line of a hunk and "Open file". */
+    const drawn = (): Promise<unknown> => value(`(() => { const file = document.querySelector('${place}'); return [file.querySelector(".file-head .status").textContent, [...file.querySelectorAll(".inside li")].map((row) => [row.querySelector(".status").textContent, row.querySelector(".path").textContent]), ${stages(place)}, file.querySelector(".cm-line") !== null, [...file.querySelectorAll(".file-head button.quiet")].some((button) => button.textContent === "Open file")]; })()`);
+    expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], false, false, false]);
     expect(await value(stages(`#changes .diff-file[data-path="a-note.txt"]`))).toBe(true);
     expect(ran()).toEqual([]);
 
@@ -106,7 +107,7 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     ran();
     await app.click("#changes .changes-bar button.quiet");
     await app.until(`${stages(place)} && document.querySelector('${place} .cm-line.diff-added') && ${NOTHING_READ}`, "the submodule's place with the hunk of its commit and its control");
-    expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], true, true]);
+    expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], true, true, true]);
     expect(ran()).toEqual([]);
     await answered(app, "stage", () => app.evaluate(`(() => { const control = document.querySelector('${place} .file-head button[data-index-act="stage"]'); control.focus(); control.click(); })()`));
     expect(git(worktree, "diff", "--cached", "--name-only")).toBe(`${SUB}\n`);

@@ -6,7 +6,7 @@
 // commit moved too, the refusal to stage it, and the submodules a turn leaves
 // out. What a look finds inside a submodule is `submodule-look.test.ts`'s.
 // Each case runs git in temporary repositories.
-import { rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type DiffPlace, sourceFile, sourceFiles } from "../src/daemon/diff-reads";
@@ -49,16 +49,16 @@ describe("a submodule whose files alone changed, on the changes not staged", () 
     expect(await listed()).toEqual([]);
     expect(await body()).toEqual({ kind: "gone" });
     // A new file alone makes the place too.
-    put(sub, "new/deep.txt");
+    put(sub, "0-new/deep.txt");
     expect(await listed()).toEqual([entry("changed")]);
-    expect(await body()).toEqual(inside([{ path: "new/deep.txt", status: "added" }]));
+    expect(await body()).toEqual(inside([{ path: "0-new/deep.txt", status: "added" }]));
     writeFileSync(join(sub, "a.txt"), "changed\n");
     rmSync(join(sub, "gone.txt"));
     put(repo, "a-new.txt");
     put(repo, "z-new.txt");
     const added = (path: string) => ({ path, status: "added", binary: false, added: 1, removed: 0 });
     expect(await listed()).toEqual([added("a-new.txt"), entry("changed"), added("z-new.txt")]);
-    expect(await body()).toEqual(inside([{ path: "a.txt", status: "modified" }, { path: "gone.txt", status: "deleted" }, { path: "new/deep.txt", status: "added" }]));
+    expect(await body()).toEqual(inside([{ path: "0-new/deep.txt", status: "added" }, { path: "a.txt", status: "modified" }, { path: "gone.txt", status: "deleted" }]));
     // No other source holds it, and a file of the worktree carries nothing of it.
     expect(await listed("staged")).toEqual([]);
     expect(await body("staged")).toEqual({ kind: "gone" });
@@ -140,15 +140,20 @@ describe("a stage of a submodule whose commit did not move (W5)", () => {
 });
 
 describe("the submodules a turn leaves out (W6)", () => {
-  it("are those that are initialized, clean or not, and none where the folder is empty, holds no repository or is a link", async () => {
+  it("are those that are initialized, clean or not, one whose folder cannot be read among them, and none where the folder is empty, holds no repository or is a link", async () => {
     const { repo, sub } = world();
     adds(repo, library(cleanups), "two");
     adds(repo, library(cleanups), "a-third");
-    expect(await initializedIn(repo)).toEqual(["a-third", SUB, "two"]);
+    adds(repo, library(cleanups), "closed/in");
+    expect(await initializedIn(repo)).toEqual(["a-third", "closed/in", SUB, "two"]);
+    chmodSync(join(repo, "closed"), 0o000);
+    cleanups.push(() => chmodSync(join(repo, "closed"), 0o755));
+    expect(await initializedIn(repo)).toEqual(["a-third", "closed/in", SUB, "two"]);
+    chmodSync(join(repo, "closed"), 0o755);
     git(repo, "submodule", "--quiet", "deinit", "--force", "a-third");
     put(join(repo, "a-third"), "notes.txt");
     rmSync(join(repo, "two"), { recursive: true });
     symlinkSync(sub, join(repo, "two"));
-    expect(await initializedIn(repo)).toEqual([SUB]);
+    expect(await initializedIn(repo)).toEqual(["closed/in", SUB]);
   });
 });

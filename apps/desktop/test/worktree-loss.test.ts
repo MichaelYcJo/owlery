@@ -137,6 +137,15 @@ describe("what a delete would lose", () => {
     const shut = await readLoss(made.repo, branch, worktree);
     expect([shut.uncommitted, shut.uncommittedCount, shut.untracked]).toEqual([["Owlery did not look inside closed: Permission denied."], 1, []]);
     expect([losesWork(shut), shut.stamp === open.stamp]).toEqual([true, false]);
+    // An empty folder is in no list of git's, so its closing alone gives another stamp.
+    const empty = join(worktree, "empty");
+    mkdirSync(empty);
+    const before = await readLoss(made.repo, branch, worktree);
+    expect(before).toEqual(shut);
+    chmodSync(empty, 0o000);
+    cleanups.push(() => existsSync(empty) && chmodSync(empty, 0o755));
+    const after = await readLoss(made.repo, branch, worktree);
+    expect([after.uncommittedCount, after.stamp === before.stamp]).toEqual([2, false]);
   });
 
   it("names no branch that is gone, names a folder removed by hand while git still lists it, names no folder git lists no worktree at, though one stands there, and says where git reads nothing in the repository's folder", async () => {
