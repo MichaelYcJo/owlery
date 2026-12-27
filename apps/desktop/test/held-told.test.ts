@@ -20,4 +20,17 @@ describe("what the clients were told of a held hand act", () => {
     told.toEvery([{ id: 1, handHeld: "gone" }]);
     expect(told.moved(held)).toBe(false);
   });
+
+  it("says that the folder is gone where every client was told the reason that holds then, by what the lists carried and not by the folder as it stands, and for a work item no list has carried (#1225)", () => {
+    // A folder that is back: the reason now is none, and the one of a folder that is gone is told or not all the same.
+    const told = new HeldTold((_held, folderStands = () => true) => (folderStands("") ? null : "gone"));
+    const held = { item: { id: 1 } } as Held;
+    expect(told.saysGone(held)).toBe(true);
+    told.toEvery([{ id: 1, handHeld: null }]);
+    expect(told.saysGone(held)).toBe(false);
+    told.toOne([{ id: 1, handHeld: "gone" }]);
+    expect(told.saysGone(held)).toBe(false);
+    told.toEvery([{ id: 1, handHeld: "gone" }]);
+    expect(told.saysGone(held)).toBe(true);
+  });
 });
