@@ -234,7 +234,8 @@ export async function branchCommits(repo: string, baseCommit: string, head: stri
  * base's. With no base, every commit after `baseCommit` is the
  * branch's own. `taken` says that the base took a commit that counts, by a
  * merge commit or on its own first-parent line, and is false where there is no
- * base. `count`, `base` and `distance` are how many commits `head` holds after `baseCommit` and where it stands from the base, as
+ * base. `count`, `base` and `distance` are how many commits `head` holds
+ * after `baseCommit` and where it stands from the base, as
  * the caller read them (`readBranches`). It throws where that read gave no
  * distance, and git's words where git gives no log: the repository or a commit
  * is gone, or the log is longer than `worktree-git.ts#BRANCH_OUTPUT_BYTES`.
