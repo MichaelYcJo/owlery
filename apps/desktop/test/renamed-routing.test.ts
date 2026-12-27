@@ -180,6 +180,11 @@ describe("the `routing.md` of a branch that a person renamed outside Owlery (#19
     expect(await look()).toEqual({ why: `${records}${THREADS}/1-item/routing.md in the worktree ${of.worktree} is missing or names no branch ${OLD}`, once: "that file stands there as the branch's head holds it" });
     git(of.repo, "checkout", "--quiet", "--", THREADS);
     expect(await look()).toEqual({ file: of.file("1-item") });
+    // The records of the second work item stand in no commit, so its branch's head does not tell of them.
+    const loose = renamed();
+    loose.add("1-item", OLD);
+    git(loose.of.repo, "checkout", "--quiet", "--detach");
+    expect(await loose.look()).toEqual({ why: `${records}the worktree ${loose.of.worktree} stands on no branch`, once: `the worktree stands on ${NEW}` });
   });
 
   it("is waited for while git's own act is under way in the worktree, where the file is a link, and where git cannot read the branch (S8)", async () => {

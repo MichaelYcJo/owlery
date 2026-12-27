@@ -121,9 +121,9 @@ export class BranchFollowSubject {
     return paneStage === null ? null : { why: paneStage.kind === "gate" ? "the worktree's broad gate is running or waits for its turn" : "a pane of the work item is running a stage of its chain", once: "it has ended" };
   }
 
-  /** Why the name is another work item's of the repository, archived or not, or null where it is none's. */
-  private heldBy({ repository, item }: Held, name: string): NotTaken | null {
-    const holder = this.uses.store.workItems().find((other) => other.repository.id === repository.id && other.item.id !== item.id && other.item.branch === name)?.item;
+  /** Why the name is another work item's of the repository, archived or not, or null where it is none's. The work item looked for holds the old name. */
+  private heldBy({ repository }: Held, name: string): NotTaken | null {
+    const holder = this.uses.store.workItems().find((other) => other.repository.id === repository.id && other.item.branch === name)?.item;
     return holder === undefined ? null : { why: `the ${holder.archivedAt === null ? "" : "archived "}work item "${holder.title}" already has the branch ${name}`, once: "that work item is deleted" };
   }
 

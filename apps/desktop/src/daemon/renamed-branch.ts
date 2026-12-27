@@ -5,7 +5,6 @@
 // translate. This module reads those lines and follows them name by name, and
 // changes nothing. When it is asked, and what the daemon does with a name, are
 // `daemon-branch-follow.ts#BranchFollowSubject`'s.
-import { existsSync } from "node:fs";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 
 /** The work item whose branch was not found: its repository's folder, its worktree, the branch's name as the store holds it, and when the work item was made, in milliseconds. */
@@ -23,7 +22,7 @@ export type Became = { stands: true } | { stands: false; names: string[] };
 const RENAMED = "Branch: renamed refs/heads/";
 /** A line as `READ` has git print it: the log it stands in, when git wrote it, in seconds, and the two names. No branch's name holds white space or `@{`. */
 const LINE = /^(\S+)@\{(\d+)\}\tBranch: renamed refs\/heads\/(\S+) to refs\/heads\/(\S+)$/u;
-/** The read of the lines of a log. The person's configuration can have git check each signature, write its answer in another encoding or the times another way, and an option here holds against each. */
+/** The read of the lines of a log. The person's configuration can have git start their signing program for each signed commit, write its answer in another encoding or the times another way, and an option here holds against each. */
 const READ = ["log", "--walk-reflogs", "--no-show-signature", "--encoding=UTF-8", "--date=unix", `--grep-reflog=${RENAMED}`, "--format=%gD%x09%gs"];
 
 /** One rename a log tells of. */
@@ -61,8 +60,8 @@ export async function branchBecame({ repo, worktree, branch, createdAt }: Missed
   const standing = new Set((await git(repo, ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], BRANCH_OUTPUT_BYTES)).split("\n"));
   if (standing.has(branch)) return { stands: true };
   const ofBranches = renamesIn((await git(repo, [...READ, "--branches"], BRANCH_OUTPUT_BYTES)).split("\n"));
-  // Git reads no log of a `HEAD` whose own branch is gone, and then the branches' logs alone tell.
-  const ofHead = existsSync(worktree) ? renamesIn((await gitIn(worktree, [...READ, "HEAD"])).printed) : new Map<string, Rename[]>();
+  // Git reads no log where the worktree's folder is gone or its `HEAD` names a branch that is, and then the branches' logs alone tell.
+  const ofHead = renamesIn((await gitIn(worktree, [...READ, "HEAD"])).printed);
   // The log holds seconds, so a line of the second the work item was made in is not older than it.
   const since = Math.floor(createdAt / 1000);
   const endOf = (renames: readonly Rename[]): string => renames.reduce((name, { at, from, to }) => (at >= since && from === name ? to : name), branch);

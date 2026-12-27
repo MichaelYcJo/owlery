@@ -6,10 +6,12 @@
 // own, as a person types it, and starts no daemon. What the daemon does with a
 // name it was given stands in `daemon-branch-follow.test.ts`.
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Became, branchBecame } from "../src/daemon/renamed-branch";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -56,7 +58,9 @@ describe("what became of a branch that is gone", () => {
 
   it("is the last name where the branch was renamed more than once, through a name it had before among them (S3)", async () => {
     const of = standing();
-    for (const name of [NEW, "third", OLD, "fourth"]) git(of.worktree, "branch", "-m", name);
+    for (const name of [NEW, "third"]) git(of.worktree, "branch", "-m", name);
+    expect(await of.look()).toEqual(became("third"));
+    for (const name of [OLD, "fourth"]) git(of.worktree, "branch", "-m", name);
     expect(await of.look()).toEqual(became("fourth"));
   });
 
@@ -87,6 +91,10 @@ describe("what became of a branch that is gone", () => {
     git(of.repo, "branch", "-m", OLD, NEW);
     git(of.repo, "branch", "-c", NEW, "copy");
     expect(await of.look()).toEqual(became(NEW));
+    // The copy's log ends at the name its source had then, which another branch bears by now.
+    git(of.repo, "branch", "-m", NEW, "third");
+    git(of.repo, "branch", NEW);
+    expect(await of.look()).toEqual(became("third"));
   });
 
   it("is each branch where the logs name more than one the gone one became, for the caller to take the one the worktree stands on (S6)", async () => {
@@ -123,15 +131,19 @@ describe("what became of a branch that is gone", () => {
 
   it("is the same under a person's configuration that checks signatures and writes the answer's encoding, times and colours another way (S13)", async () => {
     const of = standing();
-    for (const [key, value] of [["log.showSignature", "true"], ["log.date", "iso"], ["i18n.logOutputEncoding", "ISO-2022-KR"], ["color.ui", "always"],["gpg.program", "/usr/bin/false"]] as const) git(of.repo, "config", key, value);
+    for (const [key, value] of [["log.showSignature", "true"], ["log.date", "iso"], ["i18n.logOutputEncoding", "ISO-2022-KR"], ["color.ui", "always"]] as const) git(of.repo, "config", key, value);
+    const checked = join(of.repo, "..", "checked");
+    git(of.repo, "config", "gpg.program", standIn(join(of.repo, "..", "gpg"), `touch '${checked}'\nexit 1`));
     git(of.worktree, "commit", "--quiet", "--allow-empty", "-m", "signed");
-    // A commit that carries a signature, which git checks with a program that fails: the signature is written by hand, since the case makes no key.
+    // A commit that carries a signature, which git checks with the program above: the signature is written by hand, since the case makes no key.
     const plain = git(of.worktree, "cat-file", "commit", "HEAD");
     const input = plain.replace("\n\n", "\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n none\n -----END PGP SIGNATURE-----\n\n");
     const signed = execFileSync("git", ["hash-object", "-t", "commit", "-w", "--stdin"], { cwd: of.worktree, encoding: "utf8", input });
     git(of.worktree, "reset", "--quiet", "--hard", signed.trim());
     git(of.worktree, "branch", "-m", "가지/이름");
-    expect(await of.look()).toEqual(became("가지/이름"));
+    expect([await of.look(), existsSync(checked)]).toEqual([became("가지/이름"), false]);
+    git(of.worktree, "log", "-1");
+    expect(existsSync(checked)).toBe(true);
   });
 
   it("throws git's words where git cannot read the repository", async () => {
