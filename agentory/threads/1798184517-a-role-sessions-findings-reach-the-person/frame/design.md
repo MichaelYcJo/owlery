@@ -176,12 +176,12 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The pull request's body lists the step, and the work item's line shows it after the merge until the person marks it taken.
-  to: The pull request's body lists no step that holds a finding, since such a step holds no merge and its text may tell of a defect nobody has mended, and the work item's line shows this one after the merge until the person marks it taken.
+  to: The pull request's body lists no step that holds a finding, since such a step holds no merge and its text may tell of a defect nobody has mended, and the work item's line shows the one that files after the merge until the person marks it taken, and the work item's view lists the one that keeps.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: PR의 본문이 그 단계를 보이고, 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 그것을 보입니다.
-  to: PR의 본문은 발견한 것을 담은 단계를 보이지 않습니다. 그런 단계는 머지를 붙들지 않고, 그 글이 아무도 고치지 않은 결함을 말할 수 있기 때문입니다. 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 이 단계를 보입니다.
+  to: PR의 본문은 발견한 것을 담은 단계를 보이지 않습니다. 그런 단계는 머지를 붙들지 않고, 그 글이 아무도 고치지 않은 결함을 말할 수 있기 때문입니다. 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 이슈를 올리는 단계를 보이고, 목록에 두는 단계는 작업 화면이 보입니다.
 - change
   file: docs/aicd.md
   section: The inspection and its check
@@ -266,12 +266,12 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   file: docs/aicd.md
   section: The record blocks
   from: and so does a weighing or a settlement that sends a finding to a `follow-up`, whose one step files a follow-up issue for each such finding
-  to: and so does a weighing or a settlement that sends a finding to a `follow-up`: one step files an issue for each such finding that costs a person more than a convenience, and one keeps the others in the work item's list
+  to: and so does a weighing or a settlement that sends a finding to a `follow-up`: one step files an issue for each such finding but those the orchestrator said cost a `convenience`, and one keeps those in the work item's list
 - change
   file: docs/aicd.ko.md
   section: 기록의 블록
   from: 그 단계는 그런 지적마다 후속 이슈를 하나씩 올립니다
-  to: 단계 하나는 그런 지적 가운데 사람의 손해가 불편보다 큰 것마다 이슈를 올리고, 다른 하나는 나머지를 작업의 목록에 둡니다
+  to: 단계 하나는 orchestrator가 손해를 `convenience`라고 말한 것을 뺀 그런 지적마다 이슈를 올리고, 다른 하나는 뺀 것들을 작업의 목록에 둡니다
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges

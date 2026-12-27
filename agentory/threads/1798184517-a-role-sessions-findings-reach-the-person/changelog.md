@@ -9,7 +9,7 @@ Issue #2015: a review round marks each defect it finds as one to fix before the 
 
 **Owlery now starts a session of the orchestrator where it started none.** Where a round leaves nothing open but defects that Owlery puts off by itself, it asks the orchestrator what they cost, and nothing else. This happens on a route without an inspection, and once the rounds have stopped fixing every defect. If that session fails by itself, or Owlery cannot read what it says a defect costs, Owlery asks you to file an issue for that defect, and the chain goes on. If you stop the session, or it reaches its time limit or its budget, the chain stops, as it does for every judgment.
 
-**A work item with nothing left of its budget stops at that question.** No session starts, and the work item's line names the budget and what was spent. Before, Owlery put such defects off without a session, so the chain needed no budget there. Raise or clear the budget of "Each work item" in Settings, then press "Continue chain" in the work item's view, and Owlery asks the question again.
+**A work item with nothing left of its budget stops at that question.** No session starts, and the work item's line names the budget and what was spent. Before, Owlery put such defects off without a session, so the chain needed no budget there. Raise or clear the budget of "Each work item" in Settings, then press "Continue chain" in the work item's view, or "New inspection" where that stands in its place, and Owlery asks the question again.
 
 **Owlery does not check what the orchestrator says a defect costs,** so a loss it calls a matter of time is under "Kept findings".
 

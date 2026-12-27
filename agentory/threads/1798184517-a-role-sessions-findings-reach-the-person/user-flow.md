@@ -7,7 +7,7 @@ flowchart TD
     asks["Owlery asks the orchestrator what each defect put off costs you"]
     cut{"Did the orchestrator answer?"}
     stopped["The chain stops, and the work item's line says why"]
-    again["You press Continue chain. Where the budget was spent, you raise or clear it in Settings first"]
+    again["You press Continue chain, or New inspection where it stands in its place. Where the budget was spent, you raise or clear it in Settings first"]
     sorts{"Does it cost more than a convenience, or did nobody say or could nobody tell?"}
     line["The work item's line counts a step for you"]
     quiet["No line counts it"]
