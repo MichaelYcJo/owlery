@@ -184,8 +184,7 @@ export function parkNotifications(before: readonly WorkItem[], workItems: readon
  * and says what a waiting pane's notification says. None is given for a chain
  * a person stopped (`Chain.stoppedByPerson`), who pressed it themselves, for a
  * work item whose pull request merged, whose stop asks nothing of the person
- * (`work-item-reads.ts#endingMerge`) and whose merge tells of itself
- * (`pullRequestNotifications`), for a work item whose notifications are muted, nor for `inFront`, the work item
+ * (`work-item-reads.ts#endingMerge`), for a work item whose notifications are muted, nor for `inFront`, the work item
  * whose view is in front of a focused window. An archived work item is not
  * among `workItems`, so none is given for one.
  */
@@ -226,10 +225,11 @@ const ENDED_ROWS: readonly string[] = ["request", "stopped", "prerequisites", "u
  * Whether the merge of a work item's pull request is told now though the pull
  * request read finished before, because the chain or the request held the
  * line then, `why` being the row that gave it: a chain of `earlier` that ran,
- * from before the merge was read, or a row a merge ends. One told is told no
- * more: a chain that stops later on merged work ran in none of the lists
- * between, and a chain that began to run after the merge was read, as where
- * its start crossed that read, began on a line that already read merged.
+ * from before the merge was read, or a row a merge ends. A chain that began to
+ * run after the merge was read, as where its start crossed that read, held
+ * back nothing, since the merge was read with no chain running. Where no chain
+ * ran, a question of the work item's own or a pane that held the line is no
+ * such row, so its end does not tell the merge.
  */
 function mergeHeldBack(earlier: WorkItem, why: string | null, merged: PullRequest): boolean {
   const chain = chainOf(earlier);
@@ -287,8 +287,8 @@ export function writingSays(events: readonly Pick<CommentEvent, "author">[]): st
  *   finished and is not the state the work item's pull request gave in
  *   `before`. A pull request that opens is one that finishes. A merge is told
  *   too where the state in `before` was finished already but the chain or the
- *   request held the line there (`mergeHeldBack`), so the merge and the end of
- *   the chain it ended are told once, whichever the lists carry first. It says that
+ *   request held the line there (`mergeHeldBack`), so a merge read while the
+ *   chain ran is told as the chain ends, once for the two. It says that
  *   state's heading, as a pane's notification says it. None is given while
  *   the inspection the branch's head holds lapsed, since the inspection
  *   gives the line then and raised its own notification when it lapsed

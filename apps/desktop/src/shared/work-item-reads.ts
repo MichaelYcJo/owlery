@@ -51,13 +51,14 @@ export function mergedWorkItem(workItem: WorkItem): boolean {
  * The pull request whose merge ended what a work item's chain and its request
  * waited for, or null where none did: the one it stores, where that reads
  * merged and the chain does not run. A merge leaves no step of the route to
- * run and every start of the chain is refused, so the chain's stop, each hold
+ * run and the daemon refuses each start of the chain over it
+ * (`daemon/chain-start-refusal.ts#whyNoStart`), so the chain's stop, each hold
  * it rests on (`Chain.waits`) and the wait of its request ask for nothing from
- * then on. What the work item itself left for the person, an open question or
- * a step, is not read here and still counts. A chain that still runs as the
- * merge is read waits for nothing, so none is given until it ends. It takes the work item as the lists
- * carry it, one of a daemon of an earlier build among them, and as the
- * daemon's store holds it, so the line's rule
+ * then on. An open question and a step the work item itself left for the
+ * person are not read here. None is given while the chain runs, as one does
+ * that still ran when the merge was read, until it ends. It takes the work
+ * item as the lists carry it, one of a daemon of an earlier build among them,
+ * and as the daemon's store holds it, so the line's rule
  * (`line-state.ts#lineState`), the view (`renderer/view/usage-hold.ts`,
  * `renderer/view/wait.ts`, `renderer/view/facts.ts#chainSays`), the
  * notifications (`notices.ts`) and the daemon's judgment of a press on a chain

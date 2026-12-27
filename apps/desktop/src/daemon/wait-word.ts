@@ -50,7 +50,7 @@ export interface WaitItem {
   pullRequest: Pick<PullRequest, "number" | "state"> | null;
 }
 
-/** The number of the pull request whose merge ended a work item's wait (`work-item-reads.ts#endingMerge`), the reading the window draws the place of the wait by, or null where none did, and for an archived work item, which each word refuses as archived. */
+/** The number of the pull request whose merge ended a work item's wait (`work-item-reads.ts#endingMerge`), the reading the window draws the place of the wait by, or null where none did, and for an archived work item, which each word refuses with a sentence of its own. */
 function mergedNumber(item: WaitItem | undefined): number | null {
   return item?.archivedAt === null ? (endingMerge(item)?.number ?? null) : null;
 }
@@ -69,9 +69,10 @@ export interface WaitTurnReads<H extends { item: WaitItem & { branch: string | n
 
 /**
  * Whether a word is taken now, with the work item and its branch. It refuses
- * with the first of these that holds: the work item's pull request merged
- * and its chain does not run, which leaves no build to start and no branch to
- * write into; nothing can run in the work item, with why; its chain does not rest on the work its build is built after, or a run
+ * with the first of these that holds: the pull request of a work item that is
+ * not archived merged and its chain does not run, which leaves no build to
+ * start (`mergedNumber`); nothing can run in the work item, with why; its
+ * chain does not rest on the work its build is built after, or a run
  * of it stands (`prerequisite-hold.ts#restsOnWork`, the test the hold's own
  * turn takes a chain by); the work item has no branch; and what holds a change
  * of the work item's route holds (`word-tries.ts#owedWaits`), a working
@@ -185,8 +186,9 @@ export const NOTHING_TO_STOP_SAYS = "Nothing was stopped: the chain waits neithe
  * (`Chain.stoppedByPerson`) and no mark of the rest, so neither hold's turn
  * finds it. Its sentence says that a person stopped it, the day, and what it
  * waited for: each issue of `Chain.waitsFor`, or what the request's hold
- * said. A stop of a chain whose work item's pull request merged is refused
- * with that, since the end of its wait starts nothing. What works in the worktree is not asked, since the stop writes the
+ * said. Where a merge ended the wait (`mergedNumber`), the stop is refused
+ * with the merge, since the end of that wait starts nothing. What works in the
+ * worktree is not asked, since the stop writes the
  * store alone and no session reads the chain there.
  */
 export function waitStopped(item: WaitItem | undefined, runs: boolean, now: number, day: string): Refused | Chain {
