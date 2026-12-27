@@ -505,6 +505,25 @@ describe("the branch the person's push goes to, by the pull request stage's rule
       expect([pushedAs(NEW, refs, "main"), pushedTo(NEW, refs, "main")]).toEqual(none);
     });
 
+    it("gives the look the new name too where the branch was renamed on GitHub as well and fetched with no prune, and pushes there, and not where another person committed on the branch of that name", async () => {
+      for (const upstream of [true, false]) {
+        const of = await renamed({ upstream });
+        git(of.origin, "branch", "-m", of.old, NEW);
+        git(of.worktree, "fetch", "--quiet", "origin");
+        expect(await of.names()).toEqual([[of.old, NEW], of.old]);
+        of.gh.answer("list", { out: "[]" });
+        expect((await pushWorkItem(of.place, of.bounds)).branch).toBe(NEW);
+        expect(of.onRemote()).toEqual([`${NEW} ${of.tip()}`]);
+      }
+      const of = await renamed();
+      const { theirs, commit } = another(of.base, of.origin);
+      git(theirs, "checkout", "--quiet", of.old);
+      commit();
+      git(theirs, "push", "--quiet", "origin", `HEAD:refs/heads/${NEW}`);
+      git(of.worktree, "fetch", "--quiet", "origin");
+      expect(await of.names()).toEqual([[of.old], of.old]);
+    });
+
     it("goes to the new name where the remote deleted the branch and another person took the name since, once this clone fetched that, and until then git refuses the push", async () => {
       const of = await renamed();
       const { theirs, commit } = another(of.base, of.origin);

@@ -83,6 +83,9 @@ export function archivedLookedFor(item: LookedItem, waited: ReadonlySet<number>,
  * stage's push of a cleared head leaves it: a branch another person pushed
  * under that name holds none, unless they made it from a branch that holds
  * the work item's records, as the work item's own or a base that took it in.
+ * It holds, of the branches `bore` gives a name for, those too whose own
+ * name's remote-tracking branch holds what this clone pushed under the earlier
+ * name and nothing the branch does not hold, as a rename on GitHub leaves it.
  * `pruned` gives, by the branch, the name of an upstream that names another
  * branch than the branch's own, on the remote the daemon pushes to and not
  * the work item's base, of which the clone holds no remote-tracking branch,
@@ -108,8 +111,9 @@ export interface BranchRefs {
  * branch's upstream on its remote, where `upstreamOf` takes that upstream;
  * and then the branch's own name. Beside an upstream of another name, the own
  * name is given only where its remote-tracking branch holds the work item's
- * records (`BranchRefs.recordedOwn`), since another person's branch can bear
- * it. A sending that pushed a cleared head to the own name and failed before
+ * records, or, beside a name the branch bore before, what this clone pushed
+ * under that one (`BranchRefs.recordedOwn`), since another person's branch can
+ * bear it. A sending that pushed a cleared head to the own name and failed before
  * it wrote that name as the upstream (`pull-request-send.ts#sendHead`) leaves
  * both. With no upstream taken, the own name is given where a remote of the
  * clone holds a remote-tracking branch of that name, as a push of the branch
@@ -198,6 +202,9 @@ export interface RefsItem {
  * to holds, and only where this clone pushed no branch of the branch's own
  * name there since the rename, as the log of its remote-tracking branch tells:
  * a branch of that name that another person pushed does not stand in the way.
+ * `own` tells that the branch of the branch's own name there is this one's
+ * too, as after a rename on GitHub: it holds that push of the earlier name,
+ * and the branch holds all of it.
  * A name is passed over where a local branch bears it by now, where another
  * work item stores it, where it is the work item's base, where this clone
  * never pushed to it while the branch bore the name
@@ -208,9 +215,9 @@ export interface RefsItem {
  * merged or was checked out from. It reads git once where no branch bore
  * another name, and reaches no network.
  */
-async function boreOn(folder: string, items: readonly RefsItem[]): Promise<Map<string, { remote: string; name: string }>> {
+async function boreOn(folder: string, items: readonly RefsItem[]): Promise<Map<string, { remote: string; name: string; own: boolean }>> {
   const before = await namesBefore(folder, items.map(({ branch, earlier }) => ({ branch, createdAt: earlier.createdAt })));
-  const bore = new Map<string, { remote: string; name: string }>();
+  const bore = new Map<string, { remote: string; name: string; own: boolean }>();
   for (const { branch, baseBranch, earlier } of items) {
     const names = (before.get(branch) ?? []).filter(({ name }) => !earlier.beside.includes(name));
     const remote = names.length === 0 ? null : await pushTarget(folder, baseBranch).then(({ remote: pushed }) => pushed, () => null);
@@ -224,7 +231,8 @@ async function boreOn(folder: string, items: readonly RefsItem[]): Promise<Map<s
       if (refs.has(`refs/heads/${name}`) || !refs.has(tracking(name)) || isBase(remote, name, baseBranch)) continue;
       const sent = await pushedWhile(folder, tracking(name), borne);
       if (sent === null || (await gitIn(folder, ["merge-base", "--is-ancestor", sent, tracking(name)])).failed || !(await holds(folder, branch, sent))) continue;
-      bore.set(branch, { remote, name });
+      const own = refs.has(tracking(branch)) && !(await gitIn(folder, ["merge-base", "--is-ancestor", sent, tracking(branch)])).failed && (await holds(folder, branch, (await git(folder, ["rev-parse", tracking(branch)])).trim()));
+      bore.set(branch, { remote, name, own });
       break;
     }
   }
@@ -280,7 +288,8 @@ export async function branchRefs(folder: string, items: readonly RefsItem[]): Pr
   const own = new Set(fields.flatMap(([name = "", remote = "", ref = ""]) => (remote !== "" && remote !== "." && name === ref ? [name] : [])));
   // Neither an upstream that is taken nor one of the branch's own name leaves a push to go on with an earlier name.
   const asked = remotes.length === 0 ? [] : items.filter(({ branch }, index) => !held[index]?.upstream && !own.has(`refs/heads/${branch}`) && fields.some(([name]) => name === `refs/heads/${branch}`));
-  return { bore: await boreOn(folder, asked), remotes, lines, recorded: new Set(branches.filter((_, index) => held[index]?.upstream)), recordedOwn: new Set(branches.filter((_, index) => held[index]?.own)), pruned: new Map(branches.flatMap((branch, index) => (held[index]?.pruned ? [[branch, held[index].pruned] as const] : []))) };
+  const bore = await boreOn(folder, asked);
+  return { bore, remotes, lines, recorded: new Set(branches.filter((_, index) => held[index]?.upstream)), recordedOwn: new Set(branches.filter((branch, index) => held[index]?.own || bore.get(branch)?.own)), pruned: new Map(branches.flatMap((branch, index) => (held[index]?.pruned ? [[branch, held[index].pruned] as const] : []))) };
 }
 
 /** An open pull request of a repository, as a look lists it: its number, its address, the name of its head branch, and whether that branch stands in another repository, as a fork's does. */
