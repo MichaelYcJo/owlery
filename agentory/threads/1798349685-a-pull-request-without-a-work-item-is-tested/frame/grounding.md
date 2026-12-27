@@ -10,7 +10,7 @@
 | `docs/testing.md` *`check` on GitHub*, the owner's decision of 2026-12-16 (#1334) | A work item's pull request into a release branch still asks for no macOS runner, and the rest asks for one job and not five |
 | `docs/roadmap.md` *Releases and the tracker*, "Where one work item merges in more than one pull request" | The order of the two pull requests |
 | `CLAUDE.md` *Framing and research*, on a number set from runs | The job's limit names the limits outside the repository beside it |
-| `docs/roadmap.md` *Releases and the tracker*, "A settle runs the `Broad gate` after the version moves, and not before" | It stands: that gate runs before the settle's pull request, and the job of this work holds the pull requests that run none |
+| `docs/roadmap.md` *Releases and the tracker*, "A settle runs the `Broad gate` after the version moves, and not before" | It stands: that gate runs before the settle's pull request, and the job of this work holds each pull request whose gate no work item's record holds |
 
 ## Facts
 

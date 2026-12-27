@@ -14,11 +14,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { notRestartedSays, reviewedSays } from "../src/daemon/chain/says";
 import { readInspection } from "../src/daemon/inspection-records";
+import { ISSUE_FILE } from "../src/daemon/issue-record";
 import { inspectionOffer } from "../src/shared/new-inspection";
 import { onOwlChain } from "./chain-delegated";
 import { REVIEW_ALONE, clean, inspectionWith, noted, roles, runSection } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, head, status, write } from "./chain-work-item";
+import { issueText } from "./daemon-archive-cases";
 import { type Cut, cutStages, ended, keptAt, readsHead } from "./cut-stages";
 import { branchOf } from "./repositories";
 import { world } from "./worlds";
@@ -46,9 +48,9 @@ describe("a start of the chain over a record no commit holds", () => {
     const routed = commitAll(a.worktree, "chore: declare the work item's routing");
     const verdict = inspectionWith(null, NAME, 1, `${routed} against main`, "withheld reason: the greeting has no end");
     write(a.worktree, INSPECTION, verdict);
-    // The frame is read of the worktree in the same pass as the inspection, so lists that carry it come from a read made once the verdict stood there.
-    write(a.worktree, `${DIRECTORY}/frame/design.md`, "# Design\n");
-    await c.until(() => (c.workItem(a.id)?.recorded?.framed === true && c.workItem(a.id)?.built === true ? true : undefined));
+    // The issue is read of the worktree in the same pass as the inspection, so lists that carry it come from a read made once the verdict stood there.
+    write(a.worktree, `${DIRECTORY}/${ISSUE_FILE}`, issueText(7));
+    await c.until(() => (c.workItem(a.id)?.issue?.number === 7 && c.workItem(a.id)?.built === true ? true : undefined));
     expect([inspectionOffer(c.workItem(a.id)!), c.workItem(a.id)?.recorded?.verdict]).toEqual([{ offers: "first" }, null]);
 
     expect(await c.asked({ type: "startInspection", requestId: 1, workItemId: a.id })).toEqual({ type: "error", requestId: 1, message: says(INSPECTION) });

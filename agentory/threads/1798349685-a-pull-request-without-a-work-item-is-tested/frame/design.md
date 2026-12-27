@@ -14,7 +14,7 @@ In, for #1318:
 
 In, for #1651:
 
-4. **A job `reading` of `.github/workflows/check.yml` runs the typecheck and the test files that read the change, for a pull request that is not into `main`, holds a path that is no document, and whose head branch no work item names** (S10 to S13, S16, S17).
+4. **A job `reading` of `.github/workflows/check.yml` runs the typecheck and the test files that read the change, for a pull request that is not into `main`, holds a path that is no document or a document the suite reads, and whose head branch no work item names** (S10 to S13, S16, S17).
 5. **The files are the ones the broad gate's own course would take for the same change**, read since the pull request's base: `scripts/gate.mjs` and `scripts/gate-course.mjs` give the job its run (S14, S15).
 6. **The job `check` passes such a pull request only where `reading` succeeded** (S10, S16, S18).
 7. **The documents say so**, in both editions (`## Rule changes`).
@@ -50,7 +50,7 @@ Out, with why:
 | S10 a change that breaks a reader | Given a pull request into a release branch whose head branch no work item names, and a test file that reads a path it changed and fails. When `check` runs. Then `reading` fails and its log names the file, and `check` fails. | the first run of `frame/plan.md` phase 2, which is #1649's change; the cases of the workflow and of the gate |
 | S11 a change that breaks none | Given such a pull request whose readers pass. Then `reading` and `check` succeed, and the log says which files ran and why. | the second run of phase 2; a case of the gate |
 | S12 a pull request a work item names | Given a head branch that exactly one `routing.md` names in its one `Branch` row. Then `reading` is skipped, no job asks for a macOS runner, and `check` succeeds as today. `at the base:` `apps/desktop/test/check-workflow-result.test.ts` holds that combination among the passing ones. | the cases of the workflow; the work's own pull request |
-| S13 documents alone, and a pull request into `main` | Then `reading` is skipped, and `check` gives what it gives today. `at the base:` the same file holds both combinations. | the cases of the workflow |
+| S13 documents alone, none of which the suite reads, and a pull request into `main` | Then `reading` is skipped, and `check` gives what it gives today. `at the base:` the same file holds both combinations. | the cases of the workflow |
 | S14 a change of the suite's harness, or a listing that fails | Then `reading` runs every test file, as the gate does for such a change. | a case of the gate |
 | S15 a file that fails once | Then the failed files run once more. The run passes where they pass and the change holds none of them, as the gate's own rule has it. | a case of the gate |
 | S16 who declares is not known | Given a `changes` that failed, that did not say whether a work item names the branch, or that found two that do. Then `check` never passes with `reading` skipped: `check` fails, or `reading` runs. | the cases of the workflow's result and of the gate |
