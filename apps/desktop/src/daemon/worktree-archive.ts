@@ -238,9 +238,9 @@ async function heldIn(repo: string, worktree: string): Promise<string | null> {
  * (`planted-gitlinks-kept.ts#whyNoGit`), it holds a conflict git has not
  * resolved, a submodule's files or its repository stand in it, a
  * deinitialized one's among them, of which the store keeps neither, or git
- * cannot open a folder of it, whose files the store would lack and a removal
- * leaves on the disk with git's entry of the worktree gone. The
- * ignored entries git lists as a folder are left out, the first
+ * cannot open a folder of it that it does not ignore, whose files the store
+ * would lack and a removal leaves on the disk with git's entry of the worktree
+ * gone. The ignored entries git lists as a folder are left out, the first
  * `LEFT_OUT_LISTED` of them, and an ignored file is kept. With
  * `sizes`, each left-out folder is measured with `du`, and so is the folder,
  * less the kept files, for what the removal frees; without it no size is
