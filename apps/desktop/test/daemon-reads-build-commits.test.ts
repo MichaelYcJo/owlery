@@ -164,6 +164,23 @@ describe("the build's commits", () => {
     expect(crafterNote(await readNow(again))).toBe("2 commits");
   });
 
+  it("says the crafter's place Not started of code that was taken back, though its commit and its revert count, and Built where a merge of the base alone holds a file of the branch's own (S3, S8 of #590)", async () => {
+    const { c, repo, worktree } = await started({ commitPollMs: 60_000 });
+    write(worktree, "src/dates.ts", "export const zone = 'local';\n");
+    commitAll(worktree, "feat: read the person's time zone");
+    git(worktree, "revert", "--no-edit", "HEAD");
+    const back = await readNow(c);
+    expect([back.built, back.buildCommits, crafterNote(back)]).toEqual([false, 2, "Not started"]);
+    git(worktree, "reset", "--quiet", "--hard", "HEAD~2");
+    write(repo, "main.txt", "The base's own\n");
+    commitAll(repo, "feat: the base moves");
+    git(worktree, "merge", "--quiet", "--no-commit", "--no-ff", "main");
+    write(worktree, "src/dates.ts", "export const zone = 'local';\n");
+    commitAll(worktree, "chore: take the base, with a file");
+    const merged = await readNow(c);
+    expect([merged.built, merged.buildCommits, crafterNote(merged)]).toEqual([true, 0, "Built"]);
+  });
+
   it("reads the crafter's place not finished while the plan at the head has an open phase, or holds no table of phases, and finished once each phase names the commit that closed it (S10 of #590)", async () => {
     const { c, worktree } = await started({ commitPollMs: 60_000 });
     write(worktree, "src/dates.ts", "export const zone = 'local';\n");
