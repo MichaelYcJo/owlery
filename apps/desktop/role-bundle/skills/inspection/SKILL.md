@@ -70,7 +70,9 @@ work around it.
 
 1. Commit what you built. The chain reads a committed tree.
 2. Run `owed`, and do what the table below says for the `step` it prints.
-3. Run `owed` again after each step, until it prints `cleared` or `reviewed`.
+3. Settle each question the step's call printed under `asks`, as *What you
+   judge* says. Then run `owed` again, until it prints `cleared` or
+   `reviewed`.
 
 | `step` | What you do |
 |---|---|
@@ -276,10 +278,13 @@ reviewed.
   grounds. A fix pass that `owed` handed on the person's word follows no
   judgment, since the person's word is the answer.
 - For each question a stage asks, rule by *A question is first decided from
-  the code and the policy*. A question only the person can answer, a
+  the code and the policy*, before your next call of the chain command: an
+  answer can change the tree that call reads. A question only the person can answer, a
   permission, a credential, an approval, a choice of what the product
   should be that no document makes, or a value somebody has to be
-  accountable for, goes to the person in the pane.
+  accountable for, goes to the person in the pane, and you call the chain
+  command again once they answered. *A run under `Automation` `yes`* below
+  says where the run takes the question's default instead.
 
 ## A run under `Automation` `yes`
 
