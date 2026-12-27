@@ -456,7 +456,7 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
 
   it("lets go what the read judged ended before it failed: the head where the two are one, several where it listed one or none, each hold before the reads of GitHub where the merge waited on those alone, and every one, a request for changes too, where it was owed", () => {
     const past = (given: Partial<Parameters<typeof endedBefore>[0]>) => endedBefore({ oneHead: false, listed: undefined, read: false, ...given });
-    expect([past({}), past({ oneHead: true }), past({ listed: 0 }), past({ listed: 2 })]).toEqual([["folder", "branch"], ["folder", "branch", "head"], ["folder", "branch", "several"], ["folder", "branch"]]);
+    expect([past({}), past({ oneHead: true }), past({ listed: 0 }), past({ listed: 1 }), past({ listed: 2 })]).toEqual([["folder", "branch"], ["folder", "branch", "head"], ["folder", "branch", "several"], ["folder", "branch", "several"],["folder", "branch"]]);
     const reads = past({ read: true });
     const kept = (["head", "several", "into", "draft", "read", "record", "step", "local", "method", "call", "base", "check", "queue"] as const).filter((hold) => withFailedRead(held(hold, { draft: true, pushed: "" }), { ...READ, draft: true, pushed: "" }, failed(reads), null).personHold === hold);
     expect(kept).toEqual(["local", "method", "call", "base", "check", "queue"]);

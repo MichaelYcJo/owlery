@@ -37,11 +37,19 @@ async function reading(...flags: string[]) {
   const options = { prPollMs: 30, prRestPollMs: 30, noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier };
   const w = await watching((gh) => (gh.set("behind", "0"), flags.forEach((flag) => gh.set(flag))), {}, null, true, options);
   const stored = (id: number): PullRequest => (JSON.parse(readFileSync(w.file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest }[] }[] }).repositories[0]!.workItems.find((each) => each.id === id)!.pullRequest;
-  /** Waits until `count` further reads of the first pull request were asked. */
-  const reads = async (count: number): Promise<void> => {
+  /** Waits until `count` further reads of the first pull request were asked, each within the bound of one wait, since a read takes seconds where the machine is loaded; and asks for none further once `over` gives true. */
+  const reads = async (count: number, over: () => boolean = () => false): Promise<void> => {
     const asked = (): number => w.callsIn(w.first).filter((call) => call.startsWith("pr view")).length;
-    const from = asked();
-    await until(() => (asked() >= from + count ? true : undefined), `${String(count)} further reads of the first pull request`);
+    for (let read = 1; read <= count && !over(); read += 1) {
+      const from = asked();
+      await until(() => (asked() > from ? true : undefined), `read ${String(read)} of ${String(count)} further reads of the first pull request`);
+    }
+  };
+  /** Waits for the hour of the work item's failed reads, through the reads that make it, and gives the pull request then stored. */
+  const unread = async (id: number): Promise<PullRequest> => {
+    const hour = (): PullRequest | undefined => (stored(id).personHold === "unread" ? stored(id) : undefined);
+    await reads(READS_FAILED, () => hour() !== undefined);
+    return until(hour, `the hour of work item ${String(id)}'s failed reads`);
   };
   const told = () => program.said().flat();
   /** Closes the window, and is over once its connection ended. */
@@ -55,7 +63,7 @@ async function reading(...flags: string[]) {
     await w.d.close();
     return w.start({ gh: w.gh.gh, ...options });
   };
-  return { ...w, stored, reads, told, leaves, restarted, unread: (id: number) => until(() => (stored(id).personHold === "unread" ? stored(id) : undefined), `the hour of work item ${String(id)}'s failed reads`) };
+  return { ...w, stored, reads, told, leaves, restarted, unread };
 }
 
 it("tells of each work item whose reads failed for the hour once, keeps the hold over later failures and another daemon's start, takes it away at the read that comes through, and tells again after another hour (S21)", async () => {

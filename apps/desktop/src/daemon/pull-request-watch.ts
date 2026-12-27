@@ -258,7 +258,7 @@ export interface MergeAsk extends Pick<OpenAfter, "personHold" | "took"> {
 export function tookBefore(stored: PullRequest | null, viewed: Pick<PullRequest, "url" | "base">): MergeAsk | null {
   if (stored === null || stored.url !== viewed.url || stored.base !== viewed.base) return null;
   const asked = asksAt(stored.head, stored);
-  if (stored.personHold === "queue") return { asked, held: LET_GO_SAYS,personHold: "queue", took: true };
+  if (stored.personHold === "queue") return { asked, held: LET_GO_SAYS, personHold: "queue", took: true };
   return stored.held?.startsWith(TOOK_SAYS) === true ? { asked, held: TOOK_SAYS, took: true } : null;
 }
 
@@ -274,7 +274,7 @@ export async function askInQueue(ask: MergeAsk | undefined, asks: string, queue:
   if (ask?.took !== true || ask.asked !== asks) return { ask, unread: false };
   const { is } = await queue();
   if (is === "unread") return { ask, unread: true };
-  return { ask: is === "let-go" ? { asked: ask.asked, held: LET_GO_SAYS,personHold: "queue", took: true } : { asked: ask.asked, held: TOOK_SAYS, took: true }, unread: false };
+  return { ask: is === "let-go" ? { asked: ask.asked, held: LET_GO_SAYS, personHold: "queue", took: true } : { asked: ask.asked, held: TOOK_SAYS, took: true }, unread: false };
 }
 
 /** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null, and with the version of the release that holds the merge, `release`, only where one does, and `personHold` only where the line waits for the person on the hold (`PersonHold`), a call GitHub did not make (`merge-end.ts#openAfter`) and one its queue let go among them, `heldForPerson` only where a person's act alone ends the hold, `readFailed` only where the hold is a read that failed, `unlisted` only where a check GitHub does not list holds it, with `recordHold` where the record holds the merge; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */

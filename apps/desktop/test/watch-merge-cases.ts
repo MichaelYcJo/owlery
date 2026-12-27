@@ -120,7 +120,7 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
  * stands in its merge queue (`src/daemon/merge-queue.ts`), or in what `queue`
  * holds (`QUEUE`), and that read fails while `queue-fails` stands. `pr list`
  * gives no open pull request of the branch, or those `list` holds, or fails
- * while `list-fails` stands, and `pr edit` changes nothing. `repo view` gives every method allowed and merge as the
+ * while `list-fails` stands, and no merged one, and `pr edit` changes nothing. `repo view` gives every method allowed and merge as the
  * person's default, or fails with exit 1 while `repo-fails` stands; the rules on a branch allow a squash alone, or say what
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
@@ -169,7 +169,7 @@ function mergeGh(base: string) {
       '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
       '    if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/took-$n" ] || exit 0',
       '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls"; if [ -e "$d/cut-$n" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
-      '  "pr list") if [ -e "$d/list-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/list" ]; then cat "$d/list"; else echo "[]"; fi ;;',
+      '  "pr list") case "$*" in *"--head "*"--state open"*) if [ -e "$d/list-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/list" ]; then cat "$d/list"; else echo "[]"; fi ;; *) echo "[]" ;; esac ;;',
       '  "pr edit") ;;',
       `  "api graphql") case "$*" in *"query MergeQueue("*) if [ -e "$d/queue-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/queue" ]; then cat "$d/queue"; else echo '${QUEUE.holds}'; fi ;; *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',
