@@ -41,7 +41,8 @@
 //   of its own, so it hides no block below it: that of an opening apart from
 //   its lines or in a paragraph, that of a block in a list, in a quote or
 //   indented as code whose closing fence stands at the left edge, and that of a
-//   fence which the closing fence of a block inside it closed.
+//   fence which the closing fence of a block it shows closed. It is the first
+//   line below that can close the fence, above the opener of the next block.
 // - No line's inline marks are read.
 // - A line's leading marks are cut at `MARKS` characters, and a fence's run at
 //   `RUN`, and of blank lines one after another the first alone is read.
@@ -143,25 +144,25 @@ function parserOf(lines: readonly string[]): Parser {
   }
   /** Whether a line at `number` or below it can close a fence that stands in no list and no quote. */
   const closes = (block: Node, number: number): boolean => (closers[block._fenceChar === "~" ? "~" : "`"][number - 1] ?? 0) >= block._fenceLength;
-  /**
-   * The number of the line at index `at` or below it that closes `fence`,
-   * where the parser is past what the fence held, or 0 where none does. The
-   * fences between there and the next block's opener stand in pairs, but for
-   * the line that closes this one: where their lines are even in number, each
-   * is of a fence of its own.
-   */
+  /** The number of the line at index `at` or below it that closes `fence`, above the opener of the next block, or 0 where none does. */
   const closerOf = (at: number, fence: Fence): number => {
-    let closer = 0;
-    let count = 0;
-    for (; at < lines.length && opens(lines[at] ?? "") === null; at += 1) {
-      const its = bare(lines[at] ?? "");
-      if (fenceOpener(its) !== null) count += 1;
-      if (closer === 0 && fenceCloses(its, fence)) closer = at + 1;
-    }
-    return count % 2 === 1 ? closer : 0;
+    while (at < lines.length && opens(lines[at] ?? "") === null && !fenceCloses(bare(lines[at] ?? ""), fence)) at += 1;
+    return at < lines.length && opens(lines[at] ?? "") === null ? at + 1 : 0;
   };
   /** The fence a block's opener opens at the first line of a parser's node, or null. */
   const openerOf = (node: Node): Fence | null => (node.type === "code_block" ? opens(lines[node.sourcepos[0][0] - 1] ?? "") : null);
+  /** That fence where the lines the node holds do not close it, as lines indented as code can. */
+  const unclosedOf = (node: Node): Fence | null => {
+    const opener = openerOf(node);
+    return opener !== null && !node._isFenced && node._string_content?.split("\n").some((line) => fenceCloses(bare(line), opener)) ? null : opener;
+  };
+  /** Whether the line is the closer of the last block the node's lines show, which none of them closes. */
+  const shownOf = (node: Node, line: string): boolean => {
+    const content = (node._string_content ?? "").split("\n");
+    const at = content.findLastIndex((each) => opens(each) !== null);
+    const shown = opens(content[at] ?? "");
+    return shown !== null && fenceCloses(bare(line), shown) && !content.slice(at + 1).some((each) => fenceCloses(bare(each), shown));
+  };
   // The line that closes the last fence whose lines ended above it, which opens no fence of its own.
   let leftover = 0;
   const reader = new Parser();
@@ -170,7 +171,7 @@ function parserOf(lines: readonly string[]): Parser {
   reader.inlineParser = { parse: () => undefined, parseReference: () => 0 };
   /** Whether the line closes a block whose lines Markdown ended right above it. */
   const ends = ({ tip, lineNumber }: Parser): boolean => {
-    const opener = openerOf(tip);
+    const opener = unclosedOf(tip);
     return opener !== null && closerOf(lineNumber - 1, opener) === lineNumber;
   };
   reader.blockStarts = reader.blockStarts.map((start) => (parser, container) => (parser.lineNumber === leftover || ends(parser) ? 0 : start(parser, container)));
@@ -179,10 +180,10 @@ function parserOf(lines: readonly string[]): Parser {
     code_block: {
       ...code,
       finalize: (parser, block) => {
-        const opener = openerOf(block);
+        const opener = unclosedOf(block);
         if (opener !== null) leftover = closerOf(parser.lineNumber - 1, opener);
-        // The closer of a block this one holds closed it, where it shows one and is no longer.
-        else if (block._string_content?.split("\n").some((line) => opens(line) !== null)) leftover = closerOf(parser.lineNumber, fenceOf(block));
+        // The closer of a block this one shows closed it.
+        else if (shownOf(block, lines[parser.lineNumber - 1] ?? "")) leftover = closerOf(parser.lineNumber, fenceOf(block));
         code.finalize(parser, block);
       },
       continue: (parser, block) => {

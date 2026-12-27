@@ -68,12 +68,36 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
     ["a block in a list, at the left edge above a fence of the text's own", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n${F}\n${F}\n<!-- the list\n${F}\n`, 1],
     ["a block indented as code, at the left edge", `The store:\n\n${indented(open(ASK))}${F}\n`, 0],
     ["a fence that shows a block and is no longer than it", `${F}markdown\n${ASK}${F}\n`, 0],
-    ["a fence of the text's own, below a block in a list that never closes", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n\n${F}\nnode list.mjs\n${F}\n`, 1],
   ])("hides no block below the line that closes %s", (_where, first, asks) => {
     const tildes = LEAVES.replaceAll(F, "~~~");
     for (const below of [`${LEAVES}\nIt runs a --> b.\n`, `${LEAVES}${F}\n`, `${tildes}\n${F}text\nnode list.mjs\n${F}\n`]) {
       const answer = `${first}\n${below}`;
       expect([asksOf(answer).length, leftStepsOf(answer).steps.length, unreadSteps(answer, "crafter").length], answer).toEqual([asks, 1, 1 - asks]);
+    }
+  });
+
+  it.each<[where: string, first: string, steps: number]>([
+    ["another example", "", 0],
+    ["a block told apart from its lines", `1. ${ASK}`, 1],
+    ["a block whose closing fence stands at the left edge", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n${F}\n`, 0],
+    ["a block indented as code", `The store:\n\n${indented(ASK)}`, 1],
+  ])("is none in an example shown below %s", (_where, first, steps) => {
+    for (const outer of ["~~~", `${F}\``]) {
+      const shown = `${outer}\n${LEAVES}${outer}\n`;
+      const answer = `${first === "" ? shown : first}\n${shown}`;
+      expect([leftStepsOf(answer).steps, unreadSteps(answer, "crafter").length], answer).toEqual([[], steps]);
+    }
+  });
+
+  it.each<[where: string, shown: string]>([
+    ["behind a quote mark", ASK.replaceAll(/^(?=.)/gmu, "> ")],
+    ["indented as code", indented(ASK)],
+  ])("hides no block below a fence that shows one %s, whose closing fence ends nothing there", (_where, shown) => {
+    const pair = `${F}\nnode list.mjs\n${F}\n`;
+    const quoted = `${F}\`\n${LEAVES}${F}\`\n`;
+    for (const [below, steps] of [[`${pair}\n${LEAVES}`, 1], [`${pair}\n${LEAVES.replaceAll(F, "~~~")}\n${pair.replace(F, `${F}text`)}`, 1], [quoted, 0]] as const) {
+      const answer = `${F}\n${shown}${F}\n\n${below}`;
+      expect([leftStepsOf(answer).steps.length, unreadSteps(answer, "crafter").map(({ how }) => how)], answer).toEqual([steps, [ASK_LINES]]);
     }
   });
 
@@ -94,8 +118,6 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
     expect(unreadSteps(`1. ${open(ASK).replace("\n", "\n\n")}\nThe build is done.\n`, "crafter")).toEqual([told(1, ASK_LINES, APART)]);
     // One that nothing closes hides no block below it either.
     for (const first of [`1. ${open(ASK)}`, `> ${open(ASK)}\n`, `Two:\n2. ${open(ASK)}`]) expect([leftStepsOf(`${first}${LEAVES}`).steps.length, unreadSteps(`${first}${LEAVES}`, "crafter").map(({ how }) => how)], first).toEqual([1, [ASK_LINES]]);
-    // Nor does it where fences of the text's own stand in pairs below it, one of which could close it.
-    for (const first of [`1. ${open(ASK)}`, `Two:\n2. ${open(ASK)}`]) expect(leftStepsOf(`${first}\n${F}\nnode list.mjs\n${F}\n\n${LEAVES}`).steps.length, first).toBe(1);
     // Below a block of a list that never closes, each of the two that follow has its own line.
     expect(unreadSteps(`- \`\`\`\`aicd\n  decision: 3 chosen\n\n  1. ${ASK.trimEnd().replaceAll("\n", "\n  ")}\n\n  <pre>\n  ${LEAVES.trimEnd().replaceAll("\n", "\n  ")}\n  </pre>\n`, "crafter")).toEqual([told(4, ASK_LINES, APART), told(10, LEAVES_LINES, HTML)]);
     // An empty line above the closer ends nothing.
