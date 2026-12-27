@@ -6,7 +6,7 @@
 // in the Files tab with what the tab says of a folder it is asked to open
 // (`src/daemon/file-reads.ts`). Each case runs git in temporary repositories,
 // and the submodule's configuration names programs none of the reads may run.
-import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { standingOf } from "../src/daemon/chain/standing";
@@ -58,8 +58,10 @@ describe("the paths no commit holds", () => {
     expect(await read()).toEqual([["own.txt", "libs/other/a.txt", "sub/a.txt", "sub/new/deep.txt"], []]);
   });
 
-  it("name nothing of a submodule Owlery cannot look inside, and name those of another beside it (C2)", async () => {
+  it("name nothing of a submodule Owlery cannot look inside or of a file it cannot compare, and name the files of another beside it (C2)", async () => {
     const { repo } = world(SUB, "libs/other");
+    plants(cleanups, join(repo, "libs/other"));
+    put(repo, "libs/other/filtered.txt", "changed\n");
     put(repo, "sub/a.txt", "changed\n");
     put(repo, "libs/other/a.txt", "changed\n");
     breaks(join(repo, SUB));
@@ -103,6 +105,8 @@ describe("a submodule in the Files tab", () => {
     put(repo, "libs/other/new.txt");
     expect(await marked(place)).toEqual({ libs: "holds", sub: "modified" });
     expect(await marked(place, "libs")).toEqual({ other: "modified" });
+    // The entries of the submodule's own folder have no mark.
+    expect(await marked(place, SUB)).toEqual({});
     expect(ran.flatMap((each) => each())).toEqual([]);
   });
 
@@ -114,14 +118,13 @@ describe("a submodule in the Files tab", () => {
     expect(await marked({ ...place, baseCommit: null, baseBranch: null })).toEqual({});
   });
 
-  it("is said to be unread where Owlery cannot look inside it, or not in a folder of it, but for one that a change is known of, and the folders above it have no mark (H5)", async () => {
+  it("is said to be unread where Owlery cannot look inside it or cannot compare a file of it, but for one that a change is known of, and the folders above it have no mark (H5)", async () => {
     const { repo, place } = world(SUB, "libs/other", "libs/part");
-    put(repo, "libs/part/shut/a.txt");
-    put(repo, "sub/shut/a.txt");
+    for (const path of [SUB, "libs/part"]) {
+      plants(cleanups, join(repo, path));
+      put(repo, `${path}/filtered.txt`, "changed\n");
+    }
     put(repo, "sub/a.txt", "changed\n");
-    const shut = [SUB, "libs/part"].map((path) => join(repo, path, "shut"));
-    for (const folder of shut) chmodSync(folder, 0o000);
-    cleanups.push(() => shut.forEach((folder) => chmodSync(folder, 0o755)));
     breaks(join(repo, "libs/other"));
     expect(await marked(place, "libs")).toEqual({ other: "null, unread", part: "null, unread" });
     expect(await marked(place)).toEqual({ sub: "modified" });

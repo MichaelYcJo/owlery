@@ -92,9 +92,9 @@ async function changedPaths(worktree: string, from: string, scope: string[]): Pr
   return changed;
 }
 
-/** The initialized submodules below the folder, `prefix` being its path with a slash or "", that something changed inside, and those of which no change is known and that Owlery could not look at whole (`submodule-look.ts#lookInside`), each by its path. The diff above compares the commit a submodule stands at alone. */
-async function submodulesIn(worktree: string, prefix: string): Promise<{ changed: string[]; unread: string[] }> {
-  const looks = (await lookInside(worktree, prefix === "" ? null : prefix.slice(0, -1))).filter(({ path }) => path.startsWith(prefix));
+/** The initialized submodules at or below the folder, `folder` being "" for the worktree's top, that something changed inside, and those of which no change is known and that Owlery could not look at whole (`submodule-look.ts#lookInside`), each by its path. The diff above compares the commit a submodule stands at alone. */
+async function submodulesIn(worktree: string, folder: string): Promise<{ changed: string[]; unread: string[] }> {
+  const looks = await lookInside(worktree, folder === "" ? null : folder);
   return { changed: looks.filter(({ changes }) => changes.length > 0).map(({ path }) => path), unread: looks.filter(({ changes, unread }) => changes.length === 0 && unread.length > 0).map(({ path }) => path) };
 }
 
@@ -154,7 +154,7 @@ export async function readFolder(place: DiffPlace, folder: string, bounds: { lis
     readdir(join(worktree, folder), { withFileTypes: true }).catch(() => null),
     from === null ? [] : changedPaths(worktree, from, scope),
     ignoredPaths(worktree, scope, prefix),
-    from === null ? { changed: [], unread: [] } : submodulesIn(worktree, prefix),
+    from === null ? { changed: [], unread: [] } : submodulesIn(worktree, folder),
   ]);
   const listed = bounds.listed ?? DIFF_FILES_LISTED;
   const noted = new Map<string, Noted>();
