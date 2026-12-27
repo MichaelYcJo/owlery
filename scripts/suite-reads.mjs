@@ -142,6 +142,7 @@ export const PATH_READERS = {
   // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole, and a case reads the licence and the notice beside them.
   "pr-check": [
     "apps/desktop/test/chain-command-left.test.ts",
+    "apps/desktop/test/chain-odd-base.test.ts",
     "apps/desktop/test/left-steps.test.ts",
     "apps/desktop/test/daemon-repositories-records-place.test.ts",
     "apps/desktop/test/hotfix-prefix.test.ts",

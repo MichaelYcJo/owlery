@@ -129,7 +129,7 @@ export interface WordUses {
   startRequest: (request: number) => void;
   /** Why nothing starts in a work item now, or null where something can. */
   whyNoRun: (workItemId: number) => string | null;
-  /** Whether a live pane of the work item says it is working, or a headless session of it is working. */
+  /** Whether a session of the work item is working, in a live pane or headless, or an agent that a pane's session started (`daemon-work-items.ts#WorkItemsSubject.works`). */
   works: (workItemId: number) => boolean;
   /** The stage a pane's session runs in the work item, or null. */
   paneStageOf: (item: Held["item"]) => PaneStage | null;
@@ -575,7 +575,7 @@ export class WordSubject {
     return waits === null || this.owesWord(item.id) ? waits : { ...waits, of: "branch" };
   }
 
-  /** What runs in the work item, as a try of its owed commit weighs it (`word-tries.ts#WhatRuns`): its chain, a working session of it, and a pane's stage or a gate of its worktree. */
+  /** What runs in the work item, as a try of its owed commit weighs it (`word-tries.ts#WhatRuns`): its chain, a working session of it or an agent it started, and a pane's stage or a gate of its worktree. */
   private whatRuns(item: Held["item"]): WhatRuns {
     return { chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) };
   }
@@ -619,7 +619,7 @@ export class WordSubject {
    * the next stage's commit. The name is read before the turn is asked for, so
    * a chain with none waits for no act of the worktree, and read again in the
    * turn. It answers whether the chain goes on, reads its turn again, since a
-   * session of the work item works by then, or stops, with the sentence. A
+   * session of the work item, or an agent it started, works by then, or stops, with the sentence. A
    * commit that fails counts as a failed try, whose wait the pass goes on
    * from, and a commit the close ended counts as none.
    */
@@ -677,7 +677,7 @@ export class WordSubject {
    * Commits the person's words a work item's record owes, and its branch's
    * new name, in the worktree's turn: it reads what is owed (`readOwed`), and
    * does nothing where nothing is. Where the work item's chain is running, or a live pane
-   * or a headless session of it is working, it commits nothing, and what is
+   * or a headless session of it, or an agent it started, is working, it commits nothing, and what is
    * owed waits (`word-commit.ts#wordTurnOpens`,
    * `word-commit.ts#wordTurn`): a running chain commits the name itself at the
    * top of its next turn (`commitName`), and its next stage's commit carries
@@ -760,13 +760,13 @@ export class WordSubject {
    * name, and has something to
    * run in (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), and whose try is neither queued nor under way, it
    * has the commit tried (`tryWord`) where no chain of it runs and no
-   * session of it works, and where no try has failed, the turn before found
+   * session of it, nor an agent it started, works, and where no try has failed, the turn before found
    * it waiting for a session, the wait after the last failure is over, or
    * the text of what is owed (`owedTexts`) or the branch's head is another than at that failure
    * (`word-tries.ts#tryHeld`, `word-tries.ts#tryDue`). Before what a work item owes, and in the same way, it has the
    * person's change of the route in its view tried (`daemon-route.ts#RouteSubject.tryRoute`) where one
    * is owed and no try of it is queued or runs, the one made at the change
-   * among them, so a word written after the change is committed after it: where no chain of it runs, no session of it works,
+   * among them, so a word written after the change is committed after it: where no chain of it runs, no session of it, nor an agent it started, works,
    * and no pane's stage or gate of its worktree stands (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), and
    * where no try has failed, the last try or the turn before found it
    * waiting for one of those, the wait after the last failure is over, or

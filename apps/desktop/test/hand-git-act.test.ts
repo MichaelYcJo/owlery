@@ -128,7 +128,7 @@ const NOT_DONE: Readonly<Record<HandAct, string>> = { stage: "Nothing was staged
 /** What holds a change of the route, each with the clause that names it. */
 const HOLDS: [WhatRuns, string][] = [
   [{ ...IDLE, chain: true, works: true, paneStage: GATE }, "a stage of the work item's chain is running"],
-  [{ ...IDLE, works: true, paneStage: GATE }, "a session of the work item is working"],
+  [{ ...IDLE, works: true, paneStage: GATE }, "a session of the work item, or an agent it started, is working"],
   [{ ...IDLE, paneStage: ROUND }, "a pane of the work item is running a stage of its chain"],
   [{ ...IDLE, paneStage: GATE }, "the worktree's broad gate is running or waits for its turn"],
 ];

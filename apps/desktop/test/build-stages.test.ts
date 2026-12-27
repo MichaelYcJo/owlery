@@ -332,7 +332,7 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     const gone: Standing = { ...at(commits.routing), base: "gone-branch" };
     expect(await runsSince(worktree, gone, { named: "gone-branch", commit: null, reads: commits.base, branch: null })).toEqual({ commit: commits.base, stage: null });
     // Where the chain reads the branch against nothing it shares a commit with, the stage stops before its session and says why.
-    const none = runsSince(worktree, gone, { named: "gone-branch", commit: null, reads: "gone-branch", branch: null });
+    const none = runsSince(worktree, gone, { named: commits.base, commit: null, reads: "gone-branch", branch: null });
     await expect(none).rejects.toBeInstanceOf(ChainStop);
     await expect(none).rejects.toThrow("the branch and its base gone-branch share no commit, so no commit stands to read the heavy runs since");
   });
