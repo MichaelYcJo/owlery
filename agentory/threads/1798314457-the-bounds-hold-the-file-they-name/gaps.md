@@ -26,7 +26,7 @@ state: open
 ```aicd
 unverified: 4
 item: H4 for the example files: on the installed Claude Code, a role session's command reads the .env.example of the main checkout, whose .env the system refuses it
-answerer: before the preflight: by the runs that close rows 2 and 3, which now plant and read that file, bound 40 minutes with them, from apps/desktop: pnpm run role:refusal, then pnpm run role:refusal:crafter:build
+answerer: before the preflight: the orchestrator, as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states, by the runs that close rows 2 and 3, which now plant and read that file, bound 40 minutes with them, from apps/desktop: pnpm run role:refusal, then pnpm run role:refusal:crafter:build
 state: open
 ```
 
