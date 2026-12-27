@@ -650,6 +650,7 @@ export class WorkItemsSubject {
     const late = this.lateReversals.of(item);
     const record = this.recordsRead.get(item.id) ?? NO_RECORD;
     const decisions = this.heavyReads.marked(item.id, record.decisions);
+    const routeOwed = this.route.routeOwedOf(item);
     return {
       ...shown,
       accountId: this.accountsSubject.settingHeld(item.accountId),
@@ -671,12 +672,12 @@ export class WorkItemsSubject {
       // The offer of a start and the inspector's place read this verdict, and the start judges by the head, so a verdict that stands in the worktree alone is not sent. An archived work item's branch is not read again, and its archive's records give it.
       recorded: item.archivedAt === null ? { ...record.recorded, verdict: read?.verdict ?? null } : record.recorded,
       decisions,
-      pullRequest: waitShown(holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }), item),
+      pullRequest: waitShown(holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }), item, routeOwed),
       ...(late === null ? {} : { lateReversals: late }),
       folderRemoved: this.folderRemovedOf(item.id),
       machineWait: this.machine.turns.waitOf(item.worktree),
       wordOwed: this.word.wordOwedOf(item),
-      routeOwed: this.route.routeOwedOf(item),
+      routeOwed,
       ...this.branchOwedOf(item, read?.head ?? null),
       paneStage: this.paneStageOf(item),
       handHeld: this.handHeldNow({ item }),

@@ -44,6 +44,12 @@ export const TOOK_SAYS = "GitHub took Owlery's merge and holds the pull request 
 /** The hold of a merge GitHub took and let go, a work item's or a release's, which is the person's. It names no "Merge" of the work item's view, since that press takes a merge GitHub only queues for one it made. */
 export const LET_GO_SAYS = "GitHub took Owlery's merge, and the pull request is open now in no merge queue and not set to merge by itself, so the merge is left to you. Put it back in the queue or merge it on GitHub. Owlery asks again by itself only once the head or the checks change.";
 
+/** What the hold of a merge Owlery asked for says while no read since tells what became of it, in that read's sentence and in the one after an hour of failed reads. */
+export const UNKNOWN_SAYS = "Owlery does not know whether GitHub merged the pull request";
+
+/** Whether a stored hold follows a merge Owlery asked for that GitHub may have made since: one GitHub took, or one no read tells the end of. */
+export const askedBefore = (held: string): boolean => held.startsWith(TOOK_SAYS) || held.includes(UNKNOWN_SAYS);
+
 /** The first line of a thrown value, with no full stop at its end. */
 export const failedLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
 
@@ -88,7 +94,7 @@ export async function mergeBecame(read: () => Promise<Viewed>, call: MergeCall, 
   try {
     after = await read();
   } catch (error) {
-    return { is: "unread", held: `Owlery does not know whether GitHub merged the pull request, since its read after the merge failed, and reads it again: ${failedLine(error)}.` };
+    return { is: "unread", held: `${UNKNOWN_SAYS}, since its read after the merge failed, and reads it again: ${failedLine(error)}.` };
   }
   return after.state === "open" ? { is: "open", ...openAfter(call, after, again) } : after.state === "merged" ? { is: "merged", after } : { is: "closed", after };
 }

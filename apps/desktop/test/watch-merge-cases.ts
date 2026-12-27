@@ -88,6 +88,9 @@ export const QUEUE = Object.fromEntries(
   Object.entries({ holds: [true, null], auto: [false, { enabledAt: "2026-12-27T10:00:00Z" }], letGo: [false, null] }).map(([name, [isInMergeQueue, autoMergeRequest]]) => [name, JSON.stringify({ data: { repository: { pullRequest: { state: "OPEN", isInMergeQueue, autoMergeRequest } } } })]),
 ) as Record<"holds" | "auto" | "letGo", string>;
 
+/** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
+export const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-17T10:0${String(minute)}:00Z`, author: { login } })) } } } } });
+
 /** An ended check run of the name and conclusion given, as `checks-<number>` lists it. */
 export const checkRun = (name: string, conclusion: string): Record<string, unknown> => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: null, workflowName: name });
 

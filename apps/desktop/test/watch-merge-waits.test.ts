@@ -2,28 +2,30 @@
 // What a pull request whose merge the person gave Owlery says wherever Owlery
 // does not merge it, on a daemon over a real clone and worktree (*Scope* item
 // 2 of #2016, #996; S6 to S9): while the work item's chain runs, while the
-// person's change of the route waits for its commit, where the branch was
-// renamed or its records were moved with git itself, and where git failed or
-// the worktree was busy as the merge was judged. The stand-in for `gh` is
-// `watch-merge-cases.ts`'s, so nothing reaches GitHub. The sentences and what
-// holds first, from values alone, stand in `merge-waits.test.ts` and
-// `pull-request-watch.test.ts`, a head that moved in the merge's turn in
-// `watch-merge.test.ts`, and reads that failed for an hour in
-// `watch-merge-unread.test.ts`.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// person's change of the route waits for its commit or that commit was
+// refused, where the branch was renamed or its records were moved with git
+// itself, and where git failed or the worktree was busy as the merge was
+// judged. The stand-in for `gh` is `watch-merge-cases.ts`'s, so nothing
+// reaches GitHub. The sentences and what holds first, from values alone, stand
+// in `merge-waits.test.ts` and `pull-request-watch.test.ts`, a head that moved
+// in the merge's turn in `watch-merge.test.ts`, and reads that failed for an
+// hour in `watch-merge-unread.test.ts`.
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { workItemDirectory } from "../src/daemon/decision-record";
-import { CHAIN_WAIT_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, headUnplacedSays, routedElsewhereSays } from "../src/daemon/merge-waits";
+import { CHAIN_WAIT_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, headUnplacedSays, routeRefusedSays, routedElsewhereSays } from "../src/daemon/merge-waits";
 import { READS_AGAIN } from "../src/daemon/pull-request-watch";
 import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { roles } from "./chain-roles";
 import { commitAll, head, write } from "./chain-work-item";
 import { onOwlChain } from "./daemon-route-commit-cases";
+import { noticeStandIn } from "./notice-stand-in";
 import { branchOf, git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 import { cleanups, failingGit, watching } from "./watch-merge-cases";
 
 type World = Awaited<ReturnType<typeof watching>>;
@@ -76,26 +78,75 @@ describe("the wait for the chain (S6)", () => {
 });
 
 describe("the wait for the route's commit (S7)", () => {
-  it("is said while a hook refuses the commit of a change that still gives Owlery the merge, and no list says it once the commit stands", async () => {
-    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 200 });
+  /** The daemon on a change of the first work item's route that still gives Owlery the merge, whose commit a hook refuses with the words given, and the hook, with the runs it noted. */
+  async function refusing(words: string, more: Parameters<typeof watching>[4] = {}) {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 200, ...more });
     await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
     const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
+    const [ran, said] = [join(w.made.base, "hook-ran"), join(w.made.base, "hook-says")];
     mkdirSync(dirname(hook), { recursive: true });
-    standIn(hook, "exit 1");
+    // The words stand in a file of their own, so the hook stands through each try whatever it says.
+    const refuses = (why: string): void => writeFileSync(said, `${why}\n`);
+    refuses(words);
+    standIn(hook, `echo ran >> '${ran}'; cat '${said}' >&2; exit 1`);
     takesMerges(w);
     expect(await w.c.asked({ type: "changeRoute", requestId: 1, workItemId: w.first.id, route: { route: "whole", destination: "merge" }, grounds: "It grew." })).toEqual({ type: "done", requestId: 1 });
-    await says(w, ROUTE_WAIT_SAYS);
+    return { ...w, hook, refuses, runs: () => (existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n").length : 0) };
+  }
+  /** Waits until the lists say that the commit was refused with the words given, as the person's hold. */
+  const refused = (w: World, words: string) => w.c.until(() => (shown(w).personHold === "route" && shown(w).held?.includes(words) === true ? true : undefined));
+
+  it("is the person's while a hook refuses the commit of a change that still gives Owlery the merge, and no list says it once the commit stands", async () => {
+    const w = await refusing("the first hook says no");
+    await refused(w, "the first hook says no");
+    const held = shown(w).held!;
+    expect(line(w)).toEqual({ held: routeRefusedSays(w.c.workItem(w.first.id)!.routeOwed!.why), personHold: "route", heldForPerson: true, why: "merge" });
     // The checks pass meanwhile, so the merge would be asked but for the wait, which the store then says of that read.
     w.gh.unset("running-1");
     // A read that falls into a try of the commit finds the worktree busy, so it reads again until one meets the change at rest.
     let requestId = 2;
     for (await readAgain(w, requestId); stored(w).held === askedNoneSays("busy"); await readAgain(w, requestId)) requestId += 1;
     await until(() => (stored(w).held === askedNoneSays("route") ? true : undefined), "the stored sentence of a read that met the change");
-    expect(shown(w).held).toBe(ROUTE_WAIT_SAYS);
+    expect(shown(w).held).toBe(held);
+    // The store never holds the wait, so a daemon that starts again says it from the change and its next try.
+    expect(stored(w).personHold).toBeUndefined();
     noMerge(w);
-    rmSync(hook);
-    await w.c.until(() => (shown(w).held !== ROUTE_WAIT_SAYS ? true : undefined));
+    rmSync(w.hook);
+    await w.c.until(() => (shown(w).personHold === undefined && w.c.workItem(w.first.id)?.routeOwed == null ? true : undefined));
     expect(git(w.first.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's change of the work item's route");
+  });
+
+  it("is told by the daemon again once another reason refuses the commit, and not at a later try refused for the same one", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-route-refused-"));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    const program = noticeStandIn(folder);
+    const w = await refusing("the first hook says no", { noticeGatherMs: 50, noticeApartMs: 0, notifier: program.notifier });
+    await refused(w, "the first hook says no");
+    // The daemon tells nothing before its first whole read has ended, and from here on no window is connected, so it tells what it finds.
+    await readAgain(w, 2);
+    const closed = new Promise<void>((over) => w.c.socket.once("close", () => over()));
+    w.c.socket.close();
+    await closed;
+    w.refuses("the second hook says no");
+    await until(() => (program.said().length > 0 ? true : undefined), "the notice of the second reason");
+    const from = w.runs();
+    await until(() => (w.runs() > from ? true : undefined), "a further try the second reason refuses");
+    await pause(600, "no notice of the same reason again");
+    expect(program.said().flat()).toEqual([{ title: "First work", body: "Your change of the route was not committed" }]);
+  });
+
+  it("is the folder's where that is gone while the change waits, since no commit is tried there, and the commit's again once it is back", async () => {
+    const w = await refusing("the first hook says no");
+    await refused(w, "the first hook says no");
+    const moved = `${w.first.worktree}-moved`;
+    renameSync(w.first.worktree, moved);
+    await readAgain(w, 2);
+    await w.c.until(() => (shown(w).personHold === "folder" ? true : undefined));
+    expect(line(w)).toMatchObject({ held: expect.stringMatching(/^The folder of the work item's worktree is gone/u) as string, heldForPerson: true, why: "merge" });
+    renameSync(moved, w.first.worktree);
+    await readAgain(w, 3);
+    await refused(w, "the first hook says no");
+    noMerge(w);
   });
 });
 

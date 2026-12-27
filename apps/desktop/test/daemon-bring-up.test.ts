@@ -752,8 +752,13 @@ describe("the turn of a base among the delegated work items that wait on its tip
     expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
     // The lost remote took the base's branch with it, so the inspection the merge of the base passed over reads as cleared no more, and the hold stands with no wait of the line.
     if (holds !== null) {
-      const read = await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held?.includes(holds) === true ? w.c.workItem(w.first.id) : undefined));
-      expect([read.pullRequest?.heldForPerson, read.pullRequest?.personHold, read.inspection?.state]).toEqual([true, undefined, "lapsed"]);
+      // The hold comes from the read of the pull request and the state from the read of the branch, which run beside each other.
+      const lapsed = () => {
+        const item = w.c.workItem(w.first.id);
+        return item?.pullRequest?.held?.includes(holds) === true && item.inspection?.state === "lapsed" ? item : undefined;
+      };
+      const read = await w.c.until(lapsed);
+      expect([read.pullRequest?.heldForPerson, read.pullRequest?.personHold]).toEqual([true, undefined]);
     }
     // The inspection and the clone's remotes are read beside each other there, and the log says the one of the two that failed first.
     const says = log.mock.calls.map(([line]) => String(line).replace(/(git did not list the clone's remotes|fatal: not a git repository: .*)$/u, "git's words"));

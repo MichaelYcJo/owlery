@@ -3,10 +3,10 @@
 // itself (`src/daemon/merge-waits.ts`, *Scope* item 2 of #2016, #996): what
 // holds it first, what the lists say in place of the stored sentence, and the
 // sentences of a branch, of records and of a routing that are not where Owlery
-// reads them. The lists a daemon sends, and a branch and a directory git
+// reads them, and of a change of the route whose commit was refused. The lists a daemon sends, and a branch and a directory git
 // itself moved, stand in `watch-merge-waits.test.ts`.
 import { describe, expect, it } from "vitest";
-import { CHAIN_WAIT_SAYS, NEXT_READ_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, headUnplacedSays, mergeWait, routedElsewhereSays, waitShown } from "../src/daemon/merge-waits";
+import { CHAIN_WAIT_SAYS, NEXT_READ_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, headUnplacedSays, mergeWait, routeRefusedSays, routedElsewhereSays, waitShown } from "../src/daemon/merge-waits";
 import type { PullRequest } from "../src/shared/protocol-github";
 
 const HEAD = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
@@ -14,6 +14,8 @@ const DRAFT: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", 
 type Item = Parameters<typeof waitShown>[1];
 const ITEM: Item = { id: 1, archivedAt: null, route: { destination: "merge" }, pullRequest: { state: "open" }, chain: { state: "stopped" }, routeChange: null };
 const RUNS: Item = { ...ITEM, chain: { state: "running" } };
+/** A try of the change's commit that failed, as the lists carry it. */
+const REFUSED = { waits: "retry", why: "pre-commit exited with code 1" } as const;
 const CHANGED: Item = { ...ITEM, routeChange: { grounds: "It is small.", at: 1 } };
 
 describe("what a merge given to Owlery waits for", () => {
@@ -34,23 +36,40 @@ describe("what a merge given to Owlery waits for", () => {
 describe("the pull request as the lists carry it while its merge waits (S6, S7)", () => {
   it("says the wait in place of the stored sentence and leaves the person's hold out, while the chain runs or the route's change waits, and keeps every other field", () => {
     const { personHold: _, ...rest } = DRAFT;
-    expect(waitShown(DRAFT, RUNS)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
-    expect(waitShown(DRAFT, CHANGED)).toEqual({ ...rest, held: ROUTE_WAIT_SAYS });
-    expect(waitShown({ ...DRAFT, personHold: "unread", unreadSince: 5 }, RUNS)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
-    expect(waitShown(DRAFT, { ...RUNS, routeChange: CHANGED.routeChange })?.held).toBe(CHAIN_WAIT_SAYS);
+    expect(waitShown(DRAFT, RUNS, null)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
+    for (const owed of [null, { waits: "session", why: "a session of the work item is working" } as const]) expect(waitShown(DRAFT, CHANGED, owed)).toEqual({ ...rest, held: ROUTE_WAIT_SAYS });
+    expect(waitShown({ ...DRAFT, personHold: "unread", unreadSince: 5 }, RUNS, null)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
+    expect(waitShown(DRAFT, { ...RUNS, routeChange: CHANGED.routeChange }, REFUSED)?.held).toBe(CHAIN_WAIT_SAYS);
+  });
+
+  it("is the person's, with the reason, where the last try of the route's commit was refused, in place of the stored hold and of its hour, and once no change waits is the stored one again", () => {
+    const { personHold: _, ...rest } = DRAFT;
+    const says = "Owlery's merge of the pull request waits for the commit of your change of the work item's route, which was not made: pre-commit exited with code 1. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands, or merge the pull request on GitHub yourself.";
+    expect(routeRefusedSays(REFUSED.why)).toBe(says);
+    expect(routeRefusedSays(`${REFUSED.why}.`)).toBe(says);
+    for (const shown of [DRAFT, { ...DRAFT, personHold: "unread", unreadSince: 5 } as const, { ...rest, held: "A check runs." }]) expect(waitShown(shown, CHANGED, REFUSED)).toEqual({ ...rest, held: says, personHold: "route", heldForPerson: true });
+    expect(waitShown(DRAFT, ITEM, null)).toBe(DRAFT);
+  });
+
+  it("is the stored hold where the folder or the branch is gone, since no commit of the change is tried there, but for the chain's wait", () => {
+    for (const personHold of ["folder", "branch"] as const) {
+      const gone: PullRequest = { ...DRAFT, held: "It is gone.", personHold };
+      for (const owed of [null, REFUSED]) expect(waitShown(gone, CHANGED, owed)).toBe(gone);
+      expect(waitShown(gone, RUNS, null)?.personHold).toBeUndefined();
+    }
   });
 
   it("carries the stored pull request where neither stands, where the person did not give Owlery the merge, and where the pull request is not open or the work item is archived", () => {
-    expect(waitShown(DRAFT, ITEM)).toBe(DRAFT);
-    for (const item of [{ ...RUNS, route: { destination: "pull-request" as const } }, { ...CHANGED, route: null }, { ...RUNS, archivedAt: 5 }]) expect(waitShown(DRAFT, item)).toBe(DRAFT);
+    expect(waitShown(DRAFT, ITEM, null)).toBe(DRAFT);
+    for (const item of [{ ...RUNS, route: { destination: "pull-request" as const } }, { ...CHANGED, route: null }, { ...RUNS, archivedAt: 5 }]) expect(waitShown(DRAFT, item, REFUSED)).toBe(DRAFT);
     const merged: PullRequest = { ...DRAFT, state: "merged" };
-    expect([waitShown(merged, RUNS), waitShown(null, RUNS)]).toEqual([merged, null]);
+    expect([waitShown(merged, RUNS, null), waitShown(null, RUNS, null)]).toEqual([merged, null]);
   });
 
   it("says that the next read judges the merge where the store holds no sentence and no failed read, as after the pull request stage", () => {
     const { held: _, personHold: __, heldForPerson: ___, ...bare } = DRAFT;
-    expect(waitShown(bare, ITEM)).toEqual({ ...bare, held: NEXT_READ_SAYS });
-    for (const said of [{ ...bare, failure: "gh failed" }, { ...bare, rewriteFailure: "The body was not written." }]) expect(waitShown(said, ITEM)).toBe(said);
+    expect(waitShown(bare, ITEM, null)).toEqual({ ...bare, held: NEXT_READ_SAYS });
+    for (const said of [{ ...bare, failure: "gh failed" }, { ...bare, rewriteFailure: "The body was not written." }]) expect(waitShown(said, ITEM, null)).toBe(said);
   });
 });
 

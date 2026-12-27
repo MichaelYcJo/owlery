@@ -16,8 +16,11 @@ const PAGE = 100;
 /** The states of a run that has ended and passed its workflow: it is `completed`, and concluded as one of these. */
 const PASSING: ReadonlySet<unknown> = new Set(["success", "neutral", "skipped"]);
 
-/** Whether every run read has ended and passed, or the first that holds the merge, with why: it `running`, it ended without passing (`failed`), or the answer `unread`. */
-export type HeadRuns = { ended: true; why: null } | { ended: false; why: string; reason: "running" | "failed" | "unread" };
+/** Whether every run read has ended and passed, or the first that holds the merge, with why: it `running`, it ended without passing (`failed`), one GitHub starts only once a person approved it among those, marked `approval`, or the answer `unread`. */
+export type HeadRuns = { ended: true; why: null } | { ended: false; why: string; reason: "running" | "failed" | "unread"; approval?: true };
+
+/** Why a merge waits where GitHub waits for a person's approval of what `named` names, as "The workflow check", and what ends that. */
+export const approvalSays = (named: string): string => `${named} has not judged the pull request's head, since GitHub waits for an approval of it, so Owlery does not merge the pull request until it has passed there. Give that approval on GitHub, and Owlery judges the merge again.`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -48,7 +51,11 @@ function runOf(entry: unknown): Run | null {
  * where two began together. A run has ended and passed where it is
  * `completed` and its conclusion is `success`, `neutral` or `skipped`. It
  * holds the merge where a run read has not, naming the workflow, its status
- * and its conclusion, where the answer lists fewer runs than its
+ * and its conclusion, and before any other the one whose status or conclusion
+ * is `action_required`, which GitHub starts only once a person approved it
+ * (H1 of #2016). A run that is `waiting` counts as one that runs, since GitHub
+ * gives that status to a wait for a timer too, which ends by itself. It holds
+ * it too where the answer lists fewer runs than its
  * `total_count` says stand, and where it is no list of runs.
  */
 export function headRunsOf(answer: unknown): HeadRuns {
@@ -66,6 +73,8 @@ export function headRunsOf(answer: unknown): HeadRuns {
     const kept = newest.get(run.key);
     if (kept === undefined || run.at > kept.at || (run.at === kept.at && run.id > kept.id)) newest.set(run.key, run);
   }
+  const approved = [...newest.values()].find(({ status, conclusion }) => status === "action_required" || conclusion === "action_required");
+  if (approved !== undefined) return { ended: false, reason: "failed", approval: true, why: approvalSays(`The workflow ${approved.name}`) };
   for (const run of newest.values()) {
     if (run.status !== "completed") return { ended: false, reason: "running", why: `The workflow ${run.name} is ${run.status} on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.` };
     if (!PASSING.has(run.conclusion)) return { ended: false, reason: "failed", why: `The workflow ${run.name} concluded ${run.conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it until that workflow passes there.` };
@@ -106,4 +115,10 @@ export async function readHeadRuns(read: GhRead, head: string): Promise<HeadRuns
     answer = undefined;
   }
   return headRunsOf(answer);
+}
+
+/** The sentence of a workflow run of `head` that GitHub starts only once a person approved it, or null where none is, or where the call says nothing. It lists no check, or one that does not end, so a merge that waits for a check asks for it. */
+export async function readApproval(read: GhRead, head: string): Promise<string | null> {
+  const runs = await readHeadRuns(read, head);
+  return !runs.ended && runs.approval === true ? runs.why : null;
 }

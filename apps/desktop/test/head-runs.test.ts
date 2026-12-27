@@ -7,7 +7,7 @@
 // run of the head has still to end, which the turn of a base reads (#1903).
 import { describe, expect, it } from "vitest";
 import type { GhRead } from "../src/daemon/check-output";
-import { headRunsOf, readHeadRuns, readRunUnended, runUnended } from "../src/daemon/head-runs";
+import { headRunsOf, readApproval, readHeadRuns, readRunUnended, runUnended } from "../src/daemon/head-runs";
 
 const HEAD = "b".repeat(40);
 
@@ -39,9 +39,20 @@ describe("whether every run of the head ended and passed (H3)", () => {
   });
 
   it("holds a run that ended without passing, a run no runner took among them, with a sentence that names the workflow and its conclusion", () => {
-    for (const conclusion of ["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale", null]) {
+    for (const conclusion of ["failure", "cancelled", "timed_out", "startup_failure", "stale", null]) {
       expect(headRunsOf(answer([run(2, 11, "inspection", "completed", conclusion)])), String(conclusion)).toMatchObject({ ended: false, reason: "failed", why: `The workflow inspection concluded ${conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it until that workflow passes there.` });
     }
+  });
+
+  it("holds as the person's a run that waits for an approval, as its status or as its conclusion, before one that runs and one that failed, and says so to a merge that waits for a check, but not of a run that waits, runs or did not read (#2016, H1's check)", async () => {
+    const why = "The workflow inspection has not judged the pull request's head, since GitHub waits for an approval of it, so Owlery does not merge the pull request until it has passed there. Give that approval on GitHub, and Owlery judges the merge again.";
+    for (const asked of [run(3, 12, "inspection", "completed", "action_required"), run(3, 12, "inspection", "action_required", null)]) {
+      const runs = answer([run(1, 10, "check", "in_progress", null), run(2, 11, "docs", "completed", "failure"), asked]);
+      expect(headRunsOf(runs)).toEqual({ ended: false, reason: "failed", approval: true, why });
+      expect(await readApproval(gh(runs), HEAD)).toBe(why);
+    }
+    for (const status of ["waiting", "in_progress"]) expect(await readApproval(gh(answer([run(1, 10, "check", status, null)])), HEAD), status).toBe(null);
+    for (const none of [answer([]), answer([run(1, 10, "check", "completed", "failure")]), "no JSON", new Error("HTTP 502")]) expect(await readApproval(gh(none), HEAD)).toBe(null);
   });
 
   it("reads only the newest run of one workflow for one event: a cancelled run another run replaced does not hold, and a rerun of an older run that is running again does", () => {

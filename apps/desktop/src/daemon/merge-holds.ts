@@ -2,17 +2,23 @@
 // one read (*Scope* item 1 of #2016): whether anything here can still bring the
 // pull request's head and the branch's to one commit, whether the branch has
 // more than one open pull request, whether a check GitHub does not list has
-// stayed unlisted, and whether the commit Owlery last sent was sent without a
-// cleared inspection. `chain/pull-request.ts#mergeOwed` judges the merge, and
+// stayed unlisted, whether the commit Owlery last sent was sent without a
+// cleared inspection, and whether a hold ended here while a read of GitHub fails. `chain/pull-request.ts#mergeOwed` judges the merge, and
 // the watch (`daemon-pull-request.ts#PullRequestSubject.mergeRead`) asks these
 // for it. What was first read of an unlisted check is kept in memory alone.
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Chain, Inspection } from "../shared/protocol-chain";
-import type { PullRequest } from "../shared/protocol-github";
-import { headRecord } from "./branch-record";
+import type { PersonHold, PullRequest } from "../shared/protocol-github";
+import { type HeadRecord, headRecord } from "./branch-record";
+import { branchHead } from "./branch-since-base";
+import { UNNAMED_BASE_SAYS } from "./chain/pull-request";
+import { type UnreadCounts, recordHoldOf } from "./chain/says";
 import { commitNamed } from "./commit-reads";
+import { pushTarget } from "./github";
 import type { RecordPlace } from "./record-source";
 import type { Held } from "./repositories";
+import { routeRows } from "./routing-declaration";
 import type { WhatRuns } from "./word-tries";
 
 /** Whether nothing of the work item runs that can still move its branch or push it, and its chain does not stand stopped, which its line says first: only then is a head on GitHub that is not the branch's left to the person. */
@@ -30,6 +36,55 @@ export async function sentUncleared({ repository, item }: { repository: Pick<Hel
   if (pushed === "" || !(repository.hotfixPullRequests ?? []).some((pressed) => pressed.url === url)) return false;
   const sent = (await commitNamed(repository.folder, pushed)) === null ? null : await headRecord({ repo: repository.folder, branch }, pushed);
   return sent === null || (await inspection(pushed, { folder: item.worktree, directory: join(item.worktree, sent.directory) }))?.state !== "cleared";
+}
+
+/** What the daemon asks of this Mac about a stored hold while the reads of GitHub fail, each asked only for the hold it decides. */
+export interface HereReads {
+  /** Whether the folder of the worktree stands. */
+  folder: () => boolean;
+  /** The branch's commit, or null where the clone holds no such branch. */
+  head: () => Promise<string | null>;
+  /** Whether the record holds the merge for the person at the commit given, as the merge would judge it there. */
+  record: (head: string) => Promise<boolean>;
+  /** Whether git names a remote to tell the base's name on GitHub by, and otherwise throws. */
+  named: () => Promise<unknown>;
+}
+
+/**
+ * The stored hold of the person's, where what it waits for has come about on
+ * this Mac, which no read of GitHub has to say, and otherwise none: the
+ * worktree's folder or the branch stands again, the branch stands at GitHub's
+ * head, git names a remote for the base, or the record holds nothing more for
+ * the person, as once they read the decision, marked the step taken or put
+ * the file right. So a read that failed does not leave the line on a hold the
+ * person ended, and the hour of failed reads is told
+ * (`pull-request-watch.ts#withFailedRead`). Where what is asked here fails
+ * too, the hold stands.
+ */
+export async function endedHere({ personHold, head, held }: Pick<PullRequest, "personHold" | "head" | "held">, now: HereReads): Promise<readonly PersonHold[]> {
+  /** Whether the hold has ended. */
+  const ended = async (): Promise<boolean> => {
+    if (personHold === "folder") return now.folder();
+    if (personHold === "local") return held?.startsWith(UNNAMED_BASE_SAYS) === true && (await now.named().then(() => true));
+    if (personHold !== "branch" && personHold !== "head" && personHold !== "read" && personHold !== "record" && personHold !== "step") return false;
+    const at = await now.head();
+    return at !== null && (personHold === "branch" || (personHold === "head" ? at === head : !(await now.record(at))));
+  };
+  return personHold !== undefined && (await ended().catch(() => false)) ? [personHold] : [];
+}
+
+/** What `endedHere` asks of a work item: its record holds the merge where the commit given holds no one directory of it, or a routing that names another party for the merge, and otherwise where `counted`, which counts the record as the merge does, leaves the person something. */
+export function hereReads({ repository, item }: { repository: Pick<Held["repository"], "folder">; item: Pick<Held["item"], "worktree" | "branch" | "baseBranch"> }, counted: (recorded: HeadRecord) => UnreadCounts): HereReads {
+  const asked = { repo: repository.folder, branch: item.branch ?? "" };
+  return {
+    folder: () => existsSync(item.worktree),
+    head: () => branchHead(asked.repo, asked.branch),
+    record: async (at) => {
+      const recorded = await headRecord(asked, at);
+      return recorded === null || routeRows(recorded.routing ?? "")?.merge !== "Owlery" || recordHoldOf(counted(recorded))?.personHold !== undefined;
+    },
+    named: () => pushTarget(item.worktree, item.baseBranch),
+  };
 }
 
 /** A check GitHub did not list at a head, and the machine's clock at the first read that found it so. */

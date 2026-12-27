@@ -30,6 +30,13 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     for (const conclusion of ["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE", null]) expect(checksOf([run("build", "COMPLETED", conclusion)], NONE).list[0]?.state, String(conclusion)).toBe("failed");
   });
 
+  it("names the workflow of a check run that ended as one that waits for an approval, or none where it is of no workflow, and marks no other (#2016, H1's check)", () => {
+    const asked = (more: Record<string, unknown>) => checksOf([{ ...run("build", "COMPLETED", "ACTION_REQUIRED"), ...more }], NONE).list[0];
+    expect(asked({ workflowName: "check" })).toEqual({ name: "build", state: "failed", link: "https://github.com/owner/project/runs/build", approval: "check" });
+    for (const workflowName of ["", undefined]) expect(asked({ workflowName })?.approval).toBe("");
+    for (const more of [{ conclusion: "FAILURE" }, { status: "IN_PROGRESS" }]) expect(asked({ workflowName: "check", ...more })).not.toHaveProperty("approval");
+  });
+
   it("reads a status context as pending for pending and expected, passed for success, and failed for every other state, named by its context", () => {
     for (const state of ["PENDING", "EXPECTED"]) expect(checksOf([context("ci/lint", state)], NONE).list, state).toEqual([{ name: "ci/lint", state: "pending", link: "https://ci.example/ci/lint" }]);
     expect(checksOf([context("ci/lint", "SUCCESS")], NONE).list[0]?.state).toBe("passed");

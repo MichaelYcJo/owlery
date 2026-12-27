@@ -48,7 +48,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
   /** The marks of a hold on the check `name` that GitHub does not list, which its first read leaves with no wait (#2016, H1's `check`). */
   const unlisted = (name: string) => ({ unlisted: name, ...PERSONS });
   /** The marks of the hold on the check `suite` that the base names, in each state but a pass. */
-  const suiteIs = (state: "absent" | "failed" | "pending" | "neutral" | "skipped") => (state === "pending" ? {} : state === "failed" ? PERSONS : state === "absent" ? unlisted("suite") : waits("check"));
+  const suiteIs = (state: "absent" | "failed" | "pending" | "neutral" | "skipped") => (state === "pending" ? { running: true } : state === "failed" ? PERSONS : state === "absent" ? unlisted("suite") : waits("check"));
   const CLEARED: Inspection = { state: "cleared", commit: "b".repeat(40), why: null };
   /** A routing that delegates the merge, the person's choice of the merge into `release/x` in the form, the repository's default patterns, and an open pull request into `release/x` at the branch's head, its checks passed with `inspection` among them concluded `SUCCESS`, read with the inspection cleared there: each case changes one of them. */
   const given = (more: Partial<Parameters<typeof mergeOwed>[0]> = {}, pullRequest: Partial<Parameters<typeof mergeOwed>[0]["pullRequest"]> = {}): Parameters<typeof mergeOwed>[0] => ({
@@ -124,7 +124,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ reads: { reviews, method, tip, runs } }))).toEqual({ owed: false, why: reviews.why, changes: ["dana", null] });
     const held = mergeOwed(given({ reads: { ...READS, reviews: unread, method } }));
     expect([held, "changes" in held]).toEqual([{ owed: false, why: unread.why, readFailed: true }, false]);
-    expect(mergeOwed(given({ reads: { ...READS, reviews } }, { checks: "pending", list: [{ name: "build", state: "pending", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "A check on the pull request's head still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go." });
+    expect(mergeOwed(given({ reads: { ...READS, reviews } }, { checks: "pending", list: [{ name: "build", state: "pending", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "A check on the pull request's head still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.", running: true });
     expect(mergeOwed(given({ merge: "the person", reads: { ...READS, reviews } }))).toEqual({ owed: false, why: null });
   });
 
@@ -218,8 +218,16 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ pushed: "", several: true, inspection: null }))).not.toHaveProperty("personHold");
   });
 
+  it("waits for the person where a check waits for an approval, naming its workflow, or itself where it is of none, before what the other checks and the named one say (#2016, H1's check)", () => {
+    const says = (named: string) => `${named} has not judged the pull request's head, since GitHub waits for an approval of it, so Owlery does not merge the pull request until it has passed there. Give that approval on GitHub, and Owlery judges the merge again.`;
+    const asked = (approval: string): PullRequestCheck => ({ name: "build", state: "failed", link: null, approval });
+    const suite: BaseTestRunner = { is: "named", name: "suite" };
+    for (const checks of ["failed", "pending"] as const) for (const testRunner of [{ is: "local" } as const, suite]) expect(mergeOwed(given({ testRunner }, { checks, list: [{ name: "lint", state: "failed", link: null }, asked("check")], testRunner: { name: "suite", state: "failed" } }))).toEqual({ owed: false, why: says("The workflow check"), ...waits("check") });
+    expect(mergeOwed(given({}, { checks: "failed", list: [asked("")] }))).toMatchObject({ why: says("The check build"), personHold: "check" });
+  });
+
   it("owes none while a check runs, where a check failed, where GitHub lists no check, where none of the checks it lists is inspection, and where the check inspection concluded other than SUCCESS, and says why", () => {
-    expect(mergeOwed(given({}, { checks: "pending", list: [{ name: "build", state: "pending", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "A check on the pull request's head still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go." });
+    expect(mergeOwed(given({}, { checks: "pending", list: [{ name: "build", state: "pending", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "A check on the pull request's head still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.", running: true });
     expect(mergeOwed(given({}, { checks: "failed", list: [{ name: "lint", state: "failed", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "The check lint failed on the pull request's head, so Owlery does not merge it until that check passes.", ...PERSONS });
     const none = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it until one does.";
     for (const list of [[], [passed("build")]]) {

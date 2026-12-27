@@ -95,6 +95,13 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(OPEN, first, on({ personHold, held: "A hold.", url: "https://github.com/o/r/pull/13" }))).toEqual([[says], [says]]);
   });
 
+  it("is raised once for a change of the route whose commit was refused, whatever the head and over a try that waits, and again for another reason, also where that one follows at once (#2016, H1's route)", () => {
+    const refused = (why: string, head = HEAD) => on({ personHold: "route", heldForPerson: true, held: `Not made: ${why}.`, head });
+    const says = { ...CALL_SAYS, body: "Your change of the route was not committed" };
+    const [hook, merging] = [refused("a hook refused it"), refused("a merge is under way")];
+    expect(run(OPEN, hook, hook, refused("a hook refused it", "9".repeat(40)), OPEN, hook, merging, merging, hook)).toEqual([[says], [], [], [], [], [says], [], [says]]);
+  });
+
   it.each([
     ["head", "The pull request is not at the branch's commit"],
     ["check", "A check the merge needs waits for you"],

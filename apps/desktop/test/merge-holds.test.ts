@@ -3,11 +3,14 @@
 // (`src/daemon/merge-holds.ts`, H1 of #2016): whether the work item stands
 // still, whether the branch has more than one open pull request, and whether a
 // check GitHub does not list has stayed unlisted, over a run of reads with the
-// clock given. The read of a hotfix press takes git, and stands with the
+// clock given, and whether a stored hold ended on this Mac while GitHub's reads
+// fail. The read of a hotfix press takes git, and stands with the
 // daemon's cases (`watch-merge-persons.test.ts`).
 import { describe, expect, it } from "vitest";
-import { UnlistedChecks, type UnlistedRead, severalOpen, standsStill } from "../src/daemon/merge-holds";
+import { UNNAMED_BASE_SAYS } from "../src/daemon/chain/pull-request";
+import { type HereReads, UnlistedChecks, type UnlistedRead, endedHere, severalOpen, standsStill } from "../src/daemon/merge-holds";
 import type { WhatRuns } from "../src/daemon/word-tries";
+import type { PersonHold } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
 const REST = 5 * 60_000;
@@ -25,6 +28,30 @@ describe("whether the branch has more than one open pull request (#2016, H1's se
   it("is what the read listed, and otherwise what the stored open pull request says from the last read that listed them", () => {
     expect([0, 1, 2].map((listed) => severalOpen(listed, { state: "open", personHold: "several" }))).toEqual([false, false, true]);
     expect([severalOpen(undefined, { state: "open", personHold: "several" }), severalOpen(undefined, { state: "open", personHold: "check" }), severalOpen(undefined, { state: "closed", personHold: "several" }), severalOpen(undefined, null)]).toEqual([true, false, false, false]);
+  });
+});
+
+describe("whether a stored hold ended on this Mac, which a failed read of GitHub does not say (#2016, H7)", () => {
+  /** The holds given ended, each at a commit HEAD of GitHub, with what the Mac holds: by default every one of them has ended. */
+  const ended = async (personHold: PersonHold | undefined, more: Partial<HereReads> = {}, held = `${UNNAMED_BASE_SAYS}the clone has no remote.`) =>
+    endedHere({ personHold, head: HEAD, held }, { folder: () => true, head: () => Promise.resolve(HEAD), record: () => Promise.resolve(false), named: () => Promise.resolve({}), ...more });
+
+  it("did where what it waited for stands here: the folder, the branch, the branch at GitHub's head, a remote for the base, and a record that leaves the person nothing", async () => {
+    for (const hold of ["folder", "branch", "head", "local", "read", "record", "step"] as const) expect(await ended(hold), hold).toEqual([hold]);
+  });
+
+  it("did not where that does not stand, nor for a base the clone holds alone, nor for a hold GitHub alone ends, nor where none stood", async () => {
+    expect(await ended("folder", { folder: () => false })).toEqual([]);
+    for (const hold of ["branch", "head", "read"] as const) expect(await ended(hold, { head: () => Promise.resolve(null) }), hold).toEqual([]);
+    expect(await ended("head", { head: () => Promise.resolve("b".repeat(40)) })).toEqual([]);
+    for (const hold of ["read", "record", "step"] as const) expect(await ended(hold, { record: (at) => Promise.resolve(at === HEAD) }), hold).toEqual([]);
+    expect(await ended("local", {}, "The base is a branch of this clone.")).toEqual([]);
+    for (const hold of ["call", "base", "into", "draft", "method", "several", "check", "queue", "unread", undefined] as const) expect(await ended(hold), String(hold)).toEqual([]);
+  });
+
+  it("stands where git does not say", async () => {
+    const fails = () => Promise.reject(new Error("fatal: the disk is gone"));
+    for (const [hold, more] of [["branch", { head: fails }], ["read", { record: fails }], ["local", { named: fails }]] as const) expect(await ended(hold, more), hold).toEqual([]);
   });
 });
 

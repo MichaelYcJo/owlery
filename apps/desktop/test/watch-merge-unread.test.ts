@@ -5,25 +5,31 @@
 // by the daemon with no window connected; the hold stands over later failures
 // and another daemon's start, ends at the first read that comes through, and
 // is told again after another hour; a git that fails at the base's
-// `Test runner` makes the same hour with git's words; and a draft, and a work
-// item with no cleared inspection, wait with no such hold. The count itself is held by
+// `Test runner` makes the same hour with git's words; a hold the person ended
+// while the reads fail gives way to the hour, one on the record and one a
+// review held; the hour after a merge Owlery asked for says so; and a draft,
+// and a work item with no cleared inspection, wait with no such hold. The count itself is held by
 // `read-failures.test.ts`, what is stored of a failed read by
 // `pull-request-watch.test.ts`, and one failed read by
 // `watch-merge-waits.test.ts`. The stand-in for `gh` is
 // `watch-merge-cases.ts`'s, so nothing reaches GitHub.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
+import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
+import { withDecision, withStep } from "../src/daemon/decision-record-text";
+import { UNKNOWN_SAYS } from "../src/daemon/merge-end";
 import { READS_FAILED } from "../src/daemon/read-failures";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { client } from "./chain-run";
 import { commitAll, write } from "./chain-work-item";
 import { noticeStandIn } from "./notice-stand-in";
-import { git } from "./repositories";
+import { branchOf, git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
-import { BASE, cleanups, failingGit, watching } from "./watch-merge-cases";
+import { BASE, cleanups, failingGit, reviewsOf, watching } from "./watch-merge-cases";
 
 const SAYS = "For an hour Owlery could not read what the merge needs";
 /** What a case waits for a hand that must not come: several gatherings. */
@@ -128,6 +134,75 @@ it("makes the hour of a git that fails at the base's Test runner, with git's own
   expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([]);
   end();
   await until(() => (w.stored(w.first.id).state === "merged" ? true : undefined), "the merge once git reads the base");
+});
+
+/** The records that hold the first work item's merge for the person, each with the act that ends it, sent as a window sends it, and the call of `gh` that fails meanwhile, for the second work item too where it is the repository's. */
+type Ends = { record: string; acts: (w: Awaited<ReturnType<typeof reading>>) => void };
+const RECORDS: [string, "read" | "step", string, Ends][] = [
+  ["a heavy decision they then read", "read", "repo-fails", {
+    record: withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" }),
+    acts: (w) => w.c.send({ type: "decisionsRead", workItemId: w.first.id, decisions: w.c.workItem(w.first.id)!.decisions.map(({ id, says, heavy }) => ({ id, says, heavy })) }),
+  }],
+  ["a step they then mark taken, whose commit a hook refuses", "step", "view-fails-1", {
+    record: withStep("", { does: "Publish the page.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter" }),
+    // The commit of the mark would lapse the inspection, whose line then says that.
+    acts: (w) => {
+      const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
+      mkdirSync(dirname(hook), { recursive: true });
+      standIn(hook, "exit 1");
+      w.c.send({ type: "markStepTaken", requestId: 1, workItemId: w.first.id, stepId: 1 });
+    },
+  }],
+];
+
+it.each(RECORDS)("makes the hour of a merge the person ended the hold of, %s, while the reads fail, and tells of it once (S21)", async (_, hold, flag, { record, acts }) => {
+  const w = await reading("running-1", "running-2");
+  await until(() => (w.stored(w.first.id).held?.startsWith("A check on") === true ? true : undefined), "the first read of the merge");
+  writeFileSync(join(workItemDirectory(w.first.worktree, branchOf(w.first))!, RECORD_FILE), record);
+  w.gh.unset("running-1");
+  const lists = () => w.c.workItem(w.first.id)?.pullRequest?.personHold;
+  await w.c.until(() => (lists() === hold ? true : undefined));
+  w.gh.set(flag);
+  await w.reads(2);
+  expect([w.stored(w.first.id).personHold, lists()]).toEqual([hold, hold]);
+  acts(w);
+  await w.c.until(() => (lists() !== hold ? true : undefined));
+  await w.leaves();
+  expect((await w.unread(w.first.id)).held?.startsWith(`${SAYS}, so it does not merge the pull request.`)).toBe(true);
+  const told = () => w.told().filter(({ title }) => title === "First work");
+  await until(() => (told().length > 0 ? true : undefined), "the notice of the hour");
+  await w.reads(3);
+  expect(told()).toEqual([{ title: "First work", body: SAYS }]);
+  expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([]);
+  w.gh.unset(flag);
+  await until(() => (w.stored(w.first.id).personHold === undefined ? true : undefined), "the hour gone at the read that came through");
+});
+
+it("lets a request for changes go that its author took back by an approval while another read of the merge fails for good, and makes the hour in its place (S4, S21)", async () => {
+  const w = await reading("running-1", "running-2");
+  w.gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
+  w.gh.unset("running-1");
+  await until(() => (w.stored(w.first.id).changesHold !== undefined ? true : undefined), "the hold for the changes requested");
+  // The runs read no more, as with a token that may not read Actions, so the request keeps the line until it is taken back.
+  w.gh.set("runs", "no JSON");
+  await w.reads(READS_FAILED + 2);
+  expect(w.stored(w.first.id)).toMatchObject({ changesHold: ["dana"], held: expect.stringContaining("the changes dana requested stand") as string });
+  w.gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1], ["dana", "APPROVED", 3]));
+  const { held, changesHold } = await w.unread(w.first.id);
+  expect([changesHold, held]).toEqual([undefined, expect.stringMatching(new RegExp(`^${SAYS}, .+Owlery could not read the workflow runs`, "u"))]);
+  w.gh.unset("runs");
+  await until(() => (w.stored(w.first.id).state === "merged" ? true : undefined), "the merge once the runs read");
+});
+
+it("says after the hour that Owlery asked for a merge whose end no read has told, which GitHub made, and reads it as merged once a read comes through (S21)", async () => {
+  const w = await reading("lost-1", "running-2");
+  await until(() => (w.stored(w.first.id).held?.startsWith(`${UNKNOWN_SAYS}, since its read after the merge failed`) === true ? true : undefined), "the merge whose end no read told");
+  const { held, heldForPerson } = await w.unread(w.first.id);
+  expect([held?.startsWith(`For an hour Owlery could not read the pull request, whose merge it asked GitHub for. ${UNKNOWN_SAYS}. Owlery goes on reading. Look at the pull request on GitHub`), heldForPerson]).toEqual([true, true]);
+  w.gh.unset("lost-1");
+  w.gh.unset("view-fails-1");
+  await until(() => (w.stored(w.first.id).state === "merged" ? true : undefined), "the merge GitHub made");
+  expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toHaveLength(1);
 });
 
 it("leaves a draft's hold in its place through an hour of failed reads, and gives a work item with no cleared inspection the sentence with no hold the line waits on (S21)", async () => {

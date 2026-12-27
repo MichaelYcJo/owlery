@@ -1,22 +1,24 @@
 // layer: daemon
 // The holds of a merge the person gave Owlery that take more than the values
 // of one read (*Scope* items 1 and 3 of #2016; the rows `head`, `several`,
-// `check` and `queue` of H1, S5, S10 and S11), on a daemon over real clones:
-// a pull request at another commit than the branch, a second pull request of
-// the branch, a check that judges nothing or that GitHub does not list, and a
-// merge GitHub took and then let go; and two sentences that said something
-// untrue of such a merge, an inspection git failed to read and the records of
-// a hotfix that never had one. The stand-in for `gh` is
-// `watch-merge-cases.ts`'s, so nothing reaches GitHub. What each hold is, from
-// values alone, stands in `pull-request-owed.test.ts`, `merge-holds.test.ts`
-// and `merge-queue.test.ts`, what a failed read keeps of it in
-// `pull-request-watch.test.ts`, and what is told of it in `merge-left.test.ts`.
+// `check` and `queue` of H1, S5, S10 and S11), on a daemon over real clones: a
+// pull request at another commit than the branch, a second pull request of the
+// branch, a check that judges nothing or that GitHub does not list, a workflow
+// that waits for an approval, and a merge GitHub took and then let go; and two
+// sentences that said something untrue of such a merge, an inspection git
+// failed to read and the records of a hotfix that never had one. The stand-in
+// for `gh` is `watch-merge-cases.ts`'s, so nothing reaches GitHub. What each
+// hold is, from values alone, stands in `pull-request-owed.test.ts`,
+// `merge-holds.test.ts` and `merge-queue.test.ts`, what a failed read keeps of
+// it in `pull-request-watch.test.ts`, and what is told of it in
+// `merge-left.test.ts`.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PR_FILE } from "../src/daemon/chain/record-names";
 import { severalSays } from "../src/daemon/chain/says";
+import { approvalSays } from "../src/daemon/head-runs";
 import { LET_GO_SAYS, TOOK_SAYS } from "../src/daemon/merge-end";
 import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
 import { READS_AGAIN } from "../src/daemon/pull-request-watch";
@@ -50,6 +52,8 @@ const merged = (w: World) => w.c.until(() => (w.c.workItem(w.first.id)?.pullRequ
 const firstRead = (w: World) => w.c.until(() => ([undefined, NEXT_READ_SAYS].includes(w.c.workItem(w.first.id)?.pullRequest?.held ?? undefined) ? undefined : true));
 /** The calls of the first work item's merge. */
 const merges = (w: World): string[] => w.callsIn(w.first).filter((call) => call.startsWith("pr merge"));
+/** The answer of the runs of a head whose one run is of the workflow `inspection`, as it stands. */
+const runsOf = (status: string, conclusion: string | null): string => JSON.stringify({ total_count: 1, workflow_runs: [{ id: 1, workflow_id: 1, name: "inspection", event: "pull_request", status, conclusion, run_attempt: 1, created_at: "2026-12-27T10:00:00Z" }] });
 /** The first work item's pull request as `gh pr list` gives it, or another of the branch. */
 const listed = (w: World, number: number): Record<string, unknown> => ({ number, url: urlOf(number), headRefOid: head(w.first.worktree), body: "", isCrossRepository: false });
 /** Commits a closing record of the work item, its report, which leaves its inspection cleared, and gives the commit. */
@@ -117,10 +121,25 @@ describe("a check the merge needs that will not judge (H1's check)", () => {
     await merged(w);
   });
 
+  it.each([
+    ["still runs, which a workflow that waits for an approval may never end", (gh) => gh.set("running-1")],
+    ["is not listed, at the first read that finds it so", (gh) => gh.set("checks-1", JSON.stringify([checkRun("lint", "SUCCESS")]))],
+  ] as [string, (gh: World["gh"]) => void][])("is the person's where the check inspection %s, and GitHub waits for an approval of its workflow, until that is given", async (_, sets) => {
+    const w = await watching((gh) => (sets(gh), gh.set("runs", runsOf("completed", "action_required")), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, WHOLE);
+    await firstRead(w);
+    expect(line(w)).toEqual({ held: approvalSays("The workflow inspection"), personHold: "check", heldForPerson: true, why: "merge" });
+    // Once approved, the workflow runs, which ends by itself.
+    w.gh.set("runs", runsOf("in_progress", null));
+    expect(await readAgain(w, 1)).toMatchObject({ personHold: undefined });
+    expect(merges(w)).toEqual([]);
+    for (const flag of ["runs", "running-1", "checks-1"]) w.gh.unset(flag);
+    w.c.send({ type: "readLists", requestId: 2 });
+    await merged(w);
+  });
+
   it("is the person's where GitHub does not list it, once a read a rest wait later finds the same with no run left to end, stays so at a daemon that starts again, and ends once GitHub lists it", async () => {
     const REST = 200;
-    const runs = (status: string): string => JSON.stringify({ total_count: 1, workflow_runs: [{ id: 1, workflow_id: 1, name: "inspection", event: "pull_request", status, conclusion: status === "completed" ? "success" : null, run_attempt: 1, created_at: "2026-12-27T10:00:00Z" }] });
-    const w = await watching((gh) => (gh.set("checks-1", JSON.stringify([checkRun("lint", "SUCCESS")])), gh.set("runs", runs("in_progress")), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, { ...WHOLE, prRestPollMs: REST });
+    const w = await watching((gh) => (gh.set("checks-1", JSON.stringify([checkRun("lint", "SUCCESS")])), gh.set("runs", runsOf("in_progress", null)), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, { ...WHOLE, prRestPollMs: REST });
     await firstRead(w);
     const held = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it until one does.";
     const waits = { held, personHold: undefined, heldForPerson: true };
@@ -128,7 +147,7 @@ describe("a check the merge needs that will not judge (H1's check)", () => {
     await pause(REST, "a rest wait, after which a check GitHub has not listed may wait for the person");
     // A run of the head may list the check yet.
     expect(await readAgain(w, 1)).toMatchObject(waits);
-    w.gh.set("runs", runs("completed"));
+    w.gh.set("runs", runsOf("completed", "success"));
     const persons = { held, personHold: "check", heldForPerson: true, why: "merge" };
     expect(await readAgain(w, 2)).toEqual(persons);
     await w.d.close();

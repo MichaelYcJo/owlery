@@ -63,15 +63,15 @@ import type { MergeHold } from "./release-hold";
 import { PullRequestFind, branchRefs, listOpen, lookedFor, pushedAs } from "./pull-request-find";
 import { askMerge } from "./merge-ask";
 import { PRESS_ASKS, WATCH_ASKS_AGAIN, asksAt, failedLine, mergeBecame, openAfter } from "./merge-end";
-import { UnlistedChecks, sentUncleared, severalOpen, standsStill } from "./merge-holds";
+import { UnlistedChecks, endedHere, hereReads, sentUncleared, severalOpen, standsStill } from "./merge-holds";
 import { readQueue } from "./merge-queue";
-import { readRunUnended, runUnended } from "./head-runs";
+import { readApproval, readRunUnended, runUnended } from "./head-runs";
 import { readForMerge } from "./merge-reads";
 import { type MergeTurn, MergeTurns, mergeOrder, unreadSays } from "./merge-turns";
 import { clearedBody, followCleared } from "./pull-request-send";
 import { type BaseTestRunner, baseTestRunner, namedCheck, testRunnerAt } from "./test-runner";
 import { type MergeWait, askedNoneSays, branchGoneSays, headUnplacedSays, mergeWait, routedElsewhereSays } from "./merge-waits";
-import { type MergeAsk, type MergeRead, type ReadCame, type RewriteReads, type SaidRewrite, type WatchReads, askInQueue, askedNone, endedBefore, failedAs, fileHere, judgedAs, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, tookBefore, unreadBeforeMerge, unreadStands, unrewrittenSays, watches, withFailedRead, withHold, withNoJudgment } from "./pull-request-watch";
+import { type MergeAsk, type MergeRead, type ReadCame, type RewriteReads, type SaidRewrite, type WatchReads, askInQueue, askedNone, endedBefore, failedAs, fileHere, judgedAs, mergeChosen, mergeTurn, owesMerge, readsEnded, rewriteFailureSays, rewriteOf, tookBefore, unreadBeforeMerge, unreadStands, unrewrittenSays, watches, withFailedRead, withHold, withNoJudgment } from "./pull-request-watch";
 import { ReadFailures } from "./read-failures";
 import type { HeavyReads } from "./heavy-reads";
 import type { Ledger } from "./ledger";
@@ -464,8 +464,10 @@ export class PullRequestSubject {
    * count, one that did neither leaves it and keeps the hold `unread` where
    * it stands, and one that failed is counted, keeps the hold the line waits
    * on, and says that Owlery could not read the merge once the hour has passed
-   * (`pull-request-watch.ts#withFailedRead`). A read that ends while the work
-   * item's chain runs counts nothing, as it stores nothing.
+   * (`pull-request-watch.ts#withFailedRead`), or once that hold ended here,
+   * which no read of GitHub has to say (`merge-holds.ts#endedHere`). A read
+   * that ends while the work item's chain runs counts nothing, as it stores
+   * nothing.
    */
   private async failuresCounted(held: Held, before: PullRequest, read: PullRequest, came: ReadCame): Promise<PullRequest> {
     const { item } = held;
@@ -479,7 +481,8 @@ export class PullRequestSubject {
     const now = Date.now();
     const counted = this.readFailures.failed(item.id, now, this.options.prRestPollMs ?? PR_REST_POLL_MS);
     const since = stood ?? counted;
-    return withFailedRead(before, read, came, since === null ? null : { since, now, cleared: stood !== undefined || (await this.clearedNow(held, before)) });
+    const past = came.past === "all" ? came.past : [...came.past, ...(await endedHere(before, hereReads(held, (recorded) => this.mergeStands(item, read.base ?? "", recorded).unread)))];
+    return withFailedRead(before, read, { ...came, past }, since === null ? null : { since, now, cleared: stood !== undefined || (await this.clearedNow(held, before)) });
   }
 
   /**
@@ -707,18 +710,21 @@ export class PullRequestSubject {
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       await this.bringUp.onRead(item.id, { given: false });
-      return chosen ? failedAs(read, { why: `Owlery could not read the clone for the merge, so it does not merge the pull request: ${failedLine(error)}.` }, head === null ? ["folder"] : endedBefore({ oneHead: head === viewed.head, listed, read: false })) : judgedAs(read);
+      return chosen ? failedAs(read, { why: `Owlery could not read the clone for the merge, so it does not merge the pull request: ${failedLine(error)}.` }, head === null ? ["folder"] : endedBefore({ oneHead: head === viewed.head, listed, facts: false, read: false })) : judgedAs(read);
     }
     const found: TurnRead = given.destination === OPEN_PULL_REQUEST && chosen && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
     const ghRead: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
     const at = { head: viewed.head, unended: () => readRunUnended(ghRead, viewed.head) };
-    const past = endedBefore({ oneHead: head === viewed.head, listed, read: owed.owed !== false });
-    // What a hold of the merge leaves to store, a read of GitHub or of git that failed among them.
-    const heldBy = async ({ why, readFailed, unlisted, ...hold }: { why: string | null; readFailed?: true; unlisted?: string } & Omit<Parameters<typeof withHold>[1], "why">): Promise<MergeRead> => {
+    const past = endedBefore({ oneHead: head === viewed.head, listed, facts: given.facts !== null, read: owed.owed !== false });
+    // What a hold of the merge leaves to store, a read of GitHub or of git that failed among them, with the holds `ended` before that.
+    const heldBy = async ({ why, readFailed, unlisted, running, ...hold }: { why: string | null; readFailed?: true; unlisted?: string; running?: true } & Omit<Parameters<typeof withHold>[1], "why">, ended: Parameters<typeof failedAs>[2] = past): Promise<MergeRead> => {
       if (why === null) return judgedAs(read);
+      // A workflow that waits for an approval lists no check, or one that does not end, so the hold on such a check names the approval.
+      const approval = running === true || unlisted !== undefined ? await readApproval(ghRead, viewed.head) : null;
+      if (approval !== null) return judgedAs(withHold(read, { why: approval, personHold: "check", heldForPerson: true }));
       const stood = stored?.url === read.url && stored.personHold === "check" && stored.head === viewed.head && stored.held?.startsWith(why) === true;
       const waits = unlisted === undefined ? false : await this.unlisted.waits(item.id, { head: viewed.head, check: unlisted, stood, now: Date.now(), restMs: this.options.prRestPollMs ?? PR_REST_POLL_MS, unended: () => runUnended(ghRead, viewed.head) });
-      if (readFailed === true || waits === null) return failedAs(read, { why, ...hold }, past);
+      if (readFailed === true || waits === null) return failedAs(read, { why, ...hold }, ended);
       return judgedAs(withHold(read, { why, ...hold, ...(waits ? { personHold: "check" as const } : {}) }));
     };
     const earlier = this.askBefore(item.id, viewed) ?? tookBefore(stored, viewed) ?? undefined;
@@ -742,14 +748,15 @@ export class PullRequestSubject {
       const reads = await readForMerge(ghRead, viewed, head, (given.facts as RepositoryFacts).methods);
       const judged = (): MergeOwed => mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, recorded), reads });
       const owing = judged();
+      const ended = [...past, ...readsEnded(reads, owing.owed === false && owing.tip === undefined && owing.unlisted !== undefined)];
       // In this turn of the base, so a holder held on the tip again takes back at its bring-up a turn this read frees before another work item's read of the base.
       await this.bringUp.onRead(item.id, found, owing.owed === false && owing.tip === true ? null : at);
       // A hold on the base's tip asks the bring-up of the branch to its base, in this turn of the base.
       if (owing.owed === false && owing.tip === true) {
         const { held, merges: _, ...hold } = await this.bringUp.onTip({ repository, item }, head, viewed.base, owing.why, waits);
-        return heldBy({ why: held, ...hold });
+        return heldBy({ why: held, ...hold }, ended);
       }
-      if (owing.owed === false) return heldBy(owing);
+      if (owing.owed === false) return heldBy(owing, ended);
       if (owing.owed !== true) return judgedAs(read);
       if (waits !== null) return judgedAs(withHold(read, { why: `${waits} ${PRESS_ASKS}` }));
       // What a cut stage left, or one whose commit still waits, is told before the merge is asked, which then waits for the person's read of it and for an inspection of the head its commit made.

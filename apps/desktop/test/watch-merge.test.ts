@@ -34,7 +34,7 @@ import { NOW, head } from "./chain-work-item";
 import { HELD, closeOf, heldRelease, latestRelease } from "./held-release";
 import { git } from "./repositories";
 import { pause } from "./waits";
-import { BASE, baseAgain, urlOf, watching } from "./watch-merge-cases";
+import { BASE, baseAgain, reviewsOf, urlOf, watching } from "./watch-merge-cases";
 
 const REPO_VIEW = "repo view --json defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod";
 const RULES_PATH = `api repos/{owner}/{repo}/rules/branches/${BASE}`;
@@ -42,8 +42,6 @@ const runsPath = (at: string): string => `api repos/{owner}/{repo}/actions/runs?
 const comparePath = (at: string): string => `api repos/{owner}/{repo}/compare/${BASE}...${at}`;
 /** The reviews read of the pull request of this number, as the stand-in notes it. */
 const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArgs(urlOf(number), number, null)].join(" ");
-/** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
-const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-17T10:0${String(minute)}:00Z`, author: { login } })) } } } } });
 /** The hold of a merge on the base's tip where the head lacks the count given of the base's commits: the tip's sentence, then why Owlery merges nothing into the branch, since the world's base is a branch of the clone (#683 H2's fourth case). */
 const lacks = (count: number): string => `The pull request's head lacks ${String(count)} ${count === 1 ? "commit" : "commits"} of ${BASE}, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them. ${localBaseSays(BASE)}`;
 

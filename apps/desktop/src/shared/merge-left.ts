@@ -18,10 +18,11 @@ export const LAST_READ_FAILED = " Owlery's last read of what the merge needs fai
 /** The hold's own sentence, without that of a later read that failed, which says nothing of the hold. */
 export const heldBefore = (held: string): string => held.split(LAST_READ_FAILED, 1)[0] ?? held;
 
-/** What a hold of the person's says and how it is told: the line's words; whether it stands whatever the head is, so a push tells nobody again; and what tells two holds of the kind apart, for a kind that can hold for more than one thing. */
+/** What a hold of the person's says and how it is told: the line's words; whether it stands whatever the head is, so a push tells nobody again; what tells two holds of the kind apart, for a kind that can hold for more than one thing; and `each`, where another of the kind is told also as it follows the one before in the next list, which is otherwise the same hold going on. */
 interface Told {
   says: string;
   standing: boolean;
+  each?: true;
   apart?: (workItem: WorkItem, held: string | null) => string | number | null;
 }
 
@@ -38,7 +39,9 @@ interface Told {
  * line, as where the branch's head alone holds what holds it. For a check the
  * merge needs it is the sentence too, which names the check or the workflow
  * and says how it stands. For an hour of failed reads it is the hour, by its
- * first failed read.
+ * first failed read. For a change of the route whose commit was refused it is
+ * the sentence, which names the reason, and a try refused for another reason
+ * is told though the hold never ended between the two.
  */
 const HOLDS: Readonly<Record<PersonHold, Told>> = {
   call: { says: "GitHub did not merge the pull request", standing: false, apart: (_, held) => (held === null ? null : heldBefore(held)) },
@@ -56,6 +59,7 @@ const HOLDS: Readonly<Record<PersonHold, Told>> = {
   several: { says: "The branch has more than one open pull request", standing: true },
   check: { says: "A check the merge needs waits for you", standing: false, apart: (_, held) => (held === null ? null : heldBefore(held)) },
   queue: { says: "GitHub's merge queue let the pull request go", standing: false },
+  route: { says: "Your change of the route was not committed", standing: true, each: true, apart: (_, held) => held },
   unread: { says: "For an hour Owlery could not read what the merge needs", standing: true, apart: ({ pullRequest }) => pullRequest?.unreadSince ?? null },
 };
 
@@ -77,7 +81,7 @@ function botRequest({ state, changesHold = [], comments = [] }: PullRequest): nu
   return ids.length === 0 ? null : Math.max(...ids);
 }
 
-/** A hold a person is told of: what it says; `key`, which tells it from another, whenever it is found; and `kind`, which lists one after the other hold for as long as it only goes on. */
+/** A hold a person is told of: what it says; `key`, which tells it from another, whenever it is found; and `kind`, which lists one after the other hold for as long as it only goes on, and is the key where each other one is told (`Told.each`). */
 interface Refusal {
   says: string;
   key: string;
@@ -102,9 +106,10 @@ function refusalOf(workItem: WorkItem | undefined): Refusal | null {
   }
   const says = mergeLeftSays(pullRequest);
   if (says === null || personHold === undefined) return null;
-  const { standing, apart } = HOLDS[personHold];
+  const { standing, each, apart } = HOLDS[personHold];
   const at = [url, standing ? null : head, personHold];
-  return { says, key: JSON.stringify([...at, apart?.(workItem, held ?? null) ?? null]), kind: JSON.stringify(at) };
+  const key = JSON.stringify([...at, apart?.(workItem, held ?? null) ?? null]);
+  return { says, key, kind: each === true ? key : JSON.stringify(at) };
 }
 
 /** The decisions, the steps and the lines not read of a work item that tell its hold apart from another (`HOLDS`), for a caller that keeps no more of its record between two lists (`notices.ts#keptLists`), so the hold reads as the same one from what it kept. */
