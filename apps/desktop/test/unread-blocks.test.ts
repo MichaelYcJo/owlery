@@ -67,6 +67,9 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
     expect(unreadSteps(`<pre>\n${open(ASK)}${open(LEAVES)}\n</pre>\n`, "crafter")).toEqual([told(2, ASK_LINES, HTML), told(5, LEAVES_LINES, HTML)]);
     // The closer of the first opens a fence of its own, in which Markdown shows the second.
     expect(unreadSteps(`1. ${ASK}\n2. ${LEAVES}`, "crafter")).toEqual([told(1, ASK_LINES, APART), told(6, LEAVES_LINES, FENCE)]);
+    expect(unreadSteps(`1. ${open(ASK).replace("\n", "\n\n")}\nThe build is done.\n`, "crafter")).toEqual([told(1, ASK_LINES, APART)]);
+    // Below a block of a list that never closes, each of the two that follow has its own line.
+    expect(unreadSteps(`- \`\`\`\`aicd\n  decision: 3 chosen\n\n  1. ${ASK.trimEnd().replaceAll("\n", "\n  ")}\n\n  <pre>\n  ${LEAVES.trimEnd().replaceAll("\n", "\n  ")}\n  </pre>\n`, "crafter")).toEqual([told(4, ASK_LINES, APART), told(10, LEAVES_LINES, FENCE)]);
     // An empty line above the closer ends nothing.
     expect(unreadSteps(`<pre>\n${ASK.replace("\ngrounds", "\n\ngrounds")}</pre>\n`, "crafter")).toEqual([told(2, ASK_LINES, HTML)]);
   });

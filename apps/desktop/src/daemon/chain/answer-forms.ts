@@ -46,6 +46,6 @@ export const FORMS: readonly (readonly string[])[] = [
 
 /** Whether a block's lines are a form of Owlery's repeated as it stands, whole or cut short: its first line, and no line that the form does not hold. */
 export function isForm(lines: readonly string[]): boolean {
-  const own = lines.map((line) => line.trim()).filter((line) => line !== "");
+  const own = lines.filter((line) => line.trim() !== "");
   return FORMS.some((form) => own[0] === form[0] && own.every((line) => form.includes(line)));
 }

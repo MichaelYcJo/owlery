@@ -34,6 +34,9 @@ const at = (place: (block: string) => string, holds: "read" | "nothing"): void =
   expect(read(place(LEAVES))).toEqual(holds === "read" ? { ...read(LEAVES) } : NOTHING);
 };
 
+/** Blocks that never close, each opened by a run one shorter than the last or of the other character. */
+const NESTED = Array.from({ length: 97 }, (_, at) => ["`", "~"].map((mark) => `${mark.repeat(100 - at)}aicd\nseverity: must\n`).join("")).join("");
+
 type Place = [where: string, place: (block: string) => string];
 
 describe("a block of a stage's answer (#2059)", () => {
@@ -87,8 +90,8 @@ describe("a block of a stage's answer (#2059)", () => {
     ["links that never close", (block) => `${"[a](".repeat(200_000)}\n${block}`],
     ["openings that are not read", (block) => `<pre>\n${"```aicd\nseverity: must\n".repeat(25_000)}</pre>\n${block}`],
     ["fences that never close", (block) => `${"```text\n".repeat(50_000)}${block.replaceAll("```", "~~~")}`],
-    ["blocks that never close, by turns of backticks and of tildes", (block) => `${"```aicd\nseverity: must\n~~~aicd\nseverity: must\n".repeat(6_000)}${block.replaceAll("```", "`````")}`],
-    ["the same in a list", (block) => `- The blocks:\n${"  ```aicd\n  severity: must\n  ~~~aicd\n  severity: must\n".repeat(6_000)}${behind(block.replaceAll("```", "`````"), "  ")}`],
+    ["blocks that never close, each in a longer one, and then text", (block) => `${NESTED}${"a\n".repeat(50_000)}\n${block}`],
+    ["the same in a list", (block) => `- The blocks:\n${behind(`${NESTED}${"a\n".repeat(50_000)}\n${block}`, "  ")}`],
     ["comments that never close", (block) => `${"<!-- a\n".repeat(50_000)}${block}`],
     ["lines of HTML that each leave a comment open", (block) => `${"<p><!-- a\n".repeat(50_000)}${block}`],
   ])("is read below a long text of %s (S2, S10)", (_what, place) => at(place, "read"));
@@ -135,7 +138,7 @@ describe("a block of a stage's answer (#2059)", () => {
 
   it("is none where it is a form Owlery's texts show, repeated as it stands or cut short, wherever it stands", () => {
     for (const form of FORMS) {
-      for (const lines of [form, form.slice(0, 1), form.slice(0, 2)]) {
+      for (const lines of [form, form.slice(0, 1), form.slice(0, 2), form.toSpliced(1, 0, " ")]) {
         const block = `\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`;
         for (const answer of [block, behind(block, "- ", "  "), `<pre>\n${block}</pre>\n`, open(block)]) {
           expect(read(answer), answer).toEqual(NOTHING);
