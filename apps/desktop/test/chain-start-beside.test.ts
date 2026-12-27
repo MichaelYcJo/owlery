@@ -193,12 +193,16 @@ describe("a start of a chain that the bring-up of its branch to the base runs al
     const each = <T>(value: T) => Object.fromEntries(Object.keys(STARTS).map((start) => [start, value]));
     expect(refusals).toEqual(each(RUNS_SAYS));
     expect(stands).toEqual(each([1, { state: "running", says: READING_SAYS, stages: [], since: expect.any(Number) as number }]));
-    // The one act, asked with another refusal while the chain runs, and once it does not.
+    // The one act, asked with another refusal while the chain runs.
     d["words"].delete(worktree);
     await chainStart.startBringUp(1, { name: "main", commit: git(worktree, "rev-parse", "main").trim() });
     const gone = new Error(`the folder ${basename(worktree)} is gone`);
     for (const start of [...Object.keys(STARTS), "usage-held", "request-away"] as RefusedStart[]) expect([start, chainStart.storeRefusal(1, start, gone), storedChain(runDir)?.state]).toEqual([start, false, "running"]);
+    // A run that ends at a rest of its own before the refusal it caused is stored keeps that rest.
+    const refusal = await chainStart["beginChain"](1, worktree, false).then(() => null, (error: unknown) => error);
     ends();
+    store.setWorkItem(1, { chain: rests({ atEnd: true }) });
+    expect([String(refusal), chainStart.storeRefusal(1, "rested", refusal), storedChain(runDir)?.state]).toEqual([`Error: ${RUNS_SAYS}`, false, "rested"]);
     expect([chainStart.storeRefusal(1, "rested", gone), storedChain(runDir)?.state]).toEqual([true, "stopped"]);
   });
 });
