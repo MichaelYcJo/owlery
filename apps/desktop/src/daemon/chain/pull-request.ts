@@ -139,8 +139,8 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * stands in no list of checks (`head-runs.ts`). Where it
  * does not, `why` is the first of those that fails, as a sentence the window
  * shows, which at the base names the default branch or the patterns that
- * match the base. A request for changes is the one hold of `reads` that only
- * a person's act on GitHub ends, so it is the first of them, and its answer
+ * match the base. A request for changes waits for a person's answer on
+ * GitHub, so it is the first of the holds of `reads`, and its answer
  * names in `changes` whose request holds the merge. A hold on the base's tip
  * where GitHub counted the commits of the base the head lacks is marked
  * `tip`, since the daemon can merge those commits into the branch; one whose

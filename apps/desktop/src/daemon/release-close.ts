@@ -234,8 +234,8 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * commits of it that change nothing (`base-adds-nothing.ts`, #1696), and every
  * newest run of each workflow of GitHub's Actions at the head ended and passed
  * (H3). Where it does not, `says` is the first that fails. A request for
- * changes is the one hold of `reads` that only a person's act on GitHub
- * ends, so it is the first of them, as in a work item's merge
+ * changes waits for a person's answer on GitHub, so it is the first of the
+ * holds of `reads`, as in a work item's merge
  * (`chain/pull-request.ts#mergeOwed`), and its sentence is the close's own
  * (`closeSays.changesHeld`), since a release has no work item's view; a
  * read of the reviews that failed holds with the read's own sentence. Each
