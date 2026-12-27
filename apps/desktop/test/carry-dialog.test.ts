@@ -43,21 +43,23 @@ const COMPOSED = "한글";
 
 /**
  * The page's script that keeps the page's socket in `window.__socket`, holds
- * back each `draftCarry` and `carryDecision` while `window.__held` is a list,
- * which `window.__letGo` sends, and notes in `window.__came` how many
+ * back each request of the kinds in `window.__holds`, the draft of a carry and
+ * the carry at first, while `window.__held` is a list, which
+ * `window.__letGo` sends, and notes in `window.__came` how many
  * drafts and plans the page received, so a case says when the daemon's answer
  * comes.
  */
 const HOLD_ASKS = `void (() => {
   window.__came = { carryDraft: 0, settlePlan: 0 };
   window.__held = null;
+  window.__holds = ["draftCarry", "carryDecision"];
   const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (data) {
     if (window.__socket !== this) {
       window.__socket = this;
       this.addEventListener("message", (event) => { const type = /^\\{"type":"(carryDraft|settlePlan)"/.exec(String(event.data))?.[1]; if (type !== undefined) window.__came[type] += 1; });
     }
-    if (window.__held !== null && /^\\{"type":"(draftCarry|carryDecision)"/.test(String(data))) window.__held.push(data);
+    if (window.__held !== null && window.__holds.includes(JSON.parse(data).type)) window.__held.push(data);
     else send.call(this, data);
   };
   window.__letGo = () => { const held = window.__held; window.__held = null; for (const data of held) send.call(window.__socket, data); };
@@ -325,8 +327,11 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     await app.click("#carry-cancel");
     await app.until(`${onScreen("settle-dialog")} && !document.getElementById("settle-submit").disabled`, "the settle's dialog with its plan read, while the carry waits");
     const plans = await value<number>(`window.__came.settlePlan`);
+    // The carry's answer has the dialog ask for the plan, and a press keeps that answer, so it comes before the press and the plan during it.
+    await value(`(window.__letGo(), window.__held = [], window.__holds = ["planSettle"])`);
+    await app.until(`window.__held.length === 1`, "the plan asked after the carry, held back in the page");
     const held = await app.press(press(FIRST));
-    await value(`window.__letGo()`);
+    await value(`(window.__letGo(), window.__holds = ["draftCarry", "carryDecision"])`);
     await app.until(`window.__came.settlePlan > ${String(plans)}`, "the plan after the carry in the page, under the press");
     await held.release();
     await app.until(`${onScreen("carry-dialog")} && document.getElementById("carry-reading").hidden`, "the dialog of the carry the press opened");

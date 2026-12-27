@@ -84,12 +84,14 @@ function linesPart(lines: readonly MarkedLine[]): HTMLPreElement {
  * `adoptionsDialog`: its lists, or the plan the person asked to read. It
  * closes the dialog where the window's lists no longer hold the repository.
  * A list is drawn anew only where what it is drawn from changed, so it
- * keeps its scroll.
+ * keeps its scroll. A closed dialog draws nothing, as at an answer that
+ * comes between its closing and the event of its close.
  */
 export function showAdoptions(): void {
+  if (!adoptionsDialogElement.open) return;
   const repository = repositoryOf(repositoryId);
   if (!repository) {
-    if (adoptionsDialogElement.open) adoptionsDialogElement.close();
+    adoptionsDialogElement.close();
     return;
   }
   const words = adoptionsDialog(repository, state);
@@ -198,9 +200,9 @@ function askSearch(): void {
   showAdoptions();
 }
 
-/** Asks the daemon who uses the source a listing read, where the listing holds a workflow or module and its address is on GitHub, the only host the count reads. */
+/** Asks the daemon who uses the source a listing read, where the listing holds a workflow or module and its address is on GitHub, the only host the count reads. A closed dialog asks nothing. */
 function askUsers(listing: SourceListing): void {
-  if (repositoryId === undefined || !asksCount(listing)) return;
+  if (repositoryId === undefined || !adoptionsDialogElement.open || !asksCount(listing)) return;
   usersRequest = request();
   state = { ...state, users: null, usersAsked: true };
   send({ type: "countUsers", requestId: usersRequest, id: repositoryId, address: listing.address });
@@ -298,8 +300,9 @@ export function takeAdoptionPlan(requestId: number, answer: Answered<AdoptionPla
   return true;
 }
 
-/** Takes the daemon's refusal of a request of the dialog's that reads or asks GitHub: the repository, a listing, a plan, a search, a count, or the mark's read or setting. It answers whether the request was the dialog's. */
+/** Takes the daemon's refusal of a request of the dialog's that reads or asks GitHub: the repository, a listing, a plan, a search, a count, or the mark's read or setting. It answers whether the dialog took it. A closed dialog takes none, also before the event of its close came, so the status line says the refusal. */
 export function takeAdoptionsRefusal(requestId: number, said: string): boolean {
+  if (!adoptionsDialogElement.open) return false;
   const refusal = { error: said };
   return takeAdoptions(requestId, refusal) || takeSourceListing(requestId, refusal) || takeAdoptionPlan(requestId, refusal) || takeSharedFound(requestId, refusal) || takeSourceUsers(requestId, refusal) || takePublishMark(requestId, refusal);
 }
