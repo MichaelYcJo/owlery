@@ -301,7 +301,8 @@ export async function memoStops(worktree: string, directory: string, { held, sta
 /** Why a stage's commit refuses the worktree over the changes no commit holds at `loose`, at least one, which stand outside `where`: the first of them, how many more there are, and what ends it where the first stands inside a submodule (`submodule-loose.ts#insideSays`), with no full stop at its end, as a `ChainStop` has none. */
 export async function outsideSays(worktree: string, where: string, loose: readonly string[]): Promise<string> {
   const [first = "", ...more] = loose;
-  return `the worktree holds a change no commit holds outside ${where}, at ${first}${more.length > 0 ? ` and ${String(more.length)} more` : ""}${(await insideSays(worktree, first)).replace(/\.$/u, "")}`;
+  const ends = (await insideSays(worktree, first)).replace(/\.$/u, "");
+  return `the worktree holds a change no commit holds outside ${where}, at ${first}${more.length > 0 ? ` and ${String(more.length)} more` : ""}${ends === "" ? "" : `.${ends}`}`;
 }
 
 /** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory (`outsideSays`). */

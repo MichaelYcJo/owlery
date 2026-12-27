@@ -145,8 +145,8 @@ describe("a work item's chain", () => {
         },
       }) });
       const a = workItems[0]!;
-      adds(a.worktree, library(cleanups));
       framedForBuild(a, planOf([""]));
+      adds(a.worktree, library(cleanups));
       const run = async (end: "stopped" | "rested") => {
         expect(await c.startChain(a.id)).toBe("done");
         const { says, stages } = await c.chain(a.id, end);
