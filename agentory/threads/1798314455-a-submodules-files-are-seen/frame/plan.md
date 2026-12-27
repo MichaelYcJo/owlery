@@ -53,3 +53,4 @@ No migration, no dependency and no environment variable. A chain in a worktree w
 |---|---|---|---|
 | | | | |
 | 2026-12-27 | What did the reading of the frame against the issues propose? Proposals 0, agree 0, agree with a change 0, reject 0 | the frame of this commit, as the framer handed it back | "`skills/implement/frame-reading.md` *The frame is read against the issue at the spawn*" |
+| 2026-12-28 | Which prefix the pull request's title takes: `fix:`. Owlery said nothing of a file changed inside a submodule, and a work item that held one could not be deleted from the window | both issues name a defect a person meets, and no new act is offered | `docs/roadmap.md` *Releases and the tracker* |

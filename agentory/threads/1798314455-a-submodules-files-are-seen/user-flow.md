@@ -12,7 +12,7 @@ flowchart TD
     plain["#quot;Delete#quot; is on"]
     again{"Did something change since the dialog listed it?"}
     refused["Nothing is deleted, and the message says why"]
-    gone["The worktree, the submodule's repository in it and the branch are deleted"]
+    gone["The worktree and the submodule's repository in it are deleted, and the branch where Owlery made it"]
     stays["You close the dialog, and nothing is deleted"]
 
     changes["Open the Changes tab and choose #quot;Not staged#quot;"]
