@@ -50,6 +50,8 @@ describe("the step a chain owes", () => {
   it("is round 1, on the branch against its base, where no round record stands", () => {
     expect(stepOwed(NOTHING)).toEqual({ is: "round", round: 1, target: `${HEAD} against main`, from: null });
     expect(stepOwed({ ...NOTHING, base: A })).toEqual({ is: "round", round: 1, target: `${HEAD} against ${A}`, from: null });
+    // A base whose name the line does not take is named by the commit the standing holds in its place.
+    expect(stepOwed({ ...NOTHING, base: "release/1.0+rc", named: A })).toEqual({ is: "round", round: 1, target: `${HEAD} against ${A}`, from: null });
     // A reversal is taken in by a fix pass, which answers a record, so it waits for round 1.
     expect(stepOwed({ ...NOTHING, reversals: [REVERSAL] })).toMatchObject({ is: "round", round: 1 });
   });
