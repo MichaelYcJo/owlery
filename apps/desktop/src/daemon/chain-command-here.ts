@@ -188,8 +188,9 @@ export async function baseHere(context: CommandContext, at: Here, option: string
       stated = { named: recorded, commit: null, reads: head, branch: null };
     } else {
       const branch = (await reads.baseRef(given)) === null ? null : given;
-      // A name the round block's `target:` line does not take is named by its commit, as the daemon names one (`chain/standing.ts#roundBase`).
-      stated = { named: ROUND_BASE.test(given) ? given : commit, commit: branch === null ? commit : await reads.sharedCommit(given, head), reads: given, branch };
+      const shared = branch === null ? commit : await reads.sharedCommit(given, head);
+      // A name the round block's `target:` line does not take is named by its commit, as the daemon names one (`chain/standing.ts#roundBase`): the one the branch and the head last shared, which the head still holds once the base moves on or is gone.
+      stated = { named: ROUND_BASE.test(given) ? given : (shared ?? commit), commit: shared, reads: given, branch };
     }
   }
   const base = await baseOf(reads, head, recorded, stated);

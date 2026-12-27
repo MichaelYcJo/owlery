@@ -16,7 +16,13 @@ import { paneCommands, shellQuote, writeHookSettings } from "../src/daemon/hooks
 import { ISSUE_FILE, issueRecordSays, issueRecordText } from "../src/daemon/issue-record";
 import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
 import { interruptToolCall, lines, SECOND_PROMPT, sessionLog } from "./interrupted-turn";
+import { chainCommand } from "../src/daemon/chain-command";
+import { routingText } from "../src/daemon/chain/routing";
 import { type ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
+import { BUNDLE } from "./chain-command-run";
+import { roundRecord } from "./chain-roles";
+import { NOW, TODAY, VERSION, commitAll, head, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { NO_MARKS, cleanups, daemon, client, PROOFER, withDirectory, logged, settled } from "./daemon-run";
 import { standIn } from "./stand-ins";
@@ -165,6 +171,39 @@ describe("a Claude Code pane and the owl chain", () => {
     const shell = await given((await c.message("started", (m) => m.requestId === 3)).session.id);
     expect(shell.args).toEqual(["-l"]);
     expect([shell.env.OWLERY_CHAIN, shell.env.OWLERY_BASE]).toEqual([undefined, undefined]);
+  });
+
+  it("names in a pane's environment a base branch whose name no `target:` line takes, and the chain command run there finds no build in a merge of that branch, before round 1's record, which names a commit, and after it (#2055)", async () => {
+    const made = repositoryWith(".github/workflows/owlery-inspection.yml");
+    const odd = "release/1.0+rc";
+    write(made.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true" }, null, 2)}\n`);
+    const cut = commitAll(made.repo, "chore: add the place for work records");
+    git(made.repo, "branch", "-m", "main", odd);
+    const { c, given } = await launching(made);
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "On an odd base", kind: "claude", cols: 80, rows: 24 });
+    const { workItem, session } = await c.message("workItemCreated");
+    const { env } = await given(session.id);
+    expect(env.OWLERY_BASE).toBe(odd);
+    const { worktree } = workItem;
+    const name = "1798312226-on-an-odd-base";
+    git(worktree, "checkout", "--quiet", "-b", "feat/odd");
+    write(worktree, `agentory/threads/${name}/routing.md`, routingText(name, "feat/odd", TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+    commitAll(worktree, "chore: declare the work item's routing");
+    write(made.repo, "base.txt", "The base's own\n");
+    commitAll(made.repo, "feat: the base moves");
+    git(worktree, "merge", "--quiet", "--no-edit", odd);
+    const owed = async (): Promise<unknown> => {
+      const end = await chainCommand(["owed"], { cwd: worktree, env, bundleDir: BUNDLE, version: VERSION, now: () => NOW, input: () => Promise.resolve(""), say: () => undefined });
+      return end.code === 0 ? JSON.parse(end.out.split("\n")[0] ?? "") : end.err;
+    };
+    expect(await owed()).toMatchObject({ step: "route", built: false });
+    write(worktree, `agentory/threads/${name}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${name}`, `${head(worktree)} against ${cut}`));
+    commitAll(worktree, "chore: record review round 1");
+    expect(await owed()).toMatchObject({ step: "route", built: false });
+    write(worktree, "feature.txt", "A greeting\n");
+    commitAll(worktree, "feat: greet");
+    expect(await owed()).toMatchObject({ step: "route", built: true });
   });
 
   it("gives a pane none of the pane variables of a daemon started in an Owlery pane: a pane on the owl chain carries its own, a shell carries none of the chain's, no runner where its daemon wrote none, and its own id and socket, and each keeps the daemon's run folder", async () => {

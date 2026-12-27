@@ -158,14 +158,15 @@ export function inspectionWith(before: string | null, workItem: string, run: num
  * commit. Gives the cleared commit. `inspection: false` leaves the inspection out,
  * `verdict` is the verdict's word, `target` the commit the verdict
  * names, the cleared commit where none is given, `against` the word its
- * target line names the base by, "main" where none is given, and `route` the
+ * target line names the base by, "main" where none is given, `round` the word
+ * round 1's names it by, "main" where none is given, and `route` the
  * person's answer the routing is written with, none where none is given.
  */
-export function commitInspection(folder: string, given: { workItem: string; branch: string; base: string; inspection?: boolean; verdict?: string; target?: string; against?: string; route?: RouteAnswer }): string {
+export function commitInspection(folder: string, given: { workItem: string; branch: string; base: string; inspection?: boolean; verdict?: string; target?: string; against?: string; round?: string; route?: RouteAnswer }): string {
   const directory = `agentory/threads/${given.workItem}`;
   write(folder, `${directory}/routing.md`, routingText(given.workItem, given.branch, TODAY, null, given.route ?? null));
   const routed = commitAll(folder, "chore: declare the work item's routing");
-  write(folder, `${directory}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${given.workItem}`, `${routed} against main`));
+  write(folder, `${directory}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${given.workItem}`, `${routed} against ${given.round ?? "main"}`));
   const gate = commitAll(folder, "chore: record review round 1");
   write(folder, `${directory}/trail/gate.md`, gateText(null, given.workItem, { head: gate, base: given.base }));
   commitAll(folder, "chore: record the broad gate's run");

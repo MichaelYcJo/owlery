@@ -21,7 +21,7 @@ import { branchReadChange } from "./branch-read-change";
 import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
 import { ROUTING_TRAILERS_READ } from "./chain/record-names";
-import { buildAt, buildOwedAt, recordedBase, takenWorkSays } from "./chain/standing";
+import { buildAt, buildOwedAt, recordedRead, takenWorkSays } from "./chain/standing";
 import type { QueueChange } from "./change-queue";
 import { blobAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
@@ -642,7 +642,7 @@ export class ReadsSubject {
           // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
           const read = place === null ? noBackRecords(head) : await backRecords(place.folder, place.directory, head, await workItemInspection(item, head, this.workflowOf, place));
           // The base the chain reads the branch against says which check runs the suite, as in the pull request's body, and no record at the head does.
-          const runner = namedCheck(await testRunnerAt(place?.folder ?? item.worktree, [place === null ? null : await recordedBase(place.folder, place.directory, head), item.baseBranch, item.baseCommit]));
+          const runner = namedCheck(await testRunnerAt(place?.folder ?? item.worktree, [place === null ? null : await recordedRead(place.folder, place.directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]));
           return backRecordsSent({ ...read, ...(runner === null ? {} : { testRunner: runner }) });
         });
         this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records });

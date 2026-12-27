@@ -20,7 +20,6 @@ import { agentStateAfter, stateFields } from "./agent-state";
 import { changeAfterExit, changeAsked, checkSameConversations } from "./conversation-start";
 import { OutputBuffer } from "./buffer";
 import { dayOf } from "./chain/routing";
-import { roundBase } from "./chain/standing";
 import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { StatusLinesSubject } from "./daemon-status-lines";
@@ -70,7 +69,7 @@ export interface PaneCommand {
   env: Record<string, string>;
 }
 
-/** What a pane's command is made from, beside its kind and its id: whether the pane starts on the latest conversation of its folder, the folder it opens in, which is its work item's worktree, the base the work item's chain reads the branch against, as round 1's target would name it (`chain/standing.ts#roundBase`), or null where the work item records none, and the config folder of the pane's account, or null where the account has none, as System default has none. */
+/** What a pane's command is made from, beside its kind and its id: whether the pane starts on the latest conversation of its folder, the folder it opens in, which is its work item's worktree, the work item's base branch by its name, or the commit its work starts from where it stores no branch, or null where it records neither (`PanesSubject.paneBase`), and the config folder of the pane's account, or null where the account has none, as System default has none. */
 export interface PaneStart {
   continueLatest: boolean;
   folder: string;
@@ -550,15 +549,15 @@ export class PanesSubject {
   }
 
   /**
-   * The base a pane's environment names for the chain command: what round
-   * 1's target would name for the work item (`chain/standing.ts#roundBase`),
-   * which is its base branch where the target line takes the name, and
-   * otherwise the commit its work starts from (`baseCommit`). Null where the work item records neither: a launch
-   * reads no head, and the chain command then asks for `--base`.
+   * The base a pane's environment names for the chain command: the work
+   * item's base branch, whatever its name, and the commit its work starts from
+   * (`baseCommit`) where it stores no branch. Null where the work item records
+   * neither: a launch reads no head, and the chain command then asks for
+   * `--base`.
    */
   private paneBase(workItemId: number): string | null {
     const item = this.store.workItem(workItemId)?.item;
-    return item === undefined ? null : roundBase(item.baseBranch, item.baseCommit, "") || null;
+    return item === undefined ? null : (item.baseBranch ?? item.baseCommit);
   }
 
   /** The route a pane of the work item is started with (`PaneStart.route`): the stored answer, with the day it was given on the person's clock and `in` `pane` where a pane gave it, or null where the work item stores none. */

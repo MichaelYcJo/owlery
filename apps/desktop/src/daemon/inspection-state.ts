@@ -162,9 +162,10 @@ export async function verdictAt(worktree: string, directory: string, head: strin
  *   no close of a finding a small last fix pass owes a confirmation
  *   (`chain/step.ts#unconfirmedBy`), naming those findings.
  *
- * `base` is what round 1's target names the branch against (`roundBase`),
- * `stored` the bases the work item stores, whose `Test runner` the order
- * reads (`chain/standing.ts#standingOf`),
+ * `base` is what round 1's target would name for the work item (`roundBase`),
+ * a commit where the line does not take the base branch's name. `stored` is
+ * the bases the work item stores, among which git finds that branch, and whose
+ * `Test runner` the order reads (`chain/standing.ts#standingOf`),
  * and `workflowOf` reads the work item's workflow (`NO_BUNDLE` where none is
  * given). It throws what git throws other than through a `ChainStop`.
  */

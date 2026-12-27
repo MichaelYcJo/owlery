@@ -277,7 +277,7 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
   // The count runs from the base to the head, the base standing for the last round's commit, which a judgment of the route has none of; the key is read from the records root's `config.json` as the head holds it, as the order reads it (`chain/standing.ts#standingOf`). The prompt names it only where the branch holds a build.
   const config = posix.join(posix.dirname(posix.dirname(standing.directory)), "config.json");
   const count = await smallChangeAt(place.worktree, standing.head, config, standing.directory, base.reads, base.reads);
-  const prompt = routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null, count, skeleton });
+  const prompt = routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: standing.base, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null, count, skeleton });
   return { ...prompt, open: asked ? models.open : null };
 }
 
