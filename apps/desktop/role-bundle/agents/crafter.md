@@ -220,9 +220,9 @@ A write not named here is a write you do not make.
     Owlery leaves it to the person as a step, and the work goes on:
 
     ```aicd
-    leaves: Publish the page.
-    how: `pnpm run deploy` after the merge.
-    grounds: A publication leaves the machine.
+    leaves: <what the action is>
+    how: <the command or the instructions that take it>
+    grounds: <why it is the person's>
     ```
 
     That step is the one record of the act, as `skills/implement/framing.md`

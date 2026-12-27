@@ -404,11 +404,11 @@ code or a record the work item neither changes nor owes goes into your answer
 as one `aicd` block, which is how it reaches the person:
 
 ```aicd
-met: Archiving a work item loses the last lines its pane printed.
-costs: loses
-how: Archive a work item while its pane still writes.
-where: `src/archive.ts:12-20`, `src/pane.ts`
-shown: read
+met: <what happens, and to whom>
+costs: <one of the words below>
+how: <how a person comes to it>
+where: <one place or more in the tree, as `src/archive.ts:12-20`, `src/pane.ts`>
+shown: <`read`, or `run ` and the command that showed it>
 ```
 
 Each line stands once, in that order: what happens and to whom, one word for

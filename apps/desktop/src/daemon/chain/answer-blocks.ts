@@ -18,6 +18,10 @@
 // longer fence that was left open inside HTML, below the tag that ends that
 // HTML: the fence quotes nothing past its end.
 //
+// A block whose lines hold placeholders in place of their values is the form of
+// one, as a prompt or the role bundle shows it, and hands nothing over
+// (`isForm`): an agent that repeats its instructions asks nothing by it.
+//
 // The parser is changed in four ways for this reading, all in `parserOf`:
 //
 // - An HTML block that would end at a blank line, as below `<details>`, holds
@@ -241,13 +245,28 @@ export function answerText(answer: string): AnswerText {
 /** Every block of an answer, in its order, whatever its kind and whether or not its lines read. */
 export const answerBlocks = (answer: string): AnswerBlock[] => answerText(answer).blocks;
 
+/** How deep a placeholder may hold others, as the `<...>` of a verdict holds the one of its commit. */
+const DEEP = 3;
+
+/** Whether a line gives a key and, in place of its value, a placeholder between `<` and `>`, or more than one, with nothing beside them but backticks, colons, commas and full stops. */
+function holdsPlace(line: string): boolean {
+  const [key] = /^[a-z][a-z-]*: /u.exec(line) ?? [];
+  if (key === undefined || !line.includes("<")) return false;
+  let left = line.slice(key.length);
+  for (let deep = 0; deep < DEEP; deep += 1) left = left.replace(/<[^<>]+>/gu, "");
+  return /^[\s`:,.]*$/u.test(left);
+}
+
+/** Whether a block's lines are the form of a block, each a key with a placeholder for its value, which hands nothing over. One value that is none makes it a block. */
+export const isForm = (lines: readonly string[]): boolean => lines.length > 0 && lines.every(holdsPlace);
+
 /** Whether a block's first line opens as the kind does. */
 export const opensAs = (head: string, { opener }: Kind): boolean => head === opener || head.startsWith(`${opener} `);
 
-/** The blocks of an answer whose first line opens as `kind` does, in its order: each as the kind reads it, or why it does not read with the line of the answer, beside that first line. */
+/** The blocks of an answer whose first line opens as `kind` does, in its order, but for a form (`isForm`): each as the kind reads it, or why it does not read with the line of the answer, beside that first line. */
 export function blocksOpening(answer: string, kind: Kind): { opens: string; got: Block | Refusal }[] {
   return answerBlocks(answer).flatMap(({ line, lines }) => {
     const head = lines[0] ?? "";
-    return opensAs(head, kind) ? [{ opens: head, got: blockOf(lines, line, [kind]) }] : [];
+    return opensAs(head, kind) && !isForm(lines) ? [{ opens: head, got: blockOf(lines, line, [kind]) }] : [];
   });
 }

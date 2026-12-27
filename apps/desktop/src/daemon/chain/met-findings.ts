@@ -11,7 +11,9 @@
 // are (`record-blocks.ts#read`), which decides nothing under a line it cannot
 // place: a block behind an indent, in a list item or under a line of HTML is
 // one, and so is one whose fence bears another word or never closes. A block
-// inside a longer fence, or inside a comment, is a quotation and no finding.
+// inside a longer fence, or inside a comment, is a quotation and no finding,
+// and the form of one, whose values are placeholders, is no finding either
+// (`answer-blocks.ts#isForm`): its lines are taken out and make no step.
 //
 // A block that stands inside a round's record or an inspection's section is
 // taken out of it too, since neither record holds the kind and the record's
@@ -20,10 +22,11 @@ import { FILES_OUTSIDE_OPENS, KEPT_OUTSIDE_OPENS } from "../../shared/finding-st
 import { LINES_WITH_ENDS } from "../decision-record-text";
 import { type Fence, containerOf, fenceCloses, fenceOpener, gfmLines, stripped, walk } from "../markdown-walk";
 import { ASK_BLOCK, MET_BLOCK, OPENER, field, read } from "../record-blocks";
+import { isForm } from "./answer-blocks";
 import type { LeavesStep } from "./answers";
 import { answerKinds } from "./unread-blocks";
 
-/** The findings of an answer: a step for each, in the answer's order, and the answer with an empty line in place of each line of their blocks, so that every other line keeps its number. It is the answer itself where it holds none. */
+/** The findings of an answer: a step for each, in the answer's order, and the answer with an empty line in place of each line of their blocks and of a form's, so that every other line keeps its number. It is the answer itself where it holds none. */
 export interface MetFindings {
   steps: LeavesStep[];
   rest: string;
@@ -117,6 +120,7 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
   const { kinds } = walk(lines);
   const steps: LeavesStep[] = [];
   const rest: string[] = [];
+  let taken = false;
   for (let at = 0; at < lines.length; ) {
     const line = bare(lines[at] ?? "");
     const opener = kinds[at] === "comment" ? null : fenceOpener(line);
@@ -139,7 +143,8 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
           from = extent.next;
           while (from < lines.length && fenceOpener(bare(lines[from] ?? "")) === null) from += 1;
         }
-        steps.push(stepOf(content, role));
+        taken = true;
+        if (!isForm(content)) steps.push(stepOf(content, role));
         rest.push(...raw.slice(at, next).map((each) => /[\r\n]*$/u.exec(each)?.[0] ?? ""));
         at = next;
         continue;
@@ -149,5 +154,5 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
     rest.push(...raw.slice(at, next));
     at = next;
   }
-  return { steps, rest: steps.length === 0 ? answer : rest.join("") };
+  return { steps, rest: taken ? rest.join("") : answer };
 }

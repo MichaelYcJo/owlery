@@ -3,17 +3,19 @@
 // by the place each stands in: read wherever Markdown shows a fenced block,
 // quoted by a comment that closes or a closed fence that holds the block, and
 // no block in prose, each of which leaves the person nothing to be told of
-// (`unread-blocks.test.ts` holds what is told). The two kinds whose loss nobody hears of, a question and
+// (`unread-blocks.test.ts` holds what is told). A form, whose values are
+// placeholders, hands nothing over either. The two kinds whose loss nobody hears of, a question and
 // an action, stand at each place, and one kind of the orchestrator's at one.
 // What a block of each kind has to hold is `chain-answers.test.ts`'s, and the
 // blocks of what a stage met outside its work item are
 // `met-findings.test.ts`'s.
 import { describe, expect, it } from "vitest";
-import { answerBlocks } from "../src/daemon/chain/answer-blocks";
-import { asksOf, blocksOf, leftStepsOf } from "../src/daemon/chain/answers";
+import { answerBlocks, isForm } from "../src/daemon/chain/answer-blocks";
+import { asksOf, blocksOf, closesOf, leftStepsOf } from "../src/daemon/chain/answers";
+import { closesForm } from "../src/daemon/chain/prompts";
 import { unreadSteps } from "../src/daemon/chain/unread-blocks";
 import { CONVERGENCE_BLOCK } from "../src/daemon/record-blocks";
-import { askBlock, convergenceBlock, leavesBlock } from "./chain-roles";
+import { askBlock, closesBlock, convergenceBlock, leavesBlock } from "./chain-roles";
 
 const ASK = askBlock({ asks: "Which store?", grounds: "The frame names none.", options: [["the first", "It is the one in use."]] });
 const LEAVES = leavesBlock("Publish the page.", "`make`", "It leaves the machine.");
@@ -105,6 +107,22 @@ describe("a block of a stage's answer (#2059)", () => {
 
   it("is none that a sentence names, or shows inside a line (S4)", () => {
     expect(read("I would ask with an `asks:` block, opened by ```aicd as the rule says.\n\nasks: Which store?\ngrounds: None.\n")).toEqual(NOTHING);
+  });
+
+  it("is none where it is a form, each value a placeholder, wherever it stands, and is one as soon as a value says something beside its placeholders", () => {
+    const form = askBlock({ asks: "<the question>", grounds: "<why you cannot answer it>", options: [["<a label>", "<what it implies>"]], default: "<a label>" });
+    const act = leavesBlock("<what the action is>", "<the command, as `make`, or the instructions>", "<why>.");
+    for (const each of [form, act]) for (const answer of [each, behind(each, "- ", "  "), `<pre>\n${each}</pre>\n`]) expect(read(answer), answer).toEqual(NOTHING);
+    // A pass that repeats the form its prompt shows beside its close closes the one finding.
+    const closes = (["finding", "comment"] as const).map((item) => closesForm(item, "`fixed <commit>`, `rejected` or `deferred <home>`").join("\n"));
+    const findings = [{ number: 1, close: null }];
+    for (const each of closes) expect(closesOf(`${each}\n\n${closesBlock(1, "rejected")}`, findings).map(({ finding }) => finding)).toEqual([1]);
+
+    const lines = (block: string): string[] => block.split("\n").slice(1, -2);
+    expect(isForm(lines(form))).toBe(true);
+    for (const said of ["asks: Which store, <a> or <b>?", "asks: <b>Which store?</b>", "asks: <Button> has no label", "asks: < 5 or > 5", "asks:", "asks: ", "", "Asks: <the question>"]) expect(isForm([said, ...lines(form).slice(1)]), said).toBe(false);
+    expect(isForm([])).toBe(false);
+    for (const said of ["<b>Which store?</b>", "<Button> has no label: which?"]) expect(asksOf(askBlock({ asks: said, grounds: "<the frame>" })).map(({ asks }) => asks)).toEqual([said]);
   });
 
   it("is given with its opener's line in the answer and its own lines, whatever its kind, below empty lines and text that is read again", () => {

@@ -128,6 +128,16 @@ describe("what a stage met outside its work item", () => {
     for (const answer of ["", "The build is done.", "no end\r\nhere", quoted, `<!--\n${LOSES}-->\n`, `${others.join("\n")}\n${RECORD}`]) expect(metFindingsOf(answer, "crafter")).toEqual({ steps: [], rest: answer });
   });
 
+  it("makes no step of a form, whose values are placeholders, and takes its lines out as a finding's, so a record it stands in reads", () => {
+    const form = metBlock("<what happens, and to whom>", "<one word>", { how: "<how a person comes to it>", where: "<one place, as `src/archive.ts:12`>", shown: "<`read`, or `run ` and the command>" });
+    const blank = "\n".repeat(form.split("\n").length - 1);
+    expect(metFindingsOf(`${form}\n${RECORD}`, "proofer")).toEqual({ steps: [], rest: `${blank}\n${RECORD}` });
+    const inside = `${RECORD}\n${form}`;
+    expect(roundRecordOf(metFindingsOf(inside, "proofer").rest, { round: 1, workItem: NAME, target: TARGET, earlier: [] })).toBe(`${RECORD}\n${blank}`);
+    // One value that says something makes it a finding.
+    expect(only(form.replace("<one word>", "loses")).does).toBe(`${FILES}<what happens, and to whom>`);
+  });
+
   it("gives each finding of an answer in its order, and leaves the answer's other blocks to be read as they are without them", () => {
     const [ask, leaves] = [askBlock({ asks: "Which store?", grounds: "The frame names none." }), leavesBlock("Publish the page.", "`make`", "It leaves the machine.")];
     // The first never closes, and the question under it is asked all the same.

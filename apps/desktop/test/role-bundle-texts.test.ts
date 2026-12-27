@@ -873,9 +873,9 @@ describe("the role bundle", () => {
     const core = flat("skills/core/SKILL.md");
     expect(core).toContain("**A role session takes no action that leaves the machine.**");
     expect(core).toContain("A deployment, a publication, a write to an outside service, a message sent and a push are prepared and left for the person as a `leaves:` block of the session's answer, which Owlery writes as a step of the work item while the work goes on.");
-    // The example of a leaves block, which stands in a list item of the hand-back, reads as the daemon takes it.
-    const leaves = [...read("agents/crafter.md").replace(/^ {4}/gmu, "").matchAll(/```aicd\n(leaves:[\s\S]*?)\n```/gu)].map(([block]) => block);
-    expect(leftStepsOf(leaves.join("\n")).steps).toEqual([{ does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." }]);
+    // The form of a leaves block, which stands in a list item of the hand-back, reads as the daemon takes it once each placeholder holds a value.
+    const leaves = [...read("agents/crafter.md").replace(/^ {4}/gmu, "").matchAll(/```aicd\n(leaves:[\s\S]*?)\n```/gu)].map(([block]) => block.replace("<what the action is>", "Publish the page.").replace("<the command or the instructions that take it>", "`pnpm run deploy`").replace("<why it is the person's>", "It leaves the machine."));
+    expect(leftStepsOf(leaves.join("\n")).steps).toEqual([{ does: "Publish the page.", how: "`pnpm run deploy`", grounds: "It leaves the machine." }]);
   });
 
   it("tells the crafter which tests it leaves to the broad gate: in a role session of the daemon its commands run in the sandbox, which refuses them a terminal device, every host but the loopback, a Unix socket outside the scratch folder and the reading of other processes; it runs each file of its narrow set in the prompt's `TMPDIR` form, which is the prompt's own and reaches past nothing, and runs a file again in that form where a run without it met a socket refusal; only a file whose run in that form is still refused goes to the broad gate, and is not worked around; each file it leaves is a row of `gaps.md` *Not verified* with the file, the line of its run in that form that shows the refusal and the broad gate as who answers it; the tests a repository's testing document names are left without a run; and a pane's session is not bound by it (scenario 6 of #310)", () => {

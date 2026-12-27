@@ -11,9 +11,9 @@
 // something: they may be an example. So nothing is told of what cannot hold a
 // question or an act: a block of any other kind that no reader of the role's
 // answers takes, as a copy of a record's decision is; a copy of a question a
-// record holds as answered, or of a step it holds as taken; and a block whose
-// lines each hold a placeholder for their value, as a prompt shows its form.
-import { type AnswerBlock, type UnreadPlace, answerText, opensAs } from "./answer-blocks";
+// record holds as answered, or of a step it holds as taken; and the form of a
+// block, as a prompt shows it (`answer-blocks.ts#isForm`).
+import { type AnswerBlock, type UnreadPlace, answerText, isForm, opensAs } from "./answer-blocks";
 import type { LeavesStep } from "./answers";
 import { ACCOUNT_BLOCK, ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, FAILURE_CLOSE_BLOCK, FOLD_BLOCK, KINDS, type Kind, LEAVES_BLOCK, NO_MERGE_BLOCK, QUESTION_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, VERDICT_BLOCK } from "../record-blocks";
 
@@ -37,8 +37,6 @@ export const answerKinds = (role: string): AnswerKinds => OF_ROLE[role] ?? { tak
 const RECORD_FORMS: readonly Kind[] = [QUESTION_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK];
 /** The line of a record's question or step that waits for nobody any more. */
 const SETTLED = /^state: (?:answered|taken)$/u;
-/** A line whose value opens with a placeholder between `<` and `>`, as a prompt or a template shows a block's form. */
-const PLACEHOLDER = /^[a-z][a-z-]*: `?<[^>]+>/u;
 
 const PLACE_SAYS: Readonly<Record<UnreadPlace, string>> = {
   code: "the line is indented, so Markdown shows it as code",
@@ -51,7 +49,7 @@ const PLACE_SAYS: Readonly<Record<UnreadPlace, string>> = {
 function whyUnread(lines: readonly string[], place: UnreadPlace | null, role: string): string | null {
   const head = lines[0] ?? "";
   const opensAny = (kinds: readonly Kind[]): boolean => kinds.some((kind) => opensAs(head, kind));
-  if (lines.length > 0 && lines.every((line) => PLACEHOLDER.test(line))) return null;
+  if (isForm(lines)) return null;
   // A block of a kind the role hands over is its reader's, which refuses one it cannot read.
   if (opensAny(answerKinds(role).takes)) return place === null ? null : PLACE_SAYS[place];
   const asks = opensAny([ASK_BLOCK]);
