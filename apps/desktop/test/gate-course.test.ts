@@ -275,14 +275,14 @@ describe("the run of a pull request that no work item names (#1651)", () => {
   /** The arguments the job `reading` gives the gate, for a pull request into the release branch. */
   const READING = ["--reading", "--base", RELEASE];
 
-  /** Commits the change `write` makes on `topic`, then, as GitHub gives a job its pull request, stands on no branch at the merge of `topic` into a base that went on by a change of `src/y.ts`. */
+  /** Commits the change `write` makes on `topic`, then, as GitHub gives a job its pull request, stands on no branch at the merge of `topic` into a base that went on by a change of `src/y.ts`, while the base's branch has gone on past that merge. */
   function merged(copy: Copy, path: string, text: string): string {
     write(copy.repo, path, text);
     const topic = commitAll(copy.repo, "the pull request's change");
     git(copy.repo, "checkout", "--quiet", "--detach", RELEASE);
     write(copy.repo, "apps/desktop/src/y.ts", "export const y = 2;\n");
     const base = commitAll(copy.repo, "another pull request's change");
-    git(copy.repo, "update-ref", `refs/remotes/${RELEASE}`, base);
+    git(copy.repo, "update-ref", `refs/remotes/${RELEASE}`, git(copy.repo, "commit-tree", "HEAD^{tree}", "-p", base, "-m", "a later pull request").trim());
     git(copy.repo, "merge", "--quiet", "--no-edit", topic);
     return base;
   }

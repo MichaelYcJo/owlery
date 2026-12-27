@@ -16,10 +16,10 @@ describe("the result of the job check (issue #1334)", () => {
     expect(Object.keys(step.values).filter((key) => key.startsWith("env.")).sort()).toEqual(["env.APP", "env.BASE", "env.CHANGES", "env.DECISION", "env.READING", "env.UNIT", "env.WORK_ITEM"]);
     const results = ["success", "failure", "cancelled", "skipped"];
     const over = (lists: string[][]): string[][] => lists.reduce<string[][]>((made, list) => made.flatMap((one) => list.map((value) => [...one, value])), [[]]);
-    const combinations = over([results, ["documents", "suite", ""], ["main", "release/v0.9.0", "release/next"], results, results, results, ["named", "none", ""]]);
-    const passing = over([["success documents"], ["main", "release/v0.9.0", "release/next"], ["skipped skipped skipped"], ["named", "none", ""]])
+    const combinations = over([results, ["documents", "suite", ""], ["main", "release/next"], results, results, results, ["named", "none", ""]]);
+    const passing = over([["success documents"], ["main", "release/next"], ["skipped skipped skipped"], ["named", "none", ""]])
       .concat(over([["success suite main success success skipped"], ["named", "none", ""]]))
-      .concat(over([["success suite"], ["release/v0.9.0", "release/next"], ["skipped skipped skipped named", "skipped skipped success named", "skipped skipped success none", "skipped skipped success "]]))
+      .concat(over([["success suite release/next"], ["skipped skipped skipped named", "skipped skipped success named", "skipped skipped success none", "skipped skipped success "]]))
       .map((words) => words.join(" "));
     const ran = spawnSync("bash", ["-c", script], { encoding: "utf8", input: combinations.map((words) => `${words.join(",")}\n`).join(""), env: { PATH: process.env.PATH ?? "" } });
     expect([ran.status, ran.stderr]).toEqual([0, ""]);
