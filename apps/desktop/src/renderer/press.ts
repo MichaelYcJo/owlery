@@ -141,15 +141,28 @@ export const MENU_ASK_MS = 100;
  * takes the element it opened from closes it under the person's pointer, and
  * the mouse's button may be long up by then, so the hold of the press alone
  * does not cover it. The draws kept run in the order they were asked for,
- * before any draw asked for later.
+ * before any draw asked for later, also one that a kept draw asks for while
+ * others wait after it. A draw that throws stops none after it, and `report`
+ * is given what it threw.
  */
-export function holdMenus(hold: Pick<DrawHold, "draw">, open: () => boolean, delay: Delay = defaultDelay): Pick<DrawHold, "draw"> {
+export function holdMenus(hold: Pick<DrawHold, "draw">, open: () => boolean, delay: Delay = defaultDelay, report: (error: unknown) => void = (error) => reportError(error)): Pick<DrawHold, "draw"> {
   const kept = new Set<() => void>();
   let asks = false;
+  /** Whether the kept draws are being run. */
+  let running = false;
   const runKept = (): void => {
-    const draws = [...kept];
-    kept.clear();
-    for (const draw of draws) draw();
+    const within = running;
+    running = true;
+    // A draw added to the set while the loop runs is reached by it, after the ones that stood in it.
+    for (const draw of kept) {
+      kept.delete(draw);
+      try {
+        draw();
+      } catch (error) {
+        report(error);
+      }
+    }
+    running = within;
   };
   const ask = (): void => {
     asks = true;
@@ -166,6 +179,8 @@ export function holdMenus(hold: Pick<DrawHold, "draw">, open: () => boolean, del
   return {
     draw(draw) {
       kept.add(draw);
+      // Others wait before it, and the loop that runs them reaches it after them.
+      if (running && kept.size > 1) return;
       hold.draw(settle);
     },
   };

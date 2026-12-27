@@ -292,10 +292,13 @@ export function leaveView(): number | undefined {
   return left;
 }
 
-/** Takes a pane this window started: once no press is held (./draws), where the lists still hold the pane, it is in front the next time its work item's view is drawn, which is then where that view is on screen. */
-export function takeStarted(session: SessionInfo): void {
-  // The `inbox` that lists the pane comes after the answer that carries it.
+/** Joins a pane this window started to the window's sessions. The `inbox` that lists the pane comes after the answer that carries it. */
+export function joinSession(session: SessionInfo): void {
   if (!held.sessions.some((known) => known.id === session.id)) held.sessions = [...held.sessions, session];
+}
+
+/** Takes a pane this window started, which `joinSession` joined to the sessions: once no press is held (./draws), where the lists still hold the pane, it is in front the next time its work item's view is drawn, which is then where that view is on screen. */
+export function takeStarted(session: SessionInfo): void {
   if (session.workItemId === null) return;
   const { id, workItemId } = session;
   frontDraws.draw(() => {
