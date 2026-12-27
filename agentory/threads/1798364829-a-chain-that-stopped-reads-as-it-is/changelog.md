@@ -13,7 +13,7 @@ A pull request can merge while its work item's chain has stopped or waits, as wh
 
 - Owlery has to read the merge on GitHub first. Until then the line asks as before.
 - A chain that stopped before Owlery read the merge can have sent "Needs you" already. "Finished" then follows it.
-- Where an open question or an agent's pane holds the line once the merge is read and the chain has ended, no "Finished" follows later for the merge. An agent that finishes its turn is still told by itself. Where Owlery's background part ends between the read of the merge and the chain's end, none comes for the merge either.
+- Where an open question or an agent's pane holds the line once the merge is read and the chain no longer runs, no "Finished" follows later for the merge. An agent that finishes its turn is still told by itself. Where Owlery's background part ends between the read of the merge and the chain's end, none comes for the merge either.
 - An open question you cannot answer yet, because another work item made together with this one is still being framed, does not hold the line of merged work. The line comes back under "Needs you" once you can answer it.
 - "Route…", "Send comments" and "Hand to the crafter" can still be pressed on merged work, and Owlery refuses each of them (#2121).
 
