@@ -129,6 +129,8 @@ describe("the chain stored where a start again is refused", () => {
 
   it("stores the refusal of a start while no chain runs as it stood before: a start again as `restartStopped` gives it, a creation's stop also where no chain stands, the refusal alone where the usage limit still holds the chain, and a rest on the request where nothing runs in the work item for now (#2026, S12)", () => {
     for (const start of WAYS) expect(refusalStored(LEFT[start], start, GONE, STANDS, () => NOW), start).toEqual(restartStopped(LEFT[start], start, GONE, () => NOW));
+    // The daemon's close keeps no refusal from a chain that did not run.
+    expect(refusalStored(LEFT.rested, "rested", GONE, { runs: false, closed: true }, () => NOW)).toEqual(restartStopped(LEFT.rested, "rested", GONE, () => NOW));
     const stopped = { state: "stopped", says: "The chain stopped: the folder of work item 7 is gone: /worktrees/cut.", since: NOW };
     expect(refusalStored(null, "creation", GONE, STANDS, () => NOW)).toEqual({ ...stopped, stages: [] });
     expect(refusalStored(chain("parked"), "creation", GONE, STANDS, () => NOW)).toEqual({ ...stopped, stages: [stage("round")] });
@@ -136,6 +138,7 @@ describe("the chain stored where a start again is refused", () => {
     const says = "The work item waits: the folder of work item 7 is gone: /worktrees/cut.";
     const away = refusalStored(LEFT.request, "request-away", GONE, STANDS, () => NOW);
     expect(away).toEqual({ ...LEFT.request, says });
+    expect(refusalStored(LEFT.request, "request-away", `${GONE.message}.`, STANDS, () => NOW)).toEqual(away);
     expect(refusalStored(away, "request-away", GONE, STANDS, () => NOW)).toBeNull();
     expect(refusalStored(chain("parked"), "request-away", GONE.message, STANDS, () => NOW)).toEqual({ ...chain("parked"), state: "rested", waits: "request", says, since: NOW });
     expect((["usage-held", "request-away", "rested"] as const).map((start) => refusalStored(null, start, GONE, STANDS, () => NOW))).toEqual([null, null, null]);
