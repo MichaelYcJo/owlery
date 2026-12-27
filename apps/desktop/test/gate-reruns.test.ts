@@ -3,7 +3,8 @@
 // line of each run (`scripts/gate-course.mjs` and `scripts/gate-record.mjs`,
 // which `scripts/gate.mjs` runs; rows R5 to R7 of #1011), and the records of
 // the times of its runs of every test file it keeps, with the list of what
-// ran slower than usual of each of its runs (H9 and A17 of #1142). Each case
+// ran slower than usual of each of its runs (H9 and A17 of #1142), and the
+// second run of a pull request that no work item names (S15 of #1651). Each case
 // takes a copy of one repository built once for the file: a commit on `main`, a
 // release branch one commit further on, with remote-tracking branches of
 // `origin` for both, and the branch `topic` cut from it, whose working tree
@@ -116,13 +117,13 @@ type Ran = { status: number | null; signal: NodeJS.Signals | null; said: string;
 /**
  * Runs the gate in the copy's repository, as `node scripts/gate.mjs` runs at
  * its top, on the machine `CALM` gives it, with the record of each run of
- * test files `records` gives, in their order, and `env`. `said` is what it
+ * test files `records` gives, in their order, `env` and `args`. `said` is what it
  * printed after the line that says what the run takes. The variables of this
  * run's vitest are left out, as the gate's runner leaves them, and so are the
  * records of times a broad gate names to the run of this file, which the gate
  * under test would otherwise hand its own run.
  */
-function gate(copy: Copy, records: unknown[], env: Record<string, string> = {}, timeout = 60_000): Ran {
+function gate(copy: Copy, records: unknown[], env: Record<string, string> = {}, timeout = 60_000, args: string[] = []): Ran {
   const calls = join(copy.base, "pnpm-calls");
   const paths = join(copy.base, "pnpm-records");
   writeFileSync(calls, "");
@@ -135,7 +136,7 @@ function gate(copy: Copy, records: unknown[], env: Record<string, string> = {}, 
     given[`PNPM_RECORD_${index + 1}`] = file;
   });
   const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_GATE_NOTES", "OWLERY_TEST_TIMES", "OWLERY_CASE_TIMES"].includes(name)));
-  const ran = spawnSync(process.execPath, [GATE], {
+  const ran = spawnSync(process.execPath, [GATE, ...args], {
     cwd: copy.repo,
     encoding: "utf8",
     env: { ...own, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, PNPM_RECORDS: paths, PNPM_EXIT_1: "3", ...CALM, ...given, ...env },
@@ -264,6 +265,31 @@ describe("the files that fail again (R5, R6)", () => {
     expect([ran.status, ran.pnpm]).toEqual([4, [TYPECHECK, run(), run("test/a.test.ts", "test/b.test.ts")]]);
     expect(ran.said).toContain(`${secondLine(copy, 2, `failed in \`${B}\``)}\n`);
     expect(ran.said).toMatch(/\nThe second run failed, so the gate fails with its code, 4\.\n$/u);
+  });
+});
+
+describe("a pull request that no work item names, whose run fails (S15 of #1651)", () => {
+  const READING = ["--reading", "--base", RELEASE];
+  const reading = (copy: Copy, records: unknown[], env: Record<string, string> = {}): Ran => gate(copy, records, env, 60_000, READING);
+
+  it("runs the files that failed once more, passes where they pass and its change holds none of them, and names the pull request's change", async () => {
+    const copy = await changed();
+    write(copy.repo, "apps/desktop/scripts/tool.mjs", "export const tool = 1;\n");
+    const ran = reading(copy, [failedOn({ [A]: ["waits"] })]);
+    expect([ran.status, ran.pnpm]).toEqual([0, [TYPECHECK, run(), run("test/a.test.ts")]]);
+    expect(ran.said).toBe(`${firstLine(copy, `failed in \`${A}\``)}\n${OLDER(copy)}\n1 test file, ${A}, which failed, run once more: pnpm ${run("test/a.test.ts")}.\n${secondLine(copy, 1, "passed")}\n${NONE(copy)}\nThe files that failed passed in the second run, and the pull request's change holds none of them, so the gate passes.\n`);
+  });
+
+  it("fails with the first run's code where its change holds a file that failed and then passed, and with the second's where a file fails again, whose line names it", async () => {
+    const copy = await changed();
+    write(copy.repo, "apps/desktop/scripts/tool.mjs", "export const tool = 1;\n");
+    write(copy.repo, A, 'import { helper } from "./helper";\nexport const a = helper + 1;\n');
+    const held = reading(copy, [failedOn({ [A]: ["waits"], [B]: ["waits"] })]);
+    expect(held.status).toBe(3);
+    expect(held.said).toContain(`${secondLine(copy, 2, "passed")}\n${NONE(copy)}\nThe pull request's change since ${RELEASE} holds ${A}, which failed in the first run, so the gate fails with that run's code, 3.\n`);
+    const again = reading(copy, [failedOn({ [B]: ["waits"] }), failedOn({ [B]: ["waits"] })], { PNPM_EXIT_2: "4" });
+    expect(again.status).toBe(4);
+    expect(again.said).toContain(`${secondLine(copy, 1, `failed in \`${B}\``)}\n`);
   });
 });
 

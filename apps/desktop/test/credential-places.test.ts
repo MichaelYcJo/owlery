@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { commandReads } from "../src/daemon/adapters/claude-login-places";
 import { CREDENTIAL_NAMES, CREDENTIAL_PLACES, credentialPlaces, envReads, heldIn, homeOf, movedPlaces } from "../src/daemon/credential-places";
 import { cleanups, temporaryFolder } from "./claude-adapter-cases";
-import { ownPath } from "./own-repository";
+import { ownFile } from "./own-repository";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -139,7 +139,7 @@ describe("the places where a person's credentials stand", () => {
     expect(Object.keys(CREDENTIAL_NAMES).sort()).toEqual([...Object.keys(NAMES), "YARN_RC_FILENAME"].sort());
     const under = Object.values(NAMES).flatMap((gives) => gives.flatMap((place) => (place.startsWith("/v/") ? [place.slice("/v/".length)] : [])));
     for (const [file, opening] of [["docs/architecture.md", "**A role session's commands run in the operating system's sandbox"], ["docs/architecture.ko.md", "**역할 세션의 명령은 운영체제의 샌드박스 안에서 돌고"]] as const) {
-      const rule = readFileSync(ownPath(file, __filename), "utf8").split("\n").find((line) => line.startsWith(opening)) ?? "";
+      const rule = readFileSync(ownFile(file, __filename), "utf8").split("\n").find((line) => line.startsWith(opening)) ?? "";
       expect([...CREDENTIAL_PLACES, ...Object.keys(CREDENTIAL_NAMES), ...under, ".claude.json", ".claude", "shell-snapshots"].filter((place) => !rule.includes(`\`${place}\``)), file).toEqual([]);
     }
   });
