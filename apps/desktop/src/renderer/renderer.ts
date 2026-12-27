@@ -845,7 +845,7 @@ const HANDLERS: Handlers = {
   draftReleasePublished: (message) => takePublished(message.requestId),
 };
 
-/** Takes each message of the daemon as it arrives: an answer is handled once no press is held in the window and no menu of a field stands open, and the kinds ./answers names at once. */
+/** Takes each message of the daemon as it arrives: an answer is handled once no press is held in the window and no menu of a field stands open, and the kinds ./answers names, whole or their first part, at once. */
 const onMessage = intake(HANDLERS, answerDraws, (message) => waits.answered(message));
 
 // A request a daemon of an earlier build has not answered within its wait ends as the daemon's own refusal would end it, in the place where that request's refusal is shown (./view/connection, `answerWaits`).

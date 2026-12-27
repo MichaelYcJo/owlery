@@ -4,8 +4,8 @@
 // handling of an answer goes through the hold it is given (./draws,
 // `answerDraws`), so a press held in the window while the answer arrives does
 // what the person saw under it, and what the answer draws comes after the
-// click. A kind added to the protocol waits with nothing written for it. The
-// handlers stand in ./renderer. The module touches no page when it is
+// click. A kind added to the protocol waits with nothing written for it here.
+// The handlers stand in ./renderer. The module touches no page when it is
 // imported, so a test file of the layer `logic` imports it.
 import type { ServerMessage } from "../shared/protocol";
 
@@ -14,7 +14,7 @@ type Kind = ServerMessage["type"];
 /** What takes a message of a kind. */
 type Take<K extends Kind> = (message: Extract<ServerMessage, { type: K }>) => void;
 
-/** The kinds taken whole the moment they arrive, also during a press, each with why. What such a message changes in the page outside a terminal is drawn through the window's hold on its lists (./draws, `draws`). */
+/** The kinds taken whole the moment they arrive, also during a press, each with why. Most of what such a message changes in the page is drawn through the window's hold on its lists (./draws, `draws`). Drawn at once, also under a press, are a terminal's output, the panes and the dialogs about a pane that an `inbox` closes, the sign-in's part of the Accounts dialog, the sidebar's entries of the accounts and the machine, and the page at `ready` (#2116). */
 export const AT_ONCE = {
   ready: "It comes once at each load, to a page that holds nothing of the daemon's yet.",
   inbox: "Its notifications are raised at once, and what is asked of the lists meanwhile reads them as they are now.",
