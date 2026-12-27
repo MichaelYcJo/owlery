@@ -113,12 +113,13 @@ export class HeavyReads {
  * it stands at this send, and is left out once nothing of it holds. The stored
  * sentence is as old as the watch's last read of GitHub, which may have failed
  * since, and a read that judged the merge before the person's read may store
- * its hold after it. What the record in the worktree does not tell stays as
+ * its hold after it. So a step the person marks taken takes `heldForPerson`
+ * away in the next list. What the record in the worktree does not tell stays as
  * that read found it (`protocol-github.ts#RecordHold`).
  */
 export function holdShown(pullRequest: PullRequest | null, { decisions, steps, unread }: { decisions: readonly Decision[]; steps: readonly LeftStep[]; unread: readonly Unread[] }): PullRequest | null {
   if (pullRequest?.recordHold === undefined) return pullRequest;
-  const { personHold: _, held: __, recordHold, ...rest } = pullRequest;
+  const { personHold: _, held: __, heldForPerson: ___, recordHold, ...rest } = pullRequest;
   const left = steps.filter((step) => step.state === "left" && !isFindingStep(step)).length;
   return { ...rest, ...recordHoldOf({ ...recordHold, heavy: decisions.filter(heavyUnread).length, steps: left + (recordHold.marked ?? 0), refused: refusedLines(unread) }) };
 }

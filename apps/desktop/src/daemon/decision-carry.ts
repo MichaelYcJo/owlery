@@ -32,7 +32,7 @@ export const NOT_COMMITTED_SAYS = "Git made no commit of the record's change, so
 export const NO_IDENTITY_SAYS = "Git knows no name and email of yours to commit with in this checkout. Set `user.name` and `user.email` with `git config`, and open this again.";
 
 /** Why nothing can be carried in a work item's worktree while its record holds a word of the person's that no commit holds: Owlery commits that word itself (`daemon-word.ts#WordSubject.commitOwed`), so the person is asked for no commit. */
-export const WORD_OWED_SAYS = "The work item's record holds a word of yours that is not committed yet, and Owlery carries the decision as a commit holds it. Owlery commits the word itself, once no session of the work item is working and its commit is not refused. Open this again then.";
+export const WORD_OWED_SAYS = "The work item's record holds a word of yours that is not committed yet, and Owlery carries the decision as a commit holds it. Owlery commits the word itself, once no session of the work item, and no agent it started, is working and its commit is not refused. Open this again then.";
 
 /** Why nothing can be carried where the checkout stands, or null: `drafted` is the commit the draft was read at, or null while it is read, and `on` the branch the carry's commit lands on in a work item's worktree, or null in the main checkout, where it lands on the branch that stands. What is under way is named before a missing branch, since a rebase leaves HEAD on none. */
 export function whyNotHere(stands: { commit: string; branch: string | null; under: string | null }, drafted: string | null, on: string | null = null): string | null {

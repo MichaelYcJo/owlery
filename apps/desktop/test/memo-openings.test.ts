@@ -9,12 +9,14 @@ import { readClosingMemo } from "../src/daemon/closing-memo";
 import { answererOpening, closureOpening } from "../src/daemon/memo-openings";
 
 describe("the opening of a closing memo's row", () => {
-  it("reads each kind of open row with its coordinate, where the `answerer:` ends at its opening or goes on with a colon and any text, and drops the white space at its ends (H1 of #1792)", () => {
+  it("reads each kind of open row with its coordinate, where the `answerer:` ends at its opening or goes on with a colon and any text, and drops the white space at its ends (H1 of #1792, S23 of #2010)", () => {
     const read: [string, ReturnType<typeof answererOpening>][] = [
       ["the broad gate", { kind: "broadGate" }],
       ["the broad gate: the file the sandbox refused", { kind: "broadGate" }],
       ["a later act, phase 1", { kind: "laterAct", phase: 1 }],
       ["a later act, phase 20: the settle, which the daemon takes", { kind: "laterAct", phase: 20 }],
+      ["a later part", { kind: "laterPart" }],
+      ["a later part: the pull request that adds the farewell", { kind: "laterPart" }],
       ["the pull request checks, `.github/workflows/test.yml`", { kind: "pullRequestChecks", path: ".github/workflows/test.yml" }],
       ["the pull request checks, `ci/on a mac.yml`: the job `macos`", { kind: "pullRequestChecks", path: "ci/on a mac.yml" }],
       ["the person", { kind: "person" }],
@@ -25,7 +27,7 @@ describe("the opening of a closing memo's row", () => {
     for (const [value, opening] of read) expect(answererOpening(value), value).toEqual(opening);
   });
 
-  it("reads no opening from an `answerer:` in free text, in another case, with two spaces, with a word or a comma after the opening, or with a coordinate the form does not take (H1 of #1792)", () => {
+  it("reads no opening from an `answerer:` in free text, in another case, with two spaces, with a word or a comma after the opening, or with a coordinate the form does not take (H1 of #1792, S23 of #2010)", () => {
     const none = [
       ["free text", "the orchestrator, at the pull request's checks"],
       ["an opening further in", "it is the person"],
@@ -40,6 +42,8 @@ describe("the opening of a closing memo's row", () => {
       ["a phase that is no number", "a later act, phase two"],
       ["the form's own place", "a later act, phase <N>"],
       ["words after the phase", "a later act, phase 2, the settle"],
+      ["a phase after a later part, which names none", "a later part, phase 2"],
+      ["a longer word after a later part", "a later parts"],
       ["no path", "the pull request checks"],
       ["a path with no backticks", "the pull request checks, .github/workflows/test.yml"],
       ["an empty path", "the pull request checks, ``"],

@@ -35,8 +35,10 @@ async function heavyNow(): Promise<string> {
  * The view `settings`: the inbox in front, keeping turned on for the scene's
  * repository, and, once its setup waits at the place `ready`, the
  * repository's settings opened, whose row says that the ready worktree waits
- * under the command the plan read. `inbox` and `open` are the views' own
- * ways to the inbox and to the settings dialog.
+ * under the command the plan read, scrolled until the hint under the
+ * approval's box stands whole, which the dialog's top does not reach.
+ * `inbox` and `open` are the views' own ways to the inbox and to the
+ * settings dialog.
  */
 export async function readySettings(inbox: () => Promise<void>, open: () => Promise<void>): Promise<void> {
   await inbox();
@@ -46,7 +48,8 @@ export async function readySettings(inbox: () => Promise<void>, open: () => Prom
   await pressRefresh(app);
   await open();
   // A base in the menu besides the default branch comes with the plan alone. The rest is what the lists already say at the first frame.
-  await app.until(`document.querySelectorAll("#settings-base optgroup option").length > 0 && document.getElementById("settings-ready").checked && !document.getElementById("settings-ready-field").hidden && document.getElementById("settings-ready-command").textContent === ${JSON.stringify(`The repository's setup command: ${SETUP_FILES[".worktreesetup"].trim()}`)} && document.getElementById("settings-ready-says").textContent.startsWith("Waiting to be set up, for ")`, "the settings with the plan's bases, keeping ticked, the command and the ready worktree waiting");
+  await app.until(`document.querySelectorAll("#settings-base optgroup option").length > 0 && document.getElementById("settings-ready").checked && !document.getElementById("settings-ready-field").hidden && document.getElementById("settings-ready-command").textContent === ${JSON.stringify(`The repository's setup command: ${SETUP_FILES[".worktreesetup"].trim()}`)} && document.getElementById("settings-ready-says").textContent.startsWith("Waiting to be set up, for ") && !document.getElementById("settings-command-field").hidden`, "the settings with the plan's bases, keeping ticked, the command and the ready worktree waiting, and the command's approval");
+  await app.evaluate(`document.getElementById("settings-command-says").scrollIntoView({ block: "end" })`);
 }
 
 /** Whether a ready worktree's setup waited as the view `settings-setup` began, as it does after the view `settings`: the daemon then makes the ready worktree again at each change of the person's patterns. */

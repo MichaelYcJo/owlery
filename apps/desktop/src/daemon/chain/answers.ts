@@ -41,23 +41,24 @@ export type LeavesStep = Omit<LeftStep, "id" | "state" | "by">;
 /**
  * The blocks of one kind an answer holds, in its order, and a sentence for
  * each block that opens as this kind does and that the reader refuses, with
- * the line and the reader's reason. An answer is prose around its blocks, so
+ * the line and the reader's reason, but for a block whose first line `passes`
+ * takes, which stands in neither. An answer is prose around its blocks, so
  * what the reader says of the rest of it is not read: another `aicd` block, a
  * comment's line, a fence it cannot place.
  */
-function blocksRead(answer: string, kind: Kind, what: string): { blocks: Block[]; refused: string[] } {
+function blocksRead(answer: string, kind: Kind, what: string, passes: (opens: string) => boolean = () => false): { blocks: Block[]; refused: string[] } {
   const got = read(answer, [kind]);
   const lines = gfmLines(answer);
   const refused = got.refusals.filter(({ block }) => {
     const head = block === null ? "" : (lines[block] ?? "");
-    return head === kind.opener || head.startsWith(`${kind.opener} `);
+    return (head === kind.opener || head.startsWith(`${kind.opener} `)) && !passes(head);
   });
   return { blocks: got.blocks, refused: refused.map(({ line, why }) => `the reader refuses line ${String(line)} of ${what}: ${why}`) };
 }
 
-/** The blocks of one kind an answer holds, in its order (`blocksRead`). It throws a `ChainStop` with the first refusal where the reader refuses such a block. */
-export function blocksOf(answer: string, kind: Kind, what: string): Block[] {
-  const { blocks, refused: [first] } = blocksRead(answer, kind, what);
+/** The blocks of one kind an answer holds, in its order (`blocksRead`). It throws a `ChainStop` with the first refusal where the reader refuses such a block that `passes` does not take. */
+export function blocksOf(answer: string, kind: Kind, what: string, passes?: (opens: string) => boolean): Block[] {
+  const { blocks, refused: [first] } = blocksRead(answer, kind, what, passes);
   if (first !== undefined) throw new ChainStop(first);
   return blocks;
 }

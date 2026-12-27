@@ -6,7 +6,7 @@
 
 ## Not verified
 
-<one block for each row, the ids counted from 1, an open row as the first block below and a closed row as the second, each opening its `answerer:` or its `closure:` as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives, with neither block kept as an example; or, where nothing went out unverified, the one block `unverified: none` with its `grounds:`>
+<one block for each row, the ids counted from 1, an open row as the first block below and a closed row as the second, each opening its `answerer:` or its `closure:` as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives, with neither block kept as an example; or, where nothing went out unverified and that section has the memo name no later part, the one block `unverified: none` with its `grounds:`>
 
 ```aicd
 unverified: 1

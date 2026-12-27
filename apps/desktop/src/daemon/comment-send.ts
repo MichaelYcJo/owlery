@@ -2,7 +2,7 @@
 // subject of the line comments (`daemon-line-comments.ts#LineCommentsSubject`)
 // reads: whether the send is refused, and why, from the comments pending,
 // what runs in the work item, its pull request, its records, where its worktree stands, the
-// changes no commit holds, its workflow and the batches its head holds open;
+// changes no commit holds, its workflow, the batches its head holds open and what stands where the next one is written;
 // what runs, read again in the worktree's turn; and the number of the next
 // batch from the records its head holds. Each function takes what the
 // subject read, and each read it takes later as a function it calls at the
@@ -25,8 +25,8 @@ export const NOTHING_PENDING = "The work item holds no pending comment to send."
 /** The sentence a send is refused with while the work item's chain runs or waits before a stage. */
 export const CHAIN_RUNS = "The work item's chain is running, or waits before a stage. Send the comments once it rests.";
 
-/** The sentence a send is refused with while a session of the work item works. */
-export const SESSION_WORKS = "A session of the work item is working. Send the comments once it has finished.";
+/** The sentence a send is refused with while a session of the work item, or an agent that a pane's session started, works. */
+export const SESSION_WORKS = "A session of the work item, or an agent it started, is working. Send the comments once that has ended.";
 
 /** The sentence a send is refused with for a work item that keeps no records. */
 export const NO_RECORDS = "The work item keeps no records in its worktree, so a batch of comments has nowhere to stand. Set up the records in the repository, and bring them onto this branch.";
@@ -60,7 +60,7 @@ export interface RunsReads {
   whyNoRun: () => string | null;
   /** Whether the work item's chain is running or waits before a stage: the daemon's map of chains holds it. */
   chainRuns: () => boolean;
-  /** Whether a live pane or a headless session of the work item is working. */
+  /** Whether a session of the work item is working, in a live pane or headless, or an agent that a pane's session started (`daemon-work-items.ts#WorkItemsSubject.works`). */
   works: () => boolean;
   /** The stage a pane's session runs in the work item, its worktree's broad gate among it, or null. */
   paneStage: () => PaneStage | null;
@@ -70,7 +70,7 @@ export interface RunsReads {
  * Why a send is refused for what runs in the work item, read in this order,
  * or null where nothing that runs refuses it: an archive or a delete under
  * way or a removal of its repository, with its own sentence; the work item's
- * chain running or waiting before a stage; a session of it working; and a pane of it running a stage
+ * chain running or waiting before a stage; a session of it, or an agent such a session started, working; and a pane of it running a stage
  * of its chain, or its worktree's broad gate running or waiting for its turn.
  */
 export function runsSays(reads: RunsReads): string | null {
@@ -96,6 +96,8 @@ export interface SendReads extends RunsReads {
   workflow: (directory: string, head: string) => Promise<Pick<Workflow, "skeleton"> | null>;
   /** The first batch of comments the head holds open under the directory, or null (`chain/standing.ts#batchesOwed`). */
   batchesOwed: (head: string, inside: string) => Promise<{ batch: number } | null>;
+  /** Why the next batch has no place to be written, since a file no commit holds stands at its record's path, or null (`loose-records.ts#whyNoBatchOver`). */
+  looseBatch: (head: string, inside: string) => Promise<string | null>;
 }
 
 /**
@@ -107,9 +109,10 @@ export interface SendReads extends RunsReads {
  * direct; a worktree that cannot take a commit on its branch, with
  * `whyNoCommit`'s reason; a change or an untracked file outside the work
  * item's directory, the first of them named; a workflow whose skeleton
- * holds no fix pass at the head, or which does not read; and a batch at the
+ * holds no fix pass at the head, or which does not read; a batch at the
  * head that holds a comment with no close block, or that the order's reader
- * refuses. A read that throws anything but the workflow's or the order's
+ * refuses; and a file no commit holds at the path of the next batch's record,
+ * which the send would write over. A read that throws anything but the workflow's or the order's
  * refusal throws on.
  */
 export async function sendRefused(item: { worktree: string; branch: string | null; route: { route: string } | null; pullRequest: { number: number; state: string } | null }, pending: number, reads: SendReads): Promise<string | null> {
@@ -130,11 +133,11 @@ export async function sendRefused(item: { worktree: string; branch: string | nul
     if (!SKELETONS[skeleton].stages.some(({ stage: kind }) => kind === "fix-pass")) return noFixPassSays(skeleton);
     const open = await reads.batchesOwed(head, inside);
     if (open !== null) return batchOpenSays(open.batch);
+    return await reads.looseBatch(head, inside);
   } catch (error) {
     if (error instanceof WorkflowRefusal || error instanceof ChainStop) return error.message;
     throw error;
   }
-  return null;
 }
 
 /** The number of the next batch: one past the highest batch whose record the head's comments folder holds, by the record's name (`chain/record-names.ts#batchNumber`), or 1 where it holds none. */

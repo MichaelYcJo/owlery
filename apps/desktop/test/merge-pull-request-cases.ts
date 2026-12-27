@@ -38,8 +38,8 @@ const clearedWork = world(() => stageWorld("cleared"));
  * uses, and its daemon waits for the reads up to the case limit, longer than
  * the helper waits for the answer.
  */
-export async function pressing(stored: (at: string) => Partial<PullRequest> = () => ({}), more: Partial<DaemonOptions> = {}, item: Record<string, unknown> = {}, before: (worktree: string) => void = () => undefined) {
-  const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
+export async function pressing(stored: (at: string) => Partial<PullRequest> = () => ({}), more: Partial<DaemonOptions> = {}, item: Record<string, unknown> = {}, before: (worktree: string) => void = () => undefined, from: typeof clearedWork = clearedWork) {
+  const stood = await standing(cleanups, ["Cleared work"], { world: from });
   await stood.d.close();
   const a = stood.workItems[0]!;
   const at = head(a.worktree);
