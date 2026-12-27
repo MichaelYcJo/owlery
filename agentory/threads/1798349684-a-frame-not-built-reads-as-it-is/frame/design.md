@@ -88,7 +88,7 @@ None of these is in the work.
 
 | Rule | Document |
 |---|---|
-| The crafter's place has started where the chain reads a build on the branch, or where the records or the base show work that was reviewed or merged. Its number counts the branch's own commits outside the records and no commit the base brought, and without a number it says "Built". | `docs/design.md` and `docs/design.ko.md`, *Components and their states*, *부분과 그 상태*, in the row "The approval line" |
+| The crafter's place has started where the chain reads a build on the branch, or where the records or the base show work that was reviewed or merged. Its number counts the branch's own commits outside the records, and without a number it says "Built". | `docs/design.md` and `docs/design.ko.md`, *Components and their states*, *부분과 그 상태*, in the row "The approval line" |
 | While the plan a named crafter builds to has a phase left, no review round is recorded and no pull request merged, the crafter's place does not read finished. | The same documents, heading and row |
 | A place whose build Owlery has not read says "Not read", and never "Not started". | The same documents, heading and row |
 | The approval line says "Framed" of a frame that the branch's head holds, and reads the build as the chain's order does. | `docs/product.md` and `docs/product.ko.md`, *The inspection*, *검수*, in the item "An approval line per work item" |
