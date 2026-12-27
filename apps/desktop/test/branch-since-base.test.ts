@@ -610,7 +610,7 @@ describe("buildCommits", () => {
     const idle = await branchedWorktree({ folder: repo, title: "Idle", root });
     committed(taken.worktree, "records\n\nAICD-Routing: 1-item", { [`${DIRECTORY}/routing.md`]: "routing\n" });
     committed(taken.worktree, "code\n\nAICD-Routing: 1-item\nCo-Authored-By: Someone <someone@owlery.invalid>", { "src/one.ts": "one\n" });
-    committed(taken.worktree, "code under the earlier key\n\nIADD-Routing: 1-item", { "src/two.ts": "two\n" });
+    committed(taken.worktree, "code under the earlier key, on a folded line\n\nIADD-Routing:\n 1-item", { "src/two.ts": "two\n" });
     committed(taken.worktree, "code with no trailer", { "src/three.ts": "three\n" });
     committed(taken.worktree, "a sentence\n\nAICD-Routing: 1-item\n\nis what the trailer of this work says.", { "src/four.ts": "four\n" });
     committed(taken.worktree, "another work item's\n\nAICD-Routing: 1-item-2", { "src/five.ts": "five\n" });
@@ -632,6 +632,10 @@ describe("buildCommits", () => {
     git(merged.worktree, "merge", "--quiet", "--ff-only", "main");
     committed(merged.worktree, "more code", { "src/seven.ts": "seven\n" });
     expect(await buildOf(repo, merged, { directory: "agentory/threads/3-item" })).toEqual({ count: 2, taken: true });
+    // Taken again by a merge commit, a commit that no trailer names is still told, beside those of the base's line that none names.
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", merged.branch);
+    committed(merged.worktree, "records", { "agentory/threads/4-item/decisions.md": "taken\n" });
+    expect(await buildOf(repo, merged, { directory: "agentory/threads/4-item" })).toEqual({ count: 1, taken: true });
   });
 
   it("starts one git process for a count where the base holds no commit after the base commit, one more where the branch merged its base, three once the base took the branch, five where it then went on, one more where the walk ends on the base's own line, and none where the branch holds no commit", async () => {

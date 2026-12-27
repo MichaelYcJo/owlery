@@ -256,7 +256,7 @@ describe("the build's commits", () => {
   });
 
   it("keeps the count its directory was read by where the worktree holds that directory no more and the base moves", async () => {
-    const { c, repo, worktree } = await started({ commitPollMs: 60_000 });
+    const { c, repo, worktree, branch } = await started({ commitPollMs: 60_000 });
     write(worktree, "src/dates.ts", "export const zone = 'local';\n");
     commitAll(worktree, "feat: read the person's time zone");
     expect(await readNow(c)).toMatchObject({ newCommits: 3, buildCommits: 1, behindBase: 0 });
@@ -264,6 +264,14 @@ describe("the build's commits", () => {
     write(repo, "main.txt", "The base's own\n");
     commitAll(repo, "feat: the base moves");
     expect(await readNow(c)).toMatchObject({ newCommits: 3, buildCommits: 1, built: true, behindBase: 1 });
+    // So does what the base took, once it took the branch.
+    git(worktree, "checkout", "--quiet", "--", DIRECTORY);
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", branch);
+    expect(await readNow(c)).toMatchObject({ buildCommits: 1, buildTaken: true });
+    rmSync(join(worktree, DIRECTORY), { recursive: true });
+    write(repo, "main.txt", "The base's own, again\n");
+    commitAll(repo, "feat: the base moves on");
+    expect(await readNow(c)).toMatchObject({ buildCommits: 1, buildTaken: true, behindBase: 3 });
   });
 
   it("carries no reading of an archived work item's branch once the daemon started again, whose crafter's place is Not read, and Built where its records hold a round (S12 of #590)", async () => {
@@ -351,7 +359,7 @@ describe("the build's commits", () => {
       });
     });
     const unread = await readNow(c);
-    expect([unread.newCommits, unread.buildCommits, unread.built, crafterNote(unread)]).toEqual([2, null, null, "Not read"]);
+    expect([unread.newCommits, unread.buildCommits, unread.buildTaken, unread.built, crafterNote(unread)]).toEqual([2, null, false, null, "Not read"]);
     for (const why of ["the build's commits of work item 1 were not read:", "whether work item 1 holds a build was not read:"]) expect(said.filter((line) => line.startsWith(why))).toEqual([expect.stringContaining("the case's git refuses")]);
     rmSync(refusal);
     // Nothing moved, so nothing is read again.
