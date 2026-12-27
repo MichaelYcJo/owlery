@@ -216,7 +216,10 @@ describe("the lists beside an agent of a pane's session", () => {
     const log = sessionLog(cleanups);
     writeFileSync(log, lines(0, SECOND_PROMPT));
     await replay(d, pane, log, SECOND_PROMPT, TOOL_ESC);
-    tell({ hook_event_name: "SubagentStart", agent_id: "a1" }, { hook_event_name: "PermissionRequest", agent_id: "a1", tool_name: "Bash" });
+    tell({ hook_event_name: "SubagentStart", agent_id: "a1" });
+    // An event of the agent that names a log of the agent's own turns the daemon away from the session's no more than its ask does.
+    d.agentEvent(pane, "PreToolUse", { agent_id: "a1", tool_name: "Bash", transcript_path: sessionLog(cleanups) });
+    tell({ hook_event_name: "PermissionRequest", agent_id: "a1", tool_name: "Bash" });
     await paneIs("waiting");
     expect(listed()).toMatchObject({ stateTool: "Bash", agentWorks: true });
     await replay(d, pane, log, TOOL_ESC, Infinity);
@@ -225,16 +228,18 @@ describe("the lists beside an agent of a pane's session", () => {
     expect(listed()?.agentWorks).toBeUndefined();
   });
 
-  it("carry no ask of an agent that arrives after the pane's program ended (S7 of #2076)", async () => {
+  it("keep the last state of a pane whose program ended beside an agent that asked, and tell no finish, at an event of the agent that arrives after the end (S7 of #2076)", async () => {
     const { c, pane, listed, tell } = await withPane();
-    tell(...atTurnEnd("still running at the session's end").until);
+    const told = notices(c);
+    tell(...atTurnEnd("still running at the session's end").until, { hook_event_name: "PermissionRequest", agent_id: "a0000000000000005", tool_name: "Bash" });
     c.send({ type: "input", id: pane, data: "go\n" });
     await c.message("exit", (m) => m.id === pane);
     await c.until(() => (listed()?.alive === false ? true : undefined));
-    tell({ hook_event_name: "PermissionRequest", agent_id: "a0000000000000005", tool_name: "Bash" });
+    tell({ hook_event_name: "SubagentStop", agent_id: "a0000000000000005" });
     // The answer comes after every list the event could have sent.
     expect(await c.asked({ type: "setPane", requestId: 5, id: pane, name: "ended" })).toEqual({ type: "done", requestId: 5 });
     await c.until(() => (listed()?.name === "ended" ? true : undefined));
-    expect(listed()?.state).toBe("finished");
+    expect(listed()).toMatchObject({ state: "waiting", stateTool: "Bash" });
+    expect(told()).toEqual(["Needs you"]);
   });
 });
