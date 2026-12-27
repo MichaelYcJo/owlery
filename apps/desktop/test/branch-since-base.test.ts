@@ -2,15 +2,15 @@
 // What a work item's branch holds since its base
 // (`src/daemon/branch-since-base.ts`): the count of new commits, the head,
 // the commits and the changed files, the commit the changed files are read
-// from, the counts ahead and behind, the
-// count of the commits that are not the records' alone, and the read of a
+// from, the base's commit with the counts ahead and behind, the count of the
+// branch's own commits outside the records, and the read of a
 // repository's branches in one git process. Each case runs git in
 // a temporary repository or clone.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, newCommits, readBranches } from "../src/daemon/branch-since-base";
+import { type BranchAsk, type BranchRead, type BaseStands, baseStands, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, newCommits, readBranches } from "../src/daemon/branch-since-base";
 import { branchedWorktree, commitFile, git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, clone, commitOf, repository } from "./worktrees-cases";
@@ -25,6 +25,11 @@ function grown(repo: string, ref: string, n: number, from: string): string {
   for (let i = 0; i < n; i++) tip = git(repo, "commit-tree", `${tip}^{tree}`, "-p", tip, "-m", `${ref} ${String(i)}`).trim();
   git(repo, "update-ref", ref, tip);
   return tip;
+}
+
+/** How far a head is from the base a name gives (`baseStands`), or null where git gives no two counts. */
+async function distanceFrom(repo: string, baseBranch: string, head: string): Promise<BaseStands["distance"]> {
+  return (await baseStands(repo, baseBranch, head)).distance;
 }
 
 describe("newCommits", () => {
@@ -203,7 +208,7 @@ describe("what a branch holds since its base", () => {
 
   it("counts how many commits a head holds that its base branch does not, and how many the base holds that the head does not: a merge of the base counts as the head's own, and the base's commits it took count no longer behind", async () => {
     const made = await cut("Ahead");
-    const distance = async () => await baseDistance(made.repo, "main", await made.head());
+    const distance = async () => await distanceFrom(made.repo, "main", await made.head());
     expect(await distance()).toEqual({ ahead: 0, behind: 0 });
     writeFileSync(join(made.worktree, "own.txt"), "own\n");
     commitAll(made.worktree, "add own");
@@ -228,46 +233,46 @@ describe("what a branch holds since its base", () => {
     expect(made.baseBranch).toBe("origin/main");
     commitFile(made.worktree, "own.txt");
     const head = (await branchHead(made.repo, made.branch))!;
-    expect(await baseDistance(repo, "origin/main", head)).toEqual({ ahead: 1, behind: 0 });
+    expect(await distanceFrom(repo, "origin/main", head)).toEqual({ ahead: 1, behind: 0 });
     // The remote's main takes the commit, and the count moves only once the clone fetches.
     git(origin, "pull", "--quiet", "--ff-only", repo, made.branch);
-    expect(await baseDistance(repo, "origin/main", head)).toEqual({ ahead: 1, behind: 0 });
+    expect(await distanceFrom(repo, "origin/main", head)).toEqual({ ahead: 1, behind: 0 });
     git(repo, "fetch", "--quiet", "origin");
-    expect(await baseDistance(repo, "origin/main", head)).toEqual({ ahead: 0, behind: 0 });
+    expect(await distanceFrom(repo, "origin/main", head)).toEqual({ ahead: 0, behind: 0 });
     // The remote's main gains a commit the branch does not hold, and the branch is behind it only once the clone fetches.
     commitFile(origin, "theirs.txt");
-    expect(await baseDistance(repo, "origin/main", head)).toEqual({ ahead: 0, behind: 0 });
+    expect(await distanceFrom(repo, "origin/main", head)).toEqual({ ahead: 0, behind: 0 });
     git(repo, "fetch", "--quiet", "origin");
-    expect(await baseDistance(repo, "origin/main", head)).toEqual({ ahead: 0, behind: 1 });
+    expect(await distanceFrom(repo, "origin/main", head)).toEqual({ ahead: 0, behind: 1 });
     // The local main never moved, and a base named `main` is still read as it.
-    expect(await baseDistance(repo, "main", head)).toEqual({ ahead: 1, behind: 0 });
+    expect(await distanceFrom(repo, "main", head)).toEqual({ ahead: 1, behind: 0 });
     git(origin, "checkout", "--quiet", "-b", "renamed");
     git(origin, "branch", "--quiet", "-D", "main");
     git(repo, "fetch", "--quiet", "--prune", "origin");
-    expect(await baseDistance(repo, "origin/main", head)).toBeNull();
+    expect(await distanceFrom(repo, "origin/main", head)).toBeNull();
     // A remote's HEAD entry is no base.
     git(repo, "remote", "set-head", "origin", "renamed");
     expect(commitOf(repo, "refs/remotes/origin/HEAD")).toBe(commitOf(repo, "refs/remotes/origin/renamed"));
-    expect(await baseDistance(repo, "origin/HEAD", `${head}~1`)).toBeNull();
+    expect(await distanceFrom(repo, "origin/HEAD", `${head}~1`)).toBeNull();
     // A local branch of a remote's branch's name is the one a base's name reads.
     git(repo, "branch", "--quiet", "origin/renamed", made.baseCommit);
-    expect(await baseDistance(repo, "origin/renamed", head)).toEqual({ ahead: 1, behind: 0 });
+    expect(await distanceFrom(repo, "origin/renamed", head)).toEqual({ ahead: 1, behind: 0 });
   });
 
   it("gives no count of commits ahead or behind where the base branch is gone, the head is no commit, or the repository is gone", async () => {
     const made = await cut("Ahead of none");
     const head = await made.head();
-    expect(await baseDistance(made.repo, "never-cut", head)).toBeNull();
-    expect(await baseDistance(made.repo, "main", "0".repeat(40))).toBeNull();
-    expect(await baseDistance(join(made.base, "missing"), "main", head)).toBeNull();
+    expect(await distanceFrom(made.repo, "never-cut", head)).toBeNull();
+    expect(await distanceFrom(made.repo, "main", "0".repeat(40))).toBeNull();
+    expect(await distanceFrom(join(made.base, "missing"), "main", head)).toBeNull();
   });
 
-  /** What `branchHead`, `newCommits` and `baseDistance` give of each ask now, which `readBranches` gives in one read. */
+  /** What `branchHead`, `newCommits` and `baseStands` give of each ask now, which `readBranches` gives in one read. */
   async function oneByOne(repo: string, asks: readonly BranchAsk[]): Promise<BranchRead[]> {
     return Promise.all(
       asks.map(async ({ branch, baseCommit, baseBranch }) => {
         const head = await branchHead(repo, branch);
-        return { head, count: await newCommits(repo, branch, baseCommit), distance: baseBranch === null || head === null ? null : await baseDistance(repo, baseBranch, head) };
+        return { head, count: await newCommits(repo, branch, baseCommit), ...(baseBranch === null || head === null ? { base: null, distance: null } : await baseStands(repo, baseBranch, head)) };
       }),
     );
   }
@@ -279,7 +284,7 @@ describe("what a branch holds since its base", () => {
     return { ...made, start, one: grown(made.repo, "refs/heads/owlery/one", 2, start), two: grown(made.repo, "refs/heads/owlery/two", 1, start) };
   }
 
-  it("reads each work item's head, count and distance as branchHead, newCommits and baseDistance give them, for a local base, a remote's base beside a local branch under its name, a base that is a remote's HEAD, is gone or only names refs under it, no base, two base commits and a branch that names another", async () => {
+  it("reads each work item's head, count, base and distance as branchHead, newCommits and baseStands give them, for a local base, a remote's base beside a local branch under its name, a base that is a remote's HEAD, is gone or only names refs under it, no base, two base commits and a branch that names another", async () => {
     const { repo, origin } = clone();
     const start = commitOf(repo, "HEAD");
     // Each base stands one commit further from `start` than the branch read against it, so no distance has ahead and behind equal, and a swap of the two is seen.
@@ -304,18 +309,18 @@ describe("what a branch holds since its base", () => {
     ];
     const read = await readBranches(repo, asks);
     expect(read).toEqual([
-      { head: one, count: 2, distance: { ahead: 2, behind: 3 } },
-      { head: two, count: 1, distance: { ahead: 1, behind: 2 } },
-      { head: two, count: 1, distance: null },
-      { head: one, count: 2, distance: null },
-      { head: one, count: 2, distance: null },
-      { head: two, count: 1, distance: null },
-      { head: one, count: 2, distance: { ahead: 2, behind: 3 } },
+      { head: one, count: 2, base: trunk, distance: { ahead: 2, behind: 3 } },
+      { head: two, count: 1, base: commitOf(origin, "HEAD"), distance: { ahead: 1, behind: 2 } },
+      { head: two, count: 1, base: null, distance: null },
+      { head: one, count: 2, base: null, distance: null },
+      { head: one, count: 2, base: null, distance: null },
+      { head: two, count: 1, base: null, distance: null },
+      { head: one, count: 2, base: trunk, distance: { ahead: 2, behind: 3 } },
     ]);
     expect(read).toEqual(await oneByOne(repo, asks));
   });
 
-  it("reads a branch that is gone, beside one whose name it opens, and a repository that is gone as branchHead, newCommits and baseDistance give them", async () => {
+  it("reads a branch that is gone, beside one whose name it opens, and a repository that is gone as branchHead, newCommits and baseStands give them", async () => {
     const { repo, base, start, one } = twoBranches();
     grown(repo, "refs/heads/feat/x", 1, start);
     const asks: BranchAsk[] = [
@@ -324,12 +329,12 @@ describe("what a branch holds since its base", () => {
     ];
     const read = await readBranches(repo, asks);
     expect(read).toEqual([
-      { head: one, count: 2, distance: { ahead: 2, behind: 0 } },
-      { head: null, count: null, distance: null },
+      { head: one, count: 2, base: start, distance: { ahead: 2, behind: 0 } },
+      { head: null, count: null, base: null, distance: null },
     ]);
     expect(read).toEqual(await oneByOne(repo, asks));
     expect(await readBranches(join(base, "missing"), asks)).toEqual(await oneByOne(join(base, "missing"), asks));
-    expect(await readBranches(join(base, "missing"), asks)).toEqual([{ head: null, count: null, distance: null }, { head: null, count: null, distance: null }]);
+    expect(await readBranches(join(base, "missing"), asks)).toEqual([{ head: null, count: null, base: null, distance: null }, { head: null, count: null, base: null, distance: null }]);
   });
 
   it("reads the branches of a repository's work items with one git process", async () => {
@@ -343,8 +348,8 @@ describe("what a branch holds since its base", () => {
       read = await readBranches(repo, asks);
     });
     expect(read).toEqual([
-      { head: one, count: 2, distance: { ahead: 2, behind: 0 } },
-      { head: two, count: 1, distance: { ahead: 1, behind: 2 } },
+      { head: one, count: 2, base: start, distance: { ahead: 2, behind: 0 } },
+      { head: two, count: 1, base: one, distance: { ahead: 1, behind: 2 } },
     ]);
     expect(started.map((args) => args[0])).toEqual(["for-each-ref"]);
   });
@@ -355,7 +360,7 @@ describe("what a branch holds since its base", () => {
     git(repo, "prune", "--expire=now");
     const asks: BranchAsk[] = [{ branch: "owlery/one", baseCommit: pruned, baseBranch: "main" }];
     const read = await readBranches(repo, asks);
-    expect(read).toEqual([{ head: one, count: null, distance: { ahead: 2, behind: 0 } }]);
+    expect(read).toEqual([{ head: one, count: null, base: start, distance: { ahead: 2, behind: 0 } }]);
     expect(read).toEqual(await oneByOne(repo, asks));
   });
 
@@ -368,7 +373,7 @@ describe("what a branch holds since its base", () => {
     const started = await traced(async () => {
       read = await readBranches(repo, asks);
     });
-    expect(read).toEqual([{ head: odd, count: 2, distance: { ahead: 2, behind: 0 } }]);
+    expect(read).toEqual([{ head: odd, count: 2, base: start, distance: { ahead: 2, behind: 0 } }]);
     expect(read).toEqual(await oneByOne(repo, asks));
     expect(started.filter((args) => args.some((arg) => arg.includes("ahead-behind")))).toEqual([]);
   });
@@ -391,8 +396,8 @@ describe("what a branch holds since its base", () => {
     });
     const read = await readBranches(repo, asks);
     expect(read).toEqual([
-      { head: one, count: 2, distance: { ahead: 2, behind: 0 } },
-      { head: two, count: 1, distance: { ahead: 1, behind: 2 } },
+      { head: one, count: 2, base: start, distance: { ahead: 2, behind: 0 } },
+      { head: two, count: 1, base: one, distance: { ahead: 1, behind: 2 } },
     ]);
     expect(read).toEqual(today);
   });
@@ -429,44 +434,246 @@ describe("buildCommits", () => {
     return git(folder, "rev-parse", "HEAD").trim();
   }
 
-  it("counts the commits after the base that are not the records' alone, at the head it is given: a merge read against its first parent, a moved file as two paths, a path with a line break as it is, and an empty commit as no commit of the records", async () => {
+  /** How many commits `head` holds after `baseCommit`, and where it stands from the base `base`, or from none. */
+  async function readOf(repo: string, baseCommit: string, head: string, base: string | null = "main"): Promise<BaseStands & { count: number }> {
+    return { count: Number(git(repo, "rev-list", "--count", `${baseCommit}..${head}`)), ...(base === null ? { base: null, distance: null } : await baseStands(repo, base, head)) };
+  }
+
+  /** The count at a branch's head, or at `head`, and whether the base took one of its commits, against where the base `main` stands now, or against none. */
+  async function buildOf(repo: string, made: { baseCommit: string; worktree: string }, { head = commitOf(made.worktree, "HEAD"), base = "main" as string | null, directory = DIRECTORY as string | null } = {}): Promise<{ count: number; taken: boolean }> {
+    return buildCommits(repo, made.baseCommit, head, await readOf(repo, made.baseCommit, head, base), directory);
+  }
+
+  /** The count alone. */
+  const countOf = async (...asked: Parameters<typeof buildOf>): Promise<number> => (await buildOf(...asked)).count;
+
+  it("counts the branch's commits after the base commit that change a path outside the records, at the head it is given: a moved file as the path it left and the one it took, a sibling folder's path as outside, a path with a line break or a quote as it is, and no merge and no commit that changes no path; and any path where there is no directory (H1 of #590)", async () => {
     const { repo, root } = repository();
     const made = await branchedWorktree({ folder: repo, title: "Built", root });
-    expect(await buildCommits(repo, made.baseCommit, made.baseCommit, DIRECTORY)).toBe(0);
-    const recordsOnly = committed(made.worktree, "records", { [`${DIRECTORY}/routing.md`]: "routing\n", [`${DIRECTORY}/a\nb.md`]: "odd\n" });
-    expect(await buildCommits(repo, made.baseCommit, recordsOnly, DIRECTORY)).toBe(0);
-    committed(made.worktree, "code", { "src/one.ts": "one\n" });
+    expect(await countOf(repo, made)).toBe(0);
+    const recordsOnly = committed(made.worktree, "records", { [`${DIRECTORY}/routing.md`]: "routing\n", [`${DIRECTORY}/a\nb.md`]: "odd\n", [`${DIRECTORY}/"quoted".md`]: "odd\n" });
+    expect(await countOf(repo, made)).toBe(0);
+    committed(made.worktree, "code beside a record", { "src/one.ts": "one\n", [`${DIRECTORY}/plan.md`]: "plan\n" });
     committed(made.worktree, "empty");
     committed(made.worktree, "a sibling's", { [`${DIRECTORY}-2/routing.md`]: "other\n" });
     git(made.worktree, "mv", `${DIRECTORY}/routing.md`, "routing.md");
     committed(made.worktree, "moved out");
     git(made.worktree, "mv", "src/one.ts", `${DIRECTORY}/one.ts`);
     committed(made.worktree, "moved in");
-    // A side branch that changes records alone, merged with a merge commit: against its first parent the merge changed records alone.
+    // A side branch of records alone, merged with a merge commit.
     git(made.worktree, "switch", "--quiet", "-c", "side");
     committed(made.worktree, "records on the side", { [`${DIRECTORY}/frame/design.md`]: "design\n" });
     git(made.worktree, "switch", "--quiet", made.branch);
     git(made.worktree, "merge", "--quiet", "--no-ff", "-m", "merge the side", "side");
-    // The base's own commit and the merge that brings it: each changed a path outside the directory.
-    committed(repo, "on main", { "main.txt": "main\n" });
-    git(made.worktree, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
-    const head = committed(made.worktree, "records after the build", { [`${DIRECTORY}/trail/phases/phase-1.md`]: "phase\n" });
-    expect(await newCommits(repo, made.branch, made.baseCommit)).toBe(11);
-    // Code, empty, the sibling's, moved out, moved in, the base's own and the merge of main; and not the first records', the side's, the side's merge or the last.
-    expect(await buildCommits(repo, made.baseCommit, head, DIRECTORY)).toBe(7);
+    committed(made.worktree, "records after the build", { [`${DIRECTORY}/trail/phases/phase-1.md`]: "phase\n" });
+    expect(await newCommits(repo, made.branch, made.baseCommit)).toBe(9);
+    // The code beside a record, the sibling's, moved out and moved in.
+    expect(await countOf(repo, made)).toBe(4);
+    // With no directory the three commits of the records count too, and the empty one and the merge do not.
+    expect(await countOf(repo, made, { directory: null })).toBe(7);
     // The head it is given, and not the branch's: an earlier commit counts what that commit holds.
-    expect(await buildCommits(repo, made.baseCommit, recordsOnly, DIRECTORY)).toBe(0);
+    expect(await countOf(repo, made, { head: recordsOnly })).toBe(0);
   });
 
-  it("throws git's words where git cannot give the commits' paths: the base commit is not one, or the repository is gone", async () => {
+  it("leaves out the base's own commits and each merge that brought them, whatever the merge brought, while the base stands, and counts every commit after the base commit that is no merge where there is no base (S1, S2, S8 of #590)", async () => {
+    const { repo, root } = repository();
+    const made = await branchedWorktree({ folder: repo, title: "Beside", root });
+    committed(made.worktree, "records", { [`${DIRECTORY}/routing.md`]: "routing\n" });
+    committed(repo, "on main", { "main.txt": "main\n" });
+    git(made.worktree, "merge", "--quiet", "--no-edit", "main");
+    // The base's own commit changed a path outside the records, and so did the merge that brought it.
+    expect(await countOf(repo, made)).toBe(0);
+    committed(made.worktree, "code", { "src/one.ts": "one\n" });
+    committed(repo, "on main again", { "main.txt": "main, again\n" });
+    git(made.worktree, "merge", "--quiet", "--no-commit", "--no-ff", "main");
+    // A file of the merge's own: a build that stands in the merge alone is no commit to count.
+    committed(made.worktree, "merge main, with a file", { "src/of-the-merge.ts": "merge\n" });
+    expect(await countOf(repo, made)).toBe(1);
+    committed(made.worktree, "more code", { "src/two.ts": "two\n" });
+    expect(await countOf(repo, made)).toBe(2);
+    expect(await countOf(repo, made, { base: null })).toBe(4);
+    // A name no ref bears any more is no base.
+    expect(await countOf(repo, made, { base: "gone" })).toBe(4);
+  });
+
+  it("keeps the count of a branch its base took by a merge commit, straight or through another branch, and as the base moves on, and counts after a squash too, once the branch merged it back; and reads a branch rebased on its base by its own commits (S4, S5, S9 of #590)", async () => {
+    const { repo, root } = repository();
+    const made = await branchedWorktree({ folder: repo, title: "Taken", root });
+    const other = await branchedWorktree({ folder: repo, title: "Squashed", root });
+    const nested = await branchedWorktree({ folder: repo, title: "Nested", root });
+    for (const { worktree } of [made, other, nested]) {
+      const own = worktree.split("/").at(-1)!;
+      committed(worktree, "records", { [`${DIRECTORY}/routing.md`]: "routing\n" });
+      committed(worktree, "code", { [`src/${own}-one.ts`]: "one\n" });
+      committed(worktree, "more code", { [`src/${own}-two.ts`]: "two\n" });
+    }
+    committed(repo, "on main", { "main.txt": "main\n" });
+    git(made.worktree, "merge", "--quiet", "--no-edit", "main");
+    expect(await countOf(repo, made)).toBe(2);
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", made.branch);
+    expect(await countOf(repo, made)).toBe(2);
+    committed(repo, "main after the merge", { "main.txt": "main, after\n" });
+    expect(await countOf(repo, made)).toBe(2);
+    // The base takes a branch that took this one, so no merge on the base's line names this branch's head.
+    git(repo, "switch", "--quiet", "-c", "carrier");
+    git(repo, "merge", "--quiet", "--no-ff", "-X", "ours", "--no-edit", nested.branch);
+    git(repo, "switch", "--quiet", "main");
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "carrier");
+    expect(await countOf(repo, nested)).toBe(2);
+    // A squash is a commit of the base's own, and holds none of the branch's.
+    git(repo, "merge", "--quiet", "--squash", "-X", "ours", other.branch);
+    git(repo, "commit", "--quiet", "-m", "squashed");
+    expect(await countOf(repo, other)).toBe(2);
+    git(other.worktree, "merge", "--quiet", "-X", "ours", "--no-edit", "main");
+    expect(await countOf(repo, other)).toBe(2);
+    // Rebased on the base, the branch still starts from the base commit it was cut at.
+    const rebased = await branchedWorktree({ folder: repo, title: "Rebased", root });
+    committed(rebased.worktree, "code", { "src/rebased.ts": "one\n" });
+    committed(repo, "main under the rebase", { "main.txt": "main, last\n" });
+    git(rebased.worktree, "rebase", "--quiet", "main");
+    expect(await newCommits(repo, rebased.branch, rebased.baseCommit)).toBe(2);
+    expect(await countOf(repo, rebased)).toBe(1);
+  });
+
+  it("counts none where the head stands on the base's own first-parent line and no trailer names the work item: a base fast-forwarded to the branch, a branch with no commit of its own brought up to a base that moved, and a merged branch brought up to it (S6, S7 of #590)", async () => {
+    const { repo, root } = repository();
+    const taken = await branchedWorktree({ folder: repo, title: "Forwarded", root });
+    const merged = await branchedWorktree({ folder: repo, title: "Merged", root });
+    const idle = await branchedWorktree({ folder: repo, title: "Idle", root });
+    committed(taken.worktree, "code", { "src/one.ts": "one\n" });
+    git(repo, "merge", "--quiet", "--ff-only", taken.branch);
+    expect(await countOf(repo, taken)).toBe(0);
+    committed(merged.worktree, "code", { "src/two.ts": "two\n" });
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", merged.branch);
+    expect(await countOf(repo, merged)).toBe(1);
+    for (const { worktree } of [merged, idle]) git(worktree, "merge", "--quiet", "--ff-only", "main");
+    // The base moves on from where the two stand.
+    committed(repo, "on main", { "main.txt": "main\n" });
+    for (const each of [taken, merged, idle]) expect(await countOf(repo, each)).toBe(0);
+  });
+
+  it("goes on counting the commits the base took by a merge commit once a commit of records, more code or a merge of the base follows on the branch, and once the base took it again, and says from the first of them on that the base took one; and none with no trailer of those a base took by a fast-forward (S4, S9 of #590)", async () => {
+    const { repo, root } = repository();
+    const made = await branchedWorktree({ folder: repo, title: "Went on", root });
+    committed(repo, "on main", { "main.txt": "main\n" });
+    git(made.worktree, "merge", "--quiet", "--no-edit", "main");
+    committed(made.worktree, "code", { "src/one.ts": "one\n" });
+    committed(made.worktree, "more code", { "src/two.ts": "two\n" });
+    expect(await buildOf(repo, made)).toEqual({ count: 2, taken: false });
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", made.branch);
+    const counted = [await buildOf(repo, made)];
+    committed(made.worktree, "a step taken", { [`${DIRECTORY}/decisions.md`]: "taken\n" });
+    counted.push(await buildOf(repo, made));
+    committed(repo, "on main again", { "main.txt": "main, again\n" });
+    git(made.worktree, "merge", "--quiet", "--no-edit", "main");
+    counted.push(await buildOf(repo, made));
+    committed(made.worktree, "code after the merge", { "src/three.ts": "three\n" });
+    counted.push(await buildOf(repo, made));
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", made.branch);
+    counted.push(await buildOf(repo, made));
+    committed(made.worktree, "another step taken", { [`${DIRECTORY}/decisions.md`]: "taken twice\n" });
+    counted.push(await buildOf(repo, made));
+    expect(counted).toEqual([2, 2, 2, 3, 3, 3].map((count) => ({ count, taken: true })));
+    const forwarded = await branchedWorktree({ folder: repo, title: "Forwarded", root });
+    committed(forwarded.worktree, "code", { "src/four.ts": "four\n" });
+    git(repo, "merge", "--quiet", "--ff-only", forwarded.branch);
+    committed(forwarded.worktree, "a step taken", { [`${DIRECTORY}/decisions.md`]: "taken again\n" });
+    expect(await buildOf(repo, forwarded)).toEqual({ count: 0, taken: false });
+  });
+
+  it("says that the base took none of code that was taken back, of a branch it squashed and that merged the squash back, and of a branch whose records alone it took (S3, S5, S7 of #590)", async () => {
+    const { repo, root } = repository();
+    const back = await branchedWorktree({ folder: repo, title: "Taken back", root });
+    const squashed = await branchedWorktree({ folder: repo, title: "Squashed", root });
+    const recorded = await branchedWorktree({ folder: repo, title: "Recorded", root });
+    committed(back.worktree, "code", { "src/one.ts": "one\n" });
+    git(back.worktree, "revert", "--no-edit", "HEAD");
+    committed(repo, "on main", { "main.txt": "main\n" });
+    git(back.worktree, "merge", "--quiet", "--no-edit", "main");
+    expect(await buildOf(repo, back)).toEqual({ count: 2, taken: false });
+    committed(squashed.worktree, `code\n\nAICD-Routing: 1-item`, { "src/two.ts": "two\n" });
+    git(repo, "merge", "--quiet", "--squash", squashed.branch);
+    // The message git gives a squash: it quotes the commits' own, indented, so none of its lines is a trailer.
+    git(repo, "commit", "--quiet", "--no-edit");
+    git(squashed.worktree, "merge", "--quiet", "--no-edit", "main");
+    committed(squashed.worktree, "a step taken", { [`${DIRECTORY}/decisions.md`]: "taken\n" });
+    expect(await buildOf(repo, squashed)).toEqual({ count: 1, taken: false });
+    committed(recorded.worktree, "records", { [`${DIRECTORY}/routing.md`]: "routing\n" });
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", recorded.branch);
+    committed(recorded.worktree, "a step taken", { [`${DIRECTORY}/decisions.md`]: "taken\n" });
+    expect(await buildOf(repo, recorded)).toEqual({ count: 0, taken: false });
+  });
+
+  it("counts, where the branch's line stands on the base's own, the commits that name the work item in a routing trailer and change more than its records, and says that the base took them: after a fast-forward either way and once the branch went on; and no commit with no trailer, with another work item's or with the name in a sentence, nor any where there is no directory", async () => {
+    const { repo, root } = repository();
+    const taken = await branchedWorktree({ folder: repo, title: "Forwarded", root });
+    const idle = await branchedWorktree({ folder: repo, title: "Idle", root });
+    committed(taken.worktree, "records\n\nAICD-Routing: 1-item", { [`${DIRECTORY}/routing.md`]: "routing\n" });
+    committed(taken.worktree, "code\n\nAICD-Routing: 1-item\nCo-Authored-By: Someone <someone@owlery.invalid>", { "src/one.ts": "one\n" });
+    committed(taken.worktree, "code under the earlier key, on a folded line\n\nIADD-Routing:\n 1-item", { "src/two.ts": "two\n" });
+    committed(taken.worktree, "code with no trailer", { "src/three.ts": "three\n" });
+    committed(taken.worktree, "a sentence\n\nAICD-Routing: 1-item\n\nis what the trailer of this work says.", { "src/four.ts": "four\n" });
+    committed(taken.worktree, "another work item's\n\nAICD-Routing: 1-item-2", { "src/five.ts": "five\n" });
+    expect(await buildOf(repo, taken)).toEqual({ count: 5, taken: false });
+    git(repo, "merge", "--quiet", "--ff-only", taken.branch);
+    expect(await buildOf(repo, taken)).toEqual({ count: 2, taken: true });
+    committed(taken.worktree, "a step taken\n\nAICD-Routing: 1-item", { [`${DIRECTORY}/decisions.md`]: "taken\n" });
+    expect(await buildOf(repo, taken)).toEqual({ count: 2, taken: true });
+    expect(await buildOf(repo, taken, { directory: null })).toEqual({ count: 1, taken: false });
+    // Another work item's branch, brought up to a base that holds all of these before any code of its own.
+    git(idle.worktree, "merge", "--quiet", "--ff-only", "main");
+    expect(await buildOf(repo, idle, { directory: "agentory/threads/2-item" })).toEqual({ count: 0, taken: false });
+    committed(idle.worktree, "records", { "agentory/threads/2-item/routing.md": "routing\n" });
+    expect(await buildOf(repo, idle, { directory: "agentory/threads/2-item" })).toEqual({ count: 0, taken: false });
+    // A branch its base took by a merge commit, then brought up to it, keeps what its trailers name.
+    const merged = await branchedWorktree({ folder: repo, title: "Merged", root });
+    committed(merged.worktree, "code\n\nAICD-Routing: 3-item", { "src/six.ts": "six\n" });
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", merged.branch);
+    git(merged.worktree, "merge", "--quiet", "--ff-only", "main");
+    committed(merged.worktree, "more code", { "src/seven.ts": "seven\n" });
+    expect(await buildOf(repo, merged, { directory: "agentory/threads/3-item" })).toEqual({ count: 2, taken: true });
+    // Taken again by a merge commit, a commit that no trailer names is still told, beside those of the base's line that none names.
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", merged.branch);
+    committed(merged.worktree, "records", { "agentory/threads/4-item/decisions.md": "taken\n" });
+    expect(await buildOf(repo, merged, { directory: "agentory/threads/4-item" })).toEqual({ count: 1, taken: true });
+  });
+
+  it("starts one git process for a count where the base holds no commit after the base commit, one more where the branch merged its base, three once the base took the branch, five where it then went on, one more where the walk ends on the base's own line, and none where the branch holds no commit", async () => {
+    const { repo, root } = repository();
+    const made = await branchedWorktree({ folder: repo, title: "Traced", root });
+    const started = async (): Promise<string[]> => {
+      const head = commitOf(made.worktree, "HEAD");
+      const stands = await readOf(repo, made.baseCommit, head);
+      return (await traced(async () => void (await buildCommits(repo, made.baseCommit, head, stands, DIRECTORY)))).map((args) => args[0]!);
+    };
+    expect(await started()).toEqual([]);
+    committed(made.worktree, "code", { "src/one.ts": "one\n" });
+    expect(await started()).toEqual(["log"]);
+    committed(repo, "on main", { "main.txt": "main\n" });
+    expect(await started()).toEqual(["log"]);
+    git(made.worktree, "merge", "--quiet", "--no-edit", "main");
+    expect(await started()).toEqual(["log", "rev-list"]);
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", made.branch);
+    expect(await started()).toEqual(["rev-list", "log", "rev-list"]);
+    committed(made.worktree, "records", { [`${DIRECTORY}/decisions.md`]: "taken\n" });
+    expect(await started()).toEqual(["log", "rev-list", "rev-list", "log", "rev-list"]);
+    git(repo, "merge", "--quiet", "--no-ff", "--no-edit", made.branch);
+    git(made.worktree, "merge", "--quiet", "--ff-only", "main");
+    expect(await started()).toEqual(["rev-list", "log"]);
+  });
+
+  it("throws where git cannot give the commits: the base commit is not one, the repository is gone, or git did not count how far the base is", async () => {
     const { repo, root, base } = repository();
     const made = await branchedWorktree({ folder: repo, title: "Unread", root });
     const head = committed(made.worktree, "code", { "src/one.ts": "one\n" });
-    await expect(buildCommits(repo, "0".repeat(40), head, DIRECTORY)).rejects.toThrow(/0{40}/u);
-    await expect(buildCommits(join(base, "missing"), made.baseCommit, head, DIRECTORY)).rejects.toThrow();
+    const stands = await readOf(repo, made.baseCommit, head);
+    await expect(buildCommits(repo, "0".repeat(40), head, stands, DIRECTORY)).rejects.toThrow(/0{40}/u);
+    await expect(buildCommits(join(base, "missing"), made.baseCommit, head, stands, DIRECTORY)).rejects.toThrow();
+    // A base whose distance git did not count may hold the head, so no count is told.
+    await expect(buildCommits(repo, made.baseCommit, head, { ...stands, distance: null }, DIRECTORY)).rejects.toThrow("git did not say whether");
   });
 
-  it("counts signed commits as it counts others where the repository's git sets `log.showSignature`, whose check of each signature would stand where a commit opens", async () => {
+  it("counts signed commits as it counts others where the repository's git sets `log.showSignature`, whose check of each signature would be read as commits", async () => {
     const { repo, root, base } = repository();
     const made = await branchedWorktree({ folder: repo, title: "Signed", root });
     // An ssh key of the case's own, which signs each commit and which the repository's git checks each signature against.
@@ -486,6 +693,6 @@ describe("buildCommits", () => {
     const head = git(made.worktree, "rev-parse", "HEAD").trim();
     // The setting is on: git's own log prints each signature's check.
     expect(git(made.worktree, "log", "-1", "--format=%H", head)).toContain("Good \"git\" signature");
-    expect(await buildCommits(repo, made.baseCommit, head, DIRECTORY)).toBe(1);
+    expect(await countOf(repo, made)).toBe(1);
   });
 });
