@@ -127,8 +127,35 @@ export function request(): number {
 }
 
 /** The daemon's reason that the work item is held, as its lists now give it: null where nothing holds it, and undefined where the lists hold no such work item or come from a daemon of an earlier build, which sends none. */
-export function handHeldNow(workItemId: number): string | null | undefined {
+function handHeldNow(workItemId: number): string | null | undefined {
   return held.workItems.find((item) => item.id === workItemId)?.handHeld;
+}
+
+/** What held a work item as a read of it was asked, and whether that has changed since (`asksAgain`). */
+export interface HoldAtAsk {
+  handHeld: string | null | undefined;
+  moved: boolean;
+}
+
+/** What holds the work item now, for a read of it that is asked now. */
+export function holdAtAsk(workItemId: number): HoldAtAsk {
+  return { handHeld: handHeldNow(workItemId), moved: false };
+}
+
+/**
+ * Whether a read of a work item is to be asked again without the person,
+ * where `refused` says that its last ask was refused: once what holds the
+ * work item has changed since that ask, as where the worktree's folder went
+ * or came back (#1225, #2087). A part of a work item's view that keeps a
+ * refusal of such a read asks here each time it draws, and so at each list. A
+ * change seen while the ask was on its way is noted in `at`, so a refusal that
+ * arrives once the reason is back where it was is asked for again too. A new
+ * ask takes a new note, so at most one follows each refusal here, and what was
+ * read stands as it is.
+ */
+export function asksAgain(workItemId: number, at: HoldAtAsk, refused: boolean): boolean {
+  if (at.handHeld !== handHeldNow(workItemId)) at.moved = true;
+  return refused && at.moved;
 }
 
 export function byId<E extends HTMLElement = HTMLElement>(id: string): E {
