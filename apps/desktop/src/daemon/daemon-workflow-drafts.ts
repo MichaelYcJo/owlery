@@ -10,7 +10,7 @@ import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { DraftNamed, DraftReading } from "../shared/protocol-workflow-draft";
 import { recordsHead } from "./daemon-reads";
-import { standing } from "./diff-reads";
+import { standing, whileStanding } from "./diff-reads";
 import { pathNamed } from "./diff-request";
 import type { Held, RepositoryStore } from "./repositories";
 import { draftNamed, draftReading } from "./workflow-draft";
@@ -28,6 +28,8 @@ export interface WorkflowDraftsUses {
   isClosed: () => boolean;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Has the lists tell every client that the work item's folder is gone, and answers whether they say so (`diff-reads.ts#whileStanding`). */
+  tellGone: (held: Held) => boolean;
 }
 
 /** Why no reading is made in a daemon that was given no role bundle. */
@@ -66,7 +68,7 @@ export class WorkflowDraftsSubject {
     void answered.finally(() => this.reading.delete(answered));
   }
 
-  /** The answer to a request, which it throws the sentence of where it refuses it. */
+  /** The answer to a request, which it throws the sentence of where it refuses it, that of a worktree that is gone once the lists say so (`diff-reads.ts#whileStanding`, #1225). */
   private async answerTo(message: Extract<ClientMessage, { type: "readWorkflowDraft" }>): Promise<ServerMessage> {
     const { requestId, workItemId } = message;
     const held = this.uses.store.workItem(workItemId);
@@ -76,8 +78,12 @@ export class WorkflowDraftsSubject {
     if (named === null) throw new Error(notDraftSays(path));
     const { text } = message as { text: unknown };
     if (typeof text !== "string") throw new Error(NO_DRAFT);
-    standing(held.item.worktree);
-    return { type: "workflowDraft", requestId, workItemId, path, ...named, ...(await this.readingOf(held, named, text)) };
+    const { worktree } = held.item;
+    const reading = async (): Promise<DraftReading> => {
+      standing(worktree);
+      return this.readingOf(held, named, text);
+    };
+    return { type: "workflowDraft", requestId, workItemId, path, ...named, ...(await whileStanding(worktree, reading, () => this.uses.tellGone(held))) };
   }
 
   /** The loaders' reading of a draft against the commit at the head of the work item's branch, or why none was made: no role bundle, a head git cannot read, or a commit it cannot read. */

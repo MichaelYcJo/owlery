@@ -446,9 +446,9 @@ export class WorkItemsSubject {
     void this.queueChange({ workItem: message.id }, remove);
   }
 
-  /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can (`work-item-start.ts#whyNothingStarts`, which reads the folder last). */
-  whyNoRun(workItemId: number): string | null {
-    return whyNothingStarts(workItemId, this.store.workItem(workItemId)?.item, { archiving: this.archiving, deleting: this.deleting, removing: this.removing, folderStands: existsSync });
+  /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can (`work-item-start.ts#whyNothingStarts`, which reads the folder last, by `folderStands`). */
+  whyNoRun(workItemId: number, folderStands: (folder: string) => boolean = existsSync): string | null {
+    return whyNothingStarts(workItemId, this.store.workItem(workItemId)?.item, { archiving: this.archiving, deleting: this.deleting, removing: this.removing, folderStands });
   }
 
   /** The running sessions of the work items given: the panes whose process is alive, and the headless sessions that are working or wait for the machine. */
@@ -682,9 +682,9 @@ export class WorkItemsSubject {
     return { branchOwed: item.branch === null ? said : null, branchUnfinished: item.branch === null ? null : said };
   }
 
-  /** Why a person's hand act is held in the work item now (`hand-git-act.ts#handHeldWhy`), or null where none is. */
-  handHeldNow({ item }: Pick<Held, "item">): string | null {
-    return handHeldWhy(this.whyNoRun(item.id), () => this.whatRuns(item));
+  /** Why a person's hand act is held in the work item now (`hand-git-act.ts#handHeldWhy`), or null where none is, with whether its folder stands read by `folderStands` where one is given. */
+  handHeldNow({ item }: Pick<Held, "item">, folderStands?: (folder: string) => boolean): string | null {
+    return handHeldWhy(this.whyNoRun(item.id, folderStands), () => this.whatRuns(item));
   }
 
   /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it, and a pane's stage or its worktree's broad gate. */
