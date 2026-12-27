@@ -57,6 +57,12 @@ A change of these facts has to reach the list: `PrerequisitesSubject.readOf` hol
 request's state, and not the route or a pane, which the turn each 5 minutes then reads.
 ```
 
+```aicd
+verdict: fixed 7411e9ad9
+answer: The mark is read from the rule that gives the other work item its own line, and no fact is added to `Prerequisite`, which is not the paste-ready fix. The hold stores the ids of an issue's work items whose standing is `waiting` in `WaitedIssue.workItems`, and `line-state.ts#withLineStates`, which every list a client is sent goes through, sets `person` where none of them goes on. One goes on where its line is `working` or `waiting`, where its chain has `waits`, or where its line is `cleared`, its pull request is open and the person gave Owlery the merge (`pull-request-watch.ts#mergeChosen`). `mergeChosen` stands in place of `owesMerge`, since Owlery makes no merge a routing alone gives it. So a pane or a merge that changes shows in the next list and waits for no turn of the hold. What the replaced test handled: `merged`, `unheld`, `archived`, `closed`, `stopped`, `ended`, no work item and a ring keep the mark by the hold, held by the two cases of `prerequisite-hold.test.ts` that open "marks an issue as the person's" and "marks each issue that stands on a ring"; `waiting` with no mark is dropped as the defect. The four rows of the table, and the lines `lapsed` and `finished`, are held by `line-state.test.ts` "has a build that waits for a work item here wait for the person"; each way of going on by "keeps such a build at work while that one goes on"; and the first row in a daemon, with the merge the person's and then Owlery's, by `daemon-wait-word.test.ts` "waits for the person where the work item the build waits for is cleared". Commit dff816999 then took out a condition of `withLineStates` that decided nothing. H1, S13 and S15 of the frame, `docs/product.md` with its Korean edition, the changelog and the comments say it so. `trail/phases/phase-2.md` *Limits of what was built* held a sentence false of its own commit, the one this finding quotes, and 37f218699 corrects it. Its sentence "The state of the line and its text come from `Chain.waitsFor`, as the daemon stored it" was true of its commit and stays: at HEAD `withLineStates` adds the mark to the stored list. The command of the evidence still prints the row of `frame/design.md` *Statements of a rewritten fact*, which names the fact and leaves its bounds to H1; the row of `frame/plan.md` *Alternatives considered*, which states the choice and no bound; this record; and a form of the role bundle that speaks of a pull request. No mutant of this fix survived; the type checker holds the name in `repositories.ts`. Cases that drive another program: `apps/desktop/test/daemon-wait-word.test.ts` "waits for the person where the work item the build waits for is cleared": the inspection's commit stands on the list of one issue, shown reached by the wait on `waitsFor`, the state read stands on the inspection read, shown reached by the wait on `cleared`, the edit of the store stands on the daemon closed, shown reached by `close`, and the last read stands on the next daemon's read of the branch, shown reached by the second wait on `cleared`; `apps/desktop/test/daemon-wait-word.test.ts` "starts the chain once where the work left in the block merges after the word": the state read stands on the list of one issue, shown reached by the wait on `waitsFor`; `apps/desktop/test/prerequisites-turn.test.ts` "is asked for once a run that read the hold has ended": the list read stands on the run's read ended, shown reached by its promise; none in `apps/desktop/test/line-state.test.ts`, `apps/desktop/test/prerequisite-hold.test.ts`, `apps/desktop/test/chain-store.test.ts`: functions over given values.
+location: `apps/desktop/src/shared/line-state.ts`, `apps/desktop/src/daemon/daemon-clients.ts`, `apps/desktop/src/daemon/chain/store.ts`, `apps/desktop/src/daemon/repositories.ts`, `agentory/threads/1798312221-a-build-does-not-wait-for-an-issue-done-elsewhere/frame/design.md`
+```
+
 ### 2. Each five minutes, a build that waits runs git once for every record folder of every archived work item
 
 ```aicd
@@ -97,6 +103,12 @@ else this.searched.set(item.id, { ...found, at });
 
 An entry of a deleted work item has to go too, for example at `changed`. A case counts the calls of a second turn with several record folders on an archived work item's branch.
 
+```aicd
+verdict: fixed aacfb7caf
+answer: `issueOf` keeps what the search of a branch found, by the work item's id, while the branch stands at the commit it was read at, and compares it with the lists' issue at each read. The search stands in the body of `issueOf`, so no `searchedAt` was added. A deleted work item's entry goes at the next write of the store, and all of them once no chain rests on the hold. What the replaced lines handled, each kept: exactly one folder that names the branch, two that name it, which gives neither, a branch that is gone, a new commit on it, and a listing git fails in, held by `prerequisites-turn.test.ts` "asks git of the record folders on an archived work item's branch once"; a lists' issue that differs from the branch's, held by `daemon-prerequisites.test.ts` "takes an archived work item for the one of the issue its store names", red with the comparison taken out. One thing changed: a routing git fails to read now ends that search with nothing kept, where it was passed over before, so a failure is not kept as an answer. The same case counts no search in the second and third turn with several record folders on two archived work items' branches. Two mutants survived a first run, the branch that is gone and two folders that name one; f75f45390 and 12b1faa8f widen the case, and both are red. The mutants that keep an entry of a deleted work item or of a hold at rest were not run and change nothing but memory: no id is given twice, and an entry is read only at its own commit. `trail/phases/phase-1.md` now says that 4 calls hold for a branch with one record folder and that each further folder costs one more, which was true of its commit; at HEAD the search's part is paid once for each commit. The sentence of `trail/phases/phase-2.md` that opens "The hold reads the work items of issues the block does not name" gives those 4 calls at each read, and stays: at HEAD the search's calls among them come once for each commit of the branch. Cases that drive another program: `apps/desktop/test/prerequisites-turn.test.ts` "asks git of the record folders on an archived work item's branch once": each count and each sentence stands on the turn asked for having ended, shown reached by `settled`, inside `searches` or before the first read; `apps/desktop/test/daemon-prerequisites.test.ts` "builds the second once the first's pull request merged with a merge commit the base holds": the close and the creation stand on the listing held, which now names the branch's commit, each shown reached by the wait on `waiting` before it.
+location: `apps/desktop/test/prerequisites-turn.test.ts`, `apps/desktop/test/daemon-prerequisites.test.ts`, `agentory/threads/1798312221-a-build-does-not-wait-for-an-issue-done-elsewhere/trail/phases/phase-1.md`
+```
+
 ### 3. A pull request of another repository that closed the issue is named as one of this repository
 
 ```aicd
@@ -123,6 +135,11 @@ if (by.of !== undefined) return `${named} was closed on GitHub by the pull reque
 
 The cases of `issue-done.test.ts` and `prerequisite-hold.test.ts` each take one such closer. A commit of another repository can be a closer in the same way, and its `Commit` has a `repository` to ask for too.
 
+```aicd
+verdict: fixed 81580d844
+answer: The query asks the closer for its repository, a commit's as well as a pull request's, `Closing` carries it in `of` where it is not the issue's, and the wait says that the issue was closed on GitHub by the pull request or the commit of another repository, names that repository, and says that the base does not hold it. 0dc86f979 brought the last clause to the words of S5. The paste-ready fix gave `of` to a pull request alone. A base that does hold such a commit still ends the wait, since git is asked. The query was run once against GitHub on an open issue of this repository and gave no error; no answer that names a closer of another repository was read, which stays the row of *Not judged*. No mutant survived. Cases that drive another program: none in `apps/desktop/test/issue-done.test.ts`, `apps/desktop/test/prerequisite-hold.test.ts`: functions over given values.
+```
+
 ### 4. No case holds that the wait names a failed fetch for a commit GitHub gave
 
 ```aicd
@@ -141,6 +158,11 @@ Why it matters: the commit GitHub gives is often the first that makes the hold f
 renameSync(remote, `${remote}-gone`);
 await until(() => (chain()?.says.includes("which `origin/main` does not hold yet, since Owlery's fetch of it failed (") === true ? true : undefined), "the wait that says why the fetch failed");
 renameSync(`${remote}-gone`, remote);
+```
+
+```aicd
+verdict: fixed 0e51fd907
+answer: The lines of the finding stand in the case, whose title names the failed fetch. With the read of `fetchFailed` moved out of the loop, the case fails at the new wait. Cases that drive another program: `apps/desktop/test/daemon-issue-done.test.ts` "starts by itself, with no client connected": the remote moved away stands on the commit judged not held, shown reached by `rests` before it; the remote brought back stands on a turn whose fetch failed, shown reached by the wait on the sentence; the push stands on the remote brought back, the case's own act; the reads of the branch stand on the build ended, shown reached by `built`.
 ```
 
 ### 5. The rule that lists what the daemon calls `gh` for leaves out the read each five minutes
@@ -162,6 +184,11 @@ docs/architecture.ko.md, after "사람이 작업의 이슈를 고를 때 저장�
   구현이 어떤 이슈를 기다리는 동안 그 이슈가 끝났는지 읽는 데와,
 ```
 
+```aicd
+verdict: fixed 508a81662
+answer: Both editions list the read of whether an issue a build waits for is done, while the build waits. The command of the evidence still prints `docs/architecture.md:544`, whose list now goes on with that read.
+```
+
 ### 6. The changelog says that a build starts once the work is in its base, and a merge the base took back starts it too
 
 ```aicd
@@ -178,6 +205,11 @@ Why it matters: the probe merged a pull request that closes #7 into the base and
 ```
 
 If finding 1 is fixed, line 7 of the same file needs its sentence on "Working" to match.
+
+```aicd
+verdict: fixed 508a81662
+answer: The changelog names the merge that was taken back, with "Stop" for a build that has to wait. The last sentence of the paste-ready fix is narrowed: opening the issue again keeps the build waiting only before the build starts and where a pull request made elsewhere closed it, since the merge of a work item here ends the wait whatever GitHub gives. The sentence on "Working" came with 7411e9ad9. The nit is answered in the same commit: *Operational impact* of `frame/plan.md` names the read at a window's connection and at a read of the lists.
+```
 
 ## Confirmations
 
