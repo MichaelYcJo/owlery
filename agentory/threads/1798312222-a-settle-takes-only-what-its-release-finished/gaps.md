@@ -9,6 +9,13 @@ answerer: the broad run: phase 1 ran the files of the layers logic, process, dae
 state: open
 ```
 
+```aicd
+unverified: 2
+item: the files of the layer app, which read phase 2's change through the app's bundle and its role-bundle/
+answerer: the broad run: phase 2 ran the files of the layers logic, process, daemon and pty that `Tests reading paths` prints for it
+state: open
+```
+
 ## Not done
 
 - **A later part whose base names no commit the repository holds** has every round of its record counted, as at the base. `frame/design.md` *Cases left out* defers it with nothing owed: such a branch opens no pull request until its base reads, and the count is right again then.
