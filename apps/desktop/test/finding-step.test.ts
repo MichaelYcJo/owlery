@@ -44,7 +44,7 @@ describe("which step left for the person holds a finding", () => {
 
   it.each([KEPT_OPENS, KEPT_OUTSIDE_OPENS, FILES_OUTSIDE_OPENS, `\uFEFF${KEPT_OPENS}`])("is none where a role leaves an action whose words open as a finding's do, `%s`, by its answer or by the orchestrator's ruling, and the step keeps those words behind Owlery's (round 1)", (opens) => {
     const says = `${opens}run the migration before this merges.`;
-    const [left] = leftStepsOf(leavesBlock(says, "`make migrate`", "It writes to production."));
+    const { steps: [left] } = leftStepsOf(leavesBlock(says, "`make migrate`", "It writes to production."));
     const [ruled] = rulingsOf(rulingBlock(1, "step", null, "It writes to production.", { does: says, how: "`make migrate`" }), 1);
     if (left === undefined || ruled?.is !== "step") throw new Error("the answers hold no step");
     for (const step of [written({ ...left, by: "crafter" }), written({ ...ruled, by: "orchestrator" })]) {
@@ -54,6 +54,6 @@ describe("which step left for the person holds a finding", () => {
   });
 
   it("changes no word of an action that opens otherwise", () => {
-    expect(leftStepsOf(leavesBlock("Publish the page.", "`make`", "It leaves the machine."))[0]?.does).toBe("Publish the page.");
+    expect(leftStepsOf(leavesBlock("Publish the page.", "`make`", "It leaves the machine.")).steps[0]?.does).toBe("Publish the page.");
   });
 });

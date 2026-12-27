@@ -89,7 +89,7 @@ function handsOver(content: readonly string[], word: string, role: string): bool
 }
 
 /** A text as a sentence, with a full stop at its end where it holds no end of its own. */
-const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);
+export const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);
 
 /** The step a finding is kept as, from the lines of its block, handed over by `role`. */
 function stepOf(content: readonly string[], role: string): LeavesStep {

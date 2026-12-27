@@ -232,13 +232,13 @@ describe("a judgment of the route in a pane, where the worktree's routing holds 
     const routing = await on.refused();
     expect(await on.said(["owed"])).toEqual({ step: "route", built: true, left: "inspection", says: LEFT_ROUTE_SAYS });
     expect(existsSync(on.prompts)).toBe(false);
-    expect(await on.said(["route"])).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: routeJudgedSays("inspection", true, false) });
+    expect(await on.said(["route"])).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: routeJudgedSays("inspection", true, false), left: [] });
     expect([atHead(on.repo, PANE_ROUTING), judgments(on.repo), status(on.repo)]).toEqual([routing, 1, []]);
     expect(await on.said(["owed"])).toMatchObject({ step: "gate" });
 
     const handed = await pane();
     const kept = await handed.refused();
-    expect(await handed.said(["route", handed.answered("whole")])).toEqual({ recorded: "route", route: "inspection", commit: head(handed.repo), says: `${ANSWER_NOT_USED_SAYS} ${routeJudgedSays("inspection", true, false)}` });
+    expect(await handed.said(["route", handed.answered("whole")])).toEqual({ recorded: "route", route: "inspection", commit: head(handed.repo), says: `${ANSWER_NOT_USED_SAYS} ${routeJudgedSays("inspection", true, false)}`, left: [] });
     expect([atHead(handed.repo, PANE_ROUTING), judgments(handed.repo), status(handed.repo)]).toEqual([kept, 1, []]);
   });
 
