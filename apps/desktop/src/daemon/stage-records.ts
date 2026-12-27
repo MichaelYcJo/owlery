@@ -34,7 +34,7 @@ import { type ChainBase, batchesSince } from "./chain/standing";
 import { ChainStop, withheldSays } from "./chain/says";
 import { type StagePrompt, inspectionPrompt } from "./chain/prompts";
 import type { StageRefusals } from "./chain/answers";
-import { type Carried, type Standing, type Step, readFrom } from "./chain/step";
+import { type Carried, type Standing, type Step, baseWritten, readFrom } from "./chain/step";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -146,18 +146,19 @@ export async function recordFailed(place: Place, failure: Failure, inTurn: InTur
 
 /**
  * The `target:` line the verdict of an inspection owed at a standing carries:
- * the step's commit (`Standing.inspected`), then `against` and the base's
- * name joined with `@` to the commit it named when the standing was read
+ * the step's commit (`Standing.inspected`), then `against` and the word the
+ * record names the base by (`chain/step.ts#baseWritten`) joined with `@` to
+ * the commit the base stood at when the standing was read
  * (`inspection-records.ts#baseWord`).
  */
 function inspectionTarget(standing: Standing, step: Extract<Step, { is: "inspection" }>): string {
-  return `${step.commit} against ${baseWord(standing.base, standing.baseHead)}`;
+  return `${step.commit} against ${baseWord(baseWritten(standing), standing.baseHead)}`;
 }
 
 /**
  * The `target:` line an answer's verdict is recorded with where the prompt it
  * answers was written at an earlier reading of the records, as in a pane: the
- * line the answer holds, where it names the step's commit, the base's name
+ * line the answer holds, where it names the step's commit, the base's word
  * and a commit, whole, that the base now is or holds, since the base may have
  * gained commits while the inspector read; and otherwise the line a prompt
  * written now would give (`inspectionTarget`), which the answer is then
@@ -168,7 +169,7 @@ export async function answeredTarget(worktree: string, standing: Standing, step:
   const said = readInspection(answer).verdicts.at(-1);
   if (said === undefined || said.commit !== step.commit || standing.baseHead === null) return now;
   const { name, commit } = readBaseWord(said.base);
-  if (name !== standing.base || commit === null) return now;
+  if (name !== baseWritten(standing) || commit === null) return now;
   return (await heldCommit(worktree, commit, standing.baseHead)) === commit ? said.target : now;
 }
 
@@ -220,7 +221,7 @@ export async function answeredTarget(worktree: string, standing: Standing, step:
 export async function inspectionStage(place: Place, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase, carried: readonly Carried[] | null = null): Promise<{ prompt: StagePrompt; target: string; mayResume: MayResume | null }> {
   const { worktree, directory } = place;
   const target = inspectionTarget(standing, step);
-  // The base may gain a commit while the prompt is written, so each read below takes the commit the target names. A chain that reads the branch against another name than its target's, as where the line does not take the branch's name, reads that name.
+  // The base may gain a commit while the prompt is written, so each read below takes the commit the target names. A chain that reads the branch against another name than the standing's, as where that base is gone, reads that name.
   const against = base.reads === standing.base && standing.baseHead !== null ? standing.baseHead : base.reads;
   // An inspection that lapsed, which the newest verdict block names, hands the inspector the part that changed since its commit: the newest block's run is the one before this.
   const cleared = standing.clearedCommit;

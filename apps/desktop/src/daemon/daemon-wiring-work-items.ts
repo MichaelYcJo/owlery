@@ -38,6 +38,7 @@ export function wireWorkItems(root: Wiring): void {
     store: parts.store,
     ledger: parts.ledger,
     sessions: root.sessions,
+    paneAgents: parts.paneAgents,
     headless: root.headless,
     archiving: root.archiving,
     deleting: root.deleting,
