@@ -94,6 +94,13 @@ describe("a block of an answer that no reader takes (#2059 S6)", () => {
     expect(answerStepsOf(ASK, role).steps).toEqual([told(1, ASK_LINES, `Owlery takes no question from an answer of the ${role}`, role)]);
   });
 
+  it("is told once beside a finding: as a question where its first line asks, whatever lines of a finding stand under it, and not at all where it is the finding, however its key is spelt", () => {
+    const asks = block("asks: Which store?", "costs: stops", "where: `src/archive.ts:12`");
+    expect(answerStepsOf(asks, "framer").steps).toEqual([told(1, "Its lines: asks: Which store? / costs: stops / where: `src/archive.ts:12`", "Owlery takes no question from an answer of the framer", "framer")]);
+    const { steps } = answerStepsOf(metBlock("The archive loses a line.", "loses").replace("met:", "Met:"), "framer");
+    expect(steps.map(({ does }) => does)).toEqual(["File an issue for a finding outside this work: The archive loses a line."]);
+  });
+
   it("is not told where a reader takes it, or refuses it, whichever role hands it over", () => {
     for (const role of ["crafter", "proofer"]) expect(unreadSteps(`${ASK}\n${block("asks: Which store?")}`, role), role).toEqual([]);
     for (const role of ["framer", "crafter", "proofer", "orchestrator", "inspector"]) expect(unreadSteps(`${LEAVES}\n${block("leaves: Publish the page.")}`, role), role).toEqual([]);
