@@ -135,7 +135,16 @@ describe("a person's stop of a chain that waits for the work its build is built 
     await c.chain(1, "stopped");
   });
 
-  it("refuses a stop of a chain that waits for nothing, of one that runs and of a work item it does not hold, and leaves the chain as it stands (S11)", async () => {
+  it("refuses a stop on work whose pull request merged while its chain waited, with the merge, and leaves the chain as it stands (#2074, S7)", async () => {
+    const { c, worktree, stop, turned, storedChain, started } = await waiting(cleanups, { own: { ...MERGED, number: 12 } });
+    await turned();
+    const [at, chain] = [head(worktree), storedChain()];
+    expect(chain).toMatchObject({ state: "rested", waits: "prerequisites" });
+    expect(await stop()).toMatchObject({ type: "error", message: "Nothing was stopped: the work item's pull request #12 merged, so no chain of it waits to start." });
+    expect([storedChain(), c.workItem(1)?.chain, head(worktree), status(worktree), started]).toEqual([chain, chain, at, [], []]);
+  });
+
+  it("refuses a stop on a work item with no chain whose pull request merged, of a chain that runs and of a work item it does not hold, and leaves the chain as it stands (S11)", async () => {
     let finish = (): void => {};
     const building = new Promise<void>((resolve) => (finish = resolve));
     cleanups.push(() => finish());
@@ -145,7 +154,7 @@ describe("a person's stop of a chain that waits for the work its build is built 
         return builds(cwd, prompt);
       },
     });
-    expect(await stop(2)).toMatchObject({ type: "error", message: NOTHING_TO_STOP_SAYS });
+    expect(await stop(2)).toMatchObject({ type: "error", message: "Nothing was stopped: the work item's pull request #1 merged, so no chain of it waits to start." });
     expect(await stop(99)).toMatchObject({ type: "error", message: "no work item 99" });
     expect(await word([7, 8])).toMatchObject({ type: "done" });
     await until(() => (started.length > 0 ? true : undefined), "the build's session");

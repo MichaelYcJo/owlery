@@ -403,8 +403,10 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
       expect(secondRow(ended, undefined, false, 1), end).toEqual({ says: "machine", text: "Waiting for the machine (1 ahead)" });
       expect(secondRow({ ...ended, chain: chain("running", [STAGE]) }, undefined, false), end).toEqual({ says: "stage", text: "Proofer, round 2" });
       expect(secondRow({ ...ended, chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }, working, false), end).toEqual({ says: "state", text: "Running the tests" });
-      expect(secondRow({ ...ended, chain: chain("stopped", [STAGE], "The merge failed.") }, undefined, false), end).toEqual({ says: "chain", text: "The merge failed." });
-      expect(secondRow({ ...ended, chain: { ...chain("rested", [STAGE], "Merge ended at the usage limit of Work."), waits: "usage" } }, undefined, false), end).toEqual({ says: "chain", text: "Merge ended at the usage limit of Work." });
+      // The merge ended what the chain stopped at or waited for, so the row says no more of either (#2074).
+      const over = end === "merged" ? { says: "pull-request", text: "Merged" } : null;
+      expect(secondRow({ ...ended, chain: chain("stopped", [STAGE], "The merge failed.") }, undefined, false), end).toEqual(over ?? { says: "chain", text: "The merge failed." });
+      expect(secondRow({ ...ended, chain: { ...chain("rested", [STAGE], "Merge ended at the usage limit of Work."), waits: "usage" } }, undefined, false), end).toEqual(over ?? { says: "chain", text: "Merge ended at the usage limit of Work." });
     }
     expect(secondRow(ends[0]![1], undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Cleared again" });
     // A comment that came back lapses the inspection while the pull request's checks passed, and the way back runs until it clears again.

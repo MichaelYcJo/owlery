@@ -1,0 +1,98 @@
+// layer: app
+// A work item whose pull request merged after its chain stopped or waited, in
+// the built app (#2074, S1 and S6, the run on the real path). It starts the
+// app once, in the background, on a temporary repository whose store holds
+// three work items: one whose chain stopped and one whose build waits, each
+// with a merged pull request, and one whose chain stopped with none. The case
+// reads the lines, the bell and the views, and presses nothing that starts a
+// chain, so no agent runs. No case reaches GitHub: the daemon reads a merged
+// pull request no more, and the stand-in for `gh` answers each other read with
+// an error.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Chain } from "../src/shared/protocol-chain";
+import type { PullRequest } from "../src/shared/protocol-github";
+import { MARKER } from "../src/shared/protocol-repository";
+import { BuiltApp, STOP_MS } from "./built-app";
+import { crafterRouting, framedFiles } from "./chain-roles";
+import { commitAll, write } from "./chain-work-item";
+import { planNaming } from "./daemon-wait-cases";
+import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
+import { standIn } from "./stand-ins";
+
+const STOPPED = { id: 1, title: "Greet in the morning", records: "1798182901-greet-in-the-morning" };
+const WAITING = { id: 2, title: "Greet at noon", records: "1798182902-greet-at-noon" };
+const UNMERGED = { id: 3, title: "Greet in the evening", records: "1798182903-greet-in-the-evening" };
+const STOP_SAYS = "The build ended with an error.";
+
+describe("a work item whose pull request merged after its chain stopped or waited, in the built app", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+
+  /** What the work item's line in the inbox draws: the heading it stands under and its second row. */
+  const line = (id: number): Promise<{ heading: string | null; text: string }> =>
+    app.evaluate(`(() => {
+      const line = document.querySelector('#inbox-lines button[data-work-item="${String(id)}"]');
+      return { heading: line.closest("ul").previousElementSibling?.querySelector(".word")?.textContent ?? null, text: line.textContent };
+    })()`);
+  /** Opens the work item's view and gives its foot's sentence, the places of the two waits that stand, and the words of each button of the inspection's foot. */
+  const foot = async ({ id, title }: { id: number; title: string }): Promise<{ says: string; places: string[]; buttons: string[] }> => {
+    await app.click(`#repositories button[data-work-item="${String(id)}"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of ${title}`);
+    return app.evaluate(`(() => ({
+      says: document.getElementById("inspection-says").textContent,
+      places: ["view-wait", "view-usage-hold"].filter((id) => document.getElementById(id).checkVisibility()),
+      buttons: [...document.querySelectorAll("#view-inspection button, #view-wait button, #view-usage-hold button")].filter((each) => each.checkVisibility()).map((each) => each.textContent),
+    }))()`);
+  };
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    write(made.repo, "agentory/README.md", `${MARKER}\n`);
+    write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true" }, null, 2)}\n`);
+    commitAll(made.repo, "chore: add the place for work records");
+    const places: Parameters<typeof writeStore>[2][number][] = [];
+    for (const { id, title, records } of [STOPPED, WAITING, UNMERGED]) {
+      const at = await branchedWorktree({ folder: made.repo, title, root: made.root });
+      for (const [file, text] of Object.entries({ ...framedFiles(planNaming("#7")), "routing.md": crafterRouting(at.branch) })) write(at.worktree, `agentory/threads/${records}/${file}`, text);
+      commitAll(at.worktree, "chore: record the frame of the work item");
+      places.push({ id, title, createdAt: Date.now() - id * 60_000, worktree: at.worktree, baseCommit: at.baseCommit, baseBranch: at.baseBranch, branch: at.branch, ownsBranch: true });
+    }
+    const since = Date.now() - 60_000;
+    const stopped: Chain = { state: "stopped", says: STOP_SAYS, stages: [], since };
+    const chains = new Map<number, Chain>([[STOPPED.id, stopped], [WAITING.id, { state: "rested", says: "The build waits.", stages: [], since, waits: "prerequisites" }], [UNMERGED.id, stopped]]);
+    const merged = (number: number): PullRequest => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state: "merged", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: since, failure: null });
+    const writeRun = (runDir: string): void => {
+      mkdirSync(runDir, { recursive: true });
+      writeStore(runDir, made.repo, places);
+      const file = join(runDir, "repositories.json");
+      const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number }[] }[] };
+      for (const item of stored.repositories[0]?.workItems ?? []) Object.assign(item, { chain: chains.get(item.id), pullRequest: item.id === UNMERGED.id ? null : merged(10 + item.id) });
+      writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
+    };
+    const gh = standIn(join(made.base, "gh"), `echo "the case answers no call of gh: $*" >&2; exit 1`);
+    app = await BuiltApp.start({ OWLERY_WORKTREES: made.root }, { writeRun, gh });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+  }, 120_000);
+
+  afterAll(async () => {
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("lists both under Finished, and the bell counts the work item whose stopped chain has no merge alone (S1, S2)", async () => {
+    await app.click("#nav-inbox");
+    await app.until(`document.querySelectorAll("#inbox-lines button[data-work-item]").length === 3`, "the three lines");
+    const lines = [await line(STOPPED.id), await line(WAITING.id), await line(UNMERGED.id)];
+    expect(lines.map(({ heading }) => heading)).toEqual(["Finished", "Finished", "Needs you"]);
+    expect(lines.map(({ text }) => [text.includes("Merged"), text.includes(STOP_SAYS)])).toEqual([[true, false], [true, false], [false, true]]);
+    expect(await app.evaluate(`document.getElementById("bell-count").textContent`)).toBe("1");
+  });
+
+  it("says in the view why the chain stopped, and nothing of a wait, with no button that starts, continues or stops the chain (S6)", async () => {
+    expect(await foot(UNMERGED)).toEqual({ says: STOP_SAYS, places: [], buttons: ["Continue chain"] });
+    expect(await foot(STOPPED)).toEqual({ says: STOP_SAYS, places: [], buttons: [] });
+    expect(await foot(WAITING)).toEqual({ says: "", places: [], buttons: [] });
+  });
+});

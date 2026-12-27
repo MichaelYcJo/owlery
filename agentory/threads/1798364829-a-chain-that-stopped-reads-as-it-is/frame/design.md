@@ -100,7 +100,7 @@ git grep -nE "The hold on the usage limit|The wait of a chain|사용 한도의 �
 | `docs/design.md`, *Components and their states*, and `docs/design.ko.md`, *부분과 그 상태*, the rows "The hold on the usage limit" and "The wait of a chain" | rewritten |
 | `docs/design.md`, *Components and their states*, and `docs/design.ko.md`, *부분과 그 상태*, the row "A line of the inbox" | stands: it gives the order of the second row's texts, and the line's row picks among them |
 | `docs/design.ko.md`, *부분과 그 상태*, the row of the inspection's place | stands: its rule reads the merge already |
-| `apps/desktop/src/shared/line-state.ts`, the rows 3, 4, 9 and 11 of the rule, "`since` is, for rows 1, 2 and 4", and "where its chain stopped: the earliest of the times" | rewritten |
+| `apps/desktop/src/shared/line-state.ts`, the rows 3, 4, 7, 10, 11 and 13 of the rule, "`since` is, for rows 1, 2 and 4", and "where its chain stopped: the earliest of the times" | rewritten |
 | `apps/desktop/src/shared/line-state.ts`, "A work item whose chain stopped before its batch names a request", and `apps/desktop/src/shared/batch.ts`, "The request's work items that are not archived" | stands: they say which request a work item is in |
 | `apps/desktop/src/shared/notices.ts`, "The notifications for the chains that stopped since the lists" | rewritten |
 | `apps/desktop/src/renderer/view/usage-hold.ts`, "The place at a view's foot while the work item's chain rests"; `apps/desktop/src/renderer/view/wait.ts`, the comment of the place; `apps/desktop/src/renderer/view/facts.ts`, the comment of the chain's sentence at the foot | rewritten |

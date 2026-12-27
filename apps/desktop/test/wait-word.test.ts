@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { routeRows } from "../src/daemon/routing-declaration";
-import { NOTHING_TO_STOP_SAYS, NOT_WAITING_SAYS, looseSays, noCommitForWord, startWithoutAsked, startWithoutTurn, waitStopped, wordPaths, wordWritten } from "../src/daemon/wait-word";
+import { type WaitItem, NOTHING_TO_STOP_SAYS, NOT_WAITING_SAYS, looseSays, noCommitForWord, startWithoutAsked, startWithoutTurn, waitStopped, wordPaths, wordWritten } from "../src/daemon/wait-word";
 import type { WhatRuns } from "../src/daemon/word-tries";
 import type { Chain } from "../src/shared/protocol-chain";
 import { crafterRouting, planOf } from "./chain-roles";
@@ -38,10 +38,10 @@ describe("the word a client asks", () => {
 describe("whether the word is taken at its worktree's turn", () => {
   const IDLE: WhatRuns = { chain: false, works: false, paneStage: null };
   const resting: Chain = { state: "rested", says: "Waits.", stages: [], since: 1, waits: "prerequisites", waitsFor: waitsFor(7) };
-  type Item = { archivedAt: number | null; branch: string | null; chain: Chain | null };
+  type Item = WaitItem & { branch: string | null };
   /** The turn's answer for a work item that waits, with what the case changes. */
   const turn = (item: Partial<Item> = {}, more: { gone?: string; runs?: boolean; what?: Partial<WhatRuns>; held?: undefined } = {}) => {
-    const held = "held" in more ? undefined : { item: { archivedAt: null, branch: "feature", chain: resting, ...item } };
+    const held = "held" in more ? undefined : { item: { archivedAt: null, branch: "feature", chain: resting, pullRequest: null, ...item } };
     return { held, answer: startWithoutTurn({ whyNoRun: () => more.gone ?? null, workItem: () => held, chainRuns: () => more.runs ?? false, whatRuns: () => ({ ...IDLE, ...more.what }) }) };
   };
 
@@ -58,6 +58,16 @@ describe("whether the word is taken at its worktree's turn", () => {
     expect(turn({}, { held: undefined }).answer).toEqual({ refused: NOT_WAITING_SAYS });
     expect(turn({}, { runs: true }).answer).toEqual({ refused: NOT_WAITING_SAYS });
     expect(turn({ branch: null }).answer).toEqual({ refused: "Nothing was written: the work item has no branch yet." });
+  });
+
+  it("refuses a word on work whose pull request merged with the merge, first of every reason, and takes one whose pull request is open or closed (#2074, S7)", () => {
+    const merged = { pullRequest: { number: 12, state: "merged" as const } };
+    const refused = { refused: "Nothing was written: the work item's pull request #12 merged, so no build of it is left to start." };
+    const answers = [turn(merged), turn(merged, { gone: "the folder of work item 3 is gone: /w" }), turn({ ...merged, branch: null }), turn({ ...merged, chain: { ...resting, state: "stopped" } }), turn({ ...merged, chain: null }), turn(merged, { what: { works: true } })];
+    expect(answers.map(({ answer }) => answer)).toEqual(answers.map(() => refused));
+    // A chain that runs waits for nothing, and an archived work item is refused as one.
+    for (const item of [{ ...merged, chain: { ...resting, state: "running" as const } }, { ...merged, archivedAt: 5 }]) expect(turn(item).answer).toEqual({ refused: NOT_WAITING_SAYS });
+    for (const state of ["open", "closed"] as const) expect(turn({ pullRequest: { number: 12, state } }).answer, state).toMatchObject({ branch: "feature" });
   });
 
   it("refuses a word while a session works in the work item, a pane runs a stage of its chain or the worktree's gate runs (S5)", () => {
@@ -128,7 +138,7 @@ describe("a person's stop of a chain that waits", () => {
   const stages = [{ kind: "frame" }] as unknown as Chain["stages"];
   const onWork: Chain = { state: "rested", says: "The build waits.", stages, since: 1, waits: "prerequisites", waitsFor: waitsFor(7, 9) };
   const onRequest: Chain = { state: "rested", says: "The work item waits for its request's answers: Second.", stages, since: 1, waits: "request" };
-  const stop = (chain: Chain | null, more: { archivedAt?: number; runs?: boolean } = {}) => waitStopped({ archivedAt: more.archivedAt ?? null, chain }, more.runs ?? false, 50, DAY);
+  const stop = (chain: Chain | null, more: { archivedAt?: number; runs?: boolean; pullRequest?: WaitItem["pullRequest"] } = {}) => waitStopped({ archivedAt: more.archivedAt ?? null, chain, pullRequest: more.pullRequest ?? null }, more.runs ?? false, 50, DAY);
 
   it("stores the chain stopped with its stages and no mark of the rest, and says that a person stopped it, the day and what it waited for (S10)", () => {
     expect(stop(onWork)).toEqual({ state: "stopped", says: "A person stopped the chain on 2026-12-26. It waited for the work its build is built after: #7 and #9.", stages, since: 50, stoppedByPerson: true });
@@ -141,6 +151,14 @@ describe("a person's stop of a chain that waits", () => {
     for (const chain of [null, { ...onWork, waits: undefined }, { ...onWork, waits: "usage" as const }, { ...onWork, state: "running" as const }, { ...onRequest, state: "stopped" as const }]) expect(stop(chain), JSON.stringify(chain)).toEqual(refused);
     for (const chain of [onWork, onRequest]) expect([stop(chain, { runs: true }), stop(chain, { archivedAt: 3 })]).toEqual([refused, refused]);
     expect(waitStopped(undefined, false, 50, DAY)).toEqual(refused);
+  });
+
+  it("refuses a stop on work whose pull request merged with the merge, and takes one whose pull request is open or closed (#2074, S7)", () => {
+    const merged = { number: 12, state: "merged" as const };
+    const refused = { refused: "Nothing was stopped: the work item's pull request #12 merged, so no chain of it waits to start." };
+    for (const chain of [onWork, onRequest, { ...onWork, waitsFor: undefined }]) expect(stop(chain, { pullRequest: merged })).toEqual(refused);
+    expect([stop(onWork, { pullRequest: merged, archivedAt: 3 }), stop({ ...onWork, state: "running" }, { pullRequest: merged, runs: true })]).toEqual([{ refused: NOTHING_TO_STOP_SAYS }, { refused: NOTHING_TO_STOP_SAYS }]);
+    for (const state of ["open", "closed"] as const) expect(stop(onWork, { pullRequest: { ...merged, state } }), state).toMatchObject({ state: "stopped" });
   });
 });
 

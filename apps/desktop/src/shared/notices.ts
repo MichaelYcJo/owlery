@@ -17,9 +17,9 @@ import { mergeLeftNotifications } from "./merge-left";
 import { type CommentEvent, type FailedCheck, INSPECTION_CHECK, type PublishedDraft, type PullRequest } from "./protocol-github";
 import type { Repository } from "./protocol-repository";
 import type { AgentState, PaneKindInfo, SessionInfo } from "./protocol-sessions";
-import type { WorkItem } from "./protocol-work-item";
+import type { LineWhy, WorkItem } from "./protocol-work-item";
 import { readyRequests } from "./ready-requests";
-import { chainOf, parkedWith, pullRequestOf } from "./work-item-reads";
+import { chainOf, endingMerge, parkedWith, pullRequestOf } from "./work-item-reads";
 import { checkFailedSays, INSPECTION_LAPSED, stateHeading, tabLabel } from "./words";
 
 /** What a click on a notice opens: the window alone, a work item's view, with the pane `pane` in front of it where one is named, or the question screen at a request. */
@@ -183,14 +183,16 @@ export function parkNotifications(before: readonly WorkItem[], workItems: readon
  * not hold with a stopped chain. It is titled with the work item's title
  * and says what a waiting pane's notification says. None is given for a chain
  * a person stopped (`Chain.stoppedByPerson`), who pressed it themselves, for a
- * work item whose notifications are muted, nor for `inFront`, the work item
+ * work item whose pull request merged, whose stop asks nothing of the person
+ * (`work-item-reads.ts#endingMerge`) and whose merge tells of itself
+ * (`pullRequestNotifications`), for a work item whose notifications are muted, nor for `inFront`, the work item
  * whose view is in front of a focused window. An archived work item is not
  * among `workItems`, so none is given for one.
  */
 export function chainNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], inFront: number | undefined): { workItemId: number; title: string; body: string }[] {
   const held = new Set(before.filter((workItem) => chainOf(workItem)?.state === "stopped").map((workItem) => workItem.id));
   return workItems
-    .filter((workItem) => chainOf(workItem)?.state === "stopped" && chainOf(workItem)?.stoppedByPerson !== true && !held.has(workItem.id) && !workItem.muted && workItem.id !== inFront)
+    .filter((workItem) => chainOf(workItem)?.state === "stopped" && chainOf(workItem)?.stoppedByPerson !== true && endingMerge(workItem) === null && !held.has(workItem.id) && !workItem.muted && workItem.id !== inFront)
     .map((workItem) => ({ workItemId: workItem.id, title: workItem.title, body: stateHeading("waiting") }));
 }
 
@@ -216,6 +218,24 @@ export function lapseNotifications(before: readonly WorkItem[], workItems: reado
 
 /** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's, whose merge may wait for a release (`line-state.ts#lineState`, rows 18 to 24). */
 const BRANCH_ROWS: readonly string[] = ["checks", "check", "merged", "closed", "release", "cleared", "pull-request"];
+
+/** The rows of that rule that a chain or a request gives and a merge ends (`line-state.ts#lineState`, rows 3, 4, 7, 10, 11 and 13). */
+const ENDED_ROWS: readonly string[] = ["request", "stopped", "prerequisites", "usage", "framing"] satisfies LineWhy[];
+
+/**
+ * Whether the merge of a work item's pull request is told now though the pull
+ * request read finished before, because the chain or the request held the
+ * line then, `why` being the row that gave it: a chain of `earlier` that ran,
+ * from before the merge was read, or a row a merge ends. One told is told no
+ * more: a chain that stops later on merged work ran in none of the lists
+ * between, and a chain that began to run after the merge was read, as where
+ * its start crossed that read, began on a line that already read merged.
+ */
+function mergeHeldBack(earlier: WorkItem, why: string | null, merged: PullRequest): boolean {
+  const chain = chainOf(earlier);
+  if (chain?.state === "running") return chain.since <= merged.readAt;
+  return why !== null && ENDED_ROWS.includes(why);
+}
 
 /** The failed-check events of `pullRequest` that `was`, the work item's pull request as the lists held it before, did not hold: an event is the same while its check's name, its head and its `since` are (`protocol-github.ts#FailedCheck`), so a later run of the check at the same head is told. */
 function newFailures(pullRequest: PullRequest, was: PullRequest | null): FailedCheck[] {
@@ -265,7 +285,10 @@ export function writingSays(events: readonly Pick<CommentEvent, "author">[]): st
  *   (`line-state.ts#lineStateOf`), comes from one of `BRANCH_ROWS`, and the
  *   state the pull request gives (`line-state.ts#pullRequestRow`) is
  *   finished and is not the state the work item's pull request gave in
- *   `before`. A pull request that opens is one that finishes. It says that
+ *   `before`. A pull request that opens is one that finishes. A merge is told
+ *   too where the state in `before` was finished already but the chain or the
+ *   request held the line there (`mergeHeldBack`), so the merge and the end of
+ *   the chain it ended are told once, whichever the lists carry first. It says that
  *   state's heading, as a pane's notification says it. None is given while
  *   the inspection the branch's head holds lapsed, since the inspection
  *   gives the line then and raised its own notification when it lapsed
@@ -299,8 +322,9 @@ export function pullRequestNotifications(before: readonly WorkItem[], workItems:
     if (pullRequest === null) return [];
     const earlier = before.find((item) => item.id === workItem.id);
     const why = lineStateOf(workItem, workItems, sessions, paneKinds).why;
+    const whyBefore = earlier ? lineStateOf(earlier, before, sessions, paneKinds).why : null;
     const cleared = workItem.cameBack?.cleared ?? null;
-    const ending = wayBackEnds(earlier, earlier ? lineStateOf(earlier, before, sessions, paneKinds).why : null, workItem, why);
+    const ending = wayBackEnds(earlier, whyBefore, workItem, why);
     const ends = ending && workItem.cameBack && endsTold.get(workItem.id) !== cleared ? workItem.cameBack : null;
     if (ends !== null && cleared !== null) endsTold.set(workItem.id, cleared);
     if (workItem.muted || workItem.id === inFront) return [];
@@ -313,7 +337,8 @@ export function pullRequestNotifications(before: readonly WorkItem[], workItems:
     if (ending) return ends === null ? changed : [...changed, told(clearedAgainSays(ends))];
     const gives = pullRequestRow(pullRequest).is;
     if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return changed;
-    return was !== null && pullRequestRow(was).is === gives ? changed : [...changed, told(stateHeading(gives))];
+    const heldBack = earlier !== undefined && why === "merged" && mergeHeldBack(earlier, whyBefore, pullRequest);
+    return was !== null && pullRequestRow(was).is === gives && !heldBack ? changed : [...changed, told(stateHeading(gives))];
   });
 }
 

@@ -24,6 +24,7 @@
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain } from "../shared/protocol-chain";
+import { endingMerge } from "../shared/work-item-reads";
 import type { AccountStore } from "./accounts";
 import { restartStopped } from "./chain-restart";
 import type { QueueChange } from "./change-queue";
@@ -209,7 +210,9 @@ export class UsageHoldSubject {
    * the run it starts reads the hold, and the run's end takes it out, or
    * keeps it for the next run (`usage-hold.ts#pastHoldAfter`). It answers `done`
    * once the chain is stored `running`, and an `error` with the sentence,
-   * nothing started and nothing written, where the chain does not rest on
+   * nothing started and nothing written, where the work item's pull request
+   * merged (`work-item-reads.ts#endingMerge`, the reading the window draws the
+   * place of "Start now" by), where the chain does not rest on
    * the hold (`NOT_HELD_SAYS`) and where the start is refused. A press whose
    * turn comes after the daemon's close is answered with nothing.
    */
@@ -218,6 +221,8 @@ export class UsageHoldSubject {
     this.queueChange({ workItem: workItemId }, async () => {
       if (typeof workItemId !== "number") throw new Error("The press names no work item.");
       const item = this.store.workItem(workItemId)?.item;
+      const merged = item?.archivedAt === null ? endingMerge(item) : null;
+      if (merged !== null) throw new Error(`The work item's pull request #${String(merged.number)} merged, so no step of its route is left to run.`);
       if (item === undefined || !restsOnHold(item) || this.chains.has(workItemId)) throw new Error(NOT_HELD_SAYS);
       this.chainStage.pastHold.set(workItemId, "press");
       try {

@@ -7,6 +7,8 @@
 // writes, commits, starts a chain or sends a message: the subject keeps each
 // of those acts, and their order.
 import type { Chain } from "../shared/protocol-chain";
+import type { PullRequest } from "../shared/protocol-github";
+import { endingMerge } from "../shared/work-item-reads";
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
 import { cutText, joinedWithAnd } from "./daemon-text";
 import { ROUTING_FILE } from "./decision-record";
@@ -41,8 +43,20 @@ export function startWithoutAsked(message: { workItemId: unknown; issues: unknow
   return { workItemId, issues: [...new Set(named)], grounds: said };
 }
 
+/** A work item as a word on its chain's wait reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
+export interface WaitItem {
+  archivedAt: number | null;
+  chain: Chain | null;
+  pullRequest: Pick<PullRequest, "number" | "state"> | null;
+}
+
+/** The number of the pull request whose merge ended a work item's wait (`work-item-reads.ts#endingMerge`), the reading the window draws the place of the wait by, or null where none did, and for an archived work item, which each word refuses as archived. */
+function mergedNumber(item: WaitItem | undefined): number | null {
+  return item?.archivedAt === null ? (endingMerge(item)?.number ?? null) : null;
+}
+
 /** What the word's turn reads of its work item, each where `startWithoutTurn` asks for it. */
-export interface WaitTurnReads<H extends { item: { archivedAt: number | null; branch: string | null; chain: Chain | null } }> {
+export interface WaitTurnReads<H extends { item: WaitItem & { branch: string | null } }> {
   /** Why nothing runs in the work item now, or null where something can (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), which names an id the store lists none under. */
   whyNoRun: () => string | null;
   /** The work item with its repository, as the store holds it now. */
@@ -55,8 +69,9 @@ export interface WaitTurnReads<H extends { item: { archivedAt: number | null; br
 
 /**
  * Whether a word is taken now, with the work item and its branch. It refuses
- * with the first of these that holds: nothing can run in the work item, with
- * why; its chain does not rest on the work its build is built after, or a run
+ * with the first of these that holds: the work item's pull request merged
+ * and its chain does not run, which leaves no build to start and no branch to
+ * write into; nothing can run in the work item, with why; its chain does not rest on the work its build is built after, or a run
  * of it stands (`prerequisite-hold.ts#restsOnWork`, the test the hold's own
  * turn takes a chain by); the work item has no branch; and what holds a change
  * of the work item's route holds (`word-tries.ts#owedWaits`), a working
@@ -64,10 +79,12 @@ export interface WaitTurnReads<H extends { item: { archivedAt: number | null; br
  * the word's turn and again after its last read of git, since each can change
  * while git answers.
  */
-export function startWithoutTurn<H extends { item: { archivedAt: number | null; branch: string | null; chain: Chain | null } }>(reads: WaitTurnReads<H>): Refused | { held: H; branch: string; chain: Chain } {
+export function startWithoutTurn<H extends { item: WaitItem & { branch: string | null } }>(reads: WaitTurnReads<H>): Refused | { held: H; branch: string; chain: Chain } {
+  const held = reads.workItem();
+  const merged = mergedNumber(held?.item);
+  if (merged !== null) return { refused: `${NOTHING_WRITTEN}: the work item's pull request #${String(merged)} merged, so no build of it is left to start.` };
   const gone = reads.whyNoRun();
   if (gone !== null) return { refused: `${NOTHING_WRITTEN}: ${gone}.` };
-  const held = reads.workItem();
   const chain = held?.item.chain ?? null;
   if (held === undefined || chain === null || !restsOnWork(held.item) || reads.chainRuns()) return { refused: NOT_WAITING_SAYS };
   const { branch } = held.item;
@@ -168,10 +185,13 @@ export const NOTHING_TO_STOP_SAYS = "Nothing was stopped: the chain waits neithe
  * (`Chain.stoppedByPerson`) and no mark of the rest, so neither hold's turn
  * finds it. Its sentence says that a person stopped it, the day, and what it
  * waited for: each issue of `Chain.waitsFor`, or what the request's hold
- * said. What works in the worktree is not asked, since the stop writes the
+ * said. A stop of a chain whose work item's pull request merged is refused
+ * with that, since the end of its wait starts nothing. What works in the worktree is not asked, since the stop writes the
  * store alone and no session reads the chain there.
  */
-export function waitStopped(item: { archivedAt: number | null; chain: Chain | null } | undefined, runs: boolean, now: number, day: string): Refused | Chain {
+export function waitStopped(item: WaitItem | undefined, runs: boolean, now: number, day: string): Refused | Chain {
+  const merged = mergedNumber(item);
+  if (merged !== null) return { refused: `Nothing was stopped: the work item's pull request #${String(merged)} merged, so no chain of it waits to start.` };
   const chain = item?.chain ?? null;
   if (item === undefined || chain === null || runs || item.archivedAt !== null) return { refused: NOTHING_TO_STOP_SAYS };
   const onWork = restsOnWork(item);
