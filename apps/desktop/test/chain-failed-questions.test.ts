@@ -134,7 +134,7 @@ describe("the questions of a stage that failed (#2009)", () => {
       const stopped = await c.chain(1, "stopped");
       expect(stopped.says).toBe(`${cut.is === "build" ? "The build of phase 1" : "The fix pass of round 1"} failed: ${OUTSIDE}.`);
       expect([alone(worktree), askedIn(loose(worktree)), existsSync(keptAt(runDir))]).toEqual([[], [STORE], false]);
-      expect(logged).toHaveBeenLastCalledWith(expect.stringMatching(/^what a failed stage of work item 1 asked or changed on the machine was not committed to its record: .*the hook refuses/u));
+      expect(logged).toHaveBeenLastCalledWith(expect.stringMatching(/^what a failed stage of work item 1 left for the person, asked or changed on the machine was not committed to its record: .*the hook refuses/u));
       rmSync(join(worktree, LOOSE));
       expect(await c.startChain(1)).toBe("done");
       let from = stopped.stages.length;
