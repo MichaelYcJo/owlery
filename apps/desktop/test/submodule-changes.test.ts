@@ -21,7 +21,7 @@ import { commitInspection } from "./chain-roles";
 import { DIRECTORY, NAME } from "./chain-work-item";
 import { cleanups } from "./chain-command-cases";
 import { git, temporaryRepository } from "./repositories";
-import { SUB, adds, commits, gitDirectory, library, plants, put } from "./submodule-worktrees";
+import { SUB, adds, commits, gitDirectory, initializes, library, plants, put } from "./submodule-worktrees";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -105,7 +105,8 @@ describe("the chain", () => {
     const on = await commandOn(cleanups);
     adds(on.repo, library(cleanups));
     const refused = (path: string, inside = "") => ({ code: 1, out: "", err: `The worktree holds a change no commit holds, at ${path}. A round reads a committed tree: commit the change or remove it first.${inside}\n` });
-    const inside = " It stands in the submodule sub: commit it there, or have git ignore the new files a build writes there with `git config submodule.sub.ignore untracked`.";
+    // The command that has the chain pass over new files does not hide this one, so the refusal names none.
+    const inside = " It stands in the submodule sub: commit it there, or take the change back.";
     put(on.repo, "sub/a.txt", "changed\n");
     expect(await on.run(["start"])).toEqual(refused("sub/a.txt", inside));
     expect(existsSync(join(on.repo, "agentory/threads"))).toBe(false);
@@ -115,15 +116,49 @@ describe("the chain", () => {
     expect(await on.said(["start"])).toMatchObject({ step: "start", declared: true });
   });
 
-  it("starts beside a build's new file in a submodule once the command its refusal names was run", async () => {
+  /** The checkout of a chain command whose submodule `sub`, which git names `the library's`, holds a submodule `in` of its own, both made ready, with what a refused start adds to its sentence and the command that names. */
+  const nested = async () => {
     const on = await commandOn(cleanups);
-    adds(on.repo, library(cleanups), SUB, "--name", "the library's");
-    put(on.repo, "sub/x.o");
-    const { err } = await on.run(["start"]);
-    const command = /`(git config .*)`\.\n$/u.exec(err)?.[1] ?? "";
-    expect(command).toBe("git config 'submodule.the library'\\''s.ignore' untracked");
-    execFileSync("/bin/sh", ["-c", command], { cwd: on.repo });
-    expect(await on.said(["start"])).toMatchObject({ step: "start", declared: true });
+    const lib = library(cleanups);
+    adds(lib, library(cleanups), "in");
+    adds(on.repo, lib, SUB, "--name", "the library's");
+    initializes(on.repo);
+    const refusal = async () => /remove it first\.(.*)\n$/u.exec((await on.run(["start"])).err)?.[1];
+    return { ...on, refusal, runs: (command: string) => execFileSync("/bin/sh", ["-c", command], { cwd: on.repo }) };
+  };
+  const COMMAND = "git config 'submodule.the library'\\''s.ignore' untracked";
+  const PASSES = ` Or run \`${COMMAND}\`, and the chain passes over each new file in sub, your own among them, in every work item of the repository.`;
+
+  it.each([
+    ["sub/x.o", " It stands in the submodule sub: commit it there."],
+    ["sub/in/x.o", " It stands in the submodule sub/in: commit it there, and then in each submodule around it, up to sub."],
+  ])("starts beside the new file %s of a submodule once the command its refusal names was run", async (path, commit) => {
+    const { repo, refusal, runs, said } = await nested();
+    put(repo, path);
+    expect(await refusal()).toBe(`${commit}${PASSES}`);
+    runs(COMMAND);
+    expect(await said(["start"])).toMatchObject({ step: "start", declared: true });
+  });
+
+  it("starts once a file of a submodule inside another is committed there, in the one around it and in the worktree, as its refusals say", async () => {
+    const { repo, refusal, said } = await nested();
+    put(repo, "sub/in/a.txt", "changed\n");
+    expect(await refusal()).toBe(" It stands in the submodule sub/in: commit it there, and then in each submodule around it, up to sub, or take the change back.");
+    for (const [folder, next] of [["sub/in", " It stands in the submodule sub: commit it there, or take the change back."], ["sub", ""]] as const) {
+      commits(join(repo, folder), "a change of the library");
+      expect(await refusal()).toBe(next);
+    }
+    commits(repo, "the library's change");
+    expect(await said(["start"])).toMatchObject({ step: "start", declared: true });
+  });
+
+  it("says of a person's file in the folder of a submodule that was not made ready that no commit there holds it, and starts once the command was run", async () => {
+    const { repo, refusal, runs, said } = await nested();
+    git(join(repo, SUB), "submodule", "--quiet", "deinit", "--force", "in");
+    put(repo, "sub/in/notes.txt");
+    expect(await refusal()).toBe(` It is a folder in the submodule sub, and a commit there holds none of its files: move them out.${PASSES}`);
+    runs(COMMAND);
+    expect(await said(["start"])).toMatchObject({ step: "start", declared: true });
   });
 
   it("runs no broad gate on a worktree whose submodule holds a changed file, and names the file (C1)", async () => {
