@@ -39,7 +39,7 @@ describe("the findings Owlery weighs itself (S5)", () => {
     expect(weighingSplit(unplaced, [1], DIRECTORY, true)).toEqual({ owlery: [], asked: [1], others: [] });
   });
 
-  it("sends each `should` to a follow-up issue on a route with no inspection where no other finding is open, one in the records among them, and has the orchestrator asked about each where one is", () => {
+  it("puts each `should` off to the person on a route with no inspection where no other finding is open, one in the records among them, and has the orchestrator asked about each where one is", () => {
     expect(split({ 1: ["should", "feature.txt:1"], 2: ["should", PLAN] }, false)).toEqual({ owlery: [[1, "follow-up"], [2, "follow-up"]], asked: [], others: [] });
     expect(split({ 1: ["should", "feature.txt:1"], 2: ["should", PLAN], 3: ["must", "feature.txt:3"] }, false)).toEqual({ owlery: [], asked: [1, 2], others: [3] });
   });
@@ -47,7 +47,7 @@ describe("the findings Owlery weighs itself (S5)", () => {
   it("names in its grounds why nothing is left to judge", () => {
     const grounds = (inspects: boolean) => weighingSplit(findings({ 1: ["should", PLAN] }), [1], DIRECTORY, inspects).owlery.map((each) => each.grounds);
     expect(grounds(true)).toEqual(["a `should` located in the work item's records alone, whose fix owes no review round; Owlery gives it to the fix pass."]);
-    expect(grounds(false)).toEqual(["a `should` in a round that leaves no other finding open, on a route with no inspection, where every fix owes a review round; Owlery leaves the person the step that files it."]);
+    expect(grounds(false)).toEqual(["a `should` in a round that leaves no other finding open, on a route with no inspection, where every fix owes a review round; Owlery leaves it to the person, sorted by what it costs."]);
   });
 });
 
@@ -73,9 +73,10 @@ describe("the weighing's prompt", () => {
       "```aicd",
       "settles: <the finding's number> <fix or follow-up>",
       "grounds: <on one line: under fix, how the finding is fixed and why that fix buys no round of its own; under follow-up, what its fix would take and which clause of a small change it does not meet>",
+      "costs: <under follow-up alone, what the finding costs a person who meets it as it stands, in one word as contract rule 25 says them: loses, stops, misstates, exposes, convenience or unsettled>",
       "```",
       "",
-      "Owlery records your weighing as one decision made without asking. It closes each `follow-up` finding `deferred decision <id>` in the round's record, leaves the person one step that files a follow-up issue for each, and gives the fix pass each `fix` finding with your grounds. Write no file and run no command: read the files of that worktree.",
+      "Owlery records your weighing as one decision made without asking. It closes each `follow-up` finding `deferred decision <id>` in the round's record, leaves the person one step that files an issue for each, but for those that cost a `convenience`, which a step of their own keeps in the work item's list, and gives the fix pass each `fix` finding with your grounds. Write no file and run no command: read the files of that worktree.",
       "",
     ]);
     expect(givenWeighing(shown)).toEqual({ round: 2, asked: [2, 3], others: [1] });
@@ -121,6 +122,15 @@ describe("the reading of a weighing's answer (H2)", () => {
       { finding: 2, settles: "fix", grounds: "One line." },
       { finding: 3, settles: "follow-up", grounds: "It needs a stored field." },
     ]);
+  });
+
+  it("takes the cost of a finding sent on in one word, and none where the block says no word of the list or none, or fixes the finding, and refuses none of those (#2015 H5, S17)", () => {
+    const costs = (block: string): unknown => weighingOf(block, [2]).map((each) => ("costs" in each ? each.costs : "none"));
+    for (const word of ["loses", "stops", "misstates", "exposes", "convenience", "unsettled"]) expect(costs(settlementBlock(2, "follow-up", "It needs a stored field.", word)), word).toEqual([word]);
+    for (const other of ["minor", "`loses`", "loses, stops", "Convenience"]) expect(costs(settlementBlock(2, "follow-up", "It needs a stored field.", other)), other).toEqual(["none"]);
+    expect(costs(settlementBlock(2, "follow-up"))).toEqual(["none"]);
+    for (const settles of ["follow-up", "fix"]) for (const other of ["costs:", "costs: ", "costs: loses\ncosts: loses", "costs: loses\ncosts: convenience"]) expect(costs(settlementBlock(2, settles, "One line.", "loses").replace("costs: loses", other)), `${settles} ${other}`).toEqual(["none"]);
+    expect(costs(settlementBlock(2, "fix", "One line.", "loses"))).toEqual(["none"]);
   });
 
   it("refuses another value, a finding the prompt does not ask, a finding named twice and an asked finding with no block, naming the finding (S7)", () => {

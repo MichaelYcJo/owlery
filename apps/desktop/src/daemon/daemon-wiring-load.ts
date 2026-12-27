@@ -53,7 +53,7 @@ export function wireLoad(root: Wiring): void {
     words: root.words,
     wordCommits: root.wordCommits,
     isClosed: root.isClosed,
-    workItems: { whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId), works: (workItemId) => parts.workItems.works(workItemId), workItemOf: (held) => parts.workItems.workItemOf(held), paneStageOf: (item) => parts.workItems.paneStageOf(item) },
+    workItems: { whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId), paneAgentWorks: (workItemId) => parts.workItems.paneAgentWorks(workItemId), works: (workItemId) => parts.workItems.works(workItemId), workItemOf: (held) => parts.workItems.workItemOf(held), paneStageOf: (item) => parts.workItems.paneStageOf(item) },
     accountsSubject: parts.accountsSubject,
     heldWithoutFolder: (held) => parts.record.heldWithoutFolder(held),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),

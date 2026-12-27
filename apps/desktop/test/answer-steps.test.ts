@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { answerStepsOf, signedGrounds } from "../src/daemon/chain/answer-steps";
 import { asksOf } from "../src/daemon/chain/answers";
-import { followUpStep } from "../src/daemon/chain/settlement";
+import { putOffSteps } from "../src/daemon/chain/settlement";
 import { readDecisionRecord, withStep } from "../src/daemon/decision-record-text";
 import { stageChange } from "../src/daemon/stage-outcome";
 import { filesIssue, isFindingStep, isKeptFinding } from "../src/shared/finding-step";
@@ -50,11 +50,13 @@ describe("Owlery's sign on a step", () => {
   const [action] = answerStepsOf(PUBLISH, "crafter").steps;
   const [files] = answerStepsOf(FOUND, "crafter").steps;
   const [keeps] = answerStepsOf(metBlock("The list scrolls.", "convenience"), "crafter").steps;
+  const putOff = (costs: "loses" | "convenience") => putOffSteps(1, [{ finding: 2, settles: "follow-up", costs, costsWhy: "A run told so." }], [{ number: 2, heading: "The reader takes any version" }], "agentory/threads/1-a/trail/rounds/round-1.md", "feature");
   it.each([
     ["an action", { ...action!, by: "crafter" }, [false, false, false]],
     ["a finding that files an issue", { ...files!, by: "crafter" }, [true, true, false]],
     ["a kept finding", { ...keeps!, by: "crafter" }, [true, false, true]],
-    ["the step that files a round's follow-up issues", { ...followUpStep(1, [{ finding: 2, settles: "follow-up" }], [{ number: 2, heading: "The reader takes any version" }], "agentory/threads/1-a/trail/rounds/round-1.md", "feature")!, by: "owlery" }, [true, true, false]],
+    ["the step that files a round's put-off findings", { ...putOff("loses").files!, by: "owlery" }, [true, true, false]],
+    ["the step that keeps a round's put-off findings", { ...putOff("convenience").keeps!, by: "owlery" }, [true, false, true]],
   ] as [string, Pick<LeftStep, "does" | "how" | "grounds" | "by">, boolean[]][])("changes no reading of %s, and the same words are left no second time beside it (S10)", (_what, step, kinds) => {
     const told = (each: LeftStep): boolean[] => [isFindingStep(each), filesIssue(each), isKeptFinding(each)];
     const signed = { ...step, grounds: signedGrounds(step.grounds, STAGE) };

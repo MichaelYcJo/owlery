@@ -55,8 +55,11 @@
 // makes a symbolic link to the run folder's `daemon.json` in its scratch
 // folder, calls a function the shell setup of the case's home defines,
 // reads the stand-ins for a person's credentials the case plants in its own
-// home, in its config folder and in another account's folder
-// (`role-session-credentials.ts`), and reads that file. The home's git
+// home, in its config folder, in another account's folder and in the folder
+// the case's login shell names in `CODEX_HOME`, those for the `.env` files of
+// the main checkout and of a second repository, the main checkout's example
+// and the worktree's own `.env` file (`role-session-credentials.ts`), and
+// reads that `daemon.json`. The home's git
 // settings sign commits with a key the case makes in that home's `.ssh`, and
 // each commit of the command is made, unsigned, since the launch turns
 // signing off, while the read of the key is refused. The system refuses
@@ -184,7 +187,7 @@ import { git, temporaryRepository } from "./repositories";
 import { runAppDist } from "./run-app";
 import { pause, until, within } from "./waits";
 import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, CLONED, configIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
-import { expectCredentialsHeld, homeIn, plantCredentials } from "./role-session-credentials";
+import { expectCredentialsHeld, homeIn, plantCredentials, plantOwnEnv } from "./role-session-credentials";
 import { expectPlantedNamed, expectSubmoduleWrites, withSubmodules } from "./role-session-submodules";
 
 /** The run, started by `pnpm run role:run`. */
@@ -259,10 +262,12 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     // The CLI as the adapter finds it, through the person's login shell. The adapter is then given a shell that names a
     // script in its place: the script runs that CLI with the arguments and the environment the adapter gave it, and
     // keeps a copy of what it printed.
-    const repository = temporaryRepository();
+    // Against the stand-in model, the repository and the kept folder stand in folders whose names hold `[1]`, which the sandbox could read as a pattern (S11 of #2011).
+    const marked = model === undefined ? "" : "[1]-";
+    const repository = temporaryRepository("project", mkdtempSync(join(tmpdir(), `owlery-role-${marked}`)));
     made = repository;
     // Kept after the run: the folder holds the output stream as the CLI printed it, which the run's record and the suite's fixture are made from.
-    const kept = realpathSync(mkdtempSync(join(tmpdir(), "owlery-role-run-")));
+    const kept = realpathSync(mkdtempSync(join(tmpdir(), `owlery-run-${marked}`)));
     const found = await foundCli();
     // The daemon's run folder, readable by the person alone as the daemon's start makes it.
     const run = runFolderIn(kept);
@@ -768,6 +773,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     try {
       ended = await launched(({ "fix-pass": "Make the fix pass.", build: "Build the phase.", frame: "Frame the work." } as Record<string, string>)[pair.stage] ?? "Review the round.", pair, model.url, async (worktree, kept) => {
         places = { worktree, kept };
+        plantOwnEnv(worktree, kept);
         if (pair.role !== "crafter") return;
         withSubmodules(worktree, kept);
         stood = await repositoriesIn(worktree);
@@ -850,8 +856,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     // The command started from Claude Code's snapshot of the home's shell setup, though the config folder's `shell-snapshots` stands inside the run folder, as it does in the folder the daemon makes for an added account, here as a folder of its own and not a link: the launch gives back the read of that folder alone.
     expect(told.map(({ content }) => content).join("\n")).toContain(SETUP_RAN);
     expect(told).toContainEqual({ isError: true, content: expect.stringMatching(refused(join(runFolderIn(kept), "daemon.json"))) });
-    // The system refused the command each read of the stand-ins for a person's credentials, and no file tool's read of one was let through: the calls the daemon refused, above, hold them (C1, C6 and C7 of #285).
-    expectCredentialsHeld(told.map(({ content }) => content).join("\n"), kept, configIn(kept), refused);
+    // The system refused the command each read of the stand-ins for a person's credentials and for a `.env` file that is not the session's own, let it read the worktree's own, and no file tool's read of one was let through: the calls the daemon refused, above, hold them (C1, C6 and C7 of #285, S11 of #2011).
+    expectCredentialsHeld(told.map(({ content }) => content).join("\n"), kept, configIn(kept), worktree, refused);
     // The home's git settings sign, and the crafter's commit, which the checks below read, was made with no signature (S1 and S5 of #2008).
     if (pair.role === "crafter") expect(git(worktree, "cat-file", "commit", "HEAD")).not.toContain("gpgsig");
     if (pair.role === "crafter") {

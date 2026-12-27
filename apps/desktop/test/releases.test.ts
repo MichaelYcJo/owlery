@@ -458,6 +458,8 @@ describe("the releases the daemon keeps", () => {
       const liftedBy = (close: object): unknown => releaseOf({ ...ADDED, close })?.close?.liftedBy;
       expect([{ liftedBy: "settle" }, { liftedBy: "release" }, {}, { liftedBy: "person" }, { liftedBy: null }].map((more) => liftedBy({ ...CLOSE, holdsSince: null, ...more }))).toEqual(["settle", "release", undefined, undefined, undefined]);
       const { runDir, store } = opened();
+      // The side of the sentence reads where it is `true` alone, and a file of an earlier build holds none (#2017, round 3).
+      expect([true, false, "yes", undefined].map((heldForPerson) => releaseOf({ ...ADDED, close: { ...CLOSE, heldForPerson } })?.close?.heldForPerson)).toEqual([true, undefined, undefined, undefined]);
       store.setClose(1, { ...CLOSE, holdsSince: null, liftedBy: "settle" });
       store.setClose(1, { ...CLOSE, holdsSince: null });
       expect(new ReleaseStore(runDir).release(1)?.close?.liftedBy).toBe("settle");

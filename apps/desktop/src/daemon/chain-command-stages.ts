@@ -26,6 +26,7 @@ import { WITHHELD_REPAIR } from "./chain/added-sentences";
 import { type ChainBase, standingOf } from "./chain/standing";
 import { ChainStop, chainStoppedSays, gateAgainSays, gateNotRunSays, gateStoppedSays, runnerUnreadSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
 import { COMMENTS_FOLDER, ROUNDS_FOLDER, batchFile, roundFile } from "./chain/record-names";
+import { type RoundBounds, roundBounds } from "./chain/part-bounds";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
@@ -42,6 +43,7 @@ import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
+import { whyNoCommandOver } from "./loose-records";
 import { inspectionRowsStop } from "./memo-hold";
 import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, modelFor, modelRecord, personalDefaults, stagesInForce } from "./stage-models";
@@ -56,7 +58,7 @@ import { commentsRound, commentsStage } from "./comment-stages";
 import { answeredTarget, gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
-import { newestCommitOf, worktreeHead } from "./commit-reads";
+import { newestCommitOf, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { namedCheck, testRunnerAt } from "./test-runner";
 import { repositoryOf } from "./worktree-repository";
 import { type CommandContext, type Here, Refusal, USAGE, acceptedHere, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
@@ -232,8 +234,8 @@ function personsWord(options: ReadonlyMap<string, string>): number | null {
   return Number(word);
 }
 
-/** The round the command stops at where it leaves a finding open. */
-const ceilingOf = (context: CommandContext): number => context.roundsCeiling ?? ROUNDS_CEILING;
+/** The bounds of the part of the work item under review, whose ceiling is the round the command stops at where it leaves a finding open. */
+const boundsHere = (context: CommandContext, { worktree }: Here, standing: Standing): Promise<RoundBounds> => roundBounds(worktree, standing, context.roundsCeiling ?? ROUNDS_CEILING);
 
 /**
  * Whether the ceiling of rounds stops the fix pass the records owe, by the
@@ -246,8 +248,8 @@ const ceilingOf = (context: CommandContext): number => context.roundsCeiling ?? 
  * word names another round is not, so a word given for one round's stop
  * passes no later one.
  */
-function ceilingStops(context: CommandContext, step: Extract<Step, { is: "fix-pass" }>, word: number | null): boolean {
-  return gateBefore(step, [], ceilingOf(context), { judged: true, first: word === step.round, settles: false }) === "ceiling";
+function ceilingStops({ earlier, ceiling }: RoundBounds, step: Extract<Step, { is: "fix-pass" }>, word: number | null): boolean {
+  return gateBefore(step, [], ceiling, { judged: true, first: word === step.round, settles: false, earlier }) === "ceiling";
 }
 
 /** The pane `OWLERY_PANE_ID` names, by its id in the daemon's lists, or null where it holds no whole number. */
@@ -306,7 +308,9 @@ export function tell(context: CommandContext, line: StageLine): Promise<void> {
  * prompt is written it tells the daemon the stage it hands, with the pane
  * `OWLERY_PANE_ID` names, or tells nothing where that names no pane; for a
  * step that hands no stage it tells the daemon that the worktree's stage
- * ended. A refused call tells nothing.
+ * ended. A record of the work item that no commit holds as it stands refuses
+ * the call before any of this, with nothing written
+ * (`loose-records.ts#whyNoCommandOver`). A refused call tells nothing.
  */
 export async function owed(context: CommandContext, args: readonly string[]): Promise<object> {
   const { options } = parsed(args, ["--base", PERSONS_WORD]);
@@ -324,6 +328,9 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const none = (printed: object) => ({ printed, stage: null });
   if (found.directory === null) return none({ step: "start" });
   const at = declared(found);
+  // The stage the step hands would write over a record no commit holds. The commands that record a stage's answer take it, so an answer whose commit was refused is recorded by its command again.
+  const over = await whyNoCommandOver(at.worktree, relative(at.worktree, at.directory), at.head, await uncommittedPaths(at.worktree));
+  if (over !== null) throw new Refusal(over);
   const base = await baseHere(context, at, options.get("--base"));
   const standing = await standingHere(at, base);
   // The workflow is read before any prompt is written, so a choice or a file that does not read, or a routing its skeleton refuses, leaves no prompt behind.
@@ -359,7 +366,10 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     if (stops !== null) return none({ step: "memo", before: step.is, round: step.round, says: chainStoppedSays(stops) });
   }
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head, check: step.check });
-  if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
+  if (step.is === "fix-pass") {
+    const bounds = await boundsHere(context, at, standing);
+    if (ceilingStops(bounds, step, word)) return none({ step: "ceiling", round: step.round, ceiling: bounds.ceiling, open: step.open });
+  }
   // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
   await acceptedHere(at, base);
   const routed = (await routedHere(at)).get(ROLE_OF[step.is === "comments" ? "fix-pass" : step.is].stage) ?? null;
@@ -525,7 +535,8 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
     const base = await baseHere(context, at, undefined);
     const standing = await standingHere(at, base);
     const step = owes((await owedHere(context, at, standing)).step, "fix-pass", "fix-pass");
-    if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
+    const bounds = await boundsHere(context, at, standing);
+    if (ceilingStops(bounds, step, word)) throw new Refusal(ceilingRefusesSays(step.round, bounds.ceiling));
     try {
       const place = answer.at(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), "fix-pass", step.round);
       const committed = await fixPassCommitted(place, standing, step);
