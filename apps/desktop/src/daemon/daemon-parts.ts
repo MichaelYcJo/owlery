@@ -25,6 +25,7 @@ import type { Handlers } from "./daemon-handlers";
 import type { AccountStore } from "./accounts";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { PanesSubject, Session } from "./daemon-panes";
+import type { PaneAgents } from "./pane-agents";
 import type { StatusLinesSubject } from "./daemon-status-lines";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ConversationsSubject } from "./daemon-conversations";
@@ -109,6 +110,8 @@ export interface DaemonParts {
   expectedSpend: ExpectedSpendSubject;
   /** The line comments: a work item's pending comments, kept in `line-comments.json` of the run folder, and the send that commits them as one batch. */
   comments: LineCommentStore;
+  /** The agents each pane's session started that have not ended, and whether a pane works, which every reader of whether an agent works asks. */
+  paneAgents: PaneAgents;
   /** The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake. */
   machine: MachineSubject;
   /** The choice of every block of ports, and the hold on each from its choice until it is stored or its making failed. */

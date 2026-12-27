@@ -60,7 +60,7 @@ export interface WaitTurnReads<H extends { item: { archivedAt: number | null; br
  * of it stands (`prerequisite-hold.ts#restsOnWork`, the test the hold's own
  * turn takes a chain by); the work item has no branch; and what holds a change
  * of the work item's route holds (`word-tries.ts#owedWaits`), a working
- * session, a pane's stage or a gate of the worktree. The subject asks it at
+ * session or an agent it started, a pane's stage or a gate of the worktree. The subject asks it at
  * the word's turn and again after its last read of git, since each can change
  * while git answers.
  */

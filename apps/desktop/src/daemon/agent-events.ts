@@ -71,6 +71,52 @@ export function isInterruptionEntry(line: string): boolean {
   return Array.isArray(content) && content.some((block) => isRecord(block) && block.type === "text" && typeof block.text === "string" && CLAUDE_CODE_INTERRUPTED.includes(block.text.trim()));
 }
 
+/**
+ * What an event tells of the agents a session started itself: one started,
+ * one ended, one goes on, or one goes on whatever becomes of the turn; the
+ * session's turn ended and these still run, `idle` naming the ones that stay
+ * with the session between their turns; or the session began anew. An agent
+ * is named by its id.
+ */
+export type AgentsTold = { is: "started" | "ended" | "goes-on" | "outlives-turn"; agent: string } | { is: "turn-ended"; running: string[]; idle: string[] } | { is: "anew" };
+
+/** The kinds of an entry of a `Stop`'s `background_tasks` that are an agent at work, and the kind that is listed for as long as it stays with the session, at work or not. A shell, a monitor and a cloud session are neither. */
+const CLAUDE_CODE_AGENTS = ["subagent", "workflow"];
+const CLAUDE_CODE_STAYS = "teammate";
+
+/** The hooks of an agent's own that show it goes on. The end of a tool call shows none: it can close a call that began before the person cut the turn. */
+const CLAUDE_CODE_GOES_ON = ["PreToolUse", "PermissionRequest"];
+
+/** The `source` values of a `SessionStart` at which a session takes the place of the one the pane held. A compaction and a fork leave the pane's session as it is. */
+const CLAUDE_CODE_ANEW = ["startup", "resume", "clear"];
+
+/**
+ * What a Claude Code hook tells of the agents the session started, or
+ * undefined where it tells nothing of them. A `SubagentStop` still lists its
+ * own agent as running, so its id alone is read. A `StopFailure` that names
+ * an `agent_id` is that agent's end on an API error. A `Stop` whose input
+ * holds no list says nothing. The answer of a call that left its agent in
+ * the background names the agent as one the turn's end does not end. The
+ * recording `test/fixtures/claude-background-agents.json` holds the events
+ * of a real session.
+ */
+export function agentsTold(hookName: string, payload: Record<string, unknown>): AgentsTold | undefined {
+  const agent = isText(payload.agent_id) ? payload.agent_id : null;
+  if (agent !== null) {
+    if (hookName === "SubagentStart") return { is: "started", agent };
+    if (hookName === "SubagentStop" || hookName === "StopFailure") return { is: "ended", agent };
+    return CLAUDE_CODE_GOES_ON.includes(hookName) ? { is: "goes-on", agent } : undefined;
+  }
+  if (hookName === "SessionStart") return CLAUDE_CODE_ANEW.includes(payload.source as string) ? { is: "anew" } : undefined;
+  if (hookName === "PostToolUse") {
+    const answer = payload.tool_response;
+    return isRecord(answer) && answer.isAsync === true && isText(answer.agentId) ? { is: "outlives-turn", agent: answer.agentId } : undefined;
+  }
+  if (hookName !== "Stop" || !Array.isArray(payload.background_tasks)) return undefined;
+  const listed = payload.background_tasks.filter(isRecord).flatMap(({ id, type, status }) => (isText(id) && status === "running" ? [{ id, type }] : []));
+  return { is: "turn-ended", running: listed.filter(({ type }) => CLAUDE_CODE_AGENTS.includes(type as string)).map(({ id }) => id), idle: listed.filter(({ type }) => type === CLAUDE_CODE_STAYS).map(({ id }) => id) };
+}
+
 /** The choices of one question: each option whose label is text, with its description as what it leads to, or the empty text where the description is no text. */
 function choicesOf(options: unknown): AskedQuestion["options"] {
   const entries = Array.isArray(options) ? options : [];

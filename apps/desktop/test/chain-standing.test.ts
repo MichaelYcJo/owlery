@@ -516,7 +516,7 @@ describe("the base round 1's record names", () => {
     await expect(buildAt(worktree, directory, head(worktree), ["gone"])).rejects.toThrow("no base of the branch names a commit");
   });
 
-  it("is what the build is read against first, then the stored branch and then the commit the work started from, and never that commit before a stored branch whose name no `target:` line takes: with that branch merged in and nothing built there is no build, by the standing and by `buildAt`, for a daemon's chain and for a pane's (#927)", async () => {
+  it("is what the build is read against first, then the stored branch and then the commit the work started from, and a stored branch whose name no `target:` line takes stands for the commit the record names in its place: with that branch merged in and nothing built there is no build, by the standing and by `buildAt`, for a daemon's chain and for a pane's (#927, #2055)", async () => {
     const { worktree, base } = crafted();
     const directory = join(worktree, DIRECTORY);
     const named = "release/1.0+rc";
@@ -534,13 +534,13 @@ describe("the base round 1's record names", () => {
     const pane = await reads([named]);
     // The commit alone, as where nothing names the branch any more: the base's own commit counts from it.
     const commit = await reads(["gone", base]);
-    // Round 1's record comes before the stored bases, whichever it names.
+    // Round 1's record comes before the stored bases. The commit the work started from is read as the stored branch that holds it, and the branch's tip as itself where no stored branch stands.
     const recorded = async (against: string) => {
       write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${head(worktree)} against ${against}`));
       commitAll(worktree, "chore: record review round 1");
       return reads(against === base ? [named, base] : ["gone", base]);
     };
-    expect({ stored, pane, commit, byBase: await recorded(base), byTip: await recorded(moved) }).toEqual({ stored: [false, false], pane: [false, false], commit: [true, true], byBase: [true, true], byTip: [false, false] });
+    expect({ stored, pane, commit, byBase: await recorded(base), byTip: await recorded(moved) }).toEqual({ stored: [false, false], pane: [false, false], commit: [true, true], byBase: [false, false], byTip: [false, false] });
   });
 });
 
