@@ -7,9 +7,11 @@
 // correction row of `frame/plan.md` takes into phase 3).
 import { describe, expect, it } from "vitest";
 import type { HeldAccounts } from "../src/renderer/view/accounts";
+import { chainSays } from "../src/renderer/view/facts";
 import { PAST_HOLD_SAYS, roomAccounts, usageHoldDialog, usageHoldPlace, usageThreshold } from "../src/renderer/view/usage-hold";
 import type { Account, AccountLimit } from "../src/shared/protocol-accounts";
 import type { Chain } from "../src/shared/protocol-chain";
+import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LOGIN, MACHINE, MINUTE, NOW } from "./view-fixtures";
 
@@ -50,6 +52,12 @@ describe("usageHoldPlace", () => {
     // A daemon of an earlier build sends no chain, and a work item that never ran one holds none.
     const { chain: _chain, ...earlier } = LOGIN;
     expect(usageHoldPlace(earlier as WorkItem)).toBeNull();
+  });
+
+  it("is not drawn once the work item's pull request merged, nor does its dialog open, and the foot says nothing of the wait, whatever state an earlier daemon sent for its line; an open and a closed pull request leave it (#2074, S6, S8)", () => {
+    const at = (state: PullRequest["state"]): WorkItem => ({ ...HELD, pullRequest: { number: 12, url: "https://github.com/o/r/pull/12", state, head: "3f2a9c1", pushed: "3f2a9c1", checks: "passed", list: [], listCount: 0, readAt: 10, failure: null }, state: { is: "working", why: "usage", since: NOW } });
+    expect([usageHoldPlace(at("merged")), usageHoldDialog(at("merged"), undefined, ACCOUNTS, MACHINE, NOW), chainSays(at("merged"))]).toEqual([null, null, ""]);
+    for (const state of ["open", "closed"] as const) expect(usageHoldPlace(at(state)), state).toEqual({ says: SAYS });
   });
 });
 

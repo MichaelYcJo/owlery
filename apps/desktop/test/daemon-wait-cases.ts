@@ -42,11 +42,12 @@ export const waitOn = (...issues: number[]) => ({ says: `The build waits for the
  * issues it waits for. No turn of the hold comes by itself while a case lives,
  * so each one a case waits for is one an act asked for; a case that has the
  * watch read an open pull request again gives its rest wait as `restMs`.
+ * `own` is the first work item's pull request, none where none is given.
  * `crafter` takes the place of the fake build. `started`
  * lists each session's start, and `restart` closes the daemon and starts the
  * next on the same run folder.
  */
-export async function waiting(cleanups: Cleanups, options: { pullRequest?: PullRequest; crafter?: CrafterWork; restMs?: number } = {}) {
+export async function waiting(cleanups: Cleanups, options: { pullRequest?: PullRequest; own?: PullRequest; crafter?: CrafterWork; restMs?: number } = {}) {
   const { adapter, started } = noted(roles({ proofer: clean, crafter: options.crafter ?? builds, crafterSays: () => "The phase is built." }));
   const stood = await standing(cleanups, ["Cleared work", "Merged work"], { world: framed, roleAdapter: adapter, commitPollMs: 100, prPollMs: 100, prRestPollMs: options.restMs ?? 600_000 });
   await stood.d.close();
@@ -54,7 +55,7 @@ export async function waiting(cleanups: Cleanups, options: { pullRequest?: PullR
   const stored = () => JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null; pullRequest: PullRequest | null }[] }[] };
   const items = stored();
   for (const item of items.repositories.flatMap(({ workItems }) => workItems)) {
-    if (item.id === 1) item.chain = { state: "rested", says: waitOn(7, 8).says, stages: [], since: NOW, waits: "prerequisites" };
+    if (item.id === 1) Object.assign(item, { chain: { state: "rested", says: waitOn(7, 8).says, stages: [], since: NOW, waits: "prerequisites" }, pullRequest: options.own ?? null });
     else item.pullRequest = options.pullRequest ?? MERGED;
   }
   writeFileSync(file, JSON.stringify(items));
