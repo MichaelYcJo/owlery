@@ -594,8 +594,9 @@ export class PullRequestSubject {
    * the sentence that says why in `rewriteFailure`
    * (`pull-request-watch.ts#rewriteFailureSays`); where none was owed, as at
    * a head the branch no longer stands at, or the body went, it holds none.
-   * Where the directory is missing, or GitHub lists other than one, it holds
-   * `heldForPerson` too, since only a person's act then lets the body go.
+   * Where GitHub lists other than one, it holds `heldForPerson` too, since
+   * only a person closes or opens one there; a failed try is made again, and a
+   * worktree with no such directory gives the line no cleared inspection.
    * The inspection section names the check that the base the chain reads the
    * branch against names in `Test runner`, as the stage's does.
    */
@@ -612,9 +613,7 @@ export class PullRequestSubject {
     const rewrite = rewriteOf(read, item.branch, { ...reads, directory: (branch) => workItemDirectory(item.worktree, branch) });
     if (rewrite === null) {
       const says = unrewrittenSays(read, item.branch, reads);
-      // A try that failed is made again after its rest wait, and a directory the worktree does not hold is brought back by the person alone.
-      const tried = reads.failed?.head === read.head && reads.failed.says === says;
-      return says === undefined ? read : { ...read, rewriteFailure: says, ...(tried ? {} : { heldForPerson: true as const }) };
+      return says === undefined ? read : { ...read, rewriteFailure: says };
     }
     const { branch, directory } = rewrite;
     // A reading at GitHub's head can be older than the branch, as where the stage pushed a later head while GitHub still lists the earlier one: the body is rewritten only for a head the branch still stands at, and git giving no head leaves it, so the next read judges again. Where git was asked above, it named GitHub's head, so a read asks git for the branch's head once. Either way no rewrite is owed at GitHub's head, so the read stores no sentence of one.
