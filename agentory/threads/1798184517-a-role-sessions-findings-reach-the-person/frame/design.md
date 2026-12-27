@@ -17,7 +17,7 @@ In, the first part:
 
 In, the second part:
 
-7. **The orchestrator says what each `should` it puts off costs, and Owlery leaves the step that files an issue for those that cost more than a convenience and one step that keeps the others** (S14 to S19), in `apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts` and `apps/desktop/src/daemon/judgment-records.ts`. Where Owlery puts a `should` off with no judgment asked, it asks the judgment for the cost alone (S16).
+7. **The orchestrator says what each `should` it puts off costs, and Owlery leaves one step that files an issue for each but those that cost a `convenience`, and one step that keeps those** (S14 to S19), in `apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts` and `apps/desktop/src/daemon/judgment-records.ts`. Where Owlery puts a `should` off with no judgment asked, it asks the judgment for the cost alone (S16).
 8. **The orchestrator's and the inspector's definitions say so** (S20): the rules of `apps/desktop/role-bundle/agents/orchestrator.md` that open "An open `should` is fixed where its fix is small" and "A round's open findings are settled from the code and the policy", its *The seven forms of an answer*, and the rule of `apps/desktop/role-bundle/agents/inspector.md` that opens "A finding the orchestrator carried to the person is no ground for".
 
 In, the first part, after the items above:
@@ -53,7 +53,7 @@ Out:
 | S12 a role hands a planted defect over | Given a repository with a defect planted in code that a small change calls and does not touch. When a proofer of the built bundle reviews the change. Then its answer holds, before the record's heading, a block of H1 that names the planted file, and the round record below it reads whole. | the run `frame/plan.md` *Phases* gives the orchestrator in phase 3 |
 | S13 a pane | The sentence of `apps/desktop/role-bundle/skills/inspection/SKILL.md` has the pane's session show the person each `met:` block of a role's answer, and since #2100 the chain command writes its step. | a case that reads the file in the tree |
 | S14 a put-off `should` is sorted | Given a weighing or a settlement whose answer sends `should` findings on as `follow-up`, each with the `costs:` line of H5. Then the step that files follow-up issues names those whose word is not `convenience`, and one kept step by `owlery` names the others, as H3 gives it. The decision's `decided:` line and each close block are what they are today. | cases of `apps/desktop/test/judgment-records.test.ts`, `apps/desktop/test/should-weighing.test.ts` and `apps/desktop/test/chain-settlement.test.ts` |
-| S15 none of a kind | Where no finding sent on costs more than a convenience, no step that files follow-up issues is written. Where each does, no kept step is written. | cases of `apps/desktop/test/judgment-records.test.ts` |
+| S15 none of a kind | Where each finding sent on costs a `convenience`, no step that files follow-up issues is written. Where each does, no kept step is written. | cases of `apps/desktop/test/judgment-records.test.ts` |
 | S16 Owlery puts a `should` off alone | Where Owlery sends a `should` on with no judgment of the orchestrator's asked, a round that leaves `should` findings alone open on a route with no inspection and a settlement that leaves no other finding open among the cases, it asks the orchestrator for the cost of each, in a judgment whose prompt offers `follow-up` alone. Where that session fails by itself, it is read as one that said no cost, so each finding goes to the step that files follow-up issues. Where a person, its time limit or its budget stops it, or it ends at the usage limit, the chain ends as it does for any judgment. | cases of the suite of the layer `daemon` |
 | S17 no cost said | A `follow-up` whose cost Owlery cannot read goes to the step that files follow-up issues: its block holds no `costs:` line, an empty one, more than one or another word, or, where Owlery put the finding off itself, two blocks say what it costs or the block does not read. So does one whose cost is `unsettled`. No chain stops over the cost of a finding Owlery put off itself, nor over the word on a `costs:` line. A weighing's block that does not read, or a finding it names twice, is refused, since the block holds the word on the fix too. An answer of an orchestrator under an earlier bundle holds no `costs:` line, so each finding it sends on is filed as today. | cases of `apps/desktop/test/should-weighing.test.ts`, `apps/desktop/test/put-off-costs.test.ts` and `apps/desktop/test/chain-settlement.test.ts` |
 | S18 a daemon that ended between the write and the commit | The chain's next run finds the decision, the step that files and the kept step in the worktree, writes the one that is owed and not there, and asks the orchestrator nothing again. | cases of `apps/desktop/test/chain-judgment-cut.test.ts` and `apps/desktop/test/judgment-left.test.ts` |
@@ -236,12 +236,12 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The daemon records the weighing as one decision, closes each finding sent on `deferred decision <id>`, and leaves the person one step that files the issues.
-  to: The daemon records the weighing as one decision and closes each finding sent on `deferred decision <id>`. The orchestrator says what each finding sent on costs a person, in the words a stage's `met:` block takes: the daemon leaves the person one step that files an issue for each that costs more than a convenience or whose cost nobody said, and one step that keeps the others in the work item's list.
+  to: The daemon records the weighing as one decision and closes each finding sent on `deferred decision <id>`. The orchestrator says what each finding sent on costs a person, in the words a stage's `met:` block takes: the daemon leaves the person one step that files an issue for each but those the orchestrator said cost a `convenience`, and one step that keeps those in the work item's list.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 데몬은 저울질을 결정 하나로 기록하고, 보낸 지적을 `deferred decision <id>`로 닫고, 이슈를 올리는 단계 하나를 사람에게 남깁니다.
-  to: 데몬은 저울질을 결정 하나로 기록하고, 보낸 지적을 `deferred decision <id>`로 닫습니다. orchestrator는 보낸 지적마다 사람의 손해를 단계의 `met:` 블록이 쓰는 낱말로 말합니다. 데몬은 손해가 불편보다 크거나 아무도 손해를 말하지 않은 지적마다 이슈를 올리는 단계 하나를 사람에게 남기고, 나머지를 작업의 목록에 두는 단계 하나를 남깁니다.
+  to: 데몬은 저울질을 결정 하나로 기록하고, 보낸 지적을 `deferred decision <id>`로 닫습니다. orchestrator는 보낸 지적마다 사람의 손해를 단계의 `met:` 블록이 쓰는 낱말로 말합니다. 데몬은 orchestrator가 손해를 `convenience`라고 말한 것을 뺀 지적마다 이슈를 올리는 단계 하나를 사람에게 남기고, 뺀 것들을 작업의 목록에 두는 단계 하나를 남깁니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -442,7 +442,7 @@ git grep -n -w -E 'leftStepsOf|stageChange' -- apps/desktop/src docs apps/deskto
 
 ### R3 What becomes of a `should` that a judgment sends on
 
-*Scope* items 7 and 8 and H5 change it: the step that files follow-up issues names the findings that cost more than a convenience, and a kept step names the others.
+*Scope* items 7 and 8 and H5 change it: the step that files follow-up issues names each finding but those that cost a `convenience`, and a kept step names those.
 
 ```
 git grep -n -i -E 'files (a|the|one) follow-up|files the issues?|file one follow-up|follow-up issues? for each|step that files' -- apps/desktop/src apps/desktop/role-bundle docs apps/desktop/test
