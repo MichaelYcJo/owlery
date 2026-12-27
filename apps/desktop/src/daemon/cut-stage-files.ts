@@ -27,7 +27,6 @@ import type { CommitBounds } from "./bounded-git";
 import { cutStage } from "./chain-restart";
 import { ChainStop, type DiffersSays, ENV_HEAVY, cutDiffers, cutNamed, envDecided, listedWords, stageDiffers, stageName } from "./chain/says";
 import { worktreeHead } from "./commit-reads";
-import { isStage } from "./cut-commit";
 import { chainBranch } from "./daemon-chain-branch";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import type { RecordSubject } from "./daemon-record";
@@ -44,7 +43,7 @@ import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
 import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
 import { UNSIGNED_DECIDED, unsignedDecision } from "./role-signing";
 import { commitRecords, firstWords } from "./stage-commit";
-import { KEPT_KINDS, type KeptCommit, notesStood, readKept, writeKept } from "./stage-commit-kept";
+import { KEPT_KINDS, type KeptCommit, isStage, notesStood, readKept, writeKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision } from "./stage-outcome";
 import { pathSaid } from "./taken-back-copies";
 import { whyNoCommit } from "./worktree-stands";
@@ -214,7 +213,7 @@ export class CutStageFilesSubject {
     const words = this.commitOf(item) !== null ? KEPT_WORDS : this.lostOwed(item) ? LOST_WORDS : CUT_WORDS;
     const told = (await this.uses.word.inFreeWorktree(item.worktree, async (): Promise<Told | { is: "runs" }> => {
       if (this.uses.chains.has(item.id)) return { is: "runs" };
-      const why = this.uses.workItems.whyNoRun(item.id) ?? (this.uses.workItems.works(item.id) ? "a session of the work item works" : this.uses.workItems.paneStageOf(item) !== null ? "a pane of the work item runs a stage" : null);
+      const why = this.uses.workItems.whyNoRun(item.id) ?? (this.uses.workItems.works(item.id) ? "a session of the work item, or an agent it started, works" : this.uses.workItems.paneStageOf(item) !== null ? "a pane of the work item runs a stage" : null);
       return why === null ? this.tells(item.id, noMergeSays) : { is: "cannot", why };
     }, true)) ?? { is: "cannot", why: "something is under way in the worktree, such as a commit" };
     if (told.is === "nothing") return null;

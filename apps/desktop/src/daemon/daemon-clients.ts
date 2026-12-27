@@ -39,6 +39,7 @@ import type { WorkItemsSubject } from "./daemon-work-items";
 import type { NoticesSubject } from "./daemon-notices";
 import { mergeChosen } from "./pull-request-watch";
 import type { HeldTold } from "./held-told";
+import type { PaneAgents } from "./pane-agents";
 import type { HoldAwake } from "./keep-awake";
 import type { HeavyReads } from "./heavy-reads";
 import type { LastLook } from "./last-look";
@@ -67,11 +68,13 @@ export interface ClientsUses {
   clients: Map<WebSocket, Set<number>>;
   /** The panes' sessions, by their ids. */
   sessions: ReadonlyMap<number, Session>;
+  /** Which panes work, an agent that a pane's session started among what works there. */
+  paneAgents: Pick<PaneAgents, "paneWorks">;
   /** The headless sessions, by their ids. */
   headless: ReadonlyMap<number, HeadlessSession>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, Promise<void>>;
-  /** The chains that wait for a session of their work item to stop working, each by the check that ends its wait. */
+  /** The chains that wait for a session of their work item, or an agent it started, to stop working, each by the check that ends its wait. */
   idleWaits: ReadonlySet<() => void>;
   /** The person's last look. */
   lastLook: LastLook;
@@ -134,6 +137,7 @@ export class ClientsSubject {
   private readonly store: ClientsUses["store"];
   private readonly clients: ClientsUses["clients"];
   private readonly sessions: ClientsUses["sessions"];
+  private readonly paneAgents: ClientsUses["paneAgents"];
   private readonly headless: ClientsUses["headless"];
   private readonly chains: ClientsUses["chains"];
   private readonly idleWaits: ClientsUses["idleWaits"];
@@ -167,6 +171,7 @@ export class ClientsSubject {
     this.store = uses.store;
     this.clients = uses.clients;
     this.sessions = uses.sessions;
+    this.paneAgents = uses.paneAgents;
     this.headless = uses.headless;
     this.chains = uses.chains;
     this.idleWaits = uses.idleWaits;
@@ -432,7 +437,7 @@ export class ClientsSubject {
     const lists = this.takenLists();
     this.heldTold.toEvery(lists.workItems);
     this.broadcast({ type: "inbox", ...lists });
-    // Every change of a pane's `alive` or `state` ends here.
+    // Every change of a pane's `alive` or `state`, and of whether an agent its session started works, ends here.
     this.machine.settleHold();
     this.machine.agentsCounted();
     // A creation, a hand-over, a restore, a rename and a branch taken up send the lists once the store holds the change, so a work item one of them made followed or looked for is read or looked for from that change, and not at the next hello or `readLists` (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`).
@@ -498,10 +503,10 @@ export class ClientsSubject {
     this.idleTimer = timer;
   }
 
-  /** What the line of the daemon's stop counts (./stop-record): the panes alive, and the agents working, a pane alive whose state is `working` and a headless session that is. A stop reads it before it closes the daemon, which ends the panes. */
+  /** What the line of the daemon's stop counts (./stop-record): the panes alive, and the agents working: each pane that works, its session or an agent that session started, counted once (`pane-agents.ts#PaneAgents.paneWorks`), and each headless session that is working. A stop reads it before it closes the daemon, which ends the panes. */
   stopCounts(): StopCounts {
     const panes = [...this.sessions.values()].filter((session) => session.info.alive);
     const headless = [...this.headless.values()].filter((session) => session.info.state === "working");
-    return { panesAlive: panes.length, agentsWorking: panes.filter((session) => session.info.state === "working").length + headless.length };
+    return { panesAlive: panes.length, agentsWorking: panes.filter((session) => this.paneAgents.paneWorks(session.info)).length + headless.length };
   }
 }
