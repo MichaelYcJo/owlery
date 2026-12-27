@@ -13,6 +13,7 @@ What you can still meet:
 
 - After you allow what an agent or the session asked, the pane goes on waiting for you until the allowed tool has ended. Where you allowed the session to start an agent, the wait ends as that agent starts.
 - An agent that asks while another of its own calls still runs can read as at work before you answered, once that other call ends. It waits for you again if Claude Code sends its own notification of the ask, until the session's or an agent's next step.
+- Where a session asks you two things at once and you answer the first, the pane can say "Working" while the second question still stands in it.
 - Where a turn was interrupted or ended in an API error, and nothing told Owlery that an agent had ended, the pane reads as at work until its session finishes a later turn.
 - Where an agent that a workflow runs asks you, the pane stops waiting for you once the session's turn ends, unless Claude Code sends its own notification of the ask.
 - Where an agent asks while its session works too, the dialogs name the agent alone.
