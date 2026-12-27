@@ -173,8 +173,8 @@ export function paneButtonTitle(hint: string | null, offersMenu: boolean): strin
 /**
  * What the window offers before the account of a running pane changes, the
  * pane's `label` naming it: the heading, the sentence that says what the
- * change does, a turn under way cut among it, and each account the pane can
- * change to, in the daemon's order: each but its own whose conversations
+ * change does, a turn or an agent under way cut among it, and each account
+ * the pane can change to, in the daemon's order: each but its own whose conversations
  * (`Account.conversations`) are the pane's account's and not null. Nothing
  * for a pane whose kind resumes no conversation, as a shell's, read from the
  * kind's `resumes`, or from its `continues` where the daemon sends no
@@ -196,7 +196,7 @@ export function paneAccountChange(session: SessionInfo, label: string, paneKinds
   if (choices.length === 0) return null;
   return {
     heading: `Change the account of ${label}`,
-    says: "Owlery ends the pane's process and resumes its conversation under the account you choose. A turn under way is cut.",
+    says: "Owlery ends the pane's process and resumes its conversation under the account you choose. A turn under way is cut, and so is an agent the session started that still works.",
     choices: choices.map((account) => ({ value: String(account.id), label: account.name })),
   };
 }

@@ -437,7 +437,7 @@ describe("the Claude adapter's role launch", () => {
       const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { stage });
       expect(events).toEqual([
         { type: "result", text: "the session does not hold the agent owlery:stage-round", isError: true, usage: null },
-        { type: "exit", exitCode: 1, errorOutput: "" },
+        { type: "exit", exitCode: null, signal: "SIGTERM", errorOutput: "" },
       ]);
     });
   });
@@ -478,8 +478,8 @@ describe("the Claude adapter's role launch", () => {
     const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER);
     expect(events).toEqual([
       { type: "result", text: reason, isError: true, usage: null },
-      // A process ended by a signal has no code, and a CLI the adapter left alone would end its sleep with 0.
-      { type: "exit", exitCode: 1, errorOutput: "still here\n" },
+      // The adapter's signal ended the CLI, and one it left alone would end its sleep with 0.
+      { type: "exit", exitCode: null, signal: "SIGTERM", errorOutput: "still here\n" },
     ]);
   });
 
@@ -488,8 +488,8 @@ describe("the Claude adapter's role launch", () => {
     const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER);
     expect(events).toEqual([
       { type: "result", text: "the session did not say which agents it holds", isError: true, usage: null },
-      // As above: the code of a process a signal ended, where the CLI's own end after its sleep exits 0.
-      { type: "exit", exitCode: 1, errorOutput: "" },
+      // As above.
+      { type: "exit", exitCode: null, signal: "SIGTERM", errorOutput: "" },
     ]);
   });
 

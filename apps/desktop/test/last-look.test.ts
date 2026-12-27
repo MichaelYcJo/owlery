@@ -213,6 +213,7 @@ describe("LastLook", () => {
       expect(read(JSON.stringify({ ...LOOK, sessions: [{ ...SESSION, stateQuestions }] })), JSON.stringify(stateQuestions)).toBeNull();
     }
     expect(read(JSON.stringify({ ...LOOK, sessions: [{ ...SESSION, stateTool: 3 }] }))).toBeNull();
+    for (const agentWorks of [false, null, "yes", 1]) expect(read(JSON.stringify({ ...LOOK, sessions: [{ ...SESSION, agentWorks }] })), JSON.stringify(agentWorks)).toBeNull();
     expect(read(JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, repoName: 3 }] }))).toBeNull();
     expect(read(JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, baseBranch: 3 }] }))).toBeNull();
     expect(read(JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, aheadOfBase: "2" }] }))).toBeNull();
@@ -311,6 +312,15 @@ describe("LastLook", () => {
     look.record(1234, [SESSION, { ...SESSION, id: 5, stateQuestions: null }], [WORK_ITEM]);
     expect(JSON.parse(readFileSync(file, "utf8")).sessions.map((session: SessionInfo) => session.stateQuestions)).toEqual([ASKED, null]);
     expect(new LastLook(dir).get()?.sessions.map((session) => session.stateQuestions)).toEqual([ASKED, null]);
+  });
+
+  it("holds in a look recorded now which session's agent works, and reads a look a build before that field wrote without it (H1 of #2076)", () => {
+    const dir = runDir();
+    const beside: SessionInfo = { ...SESSION, state: "finished", agentWorks: true };
+    new LastLook(dir).record(1234, [beside, { ...SESSION, id: 5 }], [WORK_ITEM]);
+    expect(new LastLook(dir).get()?.sessions).toEqual([beside, { ...SESSION, id: 5 }]);
+    writeFileSync(join(dir, "last-look.json"), JSON.stringify(LOOK));
+    expect(new LastLook(dir).get()?.sessions.map((session) => "agentWorks" in session)).toEqual([false]);
   });
 
   it("reads a look a build before the count behind the base wrote, whose work items lack it, with none, and holds in a look recorded now the count of each work item", () => {

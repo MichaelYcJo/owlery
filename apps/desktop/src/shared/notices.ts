@@ -14,9 +14,10 @@ import { APART_LINE, inspectionApart } from "./inspection-apart";
 import { clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "./came-back";
 import { lineStateOf, pullRequestRow } from "./line-state";
 import { mergeLeftNotifications } from "./merge-left";
+import { paneAtWork } from "./pane-at-work";
 import { type CommentEvent, type FailedCheck, INSPECTION_CHECK, type PublishedDraft, type PullRequest } from "./protocol-github";
 import type { Repository } from "./protocol-repository";
-import type { AgentState, PaneKindInfo, SessionInfo } from "./protocol-sessions";
+import type { PaneKindInfo, SessionInfo } from "./protocol-sessions";
 import type { LineWhy, WorkItem } from "./protocol-work-item";
 import { readyRequests } from "./ready-requests";
 import { chainOf, endingMerge, parkedWith, pullRequestOf } from "./work-item-reads";
@@ -118,11 +119,11 @@ function ofWorkItem({ workItemId, title, body }: { workItemId: number; title: st
   return { title, body, opens: opensText({ at: "work-item", workItemId, pane: null }) };
 }
 
-/** The notices of the sessions whose state changed (`notificationFor`). A click on one opens the session's work item with the session's pane in front, and the window alone for a session without a work item. */
+/** The notices of the sessions that now wait or finished (`notificationFor`). A click on one opens the session's work item with the session's pane in front, and the window alone for a session without a work item. */
 function sessionNotices({ before, now, paneKinds, inFront }: KindReads): Notice[] {
-  const states = new Map(before.sessions.map((session) => [session.id, session.state]));
+  const held = new Map(before.sessions.map((session) => [session.id, session]));
   return now.sessions.flatMap((session) => {
-    const told = notificationFor(states.get(session.id) ?? null, session, inFront?.panes.has(session.id) ?? false, now.workItems, paneKinds, now.archived);
+    const told = notificationFor(held.get(session.id), session, inFront?.panes.has(session.id) ?? false, now.workItems, paneKinds, now.archived);
     const opens = opensText(session.workItemId === null ? { at: "window" } : { at: "work-item", workItemId: session.workItemId, pane: session.id });
     return told === null ? [] : [{ ...told, opens }];
   });
@@ -367,28 +368,43 @@ export function publishNotifications(before: readonly Repository[], repositories
   });
 }
 
+/** What a notification says a session does, or null where it tells of nothing: that it waits, or that it finished, which it did not while an agent it started works (`pane-at-work.ts#paneAtWork`). */
+function tellsOf(session: Pick<SessionInfo, "alive" | "state" | "agentWorks">): "waiting" | "finished" | null {
+  if (session.state === "waiting") return "waiting";
+  return session.state === "finished" && !paneAtWork(session) ? "finished" : null;
+}
+
 /**
- * The notification for a session whose state was `previous`, or null where
- * none is shown: one is shown when the state becomes waiting or finished, and
- * never where `inFront` holds: the pane is on the stage of a focused window,
+ * The notification for a session that stood as `previous` in the lists
+ * before, or undefined where they did not hold it, or null where none is
+ * shown: one is shown when the session comes to wait or to be finished
+ * (`tellsOf`), so a turn that ends beside an agent the session started is
+ * told once that agent has ended too. A session that waited already is told
+ * of again where the wait it shows began later, as the wait for what an
+ * agent of it asks beside a turn the person interrupted does, and not where
+ * it shows an earlier wait again. The end of the pane's process alone
+ * finishes nothing: it cuts such an agent, and raises none. None is shown
+ * where `inFront` holds: the pane is on the stage of a focused window,
  * so the person is looking at it, whether or not it has the keyboard. None
  * is shown for a session of a work item whose notifications are muted, nor
  * for one of an `archived` work item, which `workItems` does not hold.
  */
 export function notificationFor(
-  previous: AgentState | null,
+  previous: Pick<SessionInfo, "alive" | "state" | "stateSince" | "agentWorks"> | undefined,
   session: SessionInfo,
   inFront: boolean,
   workItems: readonly WorkItem[],
   paneKinds: readonly PaneKindInfo[],
   archived: readonly WorkItem[] = [],
 ): { title: string; body: string } | null {
-  if (session.state === previous || inFront) return null;
-  if (session.state !== "waiting" && session.state !== "finished") return null;
+  const tells = tellsOf(session);
+  if (tells === null || inFront) return null;
+  const asksAnew = tells === "waiting" && (session.stateSince ?? 0) > (previous?.stateSince ?? 0);
+  if (previous && ((tellsOf(previous) === tells && !asksAnew) || (!session.alive && previous.state === session.state))) return null;
   const workItem = workItems.find((item) => item.id === session.workItemId);
   if (workItem?.muted || archived.some((item) => item.id === session.workItemId)) return null;
   return {
     title: workItem ? workItem.title : tabLabel(session, [session], paneKinds),
-    body: session.state === "waiting" ? stateHeading("waiting") : stateHeading("finished"),
+    body: stateHeading(tells),
   };
 }

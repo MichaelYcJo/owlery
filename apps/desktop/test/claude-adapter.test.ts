@@ -415,8 +415,7 @@ describe("the Claude adapter's run", () => {
     await until(() => (alive(childPid) ? undefined : true), "the end of the child the CLI started");
     expect(KILL_AFTER_MS).toBe(2000);
     await until(() => (events.length === 0 ? undefined : true), "an event of the killed run");
-    // A process ended by a signal has no code.
-    expect(events).toEqual([{ type: "exit", exitCode: 1, errorOutput: "" }]);
+    expect(events).toEqual([{ type: "exit", exitCode: null, signal: "SIGKILL", errorOutput: "" }]);
   });
 
   it("reports the exit of a CLI whose child still holds its streams soon after the exit, and signals nothing once the CLI has exited", async () => {
@@ -433,6 +432,15 @@ describe("the Claude adapter's run", () => {
     // A wait that measures time on purpose: a signal the stop sent to the group would have ended the child within it.
     await pause(100, "a signal the stop sent to the group");
     expect(alive(childPid)).toBe(true);
+  });
+
+  it("reports the signal that ended a CLI, and no code, where a child it started still holds its streams", async () => {
+    const folder = temporaryFolder();
+    const cli = script(folder, "cli", `sleep 30 &\necho $! > '${folder}/child'\necho 'gone' >&2\nkill -TERM $$`);
+    const events = await run(fakeShell(folder, cli).env, "Q", folder);
+    // The child is killed after the case.
+    await pidIn(join(folder, "child"));
+    expect(events).toEqual([{ type: "exit", exitCode: null, signal: "SIGTERM", errorOutput: "gone\n" }]);
   });
 
   it("reports nothing after the exit, and closes both streams to a child the CLI started, so what the child prints later fails to reach the run", async () => {
