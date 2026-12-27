@@ -9,8 +9,8 @@
 // through that client. The page's socket is wrapped: it
 // notes each read of the tab that waits for its answer and what the daemon
 // last said holds the work item, and it can hold the reads of the list, those
-// of a file's lines or the acts of the staging controls back and let them go one by one, and send one request under a type the daemon
-// does not know, which the daemon refuses.
+// of a file's lines or the acts of the staging controls back and let them go one by one, give the page the daemon's last lists once more, and send
+// one request under a type the daemon does not know, which the daemon refuses.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -27,7 +27,7 @@ const lines = (name: string, count: number, first = `${name} 1`): string => `${[
 
 /** The page's script that wraps its socket's `send`, as the head comment says. */
 const TAP = `(() => {
-  const tap = (window.__tap = { hold: null, held: [], waiting: new Set(), lists: 0, unknown: null, handHeld: null });
+  const tap = (window.__tap = { hold: null, held: [], waiting: new Set(), lists: 0, lines: 0, unknown: null, handHeld: null, listsAgain: null });
   // The editor watches its size from its start until it is let go, so an editor taken out of the page and not let go is counted here.
   tap.sized = new Set();
   window.ResizeObserver = class extends ResizeObserver {
@@ -44,11 +44,14 @@ const TAP = `(() => {
         const message = JSON.parse(String(event.data));
         if (message.requestId !== undefined) tap.waiting.delete(message.requestId);
         if (message.workItems?.[0] !== undefined) tap.handHeld = message.workItems[0].handHeld;
+        // Gives the page the last lists once more, which have it draw again.
+        if (message.type === "inbox") tap.listsAgain = () => socket.dispatchEvent(new MessageEvent("message", { data: event.data }));
       });
     }
     const message = JSON.parse(data);
     if (message.type === "readDiffFiles" || message.type === "readDiffFile") tap.waiting.add(message.requestId);
     if (message.type === "readDiffFiles") tap.lists += 1;
+    if (message.type === "readDiffFile") tap.lines += 1;
     if (tap.unknown !== null && message.type === tap.unknown.type && message.path === tap.unknown.path) {
       tap.unknown = null;
       return send.call(socket, JSON.stringify({ ...message, type: message.type + "OfALaterBuild" }));
@@ -444,14 +447,15 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     const lists = (): Promise<number> => app.evaluate(`window.__tap.lists`);
     const holds = (held: boolean): Promise<void> => app.until(`${held ? "" : "!"}(typeof window.__tap.handHeld === "string")`, held ? "the daemon's reason that holds the work item" : "the work item held by nothing");
     await holds(false);
-    const before = await lists();
+    const asks = (): Promise<[number, number]> => app.evaluate(`[window.__tap.lists, window.__tap.lines]`);
+    const before = await asks();
     renameSync(item.worktree, away);
     readNow();
     await holds(true);
     renameSync(away, item.worktree);
     readNow();
     await holds(false);
-    expect(await lists()).toBe(before);
+    expect(await asks()).toEqual(before);
     expect(await app.evaluate(`document.querySelectorAll("#changes .diff-file").length`)).toBeGreaterThan(0);
 
     renameSync(item.worktree, away);
@@ -467,6 +471,28 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await read();
     expect(await app.evaluate(`document.querySelector("#changes .changes-refused")`)).toBeNull();
     expect(await lists()).toBe(refused + 1);
+  });
+
+  it("reads again the lines of each file that were refused while the work item's folder was gone, once a list says that it is back, with no press and no read of the list (#2087)", async () => {
+    const away = `${item.worktree}-away`;
+    const refused = `[...document.querySelectorAll("#changes .diff-file .file-refused")]`;
+    await hold("readDiffFile");
+    // The source shown from nothing asks for its list, and then for the lines of each file near the screen, which wait here.
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "branch"; chooser.dispatchEvent(new Event("change")); })()`);
+    await app.until(`window.__tap.held.length > 0`, "the lines of the files near the screen asked for");
+    const lists = await app.evaluate<number>(`window.__tap.lists`);
+    renameSync(item.worktree, away);
+    await letGo();
+    const allRefused = `typeof window.__tap.handHeld === "string" && window.__tap.waiting.size === 0 && ${refused}.length > 0`;
+    // Their asks went out before the list that says that the folder is gone, so each refusal has its lines asked for once more, and no list does after that while the folder stays gone.
+    await app.until(allRefused, "the lines refused again once a list said that the folder is gone");
+    expect(await app.evaluate(`(() => { window.__tap.listsAgain(); return window.__tap.waiting.size; })()`)).toBe(0);
+    expect(await app.evaluate(`[...new Set(${refused}.map((said) => said.textContent))]`)).toEqual([`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`]);
+    renameSync(away, item.worktree);
+    readNow();
+    await app.until(`${refused}.length === 0 && document.querySelector("#changes .diff-file .cm-line[data-new]")`, "the lines drawn once the folder is back");
+    await read();
+    expect(await app.evaluate(`window.__tap.lists`)).toBe(lists);
   });
 
   /** The number on the new side and the text of the first line under the bar's edge, and how far its top is from the edge. */

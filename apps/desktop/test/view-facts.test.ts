@@ -487,7 +487,7 @@ describe("viewFacts", () => {
 
 describe("setupSection", () => {
   it("says the command has run, and for how long, while it runs, and offers no run again", () => {
-    expect(setupSection({ ...LOGIN, setup: RUNNING_SETUP }, 1000 + 3 * 60_000)).toEqual({ says: "The command has run for 3 min.", command: "pnpm install", copied: [".env", "node_modules/"], more: "", failed: [], runAgain: false });
+    expect(setupSection({ ...LOGIN, setup: RUNNING_SETUP }, 1000 + 3 * 60_000)).toEqual({ says: "The command has run for 3 min.", command: "pnpm install", keptNothing: "", copied: [".env", "node_modules/"], more: "", failed: [], runAgain: false });
   });
 
   it("names the command the record holds, which a run again carries, and none where the record names none", () => {
@@ -519,7 +519,15 @@ describe("setupSection", () => {
 
   it("lists the paths that were not copied with why, and says how many copied paths the list leaves out", () => {
     const setup = { ...RUNNING_SETUP, copied: ["a.log", "b.log"], copiedCount: 7, failedCopies: [{ path: ".env.secret", why: "EACCES: permission denied" }], state: "failed" as const, exitCode: 0, endedAt: 2000 };
-    expect(setupSection({ ...LOGIN, setup }, 9000)).toEqual({ says: "The command ended with code 0.", command: "pnpm install", copied: ["a.log", "b.log"], more: "and 5 more", failed: [{ path: ".env.secret", why: "EACCES: permission denied" }], runAgain: true });
+    expect(setupSection({ ...LOGIN, setup }, 9000)).toEqual({ says: "The command ended with code 0.", command: "pnpm install", keptNothing: "", copied: ["a.log", "b.log"], more: "and 5 more", failed: [{ path: ".env.secret", why: "EACCES: permission denied" }], runAgain: true });
+  });
+
+  it("names each of the person's keep-out lines that kept nothing out, with the code of a character a person cannot see and the white space at its end, says that a file it was meant to keep out may have been copied and that correcting the line takes nothing out of the worktree, and leaves every other word of the section as it is (S13, S15 of #2036)", () => {
+    const setup = { ...RUNNING_SETUP, state: "succeeded" as const, exitCode: 0, endedAt: 2000 };
+    const without = setupSection({ ...LOGIN, setup }, 9000);
+    const after = "A file such a line was meant to keep out may have been copied into this worktree. Correcting the line takes nothing out of this worktree.";
+    expect(setupSection({ ...LOGIN, setup: { ...setup, idleKeepOuts: ["!config/prod.env"] } }, 9000)).toEqual({ ...without, keptNothing: `This line of "Your files to copy" kept nothing out:\n"!config/prod.env"\n${after}` });
+    expect(setupSection({ ...LOGIN, setup: { ...setup, idleKeepOuts: ["!a\u200b.env", "!b\t"] } }, 9000)?.keptNothing).toBe(`These lines of "Your files to copy" kept nothing out:\n"!a\u27e8U+200B\u27e9.env"\n"!b\t"\n${after}`);
   });
 
   it("is nothing for a work item whose repository named no setup, and for one a daemon of an earlier build sent without the field", () => {
