@@ -4,7 +4,8 @@
 // cleared head, a hotfix branch, or a refusal with its sentence and the way
 // back #66's control offers beside it, read from the work item as the daemon
 // lists it alone, and nothing where the retry of a stopped pull request stage
-// stands in its place (#1374).
+// stands in its place (#1374). Under a route that takes no inspection the
+// refusal stands with no press and says how the pull request opens (#2064).
 import { describe, expect, it } from "vitest";
 import { NO_RECORDS } from "../src/shared/new-inspection";
 import { pullRequestOffer } from "../src/shared/pull-request-offer";
@@ -73,20 +74,14 @@ describe("what the press offers for a work item's pull request", () => {
     expect(pullRequestOffer(item({ built: true, chain: { state: "stopped", says: "Review round 1 failed: it ended.", stages: [], since: 1 } }))).toEqual(refused(why, "chain"));
   });
 
-  it("ends the refusal with the sentence that says to set up the records on a branch whose head holds none, where no pane's chain runs either, the chain stopped or not, and says nothing of them on the direct route, where no inspection follows (W17 of #927)", () => {
+  it("ends the refusal with the sentence that says to set up the records on a branch whose head holds none, where no pane's chain runs either, the chain stopped or not (W17 of #927)", () => {
     const says = `The head commit holds no inspection, so the pull request does not open. ${NO_RECORDS}`;
     expect(pullRequestOffer(item({ noRecords: true }))).toEqual(refused(says));
     expect(pullRequestOffer(item({ noRecords: true, built: true, chain: { state: "stopped", says: "", stages: [], since: 1 } }))).toEqual(refused(says));
-    expect(pullRequestOffer(item({ noRecords: true, route: { route: "review", destination: "stop" } }))).toEqual(refused(says));
-    expect(pullRequestOffer(item({ noRecords: true, built: true, route: { route: "direct", destination: null } }))).toEqual(refused("The head commit holds no inspection, so the pull request does not open."));
   });
 
-  it("names no pane's chain where the route takes no inspection, direct or the review alone, and names it where a route that takes one offers nothing (W18 of #927)", () => {
+  it("names the pane's chain where a route that takes an inspection offers nothing (W18 of #927)", () => {
     const why = "The head commit holds no inspection, so the pull request does not open.";
-    expect(pullRequestOffer(item({ built: true, route: { route: "direct", destination: null } }))).toEqual(refused(why));
-    expect(pullRequestOffer(item({ route: { route: "review", destination: "stop" } }))).toEqual(refused(why));
-    expect(pullRequestOffer(item({ built: true, reviewed: CLEARED }))).toEqual(refused(why));
-    for (const route of ["direct", "review"] as const) expect(pullRequestOffer(item({ route: { route, destination: route === "direct" ? null : "stop" }, chain: { state: "running", says: "", stages: [], since: 1 } })), route).toEqual(refused(why));
     for (const route of ["whole", "inspection", "left"] as const) expect(pullRequestOffer(item({ route: { route, destination: "stop" } })), route).toEqual(refused(`${why} ${PANE}`));
   });
 
@@ -113,6 +108,51 @@ describe("what the press offers for a work item's pull request", () => {
     expect(pullRequestOffer(item({ ...cleared, pullRequest: { ...STORED, state: "closed" } }))).toEqual({ offers: "cleared", commit: CLEARED });
     const { inspection: _unread, ...unread } = item({ hotfix: { prefix: "hotfix/" } });
     expect(pullRequestOffer(unread)).toBeNull();
+  });
+
+  it("says on the person's direct route that it takes no inspection and that Owlery opens no pull request on it, then that nothing is built, how one is opened once something is, and how a closed one is opened again, with no press and no start of the chain, whatever the head holds of an inspection (#2064, S12 to S14)", () => {
+    const direct = (fields: Partial<WorkItem> = {}) => pullRequestOffer(item({ route: { route: "direct", destination: null }, ...fields }));
+    const lead = "The work item's route takes no inspection, so Owlery opens no pull request on it.";
+    const none = { ...refused(`${lead} Nothing is built on the branch, so there is nothing to open one for.`), noPress: true };
+    const opens = (how: string) => ({ ...refused(`${lead} The pane's agent or you ${how} with \`gh\` or on GitHub, and Owlery shows it here once it is open. The check \`inspection\` does not judge it.`), noPress: true });
+    const closed: PullRequest = { ...STORED, state: "closed" };
+    expect(direct()).toEqual(none);
+    expect(direct({ pullRequest: closed })).toEqual(none);
+    expect(direct({ built: true })).toEqual(opens("open it"));
+    expect(direct({ built: true, pullRequest: closed })).toEqual(opens("reopen #7, or open another,"));
+    // A build git could not read, and one a daemon of an earlier build does not send, are not said to be none.
+    for (const built of [null, undefined]) expect(direct({ built }), String(built)).toEqual(opens("open it"));
+    // A start of the chain is refused on this route, so a stopped chain brings none, and a branch with no place for records is not told of them.
+    for (const fields of [{ noRecords: true as const }, { chain: { state: "stopped" as const, says: "", stages: [], since: 1 } }, { chain: { state: "running" as const, says: "", stages: [], since: 1 } }]) expect(direct({ built: true, ...fields }), JSON.stringify(fields)).toEqual(opens("open it"));
+  });
+
+  const judged = (read: string | null): WorkItem["route"] => ({ route: "direct", destination: "pull-request", left: { judged: { day: "2026-12-27", read, by: "orchestrator", grounds: "Done is the person's eye." } } });
+  const KEPT = "The work item's route takes no inspection, so Owlery opens no pull request on it.";
+  const byHand = (opens: string): string => `${KEPT} One you ${opens} by hand fails the check \`inspection\` where the branch holds the work item's records. "Route…" in the work item's menu gives the work item a route that takes an inspection.`;
+
+  it.each([
+    ["a route the orchestrator judged direct", { route: judged(null) }, "chain"],
+    ["a routing's direct whose block the person removed", { route: { route: "direct", destination: "stop" } }, null],
+    ["the review alone", { route: { route: "review", destination: "stop" } }, "chain"],
+    ["a head that owes the step `reviewed`", { route: { route: "review", destination: "stop" }, reviewed: CLEARED }, null],
+  ] as const)("says on %s that it takes no inspection, that Owlery opens no pull request on it, that one opened by hand fails the check and that Route… gives another route, with no press, before the build, after it and once a pull request was closed, and keeps the start of the chain the built branch offers (#2064, S15)", (_which, route, start) => {
+    const at = (fields: Partial<WorkItem>) => pullRequestOffer(item({ ...route, ...fields }));
+    const closed: PullRequest = { ...STORED, state: "closed" };
+    expect(at({})).toEqual({ ...refused(byHand("open")), noPress: true });
+    expect(at({ built: true })).toEqual({ ...refused(byHand("open"), start), noPress: true });
+    expect(at({ built: true, pullRequest: closed })).toEqual({ ...refused(byHand("reopen or open"), start), noPress: true });
+    expect(at({ built: true, chain: { state: "running", says: "", stages: [], since: 1 } })).toEqual({ ...refused(byHand("open")), noPress: true });
+  });
+
+  it("ends the sentence of the review alone with how to set up the records where the branch's head holds none, since a pull request of it is then not judged (W17 of #927, #2064)", () => {
+    expect(pullRequestOffer(item({ noRecords: true, built: true, route: { route: "review", destination: "stop" } }))).toEqual({ ...refused(`${KEPT} ${NO_RECORDS}`), noPress: true });
+  });
+
+  it("offers the cleared head and the hotfix branch on a route that takes no inspection as on any other (#2064, S16)", () => {
+    for (const route of [{ route: "direct", destination: null }, judged(CLEARED), { route: "review", destination: "stop" }] as const) {
+      expect(pullRequestOffer(item({ route, built: true, inspection: { state: "cleared", commit: CLEARED, why: null } })), route?.route).toEqual({ offers: "cleared", commit: CLEARED });
+      expect(pullRequestOffer(item({ route, built: true, hotfix: { prefix: "hotfix/" } })), route?.route).toEqual({ offers: "hotfix", prefix: "hotfix/" });
+    }
   });
 
   it("offers nothing where the work item offers its stopped pull request stage again, with no pull request stored or a closed one, on a hotfix branch too, and offers the cleared head again once its chain no longer stands stopped at that stage (#1374, S10)", () => {

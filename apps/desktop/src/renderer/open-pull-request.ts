@@ -53,18 +53,18 @@ export function initOpenPullRequest(drawView: () => void): void {
   });
 }
 
-/** Draws the control for the work item, with #66's control in the place of the way back, and says whether it is shown: its button is hidden where the press offers nothing, and ./column hides the elements it shares with the merge button where neither stands. */
+/** Draws the control for the work item, with #66's control in the place of the way back where its words give it that place, and says whether it is shown: its button is hidden where the press offers nothing and where the words hold no button, and ./column hides the elements it shares with the merge button where neither stands. */
 export function showOpenPullRequest(workItem: WorkItem): boolean {
   shownFor = workItem.id;
   const count = held.repositories.find((repository) => repository.id === workItem.repoId)?.hotfixPullRequests ?? 0;
   const words = openPullRequestWords(workItem, count, { pressing: pressing.has(workItem.id), answer: answers.get(workItem.id) ?? null });
-  button.hidden = words === null;
+  button.hidden = words === null || words.label === null;
   if (words === null) return false;
-  button.textContent = words.label;
+  if (words.label !== null) button.textContent = words.label;
   button.disabled = !words.enabled;
   says.textContent = words.says;
   refused.textContent = words.answer;
-  drawWayBack(workItem, true);
+  drawWayBack(workItem, words.wayBack);
   return true;
 }
 

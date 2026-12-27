@@ -7,6 +7,8 @@
 // routing's `Merge` row, the base the person chose nor the branches the
 // person merges change what is offered. A hotfix branch (`WorkItem.hotfix`,
 // read from the base's hotfix prefix) merges without a cleared inspection.
+// Where the route takes no inspection (`uninspected-route.ts`), the person
+// merges on GitHub, and the sentence of the refusal says so (#2064).
 // On every branch the merge waits while the branch's head, as the daemon last
 // read it (`WorkItem.branchHead`), is not the pull request's head on GitHub,
 // as Owlery last read it (#1474). At a cleared head the merge waits while the
@@ -22,6 +24,7 @@ import type { MergeState } from "./protocol-github";
 import { pullRequestRetry } from "./pull-request-retry";
 import { testRunnerHeldSays } from "./test-runner-says";
 import type { WorkItem } from "./protocol-work-item";
+import { uninspectedRoute } from "./uninspected-route";
 
 /** What GitHub said of the merge at the last read, as the button's sentence says it: a conflict with the base, a merge the base's rules block, a head out of date with the base, or nothing. It disables nothing, since GitHub is the one that refuses. */
 export type GitHubSays = "conflict" | "blocked" | "behind" | null;
@@ -45,8 +48,8 @@ export function branchNotPushedSays(branchHead: string, github: string): string 
   return `The branch's head, \`${branchHead.slice(0, 7)}\`, is not the pull request's head on GitHub, \`${github.slice(0, 7)}\`, as Owlery last read it, so the pull request does not merge. Push the branch, or bring GitHub's head into it.`;
 }
 
-/** The sentence of a head whose route took no inspection (`WorkItem.reviewed`). */
-export const REVIEWED_SAYS = "The route took no inspection, so no inspection is cleared at the head and the pull request does not merge.";
+/** The sentence of a work item whose route takes no inspection (`uninspected-route.ts#uninspectedRoute`), whatever its head holds but a cleared inspection. */
+export const UNINSPECTED_SAYS = "The work item's route takes no inspection, so Owlery does not merge its pull request. Merge it on GitHub.";
 
 /** The sentence of a head that holds no cleared or lapsed inspection. */
 export const NO_INSPECTION_SAYS = "No inspection is cleared at the branch's head, so the pull request does not merge.";
@@ -76,7 +79,10 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * What the merge offers for a work item: nothing where it is archived, has
  * no branch, stores no pull request or a closed one, or the daemon holds no
  * reading of its branch (`inspection` absent); `archive` where the pull
- * request merged; and for an open one, `refused` with `DRAFT_SAYS` where it
+ * request merged; and for an open one, `refused` with `UNINSPECTED_SAYS`
+ * where the route takes no inspection, the head holds no cleared one and the
+ * branch is no hotfix branch, a draft among them, since marking it ready
+ * leads to no merge of Owlery's; then `refused` with `DRAFT_SAYS` where it
  * is a draft. Where the inspection is cleared at the head: `refused` with
  * `STAGE_STOPPED_SAYS` where `pullRequestRetry` offers the stage again,
  * otherwise `refused` with `branchNotPushedSays` where `branchHead` is sent
@@ -88,10 +94,9 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * hotfix branch where `branchHead` is sent and is not the pull request's
  * `head`, `hotfix` with its prefix where the branch is a hotfix branch, and
  * `refused` otherwise, with the sentence of the lapse, which names the
- * commit that lapsed it where the work item's marks name one, of a route
- * that took no inspection, or of no inspection at all, which goes on with
- * `NO_RECORDS` where the head holds no records root and the route is not
- * direct, since no start of the chain stands beside it there. A pull request stored by a
+ * commit that lapsed it where the work item's marks name one, or of no
+ * inspection at all, which goes on with `NO_RECORDS` where the head holds no
+ * records root, since no start of the chain stands beside it there. A pull request stored by a
  * daemon of an earlier build, with no `draft`, reads as no draft, and a work
  * item such a daemon sends with no `pullRequest` as one that stores none, and
  * one it sends with no `hotfix` as one on no hotfix branch, and with no
@@ -107,6 +112,7 @@ export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullR
   const pullRequest = (item.pullRequest as WorkItem["pullRequest"] | undefined) ?? null;
   if (item.archivedAt !== null || item.branch === null || pullRequest === null || pullRequest.state === "closed" || inspection === undefined) return null;
   if (pullRequest.state === "merged") return { is: "archive" };
+  if (inspection?.state !== "cleared" && item.hotfix == null && uninspectedRoute(item) !== null) return { is: "refused", why: UNINSPECTED_SAYS };
   if (pullRequest.draft === true) return { is: "refused", why: DRAFT_SAYS };
   if (inspection?.state === "cleared") {
     if ("commit" in pullRequestRetry({ ...item, pullRequest, inspection })) return { is: "refused", why: STAGE_STOPPED_SAYS };
@@ -119,6 +125,5 @@ export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullR
   if (item.hotfix != null && item.branchHead !== undefined && item.branchHead !== pullRequest.head) return { is: "refused", why: branchNotPushedSays(item.branchHead, pullRequest.head) };
   if (item.hotfix != null) return { is: "hotfix", prefix: item.hotfix.prefix, github: githubSays(pullRequest.mergeState) };
   if (inspection?.state === "lapsed") return { is: "refused", why: lapsedSays(inspection.why, item.commitMarks?.find((mark) => mark.by === "lapse")?.commit ?? null) };
-  if (item.noRecords === true && item.route?.route !== "direct") return { is: "refused", why: `${NO_INSPECTION_SAYS} ${NO_RECORDS}` };
-  return { is: "refused", why: typeof item.reviewed === "string" ? REVIEWED_SAYS : NO_INSPECTION_SAYS };
+  return { is: "refused", why: item.noRecords === true ? `${NO_INSPECTION_SAYS} ${NO_RECORDS}` : NO_INSPECTION_SAYS };
 }

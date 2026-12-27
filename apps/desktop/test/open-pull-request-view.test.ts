@@ -2,12 +2,13 @@
 // The control that opens a work item's pull request in the built app
 // (`src/renderer/open-pull-request.ts`, H7 of #64), and the control that
 // retries a stopped pull request stage in its place
-// (`src/renderer/pull-request-retry.ts`, #1374): the app started in the
+// (`src/renderer/pull-request-retry.ts`, #1374), and the sentence that stands
+// with no button on the direct route (#2064): the app started in the
 // background on a temporary repository with a bare remote of its own, whose
 // login shell names a stand-in for `gh` first on its PATH, so a press pushes
 // to that remote and opens its pull request at the stand-in, and nothing
 // reaches GitHub. Its daemon's run folder is the case's own.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { NO_RECORDS } from "../src/shared/new-inspection";
@@ -17,6 +18,7 @@ import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
 import { bareRemote, ghStandIn, type GhStandIn } from "./chain-run";
 import { type Cleanups } from "./chain-work-item";
+import { client } from "./daemon-run";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -29,6 +31,7 @@ describe("the control that opens a work item's pull request in the built app", (
   let clearedAt: string;
   let stoppedAt: string;
   let stoppedWorktree: string;
+  let directWorktree: string;
   const heads: Record<string, string> = {};
 
   /** Opens the view of a work item by a click on its line in the inbox. */
@@ -70,16 +73,19 @@ describe("the control that opens a work item's pull request in the built app", (
     writeFileSync(join(stopped.worktree, "agentory", "config.json"), JSON.stringify({ "Broad gate": "true" }));
     stoppedAt = commitInspection(stopped.worktree, { workItem: "4-stopped-work", branch: stopped.branch, base: cutAt });
     stoppedWorktree = stopped.worktree;
+    // The fifth is on the person's direct route, with nothing built and no pull request.
+    const direct = { ...workItem(5, "Direct work", "owlery/direct-work"), route: { route: "direct", destination: null, answeredAt: 1 } };
+    directWorktree = direct.worktree;
     const failedAt = Date.now() - 10 * 60_000;
     const chain: Chain = { state: "stopped", says: "The pull request stage failed: git push to origin failed: refused.", since: failedAt, stages: [{ kind: "pull-request", round: 1, state: "failed", failure: "git push to origin failed: refused", startedAt: failedAt - 5_000, endedAt: failedAt, headlessId: null, refusals: 0, gate: null }] };
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60 * 60_000, groups: [], workItems: [cleared, hotfix, plain, { ...stopped, chain }] };
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60 * 60_000, groups: [], workItems: [cleared, hotfix, plain, { ...stopped, chain }, direct] };
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: made.root },
       {
         // The daemon's `gh` is the case's own stand-in, and not the suite's, which answers no call.
         gh: gh.gh[0],
         writeRun: (runDir) => {
-          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 5, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
+          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 6, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
         },
       },
     );
@@ -130,6 +136,31 @@ describe("the control that opens a work item's pull request in the built app", (
     await app.until(`document.getElementById("pull-request-refused").textContent === ${JSON.stringify(refusal)} && !document.querySelector('[data-pull-request-act="open"]').disabled`, "the daemon's refusal under the control");
     expect(branches().some((line) => line.startsWith("owlery/plain-work "))).toBe(false);
     expect(gh.calls().length - calls).toBe(0);
+  });
+
+  it("says on the direct route, with no button, that it takes no inspection and that nothing is built, and after a commit of the branch how the pull request opens; and the daemon refuses an earlier window's press with the sentence that stands then, with nothing pushed (#2064, S12, S13 and S19)", async () => {
+    const lead = "The work item's route takes no inspection, so Owlery opens no pull request on it.";
+    const before = `${lead} Nothing is built on the branch, so there is nothing to open one for.`;
+    const after = `${lead} The pane's agent or you open it with \`gh\` or on GitHub, and Owlery shows it here once it is open. The check \`inspection\` does not judge it.`;
+    const stands = (says: string): string => `!document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && ${SAYS} === ${JSON.stringify(says)} && [...document.querySelectorAll("#pull-request-offer button")].every((button) => button.getClientRects().length === 0)`;
+    // A second client of the daemon stands for a window of an earlier build, which draws the button and sends its press.
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const earlier = await client(`ws://127.0.0.1:${String(port)}`, token);
+    await earlier.message("ready");
+    const press = async (requestId: number): Promise<string> => {
+      earlier.send({ type: "openPullRequest", requestId, workItemId: 5 });
+      return (await earlier.message("error", (m) => m.requestId === requestId)).message;
+    };
+    await openView(5, "Direct work");
+    await app.until(stands(before), "the sentence of the direct route with nothing built, and no button in the section");
+    const creates = (): number => gh.calls().filter((call) => call[1] === "create").length;
+    const created = creates();
+    expect(await press(1)).toBe(before);
+    commitFile(directWorktree, "typo.ts");
+    await app.until(stands(after), "the sentence of the direct route with a build, and no button in the section");
+    expect(await press(2)).toBe(after);
+    expect(branches().some((line) => line.startsWith("owlery/direct-work "))).toBe(false);
+    expect(creates()).toBe(created);
   });
 
   /** The calls of `gh` after the first `from` that a pull request stage makes, each as `pr <subcommand>`: the watch reads the other work items' pull requests meanwhile, with `gh pr view`. */

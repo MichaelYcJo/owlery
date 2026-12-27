@@ -66,8 +66,8 @@ export interface MergePullRequestUses {
   chains: ReadonlyMap<number, unknown>;
   /** What was last read of each work item's branch, by the work item's id: its head, and the head that owes the step `reviewed` where the route takes no inspection. */
   branches: ReadonlyMap<number, { head: string; reviewed: string | null }>;
-  /** Why nothing starts in a work item now, and the stage a pane of it runs (`daemon-work-items.ts`). */
-  workItems: Pick<WorkItemsSubject, "whyNoRun" | "paneStageOf">;
+  /** Why nothing starts in a work item now, the stage a pane of it runs, and the work item as the lists carry it, whose route the offer reads (`daemon-work-items.ts`). */
+  workItems: Pick<WorkItemsSubject, "whyNoRun" | "paneStageOf" | "workItemOf">;
   /** The inspection a head of the work item's branch holds (`daemon-reads.ts#ReadsSubject.inspectionOf`). */
   inspectionOf: (item: Held["item"], head: string) => Promise<Inspection | null>;
   /** The environment the person's `gh` runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
@@ -195,9 +195,11 @@ export class MergePullRequestSubject {
     const reading = this.uses.branches.get(item.id);
     const reviewed = reading?.head === head ? reading.reviewed : null;
     const commitMarks = await this.lapseMarks(item, head, inspection);
+    // The route the window read its sentence from: the one the routing at the branch's head names stands over the stored answer.
+    const { route: listed } = this.uses.workItems.workItemOf(held);
     // GitHub's head and the named check are read again below, so what the stored pull request holds of them judges nothing yet: the offer reads the head as the commit Owlery sent, and no check.
     const { testRunner: _stored, ...unjudged } = stored;
-    const sought = this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: { ...unjudged, head: stored.pushed } });
+    const sought = this.refuseOffer({ ...item, route: listed, inspection, reviewed, commitMarks, hotfix, pullRequest: { ...unjudged, head: stored.pushed } });
     const reads = sought !== "hotfix";
     const chosen: BaseTestRunner = reads ? await baseTestRunner(item) : { is: "local" };
     if (chosen.is === "unreadable") throw new Refused(chosen.says);
@@ -220,7 +222,7 @@ export class MergePullRequestSubject {
     if (read.state === "closed") throw new Refused(`Pull request #${String(read.number)} is closed, so it does not merge.`);
     if (read.head !== head) throw new Refused(`The head of pull request #${String(read.number)} on GitHub is ${short(read.head)}, and the branch's head is ${short(head)}, so Owlery does not merge it. Push the branch, or bring GitHub's head into it.`);
     if (runner.is === "unreadable") throw new Refused(runner.says);
-    const under = this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: read });
+    const under = this.refuseOffer({ ...item, route: listed, inspection, reviewed, commitMarks, hotfix, pullRequest: read });
     let methods;
     try {
       ({ methods } = await repositoryFacts(cli));
@@ -250,7 +252,7 @@ export class MergePullRequestSubject {
           // An archive, a delete, a removal of the repository or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, refuses the press with its own sentence. The store sets a new route at each change (`repositories.ts#RepositoryStore.setRoute`), so a change whose commit cleared it, or that needed none, is seen too.
           const { item: now } = this.runnable(workItemId);
           // The offer is judged again on the work item as the store holds it, whose chain or pull request the watch or a stage can have stored meanwhile. The rest of what it takes was read at the head this act names to GitHub.
-          this.refuseOffer({ ...now, inspection, reviewed, commitMarks, hotfix, pullRequest: now.pullRequest });
+          this.refuseOffer({ ...now, route: listed, inspection, reviewed, commitMarks, hotfix, pullRequest: now.pullRequest });
           return now.route === route ? null : `You changed the route of work item ${String(item.id)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again if it should still merge.`;
         },
       });

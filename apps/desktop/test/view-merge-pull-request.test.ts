@@ -3,7 +3,7 @@
 // (`src/renderer/view/merge-pull-request.ts`).
 import { describe, expect, it } from "vitest";
 import { githubSentence, mergeShown } from "../src/renderer/view/merge-pull-request";
-import { DRAFT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, branchNotPushedSays } from "../src/shared/merge-offer";
+import { DRAFT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, UNINSPECTED_SAYS, bodyStaleSays, branchNotPushedSays } from "../src/shared/merge-offer";
 import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -108,6 +108,15 @@ describe("mergeShown", () => {
     expect(mergeShown(item({ hotfix: { prefix: "hotfix/" }, inspection: lapsed }), IDLE)).toMatchObject({ disabled: false, wayBack: true });
     expect(mergeShown(item({ hotfix: { prefix: "hotfix/" } }), IDLE)?.wayBack).toBe(false);
     expect(mergeShown(item({ inspection: lapsed, pullRequest: { ...OPEN, state: "merged" } }), IDLE)?.wayBack).toBe(false);
+  });
+
+  it("stands Merge disabled on a route that takes no inspection, saying that the person merges on GitHub, and gives the place of the way back to one that keeps records and not to the person's direct route, where the daemon refuses a start of the chain, on a hotfix branch too (#2064, S17)", () => {
+    const direct: WorkItem["route"] = { route: "direct", destination: null };
+    const says = { act: "merge", label: "Merge", disabled: true, says: UNINSPECTED_SAYS, refused: "" };
+    expect(mergeShown(item({ inspection: null, route: direct }), IDLE)).toEqual({ ...says, wayBack: false });
+    expect(mergeShown(item({ inspection: null, route: { route: "direct", destination: "pull-request" } }), IDLE)).toEqual({ ...says, wayBack: true });
+    expect(mergeShown(item({ inspection: null, route: { route: "review", destination: "stop" } }), IDLE)).toEqual({ ...says, wayBack: true });
+    expect(mergeShown(item({ inspection: null, route: direct, hotfix: { prefix: "hotfix/" } }), IDLE)).toMatchObject({ disabled: false, wayBack: false });
   });
 
   it("reads Merging… and stands disabled while the daemon has not answered a press", () => {
