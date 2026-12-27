@@ -13,6 +13,7 @@ state: open
 
 - A chain that runs in a worktree with a submodule Owlery could not look inside goes on, and nothing stops it. `frame/design.md` *Cases left out* defers it to #2006.
 - A commit of a submodule that only a tag holds which the person made there and never pushed is not named before a delete. `frame/design.md` *Cases left out* defers it to #2006.
+- A submodule's commit that came into the branch after the work item started, such as with a merge of the base, is named before a delete where no branch of the clone reaches it, though a remote gave it. Nothing in the worktree tells it from one a person made there and pushed only the pointer of, so the delete waits for "Force delete". What the work item's base commit names is not among them.
 - A file a program outside Owlery writes into a worktree with a submodule between the daemon's last read of the loss and git's removal goes with the folder. `frame/design.md` *Cases left out* has it as nothing owed.
 - A commit that only the reflog of a submodule's `HEAD` or of a branch holds is not named before a delete, such as one a `reset` left behind. D2 names what `HEAD`, a branch or the stash holds, and Owlery names no such commit of the worktree itself.
 - A change that is staged in a submodule and in none of its files is not named where the submodule was deinitialized by force. Its index still stands in the git directory, and its files are gone by the person's own command.
