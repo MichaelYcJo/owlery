@@ -57,7 +57,7 @@ export interface OpenReads<H extends TurnHeld> {
   closed: () => boolean;
   /** Why nothing starts in the work item now, or null (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
   whyNoRun: (id: number) => string | null;
-  /** Whether a session of the work item works (`daemon-work-items.ts#WorkItemsSubject.works`). */
+  /** Whether a session of the work item, or an agent that a pane's session started, works (`daemon-work-items.ts#WorkItemsSubject.works`). */
   works: (id: number) => boolean;
   /** The work item of the id, with its repository, or undefined where the daemon keeps none (`repositories.ts#RepositoryStore.workItem`). */
   workItem: (id: number) => H | undefined;

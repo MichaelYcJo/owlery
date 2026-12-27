@@ -208,7 +208,7 @@ export class ChainRunSubject {
     return this.isClosed();
   }
 
-  /** Settles once no session of the work item works (`daemon-work-items.ts#WorkItemsSubject.works`) and its worktree's setup command no longer runs in its pane (`WorktreeSetup.state`), or the daemon closes, and calls `held` at each ask that finds the wait still held, the first ask among them: each change of a pane's state and the end of a setup end in `daemon-clients.ts#ClientsSubject.broadcastInbox`, and each change of a headless session in `daemon-role-sessions.ts#RoleSessionsSubject.headlessChanged`, and both ask every wait again. */
+  /** Settles once no session of the work item, and no agent that a pane's session started, works (`daemon-work-items.ts#WorkItemsSubject.works`) and its worktree's setup command no longer runs in its pane (`WorktreeSetup.state`), or the daemon closes, and calls `held` at each ask that finds the wait still held, the first ask among them: each change of a pane's state and the end of a setup end in `daemon-clients.ts#ClientsSubject.broadcastInbox`, and each change of a headless session in `daemon-role-sessions.ts#RoleSessionsSubject.headlessChanged`, and both ask every wait again. */
   private sessionsIdle(workItemId: number, held: () => void): Promise<void> {
     return new Promise<void>((resolve) => {
       const ask = (): void => {
