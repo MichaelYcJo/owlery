@@ -2,7 +2,7 @@
 // person, and a word or a route of the person's that no commit holds yet, as
 // a line, the preview and a view say them. Like every module of this
 // folder, it draws nothing.
-import { filesIssue, isKeptFinding } from "../../shared/finding-step";
+import { isKeptFinding } from "../../shared/finding-step";
 import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
 import { madeButSays, type WorkItem } from "../../shared/protocol-work-item";
@@ -36,10 +36,8 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
  * seen none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
  * neither count. No count where all are zero. A work item whose pull request
- * merged counts the steps left that file an issue alone
- * (`shared/finding-step.ts#filesIssue`), since a merge the person delegated
- * does not wait for one, and no decision and no
- * other step, which its view still lists; `text`
+ * merged counts no decision, which its view still lists, and still counts the
+ * steps left, since a merge made by hand waits for none of them; `text`
  * and `title` are empty where there is no count and no such words. No
  * step and no decision changes the line's state or its group by itself: a
  * merge the person delegated that waits for the read of a heavy one does
@@ -49,8 +47,8 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   const owed = wordOwedMark(workItem);
   const joined = (...words: string[]): string => [...words, owed].filter((word) => word !== "").join(", ");
   if (mergedWorkItem(workItem)) {
-    const file = joined(stepsForYou(stepsOf(workItem).filter(filesIssue)));
-    return { text: file, title: file };
+    const left = joined(stepsForYou(stepsOf(workItem)));
+    return { text: left, title: left };
   }
   const before = lookedAt(workItem, look);
   const seen = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);

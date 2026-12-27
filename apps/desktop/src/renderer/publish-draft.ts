@@ -93,8 +93,9 @@ export function takePublished(requestId: number): boolean {
   return true;
 }
 
-/** Takes a refusal of the ask for the note or of the publish, which the dialog shows with the note kept, and answers whether it was the dialog's. */
+/** Takes a refusal of the ask for the note or of the publish, which the dialog shows with the note kept, and answers whether the dialog took it. A closed dialog takes none, also before the event of its close came, so the status line says the refusal. */
 export function takePublishDraftRefusal(requestId: number, refusal: Refusal): boolean {
+  if (!publishDraftDialog.open) return false;
   if (requestId === composeRequest) {
     composeRequest = undefined;
     if (state !== null) state = { ...state, read: { refusal } };
@@ -104,7 +105,7 @@ export function takePublishDraftRefusal(requestId: number, refusal: Refusal): bo
   } else {
     return false;
   }
-  if (publishDraftDialog.open) showPublishDraft();
+  showPublishDraft();
   return true;
 }
 
