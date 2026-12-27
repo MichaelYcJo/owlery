@@ -202,7 +202,9 @@ describe("a pull request that no work item names (issue #1651)", () => {
     const [intoMain, elsewhere] = [macOS.filter((job) => job.values.if?.includes("github.base_ref == 'main'")), macOS.filter((job) => job.values.if?.includes("github.base_ref != 'main'"))];
     // Each macOS job names the base it runs for, so the jobs of one pull request are those of one side. GitHub runs at most five at once for the repository's plan, and every run of check shares them (issue #1030).
     expect(intoMain.length + elsewhere.length).toBe(macOS.length);
-    expect([intoMain, elsewhere].map((jobs) => jobs.reduce((sum, job) => sum + shards(job), 0)), "the macOS jobs of a pull request into main, and of one into a release branch").toEqual([5, 1]);
+    expect(intoMain.reduce((sum, job) => sum + shards(job), 0), "the macOS jobs of a pull request into main").toBeLessThanOrEqual(5);
+    expect(elsewhere.map((job) => job.name)).toEqual(["reading"]);
+    expect(shards(jobOf("reading"))).toBe(1);
   });
 
   it("changes says whether a work item names the pull request, from its head commit and its branch's name, which reach the step as variables, and a step that fails fails the job (S12, S16)", () => {
