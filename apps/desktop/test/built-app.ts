@@ -172,12 +172,14 @@ export function alive(pid: number): boolean {
 
 /**
  * Waits until none of the processes is left, `ms` at most, and returns the ones still there. Its running out is a result:
- * at the bound it gives the ones left, for the caller to kill or to name, and does not fail. The wait is
- * `waits.ts#within`'s, read every 50 ms.
+ * at the bound it gives the ones left, for the caller to kill or to name, and does not fail. An id it saw gone is not read
+ * again, since the system may have given it to another program by the bound. The wait is `waits.ts#within`'s, read every
+ * 50 ms.
  */
 export async function untilGone(pids: readonly number[], ms: number): Promise<number[]> {
-  await within(() => (pids.some(alive) ? undefined : true), { ms, poll: 50 });
-  return pids.filter(alive);
+  let left = pids.filter(alive);
+  await within(() => ((left = left.filter(alive)).length > 0 ? undefined : true), { ms, poll: 50 });
+  return left;
 }
 
 /** The app's processes that outlive its main process on a user data folder: its helpers, and the daemons of its run folder. */
@@ -215,14 +217,20 @@ function holds(printed: string, word: string): boolean {
   return ` ${printed.trim()} `.includes(` ${word} `);
 }
 
+/** What `ps` prints of the process, or nothing where it has ended. A `ps` that gave no answer, such as one the machine could not start, fails the stop: read as an end, it would leave the process running on the folder. */
+function printedOf(pid: number, ...columns: string[]): string {
+  try {
+    return execFileSync("/bin/ps", [...columns, "-p", String(pid)], { encoding: "utf8", maxBuffer: Infinity });
+  } catch (error) {
+    // `ps` exits 1 where no process has the id.
+    if ((error as { status?: number | null }).status === 1) return "";
+    throw error;
+  }
+}
+
 /** The process's command followed by its environment, as `ps -E` prints it, or nothing where it has ended. */
 function environmentOf(pid: number): string {
-  try {
-    return execFileSync("/bin/ps", ["-E", "-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8", maxBuffer: Infinity });
-  } catch {
-    // `ps` exits 1 where no process has the id.
-    return "";
-  }
+  return printedOf(pid, "-E", "-ww", "-o", "command=");
 }
 
 /** Sends the process a signal, where it has not ended. */
@@ -293,22 +301,21 @@ export function endAppNow(app: ChildProcess, userData: string, shares = STOP_SHA
 
 /** True while the process runs. One that ended and that its parent has not read yet is listed by the system and does not run. */
 function running(pid: number): boolean {
-  try {
-    return !execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).trim().startsWith("Z");
-  } catch {
-    // `ps` exits 1 where no process has the id.
-    return false;
-  }
+  return /^[^Z]/u.test(printedOf(pid, "-o", "stat=").trim());
 }
 
-/** Waits until none of the processes runs, `ms` at most, and returns the ones that still do, without giving the event loop a turn. */
+/** Waits until none of the processes runs, `ms` at most, and returns the ones that still do, without giving the event loop a turn. An id it saw gone is not read again, as in `untilGone`. */
 function untilGoneNow(pids: readonly number[], ms: number): number[] {
   // A wait that does not go through `waits.ts`: a signal's handler gets no turn of the event loop, which every wait of
   // that module takes between its reads, so this one blocks the thread between them.
   const deadline = Date.now() + ms;
   const pause = new Int32Array(new SharedArrayBuffer(4));
-  while (pids.some(running) && Date.now() < deadline) Atomics.wait(pause, 0, 0, 50);
-  return pids.filter(running);
+  let left = pids.filter(running);
+  while (left.length > 0 && Date.now() < deadline) {
+    Atomics.wait(pause, 0, 0, 50);
+    left = left.filter(running);
+  }
+  return left;
 }
 
 /**

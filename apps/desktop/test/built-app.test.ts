@@ -9,6 +9,14 @@ import { alive, endApp, endAppNow, endNow, untilGone } from "./built-app";
 import { removeFolder } from "./remove-folder";
 import { STATE_MS, until } from "./waits";
 
+/** What stands in for a `ps` of the harness: its arguments, and the real call. A case sets it, and the calls of the others are the real ones. */
+const listing = vi.hoisted(() => ({ ps: undefined as ((args: readonly string[], real: () => unknown) => unknown) | undefined }));
+vi.mock("node:child_process", async (original) => {
+  const actual = await original<typeof import("node:child_process")>();
+  const run = actual.execFileSync as (...call: unknown[]) => unknown;
+  return { ...actual, execFileSync: (file: string, args: readonly string[], options: unknown) => (listing.ps === undefined ? run(file, args, options) : listing.ps(args, () => run(file, args, options))) };
+});
+
 describe.each([
   ["endApp", endApp],
   ["endAppNow", endAppNow],
@@ -45,6 +53,7 @@ describe.each([
   });
 
   afterEach(async () => {
+    listing.ps = undefined;
     const pids = [...started.splice(0).map((child) => child.pid as number), ...ids()];
     for (const pid of pids.filter(alive)) process.kill(pid, "SIGKILL");
     await untilGone(pids, STATE_MS);
@@ -94,12 +103,18 @@ describe.each([
     expect(alive(beside.pid as number)).toBe(true);
   });
 
-  it("sends no signal to the id of an app that has ended, and still ends the daemon it left", async () => {
-    const daemon = await standing("daemon", "daemon.js", [], { OWLERY_RUN_DIR: join(userData, "run") });
+  /** An app that has ended, and whose end this process has read. */
+  async function endedApp(): Promise<ChildProcess> {
     const app = await standing("other", "chain.js", [], { AS: "other" });
     const ended = new Promise((resolve) => app.once("exit", resolve));
     app.kill("SIGKILL");
     await ended;
+    return app;
+  }
+
+  it("sends no signal to the id of an app that has ended, and still ends the daemon it left", async () => {
+    const daemon = await standing("daemon", "daemon.js", [], { OWLERY_RUN_DIR: join(userData, "run") });
+    const app = await endedApp();
     const kill = vi.spyOn(process, "kill");
     try {
       expect(await end(app, userData)).toEqual([]);
@@ -108,6 +123,49 @@ describe.each([
     } finally {
       kill.mockRestore();
     }
+  });
+
+  it("does not kill an id it has seen gone, though the system gave it to another program before the bound", async () => {
+    const env = { OWLERY_RUN_DIR: join(userData, "run"), STAYS: "1" };
+    await standing("daemon", "daemon.js", [], env);
+    await standing("daemon", "daemon.js", [], env, 2);
+    const app = await endedApp();
+    // Both daemons stay. The one asked first reads as gone at the first read after it was asked, and its id as a running program's at each later one.
+    let first: number | undefined;
+    let gone = false;
+    const reads = (pid: number): boolean => pid === first && !gone && (gone = true);
+    const real = process.kill.bind(process);
+    const kill = vi.spyOn(process, "kill").mockImplementation((pid, name) => {
+      if (name === "SIGTERM") first ??= pid;
+      if (name === 0 && reads(pid)) throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" });
+      return real(pid, name);
+    });
+    listing.ps = (args, answer) => {
+      if (args.includes("stat=") && reads(Number(args.at(-1)))) throw Object.assign(new Error("ps exits 1"), { status: 1 });
+      return answer();
+    };
+    try {
+      const killed = await end(app, userData, { app: 0, daemon: 300 });
+      const signals = (pid: number | undefined) => kill.mock.calls.filter(([to, name]) => to === pid && name !== 0).map(([, name]) => name);
+      const [second] = ids("daemon").filter((pid) => pid !== first);
+      expect(gone).toBe(true);
+      expect([signals(first), signals(second)]).toEqual([["SIGTERM"], ["SIGTERM", "SIGKILL"]]);
+      expect(killed).toEqual([second]);
+    } finally {
+      kill.mockRestore();
+    }
+  });
+
+  // The stop that takes no turn of the event loop also reads with `ps` whether a process still runs.
+  it.each(name === "endAppNow" ? [["environment", "-E"], ["state", "stat="]] : [["environment", "-E"]])("fails where `ps` cannot be started for a process's %s, and does not answer that the process ended", async (_what, word) => {
+    const daemon = await standing("daemon", "daemon.js", [], { OWLERY_RUN_DIR: join(userData, "run"), STAYS: "1" });
+    const app = await endedApp();
+    listing.ps = (args, answer) => {
+      if (args.includes(word) && args.at(-1) === String(daemon.pid)) throw Object.assign(new Error("spawnSync /bin/ps EAGAIN"), { code: "EAGAIN", status: null });
+      return answer();
+    };
+    await expect((async () => end(app, userData, { app: 0, daemon: 300 }))()).rejects.toThrow("EAGAIN");
+    expect(alive(daemon.pid as number)).toBe(true);
   });
 });
 
