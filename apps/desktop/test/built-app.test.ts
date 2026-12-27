@@ -170,11 +170,12 @@ describe.each([
 });
 
 describe("endNow", () => {
-  it("ends processes at once, one that its parent has not read yet among them, and kills one that stays", () => {
+  it("ends processes at once, one that its parent has not read yet among them, and kills one that stays", async () => {
+    // A shell that ignores the request to end and waits on its input. It says once it ignores it.
+    const stays = spawn("sh", ["-c", 'trap "" TERM; echo stands; read line'], { stdio: ["pipe", "pipe", "ignore"] });
+    await new Promise((resolve) => stays.stdout.once("data", resolve));
     const quits = spawn("sleep", ["60"], { stdio: "ignore" });
-    // A shell that ignores the request to end and waits on its input.
-    const stays = spawn("sh", ["-c", 'trap "" TERM; read line'], { stdio: ["pipe", "ignore", "ignore"] });
-    // The event loop had no turn, so the ended process is still listed: it is read as ended, and the call does not wait for its bound. A call that read it as running would wait the bound out and answer with it.
+    // The event loop had no turn since that start, so the ended process is still listed: it is read as ended, and the call does not wait for its bound. A call that read it as running would wait the bound out and answer with it.
     expect(endNow([quits.pid!], 5_000)).toEqual([]);
     expect(endNow([stays.pid!], 300)).toEqual([stays.pid]);
     expect(endNow([stays.pid!], 2_000)).toEqual([]);
