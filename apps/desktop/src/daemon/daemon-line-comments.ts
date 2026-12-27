@@ -64,7 +64,7 @@ export interface LineCommentsUses {
   broadcast: (message: ServerMessage) => void;
   /** Why nothing can run in the work item, as an archive or a delete under way or a removal of its repository, or null. */
   whyNoRun: (workItemId: number) => string | null;
-  /** Whether a live pane or a headless session of the work item is working. */
+  /** Whether a session of the work item is working, in a live pane or headless, or an agent that a pane's session started (`daemon-work-items.ts#WorkItemsSubject.works`). */
   works: (workItemId: number) => boolean;
   /** The stage a pane's session runs in the work item, its worktree's broad gate among it, or null. */
   paneStageOf: (item: Held["item"]) => PaneStage | null;

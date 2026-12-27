@@ -1,0 +1,109 @@
+// layer: pty
+// An agent that a pane's session started and left at work, as a start of the
+// work item's chain and the hold that keeps the Mac awake meet it (A1 to A5,
+// A7 and A8 of #2050): the start is refused while the agent has not ended,
+// and each end of the hold lets it go, the ones where no event tells of the
+// agent's end among them. Each case starts a pane and reads its state, its
+// end or its session's log, so it needs this layer; which event ends which
+// agent stands in `pane-agents.test.ts`, the wait of a running chain in
+// `chain-handover-pane.test.ts` and the change of a pane's account in
+// `daemon-panes-claude.test.ts`. The events are those of
+// `fixtures/claude-background-agents.json` or of its form, every session
+// runs on the fake adapter, and no case starts an agent.
+import { afterEach, describe, expect, it } from "vitest";
+import { paneAgentWorksSays } from "../src/daemon/chain-start-refusal";
+import type { Daemon } from "../src/daemon/daemon";
+import type { AgentState } from "../src/shared/protocol-sessions";
+import { type HookInput, atTurnEnd } from "./background-agents";
+import { clean, noted, roles } from "./chain-roles";
+import { client, stageWorld, standing } from "./chain-run";
+import type { Cleanups } from "./chain-work-item";
+import { interruptToolCall, sessionLog } from "./interrupted-turn";
+import { holder } from "./keep-awake-cases";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** The work item `Cleared work` with its one commit and no records, so it offers a first inspection. */
+const builtWork = world(() => stageWorld("built"));
+
+/** A daemon on a copy of `builtWork` with a Claude Code pane whose process ends when a line arrives, and what a case asks of the pane. */
+async function withPane() {
+  const { adapter, started } = noted(roles({ proofer: clean }));
+  const { holdAwake, seen } = holder();
+  const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, holdAwake, commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line; exit 0"], env: {} }) });
+  const { c, d } = stood;
+  const id = stood.workItems[0]!.id;
+  c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 70, workItemId: id });
+  const pane = (await c.message("started", (m) => m.requestId === 70)).session.id;
+  /** Waits until the newest lists carry the pane with the state, or carry no such pane. */
+  const paneIs = (state: AgentState | null | "gone") =>
+    c.until(() => {
+      const sessions = c.messages.findLast((m) => m.type === "inbox")?.sessions;
+      const listed = sessions?.find((session) => session.id === pane);
+      return sessions !== undefined && (listed === undefined ? "gone" : listed.state) === state ? true : undefined;
+    });
+  return { ...stood, id, pane, paneIs, started, seen, tell: (...events: HookInput[]) => tellPane(d, pane, events) };
+}
+
+/** Delivers the events for the pane, with no session log named, since a case that reads one names its own. */
+function tellPane(d: Daemon, pane: number, events: HookInput[]): void {
+  for (const event of events) void d.agentEvent(pane, event.hook_event_name, { ...event, transcript_path: undefined });
+}
+
+describe("a start of the chain beside an agent of a pane's session", () => {
+  it("is refused once the session's turn ended and through each tool call of the agent, by a press and by the daemon's own start, while the Mac is held awake, and is taken once the agent ended (A1, A2 and A8 of #2050)", async () => {
+    const { c, id, paneIs, started, seen, tell } = await withPane();
+    const { until, after } = atTurnEnd("ends by itself");
+    const refused = async (requestId: number): Promise<void> => {
+      expect(await c.asked({ type: "startInspection", requestId, workItemId: id })).toEqual({ type: "error", requestId, message: paneAgentWorksSays(id) });
+      expect(await c.startChain(id)).toBe(paneAgentWorksSays(id));
+    };
+    tell(...until);
+    await paneIs("finished");
+    await refused(1);
+    const calls = after.findIndex(({ hook_event_name, agent_id }) => hook_event_name === "PostToolUse" && agent_id !== undefined);
+    tell(...after.slice(0, calls));
+    await paneIs("working");
+    await refused(2);
+    expect([c.workItem(id)?.chain ?? null, started, seen.held, seen.released]).toEqual([null, [], 1, 0]);
+    tell(...after.slice(calls));
+    await paneIs("finished");
+    expect([seen.held, seen.released]).toEqual([1, 1]);
+    expect(await c.asked({ type: "startInspection", requestId: 3, workItemId: id })).toEqual({ type: "inspectionStarted", requestId: 3, workItemId: id, offered: "first" });
+  });
+
+  /** An agent the session left in the background, whose turn has ended, and one that runs in the session's turn. */
+  const LEFT = atTurnEnd("still running at the session's end").until;
+  const IN_TURN: HookInput[] = [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "SubagentStart", agent_id: "a1", agent_type: "general-purpose" }];
+
+  it.each([
+    ["the pane is closed", LEFT, ({ c, pane, paneIs }) => (c.send({ type: "close", id: pane }), paneIs("gone"))],
+    ["the pane's program ends", LEFT, ({ c, pane }) => (c.send({ type: "input", id: pane, data: "go\n" }), c.message("exit", (m) => m.id === pane))],
+    ["the person clears the session", LEFT, ({ tell, paneIs }) => (tell({ hook_event_name: "SessionStart", source: "clear" }), paneIs(null))],
+    ["the person goes back to another conversation", LEFT, ({ tell, paneIs }) => (tell({ hook_event_name: "SessionStart", source: "resume" }), paneIs(null))],
+    ["the person interrupts the turn the agent ran in", IN_TURN, async ({ d, pane, paneIs }) => (await interruptToolCall(d, pane, sessionLog(cleanups)), paneIs("waiting"))],
+  ] satisfies [string, HookInput[], (at: Awaited<ReturnType<typeof withPane>>) => Promise<unknown>][])("is taken again where no event tells of the agent's end, once %s (A4, A5 and A7 of #2050)", async (_end, events, ends) => {
+    const at = await withPane();
+    at.tell(...events);
+    await at.paneIs(events === LEFT ? "finished" : "working");
+    expect(await at.c.startChain(at.id)).toBe(paneAgentWorksSays(at.id));
+    await ends(at);
+    expect(await at.c.startChain(at.id)).toBe("done");
+  });
+
+  it("is taken by the next daemon, which lists the pane of the agent as ended", async () => {
+    const { c, d, id, start, tell, paneIs } = await withPane();
+    tell(...LEFT);
+    await paneIs("finished");
+    expect(await c.startChain(id)).toBe(paneAgentWorksSays(id));
+    await d.close();
+    const next = await client(await start(), cleanups);
+    const { sessions } = await next.message("ready");
+    expect(sessions.map(({ alive, state }) => [alive, state])).toEqual([[false, null]]);
+    expect(await next.startChain(id)).toBe("done");
+  });
+});

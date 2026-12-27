@@ -19,6 +19,7 @@ export function wireClients(root: Wiring): void {
     store: parts.store,
     clients: root.clients,
     sessions: root.sessions,
+    paneAgents: parts.paneAgents,
     headless: root.headless,
     chains: root.chains,
     idleWaits: root.idleWaits,

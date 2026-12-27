@@ -34,7 +34,7 @@ export type OwedKind = "words" | "route";
 export interface WhatRuns {
   /** Whether the work item's chain runs and holds the try: a change of the route and a branch's new name that the chain commits itself, at the top of its turn, are not held by it. */
   chain: boolean;
-  /** Whether a live pane or a headless session of the work item is working. */
+  /** Whether a session of the work item is working, in a live pane or headless, or an agent that a pane's session started (`daemon-work-items.ts#WorkItemsSubject.works`). */
   works: boolean;
   /** The stage a pane's session runs in the work item, a broad gate of its worktree among them, or null. */
   paneStage: PaneStage | null;

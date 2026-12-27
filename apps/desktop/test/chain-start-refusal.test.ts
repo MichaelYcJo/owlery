@@ -45,7 +45,7 @@ const RECORDS = {
   batchAnsweredParked: readDecisionRecord(withQuestion(withAnswer(withBatchQuestion("", ROUTE), 1, "Whole Owl Chain"), PARK)),
 };
 /** Every read a start that is taken asks for, in the order it asks for each, with the work item's directory standing and a record in it. */
-const TAKEN = ["workItem", "running", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"];
+const TAKEN = ["workItem", "running", "paneAgentWorks", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"];
 /** The reads of `TAKEN` up to and with the one named. */
 const until = (last: string): string[] => TAKEN.slice(0, TAKEN.indexOf(last) + 1);
 
@@ -53,6 +53,7 @@ type Given = {
   held?: null;
   item?: Partial<RefusedItem>;
   running?: boolean;
+  agent?: boolean;
   works?: boolean;
   directories?: string[];
   stands?: Stands | null;
@@ -83,6 +84,7 @@ const startReads = (read: string[], given: Given = {}, handed: Record<string, un
   return {
     workItem: (id) => note("workItem", given.held === null ? undefined : { item: { ...ITEM, ...given.item }, repository: { folder: REPO } }, id),
     running: (id) => note("running", given.running ?? false, id),
+    paneAgentWorks: (id) => note("paneAgentWorks", given.agent ?? false, id),
     works: (id) => note("works", given.works ?? false, id),
     directories: (worktree, branch) => note("directories", given.directories ?? [DIRECTORY], worktree, branch),
     stands: (worktree, base) => Promise.resolve(note("stands", given.stands === undefined ? STANDS : given.stands, worktree, base)),
@@ -129,6 +131,7 @@ describe("why a work item's chain cannot start", () => {
     expect(handed).toEqual({
       workItem: [ID],
       running: [ID],
+      paneAgentWorks: [ID],
       works: [ID],
       stands: [WORKTREE, "main"],
       whyNoCommit: [WORKTREE, BRANCH, STANDS],
@@ -148,9 +151,12 @@ describe("why a work item's chain cannot start", () => {
     });
   });
 
-  it("refuses a work item the daemon does not keep, one whose chain runs and one a session works in, each before any later read", async () => {
+  it("refuses a work item the daemon does not keep, one whose chain runs, one where an agent of a pane's session has not ended and one a session works in, each before any later read", async () => {
     expect(await refusal({ held: null })).toEqual(["no work item 7", ["workItem"]]);
     expect(await refusal({ running: true })).toEqual(["The chain of work item 7 is already running.", until("running")]);
+    const agentWorks = "An agent that the session in a pane of work item 7 started still works, and a round reads a tree nothing is changing. The work item's chain can start once that agent has ended. Closing the pane ends the agent.";
+    // The agent's sentence stands over the session's, since the agent's own tool calls set the pane to working too, and the session's end is not what the start waits for.
+    for (const works of [false, true]) expect(await refusal({ agent: true, works })).toEqual([agentWorks, until("paneAgentWorks")]);
     expect(await refusal({ works: true })).toEqual(["A session of work item 7 is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.", until("works")]);
   });
 
@@ -165,7 +171,7 @@ describe("why a work item's chain cannot start", () => {
     expect(await refusal({ item: direct, directories: [] })).toEqual([DIRECT_NO_CHAIN, [...until("works"), "directories"]]);
     // With no branch the direct route is still the first reason.
     expect(await refusal({ item: { ...direct, branch: null }, directories: [] })).toEqual([DIRECT_NO_CHAIN, [...until("works"), "directories"]]);
-    expect(await refusal({ item: direct })).toEqual([null, [...until("works"), "directories", ...TAKEN.slice(3)]]);
+    expect(await refusal({ item: direct })).toEqual([null, [...until("works"), "directories", ...TAKEN.slice(4)]]);
     // Another route reads no directory before the records' checks.
     expect(await refusal({ item: { route: { route: "whole" } }, directories: [] })).toEqual([null, TAKEN.filter((name) => !["looseRecord", "recordedBase", "record"].includes(name))]);
   });
@@ -263,7 +269,7 @@ describe("why a work item's chain cannot start", () => {
     const read: string[] = [];
     const handed: Record<string, unknown[]> = {};
     expect(await whyNoStart(ID, startReads(read, { stands: null }, handed))).toBeNull();
-    expect(read).toEqual(["workItem", "running", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "head", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"]);
+    expect(read).toEqual(["workItem", "running", "paneAgentWorks", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "head", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"]);
     expect([handed.baseReads?.[1], handed.recordedBase?.[2], handed.whyNoBase?.[1]]).toEqual([null, "c".repeat(40), "c".repeat(40)]);
   });
 

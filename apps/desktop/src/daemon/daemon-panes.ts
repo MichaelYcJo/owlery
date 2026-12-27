@@ -15,7 +15,7 @@ import type { RouteChoice } from "../shared/protocol-route";
 import type { AgentEvent, PaneKind, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import type { AccountStore } from "./accounts";
-import { agentEventFor, agentSaid, isInterruptionEntry } from "./agent-events";
+import { agentEventFor, agentSaid, agentsTold, isInterruptionEntry } from "./agent-events";
 import { agentStateAfter, stateFields } from "./agent-state";
 import { changeAfterExit, changeAsked, checkSameConversations } from "./conversation-start";
 import { OutputBuffer } from "./buffer";
@@ -28,6 +28,7 @@ import { tabAsked } from "./pane-tab";
 import type { ResumedFrom, ResumeSubject } from "./daemon-resume";
 import { workItemDirectory } from "./decision-record";
 import { setupPaneCommand, withoutPaneVariables } from "./hooks";
+import type { PaneAgents } from "./pane-agents";
 import type { PaneRecord } from "./pane-records";
 import { ISSUE_FILE } from "./issue-record";
 import { TerminalSession } from "./pty";
@@ -110,6 +111,8 @@ export interface PanesUses {
   accounts: AccountStore;
   /** The panes, by their ids. */
   sessions: Map<number, Session>;
+  /** The agents each pane's session started that have not ended, which the panes' events, interruptions and ends are told to. */
+  paneAgents: PaneAgents;
   /** The clients connected, each with the panes whose output it receives. */
   clients: ReadonlyMap<WebSocket, Set<number>>;
   /** What the daemon last read of each work item's record, by the work item's id: the issue it was picked from among it. */
@@ -184,6 +187,7 @@ export class PanesSubject {
   private readonly store: RepositoryStore;
   private readonly accounts: AccountStore;
   private readonly sessions: Map<number, Session>;
+  private readonly paneAgents: PaneAgents;
   private readonly clients: ReadonlyMap<WebSocket, Set<number>>;
   private readonly recordsRead: ReadonlyMap<number, { issue: WorkItemIssue | null }>;
   private readonly accountsSubject: PanesUses["accountsSubject"];
@@ -205,6 +209,7 @@ export class PanesSubject {
     this.store = uses.store;
     this.accounts = uses.accounts;
     this.sessions = uses.sessions;
+    this.paneAgents = uses.paneAgents;
     this.clients = uses.clients;
     this.recordsRead = uses.recordsRead;
     this.accountsSubject = uses.accountsSubject;
@@ -340,7 +345,7 @@ export class PanesSubject {
     if (session && typeof message.cols === "number" && typeof message.rows === "number") session.size = { cols: message.cols, rows: message.rows };
   }
 
-  /** Delivers an agent's event for a pane, keeps the state it leaves the pane in, and hands the turns its prompt and its turn's end; it gives the prompt's wait for the turn's start snapshot (`daemon.ts#Daemon.agentEvent`). */
+  /** Delivers an agent's event for a pane, keeps the state it leaves the pane in and which agents of the pane's session have not ended, and hands the turns its prompt and its turn's end; it gives the prompt's wait for the turn's start snapshot (`daemon.ts#Daemon.agentEvent`). */
   agentEvent(paneId: number, hookName: string, payload: Record<string, unknown>): Promise<void> | undefined {
     const session = this.sessions.get(paneId);
     clearTimeout(session?.silentStart);
@@ -350,7 +355,13 @@ export class PanesSubject {
       const subagent = typeof payload.agent_id === "string" && payload.agent_id !== "";
       if (!subagent && typeof payload.session_id === "string" && CONVERSATION_ID.test(payload.session_id)) session.conversation = payload.session_id;
     }
+    const before = session && { state: session.info.state, works: this.paneAgents.paneWorks(session.info) };
+    const told = session?.info.alive === true && this.reportsState(session.info.kind) ? agentsTold(hookName, payload) : undefined;
+    // Before the state, so a turn that ends beside an agent of its own is at no moment a pane where nothing works.
+    if (told !== undefined) this.paneAgents.told(paneId, told);
     const held = this.deliverEvent(session, paneId, hookName, payload);
+    // A change of the state told every client already.
+    if (session && before && before.state === session.info.state && before.works !== this.paneAgents.paneWorks(session.info)) this.broadcastInbox();
     // The record follows the conversation and the state the event left.
     if (session && this.sessions.get(paneId) === session) this.resume.note(session);
     return held;
@@ -669,6 +680,8 @@ export class PanesSubject {
     terminal.onData(print);
     terminal.onExit((exitCode, signal) => {
       session.info.alive = false;
+      // So do the agents its session started, whichever end it is: the pane's close, its program's own end, or the change of its account.
+      this.paneAgents.forget(id);
       // A turn the process ran ends with it, a process a change of the account ended among them.
       this.turns.ended(id, "pane-ended");
       // The session that told a stage is gone with its process; the lists that follow the exit carry the drop.
@@ -816,6 +829,7 @@ export class PanesSubject {
   private interruptedTurn(session: Session): void {
     this.endLog(session);
     this.turns.ended(session.info.id, "interrupt");
+    this.paneAgents.interrupted(session.info.id);
     this.broadcast({ type: "agent", id: session.info.id, event: "interrupted", tool: null, at: Date.now() });
     session.interrupted = true;
     session.info.state = agentStateAfter("interrupted");

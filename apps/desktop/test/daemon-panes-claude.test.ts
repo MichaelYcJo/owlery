@@ -414,7 +414,7 @@ describe("a Claude Code pane and the owl chain", () => {
     expect((await launches(pane.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${second}' ${memory} claude --settings '${settings}' ${carried} ${told} --resume '${CONVERSATION}'`);
   });
 
-  it("drops the stage a changed pane's session told at the exit of the process the change ends, though the pane stays, and sends the drop in the lists the change sends (issue #223)", async () => {
+  it("drops the stage a changed pane's session told and the agents it started at the exit of the process the change ends, though the pane stays, and sends the drop in the lists the change sends (issue #223, A4 of #2050)", async () => {
     const made = repositoryWith(".github/workflows/owlery-inspection.yml");
     const projects = join(made.base, "projects");
     mkdirSync(projects);
@@ -432,6 +432,8 @@ describe("a Claude Code pane and the owl chain", () => {
     d.stageTold({ is: "stage", folder: workItem.worktree, pane: pane.id, kind: "round", round: 1, model: null });
     const listed = () => c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).filter((item) => item.id === workItem.id).at(-1);
     await c.until(() => (listed()?.paneStage ? true : undefined));
+    d.agentEvent(pane.id, "SubagentStart", { agent_id: "a1", agent_type: "general-purpose" });
+    expect(d.stopCounts()).toMatchObject({ agentsWorking: 1 });
     const from = c.messages.length;
     c.send({ type: "changeAccount", requestId: 5, id: pane.id, accountId: 2 });
     expect(await answer(5)).toEqual({ type: "done", requestId: 5 });
@@ -440,6 +442,7 @@ describe("a Claude Code pane and the owl chain", () => {
     const inbox = await c.until(() => c.messages.slice(from).find((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox" && m.sessions.some((listed) => listed.id === pane.id && listed.accountId === 2)));
     expect(inbox.sessions.find((listed) => listed.id === pane.id)?.alive).toBe(true);
     expect(inbox.workItems.find((item) => item.id === workItem.id)?.paneStage).toBeNull();
+    expect(d.stopCounts()).toMatchObject({ agentsWorking: 0 });
   });
 
   it("keeps the name and the colour `setPane` gave a pane through a change of its account, and refuses `setPane` of a sign-in pane, which has no tab, setting nothing", async () => {

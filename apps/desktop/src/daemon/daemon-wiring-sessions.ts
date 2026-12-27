@@ -1,4 +1,5 @@
-// The builder of the machine and the sessions: the machine, the ready
+// The builder of the machine and the sessions: the agents the panes' sessions
+// started, the machine, the ready
 // worktrees, the times of the records' blocks, the bounds of the panes'
 // turns, the panes, the status lines, the resume with the pane records it is
 // built with, the conversations and the role sessions.
@@ -10,6 +11,7 @@ import { PanesSubject } from "./daemon-panes";
 import { StatusLinesSubject } from "./daemon-status-lines";
 import { ResumeSubject } from "./daemon-resume";
 import { ConversationsSubject } from "./daemon-conversations";
+import { PaneAgents } from "./pane-agents";
 import { PaneRecords } from "./pane-records";
 import { RoleSessionsSubject } from "./daemon-role-sessions";
 import { PortClaims } from "./port-claims";
@@ -21,9 +23,11 @@ import { RecordTimes } from "./record-times";
 /** Builds the machine and the sessions, in the order the root built them. */
 export function wireSessions(root: Wiring): void {
   const { options, parts } = root;
+  parts.paneAgents = new PaneAgents();
   parts.machine = new MachineSubject(options, {
     store: parts.store,
     sessions: root.sessions,
+    paneAgents: parts.paneAgents,
     headless: root.headless,
     chains: root.chains,
     ending: root.ending,
@@ -48,6 +52,7 @@ export function wireSessions(root: Wiring): void {
     store: parts.store,
     accounts: parts.accounts,
     sessions: root.sessions,
+    paneAgents: parts.paneAgents,
     clients: root.clients,
     recordsRead: root.recordsRead,
     accountsSubject: parts.accountsSubject,
