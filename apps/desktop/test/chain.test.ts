@@ -697,6 +697,9 @@ describe("what a chain does before a fix pass", () => {
     expect(failedPass([failed(2, "of the earlier record"), stage("round", 2)], 2)).toBeNull();
     expect(failedPass([stage("round", 2)], 2)).toBeNull();
     expect(failedPass([], 0)).toBeNull();
+    // A frame stage's is the sentence of the newest frame stage of its round, 0 before any round, which a fix pass never reads.
+    const unframed: ChainStage = { ...stage("frame", 0, "failed"), failure: "the plan does not read" };
+    expect([failedPass([stage("route", 0), unframed], 0, "frame"), failedPass([unframed], 0), failedPass([unframed, stage("frame", 0)], 0, "frame"), failedPass([unframed, stage("round", 1), stage("judgment", 1)], 1, "frame")]).toEqual(["the plan does not read", null, null, null]);
   });
 });
 

@@ -102,7 +102,7 @@ describe("a work item's chain", () => {
       expect([head(a.worktree), started.length]).toEqual([at, 1]);
     });
 
-    it("commits nothing where the design ends with no framer's mark: the stage fails with the sentence, the files stay in the worktree, and the next start's prompt names them as a draft (scenario 5)", async () => {
+    it("commits nothing where the design ends with no framer's mark: the stage fails with the sentence, the files stay in the worktree, and the next start's prompt names them as a draft and says why (scenario 5)", async () => {
       const { adapter, started } = framer({ ...FRAME, "design.md": design("Drafted, and not marked.") });
       const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
       const a = workItems[0]!;
@@ -119,6 +119,8 @@ describe("a work item's chain", () => {
 
       expect(await c.startChain(a.id)).toBe("done");
       await c.until(() => (started.length === 2 ? true : undefined));
+      // The first is told of no stage before it, and the second why the first's frame was refused (#2059).
+      expect(started.map(({ prompt }) => prompt.split("\n").filter((line) => line.startsWith("- The chain's last frame stage stopped: ")))).toEqual([[], [`- The chain's last frame stage stopped: ${DIRECTORY}/frame/design.md does not end with the framer's mark, \`Framed <date> by framer, before the build.\`. Read why before you hand back your answer.`]]);
       expect(started[1]?.prompt).toContain(["An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.", ...drafts.map((file) => `- \`${file}\``)].join("\n"));
     });
 

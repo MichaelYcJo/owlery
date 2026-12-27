@@ -592,6 +592,8 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
     });
     expect(kinds(chain)).toEqual(["frame", "build", "round", "judgment", "frame", "frame", "fix-pass", "round", "gate", "inspection"]);
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer", "orchestrator", "framer", "framer", "crafter", "proofer", "inspector"]);
+    // The framer that runs again is told why the reframe was refused, and no session before it is (#2059).
+    expect(started.map(({ prompt }) => prompt.includes(`\n- The chain's last frame stage stopped: ${DIRECTORY}/frame/design.md holds no \`Reframed <date> by framer, after round 1.\` line`))).toEqual(started.map((_, at) => at === 5));
     expect(foldsAt(c.workItem(id)?.worktree ?? "")).toHaveLength(1);
   });
 });

@@ -187,6 +187,11 @@ describe("a stage's prompt", () => {
     const moving = framePrompt({ ...given, versionMove: "This pull request moves the version." }).shown;
     expect(moving).toBe(plain.replace(`- The issue: \`${DIRECTORY}/issue.md\`\n`, `- The issue: \`${DIRECTORY}/issue.md\`\n- The version: This pull request moves the version.\n`));
     expect(framePrompt({ ...given, versionMove: null }).shown).toBe(plain);
+    // The sentence the last frame stage stopped with ends the same list, so the next framer does not write again what was refused (#2059).
+    const stopped = "agentory/threads/1-login/frame/plan.md does not name the work its build waits for: line 9: an issue named twice";
+    const says = `- The chain's last frame stage stopped: ${stopped}. Read why before you hand back your answer.\n`;
+    expect(framePrompt({ ...given, versionMove: "This pull request moves the version.", stopped }).shown).toBe(moving.replace("moves the version.\n", `moves the version.\n${says}`));
+    expect(framePrompt({ ...given, stopped: null }).shown).toBe(plain);
     expect(plain).not.toContain("- The version:");
   });
 
@@ -232,6 +237,8 @@ describe("a stage's prompt", () => {
       "",
     ]);
     expect(prompt.diff).toBe("");
+    const grounds = "Finding 1 needs a record the frame does not hold.";
+    expect(reframePrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, findings: [1, 3], grounds, stopped: "it left no line" }).shown).toBe(prompt.shown.replace(`${grounds}\n`, `${grounds}\n- The chain's last frame stage stopped: it left no line. Read why before you hand back your answer.\n`));
     expect(givenQuestions(prompt.shown)).toBe(0);
   });
 

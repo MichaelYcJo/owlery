@@ -363,9 +363,9 @@ export function closesForm(item: "finding" | "comment", verdicts: string): strin
   ];
 }
 
-/** The line of a pass's list that names the sentence the chain's last pass stopped with, and none where the caller gives none. */
-export function stoppedLine(stopped: string | null): string[] {
-  return stopped === null ? [] : [`- The chain's last pass stopped: ${stopped}. Read why before you hand back your answer.`];
+/** The line of a pass's list, or of a frame stage's (`what`), that names the sentence the chain's last one stopped with, and none where the caller gives none. */
+export function stoppedLine(stopped: string | null, what: "pass" | "frame stage" = "pass"): string[] {
+  return stopped === null ? [] : [`- The chain's last ${what} stopped: ${stopped}. Read why before you hand back your answer.`];
 }
 
 /** The line of a crafter stage's list that names why the work item's closing memo would stop the stage's record commit as the worktree holds it, with what ends the stop (`stage-commit.ts#memoStops`), and none where the caller gives no stop. */
@@ -611,7 +611,8 @@ export function issueRecordPath(directory: string): string {
  * was made from its name alone, with the name, and, for the work item of
  * the issue a release names for the version's move, the line that says its
  * pull request moves the version (`versionMove`,
- * `release-opening.ts#versionMoveSays`, `frame/design.md` H6 of #919).
+ * `release-opening.ts#versionMoveSays`, `frame/design.md` H6 of #919), and
+ * the sentence the last frame stage stopped with (`stopped`, `stoppedLine`).
  * After the sentence that
  * names the files to write, one sentence asks, where the design introduces
  * or changes a rule that sorts its inputs into kinds, for every kind that
@@ -634,7 +635,7 @@ export function issueRecordPath(directory: string): string {
  * the worktree the prompt names (`openingLine`). The stage is given no diff:
  * the branch holds no build.
  */
-export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean; issue: number | null }[]; versionMove?: string | null; release?: string | null }): StagePrompt {
+export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean; issue: number | null }[]; versionMove?: string | null; release?: string | null; stopped?: string | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const shown = [
     openingLine(`The frame of the work item \`${workItem}\``, given.worktree),
@@ -645,6 +646,7 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
     `- The routing: \`${given.directory}/${ROUTING_FILE}\``,
     given.issue !== null ? `- The issue: \`${given.issue}\`` : `- The issue: the work item names none, and was made from its name alone, \`${given.name}\``,
     ...(given.versionMove === undefined || given.versionMove === null ? [] : [`- The version: ${given.versionMove}`]),
+    ...stoppedLine(given.stopped ?? null, "frame stage"),
     "",
     `Write \`${FRAME_FILES.map((file) => `${given.frame}/${file}`).join("`, `")}\` and each keep file a phase's search needs, in that folder alone, by the rules of your definition. Owlery reads them once your session ends, and commits them where each of the three stands and the design ends with your mark. Your answer is a short report, and Owlery commits none of it.`,
     "",
@@ -676,10 +678,11 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
  * round, where the orchestrator's fold folded findings of its record into
  * the frame: the work item's worktree and directory, the `frame/` folder the
  * framer rewrites, the round's record, the findings and the fold's grounds,
+ * the sentence the last such stage stopped with (`stopped`),
  * and the `Reframed` line the design takes under its mark, which
  * `stages-before-build.ts#recordFrame` reads before it commits the reframe.
  */
-export function reframePrompt(given: { round: number; worktree: string; directory: string; findings: readonly number[]; grounds: string }): StagePrompt {
+export function reframePrompt(given: { round: number; worktree: string; directory: string; findings: readonly number[]; grounds: string; stopped?: string | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const round = String(given.round);
@@ -691,6 +694,7 @@ export function reframePrompt(given: { round: number; worktree: string; director
     `- The round's record: \`${given.directory}/trail/rounds/${roundFile(given.round)}\``,
     `- The findings that change the design: ${listed(given.findings)}`,
     `- Why, as the orchestrator judged: ${given.grounds}`,
+    ...stoppedLine(given.stopped ?? null, "frame stage"),
     "",
     `The orchestrator judged that these findings change the design. Rewrite ${listedWords(FRAME_FILES.map((file) => `\`${frame}/${file}\``))} in place so the frame holds what the findings need, by the rules of your definition, and keep every part that still holds. Under the design's mark, after any \`Reframed\` line already there, add one line \`Reframed <the day, YYYY-MM-DD> by framer, after round ${round}.\`. Owlery reads the files once your session ends, and commits them where each of the three stands and the design holds that line; the fix pass on round ${round}'s record then builds to them. Your answer is a short report, and Owlery commits none of it.`,
     "",
