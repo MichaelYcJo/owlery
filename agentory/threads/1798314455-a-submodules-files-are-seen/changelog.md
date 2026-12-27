@@ -13,7 +13,7 @@ To say what changed inside a submodule, Owlery starts none of the programs that 
 
 What to know:
 
-- The chain also stops at a new file a build wrote into a submodule. To have it pass over such files, run `git config submodule.<name>.ignore untracked` once in the repository. The same setting in `.gitmodules` is not enough, since a branch can write that file. The tabs and the delete dialog still name the files.
+- The chain also stops at a new file a build wrote into a submodule. The message gives a command that ends this, `git config submodule.<name>.ignore untracked`, which you run once in the repository. The chain then passes over every new file in that submodule without a word, in every work item of the repository, and a file you wrote yourself is among them. The tabs and the delete dialog still name these files. The same setting in `.gitmodules` is not enough, since a branch can write that file.
 - A change inside a submodule does not make an open Changes tab or Files tab read again by itself. Press "Refresh".
 - "Last turn" in the Changes tab does not show what changed inside a submodule, and says so.
 - A commit of a submodule that only a tag holds is not named before a delete, even if you never pushed the tag.

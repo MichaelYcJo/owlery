@@ -30,8 +30,8 @@ flowchart TD
     start["Start Owlery's chain, or let it go on to its next stage"]
     held{"Does the submodule hold a changed or new file that is not committed, and that the repository's git configuration does not ignore?"}
     stops["Owlery does not go on, and names the file"]
-    goes["The chain goes on, also where Owlery could not look inside"]
-    commit["Commit the file inside the submodule and push it to the submodule's remote, then commit the submodule in the worktree. Or undo the change. For new files a build writes, run #quot;git config submodule.NAME.ignore untracked#quot; in the repository"]
+    goes["The chain goes on. It does not say which files that setting had it pass over, or that Owlery could not look inside"]
+    commit["Commit the file inside the submodule and push it to the submodule's remote, then commit the submodule in the worktree. Or undo the change. For new files a build writes, run #quot;git config submodule.NAME.ignore untracked#quot; in the repository. The chain then passes over every new file there, your own among them"]
 
     work --> want
     want -->|"delete the work item"| delete --> dialog --> lost
