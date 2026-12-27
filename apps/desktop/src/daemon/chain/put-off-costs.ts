@@ -7,8 +7,10 @@
 // other word files an issue, as for a finding met outside the work item
 // (`met-findings.ts`); so does a finding whose cost nobody said, since what
 // nobody weighed is not dropped (`settlement.ts#putOffSteps`). A cost Owlery
-// cannot read is one nobody said, so no answer fails a stage over a cost. This
-// module starts no process and reads no file.
+// cannot read is one nobody said, so no answer fails a stage over the cost of
+// a finding Owlery put off. A weighing's block holds the word on the fix too,
+// so one the reader refuses fails its stage (`should-weighing.ts#weighingOf`).
+// This module starts no process and reads no file.
 import { RECORD_FILE } from "../decision-record";
 import { stripped } from "../markdown-walk";
 import { type Block, COSTS, type Cost, SETTLEMENT_BLOCK, field, read } from "../record-blocks";

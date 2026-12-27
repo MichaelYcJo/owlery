@@ -521,9 +521,12 @@ Owlery sorts on your word and checks it nowhere. It leaves the person one
 step that files an issue for each finding put off, but for those you call a
 `convenience`, which a step of their own keeps in the work item's list. That
 list opens closed and no line of the inbox counts it, so a loss you call a
-convenience may go unread. A finding whose cost Owlery cannot read, as where its
-block holds no `costs:` line or another word, or where two blocks say what it
-costs, is filed too, and your answer is not refused for it.
+convenience may go unread. A finding whose block holds no `costs:` line, an
+empty one or another word is filed too, and your answer is not refused for it.
+Nor is it for a finding Owlery put off itself that two blocks name or whose
+block does not read. In a weighing the block also holds your word on the fix,
+so Owlery refuses the answer where such a block does not read, as where the
+cost runs on to a second line.
 
 **The rounds are converging where each round leaves less to do than the
 round before it.** Read every round record your prompt names, the oldest
