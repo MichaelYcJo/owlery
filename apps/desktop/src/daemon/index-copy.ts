@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { git } from "./worktree-git";
 
 /** Copies the index file at `own` to `to`. Git reads a file changed in the second its index was written by its text and not by its times, so the copy takes the index's own second: with the copy's time, git would read such a file as unchanged. */
-async function copied(own: string, to: string): Promise<void> {
+export async function copyIndex(own: string, to: string): Promise<void> {
   // The time is read before the bytes: an index written between the two has a later one, and an earlier time has git read more files by their text, never fewer.
   const written = Math.floor((await stat(own)).mtimeMs / 1000);
   await copyFile(own, to);
@@ -33,7 +33,7 @@ export async function onIndexCopy<T>(worktree: string, read: (env: NodeJS.Proces
   const folder = await mkdtemp(join(tmpdir(), "owlery-index-")).catch((error: NodeJS.ErrnoException) => Promise.reject(uncopied(error)));
   try {
     const index = join(folder, "index");
-    await copied(own, index).catch((error: NodeJS.ErrnoException) => {
+    await copyIndex(own, index).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw uncopied(error);
     });
     return await read({ ...process.env, GIT_INDEX_FILE: index, GIT_OPTIONAL_LOCKS: "0" });

@@ -12,6 +12,7 @@ import { type TakenWork } from "../shared/protocol-chain";
 import { takenFromGained } from "./base-gained";
 import { mergeResolution } from "./merge-resolution";
 import { type SharedState, sameShared, sharedState } from "./shared-state";
+import { looseInside } from "./submodule-loose";
 import { baseRef } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 
@@ -187,7 +188,12 @@ function nulPaths(printed: string): string[] {
  * The paths of a worktree that hold a change no commit holds, a staged one
  * and one not staged alike, and its untracked files, each by its own path
  * from the worktree's top. A file that was moved is both of its paths. The
- * files git ignores are none. It throws git's words where git cannot say.
+ * files git ignores are none. After them stands each file changed or new
+ * inside an initialized submodule, which this git does not name
+ * (`submodule-pointers.ts`), but for those git's configuration of the
+ * repository has it ignore (`submodule-loose.ts#looseInside`). A submodule that read could not look inside, and a file it could not compare,
+ * give no path: whether they changed is not known. It throws git's words where
+ * git cannot say.
  */
 export async function uncommittedPaths(worktree: string): Promise<string[]> {
   const printed = await git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
@@ -200,7 +206,7 @@ export async function uncommittedPaths(worktree: string): Promise<string[]> {
     // A rename's or a copy's entry is followed by the path it came from.
     if ("RC".includes(entry.charAt(0)) || "RC".includes(entry.charAt(1))) paths.push(entries[++index] ?? "");
   }
-  return [...new Set(paths.filter((path) => path !== ""))];
+  return [...new Set([...paths.filter((path) => path !== ""), ...(await looseInside(worktree))])];
 }
 
 /** Whether a path's last part names an environment file: `.env`, or a name that opens with `.env.`. */

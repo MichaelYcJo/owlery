@@ -14,8 +14,10 @@ export function lacksRecords(repository: Repository): boolean {
 
 /**
  * The repository a registration of `folder` was answered for, given the
- * repositories the window held when the answer arrived and the ones it holds
- * now: the one the lists gained, and where they gained none, the repository
+ * repositories the window held before the lists carried it and the ones it
+ * holds now. Those before are the ones held as the request was sent, or, for
+ * lists that came after the answer was taken, the ones held then. It is the
+ * one the lists gained, and where they gained none, the repository
  * whose folder is the one typed. None otherwise: a folder inside a
  * repository names it only to the daemon, which may read another
  * repository there than the one the lists hold above it.

@@ -633,6 +633,11 @@
       /* The 8px are the padding the editor puts above and below its lines, 4px each (`.cm-content` of @codemirror/view). */
       #changes .file-body { --rows: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-height: calc(var(--rows) * var(--size-caption) * 1.5 + 8px); }
       #changes .file-body > .cm-editor, #changes .finding-text > .cm-editor, #changes .finding-diff > .cm-editor { align-self: stretch; }
+      #changes .inside { align-self: stretch; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #changes .inside ul { margin: 0; padding: 0; list-style: none; }
+      #changes .inside li { display: flex; align-items: baseline; gap: var(--space-4); min-height: var(--detail-line); }
+      #changes .inside .status { flex: none; min-width: 4.5rem; font-family: var(--font-fact); font-size: var(--size-caption); }
+      #changes .inside .path { white-space: normal; color: var(--ink); }
       #changes .file-not-drawn, #changes .finding-not-drawn, #changes .fix-says { padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
       :is(#changes, #files) .cm-editor { background: var(--ground-sunken); color: var(--ink); font-size: var(--size-caption); }
       :is(#changes, #files) .cm-editor.cm-focused { outline: none; }
@@ -702,9 +707,8 @@
       #files .tree-row .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       #files .tree-row.holds .name { color: var(--ink-strong); }
       #files .tree-row.ignored, #files .tree-row.ignored .twisty { color: var(--ink-faint); }
-      #files .tree-row .mark { flex: none; font-family: var(--font-fact); }
+      #files .tree-row .mark { flex: none; color: var(--ink-muted); font-family: var(--font-fact); }
       #files .tree-row .mark.added { color: var(--added); }
-      #files .tree-row .mark.modified { color: var(--ink-muted); }
       #files .tree-row .mark.deleted { color: var(--removed); }
       #files .tree-reading, #files .tree-refused { --depth: 0; margin: 0; padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--depth) * 1.25em + 1ch + var(--space-2)); font-size: var(--size-caption); line-height: 1.5; overflow-wrap: anywhere; }
       #files .tree-reading { color: var(--ink-muted); }

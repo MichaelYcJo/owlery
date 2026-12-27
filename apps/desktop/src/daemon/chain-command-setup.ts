@@ -26,6 +26,7 @@ import { declaredDirectory } from "./stages-before-build";
 import { newCommits } from "./branch-since-base";
 import { uncommittedPaths, worktreeHead } from "./commit-reads";
 import { repositoryOf } from "./worktree-repository";
+import { insideSays } from "./submodule-loose";
 import { standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { type CommandContext, NO_BRANCH_HERE, Refusal, USAGE, baseHere, gitSays, here, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 
@@ -259,7 +260,7 @@ export async function start(context: CommandContext, args: readonly string[]): P
   }
   const uncommitted = await uncommittedPaths(worktree);
   const loose = uncommitted.filter((path) => inside === null || !inFolder(path, inside));
-  if (loose.length > 0) throw new Refusal(`The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`);
+  if (loose.length > 0) throw new Refusal(`The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.${await insideSays(worktree, loose[0] ?? "")}`);
   const over = inside === null ? null : await whyNoCommandOver(worktree, inside, head, uncommitted);
   if (over !== null) throw new Refusal(over);
   const base = await baseHere(context, at, options.get("--base"));

@@ -56,7 +56,7 @@ async function differs(worktree: string, head: string, path: string): Promise<bo
 
 /**
  * The loose records of the work item whose directory is `inside`, both from
- * the worktree's top, among `paths`, the paths git's status names
+ * the worktree's top, among `paths`, the paths no commit holds
  * (`commit-reads.ts#uncommittedPaths`), sorted. A record that is gone from
  * the worktree is none, and nor is one whose file reads as the head's and
  * only the index differs. Git is asked for the head's text of a record the

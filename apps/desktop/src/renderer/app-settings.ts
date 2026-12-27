@@ -297,10 +297,10 @@ function closeOnceAnswered(): void {
   if (then && typeof editorOpener() === "object") then();
 }
 
-/** Takes the daemon's answer to a request of the Save, `done` as no refusal and an `error` as its sentence, and answers whether the request was the dialog's. A refusal stands in the dialog's refusal line, and the dialog stays open. */
+/** Takes the daemon's answer to a request of the Save, `done` as no refusal and an `error` as its sentence, and answers whether the dialog took it. A refusal stands in the dialog's refusal line, and the dialog stays open. A closed dialog takes no refusal, also before the event of its close came, so the status line says it. */
 export function takeStageModelAnswer(requestId: number, said: string | null): boolean {
   if (!asked.delete(requestId)) return false;
-  if (!dialog.open) return true;
+  if (!dialog.open) return said === null;
   if (said !== null) {
     refused = true;
     refusal.textContent = said;
