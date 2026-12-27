@@ -12,7 +12,7 @@ import { STATE_MS, until } from "./waits";
 describe.each([
   ["endApp", endApp],
   ["endAppNow", endAppNow],
-])("%s", (_name, end) => {
+])("%s", (name, end) => {
   /** The stand-ins' scripts and notes, and `data`, the app's user data folder. */
   let base: string;
   let userData: string;
@@ -52,17 +52,17 @@ describe.each([
   });
 
   const lines = (): string[] => (existsSync(notes) ? readFileSync(notes, "utf8").trim().split("\n") : []);
-  /** The id each stand-in noted, or those of the stand-ins named `name`. */
-  const ids = (name?: string): number[] => lines().flatMap((line) => {
+  /** The id each stand-in noted, or those of the stand-ins that note `as`. */
+  const ids = (as?: string): number[] => lines().flatMap((line) => {
     const [, who, pid] = /^(\w+) (\d+)$/u.exec(line) ?? [];
-    return pid === undefined || (name !== undefined && who !== name) ? [] : [Number(pid)];
+    return pid === undefined || (as !== undefined && who !== as) ? [] : [Number(pid)];
   });
 
-  /** Starts a stand-in and waits until `stand` of its name stand. */
-  async function standing(name: string, script: string, args: string[], env: Record<string, string>, stand = 1): Promise<ChildProcess> {
+  /** Starts a stand-in and waits until `stand` that note `as` stand. */
+  async function standing(as: string, script: string, args: string[], env: Record<string, string>, stand = 1): Promise<ChildProcess> {
     const child = spawn(process.execPath, [join(base, script), ...args], { stdio: "ignore", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NOTES: notes, DATA: userData, RUN: join(userData, "run"), ...env } });
     started.push(child);
-    await until(() => (ids(name).length >= stand ? true : undefined), `the stand-in of ${name}`, { read: lines });
+    await until(() => (ids(as).length >= stand ? true : undefined), `the stand-in of ${as}`, { read: lines });
     return child;
   }
 
@@ -88,7 +88,9 @@ describe.each([
     const beside = await standing("beside", "chain.js", ["--type=gpu-process", `--user-data-dir=${userData}`], { AS: "beside" });
     // The shares run out on purpose: what is left then is what the stop kills.
     expect(await end(app, userData, { app: 300, daemon: 300 })).toEqual([app.pid, daemon.pid, helper]);
-    expect(await untilGone([app.pid as number, daemon.pid as number, helper as number], STATE_MS)).toEqual([]);
+    // Gone at the return. This process has read the end of its own children only where the call gave the event loop a turn.
+    const killed = [app.pid as number, daemon.pid as number, helper as number];
+    expect(name === "endAppNow" ? await untilGone(killed, STATE_MS) : killed.filter(alive)).toEqual([]);
     expect(alive(beside.pid as number)).toBe(true);
   });
 

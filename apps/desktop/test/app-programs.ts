@@ -31,6 +31,11 @@ export function programsOn(folder: string): string[] {
     .filter((program) => program.includes("/MacOS/"));
 }
 
+/** Kills each program still on the folder, for the end of a case that failed: a daemon held in its start never ends by itself. */
+export function killProgramsOn(folder: string): void {
+  for (const program of programsOn(folder)) process.kill(Number.parseInt(program, 10), "SIGKILL");
+}
+
 /** Waits until a daemon runs on the folder, whether or not it wrote `daemon.json`. */
 export function untilDaemonRuns(folder: string): Promise<true> {
   return until(() => (programsOn(folder).some((program) => program.endsWith("/daemon.js")) ? true : undefined), "a daemon of the folder", { poll: 100, read: () => programsOn(folder) });

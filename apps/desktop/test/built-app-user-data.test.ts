@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { holdDaemonsStart, programsOn, untilDaemonRuns } from "./app-programs";
+import { holdDaemonsStart, killProgramsOn, programsOn, untilDaemonRuns } from "./app-programs";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
@@ -103,6 +103,7 @@ describe("the user data folder the built app's harness removes", () => {
   it("removes the folder of a random name it made at the stop of a run that a signal ends, once the app and a daemon that has written no daemon.json yet have ended", { timeout: 2 * STATE_MS + STOP_MS }, async () => {
     const { worktrees } = ownGround();
     const started = await BuiltApp.start({ OWLERY_WORKTREES: worktrees, SHELL: "/usr/bin/true" }, { writeRun: holdDaemonsStart });
+    cleanups.push(() => killProgramsOn(started.userData));
     await untilDaemonRuns(started.userData);
     started.stopNow();
     // Read in the turn of the call's return, as the end of a run that a signal ends is.
