@@ -115,13 +115,15 @@ describe("what became of a branch that is gone", () => {
   });
 
   it("is not another branch that bore the name before, whether that one was renamed before the work item's took the name or this one was put aside for newer work, by the last commit known of the work item's (S6)", async () => {
-    /** The branch of the name renamed to `aside`, and a new one of the name made in the worktree, with a commit or none, and deleted. */
+    /** The branch of the name renamed to `aside`, and a new one of the name made in the worktree, all in one second of git's logs, with a commit or none. */
     const reused = (commits: boolean) => {
       const of = standing();
-      git(of.worktree, "checkout", "--quiet", "--detach");
-      git(of.repo, "branch", "-m", OLD, "aside");
+      const env = { ...process.env, GIT_COMMITTER_DATE: `${String(Math.floor(Date.now() / 1000))} +0000` };
+      const typed = (folder: string, ...args: string[]) => void execFileSync("git", args, { cwd: folder, env, stdio: "pipe" });
+      typed(of.worktree, "checkout", "--quiet", "--detach");
+      typed(of.repo, "branch", "-m", OLD, "aside");
       const first = git(of.repo, "rev-parse", "aside").trim();
-      git(of.worktree, "checkout", "--quiet", "-b", OLD);
+      typed(of.worktree, "checkout", "--quiet", "-b", OLD);
       if (commits) git(of.worktree, "commit", "--quiet", "--allow-empty", "-m", "the work");
       return { ...of, first, leave: () => (git(of.worktree, "switch", "--quiet", "-c", "better"), void git(of.repo, "branch", "--quiet", "-D", OLD)) };
     };
@@ -276,6 +278,12 @@ describe("the names a branch bore before", () => {
       typed(at, "push", "--quiet", "--force", "origin", `${commit}:refs/heads/${NEW}`);
       return commit;
     });
+    // A fetch that brought another person's commit within that time is no push of this clone.
+    const theirs = git(repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "theirs").trim();
+    git(repo, "push", "--quiet", "origin", `${theirs}:refs/heads/theirs`);
+    git(origin, "update-ref", `refs/heads/${NEW}`, theirs);
+    typed(now + 17, "fetch", "--quiet", "origin", `+refs/heads/${NEW}:${ref}`);
+    expect(git(repo, "rev-parse", ref).trim()).toBe(theirs);
     expect([await pushedWhile(repo, ref, second!), await pushedWhile(repo, ref, { ...second!, until: now + 12 }), await pushedWhile(repo, ref, { ...second!, until: now + 25 }), await pushedWhile(repo, "refs/remotes/origin/none", second!)]).toEqual([commits[1], null, commits[2], null]);
   });
 });
