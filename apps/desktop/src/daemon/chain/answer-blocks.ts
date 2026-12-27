@@ -12,7 +12,11 @@
 // that closes, and a closed fence longer than the block's or of the other
 // character. A closed fence no longer than the opener inside it holds none
 // either, since Markdown shows its lines as they stand, and nor does HTML that
-// holds its text as written, such as `<pre>`.
+// holds its text as written, such as `<pre>`. A line that opens a block there is
+// given as an opening that was not read, with the lines under it, and so is one
+// Markdown shows as the text of a paragraph (`answerText`). So is one in a
+// longer fence that was left open inside HTML, below the tag that ends that
+// HTML: the fence quotes nothing past its end.
 //
 // The parser is changed in four ways for this reading, all in `parserOf`:
 //
@@ -33,13 +37,27 @@
 //
 // It reads no file, so a test and the daemon read alike.
 import { Parser } from "commonmark";
-import { containerOf, gfmLines, leavesOpen } from "../markdown-walk";
+import { type Fence, containerOf, fenceCloses, fenceOpener, gfmLines, leavesOpen } from "../markdown-walk";
 import { type Block, type Kind, type Refusal, blockOf } from "../record-blocks";
 
 /** A block of an answer: its opener's 1-based line in the answer, and the lines under it, without the marks of the list and the quote around them. */
 export interface AnswerBlock {
   line: number;
   lines: string[];
+}
+
+/** Where a line that opens a block stands that was not read as one: in lines indented as code, in HTML that holds its text as written, in a closed fence, or in a paragraph. */
+export type UnreadPlace = "code" | "html" | "fence" | "paragraph";
+
+/** A line of an answer that opens a block past its indentation and its list and quote marks, and stands in no block and no quotation: its 1-based line in the answer, the lines under it without those marks, up to the fence that closes it, or, where none does above the next such line, up to the first empty line, and where it stands. */
+export interface UnreadOpening extends AnswerBlock {
+  place: UnreadPlace;
+}
+
+/** What a text holds: its blocks and the openings that were not read, each in the text's order. */
+export interface AnswerText {
+  blocks: AnswerBlock[];
+  openings: UnreadOpening[];
 }
 
 /** The first words of a fence that opens a block, in lower case. */
@@ -52,6 +70,9 @@ const LONG_RUN = new RegExp(`^(\`{${String(RUN)}}|~{${String(RUN)}})[\`~]+`, "u"
 /** A line that closes a fence no list and no quote holds. */
 const CLOSER = /^ {0,3}(`{3,}|~{3,})[ \t]*$/u;
 const COMMENT_END = "-->";
+/** A tag that opens at a line's start or inside it, and one that ends an element at a line's start. */
+const TAG = /<([A-Za-z][\w-]*)/gu;
+const END_TAG = /^[ \t]*<\/([A-Za-z][\w-]*)/u;
 
 /** The line as it is read, its leading marks and its fence's run cut to the length the reading follows. */
 function cut(line: string): string {
@@ -64,6 +85,27 @@ function cut(line: string): string {
 
 /** The first word of a fence's info string, in lower case. */
 const wordOf = (info: string): string => (info.trim().split(/\s/u, 1)[0] ?? "").toLowerCase();
+
+/** The line without the indentation, the list marks and the quote marks in front of it. */
+const bare = (line: string): string => line.slice(containerOf(line).length);
+/** The fence a line opens past its marks where the fence is a block's, or null. */
+function opens(line: string): Fence | null {
+  const its = bare(line);
+  const fence = fenceOpener(its);
+  return fence !== null && BLOCK_WORDS.includes(wordOf(its.slice(fence.length))) ? fence : null;
+}
+
+/** The index of the first line of a fence's content that ends an element no line of the content above it opens, or the content's length: what stands below it is past the end of the HTML the fence was left open in. */
+function htmlEnd(content: readonly string[]): number {
+  const opened = new Set<string>();
+  const at = content.findIndex((line) => {
+    const ends = END_TAG.exec(line)?.[1]?.toLowerCase();
+    if (ends !== undefined && !opened.has(ends)) return true;
+    for (const [, tag = ""] of line.matchAll(TAG)) opened.add(tag.toLowerCase());
+    return false;
+  });
+  return at === -1 ? content.length : at;
+}
 
 /** The parser of one text's lines, changed as this module's head says. */
 function parserOf(lines: readonly string[]): Parser {
@@ -107,32 +149,61 @@ function parserOf(lines: readonly string[]): Parser {
   return reader;
 }
 
-/** The blocks of a text whose line at index `i` is line `numbers[i]` of the answer, added to `found` in their order. */
-function collect(lines: readonly string[], numbers: readonly number[], found: AnswerBlock[]): void {
+/** What `collect` finds of an answer: its blocks, where each line that a quotation or a block does not hold and that is no ordinary text stands, and the lines a quotation or a block holds, each by its number in the answer. */
+interface Found {
+  blocks: AnswerBlock[];
+  places: Map<number, UnreadPlace>;
+  held: Set<number>;
+}
+
+/** Whether an inner fence is shown as text by a closed fence around it: the one around it is longer or of the other character. */
+const quotes = (outer: Fence, inner: Fence): boolean => outer.length > inner.length || outer.character !== inner.character;
+
+/** What a text holds whose line at index `i` is line `numbers[i]` of the answer, added to `found`, the blocks in their order. */
+function collect(lines: readonly string[], numbers: readonly number[], found: Found): void {
   const walker = parserOf(lines).parse(`${lines.join("\n")}\n`).walker();
   for (let event = walker.next(); event !== null; event = walker.next()) {
     const { node } = event;
     if (node.type !== "code_block" && node.type !== "html_block") continue;
     const [[first], [last]] = node.sourcepos;
+    const own = numbers.slice(first - 1, last);
     const literal = node.literal ?? "";
     if (node.type === "html_block") {
+      const type = node._htmlBlockType ?? 0;
+      if (type !== 2) for (const number of type < 6 ? own : []) found.places.set(number, "html");
+      else if (literal.includes(COMMENT_END)) for (const number of own) found.held.add(number);
       // A comment that the end of its list item or its quote left open. What stands beside its opener is no line of its own.
-      if (node._htmlBlockType === 2 && !literal.includes(COMMENT_END) && last > first) collect(literal.split("\n").slice(1), numbers.slice(first, last), found);
+      else if (last > first) collect(literal.split("\n").slice(1), numbers.slice(first, last), found);
       continue;
     }
-    if (!node._isFenced) continue;
+    if (!node._isFenced) {
+      for (const number of own) found.places.set(number, "code");
+      continue;
+    }
     const content = literal.split("\n").slice(0, -1);
     // The closer is a line of the fence and none of its content.
     const closed = last - first > content.length;
+    const outer: Fence = { character: node._fenceChar ?? "", length: node._fenceLength };
     if (BLOCK_WORDS.includes(wordOf(node.info ?? ""))) {
       while (!closed && content.at(-1)?.trim() === "") content.pop();
-      found.push({ line: numbers[first - 1] ?? 0, lines: content });
-    } else if (!closed && content.length > 0) collect(content, numbers.slice(first, last), found);
+      for (const number of own) found.held.add(number);
+      // One whose first line opens another block, which it holds as a quotation does, is a quotation of that one.
+      const shown = opens(content.find((line) => line.trim() !== "") ?? "");
+      if (!closed || shown === null || !quotes(outer, shown)) found.blocks.push({ line: numbers[first - 1] ?? 0, lines: content });
+    } else if (closed) {
+      const ends = htmlEnd(content);
+      for (const [index, fence] of content.map(opens).entries()) {
+        if (fence === null) continue;
+        const number = numbers[first + index] ?? 0;
+        if (quotes(outer, fence) && index < ends) found.held.add(number);
+        else found.places.set(number, "fence");
+      }
+    } else if (content.length > 0) collect(content, numbers.slice(first, last), found);
   }
 }
 
-/** Every block of an answer, in its order, whatever its kind and whether or not its lines read. */
-export function answerBlocks(answer: string): AnswerBlock[] {
+/** What an answer, or any text, hands over: every block of it, whatever its kind and whether or not its lines read, and every line that opens one and was not read. */
+export function answerText(answer: string): AnswerText {
   const lines: string[] = [];
   const numbers: number[] = [];
   let blank = false;
@@ -143,15 +214,40 @@ export function answerBlocks(answer: string): AnswerBlock[] {
     lines.push(blank ? "" : cut(line));
     numbers.push(index + 1);
   }
-  const found: AnswerBlock[] = [];
+  const found: Found = { blocks: [], places: new Map(), held: new Set() };
   collect(lines, numbers, found);
-  return found;
+  const openings = lines.flatMap((line, at): UnreadOpening[] => {
+    const number = numbers[at] ?? 0;
+    const opener = found.held.has(number) ? null : opens(line);
+    if (opener === null) return [];
+    const under: string[] = [];
+    let empty = -1;
+    for (let below = at + 1; ; below += 1) {
+      const next = bare(lines[below] ?? "");
+      if (below < lines.length && fenceCloses(next, opener)) break;
+      // Each scan ends at the next opener, so the scans of a text together read it once.
+      if (below >= lines.length || opens(next) !== null) {
+        if (empty !== -1) under.length = empty;
+        break;
+      }
+      if (next === "" && empty === -1) empty = under.length;
+      under.push(next);
+    }
+    return [{ line: number, lines: under, place: found.places.get(number) ?? "paragraph" }];
+  });
+  return { blocks: found.blocks, openings };
 }
+
+/** Every block of an answer, in its order, whatever its kind and whether or not its lines read. */
+export const answerBlocks = (answer: string): AnswerBlock[] => answerText(answer).blocks;
+
+/** Whether a block's first line opens as the kind does. */
+export const opensAs = (head: string, { opener }: Kind): boolean => head === opener || head.startsWith(`${opener} `);
 
 /** The blocks of an answer whose first line opens as `kind` does, in its order: each as the kind reads it, or why it does not read with the line of the answer, beside that first line. */
 export function blocksOpening(answer: string, kind: Kind): { opens: string; got: Block | Refusal }[] {
   return answerBlocks(answer).flatMap(({ line, lines }) => {
-    const opens = lines[0] ?? "";
-    return opens === kind.opener || opens.startsWith(`${kind.opener} `) ? [{ opens, got: blockOf(lines, line, [kind]) }] : [];
+    const head = lines[0] ?? "";
+    return opensAs(head, kind) ? [{ opens: head, got: blockOf(lines, line, [kind]) }] : [];
   });
 }

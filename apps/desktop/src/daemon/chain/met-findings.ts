@@ -19,8 +19,9 @@
 import { FILES_OUTSIDE_OPENS, KEPT_OUTSIDE_OPENS } from "../../shared/finding-step";
 import { LINES_WITH_ENDS } from "../decision-record-text";
 import { type Fence, containerOf, fenceCloses, fenceOpener, gfmLines, stripped, walk } from "../markdown-walk";
-import { ACCOUNT_BLOCK, ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, FAILURE_CLOSE_BLOCK, FOLD_BLOCK, type Kind, LEAVES_BLOCK, MET_BLOCK, NO_MERGE_BLOCK, OPENER, RECOMMEND_ANSWER_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, VERDICT_BLOCK, field, read } from "../record-blocks";
+import { ASK_BLOCK, MET_BLOCK, OPENER, field, read } from "../record-blocks";
 import type { LeavesStep } from "./answers";
+import { answerKinds } from "./unread-blocks";
 
 /** The findings of an answer: a step for each, in the answer's order, and the answer with an empty line in place of each line of their blocks, so that every other line keeps its number. It is the answer itself where it holds none. */
 export interface MetFindings {
@@ -77,14 +78,9 @@ function handsOver(content: readonly string[], word: string, role: string): bool
   const keys = keysOf(content);
   if (!BLOCK_WORDS.includes(word)) return keys.includes("met") && keys.includes("costs");
   const first = content.find((line) => stripped(line) !== "") ?? "";
-  // Such a block is its own reader's, which refuses a line that is none of its kind's. One of a kind Owlery reads in no answer of the role has no reader.
-  const readOf: Readonly<Record<string, readonly Kind[]>> = {
-    crafter: [CLOSING_BLOCK, FAILURE_CLOSE_BLOCK, ACCOUNT_BLOCK, NO_MERGE_BLOCK],
-    proofer: ROUND_RECORD,
-    orchestrator: [CONVERGENCE_BLOCK, FOLD_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, ROUTE_ANSWER_BLOCK, RECOMMEND_ANSWER_BLOCK],
-    inspector: [VERDICT_BLOCK],
-  };
-  if ([ASK_BLOCK, LEAVES_BLOCK, ...(readOf[role] ?? [])].some(({ opener }) => first.startsWith(opener))) return false;
+  // Such a block is its own reader's, which refuses a line that is none of its kind's, or is told of as one no reader takes (`unread-blocks.ts`), as a question of a role whose questions Owlery does not take is.
+  const { takes, record } = answerKinds(role);
+  if ([ASK_BLOCK, ...takes, ...record].some(({ opener }) => first.startsWith(opener))) return false;
   return keys.includes("met") || (keys.includes("costs") && (KEYED.test(first) || keys.includes("where") || keys.includes("shown")));
 }
 

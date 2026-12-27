@@ -105,8 +105,14 @@ function spec(shape: string, many: Count, says: string, placed = false): Spec {
   return { shape: new RegExp(`^(?:${shape})$`, "su"), many, says, placed };
 }
 
+const declared: Kind[] = [];
+/** Every kind this module declares, in its order, for a reader that asks whether a block's first line opens any of them. */
+export const KINDS: readonly Kind[] = declared;
+
 function kind(name: string, keys: [string, Spec][], check: Kind["check"] = null, oneOf: Kind["oneOf"] = []): Kind {
-  return { name, keys: new Map(keys), opener: keys[0]?.[0] ?? "", oneOf, check };
+  const its: Kind = { name, keys: new Map(keys), opener: keys[0]?.[0] ?? "", oneOf, check };
+  declared.push(its);
+  return its;
 }
 
 /** The first line of a key in a block, or undefined where the block holds none. */

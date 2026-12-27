@@ -7,12 +7,13 @@
 import { type LeavesStep, leftStepsOf } from "./answers";
 import { metFindingsOf, sentence } from "./met-findings";
 import type { ChainStop } from "./says";
+import { unreadSteps } from "./unread-blocks";
 
 /** What a stage's answer leaves for the person. */
 export interface AnswerSteps {
   /** The answer with an empty line in place of each line of the blocks of what the stage met outside its work item (`met-findings.ts#MetFindings.rest`), which every other reader of the answer is given: a line one of them names is the answer's own. */
   rest: string;
-  /** A step for each action the answer leaves, in its order, then one for each finding it hands over, in its order. */
+  /** A step for each action the answer leaves, in its order, then one for each finding it hands over, in its order, then one for each block in it that Owlery did not read and that may ask or leave something (`unread-blocks.ts#unreadSteps`), in its order. */
   steps: LeavesStep[];
   /** The refusal of each `leaves:` block that does not read, whose action is in none of the steps, or null where each reads. */
   refused: ChainStop | null;
@@ -23,7 +24,7 @@ export function answerStepsOf(answer: string, role: string): AnswerSteps {
   // What the stage met outside its work item is taken out first, so no such block, one Owlery cannot read among them, fails the stage or stands in its record.
   const met = metFindingsOf(answer, role);
   const { steps, refused } = leftStepsOf(met.rest);
-  return { rest: met.rest, steps: [...steps, ...met.steps], refused };
+  return { rest: met.rest, steps: [...steps, ...met.steps, ...unreadSteps(met.rest, role)], refused };
 }
 
 /** Owlery's sign, for a step of a run of `stage`, the name the chain's failure sentence gives it (`says.ts#stageName`). */

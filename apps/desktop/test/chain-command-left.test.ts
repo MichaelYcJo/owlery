@@ -16,7 +16,7 @@ import { fixPassSubject, ROUTE_SUBJECT } from "../src/daemon/chain/record-names"
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { ANSWER_NOT_USED_SAYS } from "../src/daemon/chain-command-stages";
 import { readDecisionRecord, withStepTaken } from "../src/daemon/decision-record-text";
-import { clean, closesBlock, commitFix, givenInspection, givenRound, leavesBlock, metBlock, proofs, roundRecord, runSection } from "./chain-roles";
+import { askBlock, clean, closesBlock, commitFix, givenInspection, givenRound, leavesBlock, metBlock, proofs, roundRecord, runSection } from "./chain-roles";
 import { TODAY, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { type Owed, commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, recordOf } from "./chain-command-cases";
@@ -73,11 +73,14 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect([stepsAt(on), changedAt(on), status(on.repo)]).toEqual([stepsBy("orchestrator"), [DECISIONS, `${DIRECTORY}/routing.md`], []]);
   });
 
-  it("stand in the commit of the round's record, which holds no block of a finding outside the work, and `round` names them under `left`", async () => {
+  it("stand in the commit of the round's record, which holds no block of a finding outside the work, beside one for a block Owlery did not read, and `round` names them under `left`", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const record = proofs(givenRound(read((await started(on)).prompt)));
-    expect(await on.said(["round", on.answer("round-1.md", `${ACT}\n${record}\n${FOUND}`)])).toMatchObject({ recorded: "round", round: 1, commit: head(on.repo), asks: [], left: [PUBLISH, FILES] });
-    expect([stepsAt(on), changedAt(on), status(on.repo)]).toEqual([stepsBy("proofer"), [DECISIONS, recordOf(1)], []]);
+    // A question no reader takes, since it stands in `<pre>`, is a step beside them that names its line (#2059 H2).
+    const unread = "Read the block that line 2 of the proofer's answer opens, which Owlery did not read, and answer or take what it hands you.";
+    expect(await on.said(["round", on.answer("round-1.md", `<pre>\n${askBlock({ asks: "Which store?", grounds: "None." })}</pre>\n\n${ACT}\n${record}\n${FOUND}`)])).toMatchObject({ recorded: "round", round: 1, commit: head(on.repo), asks: [], left: [PUBLISH, FILES, unread] });
+    const told = { id: 3, does: unread, how: "Its lines: asks: Which store? / grounds: None.", grounds: "Owlery took no question and no act from it: it stands in HTML that shows its text as written.", by: "proofer", state: "left" };
+    expect([stepsAt(on), changedAt(on), status(on.repo)]).toEqual([[...stepsBy("proofer"), told], [DECISIONS, recordOf(1)], []]);
     expect(read(join(on.repo, recordOf(1))).trimEnd()).toBe(record.trimEnd());
   });
 

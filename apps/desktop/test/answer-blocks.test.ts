@@ -2,7 +2,8 @@
 // The blocks a stage's answer hands over (`src/daemon/chain/answer-blocks.ts`),
 // by the place each stands in: read wherever Markdown shows a fenced block,
 // quoted by a comment that closes or a closed fence that holds the block, and
-// no block in prose. The two kinds whose loss nobody hears of, a question and
+// no block in prose, each of which leaves the person nothing to be told of
+// (`unread-blocks.test.ts` holds what is told). The two kinds whose loss nobody hears of, a question and
 // an action, stand at each place, and one kind of the orchestrator's at one.
 // What a block of each kind has to hold is `chain-answers.test.ts`'s, and the
 // blocks of what a stage met outside its work item are
@@ -10,14 +11,15 @@
 import { describe, expect, it } from "vitest";
 import { answerBlocks } from "../src/daemon/chain/answer-blocks";
 import { asksOf, blocksOf, leftStepsOf } from "../src/daemon/chain/answers";
+import { unreadSteps } from "../src/daemon/chain/unread-blocks";
 import { CONVERGENCE_BLOCK } from "../src/daemon/record-blocks";
 import { askBlock, convergenceBlock, leavesBlock } from "./chain-roles";
 
 const ASK = askBlock({ asks: "Which store?", grounds: "The frame names none.", options: [["the first", "It is the one in use."]] });
 const LEAVES = leavesBlock("Publish the page.", "`make`", "It leaves the machine.");
-/** What an answer asks and leaves for the person. */
-const read = (answer: string) => ({ asks: asksOf(answer), leaves: leftStepsOf(answer) });
-const NOTHING = { asks: [], leaves: { steps: [], refused: null } };
+/** What an answer asks and leaves for the person, and what the person is told that Owlery did not read. */
+const read = (answer: string) => ({ asks: asksOf(answer), leaves: leftStepsOf(answer), unread: unreadSteps(answer, "crafter") });
+const NOTHING = { asks: [], leaves: { steps: [], refused: null }, unread: [] };
 /** The block behind `first` on its first line and `rest` on each other line that holds something. */
 const behind = (block: string, first: string, rest = first): string => `${first}${block.trimEnd().replaceAll("\n", `\n${rest}`)}\n`;
 /** The block with no closer. */
@@ -33,7 +35,7 @@ type Place = [where: string, place: (block: string) => string];
 
 describe("a block of a stage's answer (#2059)", () => {
   it("in plain text is one question or one action", () => {
-    expect([read(ASK).asks.length, read(LEAVES).leaves.steps.length]).toEqual([1, 1]);
+    expect([read(ASK).asks.length, read(LEAVES).leaves.steps.length, read(ASK).unread, read(LEAVES).unread]).toEqual([1, 1, [], []]);
   });
 
   it.each<Place>([
@@ -80,6 +82,7 @@ describe("a block of a stage's answer (#2059)", () => {
     ["a list many levels deep and then empty lines", (block) => `${Array.from({ length: 190 }, (_, depth) => `${"\t".repeat(depth >> 1)}${depth % 2 === 1 ? "  " : ""}- a\n`).join("")}${"\n".repeat(3_000_000)}${block}`],
     ["a line of backticks", (block) => `${"`".repeat(1_000_000)}x\`\n${block}`],
     ["links that never close", (block) => `${"[a](".repeat(200_000)}\n${block}`],
+    ["openings that are not read", (block) => `<pre>\n${"```aicd\nseverity: must\n".repeat(25_000)}</pre>\n${block}`],
     ["fences that never close", (block) => `${"```text\n".repeat(50_000)}${block.replaceAll("```", "~~~")}`],
     ["comments that never close", (block) => `${"<!-- a\n".repeat(50_000)}${block}`],
     ["lines of HTML that each leave a comment open", (block) => `${"<p><!-- a\n".repeat(50_000)}${block}`],
@@ -92,7 +95,9 @@ describe("a block of a stage's answer (#2059)", () => {
     ["a comment that opens at the end of a line of HTML and closes", (block) => `<details>\n<summary>An example</summary> <!--\n${block}-->\n</details>\n`],
     ["a closed longer fence", (block) => `\`\`\`\`markdown\nAn example:\n\n${block}\`\`\`\`\n`],
     ["a closed longer fence, in a list", (block) => `- An example:\n\n  \`\`\`\`\n${behind(block, "  ")}  \`\`\`\`\n`],
+    ["a closed longer fence that shows HTML", (block) => `<details>\n\n\`\`\`\`html\n<details>\n</details>\n\n${block}\`\`\`\`\n</details>\n`],
     ["a closed longer fence, below a `<details>`", (block) => `<details>\n\`\`\`\`markdown\nAn example:\n\n${block}\`\`\`\`\n</details>\n`],
+    ["a closed longer fence of the block's own word", (block) => `\`\`\`\`aicd\n${block}\`\`\`\`\n`],
     ["a closed fence of the other character", (block) => `~~~\n${block}~~~\n`],
     ["a closed fence of the other character, in a list", (block) => `- ~~~\n${behind(block, "  ")}  ~~~\n`],
     ["a closed fence of the other character, below a `<details>`", (block) => `<details>\n~~~\n${block}~~~\n</details>\n`],
