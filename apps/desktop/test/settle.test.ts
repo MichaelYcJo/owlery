@@ -664,7 +664,7 @@ describe("a release's branch read as settled at a commit", () => {
     expect([await waits(repo), listed(), listed("v0.1.0")]).toEqual([[], ["3-n"], ["3-n"]]);
     commitFiles(repo, "feat: the last parts (#3)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "`0123abcd`"), [`${T}/2-m/gaps.md`]: partMemo("closed") });
     expect([await waits(repo), listed(), listed("v0.1.0")]).toEqual([["1-p", "2-m"], ["1-p", "2-m", "3-n"], ["1-p", "2-m", "3-n"]]);
-    expect(run(repo).out).toMatch(/\nThe release's work items are those added since v0\.1\.0, and those that shipped before with a part still to merge and name none now\.\n\n- `route`: 1 decision, 0 reversed by the person\n\n### 1-p \(#1\)\n/u);
+    expect(run(repo).out).toMatch(/\nThe release's work items are those that no release up to v0\.1\.0 shipped, and those that shipped with a part still to merge, or with another plan, and name no such part now\.\n\n- `route`: 1 decision, 0 reversed by the person\n\n### 1-p \(#1\)\n/u);
     // A second squash of one branch meets the first, and a person resolves it to what the branch holds.
     if (how === "squash") git(repo, "tag", "v0.2.0", git(repo, "commit-tree", "release/next^{tree}", "-p", "main", "-m", "Release v0.2.0").trim());
     else ship(repo, how, "release/next", "main", "v0.2.0");
@@ -672,10 +672,29 @@ describe("a release's branch read as settled at a commit", () => {
     expect([await waits(repo), listed()]).toEqual([[], []]);
   });
 
-  it("throws, naming the file and the commit, where git cannot read the plan an earlier release shipped of a work item that names no part now, and asks nothing of a plan that stands as it shipped (#2010)", async () => {
+  it("keeps, and then waits for and lists, a work item that shipped whole and kept, whose plan a later release opens again with one more phase and then closes (#2010)", async () => {
     const repo = repository();
-    const path = "agentory/threads/1-p/frame/plan.md";
-    write(repo, path, planOf("831c70062", ""));
+    const T = "agentory/threads";
+    // A row of the person's keeps the directory, and names no part.
+    const persons = (state: "open" | "closed"): string => partMemo(state).replace("a later part:", "the person:");
+    commitFiles(repo, "feat: a work item in one part (#1)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062"), [`${T}/1-p/gaps.md`]: persons("open") });
+    git(repo, "tag", "v0.1.0");
+    const reads = async (): Promise<unknown> => [readSettle(repo).kept.map(({ directory }) => directory), await waits(repo), readSettle(repo).release.map(({ id }) => id)];
+    commitFiles(repo, "docs: the person's row (#2)", { [`${T}/1-p/gaps.md`]: persons("closed") });
+    expect(await reads()).toEqual([[], [], []]);
+    commitFiles(repo, "docs: a second part (#3)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "") });
+    expect(await reads()).toEqual([[`${T}/1-p`], [], []]);
+    commitFiles(repo, "feat: the second part (#4)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "`0123abcd`") });
+    expect(await reads()).toEqual([[], ["1-p"], ["1-p"]]);
+    git(repo, "tag", "v0.2.0");
+    commitFiles(repo, "docs: a line of its memo (#5)", { [`${T}/1-p/gaps.md`]: `${persons("closed")}\nA line.\n` });
+    expect(await reads()).toEqual([[], [], []]);
+  });
+
+  it("throws, naming the file and the commit, where git cannot read the memo an earlier release shipped of a work item that names no part now, and asks nothing of a memo that stands as it shipped, nor of a plan that changed since (#2010)", async () => {
+    const repo = repository();
+    const path = "agentory/threads/1-p/gaps.md";
+    write(repo, path, partMemo("open"));
     commit(repo, "feat: the first part (#1)");
     git(repo, "tag", "v0.0.1");
     const shipped = git(repo, "rev-parse", "HEAD").trim();
@@ -683,11 +702,15 @@ describe("a release's branch read as settled at a commit", () => {
     rmSync(join(repo, ".git", "objects", object.slice(0, 2), object.slice(2)));
     git(repo, "commit", "--quiet", "--allow-empty", "-m", "chore: other work");
     expect(await waits(repo)).toEqual([]);
-    write(repo, path, planOf("831c70062", "`0123abcd`"));
+    write(repo, path, partMemo("closed"));
     commit(repo, "feat: the second part (#2)");
-    const said = `1-p/frame/plan.md of the earlier release's commit ${shipped} cannot be read: git cannot read its object ${object}`;
+    const said = `1-p/gaps.md of the earlier release's commit ${shipped} cannot be read: git cannot read its object ${object}`;
     await expect(readSettledAt(repo, "HEAD")).rejects.toThrow(said);
-    expect(run(repo).err).toContain(`settle: 1-p/frame/plan.md of the earlier release's commit ${shipped} cannot be read: git cat-file blob ${object} failed`);
+    expect(run(repo).err).toContain(`settle: 1-p/gaps.md of the earlier release's commit ${shipped} cannot be read: git cat-file blob ${object} failed`);
+    // With another plan than the one that shipped, the directory did not ship whole, whatever that memo held.
+    write(repo, "agentory/threads/1-p/frame/plan.md", planOf("831c70062"));
+    commit(repo, "docs: a plan (#3)");
+    expect(await waits(repo)).toEqual(["1-p"]);
   });
 
   it("lets a directory a settle keeps stand, a reversed decision, an open question, a stage's question with no ruling or a step that files an issue among them, and holds on one whose record holds no row, whatever else the record says", async () => {

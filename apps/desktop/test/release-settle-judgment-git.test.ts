@@ -170,6 +170,22 @@ describe("what a commit of the release's branch holds for the judgment", () => {
     expect((await readJudgmentTip(repo, BRANCH, BRANCH)).directories.map(({ directory }) => directory)).toEqual([`${T}/4-n`, `${T}/2-m`, `${T}/0-l`, `${T}/1-p`]);
   });
 
+  it("judges a work item that shipped whole and kept once a later release finished the phase it added to the plan, and in no release before or after (#2010)", async () => {
+    const { repo, remove } = temporaryRepository();
+    cleanups.push(remove);
+    git(repo, "switch", "--quiet", "-c", BRANCH);
+    commitFiles(repo, "feat: a work item in one part", { "agentory/README.md": `${MARKER}\n`, [`${T}/1-p/frame/plan.md`]: planOf("831c70062"), [`${T}/1-p/gaps.md`]: OPEN });
+    const names = async (): Promise<string[]> => (await readJudgmentTip(repo, BRANCH, BRANCH)).directories.map(({ directory }) => directory);
+    ship(repo, "merge", BRANCH, "main", "v0.1.0");
+    commitFiles(repo, "docs: a second part", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "") });
+    expect(await names()).toEqual([]);
+    commitFiles(repo, "feat: the second part", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "`0123abcd`") });
+    expect(await names()).toEqual([`${T}/1-p`]);
+    ship(repo, "merge", BRANCH, "main", "v0.2.0");
+    commitFiles(repo, "docs: a line of its notes", { [`${T}/1-p/notes.md`]: "A line.\n" });
+    expect(await names()).toEqual([]);
+  });
+
   it("lists the release's directories in the order their work merged since the tag, by squash or by merge and by the first add of a routing.md added twice, those of no adding commit last, and leaves out the released ones and the branch's own work (H2)", async () => {
     const w = await repository.copy(cleanups);
     const read = await readJudgmentTip(w.repo, BRANCH, BRANCH);

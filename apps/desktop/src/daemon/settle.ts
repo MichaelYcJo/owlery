@@ -25,9 +25,9 @@
 // The release's work items are the directories the working tree holds and no
 // earlier release shipped, as `earlier-releases.ts` reads the earlier releases
 // of `HEAD` (issue #1744), and those that an earlier release shipped with a
-// part still to merge and that name none now: the release that finishes a
-// work item is the one that lists it, judges it and waits for its directory
-// (`shippedWhole`).
+// part still to merge, or with another plan, and that name none now: the
+// release that finishes a work item is the one that lists it, judges it and
+// waits for its directory (`shippedWhole`).
 //
 // `readSettle` reads the working tree and asks git these things alone: the
 // earlier releases, the directories they shipped with the plan and the memo
@@ -212,15 +212,17 @@ function shippedIn(folder: string, trees: readonly string[], threads: string, id
 /**
  * Whether an earlier release shipped the work item whole, so no later one
  * lists it, judges it or waits for its directory (`frame/design.md` H4 of
- * #2010): one of the trees that hold the directory holds it with no part
- * still to merge named in its plan or its closing memo (`plan-parts.ts`). A
- * link there names none, as no file of the tree does. `textOf` gives an
- * object's text, and throws with why where git cannot read it: a plan not
- * read is no plan that names no part.
+ * #2010): one of the trees that hold the directory holds it with `plan`,
+ * the object of the plan the commit read holds or undefined where it holds
+ * none, and with no part still to merge named in that plan or in the tree's
+ * closing memo (`plan-parts.ts`). A plan that changed since may have taken a
+ * phase that tree never held. A link there names no part, as no file of the
+ * tree does. `textOf` gives an object's text, and throws with why where git
+ * cannot read it: a memo not read is no memo that names no part.
  */
-function shippedWhole(shipped: readonly ShippedIn[], id: string, textOf: (object: string) => string): boolean {
+function shippedWhole(shipped: readonly ShippedIn[], id: string, plan: string | undefined, textOf: (object: string) => string): boolean {
   return shipped.some(({ tree, ids, held }) => {
-    if (!ids.has(id)) return false;
+    if (!ids.has(id) || held.files[PLAN_PATH].get(id) !== plan) return false;
     const text = (file: ReadFile): string => {
       const object = held.files[file].get(id);
       try {
@@ -271,7 +273,8 @@ function planRows(plan: string | null): KeptRow[] {
  * before; by default the trees of the earlier releases of `HEAD` do
  * (`earlier-releases.ts`). The release's work items are the directories none
  * of those trees holds, and those that each tree that holds them holds with a
- * part still to merge and that name none now (`shippedWhole`). Throws where
+ * part still to merge, or with another plan than `HEAD`'s, and that name none
+ * now (`shippedWhole`). Throws where
  * git cannot read `since`, the earlier releases or `HEAD`, and where a file it
  * reads stands and cannot be read.
  */
@@ -306,7 +309,7 @@ export function readSettle(folder: string, since?: string): SettleReading {
     if (rows.length > 0) kept.push({ directory, rows });
     for (const notice of got.notices) notices.push({ directory, ...notice });
     if (!stands.has(id)) continue;
-    if (!shipped.some(({ ids }) => ids.has(id)) || (parts.length === 0 && !shippedWhole(shipped, id, blob))) {
+    if (!shipped.some(({ ids }) => ids.has(id)) || (parts.length === 0 && !shippedWhole(shipped, id, head.files[PLAN_PATH].get(id), blob))) {
       const refused = got.refusals.map((refusal) => ({ line: refusal.line, why: `the reader refuses the line: ${refusal.why}` }));
       release.push({ id, pullRequest: pullRequestOf(folder, `${directory}/routing.md`), decisions: got.decisions, refused });
     }
@@ -370,7 +373,7 @@ export interface CommitReading {
   earlier: string[];
   /** Each directory under `<root>/threads/` at the commit, in the order git lists them, without those an earlier release shipped whole where `readCommit` was asked to leave them out. An entry there that is no directory and no link, a file among them, is none. */
   directories: DirectoryAt[];
-  /** The paths of those of `directories` that an earlier release shipped with a part still to merge; none where `readCommit` read every directory, whichever release shipped it. */
+  /** The paths of those of `directories` that an earlier release shipped, and none shipped whole; none where `readCommit` read every directory, whichever release shipped it. */
   continued: Set<string>;
 }
 
@@ -394,8 +397,8 @@ export interface CommitReading {
  * was read alone, also with git's words where git printed any, and otherwise
  * with the message of the read's error, as for a read that ended with no
  * exit code. Throws where git cannot read the commit, its earlier releases,
- * or the plan or the memo that says whether one of them shipped a directory
- * whole, with what git said. It reads no working tree and writes nothing.
+ * or the memo that says whether one of them shipped a directory whole, with
+ * what git said. It reads no working tree and writes nothing.
  */
 export async function readCommit(folder: string, revision: string, released = true): Promise<CommitReading> {
   const commit = git(folder, "rev-parse", "--verify", `${revision}^{commit}`).trim();
@@ -419,8 +422,8 @@ export async function readCommit(folder: string, revision: string, released = tr
   /** The files that say whether a part of a work item is still to merge. */
   const naming = [CLOSING_MEMO_FILE, PLAN_PATH] as const;
   const entries = standing.filter(({ id }) => !shipped.some(({ ids, held }) => ids.has(id) && naming.every((file) => held.files[file].get(id) === head.files[file].get(id))));
-  // One git prints every record, every closing memo and every plan, those the earlier releases shipped among them, as "<object> <type> <size>\n<bytes>\n" for each object on its input in their order, and "<object> missing\n" for one the store lacks or whose head it cannot read. Git ends the whole batch, exiting other than 0, at an object whose head it reads and whose bytes it cannot, as a truncated loose object does; each object is then read alone, awaited one at a time, so that record keeps its directory with git's words and every other one still reads.
-  const objects = [...new Set(entries.flatMap(({ id }) => [...READ_FILES.map((file) => head.files[file].get(id)), ...shipped.flatMap(({ ids, held }) => (ids.has(id) ? naming.map((file) => held.files[file].get(id)) : []))].filter((object) => object !== undefined)))];
+  // One git prints every record, every closing memo and every plan, and the memos the earlier releases shipped, as "<object> <type> <size>\n<bytes>\n" for each object on its input in their order, and "<object> missing\n" for one the store lacks or whose head it cannot read. Git ends the whole batch, exiting other than 0, at an object whose head it reads and whose bytes it cannot, as a truncated loose object does; each object is then read alone, awaited one at a time, so that record keeps its directory with git's words and every other one still reads.
+  const objects = [...new Set(entries.flatMap(({ id }) => [...READ_FILES.map((file) => head.files[file].get(id)), ...shipped.map(({ held }) => held.files[CLOSING_MEMO_FILE].get(id))].filter((object) => object !== undefined)))];
   const printed =
     objects.length === 0
       ? Buffer.alloc(0)
@@ -467,7 +470,7 @@ export async function readCommit(folder: string, revision: string, released = tr
     return text;
   };
   for (const { mode, directory, id } of entries) {
-    if (shippedWhole(shipped, id, readBack)) continue;
+    if (shippedWhole(shipped, id, head.files[PLAN_PATH].get(id), readBack)) continue;
     if (shipped.some(({ ids }) => ids.has(id))) continued.add(directory);
     if (mode === "120000") {
       directories.push({ directory, unread: `${directory} is a link, and the settle reads a work item's directory only where one stands`, rows: [], gaps: [], memo: null, unfinished: false });
@@ -643,7 +646,7 @@ export function command(args: readonly string[], cwd: string, print: Printer): n
   for (const notice of reading.notices) lines.push(`notice ${notice.directory}/${RECORD_FILE}:${notice.line}: ${notice.why}`);
   const count = reading.kept.length;
   lines.push(count === 0 ? "Kept no directory." : `Kept ${count} ${count === 1 ? "directory" : "directories"} with an open row.`);
-  lines.push("", reading.since === null ? "The release's work items are every work item: no release tag shares a commit with HEAD." : `The release's work items are those added since ${reading.since}, and those that shipped before with a part still to merge and name none now.`, "");
+  lines.push("", reading.since === null ? "The release's work items are every work item: no release tag shares a commit with HEAD." : `The release's work items are those that no release up to ${reading.since} shipped, and those that shipped with a part still to merge, or with another plan, and name no such part now.`, "");
   print.out(`${lines.join("\n")}\n${listMarkdown(reading)}`);
   return reading.kept.length === 0 ? 0 : 1;
 }
