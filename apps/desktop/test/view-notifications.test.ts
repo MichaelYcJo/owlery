@@ -68,6 +68,8 @@ describe("notificationFor", () => {
     const told = (before: SessionInfo, now: SessionInfo) => notificationFor(before, now, false, [LOGIN], KINDS)?.body ?? null;
     expect([told(cut, asked), told(asked, asked), told(asked, cut)]).toEqual(["Needs you", null, null]);
     expect(told(cut, { ...asked, alive: false })).toBeNull();
+    // A finish is told once, whenever the lists say it began.
+    expect(told(session(3, { state: "finished", stateSince: 100 }), session(3, { state: "finished", stateSince: 200 }))).toBeNull();
   });
 
   it("says no finish of a pane whose process ended beside an agent at work, which that end cut, and one of a turn whose end came with the process's (#2076, S3)", () => {
