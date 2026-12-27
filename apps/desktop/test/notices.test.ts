@@ -138,6 +138,19 @@ describe("a merge and a stop of the chain (#2074, S9)", () => {
     }
   });
 
+  it("tells Finished at the merge of work whose request held its line, waiting for another work item to be framed or for its answer", () => {
+    const answered = { ...PARKS, asked: "batch" as const, answer: "The cookie" };
+    const own = { request: 7, questions: [answered], pullRequest: PASSED };
+    for (const questions of [[], [{ ...answered, answer: null }]]) {
+      const other = of(2, { request: 7, questions });
+      expect(told(lists({ workItems: [of(1, own), other] }), lists({ workItems: [of(1, { ...own, pullRequest: MERGED }), other] })).map(({ body }) => body)).toEqual(FINISHED);
+    }
+  });
+
+  it("tells nothing where a chain came to its rest on a pull request whose passed checks were told, which has not merged", () => {
+    expect(bodies({ chain: CHAIN, pullRequest: PASSED }, { chain: { ...CHAIN, state: "rested", since: 30 }, pullRequest: PASSED })).toEqual([[]]);
+  });
+
   it("tells Finished once where a start crossed the read of the merge, so the chain began to run on work already read merged", () => {
     const crossed: Chain = { ...CHAIN, since: 25 };
     expect(bodies({ pullRequest: PULL_REQUEST }, { pullRequest: MERGED }, { chain: crossed, pullRequest: MERGED }, { chain: STOPPED, pullRequest: MERGED })).toEqual([FINISHED, [], []]);
