@@ -45,7 +45,7 @@ Read on 2026-12-27 in the items' worktrees, committed or not.
 
 ## Operational impact
 
-No migration, no dependency and no environment variable. A chain in a worktree whose submodule holds changed or new files that git does not ignore there stops and names one, where release 0.21.0 went on. So does one in a repository whose `.gitmodules` alone sets `ignore` for the submodule, which went on in every release; `git config submodule.<name>.ignore untracked`, run once in the repository, has it go on past new files. The optional fields H2 to H6 are read as absent from a daemon of an earlier build. The work carries no version move.
+No migration, no dependency and no environment variable. A chain in a worktree whose submodule holds changed or new files that git does not ignore there stops and names one, where release 0.21.0 went on. So does one in a repository whose `.gitmodules` alone sets `ignore` for the submodule, which went on in every release; `git config submodule.<name>.ignore untracked`, run once in the repository, has it go on past the files git does not track there. The optional fields H2 to H6 are read as absent from a daemon of an earlier build. The work carries no version move.
 
 ## Judgments of the run
 

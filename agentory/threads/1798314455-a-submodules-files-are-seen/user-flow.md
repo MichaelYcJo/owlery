@@ -6,7 +6,7 @@ flowchart TD
     want{"What do you do?"}
 
     delete["Press #quot;Delete#quot; in the work item's menu"]
-    dialog["The dialog names the submodules that go with the folder, with their changed, new and ignored files and each commit on no remote's branch, under no tag and not in what the work item started with"]
+    dialog["The dialog names the submodules that go with the folder, with their changed, new and ignored files and each commit that still stands there, on what is checked out, on a branch or in the stash, and that is on no remote's branch, under no tag and not in what the work item started with"]
     lost{"Does it name a commit, a changed or new file, or something Owlery could not look at?"}
     force["#quot;Delete#quot; stays off until you check #quot;Force delete#quot;"]
     plain["#quot;Delete#quot; is on"]
@@ -28,10 +28,10 @@ flowchart TD
     clean["The submodule has no mark"]
 
     start["Start Owlery's chain, or let it go on to its next stage"]
-    held{"Does the submodule hold a changed or new file that is not committed, and that the repository's git configuration does not ignore?"}
-    stops["Owlery does not go on, and names the file"]
+    held{"Does the submodule hold a changed or new file that is not committed, and that neither the submodule's ignore rules nor the repository's git configuration has git ignore?"}
+    stops["Owlery does not go on, and names the file and what ends it"]
     goes["The chain goes on. It does not say which files that setting had it pass over, or that Owlery could not look inside"]
-    commit["Commit the file inside the submodule and push it to the submodule's remote, then commit the submodule in the worktree. Or undo the change. For new files a build writes, run #quot;git config submodule.NAME.ignore untracked#quot; in the repository. The chain then passes over every new file there, your own among them"]
+    commit["Commit the file inside the submodule and push it to the submodule's remote, then commit the submodule in the worktree. Or undo the change. For files git does not track there, such as those a build writes, run #quot;git config submodule.NAME.ignore untracked#quot; in the repository. The chain then passes over every untracked file there, your own among them"]
 
     work --> want
     want -->|"delete the work item"| delete --> dialog --> lost
