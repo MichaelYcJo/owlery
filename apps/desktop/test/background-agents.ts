@@ -9,7 +9,7 @@ import { join } from "node:path";
 export type HookInput = { hook_event_name: string; agent_id?: string; [field: string]: unknown };
 
 /** What became of the agent of each part of the recording. */
-export type Recorded = "ends by itself" | "stopped by the session" | "stopped by the person" | "turn interrupted" | "still running at the session's end";
+type Recorded = "ends by itself" | "stopped by the session" | "stopped by the person" | "turn interrupted" | "still running at the session's end";
 
 const RECORDED = JSON.parse(readFileSync(join(__dirname, "fixtures", "claude-background-agents.json"), "utf8")) as { events: { stage: Recorded; payload: HookInput }[] };
 
