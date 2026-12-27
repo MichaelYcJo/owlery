@@ -8,7 +8,8 @@
 // holds are read in `record-blocks-text.test.ts`, and the orchestrator's form
 // of them in `role-bundle-texts.test.ts`.
 import { describe, expect, it } from "vitest";
-import { BODY_BYTES, PROPOSAL_ISSUES, PROPOSAL_SAYS, askRefused, bodyGiven, changesOf, changesShown, lastTagOf, numberOf, proposalOf, proposalPrompt, sessionEndSays, tracksOf } from "../src/daemon/release-proposal";
+import { SIGN_SAYS, seenText } from "../src/shared/unseen-text";
+import { type IssueGiven, BODY_BYTES, PROPOSAL_ISSUES, PROPOSAL_SAYS, askRefused, bodyGiven, changesOf, changesShown, lastTagOf, numberOf, proposalOf, proposalPrompt, sessionEndSays, tracksOf } from "../src/daemon/release-proposal";
 
 const F = "```";
 const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F].join("\n");
@@ -63,13 +64,41 @@ describe("the set of changes of an opening", () => {
     expect(bodyGiven(whole)).toBe(whole);
     // The last line end inside the bound is the `\r\n` after the b's, and the `c`s pass the bound.
     const lines = `${"a".repeat(1000)}\n${"b".repeat(1000)}\r\n${"c".repeat(3000)}`;
-    expect(bodyGiven(lines)).toBe(`${"a".repeat(1000)}\n${"b".repeat(1000)}\n\n(Owlery cut this text at the last line end inside its first 4000 bytes: the issue's body holds 5003 bytes.)`);
+    expect(bodyGiven(lines)).toBe(`${"a".repeat(1000)}\n${"b".repeat(1000)}\n\n(Owlery cut this text at the last line end inside its first 4000 bytes: the issue's body holds 5002 bytes.)`);
   });
 
   it("cuts a longer body with no line end inside the bound at its last whole character inside it", () => {
     const korean = "가".repeat(1400);
     const got = bodyGiven(korean);
     expect(got).toBe(`${"가".repeat(1333)}\n\n(Owlery cut this text at the last whole character inside its first 4000 bytes: the issue's body holds 4200 bytes.)`);
+  });
+});
+
+describe("an issue whose text holds characters a person cannot see (#2044 S5)", () => {
+  const issue = { number: 41, title: "Review\u200B a milestone", labels: ["feature", "da\u{E0072}\u{E0075}emon"], state: "open" as const, body: "Line one.\u202E\r\nLine two." };
+
+  it("is given with a sign in the place of each run of them, in its title, a label and its body, and the prompt says once what a sign stands for", () => {
+    const [change] = changesOf([issue]);
+    expect(change).toEqual({ reference: "#41", title: "Review⟨U+200B⟩ a milestone", labels: ["feature", "da⟨U+E0072 and 1 more⟩emon"], state: "open", text: "Line one.⟨U+202E⟩\nLine two.", signed: true });
+    const plain = { ...issue, title: "Review", labels: ["feature"], body: "`⟨U+200B⟩` stands there." };
+    const prompt = (issues: IssueGiven[]) => proposalPrompt({ checkout: "/repo", changes: changesOf(issues), lastTag: null, held: [], costs: [] }).shown;
+    const shown = prompt([plain, issue]);
+    expect(seenText(shown)).toBe(shown);
+    expect(shown.split(`\n${SIGN_SAYS}\n`)).toHaveLength(2);
+    // The title, a label and the body alone has the prompt say it, and a text that spells a sign itself does not.
+    for (const more of [{ title: issue.title }, { labels: issue.labels }, { body: issue.body }]) expect(prompt([{ ...plain, ...more }]), JSON.stringify(more)).toContain(SIGN_SAYS);
+    expect(prompt([plain])).not.toContain(SIGN_SAYS);
+  });
+
+  it("has its body cut with its signs counted, a sign and a joined emoji's joiner left out where the cut parts them, and says nothing of a sign the cut left out", () => {
+    // Without its signs the body holds fewer bytes than the bound.
+    const signs = `${"a\u200B".repeat(400)}\n`;
+    expect(Buffer.byteLength(signs, "utf8")).toBeLessThan(BODY_BYTES);
+    expect(bodyGiven(signs)).toBe(`${"a⟨U+200B⟩".repeat(307)}a\n\n(Owlery cut this text at the last whole character inside its first 4000 bytes: the issue's body holds 5201 bytes.)`);
+    const joined = `${"a".repeat(BODY_BYTES - 7)}\u{1F468}\u200D\u{1F469}`;
+    expect(bodyGiven(joined)).toMatch(new RegExp(`^a{${String(BODY_BYTES - 7)}}\\u{1F468}\\n\\n\\(Owlery cut`, "u"));
+    const past = { ...issue, title: "Review", labels: [], body: `${"a".repeat(BODY_BYTES)}\nb\u200B` };
+    expect(changesOf([past])[0]?.signed).toBeUndefined();
   });
 });
 

@@ -861,7 +861,7 @@
       #pull-request-list .check-state { flex: none; font-size: var(--size-caption); color: var(--ink-muted); }
       #pull-request-list .check-says, #pull-request-list .output-note { flex-basis: 100%; padding: 0 var(--space-2); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
       #pull-request-list .check-output { flex-basis: 100%; box-sizing: border-box; padding: 0 var(--space-2) var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      /* What others wrote on the pull request, under the checks' rows: a row for each event, the people's first and the bots' under their label, each with its box, its author, what it is, its place as a button in the fixed-width face, its age, its text whole and selectable, and what the person did with it beside the link to GitHub; then "Hand to the crafter", which hands the picked failed checks too, "Set aside" where an event stands, and the refusal. */
+      /* What others wrote on the pull request, under the checks' rows: a row for each event, the people's first and the bots' under their label, each with its box, its author, what it is, its place as a button in the fixed-width face, its age, its text whole and selectable, and what the person did with it beside the link to GitHub; then "Hand to the crafter", which hands the picked failed checks too, "Set aside" where an event stands, what the last hand did, that a picked comment was edited, and the refusal. */
       #pull-request-comments { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0 0; }
       #pull-request-comments[hidden] { display: none; }
       #pull-request-comments ul { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -880,8 +880,8 @@
       #pull-request-comments .comments-says { padding: 0 var(--space-2); overflow-wrap: anywhere; user-select: text; }
       #pull-request-comments .comments-refused { padding: 0 var(--space-2); color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-comments .comments-refused:empty { display: none; }
-      #pull-request-comments .comments-handed { padding: 0 var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
-      #pull-request-comments .comments-handed:empty { display: none; }
+      #pull-request-comments .comments-handed, #pull-request-comments .comments-edited { padding: 0 var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-comments .comments-handed:empty, #pull-request-comments .comments-edited:empty { display: none; }
       #pull-request-more { padding: var(--space-2) var(--space-2) 0; }
       #pull-request-failure, #pull-request-rewrite-failure { padding: var(--space-3) var(--space-2) 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }

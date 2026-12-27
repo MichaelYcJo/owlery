@@ -268,6 +268,9 @@ export interface FailedCheckRef {
   name: string;
 }
 
+/** A comment event as a client names it in a hand to the crafter: its kind and its id, with `text`, the text the person picked it on, as the `pullRequestComments` the client showed it from gave it. The daemon hands the event only where the text it keeps is that one (`frame/design.md` H2 of #2044). A client of an earlier build sends no `text`, and a daemon of an earlier build reads none. */
+export type HandedCommentRef = Pick<CommentEvent, "kind" | "id"> & { text?: string };
+
 /** What `gh pr view` gives of whether a pull request can merge: its `mergeable` and its `mergeStateStatus`, each value GitHub sends that is none of these read as `UNKNOWN`. The window says it beside the merge button, and the daemon's delegated merge reads from it whether the pull request conflicts with its base, where GitHub does not list a check that merge needs (`daemon/chain/pull-request.ts#mergeOwed`). */
 export interface MergeState {
   mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
