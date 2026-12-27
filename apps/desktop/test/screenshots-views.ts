@@ -476,7 +476,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
   took: async () => {
     await openLine(TOOK_ID);
     // The whole sentence stands after the approval line, which the line of the inbox cuts at its width.
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TOOK)} && document.querySelector("#view-detail .took")?.textContent === ${JSON.stringify(tookSays)} && document.querySelector("#view-detail .took")?.previousElementSibling?.matches("section.approval") && ${CRAFTER_NOTE} === "1 commit"`, `the view of ${TOOK}, whose right column says the whole sentence of the commit its branch took after its approval line, whose crafter's place counts the commit it took and the merge, read against its first parent, and not its routing's commit`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TOOK)} && document.querySelector("#view-detail .took")?.textContent === ${JSON.stringify(tookSays)} && document.querySelector("#view-detail .took")?.previousElementSibling?.matches("section.approval") && ${CRAFTER_NOTE} === "1 commit"`, `the view of ${TOOK}, whose right column says the whole sentence of the commit its branch took after its approval line, whose crafter's place counts the commit it took, and neither the merge nor its routing's commit`);
   },
   "setup-failed": async () => {
     await openLine(UPLOADS_ID);

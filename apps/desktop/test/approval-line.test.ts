@@ -324,7 +324,8 @@ describe("the approval line in the built app", () => {
       const head = git(zeta.worktree, "rev-parse", "HEAD").trim();
       await until(() => (second.item("Zeta")?.branchHead === head && second.item("Zeta")?.aheadOfBase === aheadOfBase) || undefined, "Zeta read at its head", { read: () => second.item("Zeta") });
       await openView(zeta);
-      await app.until(`document.querySelector('#view-detail section.approval .place[data-role="crafter"] .note')?.textContent === ${JSON.stringify(note)}`, `the crafter's place of Zeta as ${note}`);
+      // The fact "Base" is drawn from the same lists as the place, and each act changes its count, so the note read beside it is the one those lists give.
+      await app.until(`document.getElementById("view-fact-list").textContent.includes(${JSON.stringify(`main · ${String(aheadOfBase)} ahead`)}) && document.querySelector('#view-detail section.approval .place[data-role="crafter"] .note')?.textContent === ${JSON.stringify(note)}`, `the crafter's place of Zeta as ${note}, beside a base it is ${String(aheadOfBase)} ahead of`);
       return {
         place: (await sections("#view-detail"))[0]?.places.find(({ role }) => role === "crafter"),
         button: (await buttons("#view-detail")).find(([role]) => role === "crafter")?.[1] === true,
