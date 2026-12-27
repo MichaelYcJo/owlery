@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -20,6 +21,7 @@ import { commitAll, write } from "./chain-work-item";
 import { planNaming } from "./daemon-wait-cases";
 import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 const STOPPED = { id: 1, title: "Greet in the morning", records: "1798182901-greet-in-the-morning" };
 const WAITING = { id: 2, title: "Greet at noon", records: "1798182902-greet-at-noon" };
@@ -46,6 +48,26 @@ describe("a work item whose pull request merged after its chain stopped or waite
       buttons: [...document.querySelectorAll("#view-inspection button, #view-wait button, #view-usage-hold button")].filter((each) => each.checkVisibility()).map((each) => each.textContent),
     }))()`);
   };
+
+  /** Waits until a client that connects is sent each work item with its branch read. The window offers no start before that, so a view that shows no button then shows none for a reason of its own. */
+  const branchesRead = (): Promise<true> =>
+    until(async () => {
+      const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+      const socket = new WebSocket(`ws://127.0.0.1:${String(port)}`);
+      try {
+        const { workItems } = await new Promise<Extract<ServerMessage, { type: "ready" }>>((resolve, reject) => {
+          socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "hello", token })));
+          socket.addEventListener("error", () => reject(new Error("the daemon refused a second client")));
+          socket.addEventListener("message", (event) => {
+            const message = JSON.parse(String(event.data)) as ServerMessage;
+            if (message.type === "ready") resolve(message);
+          });
+        });
+        return workItems.length === 3 && workItems.every(({ inspection, built }) => inspection !== undefined && built !== undefined) ? true : undefined;
+      } finally {
+        socket.close();
+      }
+    }, "the three branches read");
 
   beforeAll(async () => {
     made = temporaryRepository();
@@ -91,6 +113,9 @@ describe("a work item whose pull request merged after its chain stopped or waite
   });
 
   it("says in the view why the chain stopped, and nothing of a wait, with no button that starts, continues or stops the chain (S6)", async () => {
+    await branchesRead();
+    await app.click(`#repositories button[data-work-item="${String(UNMERGED.id)}"]`);
+    await app.until(`document.querySelector("#view-inspection .new-inspection button").checkVisibility()`, "Continue chain on the work item with no merge");
     expect(await foot(UNMERGED)).toEqual({ says: STOP_SAYS, places: [], buttons: ["Continue chain"] });
     expect(await foot(STOPPED)).toEqual({ says: STOP_SAYS, places: [], buttons: [] });
     expect(await foot(WAITING)).toEqual({ says: "", places: [], buttons: [] });
