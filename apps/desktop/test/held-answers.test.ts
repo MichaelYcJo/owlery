@@ -20,6 +20,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { commitClearedAfterAFix } from "./chain-roles";
+import { LATE, lateAnswers } from "./late-answers";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -28,39 +29,6 @@ const FOUND = { title: "Find the greeting", records: "1795400733-find-the-greeti
 const OTHER = { title: "Another work item" };
 /** The lines of `two.txt`, with the two the worktree changes, far enough apart to stand in a hunk each. */
 const TWO = (second: string, late: string): string => Array.from({ length: 40 }, (_, at) => (at === 1 ? second : at === 37 ? late : `line ${String(at + 1)}`)).join("\n") + "\n";
-
-/** The page's expression that notes the socket to the daemon, keeps back the kinds of answer named in `window.__late.keep`, and notes what the page sends, the last lists the daemon sent, the sessions and the work items of the last ones the page took and each error its code threw. */
-const LATE = `(() => {
-  window.__late = { keep: [], kept: [], sent: [], swallow: [], sessions: [], items: [], lists: null, errors: [] };
-  // An answer drawn into a state it no longer fits throws in the page, where no part of the window says it. A notice of the engine's own watch of sizes is no error of the page's code.
-  window.addEventListener("error", (event) => { if (!event.message.startsWith("ResizeObserver")) window.__late.errors.push(event.message); });
-  const send = WebSocket.prototype.send;
-  WebSocket.prototype.send = function (data) {
-    window.__late.socket = this;
-    const message = JSON.parse(data);
-    window.__late.sent.push(message);
-    if (!window.__late.swallow.includes(message.type)) send.call(this, data);
-  };
-  const read = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data");
-  Object.defineProperty(MessageEvent.prototype, "data", { configurable: true, get() {
-    const text = read.get.call(this);
-    if (typeof text !== "string" || !(this.target instanceof WebSocket)) return text;
-    const message = JSON.parse(text);
-    if (this.isTrusted && window.__late.keep.includes(message.type)) {
-      window.__late.kept.push(text);
-      if (message.type === "inbox") window.__late.lists = text;
-      return '{"type":"kept"}';
-    }
-    if (message.type === "inbox") {
-      window.__late.sessions = message.sessions.map((each) => each.id);
-      window.__late.items = message.workItems.map((each) => each.id);
-      if (this.isTrusted) window.__late.lists = text;
-    }
-    return text;
-  } });
-  window.__late.hand = (text) => window.__late.socket.dispatchEvent(new MessageEvent("message", { data: text }));
-  window.__late.take = (type) => { const at = window.__late.kept.findIndex((text) => JSON.parse(text).type === type); return window.__late.kept.splice(at, 1)[0]; };
-})()`;
 
 describe("a press in the window while the daemon's answers arrive, in the built app", () => {
   let app: BuiltApp;
@@ -73,6 +41,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
 
   const FINDING = "#changes .finding-head button";
   const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
+  const { keep, keptBack, hand, refuse, sent, countAnew } = lateAnswers(() => app);
   const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
   const inFront = (place: "changes" | "files"): string => `document.querySelector("#place-tabs .tab.${place}.active") !== null`;
   /** The Files tab with the finding's file drawn at the finding's line. */
@@ -82,18 +51,6 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await app.click(`#repositories button[data-work-item="${String(id)}"]`);
     await app.until(viewOf(title), `the view of ${title}`);
   };
-
-  /** Keeps back each answer of the kinds named from now on, and lets no other go that was kept. */
-  const keep = (...kinds: string[]): Promise<unknown> => value(`Object.assign(window.__late, { keep: ${JSON.stringify(kinds)}, kept: [] })`);
-  const keptBack = (count: number): Promise<void> => app.until(`window.__late.kept.length === ${String(count)}`, `${String(count)} answers kept back`);
-  /** Hands the page the first kept answer of each kind, in that order. */
-  const hand = (...kinds: string[]): Promise<unknown> => value(kinds.map((kind) => `window.__late.hand(window.__late.take(${JSON.stringify(kind)}))`).join("; "));
-  /** Hands the page a refusal of the request whose answer of `kind` was kept back. */
-  const refuse = (kind: string, message: string): Promise<unknown> =>
-    value(`window.__late.hand(JSON.stringify({ type: "error", requestId: JSON.parse(window.__late.take(${JSON.stringify(kind)})).requestId, message: ${JSON.stringify(message)} }))`);
-  /** The requests of a type the page sent since the count was last begun. */
-  const sent = <T = Record<string, unknown>>(type: string): Promise<T[]> => value(`window.__late.sent.filter((message) => message.type === ${JSON.stringify(type)})`);
-  const countAnew = (): Promise<unknown> => value(`window.__late.sent = []`);
 
   /**
    * Presses the element `selector` finds, runs `meanwhile`, and lets go,
@@ -150,6 +107,16 @@ describe("a press in the window while the daemon's answers arrive, in the built 
   /** Hands the page its last lists without the work item `id`, as an `inbox` after its delete gives them, and leaves the daemon as it is, whose own lists are kept back from now on. */
   const withoutItem = (id: number): Promise<unknown> =>
     value(`(() => { window.__late.keep.push("inbox"); const lists = JSON.parse(window.__late.lists); lists.workItems = lists.workItems.filter((each) => each.id !== ${String(id)}); window.__late.hand(JSON.stringify(lists)); })()`);
+  /** The Files tab with the answer to a read of its tree asked anew kept back. */
+  const toTree = async (): Promise<void> => {
+    await keep();
+    await openView(found);
+    await app.click("#place-tabs .tab.files .label");
+    await app.until(`document.querySelector("#files .tree-row")`, "the worktree's top");
+    await keep("folder");
+    await app.click("#files .files-bar button");
+    await keptBack(1);
+  };
   const HUNK = '#changes [data-path="two.txt"] .file-body button[data-index-act]';
   const staged = (): string => git(found.worktree, "diff", "--cached", "--name-only");
 
@@ -332,7 +299,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     expect(await value(`document.getElementById("changes").childElementCount`)).toBe(0);
   });
 
-  it("draws the lines of the files a drag reaches before its release, of the tab's scroll bar and of a selection, and keeps every other press held where something scrolls under it, a press on a control among them (#1971, S4)", async () => {
+  it("draws the lines of the files a drag reaches before its release, of the tab's scroll bar and of a selection, brings a pane that starts during the drag in front only after it, and keeps every other press held where something scrolls under it, a press on a control among them (#1971, S4; #2072, S13)", async () => {
     const many = Array.from({ length: 30 }, (_, at) => `many/file-${String(at + 10)}.txt`);
     mkdirSync(join(found.worktree, "many"));
     for (const path of many) writeFileSync(join(found.worktree, path), Array.from({ length: 60 }, (_, at) => `line ${String(at + 1)} of ${path}`).join("\n") + "\n");
@@ -359,11 +326,22 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     try {
       // The scroll bar, given a width as macOS shows it where scroll bars always stand.
       await value(`document.head.append(Object.assign(document.createElement("style"), { id: "wide-bar", textContent: "#changes::-webkit-scrollbar { width: 14px; } #changes::-webkit-scrollbar-thumb { background: grey; }" }))`);
+      await openView(found);
+      await keep("started");
+      await app.click('#pane-buttons button[data-kind="shell"]');
+      await keptBack(1);
+      const pane = await value<number>(`JSON.parse(window.__late.kept[0]).session.id`);
       const bar = await atStart();
       await mouse("mousePressed", bar, LEFT);
       await mouse("mouseMoved", { x: bar.x, y: bar.y + 200 }, LEFT);
       await app.until(reached, "the lines of the files the scroll bar was dragged to, with the button held");
+      await hand("started");
+      await value(FRAMES_PAST);
+      expect(await value(`[document.getElementById("stage").hidden, document.getElementById("changes").hidden]`)).toEqual([true, false]);
       await mouse("mouseReleased", { x: bar.x, y: bar.y + 200 }, { button: "left", clickCount: 1 });
+      await app.until(`!document.getElementById("stage").hidden && document.querySelector("#tabs .tab.active .label")?.dataset.keyboard === "pane ${String(pane)}"`, "the started pane in front, once the drag ended");
+      await keep();
+      socket?.send(JSON.stringify({ type: "close", id: pane }));
 
       // A selection, from a line of the first file, with the wheel turned while the button is held.
       await atStart();
@@ -428,6 +406,36 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     // The menu is the system's and takes no key of the debugging port, so the page closes it by taking the chooser's box away.
     await value(`document.querySelector("${CHOOSER}").style.display = "none"`);
     await app.until(DRAWN, "both halves of the finding once the menu closed");
+  });
+
+  it("puts the inspection sheet in front at a press of its tab where the Files tab's tree arrives during the press (#2072, S4)", async () => {
+    await toTree();
+    expect((await pressWhile("#place-tabs .tab.back .label", () => hand("folder"))).stood).toBe(true);
+    await app.until(`document.querySelector("#place-tabs .tab.back.active") && !document.getElementById("back").hidden`, "the inspection sheet, after the click");
+    await value(FRAMES_PAST);
+    expect(await value(`document.querySelector("#place-tabs .tab.back.active") !== null`)).toBe(true);
+  });
+
+  it("raises the notification of a chain that stopped at once where the lists that say so arrive during a press, and draws them after the release (#2072, S10)", async () => {
+    await toFinding();
+    await app.until(DRAWN, "both halves of the finding");
+    await keep("inbox");
+    await value(`window.__notifications.length = 0`);
+    const told = (): Promise<string[]> => value(`window.__notifications.map(({ title }) => title)`);
+    const line = `document.querySelector('#repositories button[data-work-item="${String(other.id)}"]').outerHTML`;
+    const before = await value<string>(line);
+    expect(await pressWhile("#changes .finding-says", async () => {
+      await value(`(() => {
+        const lists = JSON.parse(window.__late.lists);
+        lists.workItems.find((each) => each.id === ${String(other.id)}).chain = { state: "stopped", says: "Stopped.", stages: [], since: Date.now() };
+        window.__late.hand(JSON.stringify(lists));
+      })()`);
+      expect(await told()).toEqual([other.title]);
+      expect(await value(line)).toBe(before);
+    })).toEqual(UNTOUCHED);
+    await app.until(`${line} !== ${JSON.stringify(before)}`, "the work item's line with its stopped chain, after the release");
+    expect(await told()).toEqual([other.title]);
+    await value(`window.__late.hand(window.__late.kept.at(-1) ?? window.__late.lists)`);
   });
 
   it("brings a pane that starts during the press in front after the click, the later of two in front of the earlier, and leaves the clicked file in front where the lists dropped the pane meanwhile (#1971, S6)", async () => {
@@ -589,27 +597,18 @@ describe("a press in the window while the daemon's answers arrive, in the built 
   });
 
   it("keeps the view of a work item the lists dropped until the release, where another answer has the view drawn, and stays on the view the click opened, or on that view where the lists hold its work item again (#1971, S8)", async () => {
-    const toFiles = async (): Promise<void> => {
-      await keep();
-      await openView(found);
-      await app.click("#place-tabs .tab.files .label");
-      await app.until(`document.querySelector("#files .tree-row")`, "the worktree's top");
-      await keep("folder");
-      await app.click("#files .files-bar button");
-      await keptBack(1);
-    };
     const drops = async (): Promise<void> => {
       await withoutItem(found.id);
       await hand("folder");
       expect(await value(viewOf(found.title))).toBe(true);
     };
-    await toFiles();
+    await toTree();
     expect((await pressWhile("#files .files-says", drops)).stood).toBe(true);
     await app.until(`!document.getElementById("inbox-screen").hidden && document.getElementById("work-item-view").hidden`, "the inbox after the release");
     await value(`window.__late.hand(window.__late.lists)`);
 
     // The lists hold the work item again by the release.
-    await toFiles();
+    await toTree();
     expect((await pressWhile("#files .files-says", async () => {
       await drops();
       await value(`window.__late.hand(window.__late.lists)`);
@@ -617,7 +616,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await value(FRAMES_PAST);
     expect(await value(viewOf(found.title))).toBe(true);
 
-    await toFiles();
+    await toTree();
     expect((await pressWhile(`#repositories button[data-work-item="${String(other.id)}"]`, drops)).stood).toBe(true);
     await app.until(viewOf(other.title), "the view the click opened");
     // The draws the press kept ran in a task after the release, which these frames are past.
