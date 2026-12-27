@@ -23,11 +23,10 @@ describe("the phases of a plan that are still to merge", () => {
     expect(openPhases(planOf("`0123abcd`", "").replaceAll("\n", "\r\n"))).toEqual(["2"]);
   });
 
-  it.each(["deferred", "deferred to the next release", "deferred until phase 1 merges", "not deferred"])("leaves a phase open at `%s`, since the word closes it with an issue's number alone", (status) => {
-    expect(openPhases(planOf("`0123abcd`", status))).toEqual(["2"]);
-  });
-
-  it.each(["in progress in 1798312222-a-settle", "built by de46b940-3576-4a45-b0b0-d0d5ca81bd8a", "see phase_0123abcd", "see 0123abcd_notes"])("leaves a phase open at `%s`, since a piece of a longer name is no commit's id", (status) => {
+  it.each([
+    ...["deferred", "deferred to the next release", "deferred until phase 1 merges", "not deferred"].map((status) => [status, "the word closes it with an issue's number alone"]),
+    ...["in progress in 1798312222-a-settle", "built by de46b940-3576-4a45-b0b0-d0d5ca81bd8a", "see phase_0123abcd", "see 0123abcd_notes"].map((status) => [status, "a piece of a longer name is no commit's id"]),
+  ])("leaves a phase open at `%s`, since %s", (status) => {
     expect(openPhases(planOf("`0123abcd`", status))).toEqual(["2"]);
   });
 
