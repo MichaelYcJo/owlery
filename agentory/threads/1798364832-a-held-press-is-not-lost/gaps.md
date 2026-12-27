@@ -13,7 +13,8 @@ state: open
 unverified: 2
 item: The screenshot run, since the diff changes files under `apps/desktop/src/renderer`. No view is meant to change, and this work item commits no shot
 answerer: before the preflight: the orchestrator, by `pnpm run screenshots`
-state: open
+state: closed
+closure: ran `<scratch>/run.sh` at `64f435b0e44506c429b33e173030e66a396540a4`: exit 0
 ```
 
 ## Not done
