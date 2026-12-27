@@ -121,7 +121,8 @@ async function mergeOrder(folder: string, commit: string, threads: string, earli
  * and why the settle's reader cannot read it (`settle.ts#readCommit`), in the
  * order their work merged (`mergeOrder`), a directory that order does not
  * hold last, in text order. With `unfinished` true, a directory whose records
- * name such a part is read too, as the read of the judgment's own commit
+ * name such a part is read too, but for one whose plan and memo stand as an
+ * earlier release shipped them, as the read of the judgment's own commit
  * needs it: a settler may have rewritten a memo into one that names a part. Where the commit holds no
  * records root, it holds no policy root and no directory. Throws with git's
  * words where git cannot read the commit. It writes nothing.

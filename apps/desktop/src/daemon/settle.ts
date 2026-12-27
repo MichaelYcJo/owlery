@@ -41,10 +41,11 @@
 // of its `decisions.md` and of its `frame/plan.md` that keep it, why its
 // closing memo `gaps.md` keeps it as `closing-memo.ts#memoKeeps` reads it, and
 // why any of the three cannot be read. `readSettledAt` reads through
-// it whether the release the commit holds is settled, which is whether it
-// holds no directory the settle would remove (issue #1107, `frame/design.md`
-// H2), and the removal reads through it what it removes (issue #139), so the
-// two read one rule.
+// it whether the release the commit holds is settled, which is whether no
+// directory of the release stands there that no row keeps (issue #1107,
+// `frame/design.md` H2), and the removal reads through it what it removes
+// (issue #139), a directory an earlier release shipped whole and that no row
+// keeps now among them, so the two read one rule of what keeps a directory.
 import { execFile, execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -372,7 +373,7 @@ export interface CommitReading {
   since: string | null;
   /** The commits whose trees hold what the earlier releases shipped (`earlier-releases.ts#EarlierReleases`), none where `since` is null. */
   earlier: string[];
-  /** Each directory under `<root>/threads/` at the commit, in the order git lists them, without those an earlier release shipped whole where `readCommit` was asked to leave them out. An entry there that is no directory and no link, a file among them, is none. */
+  /** Each directory under `<root>/threads/` at the commit, in the order git lists them; where `readCommit` was asked to leave them out, without those an earlier release shipped whole and without those whose plan and memo stand as an earlier release shipped them, unfinished ones among them. An entry there that is no directory and no link, a file among them, is none. */
   directories: DirectoryAt[];
   /** The paths of those of `directories` that an earlier release shipped, and none shipped whole; none where `readCommit` read every directory, whichever release shipped it. */
   continued: Set<string>;
