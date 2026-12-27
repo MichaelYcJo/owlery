@@ -25,9 +25,10 @@ state: open
 
 ## Not done
 
-The four cases of `frame/design.md` *Cases left out* that its *Decision* column defers:
+The cases of `frame/design.md` *Cases left out* that its *Decision* column defers and the work left open:
 
 - A `leaves:` block in a list item, behind `>`, in `<details>` or in a fence that never closes is still recorded nowhere and named by no sentence, as for a stage that finished. It goes to #2059, whose cause is the reader of an answer's blocks. Its fix reaches a failed stage through `apps/desktop/src/daemon/chain/answer-steps.ts`.
 - Two runs that each finished and ask for one act in two wordings leave two steps with no sign. It goes to #2006: no run failed, so nothing Owlery reads tells the two apart, and no step is lost.
-- In a pane, an answer that words the act anew after a hook refused the first call's commit leaves the first step in the worktree with no sign, beside the second. It goes to #2006: the refusal names the call that leaves one step, and no step is lost.
 - A session that failed, was stopped or ended at a limit before it finished leaves nothing of its text, also where a whole block stands in it. Nothing is owed: that text is a draft and no answer.
+
+One case round 1's finding leaves open: in a pane, a step the person marks taken while a hook still runs over the commit of the call that wrote it, and refuses it. The mark stays in the worktree's `decisions.md`, and the same call leaves the step a second time, for the person to mark again. The step stands in the view for the length of the hook alone, and no step is lost.

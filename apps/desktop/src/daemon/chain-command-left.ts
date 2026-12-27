@@ -142,7 +142,8 @@ export async function recordingSteps(context: CommandContext, role: string, read
     } catch {
       throw error;
     }
-    const recorded = (step: LeavesStep): boolean => !owed && readDecisionRecord(committed).steps.some(({ does, how, by, grounds, state }) => state === "taken" && by === role && does === oneLine(step.does) && how === oneLine(step.how) && grounds.startsWith(oneLine(step.grounds)));
+    // One that stands `left` at the head is in no step `stepsOwed` gives, so what matches here is taken.
+    const recorded = (step: LeavesStep): boolean => !owed && readDecisionRecord(committed).steps.some(({ does, how, by, grounds }) => by === role && does === oneLine(step.does) && how === oneLine(step.how) && grounds.startsWith(oneLine(step.grounds)));
     const uncommitted = stepsOwed(committed, answer.steps).filter((step) => !recorded(step));
     if (uncommitted.length === 0) throw error;
     const message = error instanceof Error ? error.message : String(error);
