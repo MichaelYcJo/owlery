@@ -493,7 +493,7 @@ export async function pathsBetween(worktree: string, from: string, to: string, p
  * git's words where a name names no commit.
  */
 export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string | null, naming: { keys: readonly string[]; value: string } | null = null): Promise<string[]> {
-  const trailers = naming === null ? "" : `%x1f%(trailers:${naming.keys.map((key) => `key=${key},`).join("")}valueonly,unfold,separator=%x1f)`;
+  const trailers = naming === null ? "" : `%x1f%(trailers:${naming.keys.map((key) => `key=${key},`).join("")}valueonly,separator=%x1f)`;
   // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its lines would be read as commits. The pathspec of the whole tree leaves out a commit that changes no path, as the one that excludes a folder does.
   const printed = await git(worktree, ["log", "--no-show-signature", "--full-history", "--no-merges", "--reverse", `--format=%H${trailers}`, `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), "--", folder === null ? ":(top)" : `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
   const commits = printed.split("\n").filter((line) => line !== "").map((line) => line.split("\x1f"));
