@@ -112,7 +112,8 @@ describe("a stage whose commit is refused", () => {
     await until(() => (c.workItem(1)?.chain?.state === "rested" ? true : undefined), "the chain's end");
     expect(started()).toEqual(["proofer", ...cut.then]);
     expect(steps(worktree)).toEqual(STEP());
-    expect(commitsAfterMain(worktree).filter(({ subject }) => [CUT_STAGE_SUBJECT, cut.subject].includes(subject)).map(({ subject, paths }) => [subject, paths])).toEqual([[CUT_STAGE_SUBJECT, [DECISIONS]], [cut.subject, [DECISIONS, ROUND]]]);
+    // The first run's step stands in the take-back's commit, so the round's own, which leaves the same act, changes no line of that record.
+    expect(commitsAfterMain(worktree).filter(({ subject }) => [CUT_STAGE_SUBJECT, cut.subject].includes(subject)).map(({ subject, paths }) => [subject, paths])).toEqual([[CUT_STAGE_SUBJECT, [DECISIONS]], [cut.subject, [ROUND]]]);
     expect(recorded(worktree).decisions).toMatchObject([{ kind: "local", by: "owlery", decided: "Review round 1 runs again whole, since its first answer was not committed.", grounds: `Its commit was to be made on ${from.slice(0, 7)}. The commit was refused: the hook refuses. It was refused again: the hook refuses.` }]);
     // The window lists the decision too.
     expect(c.workItem(1)?.decisions).toMatchObject([{ says: "Review round 1 runs again whole, since its first answer was not committed." }]);

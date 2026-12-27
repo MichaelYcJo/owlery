@@ -134,7 +134,7 @@ describe("what a stage met outside its work item", () => {
     const { steps, rest } = metFindingsOf(`Done.\n\n${LOSES.replace(/```\n$/u, "")}\n${ask}\n${metBlock("The banner stays.", "convenience")}\n${leaves}`, "crafter");
     expect(steps.map(({ does }) => does)).toEqual([`${FILES}The archive loses the last lines of a pane.`, `${KEPT}The banner stays.`]);
     expect(rest).toBe(`Done.\n\n\n${ask}\n\n${leaves}`);
-    expect([asksOf(rest).length, leftStepsOf(rest).length]).toEqual([1, 1]);
+    expect([asksOf(rest).length, leftStepsOf(rest).steps.length]).toEqual([1, 1]);
   });
 
   it("ends a finding that never closes at its first blank line where a plain fence stands below it, so an action under that fence is left and a finding that does close keeps each line (S3)", () => {
@@ -143,12 +143,12 @@ describe("what a stage met outside its work item", () => {
     for (const below of [code, `${code}\n${code}`]) {
       const { steps, rest } = metFindingsOf(`Done.\n\n${open}\nIt runs so:\n\n${below}\n${leaves}`, "crafter");
       expect(steps).toEqual([only(LOSES)].map((step) => ({ ...step, grounds: step.grounds.replace("proofer", "crafter") })));
-      expect(leftStepsOf(rest).map(({ does }) => does)).toEqual(["Publish the page."]);
+      expect(leftStepsOf(rest).steps.map(({ does }) => does)).toEqual(["Publish the page."]);
     }
     // The fence closes, and the plain fences below are whole.
     const { steps, rest } = metFindingsOf(`${LOSES.replace("costs:", "\ncosts:")}\n${code}\n${leaves}`, "crafter");
     expect(steps.map(({ how }) => how.includes("costs: loses"))).toEqual([true]);
-    expect(leftStepsOf(rest)).toHaveLength(1);
+    expect(leftStepsOf(rest).steps).toHaveLength(1);
     // A second finding that never closes below it is no plain fence, and a block whose first lines hand nothing over is not cut above its keys.
     expect(metFindingsOf(`${LOSES.replace("costs:", "\ncosts:")}\n${open}`, "crafter").steps[0]?.how).toContain("costs: loses");
     expect(metFindingsOf(`\`\`\`aicd\ntitle: x\n\n${INSIDE.join("\n")}\n\`\`\`\n\n\`\`\`\nnode archive.mjs\n`, "crafter").steps.map(({ does }) => does)).toEqual([`${FILES}The archive loses the last lines of a pane.`]);
@@ -161,12 +161,12 @@ describe("what a stage met outside its work item", () => {
     // One with no blank line whose last line bears no key, and one whose blank line stands last, above an action.
     expect(metFindingsOf(`${LOSES.replace(/```\n$/u, "and nothing more\n```\n")}\n\`\`\`\nnode archive.mjs\n`, "crafter").steps.map(({ how }) => how.includes("and nothing more"))).toEqual([true]);
     const last = metFindingsOf(`${LOSES.replace(/```\n$/u, "\n```\n")}\n${leaves}\n\`\`\`\nnode archive.mjs\n`, "crafter");
-    expect([last.steps.length, leftStepsOf(last.rest).map(({ does }) => does)]).toEqual([1, ["Publish the page."]]);
+    expect([last.steps.length, leftStepsOf(last.rest).steps.map(({ does }) => does)]).toEqual([1, ["Publish the page."]]);
     const open = LOSES.replace(/```\n$/u, "");
     for (const between of ["", "```\nnode archive.mjs\n```\n\n"]) {
       const { steps, rest } = metFindingsOf(`${open}\n${between}\`\`\`\`\n${leavesBlock("An example.", "`x`", "It is quoted.")}\`\`\`\`\n\n${leaves}`, "crafter");
       expect(steps).toHaveLength(1);
-      expect(leftStepsOf(rest).map(({ does }) => does)).toEqual(["Publish the page."]);
+      expect(leftStepsOf(rest).steps.map(({ does }) => does)).toEqual(["Publish the page."]);
     }
   });
 
