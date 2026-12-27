@@ -4,24 +4,27 @@
 // A7 and A8 of #2050): the start is refused while the agent has not ended,
 // and each end of the hold lets it go, the ones where no event tells of the
 // agent's end among them. The lists the daemon sends say meanwhile that the
-// agent works, and stop saying so at the same ends (#2076). Each case starts a pane and reads its state, its
+// agent works, and stop saying so at the same ends, and what a call and an ask
+// of the agent leave of the pane's state (#2076). Each case starts a pane and reads its state, its
 // end or its session's log, so it needs this layer; which event ends which
 // agent stands in `pane-agents.test.ts`, the wait of a running chain in
 // `chain-handover-pane.test.ts` and the change of a pane's account in
 // `daemon-panes-claude.test.ts`. The events are those of
 // `fixtures/claude-background-agents.json` or of its form, every session
 // runs on the fake adapter, and no case starts an agent.
+import { writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { paneAgentWorksSays } from "../src/daemon/chain-start-refusal";
 import type { Daemon } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { noticesBetween } from "../src/shared/notices";
+import { paneAtWork } from "../src/shared/pane-at-work";
 import type { AgentState } from "../src/shared/protocol-sessions";
 import { type HookInput, atTurnEnd } from "./background-agents";
 import { clean, noted, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
-import { interruptToolCall, sessionLog } from "./interrupted-turn";
+import { SECOND_PROMPT, TOOL_ESC, interruptToolCall, lines, replay, sessionLog } from "./interrupted-turn";
 import { holder } from "./keep-awake-cases";
 import { world } from "./worlds";
 
@@ -64,7 +67,7 @@ function tellPane(d: Daemon, pane: number, events: HookInput[]): void {
 
 describe("a start of the chain beside an agent of a pane's session", () => {
   it("is refused once the session's turn ended and through each tool call of the agent, by a press and by the daemon's own start, while the Mac is held awake, and is taken once the agent ended (A1, A2 and A8 of #2050)", async () => {
-    const { c, id, paneIs, started, seen, tell } = await withPane();
+    const { c, id, paneIs, listed, started, seen, tell } = await withPane();
     const { until, after } = atTurnEnd("ends by itself");
     // The agent's end falls in a turn the session starts by itself, and the hold ends with that turn. A turn the person asked for follows it in the recording.
     const turnEnd = after.findIndex(({ hook_event_name }) => hook_event_name === "Stop") + 1;
@@ -75,10 +78,13 @@ describe("a start of the chain beside an agent of a pane's session", () => {
     tell(...until);
     await paneIs("finished");
     await refused(1);
-    const calls = after.findIndex(({ hook_event_name, agent_id }) => hook_event_name === "PostToolUse" && agent_id !== undefined);
+    // The agent's first call and its end leave the session's state as it was, and the pane at work.
+    const calls = after.findIndex(({ hook_event_name, agent_id }) => hook_event_name === "PostToolUse" && agent_id !== undefined) + 1;
+    const finished = listed();
     tell(...after.slice(0, calls));
-    await paneIs("working");
+    await c.until(() => (paneAtWork(listed() ?? { alive: false, state: null }) ? true : undefined));
     await refused(2);
+    expect(listed()).toEqual(finished);
     expect([c.workItem(id)?.chain ?? null, started, seen.held, seen.released]).toEqual([null, [], 1, 0]);
     tell(...after.slice(calls, turnEnd));
     await paneIs("finished");
@@ -146,14 +152,18 @@ describe("a start of the chain beside an agent of a pane's session", () => {
   });
 });
 
+/** Gives what a window that is sent every one of the lists from now on would tell. */
+function notices(c: Awaited<ReturnType<typeof client>>): () => string[] {
+  const from = c.messages.findLastIndex((m) => m.type === "inbox" || m.type === "ready");
+  const lists = () => c.messages.slice(from).filter((m) => m.type === "inbox" || m.type === "ready");
+  return () => lists().flatMap((now, index, all) => (index === 0 ? [] : noticesBetween({ before: all[index - 1]!, now, paneKinds: PANE_KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map() }).map(({ body }) => body)));
+}
+
 describe("the lists beside an agent of a pane's session", () => {
   it("say from the end of the session's turn that its agent works, with the work item's line at work and no finish told, until the turn that follows the agent's end has ended, and tell the finish then, once (S1, S2 and S3 of #2076)", async () => {
     const { c, id, listed, paneIs, tell } = await withPane();
     const { until, after } = atTurnEnd("ends by itself");
-    const from = c.messages.findLastIndex((m) => m.type === "inbox" || m.type === "ready");
-    const lists = () => c.messages.slice(from).filter((m) => m.type === "inbox" || m.type === "ready");
-    /** What a window that is sent every one of the lists would tell. */
-    const told = () => lists().flatMap((now, index, all) => (index === 0 ? [] : noticesBetween({ before: all[index - 1]!, now, paneKinds: PANE_KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map() }).map(({ body }) => body)));
+    const told = notices(c);
     tell(...until);
     await paneIs("finished");
     expect(listed()?.agentWorks).toBe(true);
@@ -176,6 +186,55 @@ describe("the lists beside an agent of a pane's session", () => {
     expect(sessions.find((session) => session.id === pane)).toMatchObject({ state: "finished", agentWorks: true });
     tell({ hook_event_name: "SubagentStop", agent_id: "a1", agent_type: "general-purpose" });
     await c.until(() => (listed()?.agentWorks === undefined ? true : undefined));
+    expect(listed()?.state).toBe("finished");
+  });
+
+  it("wait for the person while the agent asks for a permission, with what it asks and the acts held back as beside an agent that works, tell that wait once, and give back what the session's turn left once the agent goes on (S6 and S7 of #2076)", async () => {
+    const { c, id, listed, paneIs, seen, tell } = await withPane();
+    const told = notices(c);
+    tell({ hook_event_name: "UserPromptSubmit", prompt: "Build it." }, { hook_event_name: "SubagentStart", agent_id: "a1" }, { hook_event_name: "Stop", last_assistant_message: "An agent builds it.", background_tasks: [{ id: "a1", type: "subagent", status: "running" }] });
+    await paneIs("finished");
+    const finished = listed();
+    expect(finished).toMatchObject({ stateText: "An agent builds it.", agentWorks: true });
+    tell({ hook_event_name: "PreToolUse", agent_id: "a1", tool_name: "Bash" }, { hook_event_name: "PermissionRequest", agent_id: "a1", tool_name: "Bash" }, { hook_event_name: "Notification", message: "Claude needs your permission to use Bash" });
+    await paneIs("waiting");
+    expect(await c.startChain(id)).toBe(paneAgentWorksSays(id));
+    expect(listed()).toMatchObject({ state: "waiting", stateText: null, stateTool: "Bash", agentWorks: true });
+    expect(c.workItem(id)).toMatchObject({ state: { is: "waiting", why: "pane", since: listed()?.stateSince }, handHeld: "A session of the work item, or an agent it started, is working." });
+    expect([seen.held, seen.released, told()]).toEqual([1, 0, ["Needs you"]]);
+    tell({ hook_event_name: "PostToolUse", agent_id: "a1", tool_name: "Bash" });
+    await paneIs("finished");
+    expect(listed()).toEqual(finished);
+    expect(told()).toEqual(["Needs you"]);
+    tell({ hook_event_name: "SubagentStop", agent_id: "a1" });
+    await c.until(() => (listed()?.agentWorks === undefined ? true : undefined));
+    expect(told()).toEqual(["Needs you", "Finished"]);
+  });
+
+  it("wait with the interruption's text and no agent at work once the person interrupts the turn beside whose own tool call an agent asks (S8 of #2076)", async () => {
+    const { c, d, pane, listed, paneIs, tell } = await withPane();
+    const log = sessionLog(cleanups);
+    writeFileSync(log, lines(0, SECOND_PROMPT));
+    await replay(d, pane, log, SECOND_PROMPT, TOOL_ESC);
+    tell({ hook_event_name: "SubagentStart", agent_id: "a1" }, { hook_event_name: "PermissionRequest", agent_id: "a1", tool_name: "Bash" });
+    await paneIs("waiting");
+    expect(listed()).toMatchObject({ stateTool: "Bash", agentWorks: true });
+    await replay(d, pane, log, TOOL_ESC, Infinity);
+    await c.until(() => (listed()?.stateText?.startsWith("The turn was interrupted") ? true : undefined));
+    expect(listed()).toMatchObject({ state: "waiting", stateTool: null });
+    expect(listed()?.agentWorks).toBeUndefined();
+  });
+
+  it("carry no ask of an agent that arrives after the pane's program ended (S7 of #2076)", async () => {
+    const { c, pane, listed, tell } = await withPane();
+    tell(...atTurnEnd("still running at the session's end").until);
+    c.send({ type: "input", id: pane, data: "go\n" });
+    await c.message("exit", (m) => m.id === pane);
+    await c.until(() => (listed()?.alive === false ? true : undefined));
+    tell({ hook_event_name: "PermissionRequest", agent_id: "a0000000000000005", tool_name: "Bash" });
+    // The answer comes after every list the event could have sent.
+    expect(await c.asked({ type: "setPane", requestId: 5, id: pane, name: "ended" })).toEqual({ type: "done", requestId: 5 });
+    await c.until(() => (listed()?.name === "ended" ? true : undefined));
     expect(listed()?.state).toBe("finished");
   });
 });

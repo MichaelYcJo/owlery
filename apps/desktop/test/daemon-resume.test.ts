@@ -203,6 +203,30 @@ describe("a Claude Code pane after its daemon", () => {
     expect((await until(c, back?.id ?? -1, (session) => session.name === "review")).resume).toEqual({ can: true, cut: true });
   });
 
+  it("still offers a pane whose process ended in the middle of its session's turn as one whose work was cut, once a resume of it could not start and its tab was named (#2076)", async () => {
+    const at = place();
+    const staying = stayingShell();
+    let starts = true;
+    const { d, c } = await resuming(at, staying.shell, {
+      commandFor: (kind, id) => {
+        if (!starts) throw new Error("no program stands there");
+        return { command: staying.shell, args: ["-l", "-i", "-c", kind], env: { OWLERY_PANE_ID: String(id) } };
+      },
+    });
+    const { pane } = await claudePane(c, at.made, 1);
+    await staying.launches(pane.id, 1);
+    d.agentEvent(pane.id, "UserPromptSubmit", { session_id: CONVERSATION });
+    process.kill(staying.pidOf(pane.id), "SIGTERM");
+    expect((await until(c, pane.id, (session) => session.resume?.can === true)).resume).toEqual({ can: true, cut: true });
+    starts = false;
+    c.send({ type: "resume", requestId: 3, id: pane.id });
+    expect(await answer(c, 3)).toEqual({ type: "error", requestId: 3, message: "no program stands there" });
+    c.send({ type: "setPane", requestId: 4, id: pane.id, name: "review" });
+    expect(await answer(c, 4)).toEqual({ type: "done", requestId: 4 });
+    expect((await until(c, pane.id, (session) => session.name === "review")).resume).toEqual({ can: true, cut: true });
+    expect(recordsIn(at.runDir)).toEqual([expect.objectContaining({ working: true })]);
+  });
+
   it("names a gone place and offers no resume, and refuses a resume with the sentence: a removed worktree folder, a deleted branch, and a conversation the account's folder no longer keeps (S6; Done when 4)", async () => {
     const at = place();
     const staying = stayingShell();

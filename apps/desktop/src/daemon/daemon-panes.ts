@@ -15,8 +15,7 @@ import type { RouteChoice } from "../shared/protocol-route";
 import type { AgentEvent, PaneKind, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import type { AccountStore } from "./accounts";
-import { agentEventFor, agentSaid, agentsTold, isInterruptionEntry } from "./agent-events";
-import { agentStateAfter, stateFields } from "./agent-state";
+import { agentEventFor, agentOf, agentsTold, isInterruptionEntry } from "./agent-events";
 import { changeAfterExit, changeAsked, checkSameConversations } from "./conversation-start";
 import { OutputBuffer } from "./buffer";
 import { dayOf } from "./chain/routing";
@@ -30,6 +29,7 @@ import { workItemDirectory } from "./decision-record";
 import { setupPaneCommand, withoutPaneVariables } from "./hooks";
 import type { PaneAgents } from "./pane-agents";
 import type { PaneRecord } from "./pane-records";
+import { NO_STATE, PaneState } from "./pane-state";
 import { ISSUE_FILE } from "./issue-record";
 import { paneEnded } from "./process-ends";
 import { TerminalSession } from "./pty";
@@ -40,9 +40,6 @@ import { keptIn } from "./setup-command";
 import type { TurnBounds } from "./turn-bounds";
 import { type StartTaken, startAsked } from "./work-item-start";
 import { PANE_ENDED, beginSetup, endedSetup, signalEnded } from "./worktree-setup";
-
-/** The text of a session's state where the person interrupted its turn. */
-const INTERRUPTED_TEXT = "The turn was interrupted, and the agent waits for what to do next.";
 
 /** The setup command a creation or a run again carries, the one its client showed the person: none where it carries no text, so no command runs that nobody was shown. */
 export function shownCommand(message: { setupCommand?: unknown }): string | null {
@@ -155,17 +152,17 @@ export interface Session {
   output: OutputBuffer;
   /** The wait for the first event of a pane whose kind reports state. That event, the pane's end and the daemon's close each cancel it. */
   silentStart: NodeJS.Timeout | undefined;
-  /** The watch of the session log a working pane's latest event named, where the pane's agent writes an interruption no hook tells. Its state's leaving `working`, the pane's end, its close and the daemon's close each end it. */
+  /** The watch of the session log the latest event of a session whose turn runs named, where the pane's agent writes an interruption no hook tells. The end of the turn, a wait of the session's own for the person, the pane's end, its close and the daemon's close each end it. */
   log: SessionLogWatch | undefined;
   /** Whether the daemon's log has said that the pane's session log is not read: it says so once a pane. */
   logUnread: boolean;
-  /** Whether the session's state began where the person interrupted its turn. */
-  interrupted: boolean;
+  /** What the events of the pane's latest process left of its state, which `info` shows (`PanesSubject.show`). */
+  state: PaneState;
   /** Settled once the pane's latest process has exited. */
   exited: Promise<void>;
   /** Whether the daemon ended the pane's process, at a close, an archive, a removal or a delete. A start of the pane's agent again (`relaunch`) sets it back to false. */
   ended: boolean;
-  /** Whether the end of the pane's latest process cut work its state does not hold: an agent its session started that had not ended, or, for a pane listed again from its record at the daemon's start, the work that record says was under way. */
+  /** Whether the end of the pane's latest process cut work its state does not hold: an agent its session started that had not ended, a turn whose state a start of the agent again that failed took away, or, for a pane listed again from its record at the daemon's start, the work that record says was under way. */
   cutBeside: boolean;
   /** The folder the pane's process runs in, and the size a client last gave it, with which a process that takes its place starts. */
   cwd: string;
@@ -348,47 +345,51 @@ export class PanesSubject {
     if (session && typeof message.cols === "number" && typeof message.rows === "number") session.size = { cols: message.cols, rows: message.rows };
   }
 
-  /** Delivers an agent's event for a pane, keeps the state it leaves the pane in and which agents of the pane's session have not ended, and hands the turns its prompt and its turn's end; it gives the prompt's wait for the turn's start snapshot (`daemon.ts#Daemon.agentEvent`). */
+  /** Delivers an agent's event for a pane: tells every client of it, keeps the state it leaves the pane in (`pane-state.ts`) and which agents of the pane's session have not ended, and hands the turns its prompt and its turn's end; it gives the prompt's wait for the turn's start snapshot (`daemon.ts#Daemon.agentEvent`). */
   agentEvent(paneId: number, hookName: string, payload: Record<string, unknown>): Promise<void> | undefined {
     const session = this.sessions.get(paneId);
     clearTimeout(session?.silentStart);
-    if (session) {
-      this.resume.firstEvent(session);
-      // The conversation a change of the pane's account and a resume start on, from an event of the pane's own agent that names one: a subagent's event names its `agent_id`, and never moves the pane to the subagent's conversation.
-      const subagent = typeof payload.agent_id === "string" && payload.agent_id !== "";
-      if (!subagent && typeof payload.session_id === "string" && CONVERSATION_ID.test(payload.session_id)) session.conversation = payload.session_id;
-    }
-    const before = session && { state: session.info.state, works: this.paneAgents.paneWorks(session.info) };
-    const told = session?.info.alive === true && this.reportsState(session.info.kind) ? agentsTold(hookName, payload) : undefined;
-    // Before the state, so a turn that ends beside an agent of its own is at no moment a pane where nothing works.
-    if (told !== undefined) this.paneAgents.told(paneId, told);
-    const held = this.deliverEvent(session, paneId, hookName, payload);
-    // A change of the state told every client already.
-    if (session && before && before.state === session.info.state && before.works !== this.paneAgents.paneWorks(session.info)) this.broadcastInbox();
+    const event = agentEventFor(hookName, payload);
+    if (event) this.broadcast({ type: "agent", id: paneId, event, tool: typeof payload.tool_name === "string" ? payload.tool_name : null, at: Date.now() });
+    if (!session) return undefined;
+    this.resume.firstEvent(session);
+    const own = agentOf(payload) === null;
+    // The conversation a change of the pane's account and a resume start on, from an event of the pane's own agent that names one: a subagent's event never moves the pane to the subagent's conversation.
+    if (own && typeof payload.session_id === "string" && CONVERSATION_ID.test(payload.session_id)) session.conversation = payload.session_id;
+    const held = this.reportsState(session.info.kind) ? this.keepState(session, hookName, payload, event, own) : undefined;
     // The record follows the conversation and the state the event left.
-    if (session && this.sessions.get(paneId) === session) this.resume.note(session);
+    if (this.sessions.get(paneId) === session) this.resume.note(session);
     return held;
   }
 
-  /** Tells every client an agent's event for a pane, keeps the state it leaves the pane in, and hands the turns its prompt and its turn's end; it gives the prompt's wait for the turn's start snapshot. */
-  private deliverEvent(session: Session | undefined, paneId: number, hookName: string, payload: Record<string, unknown>): Promise<void> | undefined {
-    const event = agentEventFor(hookName, payload);
-    if (!event) return undefined;
-    const tool = typeof payload.tool_name === "string" ? payload.tool_name : null;
-    this.broadcast({ type: "agent", id: paneId, event, tool, at: Date.now() });
-    if (!session || !this.reportsState(session.info.kind)) return undefined;
-    const held = this.turnBound(session, event);
-    const said = agentSaid(hookName, payload);
-    const state = agentStateAfter(event, said.questions !== null, session.interrupted);
-    if (state === "working") this.followLog(session, payload.transcript_path);
-    else this.endLog(session);
-    if (state === session.info.state) return held;
-    session.interrupted = false;
-    session.info.state = state;
-    session.info.stateSince = state === null ? null : (this.options.now ?? Date.now)();
-    Object.assign(session.info, stateFields(said));
-    this.broadcastInbox();
+  /** Keeps what an event of a pane whose kind reports state leaves of it, hands the turns the event, and tells every client where the pane's state or whether the pane works changed; it gives the prompt's wait for the turn's start snapshot. */
+  private keepState(session: Session, hookName: string, payload: Record<string, unknown>, event: AgentEvent | undefined, own: boolean): Promise<void> | undefined {
+    const { info } = session;
+    // An agent's event that comes after the pane's process ended tells of nothing that still runs.
+    if (!own && !info.alive) return undefined;
+    const worked = this.paneAgents.paneWorks(info);
+    const told = info.alive ? agentsTold(hookName, payload) : undefined;
+    // The state is told together with the agents, so a turn that ends beside an agent of its own is at no moment a pane where nothing works.
+    if (told !== undefined) this.paneAgents.told(info.id, told);
+    const held = event && this.turnBound(session, event);
+    const moved = session.state.takes(hookName, payload, told, this.now());
+    if (own && event) {
+      if (session.state.turnRuns) this.followLog(session, payload.transcript_path);
+      else this.endLog(session);
+    }
+    if (moved) this.show(session);
+    else if (worked !== this.paneAgents.paneWorks(info)) this.broadcastInbox();
     return held;
+  }
+
+  /** Writes what a pane's state shows now into what the lists carry of the pane, and tells every client. */
+  private show(session: Session): void {
+    Object.assign(session.info, session.state.shown);
+    this.broadcastInbox();
+  }
+
+  private now(): number {
+    return (this.options.now ?? Date.now)();
   }
 
   /** Hands the turns a pane's prompt, in the worktree of its work item, and its turn's end at `Stop` or at the session's own `StopFailure`, and gives the prompt's wait for the start snapshot. */
@@ -471,8 +472,9 @@ export class PanesSubject {
    * last named, or anew where they named none, in its folder and at the size
    * a client last gave it, as a new pane of its work item would be launched
    * now. `said`, where given, is printed first, before the agent's first
-   * output. Nothing of the old process stays on the pane: its state, its
-   * interruption and a log it could not read. Where the agent cannot start,
+   * output. Nothing of the old process stays on the pane: its state and a log
+   * it could not read. That its end cut a turn stays known (`Session.cutBeside`),
+   * for the pane's record. Where the agent cannot start,
    * the pane stays ended, says why, and the error is thrown. A change of
    * account and a resume (`daemon-resume.ts#ResumeSubject.resume`) both start
    * the agent through it.
@@ -480,8 +482,9 @@ export class PanesSubject {
   relaunch(session: Session, to: number | null, said: string | null): void {
     const { info } = session;
     if (info.workItemId === null) throw new Error("A pane of no work item does not start again.");
-    Object.assign(info, { accountId: to, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null });
-    session.interrupted = false;
+    if (session.state.turnRuns) session.cutBeside = true;
+    session.state = new PaneState();
+    Object.assign(info, { accountId: to }, NO_STATE);
     session.logUnread = false;
     if (said !== null) {
       session.output.append(said);
@@ -509,13 +512,13 @@ export class PanesSubject {
   listEnded(record: PaneRecord, cwd: string): Session {
     const id = this.nextId++;
     const session: Session = {
-      info: { id, kind: record.kind, alive: false, workItemId: record.workItemId, accountId: record.accountId, signsIn: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null, name: record.name, colour: record.colour },
+      info: { id, kind: record.kind, alive: false, workItemId: record.workItemId, accountId: record.accountId, signsIn: null, ...NO_STATE, name: record.name, colour: record.colour },
       terminal: null,
       output: new OutputBuffer(this.machine.outputLimit()),
       silentStart: undefined,
       log: undefined,
       logUnread: false,
-      interrupted: false,
+      state: new PaneState(),
       exited: Promise.resolve(),
       ended: false,
       cutBeside: record.working,
@@ -630,13 +633,13 @@ export class PanesSubject {
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };
     const session: Session = {
-      info: { id, kind: pane.kind, alive: true, workItemId, accountId, signsIn, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null, name: null, colour: null },
+      info: { id, kind: pane.kind, alive: true, workItemId, accountId, signsIn, ...NO_STATE, name: null, colour: null },
       terminal: this.spawnPane(launch, cwd, size, signsIn === null),
       output: new OutputBuffer(this.machine.outputLimit()),
       silentStart: undefined,
       log: undefined,
       logUnread: false,
-      interrupted: false,
+      state: new PaneState(),
       exited: Promise.resolve(),
       ended: false,
       cutBeside: false,
@@ -646,7 +649,7 @@ export class PanesSubject {
       replacing: false,
       record: undefined,
       restored: false,
-      resumed: resume === null ? undefined : { from: "brought in from the list", at: (this.options.now ?? Date.now)() },
+      resumed: resume === null ? undefined : { from: "brought in from the list", at: this.now() },
     };
     this.sessions.set(id, session);
     this.watchProcess(session);
@@ -721,7 +724,7 @@ export class PanesSubject {
       session.resumed = undefined;
       // A closed pane is on no list, and its end is no client's news. Its record takes the end's time, unless the daemon is closing: the next daemon then reads the pane as one whose daemon ended first.
       if (this.sessions.get(id) === session) {
-        if (!this.closed) this.resume.note(session, (this.options.now ?? Date.now)());
+        if (!this.closed) this.resume.note(session, this.now());
         // The exit line is the session's last output, so a replay of an exited session ends with it and no client writes one of its own.
         print(`\r\n${paneEnded(exitCode, signal, terminal.killed)}\r\n`);
         this.broadcast({ type: "exit", id, exitCode });
@@ -751,7 +754,7 @@ export class PanesSubject {
         const info = this.startSession(socket, { kind: "shell", cols: size.cols, rows: size.rows }, cwd, workItemId, false, null, (id) => commandFor(command, id, ports));
         recorded = { ...setup, paneId: info.id };
       } catch (error) {
-        recorded = endedSetup(setup, { exitCode: null, failure: `The setup pane could not start: ${error instanceof Error ? error.message : String(error)}` }, (this.options.now ?? Date.now)());
+        recorded = endedSetup(setup, { exitCode: null, failure: `The setup pane could not start: ${error instanceof Error ? error.message : String(error)}` }, this.now());
       }
     }
     this.store.setWorkItem(workItemId, { setup: recorded });
@@ -773,7 +776,7 @@ export class PanesSubject {
     const setup = this.store.workItem(workItemId)?.item.setup;
     if (!setup || setup.state !== "running" || setup.paneId !== paneId) return false;
     try {
-      this.store.setWorkItem(workItemId, { setup: endedSetup(setup, { exitCode, failure: ended ? PANE_ENDED : signal !== 0 ? signalEnded(signal) : null }, (this.options.now ?? Date.now)()) });
+      this.store.setWorkItem(workItemId, { setup: endedSetup(setup, { exitCode, failure: ended ? PANE_ENDED : signal !== 0 ? signalEnded(signal) : null }, this.now()) });
     } catch (error) {
       console.error(`the end of a setup was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -784,19 +787,17 @@ export class PanesSubject {
   /**
    * Lists as waiting a pane that sent no event in the time after its start. A
    * CLI asks its first questions before its session starts and sends no event
-   * while it asks, so the missing event is what says the pane waits. No event
-   * said anything, so the state keeps no text and no tool. The timer that
+   * while it asks, so the missing event is what says the pane waits. The timer that
    * calls this is cancelled by the pane's first event, its end and its close,
    * so the pane is alive, listed and silent here.
    */
   private silentStartOver(session: Session): void {
-    session.info.state = "waiting";
-    session.info.stateSince = (this.options.now ?? Date.now)();
-    this.broadcastInbox();
+    session.state.silent(this.now());
+    this.show(session);
   }
 
   /**
-   * Watches the session log at `path` for a working pane, where no watch of
+   * Watches the session log at `path` for a pane whose session's turn runs, where no watch of
    * that log reads: a watch of another log ends first. A path that is no
    * text starts nothing, and leaves the watch that reads as it is. Each line
    * the log gains is read for the entry of an interrupted turn, and nothing
@@ -826,25 +827,20 @@ export class PanesSubject {
   }
 
   /**
-   * Lists as waiting a working pane whose session log gained the entry of an
-   * interrupted turn, with the interruption's text and no tool, tells every
+   * Lists as waiting a pane whose session log gained the entry of an
+   * interrupted turn (`pane-state.ts#PaneState.interrupted`), tells every
    * client of the interruption as of an agent's event, and ends the pane's
    * turn as interrupted (`turn-bounds.ts#TurnBounds.ended`). The watch ends
-   * with the working state, so the pane is working here.
+   * with the turn, so the session's turn runs here.
    */
   private interruptedTurn(session: Session): void {
     this.endLog(session);
     this.turns.ended(session.info.id, "interrupt");
     this.paneAgents.interrupted(session.info.id);
     this.broadcast({ type: "agent", id: session.info.id, event: "interrupted", tool: null, at: Date.now() });
-    session.interrupted = true;
-    session.info.state = agentStateAfter("interrupted");
-    session.info.stateSince = (this.options.now ?? Date.now)();
-    session.info.stateText = INTERRUPTED_TEXT;
-    session.info.stateTool = null;
-    session.info.stateQuestions = null;
+    session.state.interrupted(this.now());
+    this.show(session);
     this.resume.note(session);
-    this.broadcastInbox();
   }
 
   private reportsState(kind: PaneKind): boolean {

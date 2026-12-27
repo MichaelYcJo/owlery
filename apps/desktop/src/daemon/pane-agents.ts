@@ -15,12 +15,13 @@
 // which neither an interrupted turn nor one an API error ended gives,
 // at an interruption of the turn it ran in, where the session begins anew
 // and at the end of the pane's process, and an agent dropped too early comes
-// back at its next tool call.
+// back at its next tool call or where it asks the person. What such an agent
+// does to the state the pane shows stands in `pane-state.ts`.
 import { paneAtWork } from "../shared/pane-at-work";
 import type { SessionInfo } from "../shared/protocol-sessions";
 import type { AgentsTold } from "./agent-events";
 
-/** What is kept of one pane: its agents that have not ended, by their ids, each with whether it goes on when the person interrupts the turn, and the ids of those whose end was told, which a late event of theirs does not bring back. */
+/** What is kept of one pane: its agents that have not ended, by their ids, each with whether it goes on when the person interrupts the turn, and the ids of those whose end was told, which a late call of theirs does not bring back. */
 interface Kept {
   working: Map<string, boolean>;
   ended: Set<string>;
@@ -42,6 +43,11 @@ export class PaneAgents {
         return;
       case "goes-on":
         if (!ended.has(told.agent) && !working.has(told.agent)) working.set(told.agent, false);
+        return;
+      case "asks":
+        // An agent that waits for the person's answer has not ended, whatever was told of it before, so a pane that shows its question is at work.
+        ended.delete(told.agent);
+        if (!working.has(told.agent)) working.set(told.agent, false);
         return;
       case "outlives-turn":
         if (!ended.has(told.agent)) working.set(told.agent, true);

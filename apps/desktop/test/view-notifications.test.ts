@@ -62,6 +62,14 @@ describe("notificationFor", () => {
     expect(told(beside, session(3, { state: "waiting", agentWorks: true }), session(3, { state: "waiting" }))).toEqual(["Needs you", null]);
   });
 
+  it("says a wait again where what the pane waits for began later, as what an agent asks beside a turn the person interrupted does, and not where the earlier wait shows again or the pane's process ends (#2076, S7)", () => {
+    const cut = session(3, { state: "waiting", stateSince: 100, agentWorks: true });
+    const asked = session(3, { state: "waiting", stateSince: 200, stateTool: "Bash", agentWorks: true });
+    const told = (before: SessionInfo, now: SessionInfo) => notificationFor(before, now, false, [LOGIN], KINDS)?.body ?? null;
+    expect([told(cut, asked), told(asked, asked), told(asked, cut)]).toEqual(["Needs you", null, null]);
+    expect(told(cut, { ...asked, alive: false })).toBeNull();
+  });
+
   it("says no finish of a pane whose process ended beside an agent at work, which that end cut, and one of a turn whose end came with the process's (#2076, S3)", () => {
     const ended = session(3, { alive: false, state: "finished" });
     expect(notificationFor(session(3, { state: "finished", agentWorks: true }), ended, false, [LOGIN], KINDS)).toBeNull();

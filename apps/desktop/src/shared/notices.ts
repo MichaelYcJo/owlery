@@ -354,7 +354,10 @@ function tellsOf(session: Pick<SessionInfo, "alive" | "state" | "agentWorks">): 
  * before, or undefined where they did not hold it, or null where none is
  * shown: one is shown when the session comes to wait or to be finished
  * (`tellsOf`), so a turn that ends beside an agent the session started is
- * told once that agent has ended too. The end of the pane's process alone
+ * told once that agent has ended too. A session that waited already is told
+ * of again where the wait it shows began later, as the wait for what an
+ * agent of it asks beside a turn the person interrupted does, and not where
+ * it shows an earlier wait again. The end of the pane's process alone
  * finishes nothing: it cuts such an agent, and raises none. None is shown
  * where `inFront` holds: the pane is on the stage of a focused window,
  * so the person is looking at it, whether or not it has the keyboard. None
@@ -362,7 +365,7 @@ function tellsOf(session: Pick<SessionInfo, "alive" | "state" | "agentWorks">): 
  * for one of an `archived` work item, which `workItems` does not hold.
  */
 export function notificationFor(
-  previous: Pick<SessionInfo, "alive" | "state" | "agentWorks"> | undefined,
+  previous: Pick<SessionInfo, "alive" | "state" | "stateSince" | "agentWorks"> | undefined,
   session: SessionInfo,
   inFront: boolean,
   workItems: readonly WorkItem[],
@@ -371,7 +374,8 @@ export function notificationFor(
 ): { title: string; body: string } | null {
   const tells = tellsOf(session);
   if (tells === null || inFront) return null;
-  if (previous && (tellsOf(previous) === tells || (!session.alive && previous.state === session.state))) return null;
+  const asksAnew = tells === "waiting" && session.alive && (session.stateSince ?? 0) > (previous?.stateSince ?? 0);
+  if (previous && ((tellsOf(previous) === tells && !asksAnew) || (!session.alive && previous.state === session.state))) return null;
   const workItem = workItems.find((item) => item.id === session.workItemId);
   if (workItem?.muted || archived.some((item) => item.id === session.workItemId)) return null;
   return {
