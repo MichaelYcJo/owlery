@@ -1,9 +1,11 @@
 // The views of the screenshot run that show the dialog of the scene
-// repository's settle (issue #139), with a directory the commit removes and one
-// it keeps for an open question and a reversed decision, and the dialog that
+// repository's settle (issue #139), with a directory the commit removes, one it
+// keeps for an open question, a reversed decision and a step that files an
+// issue, which "Mark taken" ends (issue #2023), and one it keeps for a closing
+// memo that does not read, whose row says what ends it, and the dialog that
 // carries that decision to an issue, with its draft, apart from
 // ./screenshots-views.ts, which stands near its limit of lines. Each view
-// commits the two directories to the scene repository's `main`, opens the
+// commits the three directories to the scene repository's `main`, opens the
 // settle's dialog from the repository's menu and waits until it has read the
 // plan, and the second presses the row's "Carry to an issue…" and waits for the
 // draft, whose repository the stand-in for `gh` answers for the remote `origin`
@@ -12,7 +14,9 @@
 // commit back, so every other view draws the branch as the scene made it.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { CLOSING_MEMO_FILE } from "../src/daemon/closing-memo";
 import { RECORD_FILE } from "../src/daemon/decision-record";
+import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { app, made } from "./screenshots-app";
 import { pressRefresh } from "./refresh-press";
 import { OWN_ORIGIN } from "./screenshots-scene";
@@ -22,14 +26,17 @@ import { git } from "./repositories";
 type SettleView = "settle" | "carry";
 
 const F = "```";
-/** The directory of a released work item no row keeps, which the commit removes, and the one it keeps, whose question is open and whose decision a person reversed. */
+/** The directory of a released work item no row keeps, which the commit removes, and the one it keeps, whose question is open, whose decision a person reversed and whose step is left. */
 const SETTLED = "agentory/threads/1781000000-export-the-ledger";
 const KEPT = "agentory/threads/1781000100-group-the-history-by-week";
+/** The directory it keeps for a closing memo of the form before the blocks, which no press ends. */
+const UNREAD = "agentory/threads/1781000200-name-the-export-by-its-month";
 const SUBJECT = "chore: the records of the released work items";
 const FILES: Record<string, string> = {
   [`${SETTLED}/routing.md`]: ["# Routing: 1781000000-export-the-ledger", "", "| Axis | Answer |", "|---|---|", "| Review | through the review chain |", "| Branch | feat/export-the-ledger |", ""].join("\n"),
   [`${SETTLED}/${RECORD_FILE}`]: ["# Decisions and questions", "", `${F}aicd`, "decision: 1 scope", "decided: The ledger exports as CSV alone.", "grounds: No reader asked for another format.", "state: decided", F, ""].join("\n"),
-  [`${KEPT}/${RECORD_FILE}`]: ["# Decisions and questions", "", `${F}aicd`, "question: 1", "asks: Does a week start on Monday or on Sunday?", "grounds: The issue names neither.", "state: open", F, "", `${F}aicd`, "decision: 2 scope", "decided: The history groups by the week of a session's start.", "grounds: The ledger already keeps the start of each session.", "state: reversed", "reversal: Group by the week a session ended, as the usage panel does.", F, ""].join("\n"),
+  [`${KEPT}/${RECORD_FILE}`]: ["# Decisions and questions", "", `${F}aicd`, "question: 1", "asks: Does a week start on Monday or on Sunday?", "grounds: The issue names neither.", "state: open", F, "", `${F}aicd`, "decision: 2 scope", "decided: The history groups by the week of a session's start.", "grounds: The ledger already keeps the start of each session.", "state: reversed", "reversal: Group by the week a session ended, as the usage panel does.", F, "", `${F}aicd`, "step: 3", `does: ${FILES_OUTSIDE_OPENS}The history keeps a session of a removed account.`, "how: Remove an account, then open the history.", "grounds: Owlery sorted it to an issue.", "by: proofer", "state: left", F, ""].join("\n"),
+  [`${UNREAD}/${CLOSING_MEMO_FILE}`]: ["# Closing memo: 1781000200-name-the-export-by-its-month", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| closed The screenshot run | seen |", ""].join("\n"),
 };
 
 /** Closes the settle's dialog, and takes the view's commit back, which no other view draws. */
@@ -58,7 +65,7 @@ export function settleViews(inbox: () => Promise<void>): { show: Record<SettleVi
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settle the records…").click()`);
-    await app.until(`document.getElementById("settle-dialog").open && !document.getElementById("settle-submit").disabled && [...document.querySelectorAll("#settle-parts .path")].map((path) => path.textContent).join() === ${JSON.stringify(`${SETTLED},${KEPT}`)}`, "the dialog of the settle with the directory it removes and the one it keeps");
+    await app.until(`document.getElementById("settle-dialog").open && !document.getElementById("settle-submit").disabled && [...document.querySelectorAll("#settle-parts .path")].map((path) => path.textContent).join() === ${JSON.stringify(`${SETTLED},${KEPT},${UNREAD}`)}`, "the dialog of the settle with the directory it removes and the two it keeps");
   };
   return {
     show: {

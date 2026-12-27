@@ -47,7 +47,7 @@ function ownWork(repo: string): void {
 }
 
 /** The settle's sentence of `1-a` once it declares the release's branch, where the close waits for it. */
-const KEEPS_OWN = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), which the close of the release waits for, so it starts no settle: mend or remove it by hand.`;
+const KEEPS_OWN = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work; the directory goes at a settle read on another branch, once ${BRANCH} has merged into that one and no other row keeps the directory), which the close of the release waits for, so it starts no settle: mend or remove it by hand.`;
 
 /** Marks the world's own work item archived in the run folder's store. */
 function archiveWork(w: Awaited<ReturnType<typeof settling>>): void {
@@ -226,7 +226,7 @@ describe("the settle the daemon starts in a release's close", () => {
     w.set("branch-92", BRANCH);
     ownWork(w.repo);
     const run = await w.start();
-    const keeps = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), so it starts no settle: mend or remove it by hand before you merge the release's pull request. The release's pull request #92 waits for your merge into \`main\`, then for the tag \`v0.8.0\` on its merge commit.`;
+    const keeps = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work; the directory goes at a settle read on another branch, once ${BRANCH} has merged into that one and no other row keeps the directory), so it starts no settle: mend or remove it by hand before you merge the release's pull request. The release's pull request #92 waits for your merge into \`main\`, then for the tag \`v0.8.0\` on its merge commit.`;
     const said = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(said.close?.says).toBe(keeps);
     expect(said.state).toBe("closing");

@@ -5,7 +5,7 @@ import { viewFacts } from "../src/renderer/view/facts";
 import { inboxGroups, inboxLine, inboxSummary, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { batchWait } from "../src/shared/line-state";
 import { batchNotifications, parkNotifications } from "../src/shared/notices";
-import { answersFor, askedSection, batchAnswers, batchSection, questionKey, questionsCount, questionScreen } from "../src/renderer/view/questions";
+import { ANSWER_AFTER_MERGE_SAYS, answerAfterMergeSays, answersFor, askedSection, batchAnswers, batchSection, questionKey, questionsCount, questionScreen } from "../src/renderer/view/questions";
 import { parkedWith } from "../src/shared/work-item-reads";
 import { requestBatch } from "../src/shared/batch";
 import type { Look } from "../src/shared/protocol";
@@ -81,6 +81,13 @@ describe("a work item parked with its questions", () => {
     // A look does not end a park: the open questions are listed whatever the look holds.
     expect(askedSection(PARKED, NOW, { at: 1000, sessions: [], workItems: [PARKED] })?.key).toBe("1:open:1,2");
     expect(askedSection(PARKED, NOW, { at: 1000, sessions: [], workItems: [DONE] })?.key).toBe("1:open:1,2");
+  });
+
+  it("says by the press of a merged work item's open questions that no settle reads the answers and where the settle lists what keeps the directory, and says it before no merge, of no answered question and in no repository without a settle (#2023, S7)", () => {
+    const of = (questions: Question[], state: "open" | "merged") => ({ ...LOGIN, questions, pullRequest: { state } as WorkItem["pullRequest"] });
+    expect(answerAfterMergeSays(of([BASE], "merged"), true)).toBe(ANSWER_AFTER_MERGE_SAYS);
+    expect(ANSWER_AFTER_MERGE_SAYS).toBe("The work item has merged, and a settle reads its records as they merged, so an answer here lets the settle remove no directory. \"Settle the records…\" of the repository's menu lists what keeps the directory.");
+    expect([answerAfterMergeSays(of([BASE], "open"), true), answerAfterMergeSays(of([{ ...BASE, answer: "main" }], "merged"), true), answerAfterMergeSays(of([BASE], "merged"), false)]).toEqual(["", "", ""]);
   });
 
   it("lists an answered question until the look holds it as answered for its work item: every one while the window holds no look, the ones the look holds open or not at all otherwise, and no section once the look holds each as answered", () => {

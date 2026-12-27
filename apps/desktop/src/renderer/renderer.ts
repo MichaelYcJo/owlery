@@ -93,7 +93,7 @@ import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecor
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { initRelease, releaseConnectionClosed, releaseDialogElement, showRelease, takeHandOverDone, takeRelease, takeReleaseRefusal } from "./release-dialog";
-import { backToSettle, initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled, tellCarry } from "./settle";
+import { backToSettle, initSettle, settleDialogElement, showSettle, takeMarked, takeSettlePlan, takeSettled, tellCarry } from "./settle";
 import { initCarry, showCarry, takeCarried, takeCarryDraft, takeCarryRefusal } from "./carry";
 import { initPublishDraft, publishDraftDialog, showPublishDraft, takeNoteComposed, takePublishDraftRefusal, takePublished } from "./publish-draft";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
@@ -645,8 +645,8 @@ const HANDLERS: Handlers = {
     if (takeHandOverDone(message.requestId)) return;
     takeTrashed(message);
     if (takeRegistered(message)) return;
-    // The commit of a settle leaves its dialog open, which reads the plan again.
-    if (takeSettled(message.requestId, null)) return;
+    // The commit of a settle, and a step marked taken in its dialog, leave the dialog open, which reads the plan again.
+    if (takeSettled(message.requestId, null) || takeMarked(message.requestId, null)) return;
     if (answered(message.requestId, null, message.said)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
     // A press of "Retry pull request" started the chain, or one of "Stop" stopped it, which the `inbox` that follows carries.
@@ -784,8 +784,8 @@ const HANDLERS: Handlers = {
     if (takeLedgerExportRefusal(message)) return;
     // The refusal of a list, of the plan or of the ask for a proposal of the dialog "Open a release" is said in its place, and that of a press the dialog waits on in the dialog, or in the status line where the dialog closed since.
     if (takeReleaseRefusal(message)) return;
-    // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
-    if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;
+    // So is a refused plan of the settle, in place of its parts, and a refused commit of it or a refused mark of a step, above the dialog's foot, after which the dialog reads the plan again.
+    if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said) || takeMarked(message.requestId, said)) return;
     // So is a refused draft of a carry, in place of its fields, and a refused carry, above the foot of its dialog.
     if (takeCarryDraft(message.requestId, { refusal: message }) || takeCarryRefusal(message.requestId, said, message.mayStand === true)) return;
     // So is a refused ask for a draft's note or a refused publish of it, in the dialog that publishes the draft, which keeps the note.

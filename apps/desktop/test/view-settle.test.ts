@@ -2,13 +2,15 @@
 // What the dialog of a repository's settle says of the plan the daemon
 // answered with (`src/renderer/view/settle.ts`, issue #139): the scope, the
 // commit and its branch, the directories it removes and keeps with the rows
-// that keep each and the row a person can carry to an issue, a blocked plan, a plan with nothing to remove, a refusal,
-// and when "Settle" is on. The plan itself is the daemon's, held by
+// that keep each and the rows a person can carry to an issue or mark taken, a
+// blocked plan, a plan with nothing to remove, a refusal, and when "Settle" and
+// "Mark taken" are on. The plan itself is the daemon's, held by
 // `settle-removal.test.ts` and `daemon-settle.test.ts`.
 import { describe, expect, it } from "vitest";
-import { CARRY_OPENS, NONE_KEPT_SAYS, NONE_REMOVED_SAYS, READING_SAYS, settleDialog } from "../src/renderer/view/settle";
+import { CARRY_OPENS, NONE_KEPT_SAYS, NONE_REMOVED_SAYS, READING_SAYS, notTakenSays, offersSettle, settleDialog, takenSays } from "../src/renderer/view/settle";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
-import type { SettlePlan } from "../src/shared/protocol-settle";
+import type { Repository } from "../src/shared/protocol-repository";
+import type { RowEnds, SettlePlan } from "../src/shared/protocol-settle";
 import { PROJECT } from "./view-fixtures";
 
 const SCOPE = "Owlery removes the directories under Removes in one commit on the branch named below and pushes nothing; it writes no rule change of a removed design into the policy documents, and each removed file stays in the repository's history.";
@@ -27,7 +29,7 @@ const PLAN: SettlePlan = {
   stamp: "s",
 };
 /** A row as the dialog shows it: what it says, and the decision its press carries, or none. */
-const row = (says: string, carries: number | null = null) => ({ says, carries });
+const row = (says: string, carries: number | null = null) => ({ says, carries, takes: null });
 
 describe("the dialog of a repository's settle", () => {
   it("shows the commit's subject and branch, each directory it removes, and each it keeps with the rows that keep it, each opening with its line where it has one, in the plan's order, and offers Settle", () => {
@@ -55,6 +57,31 @@ describe("the dialog of a repository's settle", () => {
     expect(CARRY_OPENS).toBe("Carry to an issue…");
     expect(offers(PLAN)).toEqual([null, 1, null, null, null]);
     expect(offers({ ...PLAN, keeps: PLAN.keeps.map((kept) => ({ ...kept, rows: kept.rows.map(({ line, why }) => ({ line, why })) })) })).toEqual([null, null, null, null, null]);
+  });
+
+  it("offers the mark on the row of a step the daemon says a press ends, by the step's number, and on no row of an earlier build's daemon, nor for a press this build does not know (#2023, S1, S17)", () => {
+    const why = "step 4, which files an issue, is not marked taken; does: File an issue";
+    const takes = (ends?: RowEnds): (number | null)[] => settleDialog(PROJECT, { ...PLAN, keeps: [{ directory: "agentory/threads/3-y", rows: [{ line: 3, why, ...(ends && { ends }) }] }] }, false).parts?.[1]?.directories[0]?.rows.map((each) => each.takes) ?? [];
+    expect(takes({ row: { is: "step", id: 4 }, does: ["take"] })).toEqual([4]);
+    expect(takes()).toEqual([null]);
+    expect(takes({ row: { is: "question", id: 4 }, does: ["answer", "carry"] })).toEqual([null]);
+    expect(takes({ row: { is: "step", id: 4 }, does: ["carry"] })).toEqual([null]);
+    expect([takenSays("agentory/threads/3-y", 4, "main"), notTakenSays("agentory/threads/3-y", 4, "The hook refuses it.")]).toEqual(["Step 4 of agentory/threads/3-y is marked taken, in one commit on main that is not pushed.", "Step 4 of agentory/threads/3-y was not marked taken: The hook refuses it."]);
+  });
+
+  it("has the marks on where a plan stands that is not blocked and the dialog waits on no answer, whether or not the plan removes a directory (#2023, S3)", () => {
+    expect(settleDialog(PROJECT, PLAN, false).marks).toBe(true);
+    expect(settleDialog(PROJECT, { ...PLAN, removes: [] }, false).marks).toBe(true);
+    expect(settleDialog(PROJECT, PLAN, true).marks).toBe(false);
+    expect(settleDialog(PROJECT, { ...PLAN, blocked: "A merge is under way." }, false).marks).toBe(false);
+    expect(settleDialog(PROJECT, { refusal: { message: "gone" } }, false).marks).toBe(false);
+    expect(settleDialog(PROJECT, null, false).marks).toBe(false);
+  });
+
+  it("is offered on a repository whose daemon sends a records root, and on no other", () => {
+    const records = { root: "agentory", policy: "docs", check: null };
+    const holding = (each: object | undefined) => offersSettle({ ...PROJECT, records: each } as unknown as Repository);
+    expect([holding(records), holding({ ...records, root: null }), holding(undefined), offersSettle(undefined)]).toEqual([true, false, false, false]);
   });
 
   it("says Reading the records… in place of the commit and the parts until the plan is read, with Settle off", () => {

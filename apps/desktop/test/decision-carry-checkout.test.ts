@@ -8,8 +8,9 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CARRY_MOVED_SAYS, NOT_COMMITTED_SAYS, NO_IDENTITY_SAYS } from "../src/daemon/decision-carry";
+import { CARRY_MOVED_SAYS } from "../src/daemon/decision-carry";
 import { checkCarry, readCarryDraft, writeCarried } from "../src/daemon/decision-carry-checkout";
+import { NOT_COMMITTED_SAYS, NO_IDENTITY_SAYS } from "../src/daemon/record-in-checkout";
 import { NO_BRANCH_SAYS, planSettle } from "../src/daemon/settle-removal";
 import type { Carry } from "../src/shared/protocol-carry";
 import { MARKER } from "../src/shared/protocol-repository";

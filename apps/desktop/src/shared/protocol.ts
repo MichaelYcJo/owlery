@@ -51,7 +51,7 @@ import type { ProposeRelease, ReleaseProposal, WithdrawProposal } from "./protoc
 import type { BaseFetch, RecordsPlan, Repository } from "./protocol-repository";
 import type { AnswerReleaseMerge, AnswerReleaseNumber, ContinueRelease, ListMilestoneIssues, ListMilestones, ListedRelease, MilestoneIssues, Milestones, OpenRelease, PlanRelease, ReleaseOpened, ReleasePlan, TakeOnIssues } from "./protocol-release";
 import type { RouteChoice } from "./protocol-route";
-import type { SettlePlan } from "./protocol-settle";
+import type { EndSettleRow, SettlePlan } from "./protocol-settle";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
 import type { DropUnsavedEdit, KeepUnsavedEdit, ReadUnsavedEdit, UnsavedEditDropped, UnsavedEditKept, UnsavedEditRead } from "./protocol-unsaved-edits";
 import type { ReadWorkflowDraft, WorkflowDraftRead } from "./protocol-workflow-draft";
@@ -126,6 +126,8 @@ export type ClientMessage =
   | { type: "planSettle"; requestId: number; id: number }
   // Makes the commit a `planSettle` planned: the daemon plans again, and refuses with a sentence, writing nothing, where its stamp is not `stamp`, where it is blocked, and where it removes no directory. It removes those directories alone from the index and the working tree, a file git ignores there staying, and commits those paths alone on the branch the main checkout stands on, with the subject and the trailer `AICD-Routing: no work item`, the person's git identity and the repository's hooks, and pushes nothing. Where the commit fails or is ended, each removed file stands again in the index and the working tree as the planned commit holds it, and the daemon answers with git's words. It waits behind the creations, the renames of a branch and the deletes. The daemon answers with `done`.
   | { type: "settleRecords"; requestId: number; id: number; stamp: string }
+  // Ends one row that keeps a directory at the settle, at a person's press (`protocol-settle.ts#EndSettleRow`), in one commit of the one record on the branch the main checkout stands on, which is not pushed. The daemon answers with `done`.
+  | EndSettleRow
   // The dialog that carries a reversed decision to an issue (#139, `protocol-carry.ts`, `daemon/daemon-carry.ts`). A `draftCarry` has the daemon draft the issue from the decision's block as the commit the checkout stands at holds it, the repository's main checkout or, where the message names a work item that merged, that work item's worktree (#1842), and reads through the person's `gh` the repository the checkout's remote `origin` names, where the issue goes; it writes nothing and sends nothing of the record. A `carryDecision`, a person's press, has the daemon read the checkout again and refuse with a sentence, before it reaches GitHub, where the carry could not be written there; then open one issue in that repository through the person's `gh`, or read the open issue of the number given there; then write the decision's state as `carried #<number>` in one commit of the record alone, which is not pushed. In the main checkout it waits behind the creations, the renames of a branch, the deletes and a settle's commit, and in a worktree behind the commits asked for there before it, after which the daemon sends every client the lists.
   | DraftCarry
   | CarryDecision

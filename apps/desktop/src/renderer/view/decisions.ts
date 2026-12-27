@@ -102,6 +102,15 @@ export function stepLine({ id, does, how, grounds, state }: LeftStep): StepLine 
   return { id, does, how, grounds: `Grounds: ${grounds}`, taken: state === "taken" };
 }
 
+/** What a view says under a step that files an issue and is left, once its work item merged (issue #2023): "Mark taken" there writes in the work item's worktree, which no settle reads. */
+export const TAKEN_AFTER_MERGE_SAYS = "The work item has merged, and a settle reads its records as they merged, so this mark lets the settle remove no directory. \"Settle the records…\" of the repository's menu marks the step taken there.";
+
+/** The sentence a view says by the press of that step, or empty. `settles` is whether the repository's menu holds "Settle the records…" (./settle, `offersSettle`). */
+export function takenAfterMergeSays(workItem: WorkItem, stepId: number, settles: boolean): string {
+  const files = stepsOf(workItem).some((step) => step.id === stepId && step.state === "left" && filesIssue(step));
+  return settles && files && mergedWorkItem(workItem) ? TAKEN_AFTER_MERGE_SAYS : "";
+}
+
 /** The head the preview and a work item's view list the decisions under. */
 export const DECISIONS_HEAD = "Decided without asking";
 

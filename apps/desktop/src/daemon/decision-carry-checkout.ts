@@ -2,28 +2,24 @@
 // (issue #139), or the worktree of a merged work item whose merged commit
 // does not hold the reversal, or may not hold it (issue #1842), which `carry-place.ts` chooses. It
 // holds the read of the decision's record at the commit the checkout stands
-// at, what blocks a carry there, and the commit that writes the decision's
-// state as `carried #<number>`. The commit is made as every commit of
-// Owlery's on a branch is (`worktree-stands.ts#commitPaths`): that record
-// alone, with the person's git identity and the repository's hooks, under the
-// daemon's bounds, and nothing is pushed. What blocks a carry, the draft and
-// the sentences are `decision-carry.ts`'s. No `gh` is called here: the caller
-// calls `checkCarry` before it reaches GitHub, and `writeCarried`, which
-// checks again, once it has the issue's number.
-import { isUtf8 } from "node:buffer";
-import { chmodSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+// at, what blocks a carry there, and the write of the decision's state as
+// `carried #<number>`, whose commit is `record-in-checkout.ts#commitRecord`'s.
+// What blocks a carry, the draft and the sentences are `decision-carry.ts`'s.
+// No `gh` is called here: the caller calls `checkCarry` before it reaches
+// GitHub, and `writeCarried`, which checks again, once it has the issue's
+// number.
+import { join } from "node:path";
 import type { Carry, CarryDraft } from "../shared/protocol-carry";
 import { ROOT } from "../shared/protocol-repository";
 import type { CommitBounds } from "./bounded-git";
-import { type MergedWithout, NOT_COMMITTED_SAYS, NO_IDENTITY_SAYS, WORD_OWED_SAYS, carryDraft, carryHome, carrySubject, whyNotHere, whyNotThis } from "./decision-carry";
-import { RECORD_FILE, changedRecord } from "./decision-record";
+import { type MergedWithout, WORD_OWED_SAYS, carryDraft, carryHome, carrySubject, whyNotHere, whyNotThis } from "./decision-carry";
+import { RECORD_FILE } from "./decision-record";
 import { type DecisionBlock, decisionLines, owedWords, readDecisionRecord, withCarried } from "./decision-record-text";
-import { writeRecordFile } from "./record-writer";
+import { NO_IDENTITY_SAYS, changedInCheckout, commitRecord, knowsIdentity, recordAt, recordDiffers, recordIn } from "./record-in-checkout";
 import { git } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { SETTLE_TRAILER } from "./settle-removal";
-import { commitPaths, standsAt } from "./worktree-stands";
+import { standsAt } from "./worktree-stands";
 
 /** What a carry in a work item's worktree has that one in a main checkout does not: the branch its commit lands on, its commit's trailer, why a person's hand act is held in the work item now or null, and what the merged commit says of the reversal. */
 export interface InWorktree {
@@ -48,23 +44,6 @@ function recordPath(directory: string): string {
   return `${directory}/${RECORD_FILE}`;
 }
 
-/** The text of the record the commit holds at that path, as a file and no link, or null where the commit holds none. It throws git's words where git fails, a commit the clone does not hold among them. */
-export async function recordIn(folder: string, commit: string, path: string): Promise<string | null> {
-  const listed = await git(folder, ["ls-tree", "-z", commit, "--", path]);
-  if (listed.code !== 0) throw new Error(listed.stderr.trim() || `git could not list ${path}`);
-  if (!/^100(?:644|755) blob /u.test(listed.stdout)) return null;
-  const blob = await git(folder, ["cat-file", "blob", `${commit}:${path}`]);
-  if (blob.code !== 0) throw new Error(blob.stderr.trim() || `git could not read ${path}`);
-  return blob.stdout;
-}
-
-/** The text `recordIn` gives. It throws where the commit holds none. */
-async function recordAt(folder: string, commit: string, path: string): Promise<string> {
-  const text = await recordIn(folder, commit, path);
-  if (text === null) throw new Error(`The commit ${commit} holds no file at ${path}.`);
-  return text;
-}
-
 /** Whether the record in a work item's worktree holds a word of the person's that the record at its commit does not, null where the commit holds none, which Owlery commits itself (`decision-record-text.ts#owedWords`). A record that cannot be read owes none. */
 function owesWord(folder: string, path: string, committed: string | null): boolean {
   try {
@@ -82,29 +61,14 @@ function decisionIn(text: string, path: string, id: number): DecisionBlock {
   return decision;
 }
 
-/** The path as git takes it for itself and no pattern, as `settle-removal.ts` hands git a directory. */
-const literal = (path: string): string => `:(literal)${path}`;
-
-/** The change a carry makes to the record in the checkout, made and not written, with the text that stands. It throws where the file cannot be read as the write reads it, and where it holds a byte that is no UTF-8, which a write of its text would change. */
-function change(folder: string, path: string, decision: number, home: string): { before: string; after: string } {
-  const file = join(folder, path);
-  const { before, after } = changedRecord(dirname(file), (text) => withCarried(text, decision, home));
-  if (before === null) throw new Error(`No file stands at ${path} in the checkout.`);
-  if (!isUtf8(readFileSync(file))) throw new Error(`${path} holds bytes that are no UTF-8, which Owlery cannot write back as they stand.`);
-  return { before, after };
-}
-
 /** Why that decision, as the commit holds it, cannot be carried in the checkout, or null. */
 async function whyNot(folder: string, path: string, decision: DecisionBlock): Promise<string | null> {
-  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", literal(path)]);
-  if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
-  const why = whyNotThis(path, status.stdout !== "", decision);
+  const why = whyNotThis(path, await recordDiffers(folder, path), decision);
   if (why !== null) return why;
-  // Git answers both identities of a commit as `git commit` takes them, and fails where it would.
-  for (const identity of ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"]) if ((await git(folder, ["var", identity])).code !== 0) return NO_IDENTITY_SAYS;
+  if (!(await knowsIdentity(folder))) return NO_IDENTITY_SAYS;
   try {
     // The change is made once and not written, so a file the write would refuse, one git was told not to compare among them, is refused before an issue is opened.
-    change(folder, path, decision.id, carryHome(1));
+    changedInCheckout(folder, path, (text) => withCarried(text, decision.id, carryHome(1)));
     return null;
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
@@ -153,41 +117,18 @@ export async function checkCarry(folder: string, carry: Carry, worktree: InWorkt
  * Writes the decision's state as `carried #<issue>` into the record in the
  * checkout and commits that file alone on the checkout's branch, with
  * `carrySubject` and the settle's trailer, or the work item's own in its
- * worktree, under `bounds` as
- * `worktree-stands.ts#commitPaths` states. The checkout is checked again
+ * worktree, under `bounds`, and puts the record back where no commit is made,
+ * as `record-in-checkout.ts#commitRecord` states. The checkout is checked again
  * first (`checkCarry`), since it may have changed while the issue was opened,
  * but not for what holds a hand act in the work item: a session that began
  * meanwhile leaves the commit to be tried, since the issue stands.
- * Where the commit fails or is ended, and where git made none, the record is
- * put back as it stood, its permissions among it, and the error says why, a
- * hook's output among git's words. A commit ended in a hook that runs after
- * it, such as `post-commit`, was made, and stands.
  */
 export async function writeCarried(folder: string, carry: Carry, issue: number, bounds: CommitBounds = {}, worktree: InWorktree | null = null): Promise<void> {
   const { branch, path } = await checkCarry(folder, carry, worktree === null ? null : { ...worktree, held: () => null });
-  const file = join(folder, path);
   const home = carryHome(issue);
-  const { before, after } = change(folder, path, carry.decision, home);
-  const mode = statSync(file).mode & 0o777;
-  // The writer of records leaves a file the user alone can read, and git commits a lost execute bit as a change.
-  const put = (text: string): void => {
-    writeRecordFile(folder, file, text);
-    chmodSync(file, mode);
+  const holds = (text: string): boolean => {
+    const { state } = decisionIn(text, path, carry.decision);
+    return state.is === "carried" && state.home === home;
   };
-  try {
-    put(after);
-    await commitPaths(folder, branch, [literal(path)], carrySubject(issue), [worktree?.trailer ?? SETTLE_TRAILER], bounds);
-    // `commitPaths` makes no commit where git sees no change, as under a clean filter that takes the state out again.
-    const { state } = decisionIn(await recordAt(folder, "HEAD", path), path, carry.decision);
-    if (state.is !== "carried" || state.home !== home) throw new Error(NOT_COMMITTED_SAYS);
-  } catch (error) {
-    try {
-      put(before);
-      // Under a clean filter the index can hold the size of the file as the carry wrote it, and git then lists the file it equals as changed.
-      await git(folder, ["add", "--", literal(path)]);
-    } catch {
-      // The caller is told why the commit was not made, not why the record could not be put back.
-    }
-    throw error;
-  }
+  await commitRecord(folder, { branch, path, change: (text) => withCarried(text, carry.decision, home), holds, subject: carrySubject(issue), trailer: worktree?.trailer ?? SETTLE_TRAILER }, bounds);
 }

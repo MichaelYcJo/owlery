@@ -25,12 +25,6 @@ export function carrySubject(issue: number): string {
 
 /** The sentence a carry is refused with where the checkout moved since its draft was read. */
 export const CARRY_MOVED_SAYS = "The checkout no longer stands at the commit this draft was read at. Open this again to read the decision again.";
-/** Why a carry's state was not written where git made no commit of it. */
-export const NOT_COMMITTED_SAYS = "Git made no commit of the record's change, so Owlery put the record back.";
-
-/** Why nothing can be carried where git knows no name or no email to commit with. */
-export const NO_IDENTITY_SAYS = "Git knows no name and email of yours to commit with in this checkout. Set `user.name` and `user.email` with `git config`, and open this again.";
-
 /** Why nothing can be carried in a work item's worktree while its record holds a word of the person's that no commit holds: Owlery commits that word itself (`daemon-word.ts#WordSubject.commitOwed`), so the person is asked for no commit. */
 export const WORD_OWED_SAYS = "The work item's record holds a word of yours that is not committed yet, and Owlery carries the decision as a commit holds it. Owlery commits the word itself, once no session of the work item, and no agent it started, is working and its commit is not refused. Open this again then.";
 

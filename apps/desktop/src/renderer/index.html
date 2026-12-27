@@ -222,7 +222,8 @@
       .step .row { display: flex; align-items: flex-start; gap: var(--space-4); min-height: var(--detail-line); }
       .step .does { flex: 1; font-weight: 500; color: var(--ink-strong); }
       .step .does, .step .how, .step .grounds { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      .step .grounds, .step .taken { color: var(--ink-muted); }
+      .step .grounds, .step .taken, .step .merged { color: var(--ink-muted); }
+      .step .merged { overflow-wrap: anywhere; user-select: text; }
       .step .taken { font-size: var(--size-caption); }
       .step.taken .does { color: var(--ink-muted); }
       /* "Copy issue" stands under a finding's texts, so its words keep the row's width. */
@@ -795,6 +796,8 @@
       #questions.waiting, #batch.waiting { box-shadow: var(--said-edge-waiting); }
       #questions[hidden], #batch[hidden] { display: none; }
       #questions-form, #questions-list { display: flex; flex-direction: column; gap: var(--space-5); }
+      #questions-merged { margin: 0; overflow-wrap: anywhere; user-select: text; }
+      #questions-merged:empty { display: none; }
       #questions-submit { align-self: flex-end; }
       #questions-submit[hidden] { display: none; }
       :is(#questions, #batch, #questions-screen) .question { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -1067,9 +1070,9 @@
       #settle-parts .path { font-family: var(--font-fact); color: var(--ink); white-space: normal; }
       #settle-parts .why { font-size: var(--size-second); color: var(--ink-muted); }
       #settle-parts .says { margin-bottom: 0; }
-      #settle-parts .carries { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
-      #settle-parts .carries .why { min-width: 0; overflow-wrap: anywhere; }
-      #settle-carried { overflow-wrap: anywhere; }
+      #settle-parts .pressed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+      #settle-parts .pressed .why { min-width: 0; overflow-wrap: anywhere; }
+      #settle-made { overflow-wrap: anywhere; }
       /* The dialog that carries a reversed decision to an issue (./carry.ts), as wide as the dialog of the settle: under its heading what the carry does, in the secondary colour, the sentence of a blocked draft in the ink of what is read, then the title and the body of the issue in the form of a field, the body in the face of facts and scrolling inside its own box, and the number of an issue that exists with its sentence beside it. Until the draft is read its sentence stands where the fields will, which keep their room, so the draft moves no button. */
       #carry-dialog { width: min(720px, 92vw); }
       #carry-head, #carry-reading { overflow-wrap: anywhere; }
@@ -1459,6 +1462,7 @@
             <p id="questions-age" class="hint"></p>
             <form id="questions-form">
               <div id="questions-list"></div>
+              <p id="questions-merged" class="hint"></p>
               <p id="questions-error" class="refusal" role="alert"></p>
               <button type="submit" id="questions-submit" class="primary">Send answers</button>
             </form>
@@ -2039,7 +2043,7 @@
     <dialog id="settle-dialog">
       <form id="settle-form">
         <h2 id="settle-head" class="head"></h2>
-        <p id="settle-carried" class="says" aria-live="polite" hidden></p>
+        <p id="settle-made" class="says" aria-live="polite" hidden></p>
         <p id="settle-scope" class="says"></p>
         <p id="settle-reading" class="says" aria-live="polite" hidden></p>
         <p id="settle-commit" class="fact" hidden></p>

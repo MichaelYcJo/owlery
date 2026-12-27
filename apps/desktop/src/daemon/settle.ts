@@ -10,7 +10,7 @@
 // A directory is kept while its record holds a `reversed` decision, an `open`
 // question, a stage's question with no ruling
 // (`chain/stage-rulings.ts#unruledQuestions`), a step that files an issue and
-// stands `left` (`shared/finding-step.ts#filesIssue`) or a block the reader
+// stands `left` (`kept-row-ends.ts#stepEnds`) or a block the reader
 // refuses, and while its plan or its closing memo names a part of the work
 // item still to merge (`plan-parts.ts`, issue #2010): a finding nobody filed
 // stands in that step alone, the next part is built from those records, and a
@@ -55,18 +55,20 @@ import { costsTaken } from "./chain/costs-told";
 import { unruledQuestions } from "./chain/stage-rulings";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
-import { filesIssue } from "../shared/finding-step";
 import { ROOT } from "../shared/protocol-repository";
+import type { RowEnds } from "../shared/protocol-settle";
 import { earlierReleases, heldIn } from "./earlier-releases";
+import { stepEnds, untilMended } from "./kept-row-ends";
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
 import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
-/** One row that keeps a directory: of its `decisions.md`, a reversed decision, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
+/** One row that keeps a directory: of its `decisions.md`, a reversed decision, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
 export interface KeptRow {
   line: number | null;
   why: string;
   decision?: number;
+  ends?: RowEnds;
   posts?: string;
 }
 
@@ -250,10 +252,11 @@ function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
   for (const question of unruledQuestions(got)) rows.push({ line: question.line, why: `question ${question.id}, which a stage asked, has no ruling; asks: ${question.asks}` });
   for (const step of got.steps) {
     const says = `step ${step.id}, which files an issue, is not marked taken`;
-    if (step.state === "left" && filesIssue(step)) rows.push({ line: step.line, why: `${says}; does: ${step.does}`, posts: says });
+    const ends = stepEnds(step);
+    if (ends !== null) rows.push({ line: step.line, why: `${says}; does: ${step.does}`, ends, posts: says });
   }
   // The reader's reason quotes the line, which may be one of a finding's step.
-  for (const refusal of got.refusals) rows.push({ line: refusal.line, why: `the reader refuses the line: ${refusal.why}`, posts: "the reader refuses the line" });
+  for (const refusal of got.refusals) rows.push({ line: refusal.line, why: untilMended(`the reader refuses the line: ${refusal.why}`, RECORD_FILE), posts: untilMended("the reader refuses the line", RECORD_FILE) });
   return rows.sort((a, b) => a.line - b.line);
 }
 
