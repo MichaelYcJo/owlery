@@ -31,6 +31,7 @@ import { type Keeping, ReadyFile } from "./ready-worktrees-file";
 import type { SetAside } from "./state-file";
 import type { PortClaims } from "./port-claims";
 import type { RepositoryStore } from "./repositories";
+import { idleKeepOuts } from "./idle-patterns";
 import { type PersonSetup, type RepositorySetup, newSetup, personSetupIn, samePersonSetup } from "./person-setup";
 import { keptIn, mayRun } from "./setup-command";
 import type { TurnGiver } from "./turn-socket";
@@ -159,7 +160,7 @@ export interface ReadyUses {
   broadcastInbox: () => void;
 }
 
-/** What a creation took of a ready worktree: its setup as it ended, marked taken ready, its block of ports, which no other choice gives until the end of the take, and that end, which the creation calls once it has stored its work item or failed. */
+/** What a creation took of a ready worktree: its setup as it ended, marked taken ready, with the keep-out lines that keep nothing out at the take, its block of ports, which no other choice gives until the end of the take, and that end, which the creation calls once it has stored its work item or failed. */
 export interface ReadyTaken {
   setup: WorktreeSetup;
   ports: WorkItemPorts | null;
@@ -321,7 +322,9 @@ export class ReadyKeeper {
    * removes a worktree of that repository waits for, so it reads the keeper's state at once and waits
    * for no step of the keeper's. Once the ready worktree is claimed, the
    * file names the take until the creation calls `done`, which also begins
-   * a new ready worktree. A take git refuses locks the ready worktree again,
+   * a new ready worktree. The setup it gives names the keep-out lines of the
+   * person's patterns that keep nothing out at the take, whatever they did as
+   * the ready worktree was made. A take git refuses locks the ready worktree again,
    * lists it as leaving and tries its removal, begins a new one and gives
    * null, and the creation makes its worktree as before.
    */
@@ -334,7 +337,7 @@ export class ReadyKeeper {
     const standing = keeping.worktree;
     const setup = standing?.setup ?? null;
     const made = keeping.made;
-    if (this.closed || now === null || !samePersonSetup(own, personSetupIn(this.uses.store, repo)) || standing === null || setup?.state !== "succeeded" || made === null || !sameMadeFrom(made, { commit, ...now }) || keeping.command !== shown || !this.mayRun(repo, keeping.command)) return null;
+    if (this.closed || now === null || !samePersonSetup(own, personSetupIn(this.uses.store, repo)) || standing === null || setup?.state !== "succeeded" || made === null || !sameMadeFrom(made, { commit, ...now.files }) || keeping.command !== shown || !this.mayRun(repo, keeping.command)) return null;
     keeping.worktree = null;
     keeping.taking = { from: standing.folder, to: folder };
     this.enter(keeping, "waiting");
@@ -361,7 +364,9 @@ export class ReadyKeeper {
       }
       return null;
     }
-    return { setup: { ...setupOf(setup), takenReady: true }, ports: standing.ports, done };
+    // Read at the take, since a file a line keeps out can come to stand, or go, with the ready worktree left as it is.
+    const idle = now.included === null ? {} : await idleKeepOuts(repo, own.patterns, now.included);
+    return { setup: { ...setupOf(setup), takenReady: true, ...idle }, ports: standing.ports, done };
   }
 
   /**
