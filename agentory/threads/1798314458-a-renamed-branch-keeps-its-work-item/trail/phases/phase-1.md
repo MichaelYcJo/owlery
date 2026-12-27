@@ -29,7 +29,7 @@ Each search of `frame/design.md` *Statements of a rewritten fact* was run again 
 - A work item stored before Owlery kept its base commit is read by no pass over the branches, so the watch of a merge alone follows its rename.
 - Where two branches trade names, each work item finds a branch of its name standing, and none is followed. It is the first row of `frame/design.md` *Cases left out* in another form.
 - A work item whose person wrote the new name into `routing.md` and committed it, and whose branch was merged into its base by a merge commit before the daemon read the rename, is not followed: the base then holds its own directory under the new name, and the build reads it as another work item's.
-- Where a person deleted the old branch after another branch of that name was renamed within the work item's life, the log of that other branch tells of a rename of the name, and the work item can follow it. Git's log holds a name and no other sign of which branch it was.
+- Where a person deleted the old branch after another branch of that name was renamed within the work item's life, the log of that other branch tells of a rename of the name, and the work item can follow it. The commit each line of git's log holds, which can tell the two apart, is not read.
 
 ### Red and mutation runs
 

@@ -2,7 +2,7 @@
 
 Issue #1937: after `git branch -m` in a terminal, the work item stayed on a branch name that was gone. Its commits left the view, its line went on showing the old name, and nothing said why.
 
-- **The work item goes on under the new name**, with its commits, its records and its pull request. Rename the branch in the work item's worktree or in another folder of the repository. Owlery reads the new name from git's own log. A rename made while Owlery was not running is followed once you open a window.
+- **The work item goes on under the new name**, with its commits, its records and its pull request. Rename the branch in the work item's worktree or in another folder of the repository. Owlery reads the new name from git's own log, and takes it only where that branch holds the last commit Owlery knows of the work item's. A rename made while Owlery was not running is followed once you open a window.
 - **Owlery writes the new name into the work item's `routing.md` and commits that file alone.** Your other changes stay as they were. Where the inspection had cleared, this commit lapses it, as a rename in Owlery does, and the view offers a new one. A merge you gave Owlery then waits for that inspection.
 - **Owlery waits while the new name would get in the way**: while the chain, a session, an agent or the broad gate works in the work item, while a merge or a rebase is half done, or while `routing.md` holds a change you have not committed. A name that another work item of the repository already has is not taken. If the branch stays gone, the work item's view names the new branch, why Owlery has not taken it, and what ends that. While the chain itself runs, the view does not say it.
 - **Where git's log tells of no rename, the view says that the branch is gone and gives you a command.** This happens after `git switch -c` and a delete of the old branch. The command gives the branch that holds the work its old name again, and Owlery then reads the work item again. If the worktree's folder is gone too, the view says nothing of the branch.
@@ -10,7 +10,8 @@ Issue #1937: after `git branch -m` in a terminal, the work item stayed on a bran
 
 **What Owlery does not follow.**
 
-- The branch keeps its name on GitHub, and Owlery goes on with the pull request there.
+- The branch keeps its name on GitHub. Where one open pull request stands on it, your next push from Owlery goes to it. Where none does, the push makes a branch of the new name there. If another branch of yours has taken the old name, the push can make a new branch too.
+- If the worktree's folder is gone, Owlery may be unable to tell whether the renamed branch holds this work. The view then names that branch, and Owlery reads the work item again once you give the branch its old name back.
 - If you make another branch with the old name before Owlery has looked, the work item reads that branch.
 - A work item that starts from the renamed branch keeps the old name as its base.
 - If the work item was archived and its folder removed, a restore makes the old branch again, and tells you before you press that it is gone. The renamed branch stands beside it.
