@@ -9,6 +9,13 @@ answerer: the broad run: the orchestrator, after the review rounds
 state: open
 ```
 
+```aicd
+unverified: 2
+item: The test files that read phase 2's change and that the phase did not run: the built-app files but the ones `trail/phases/phase-2.md` names, and the files of the other layers that load the daemon and name none of its changed units
+answerer: the broad run: the orchestrator, after the review rounds
+state: open
+```
+
 ## Not done
 
 Two cases of phase 1 are left out, as `frame/design.md` *Cases left out* decides them:
