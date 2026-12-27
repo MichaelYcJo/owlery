@@ -1,9 +1,9 @@
 // layer: daemon
 // The delete of a work item whose worktree holds a submodule, through the
-// daemon (`src/daemon/daemon-work-items.ts#deleteOne`): git removes such a
-// worktree only by force, which the daemon gives it where the loss it read
-// names nothing lost, and what changed inside the submodule since the person
-// read the loss refuses the delete. What the loss names is
+// daemon (`src/daemon/daemon-work-items.ts#WorkItemsSubject.deleteOne`): git
+// removes such a worktree only by force, which the daemon gives it where the
+// loss it read names nothing lost, and what changed inside the submodule since
+// the person read the loss refuses the delete. What the loss names is
 // `submodule-loss.test.ts`'s. No case starts a pane or an agent.
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
