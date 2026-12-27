@@ -100,19 +100,28 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     expect(await value(stages(`#changes .diff-file[data-path="a-note.txt"]`))).toBe(true);
     expect(ran()).toEqual([]);
 
-    // The person commits another file inside the submodule, so its commit moved while `a.txt` stays changed. That git is a person's, and runs what the configuration names.
-    writeFileSync(join(sub, "b.txt"), "b\n");
-    git(sub, "add", "b.txt");
-    git(sub, "commit", "--quiet", "-m", "moved");
-    ran();
-    await app.click("#changes .changes-bar button.quiet");
-    await app.until(`${stages(place)} && document.querySelector('${place} .cm-line.diff-added') && ${NOTHING_READ}`, "the submodule's place with the hunk of its commit and its control");
+    /** Commits a file inside the submodule, so its commit moves while `a.txt` stays changed, and has the tab read that. The git is a person's, and runs what the configuration names. */
+    const moves = async (path: string): Promise<void> => {
+      writeFileSync(join(sub, path), "moved\n");
+      git(sub, "add", path);
+      git(sub, "commit", "--quiet", "-m", path);
+      ran();
+      await app.click("#changes .changes-bar button.quiet");
+      await app.until(`${stages(place)} && document.querySelector('${place} .cm-line.diff-added') && ${NOTHING_READ}`, "the submodule's place with the hunk of its commit and its control");
+    };
+    /** Presses a control of the submodule's place with the keyboard on it, and waits for the place without a control and the keyboard on the control of the file before it. */
+    const pressed = async (control: string): Promise<void> => {
+      await answered(app, "stage", () => app.evaluate(`(() => { const control = document.querySelector('${place} ${control} button[data-index-act="stage"]'); control.focus(); control.click(); })()`));
+      // The index is read for the link, since the settings the case before gave the repository hide a submodule from every diff.
+      expect(git(worktree, "ls-files", "--stage", "--", SUB)).toBe(`160000 ${git(sub, "rev-parse", "HEAD").trim()} 0\t${SUB}\n`);
+      await app.until(`!(${stages(place)}) && document.querySelector('${place} .inside li') && ${NOTHING_READ} && document.activeElement?.closest(".diff-file")?.dataset.path === "a-note.txt"`, "the submodule's place without the control, and the keyboard on the control of the file before it");
+    };
+    await moves("b.txt");
     expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], true, true, true]);
     expect(ran()).toEqual([]);
-    await answered(app, "stage", () => app.evaluate(`(() => { const control = document.querySelector('${place} .file-head button[data-index-act="stage"]'); control.focus(); control.click(); })()`));
-    // The index is read for the link, since the settings the case before gave the repository hide a submodule from every diff.
-    expect(git(worktree, "ls-files", "--stage", "--", SUB)).toBe(`160000 ${git(sub, "rev-parse", "HEAD").trim()} 0\t${SUB}\n`);
-    // The submodule keeps its place for the file inside, with no control, so the keyboard stands on the file before it.
-    await app.until(`!(${stages(place)}) && document.querySelector('${place} .inside li') && ${NOTHING_READ} && document.activeElement?.closest(".diff-file")?.dataset.path === "a-note.txt"`, "the submodule's place without the control, and the keyboard on the control of the file before it");
+    await pressed(".file-head");
+    // The hunk's own control stages the same link, and goes with the hunk.
+    await moves("c.txt");
+    await pressed(".cm-line.diff-hunk");
   });
 });
