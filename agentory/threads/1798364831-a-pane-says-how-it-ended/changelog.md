@@ -1,4 +1,22 @@
-# Changelog: a pane that was killed no longer says that it exited with code 0
+# Changelog: a pane says while an agent it left behind still works, and how its program ended
+
+Issue #2076: a Claude Code session can end its turn and leave an agent it started working in the background. Its work item could then read as finished while that agent still worked, and closing the pane could end the agent without a question.
+
+- **A pane is at work while its session works or an agent the session started has not ended.** Its work item's line then says "Working", unless something else of the work item waits for you. The notification "Finished" waits until the agent has ended.
+- **An agent that asks you makes its pane wait for you.** Where an agent the session started asks for a permission, or asks a question, the pane says what the agent asks. It goes back to what its session does at the agent's next step.
+- **The tab of a pane at work carries the working mark.** The tab's tooltip and its item in "More tabs" say "Working" too. The mark makes the tab wider while it stands, so the tabs after it move aside as it comes and goes.
+- **Closing a pane at work asks first, also where only an agent works.** The dialog then says "An agent that Claude Code started is still working. Closing the pane ends that agent." If the work ends while the dialog is open, the dialog says so.
+- **Other dialogs that name such a pane say it too.** Before an archive, a delete, a repository's removal, "Restart Daemon…", "Quit Owlery Completely…" and an update's restart, the pane's name is followed by "(an agent it started is still working)". The dialog that changes a pane's account says that such an agent is cut with the turn.
+- **A pane that ended beside such an agent says that work was cut.** The bar that offers "Resume" says that the pane ended with work under way, and the resumed pane prints that the work was cut. The work does not start again by itself.
+
+What you can still meet:
+
+- After you allow what an agent asked, the pane goes on waiting for you until the allowed tool has ended. Where you allowed the session to start an agent, the pane can go on saying that it asks to use `Agent` until that agent is done.
+- An agent that asks while another of its own calls still runs can read as at work before you answered, once that other call ends.
+- Where a turn was interrupted or ended in an API error, and nothing told Owlery that an agent had ended, the pane reads as at work until its session finishes a later turn.
+- Where an agent that a workflow runs asks you, the pane stops waiting for you once the session's turn ends, unless Claude Code sends its own notification of the ask.
+- Where an agent asks while its session works too, the dialogs name the agent alone.
+- A work item's line follows its newest Claude Code pane that runs. An agent left behind in an older pane shows on that pane's tab, and not on the line.
 
 Issue #1843: when a program in a pane was killed, for example by you or because the Mac ran out of memory, the pane's last line said `[process exited with code 0]`. An agent that was cut off read like one that had finished.
 
@@ -8,4 +26,4 @@ Issue #1843: when a program in a pane was killed, for example by you or because 
 
 **A program you start inside a shell pane is the shell's to tell.** If that program is killed, the pane goes on, and once the shell exits, the line gives the shell's own code, which can be 137 for a killed program.
 
-Until the running Owlery has restarted on this build, its older background part writes the lines as before.
+**You need the new background part for all of this.** Until the running Owlery has restarted on this build, a pane counts as at work by its session's state alone, and the last line of an ended pane reads as before.
