@@ -734,7 +734,7 @@ describe("the turn of a base among the delegated work items that wait on its tip
       "an error ends while it judges the holder's merge, as where git reads nothing in the holder's worktree, which the log says",
       (w: Awaited<ReturnType<typeof waiting>>) => writeFileSync(join(w.first.worktree, ".git"), "gitdir: nowhere\n"),
       null,
-      (id: number) => [`the merge of work item ${String(id)} was not read: git did not list the clone's remotes`],
+      (id: number) => [`the merge of work item ${String(id)} was not read: git's words`],
     ],
   ])("frees the turn at the read %s, and merges the base into the other, whose base another remote holds, at that read (S4)", async (_, lose, holds, logged) => {
     const w = await waiting("false", { "other.txt": "Other work\n" }, (made, remote, items) => {
@@ -755,7 +755,9 @@ describe("the turn of a base among the delegated work items that wait on its tip
       const read = await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held?.includes(holds) === true ? w.c.workItem(w.first.id) : undefined));
       expect([read.pullRequest?.heldForPerson, read.pullRequest?.personHold, read.inspection?.state]).toEqual([true, undefined, "lapsed"]);
     }
-    expect([...new Set(log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith(`the merge of work item ${String(w.first.id)} was not read: `)))]).toEqual(logged(w.first.id));
+    // The inspection and the clone's remotes are read beside each other there, and the log says the one of the two that failed first.
+    const says = log.mock.calls.map(([line]) => String(line).replace(/(git did not list the clone's remotes|fatal: not a git repository: .*)$/u, "git's words"));
+    expect([...new Set(says.filter((line) => line.startsWith(`the merge of work item ${String(w.first.id)} was not read: `)))]).toEqual(logged(w.first.id));
     expect(w.gh.calls().filter((call) => call.startsWith("merged "))).toEqual([]);
   });
 

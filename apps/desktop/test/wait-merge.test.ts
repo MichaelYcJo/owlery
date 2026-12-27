@@ -106,7 +106,8 @@ it("is at work while GitHub has still to take the head Owlery pushed, and waits 
   w.gh.set("head-1", "d".repeat(40));
   expect(await c.asked({ type: "readLists", requestId: 1 })).toMatchObject({ type: "done" });
   await c.until(() => (c.workItem(first.id)?.pullRequest?.held?.startsWith("The pull request's head ddddddd") === true ? true : undefined));
-  expect([w.lines(c), w.waited(c), c.workItem(build.id)?.chain?.waits]).toMatchObject([["cleared", "waiting"], [{ issue: 7, workItems: [first.id], person: true }], "prerequisites"]);
+  // Nothing here pushes or takes that commit, so the first work item's own line waits for the person too (#2016, H1's head).
+  expect([w.lines(c), w.waited(c), c.workItem(first.id)?.pullRequest?.personHold, c.workItem(build.id)?.chain?.waits]).toMatchObject([["waiting", "waiting"], [{ issue: 7, workItems: [first.id], person: true }], "head", "prerequisites"]);
 });
 
 it.each([
