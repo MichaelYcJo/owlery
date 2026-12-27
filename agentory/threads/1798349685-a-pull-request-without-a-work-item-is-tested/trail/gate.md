@@ -7,3 +7,11 @@ The run at ab06e466995a skipped 18 test files whole, so what each reaches stays 
 run: ab06e4669 against 317aaeecd
 plugin: 0.69.6
 ```
+
+The gate at c83a6acfcc04 ran the typecheck and 114 test files for the change since its last run at ab06e466995a: passed. The 1-minute load was 5.87 when the run started and 14.60 when it ended, on 10 cores.
+The run at c83a6acfcc04 skipped 6 test files whole, so what each reaches stays unrun by this run: `apps/desktop/test/editor-measurement.test.ts`, run by `measure:editors` with `OWLERY_MEASURE_EDITORS=1`; `apps/desktop/test/editor-typed.test.ts`, run by `editors:typed` with `OWLERY_EDITOR_TYPED=1`; `apps/desktop/test/launch.test.ts`, run by `measure:launch` with `OWLERY_MEASURE_LAUNCH=1`; `apps/desktop/test/memory.test.ts`, run by `measure:memory` with `OWLERY_MEASURE_MEMORY=1`; `apps/desktop/test/role-session-proposal-dialog.test.ts`, run by `role:run:proposal-dialog` with `OWLERY_ROLE_RUN=proposal-dialog`; `apps/desktop/test/screenshots.test.ts`, run by `screenshots` with `OWLERY_SCREENSHOTS=1`.
+
+```aicd
+run: c83a6acfc against 317aaeecd
+plugin: 0.69.6
+```
