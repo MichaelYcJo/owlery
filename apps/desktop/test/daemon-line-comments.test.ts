@@ -341,19 +341,20 @@ describe("the pending line comments over the daemon's socket", () => {
     withRecords(a.worktree, branchOf(a));
     await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
     const says = `No commit holds the record ${RECORD} as the worktree has it, and the send would write over it. Commit it or take it back, and send again.`;
-    const from = head(a.worktree);
-    write(a.worktree, RECORD, "What a person wrote.\n");
-    expect(await sent(c, a.id)).toBe(says);
-    expect([readFileSync(join(a.worktree, RECORD), "utf8"), head(a.worktree)]).toEqual(["What a person wrote.\n", from]);
-    rmSync(join(a.worktree, RECORD));
-
-    // The commit of the person's word waits until the case lets it go, holding the worktree's turn, and the file comes to stand there once the send has queued behind it.
+    // The commit of the person's word waits until the case lets it go, holding the worktree's turn.
     d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
     const commit = heldGit(cleanups, made.base, '[ "$1" = commit ]');
     c.send({ type: "reverseDecision", requestId: nextRequest++, workItemId: a.id, decisionId: 1, message: "Not from main." });
     await c.until(() => (commit.waiting() ? true : undefined));
     const words = d["wordCommits"].get(a.worktree);
     expect(words).toBeDefined();
+    // A file that stands there when the send comes refuses it before the turn, whose holder still waits.
+    write(a.worktree, RECORD, "What a person wrote.\n");
+    expect(await sent(c, a.id)).toBe(says);
+    expect([readFileSync(join(a.worktree, RECORD), "utf8"), d["wordCommits"].get(a.worktree) === words]).toEqual(["What a person wrote.\n", true]);
+    rmSync(join(a.worktree, RECORD));
+
+    // A file that comes to stand there once the send has queued behind that commit refuses it in the turn.
     const sending = sent(c, a.id);
     await until(() => (d["wordCommits"].get(a.worktree) === words ? undefined : true), "the send's turn behind the word's commit");
     write(a.worktree, RECORD, "What a person wrote.\n");

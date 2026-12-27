@@ -67,6 +67,8 @@ describe("the loose records of a work item", () => {
   it("hold no other file, in the directory or outside it: a file no stage writes whole, a name that is no record's, a record in a folder below and another work item's", async () => {
     const { worktree, loose } = repository();
     for (const path of ["decisions.md", "gaps.md", "routing.md", "frame/plan.md", "trail/refusals.md", "trail/phases/phase-1.md", "trail/rounds/notes.md", "trail/rounds/later/round-3.md", "trail/round-3.md"]) write(worktree, at(path), "loose\n");
+    // A directory whose name is as long as the work item's, and one that opens with it.
+    write(worktree, `${DIRECTORY.slice(0, -1)}_/inspection.md`, "loose\n");
     write(worktree, `${DIRECTORY}-other/inspection.md`, "loose\n");
     write(worktree, "inspection.md", "loose\n");
     expect(await loose()).toEqual([]);

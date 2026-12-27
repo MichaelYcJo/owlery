@@ -143,11 +143,11 @@ export async function ownLeft(runDir: string | undefined, item: LeftItem, worktr
   return loose.filter((_, at) => owns[at]);
 }
 
-/** Whether a record of decisions holds a settlement or a weighing of the round, made on the round's record at the blob named, that settles a finding with another value than `fix`, so it closes one. */
+/** Whether a record of decisions holds a settlement or a weighing of the round, made on the round's record at the blob named, that settles a finding with another value than `fix`, so it closes one. The grounds of either open with its round and that blob. */
 function closes(text: string | null, round: number, blob: string): boolean {
   if (text === null) return false;
   const { decisions } = readDecisionRecord(text);
-  return [...settlementsOf(decisions), ...weighingsOf(decisions)].some((made) => made.round === round && made.settled.some(({ settles }) => settles !== "fix") && decisions.some(({ id, grounds }) => id === made.id && grounds.startsWith(settlementOpens(round, blob))));
+  return [...settlementsOf(decisions), ...weighingsOf(decisions)].some((made) => made.settled.some(({ settles }) => settles !== "fix") && decisions.some(({ id, grounds }) => id === made.id && grounds.startsWith(settlementOpens(round, blob))));
 }
 
 /** Why the daemon starts no chain over a loose record of the work item, or null: each loose one that is not `ownLeft`'s. */
