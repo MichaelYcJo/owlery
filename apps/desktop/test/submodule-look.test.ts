@@ -262,6 +262,6 @@ it("leaves the submodule's index, refs and objects as they were and nothing in t
   expect((await lookInside(repo))[0]?.unread).toHaveLength(1);
   expect(readdirSync(own)).toEqual([]);
   expect(existsSync(watched)).toBe(false);
-  git(repo, "status");
+  git(repo, "status", "--ignore-submodules=all");
   expect(existsSync(watched), "git's own read runs the person's monitor").toBe(true);
 });
