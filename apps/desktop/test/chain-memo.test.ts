@@ -30,7 +30,7 @@ const givenSettled = world(() => stageWorld("settled", ["Cleared work"], { gate:
 const gatedWork = world(() => stageWorld("gated"));
 
 /** An open row of each kind that stands at the inspection, each with a coordinate the head holds once `planOf` is committed. */
-const STANDING = [{ answerer: "the broad gate" }, { answerer: "a later act, phase 2: the settle" }, { answerer: "the pull request checks, `feature.txt`" }, { answerer: "the person" }];
+const STANDING = [{ answerer: "the broad gate" }, { answerer: "a later act, phase 2: the settle" }, { answerer: "a later part: the farewell" }, { answerer: "the pull request checks, `feature.txt`" }, { answerer: "the person" }];
 
 const kinds = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
 
@@ -48,7 +48,7 @@ async function stopSays(worktree: string): Promise<string> {
 }
 
 describe("the closing memo's open rows before the gate and the inspection of a work item's chain", () => {
-  it("stops before the gate over an open row that says no kind and one due before the inspection, names both, runs no command and lists no stage, reads the head's memo again while the mend is uncommitted, and once the mend is committed runs the gate and the inspection over open rows of every other kind (S6 and S7 of #1792)", async () => {
+  it("stops before the gate over an open row that says no kind and one due before the inspection, names both, runs no command and lists no stage, reads the head's memo again while the mend is uncommitted, and once the mend is committed runs the gate and the inspection over open rows of every other kind, one that names a later part among them (S6 and S7 of #1792, S23 of #2010)", async () => {
     const { adapter, started: sessions } = noted(roles({ proofer: clean }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: "true", roleAdapter: adapter });
     const { id, worktree } = workItems[0]!;

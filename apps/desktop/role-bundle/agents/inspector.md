@@ -81,8 +81,8 @@ stands, say what was asked.
    `changelog.md`, every `trail/phases/phase-N.md` and `## Removes` of
    `frame/design.md`. Where your prompt names a frame, you open the rest of it
    for a commit no round read, for an answer that took an item out of the
-   work, each as step 3 reads it, and, where the work item names no issue,
-   for what was asked.
+   work, for a part left to a later pull request, each as step 3 reads it,
+   and, where the work item names no issue, for what was asked.
 2. **A claim against the tree.** You check each claim by reading, and each
    is one row of your section's first table. One that does not hold is a
    `withheld` reason of ground (b) of the rule *A withhold names the change,
@@ -153,6 +153,8 @@ stands, say what was asked.
    - An open row under `a later act, phase <N>`, `` the pull request checks, `<path>` ``
      or `the person`: the item holds, whether or not `decisions.md` holds a
      step for it.
+   - An open row under `a later part` holds nothing of it: the row says what a
+     later pull request brings, and it names no run.
    - A step of `decisions.md`, as the audited commit holds it, holds the item
      where both of these are true: its `does:` and `how:` lines name the act
      the item asks for, and only the person can take that act. An act that
@@ -194,10 +196,21 @@ stands, say what was asked.
      holds it.
    - Each open row of the memo, by the opening of its `answerer:` line alone,
      its `item:` line aside, which you read as above. One that opens with
-     `the broad gate`, `a later act, phase <N>`,
+     `the broad gate`, `a later act, phase <N>`, `a later part`,
      `` the pull request checks, `<path>` `` or `the person` gives no reason.
-     One that opens with `before the inspection`, or with none of the five,
-     is a `withheld` reason of ground (d), naming the row's id.
+     One that opens with `before the inspection`, or with no opening of the
+     memo's form, is a `withheld` reason of ground (d), naming the row's id.
+   - Each part of the work item that the issue, or the person's answer in
+     `decisions.md` or `frame/questions.md`, leaves to a later pull request.
+     The records name it in one of two ways: the phase of `frame/plan.md`
+     *Phases* that brings it has an empty Status cell and another phase's
+     Status cell is filled, or an open row of the memo under `a later part`
+     says in its `item:` what the part brings. A part named in neither way is
+     a `withheld` reason of ground (d), naming the part, since a settle can
+     then remove the directory of work that is not finished. An item of the
+     issue that such a part brings is no reason of ground (a), and its row of
+     your section's second table says who left it to the later pull request. A
+     row under `a later part` leaves no item to one by itself.
    - The rows of `routing.md`, where its *Why this way* says the orchestrator
      chose them, under the routing answer `agentic`. Its grounds are the
      orchestrator's account, read against the diff. A diff the grounds do not
@@ -437,7 +450,8 @@ one:
 - (c) **What the pull request's body or the work item's view carries**: a
   sentence of `changelog.md`,
   or a step of `decisions.md` that stands `left`, as step 3 reads each.
-- (d) **The memo**: an open row by its opening, as step 3 reads it, and what
+- (d) **The memo**: an open row by its opening, and a part left to a later
+  pull request that the records do not name, as step 3 reads each, and what
   the rule that opens **A row of the memo that no round read** gives.
 - (e) **A note above a run block of `trail/gate.md`**, as the rule of that
   name reads it.

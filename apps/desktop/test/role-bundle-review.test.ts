@@ -278,7 +278,7 @@ describe("the role bundle", () => {
       `${GROUNDS_LEAD} A \`withheld\` reason names one of six grounds, and nothing else is one: - (a) **The change against the issue**: an item or a decision that step 3 finds the audited commit does not do.`,
       "- (b) **A defect of the tree** outside the work item's directory: a close whose fix the tree does not hold or that you do not confirm, a removal that still stands, a sentence the change ships that the code contradicts, a case a record claims that is absent or cannot fail, and a commit no round read that does not hold, as steps 2 and 3 read each.",
       "- (c) **What the pull request's body or the work item's view carries**: a sentence of `changelog.md`, or a step of `decisions.md` that stands `left`, as step 3 reads each.",
-      `- (d) **The memo**: an open row by its opening, as step 3 reads it, and what the rule that opens ${MEMO_RULE_LEAD} gives.`,
+      `- (d) **The memo**: an open row by its opening, and a part left to a later pull request that the records do not name, as step 3 reads each, and what the rule that opens ${MEMO_RULE_LEAD} gives.`,
       "- (e) **A note above a run block of `trail/gate.md`**, as the rule of that name reads it.",
       "- (f) **The route**: a diff that the grounds of a route the orchestrator chose do not describe, as step 3 reads them.",
       "each with its row in your section as step 3 gives the rows. A record note takes nothing from it.",
@@ -294,22 +294,43 @@ describe("the role bundle", () => {
     expect(read("skills/core/SKILL.md").replace(/\s+/gu, " ")).toContain("the proofer whether the diff holds, and the inspector whether the change holds against the issue and the tree.");
   });
 
-  it("tells the inspector which openings of a row still open give no reason, each as the code spells it, that every other one does, and what holds an item of the issue that only a run can show, a step for an act only the person can take among it (S2 and S8 of #1793, S1 to S4 of #1995)", () => {
+  it("tells the inspector which openings of a row still open give no reason, each as the code spells it, that every other one does, and what holds an item of the issue that only a run can show, a step for an act only the person can take among it (S2 and S8 of #1793, S1 to S4 of #1995, S23 of #2010)", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     // An opening that holds backticks stands in a code span of two.
-    const { broadGate, laterAct, pullRequestChecks, person, beforeInspection } = Object.fromEntries(Object.entries(ANSWERER_OPENINGS).map(([kind, said]) => [kind, said.includes("`") ? `\`\` ${said} \`\`` : `\`${said}\``])) as Record<keyof typeof ANSWERER_OPENINGS, string>;
+    const { broadGate, laterAct, laterPart, pullRequestChecks, person, beforeInspection } = Object.fromEntries(Object.entries(ANSWERER_OPENINGS).map(([kind, said]) => [kind, said.includes("`") ? `\`\` ${said} \`\`` : `\`${said}\``])) as Record<keyof typeof ANSWERER_OPENINGS, string>;
     for (const named of [
-      `One that opens with ${broadGate}, ${laterAct}, ${pullRequestChecks} or ${person} gives no reason. One that opens with ${beforeInspection}, or with none of the five, is a \`withheld\` reason of ground (d), naming the row's id.`,
+      `One that opens with ${broadGate}, ${laterAct}, ${laterPart}, ${pullRequestChecks} or ${person} gives no reason. One that opens with ${beforeInspection}, or with no opening of the memo's form, is a \`withheld\` reason of ground (d), naming the row's id.`,
       "An item of the issue that only a run can show is one for which the audited commit holds all that the item asks to be built, while neither reading it nor a case that can fail tells whether the result the item asks for comes out. Where the commit lacks something the item asks to be built, it does not do the item, whatever a row of the memo or a step of `decisions.md` says. For an item only a run can show, and for it alone, read the `item:` line of each row of the memo, the work item's `gaps.md`. For such an item read each step of `decisions.md` too, one that stands `taken` as one that stands `left`:",
       `- A closed row holds what its \`closure:\` shows of the item, read as the rule that opens ${MEMO_RULE_LEAD} reads one, whichever opening it has. A part it does not show is read as an item no closed row holds.`,
       `- An open row under ${broadGate} holds nothing of it: the gate has passed before you start, and no case of the tree reads the item.`,
       `- An open row under ${laterAct}, ${pullRequestChecks} or ${person}: the item holds, whether or not \`decisions.md\` holds a step for it.`,
+      `- An open row under ${laterPart} holds nothing of it: the row says what a later pull request brings, and it names no run.`,
       // S1 to S4 of #1995: a step holds the act it names, and no step holds an item only by standing.
       "- A step of `decisions.md`, as the audited commit holds it, holds the item where both of these are true: its `does:` and `how:` lines name the act the item asks for, and only the person can take that act. An act that leaves the machine is one, such as a deployment or a value set in an outside account, Owlery's own acts aside, which `skills/core/SKILL.md` names.",
       "That a step stands is no ground to clear an item: a step that names another act holds nothing of it, and neither does a step for an act that a stage of the chain or Owlery itself could have taken, such as a run of the tests. Judge that from the act, and not from the step's `grounds:`. A step that names a part of what the item asks holds that part alone.",
       "`taken` is the person's word that they took the act, and you ask no other proof of it. The item's row in your section's second table names the step's id.",
       "- What no row and no step holds of the item is a reason of ground (a), which names the item and the part that nothing holds. A promise that the frame makes and the issue does not is no ground, and you open no record to look for one.",
     ]) expect(definition, named).toContain(named);
+  });
+
+  it("has the round write a finding, and the inspector withhold on the memo, where the issue or the person's answer leaves a part to a later pull request and neither the plan nor a row of the memo names it, and the round write one of a row whose part the target already holds (S25 of #2010)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const opening = `\`${ANSWERER_OPENINGS.laterPart}\``;
+    const skill = flat("skills/code-review/SKILL.md");
+    for (const said of [
+      "**A part left to a later pull request is named in the records before this one merges.** Where the issue, or the person's answer in `decisions.md` or `frame/questions.md`, leaves a part of the work item to a later pull request, the round reads that the records at the target name it.",
+      `They name it in one of two ways: the phase of \`frame/plan.md\` *Phases* that brings it has an empty Status cell and another phase's Status cell is filled, or an open row of \`gaps.md\` whose \`answerer:\` opens with ${opening} says in its \`item:\` what the part brings`,
+      "A part named in neither way is a `must` finding of the kind `acted-on record`, located at `gaps.md`, since a settle can then remove the directory of work that is not finished.",
+      `An open row under ${opening} whose part the target already holds is a finding of the same kind, since the row keeps the directory of work that is finished.`,
+    ])
+      expect(skill, said).toContain(said);
+    const definition = flat("agents/inspector.md");
+    for (const said of [
+      "- Each part of the work item that the issue, or the person's answer in `decisions.md` or `frame/questions.md`, leaves to a later pull request. The records name it in one of two ways: the phase of `frame/plan.md` *Phases* that brings it has an empty Status cell and another phase's Status cell is filled,",
+      `or an open row of the memo under ${opening} says in its \`item:\` what the part brings. A part named in neither way is a \`withheld\` reason of ground (d), naming the part, since a settle can then remove the directory of work that is not finished.`,
+      `An item of the issue that such a part brings is no reason of ground (a), and its row of your section's second table says who left it to the later pull request. A row under ${opening} leaves no item to one by itself.`,
+    ])
+      expect(definition, said).toContain(said);
   });
 
   it("tells the inspector to read the change against the issue, a close, a removal, a claimed case, each sentence the change ships, the changelog, a step left for the person and the route, each with the `withheld` reason it gives; a records-only fix by those grounds and otherwise a record note, a confirmed close's answer against the fix pass's class sections, and each commit no round read against the issue, the frame and the two judged clauses (S1, S3 to S7 and S12 of #1793; S5 and S6 of #700's third work item, S7 of #1179)", () => {
@@ -319,7 +340,7 @@ describe("the role bundle", () => {
       "An item holds where the audited commit does it, whether the diff brought it or the tree held it before. An item it does not do, a decision of the issue the diff departs from, and a decision of `decisions.md` the tree does not do are each a `withheld` reason of ground (a), naming the item and the coordinate you read it at.",
       "A decision that weighs or settles the findings of a round is read by the close of each finding it names: one that gives a finding `fix` is no reason for that finding where a later decision settles it, or where its close reads `rejected`.",
       "An item that the person's answer took out of the work is none, and its row names the answer: one of `decisions.md`, or a row of `frame/questions.md` whose `Who can answer` reads `a person` and whose `Status` reads `answered`.",
-      "Where your prompt names a frame, you open the rest of it for a commit no round read, for an answer that took an item out of the work, each as step 3 reads it,",
+      "Where your prompt names a frame, you open the rest of it for a commit no round read, for an answer that took an item out of the work, for a part left to a later pull request, each as step 3 reads it,",
       "A sentence of the frame that leaves the issue is no ground: the diff that follows it is. Where the audited commit and the issue cannot decide an item, the verdict is `undecided`, with the question. Where any ground stands, it is `withheld`, and its reason names that item as a question too.",
       "The sentences of one file take one row, which says that each was read, and a sentence that does not hold takes its own:",
       "Where that place does not hold it, the reason names the finding as `round-<N>#<n>`. A place in the work item's records gives what that rule gives the record. Where a later finding closed `fixed` asked for something that cannot stand together with what this one asked, read the place against the later one for that alone, and name the later one in the row. Whatever else the later fix changed is read against this one still.",
