@@ -1,0 +1,212 @@
+// layer: daemon
+// What a pull request whose merge the person gave Owlery says wherever Owlery
+// does not merge it, on a daemon over a real clone and worktree (*Scope* item
+// 2 of #2016, #996; S6 to S9): while the work item's chain runs, while the
+// person's change of the route waits for its commit, where the branch was
+// renamed or its records were moved with git itself, and where git failed or
+// the worktree was busy as the merge was judged. The stand-in for `gh` is
+// `watch-merge-cases.ts`'s, so nothing reaches GitHub. The sentences and what
+// holds first, from values alone, stand in `merge-waits.test.ts` and
+// `pull-request-watch.test.ts`, a head that moved in the merge's turn in
+// `watch-merge.test.ts`, and reads that failed for an hour in
+// `watch-merge-unread.test.ts`.
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { workItemDirectory } from "../src/daemon/decision-record";
+import { CHAIN_WAIT_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, headUnplacedSays, routedElsewhereSays } from "../src/daemon/merge-waits";
+import { READS_AGAIN } from "../src/daemon/pull-request-watch";
+import { LAST_READ_FAILED } from "../src/shared/merge-left";
+import type { PullRequest } from "../src/shared/protocol-github";
+import { roles } from "./chain-roles";
+import { commitAll, head, write } from "./chain-work-item";
+import { onOwlChain } from "./daemon-route-commit-cases";
+import { branchOf, git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { until } from "./waits";
+import { cleanups, failingGit, watching } from "./watch-merge-cases";
+
+type World = Awaited<ReturnType<typeof watching>>;
+
+/** The first work item's pull request, as the newest lists carry it. */
+const shown = (w: World): PullRequest => w.c.workItem(w.first.id)!.pullRequest!;
+/** What the store holds of the first work item's pull request. */
+const stored = (w: World): PullRequest => (JSON.parse(readFileSync(w.file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest }[] }[] }).repositories[0]!.workItems.find(({ id }) => id === w.first.id)!.pullRequest;
+/** What the line and the build that waits read of the first work item. */
+const line = (w: World) => ({ held: shown(w).held, personHold: shown(w).personHold, heldForPerson: shown(w).heldForPerson, why: w.c.workItem(w.first.id)?.state?.why });
+/** Waits until the first work item's pull request says the sentence in the lists. */
+const says = (w: World, sentence: string) => w.c.until(() => (shown(w).held === sentence ? true : undefined));
+/** Puts the repository on the Owl Chain and names its default branch on GitHub, without which no change of the route takes a merge. */
+function takesMerges({ made: { repo } }: World): void {
+  onOwlChain({ repo }, []);
+  git(repo, "update-ref", "refs/remotes/origin/main", "main");
+  git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+}
+/** Has the daemon read each pull request again, once its answer says the read ended. */
+async function readAgain(w: World, requestId: number): Promise<void> {
+  w.c.send({ type: "readLists", requestId });
+  await w.c.message("done", (m) => m.requestId === requestId);
+}
+/** No merge of the first work item's pull request was asked. */
+const noMerge = (w: World): void => expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([]);
+
+/** The path of the first work item's directory from its worktree's top. */
+const directoryOf = (w: World): string => relative(w.first.worktree, workItemDirectory(w.first.worktree, branchOf(w.first))!);
+
+describe("the wait for the chain (S6)", () => {
+  it("is said from the lists that carry the chain as running to the last one that does, in place of the stored hold, whose wait for the person the line leaves out meanwhile, and in no list after it", async () => {
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    cleanups.push(() => release());
+    const w = await watching((gh) => gh.set("draft-1"), {}, null, true, { roleAdapter: roles({}, { work: () => held }) });
+    await w.c.until(() => (shown(w).personHold === "draft" ? true : undefined));
+    // A commit of code lapses the inspection, so the chain owes a new one, whose session waits for the case.
+    write(w.first.worktree, "feature.txt", "Hello again.\n");
+    commitAll(w.first.worktree, "feat: greet again");
+    expect(await w.c.startChain(w.first.id)).toBe("done");
+    expect(line(w)).toMatchObject({ held: CHAIN_WAIT_SAYS, personHold: undefined });
+    expect(stored(w)).toMatchObject({ personHold: "draft", held: "The pull request is a draft, and Owlery merges none until it is marked ready for review." });
+    release();
+    await w.c.until(() => (["running", undefined].includes(w.c.workItem(w.first.id)?.chain?.state) ? undefined : true));
+    const lists = w.c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter(({ id }) => id === w.first.id) : []));
+    for (const { chain, pullRequest } of lists) expect([chain?.state === "running", pullRequest?.held === CHAIN_WAIT_SAYS], JSON.stringify(chain?.state)).toEqual(chain?.state === "running" ? [true, true] : [false, false]);
+    noMerge(w);
+  });
+});
+
+describe("the wait for the route's commit (S7)", () => {
+  it("is said while a hook refuses the commit of a change that still gives Owlery the merge, and no list says it once the commit stands", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 200 });
+    await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
+    const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
+    mkdirSync(dirname(hook), { recursive: true });
+    standIn(hook, "exit 1");
+    takesMerges(w);
+    expect(await w.c.asked({ type: "changeRoute", requestId: 1, workItemId: w.first.id, route: { route: "whole", destination: "merge" }, grounds: "It grew." })).toEqual({ type: "done", requestId: 1 });
+    await says(w, ROUTE_WAIT_SAYS);
+    // The checks pass meanwhile, so the merge would be asked but for the wait, which the store then says of that read.
+    w.gh.unset("running-1");
+    // A read that falls into a try of the commit finds the worktree busy, so it reads again until one meets the change at rest.
+    let requestId = 2;
+    for (await readAgain(w, requestId); stored(w).held === askedNoneSays("busy"); await readAgain(w, requestId)) requestId += 1;
+    await until(() => (stored(w).held === askedNoneSays("route") ? true : undefined), "the stored sentence of a read that met the change");
+    expect(shown(w).held).toBe(ROUTE_WAIT_SAYS);
+    noMerge(w);
+    rmSync(hook);
+    await w.c.until(() => (shown(w).held !== ROUTE_WAIT_SAYS ? true : undefined));
+    expect(git(w.first.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's change of the work item's route");
+  });
+});
+
+describe("a branch or records that are not where Owlery reads them (S8)", () => {
+  it("names the branch that was renamed with git, as the person's to end, and judges the merge again once it has its name back", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")));
+    const branch = branchOf(w.first);
+    await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
+    git(w.made.repo, "branch", "--move", branch, "renamed-by-hand");
+    w.gh.unset("running-1");
+    await readAgain(w, 1);
+    await says(w, branchGoneSays(branch));
+    expect(line(w)).toMatchObject({ personHold: "branch", heldForPerson: true, why: "merge" });
+    noMerge(w);
+    git(w.made.repo, "branch", "--move", "renamed-by-hand", branch);
+    await readAgain(w, 2);
+    await w.c.until(() => (shown(w).state === "merged" ? true : undefined));
+    expect(shown(w).held).toBeUndefined();
+  });
+
+  // The branch holds commits of its own whose trailers name the work item, and with no directory that says which work item it is the line reads them as another's, so its state is not asked of here.
+  it.each([
+    ["none, moved out of the records", (folder: string, worktree: string): string[] => (git(worktree, "mv", folder, "moved-by-hand"), [])],
+    ["two, a copy beside it", (folder: string, worktree: string): string[] => (cpSync(join(worktree, folder), join(worktree, `${folder}-again`), { recursive: true }), [folder, `${folder}-again`])],
+  ])("says that the head holds no one directory of the work item where it holds %s, as records the person puts right", async (_, moves) => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")));
+    await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
+    const naming = moves(directoryOf(w), w.first.worktree);
+    commitAll(w.first.worktree, "docs: move the records");
+    w.gh.unset("running-1");
+    await readAgain(w, 1);
+    await says(w, headUnplacedSays(branchOf(w.first), naming));
+    expect(line(w)).toMatchObject({ personHold: "record" });
+    noMerge(w);
+  });
+
+  it("says that the routing at the head gives the merge to the person, who gave it to Owlery, as the person's record to put right where the inspection there is cleared and with no such word before that", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")));
+    await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
+    const { worktree } = w.first;
+    const change = (file: string, to: (text: string) => string): void => {
+      const path = join(directoryOf(w), file);
+      write(worktree, path, to(readFileSync(join(worktree, path), "utf8")));
+      commitAll(worktree, `docs: change ${file}`);
+    };
+    const sentence = routedElsewhereSays({ merge: "the person", destination: "open the pull request" });
+    change("routing.md", (text) => text.replace(/^\| Merge \|.*$/mu, "| Merge | the person |"));
+    await readAgain(w, 1);
+    await says(w, sentence);
+    expect(line(w)).toMatchObject({ personHold: undefined, heldForPerson: true });
+    change("inspection.md", (text) => text.replace(/^target: [0-9a-f]+/mu, `target: ${head(worktree)}`));
+    await readAgain(w, 2);
+    await w.c.until(() => (shown(w).personHold === "record" ? true : undefined));
+    expect(line(w)).toMatchObject({ held: sentence, why: "merge" });
+    noMerge(w);
+  });
+});
+
+describe("a read of the merge that did not come through (S9)", () => {
+  it("says that git failed, with its words, and that Owlery reads it again, with no wait for the person, and merges at the next read that comes through", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")));
+    const branch = branchOf(w.first);
+    await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
+    w.gh.unset("running-1");
+    const end = failingGit(w.made.base, `case "$*" in *"refs/heads/${branch}") fails ;; esac`);
+    await readAgain(w, 1);
+    await says(w, `Owlery could not read the clone for the merge, so it does not merge the pull request: fatal: the disk is gone. ${READS_AGAIN}`);
+    expect(line(w)).toMatchObject({ personHold: undefined, heldForPerson: undefined });
+    noMerge(w);
+    end();
+    await readAgain(w, 2);
+    await w.c.until(() => (shown(w).state === "merged" ? true : undefined));
+  });
+
+  it("says that something was under way in the worktree, and asks the merge at the next read once it is over", async () => {
+    const w = await watching((gh) => gh.set("compare-held"), {}, null, true, { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 200 });
+    const { base } = w.made;
+    const [arrived, released] = [join(base, "commit-arrived"), join(base, "commit-released")];
+    const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
+    mkdirSync(dirname(hook), { recursive: true });
+    standIn(hook, `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
+    cleanups.push(() => writeFileSync(released, ""));
+    // The read waits at GitHub's comparison while a commit of Owlery's takes the worktree's turn, so its last look finds the turn taken.
+    await w.c.until(() => (w.callsIn(w.first).some((call) => call.includes("/compare/")) ? true : undefined));
+    takesMerges(w);
+    expect(await w.c.asked({ type: "changeRoute", requestId: 1, workItemId: w.first.id, route: { route: "whole", destination: "merge" }, grounds: "It grew." })).toEqual({ type: "done", requestId: 1 });
+    await until(() => (existsSync(arrived) ? true : undefined), "the commit of the route under way");
+    w.gh.set("compare-released");
+    await until(() => (stored(w).held === askedNoneSays("busy") ? true : undefined), "the stored sentence of a read that met the commit");
+    expect(line(w)).toMatchObject({ held: ROUTE_WAIT_SAYS, personHold: undefined });
+    noMerge(w);
+    writeFileSync(released, "");
+  });
+
+  it("keeps a hold of the person's that the last read to come through left, says after it that the later read failed, and lets both go at the read that finds the hold gone", async () => {
+    const w = await watching((gh) => (gh.set("draft-1"), gh.set("behind", "0")));
+    const draft = "The pull request is a draft, and Owlery merges none until it is marked ready for review.";
+    await says(w, draft);
+    w.gh.set("repo-fails");
+    await readAgain(w, 1);
+    const unread = (words: string): string => `${words}${LAST_READ_FAILED}Owlery merges no pull request while gh repo view does not give the repository's default branch and the merge methods it allows: gh repo view exited with code 1: HTTP 502. ${READS_AGAIN}`;
+    await says(w, unread(draft));
+    // A second failed read says the failure once, and not after itself.
+    await readAgain(w, 2);
+    expect(line(w)).toEqual({ held: unread(draft), personHold: "draft", heldForPerson: true, why: "merge" });
+    // GitHub reads the pull request as no draft any more while the rest of the read still fails, so the hold is not kept.
+    w.gh.unset("draft-1");
+    await readAgain(w, 3);
+    await says(w, unread("").slice(LAST_READ_FAILED.length));
+    expect(line(w)).toMatchObject({ personHold: undefined, heldForPerson: undefined });
+    w.gh.unset("repo-fails");
+    await readAgain(w, 4);
+    await w.c.until(() => (shown(w).state === "merged" ? true : undefined));
+  });
+});

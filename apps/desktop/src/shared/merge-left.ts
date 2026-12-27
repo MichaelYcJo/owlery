@@ -12,6 +12,12 @@ import { holdingStep } from "./finding-step";
 import type { WorkItem } from "./protocol-work-item";
 import { pullRequestOf } from "./work-item-reads";
 
+/** What stands between the hold that the last read to come through left and the sentence of a later read that failed (`daemon/pull-request-watch.ts#withFailedRead`). */
+export const LAST_READ_FAILED = " Owlery's last read of what the merge needs failed, so this is from the read before it: ";
+
+/** The hold's own sentence, without that of a later read that failed, which says nothing of the hold. */
+export const heldBefore = (held: string): string => held.split(LAST_READ_FAILED, 1)[0] ?? held;
+
 /** What a hold of the person's says and how it is told: the line's words; whether it stands whatever the head is, so a push tells nobody again; and what tells two holds of the kind apart, for a kind that can hold for more than one thing. */
 interface Told {
   says: string;
@@ -29,19 +35,22 @@ interface Told {
  * way. For one that waits for the record to be mended it is the reason of the
  * first line that was not read, since a line's number moves with every block
  * above it, and the hold's sentence where the worktree's record has no such
- * line, as where the branch's head alone holds what holds it.
+ * line, as where the branch's head alone holds what holds it. For an hour of
+ * failed reads it is the hour, by its first failed read.
  */
 const HOLDS: Readonly<Record<PersonHold, Told>> = {
-  call: { says: "GitHub did not merge the pull request", standing: false, apart: (_, held) => held },
+  call: { says: "GitHub did not merge the pull request", standing: false, apart: (_, held) => (held === null ? null : heldBefore(held)) },
   base: { says: "The merge of the base is yours", standing: false },
   read: { says: "A heavy decision waits for your read before the merge", standing: false, apart: ({ decisions }) => decisions.find(heavyUnread)?.id ?? null },
-  record: { says: "The merge waits for you to put the work item's records right", standing: false, apart: ({ unread }, held) => refusedLines(unread)[0]?.why ?? held },
+  record: { says: "The merge waits for you to put the work item's records right", standing: false, apart: ({ unread }, held) => refusedLines(unread)[0]?.why ?? (held === null ? null : heldBefore(held)) },
   step: { says: "A step left for you holds the merge", standing: true, apart: ({ steps }) => steps?.find(holdingStep)?.id ?? null },
   into: { says: "Owlery does not merge into the pull request's base", standing: true },
   draft: { says: "The pull request is a draft, so its merge waits for you", standing: true },
   local: { says: "Owlery cannot follow the pull request's base on GitHub", standing: true },
   method: { says: "GitHub allows no merge method on the base", standing: true },
   folder: { says: "The work item's worktree is gone, so the merge is yours", standing: true },
+  branch: { says: "The work item's branch is gone, so the merge is yours", standing: true },
+  unread: { says: "For an hour Owlery could not read what the merge needs", standing: true, apart: ({ pullRequest }) => pullRequest?.unreadSince ?? null },
 };
 
 /** Whether a value is a hold of the person's this build knows, which a store or a daemon of a later build may not give. */

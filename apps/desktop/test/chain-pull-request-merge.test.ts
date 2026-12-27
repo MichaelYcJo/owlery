@@ -540,7 +540,7 @@ describe("the watch's merge of a pull request the person delegated", () => {
     stood.gh.answer("view", viewAt(at));
     stood.gh.answer("repo", repoView("SQUASH"));
     git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
-    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
+    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe("No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.");
     expect(merges(stood.gh)).toEqual([]);
   });
 });

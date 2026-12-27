@@ -26,7 +26,9 @@ import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { localBaseSays } from "../src/daemon/base-bring-up";
 import { VIEW_FIELDS } from "../src/daemon/github";
+import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
 import { changesHeldSays, reviewsArgs } from "../src/daemon/merge-reviews";
+import { READS_AGAIN } from "../src/daemon/pull-request-watch";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { NOW, head } from "./chain-work-item";
 import { HELD, closeOf, heldRelease, latestRelease } from "./held-release";
@@ -87,7 +89,7 @@ describe("the watch's merge of a delegated pull request", () => {
       gh.set("behind", "0");
       gh.set("base-again-1", "main");
     });
-    const says = `The pull request's base on GitHub is now main, and Owlery judged its merge into ${BASE}, so it does not merge it.`;
+    const says = `The pull request's base on GitHub is now main, and Owlery judged its merge into ${BASE}, so it does not merge it. It judges the merge again at its next read.`;
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
     expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([]);
     // The second's merge into the base went in that turn, and the hold is no merge asked, so the next read asks the first's at the same head and checks.
@@ -102,7 +104,7 @@ describe("the watch's merge of a delegated pull request", () => {
       gh.set("behind", "0");
       gh.set("base-again-fails-1");
     });
-    const says = `Owlery could not read the pull request's base again before its merge into ${BASE}, so it does not merge it: gh pr view exited with code 1: HTTP 502.`;
+    const says = `Owlery could not read the pull request's base again before its merge into ${BASE}, so it does not merge it: gh pr view exited with code 1: HTTP 502. ${READS_AGAIN}`;
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
     expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([]);
     w.c.send({ type: "readLists", requestId: 7 });
@@ -175,7 +177,7 @@ describe("the watch's merge of a delegated pull request", () => {
   it("holds the merge with a sentence that names the base where the rules on it do not read, and a press of Merge is refused with that sentence (A2)", async () => {
     const w = await watching((gh) => gh.set("rules", '{"message":"Not Found"}'));
     const says = `Owlery could not read the rules for ${BASE}, so it merges nothing into it: gh api printed no rules Owlery reads.`;
-    for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === says ? true : undefined));
+    for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === `${says} ${READS_AGAIN}` ? true : undefined));
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toEqual({ type: "error", requestId: 1, message: says });
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
   });
@@ -189,7 +191,7 @@ describe("the watch's merge of a delegated pull request", () => {
     const waits = w.c.workItem(w.first.id)?.pullRequest?.heldForPerson;
     w.gh.set("runs", run("completed", "failure"));
     w.c.send({ type: "readLists", requestId: 6 });
-    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === "The workflow check concluded failure on the pull request's head, so Owlery does not merge it." ? true : undefined));
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === "The workflow check concluded failure on the pull request's head, so Owlery does not merge it until that workflow passes there." ? true : undefined));
     expect([waits, w.c.workItem(w.first.id)?.pullRequest?.heldForPerson]).toEqual([undefined, true]);
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
     w.gh.set("runs", run("completed", "success"));
@@ -352,8 +354,8 @@ describe("the watch's merge of a delegated pull request", () => {
 describe("the hold of a release that closes, on the merges a person gave Owlery into its branch (#1739)", () => {
   /** An open release on `release/x` that holds the merges into it, as the read that began its settle left it. */
   const holding = heldRelease({ state: "open", close: closeOf({ pullRequest: null, holdsSince: NOW }) });
-  /** Each hold the lists the client got gave the pull request of the work item, in their order. */
-  const saidOf = (w: Awaited<ReturnType<typeof watching>>, workItemId: number): string[] => w.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.flatMap(({ id, pullRequest }) => (id === workItemId && pullRequest?.held ? [pullRequest.held] : [])) : []));
+  /** Each hold the lists the client got gave the pull request of the work item, in their order, but for the sentence of a merge no read has judged yet. */
+  const saidOf = (w: Awaited<ReturnType<typeof watching>>, workItemId: number): string[] => w.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.flatMap(({ id, pullRequest }) => (id === workItemId && pullRequest?.held && pullRequest.held !== NEXT_READ_SAYS ? [pullRequest.held] : [])) : []));
 
   it("holds each merge with the release's sentence and version, asks GitHub for no review, rule, run or comparison of it, and keeps the hold though the read of the close fails; a press of Merge goes through, and a merge on GitHub is recorded, each with no hold left (A1, A3, A7)", async () => {
     const w = await watching(undefined, {}, holding);

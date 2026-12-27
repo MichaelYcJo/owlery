@@ -40,7 +40,7 @@ describe("whether every run of the head ended and passed (H3)", () => {
 
   it("holds a run that ended without passing, a run no runner took among them, with a sentence that names the workflow and its conclusion", () => {
     for (const conclusion of ["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale", null]) {
-      expect(headRunsOf(answer([run(2, 11, "inspection", "completed", conclusion)])), String(conclusion)).toMatchObject({ ended: false, reason: "failed", why: `The workflow inspection concluded ${conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it.` });
+      expect(headRunsOf(answer([run(2, 11, "inspection", "completed", conclusion)])), String(conclusion)).toMatchObject({ ended: false, reason: "failed", why: `The workflow inspection concluded ${conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it until that workflow passes there.` });
     }
   });
 

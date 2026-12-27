@@ -5,13 +5,15 @@
 // with the pull request where that rewrite was owed and did not go, and, around
 // `chain/pull-request.ts#mergeOwed`, whether the person chose the merge, what
 // of the record the person has still to read or take before it, and what a
-// read does with `mergeOwed`'s answer and the merge it asked before. Each
+// read does with `mergeOwed`'s answer and the merge it asked before, and what
+// a read that failed leaves standing and says, for an hour too. Each
 // function takes what the subject read, and a read it needs only once a check
 // passed as a function it calls after that check, so a read the subject
 // skipped stays skipped. None of them calls git or `gh`, stores, logs or
 // sends a message: the subject keeps each of those acts, and their order.
 import { holdingStep, isFindingStep } from "../shared/finding-step";
 import { heavyUnread, refusedLines } from "../shared/heavy-decision";
+import { LAST_READ_FAILED, heldBefore } from "../shared/merge-left";
 import type { Decision, HeavyRead, LeftStep, Unread } from "../shared/protocol-decisions";
 import type { PersonHold, PullRequest, RecordHold } from "../shared/protocol-github";
 import type { RouteChoice } from "../shared/protocol-route";
@@ -251,8 +253,8 @@ export interface MergeAsk extends Pick<OpenAfter, "personHold"> {
   unread?: MergeCall;
 }
 
-/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null, and with the version of the release that holds the merge, `release`, only where one does, and `personHold` only where the line waits for the person on the hold (`PersonHold`), a call GitHub did not make among them (`merge-end.ts#openAfter`), `heldForPerson` only where a person's act alone ends the hold, with `recordHold` where the record holds the merge; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */
-export type MergeTurn = { holds: string | null; release?: string; personHold?: PersonHold; heldForPerson?: true; recordHold?: RecordHold } | { reads: string };
+/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null, and with the version of the release that holds the merge, `release`, only where one does, and `personHold` only where the line waits for the person on the hold (`PersonHold`), a call GitHub did not make among them (`merge-end.ts#openAfter`), `heldForPerson` only where a person's act alone ends the hold, `readFailed` only where the hold is a read that failed, with `recordHold` where the record holds the merge; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */
+export type MergeTurn = { holds: string | null; release?: string; personHold?: PersonHold; heldForPerson?: true; readFailed?: true; recordHold?: RecordHold } | { reads: string };
 
 /** Whether a merge of the pull request at `url` whose end no read has said still holds the merges into its base, from the work item as the store holds it (`merge-turns.ts#UnreadMerge.stands`): it stands listed and not archived, and does not store that pull request merged or closed. */
 export function unreadStands(item: { archivedAt: number | null; pullRequest: Pick<PullRequest, "state" | "url"> | null } | undefined, url: string): boolean {
@@ -270,8 +272,86 @@ export function unreadStands(item: { archivedAt: number | null; pullRequest: Pic
  * head or the checks change; and otherwise it reads for the merge.
  */
 export function mergeTurn(owed: MergeOwed, head: string, viewed: Pick<PullRequest, "list" | "listCount">, earlier: MergeAsk | undefined): MergeTurn {
-  if (owed.owed === false) return { holds: owed.why, ...(owed.tip === true || owed.release === undefined ? {} : { release: owed.release }), ...(owed.tip === true || owed.personHold === undefined ? {} : { personHold: owed.personHold }), ...(owed.tip === true || owed.heldForPerson === undefined ? {} : { heldForPerson: owed.heldForPerson }), ...(owed.tip === true || owed.recordHold === undefined ? {} : { recordHold: owed.recordHold }) };
+  if (owed.owed === false) return { holds: owed.why, ...(owed.tip === true || owed.release === undefined ? {} : { release: owed.release }), ...(owed.tip === true || owed.personHold === undefined ? {} : { personHold: owed.personHold }), ...(owed.tip === true || owed.heldForPerson === undefined ? {} : { heldForPerson: owed.heldForPerson }), ...(owed.tip === true || owed.readFailed === undefined ? {} : { readFailed: owed.readFailed }), ...(owed.tip === true || owed.recordHold === undefined ? {} : { recordHold: owed.recordHold }) };
   const asks = asksAt(head, viewed);
   if (earlier?.asked === asks) return { holds: earlier.held, ...(earlier.personHold === undefined ? {} : { personHold: earlier.personHold }) };
   return { reads: asks };
+}
+
+/** A pull request a read of the watch gave, with the hold on its merge: the sentence, and of the rest only what the hold gives (`chain/pull-request.ts#MergeOwed`). */
+export function withHold(read: PullRequest, hold: { why: string; changes?: (string | null)[]; release?: string; personHold?: PersonHold; heldForPerson?: true; recordHold?: RecordHold }): PullRequest {
+  const { why, changes, release, personHold, heldForPerson, recordHold } = hold;
+  return { ...read, held: why, ...(changes === undefined ? {} : { changesHold: changes }), ...(release === undefined ? {} : { releaseHold: release }), ...(personHold === undefined ? {} : { personHold }), ...(heldForPerson === undefined ? {} : { heldForPerson }), ...(recordHold === undefined ? {} : { recordHold }) };
+}
+
+/**
+ * How a read of the watch ended for a merge the person gave Owlery (H7 of
+ * #2016): it judged the merge, whatever it answered; it judged none and failed
+ * at nothing, as where the worktree was busy or a change of the route waits
+ * for its commit; or `gh` or git failed or gave an answer that does not read,
+ * with `why` as a sentence, or null where the pull request's `failure` says
+ * it, and in `past` the holds of the person's that this read found ended
+ * before it failed.
+ */
+export type ReadCame = { is: "judged" } | { is: "neither" } | { is: "failed"; why: string | null; past: readonly PersonHold[] };
+
+/** What the hold of a read that failed ends with. */
+export const READS_AGAIN = "Owlery reads it again at its next read of the pull request.";
+
+/** What a read of the watch made of a merge: the pull request to store, and how the read ended for the merge (`ReadCame`). */
+export interface MergeRead {
+  read: PullRequest;
+  came: ReadCame;
+}
+
+/** A read that judged the merge. */
+export const judgedAs = (read: PullRequest): MergeRead => ({ read, came: { is: "judged" } });
+
+/** A read that judged no merge and failed at nothing, with the sentence that says why (`merge-waits.ts#askedNoneSays`). */
+export const askedNone = (read: PullRequest, why: string): MergeRead => ({ read: { ...read, held: why }, came: { is: "neither" } });
+
+/** A read of the merge that failed, with its sentence and the hold it leaves, after it found the worktree's folder standing, and the branch too but where `past` leaves that out. */
+export const failedAs = (read: PullRequest, hold: Parameters<typeof withHold>[1], past: readonly PersonHold[] = ["folder", "branch"]): MergeRead => ({ read: withHold(read, { ...hold, why: `${hold.why} ${READS_AGAIN}` }), came: { is: "failed", why: hold.why, past } });
+
+/** Whether the hold the last read to come through left is still the line's after a read that failed, given what that read learnt of the pull request before it failed: a request for changes, or a hold of the person's that nothing the read gave ends. A merge GitHub refused and a conflict were found at a head, so another head ends them. */
+function holdKept(before: PullRequest, read: PullRequest, past: readonly PersonHold[]): boolean {
+  if ((before.changesHold ?? []).length > 0) return true;
+  const { personHold } = before;
+  if (personHold === undefined || personHold === "unread" || past.includes(personHold)) return false;
+  if (personHold === "draft") return read.draft !== false;
+  if (personHold === "call" || personHold === "base") return read.head === before.head && read.base === before.base;
+  return !(personHold === "into" || personHold === "local" || personHold === "method") || read.base === before.base;
+}
+
+/** The sentence of a merge whose reads have failed since `since`, for an hour at least, at `now`: how long, the last failure's own words where the pull request's `failure` does not say them, and what ends it. */
+export function unreadHourSays(since: number, now: number, why: string | null): string {
+  const hours = Math.floor((now - since) / 3_600_000);
+  return `For ${hours > 1 ? `${String(hours)} hours` : "an hour"} Owlery could not read what the merge needs, so it does not merge the pull request.${why === null ? "" : ` ${why}`} Owlery goes on reading, and judges the merge at the first read that comes through. Where the reads fail for something on this Mac, such as GitHub's CLI being signed out, put that right, or merge the pull request on GitHub yourself.`;
+}
+
+/** The pull request to store after a read that judged no merge and failed at nothing: with the hold of an hour of failed reads that the stored one carries, which only a read that judges the merge ends, and otherwise as the read gave it. */
+export function withNoJudgment(before: PullRequest, read: PullRequest): PullRequest {
+  return before.personHold !== "unread" || before.unreadSince === undefined ? read : { ...withHold(read, { why: before.held ?? "", personHold: "unread", heldForPerson: true }), unreadSince: before.unreadSince };
+}
+
+/**
+ * The pull request to store after a read that failed (`ReadCame`), `before`
+ * being the stored one and `read` what the read gave. A hold the last read to
+ * come through left keeps its place (`holdKept`), with the failure said after
+ * it (`merge-left.ts#LAST_READ_FAILED`), since the line waits for the person
+ * already. Otherwise `hour` says that the reads have failed for an hour: the
+ * hold is then `unread`, the person's, where the inspection reads cleared,
+ * and the sentence with no such value before that. With neither, the read
+ * stands as it was given.
+ */
+export function withFailedRead(before: PullRequest, read: PullRequest, { why, past }: Extract<ReadCame, { is: "failed" }>, hour: { since: number; now: number; cleared: boolean } | null): PullRequest {
+  if (holdKept(before, read, past)) {
+    // A call of `gh pr view` that failed left everything of the read before it, and says so in `failure`.
+    if (why === null) return read;
+    const { held, changesHold, personHold, heldForPerson, recordHold } = before;
+    return withHold(read, { why: `${heldBefore(held ?? "")}${LAST_READ_FAILED}${why} ${READS_AGAIN}`, changes: changesHold, personHold, heldForPerson, recordHold });
+  }
+  if (hour === null) return read;
+  const { held: _, changesHold: __, releaseHold: ___, personHold: ____, unreadSince: _____, recordHold: ______, ...rest } = read;
+  return { ...rest, held: unreadHourSays(hour.since, hour.now, why), ...(hour.cleared ? { personHold: "unread" as const, unreadSince: hour.since } : {}), heldForPerson: true };
 }

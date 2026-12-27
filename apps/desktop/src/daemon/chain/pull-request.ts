@@ -56,8 +56,8 @@ export interface MergeReads {
   tip: BaseTip;
 }
 
-/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it, `release`, the version of the release whose close holds the merge, only where it does (`release-hold.ts`), `personHold`, only where the hold is one the line waits for the person on (`PersonHold`), `heldForPerson`, only where a person's act alone ends the hold (`PullRequest.heldForPerson`), `recordHold`, where the work item's record holds it, and `tip`, only where the head lacks commits of the base's tip and nothing judged before the tip holds the merge, so the watch asks the bring-up of the branch to its base (`daemon-bring-up.ts`, #683 *Scope* item 4) without reading the sentence; or, where `reads` was not given, that the merge waits on `MergeReads`, being owed on every other condition or held only on a needed check GitHub does not list, or on both, for a pull request in conflict with its base. */
-export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[]; release?: string; personHold?: PersonHold; heldForPerson?: true; recordHold?: RecordHold; tip?: undefined } | { owed: false; why: string; tip: true } | { owed: "read" };
+/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it, `readFailed`, only where the hold is a read of GitHub or of git that failed or gave no answer that reads, so the merge was not judged (`read-failures.ts`), `release`, the version of the release whose close holds the merge, only where it does (`release-hold.ts`), `personHold`, only where the hold is one the line waits for the person on (`PersonHold`), `heldForPerson`, only where a person's act alone ends the hold (`PullRequest.heldForPerson`), `recordHold`, where the work item's record holds it, and `tip`, only where the head lacks commits of the base's tip and nothing judged before the tip holds the merge, so the watch asks the bring-up of the branch to its base (`daemon-bring-up.ts`, #683 *Scope* item 4) without reading the sentence; or, where `reads` was not given, that the merge waits on `MergeReads`, being owed on every other condition or held only on a needed check GitHub does not list, or on both, for a pull request in conflict with its base. */
+export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[]; readFailed?: true; release?: string; personHold?: PersonHold; heldForPerson?: true; recordHold?: RecordHold; tip?: undefined } | { owed: false; why: string; tip: true } | { owed: "read" };
 
 /**
  * Whether the watch owes a pull request Owlery's merge (`docs/aicd.md` *What
@@ -74,18 +74,21 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * the branch's head the daemon read, the inspection the daemon reads at that
  * head, the patterns of the branches the person merges
  * (`daemon-repositories.ts#RepositoriesSubject.personMergesOf`), what `github.ts#repositoryFacts` gave, or
- * null where it gave nothing, and what the watch read of GitHub for the merge
+ * null where it gave nothing, with why in `factsUnread`, and what the watch read of GitHub for the merge
  * (`MergeReads`), or null where it has not read it yet. Where the routing
  * delegates no merge or the pull request is not open, nothing was asked of
  * Owlery and `why` is null, so an edit of `routing.md` can take the merge
- * away. Otherwise it owes the merge only where the person chose
+ * away, which the watch says where the person chose the merge
+ * (`merge-waits.ts#routedElsewhereSays`). Otherwise it owes the merge only where the person chose
  * it, since any session on the branch can write the routing, so an edit of
  * the routing never grants a merge; the pull request's base is the base the
  * person chose, since a round's record, a pane's `gh pr create --base` or a
  * `gh pr edit --base` can name another; the base passes `mergesInto`
  * against GitHub's default branch, which the
  * merge is made against; the pull request is no draft; its head is the
- * branch's head the daemon read; the inspection is cleared there; the head is
+ * branch's head the daemon read; the inspection is cleared there, and where
+ * that head holds no one directory of the work item on a pull request Owlery has
+ * sent a cleared inspection with, `unplaced` says so as the record's hold; the head is
  * `pushed`, the commit Owlery last sent with the pull request's body, so
  * the body carries that inspection (`bodyUnwrittenSays`, judged before the
  * checks); the check the work item's stored base or the pull request's base
@@ -168,6 +171,10 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * moment after it and the read between them is marked too. A hold on an
  * inspection not cleared is not marked, since the line then reads no cleared
  * inspection, or reads one newer than this read, and the next read judges it.
+ * A hold on a read that failed says so in `readFailed`: the repository's facts,
+ * a base's `Test runner` that git could not read, whether the check `inspection`
+ * judged, the reviews, the rules, the comparison with the base and the workflow
+ * runs.
  */
 export function mergeOwed(given: {
   merge: RouteRows["merge"];
@@ -178,6 +185,8 @@ export function mergeOwed(given: {
   unnamedBase?: string;
   pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list" | "mergeState" | "inspectionCheck" | "testRunner"> & { base: string; draft: boolean; inspected: boolean };
   head: string;
+  /** Why the branch's head holds no one directory of the work item (`merge-waits.ts#headUnplacedSays`), only where it holds none or more than one. */
+  unplaced?: string;
   /** Whether the branch's head is or holds the pull request's: where they differ, GitHub then has still to take the branch's, and otherwise its head is a commit made elsewhere, which nothing here brings into the branch. */
   ahead: boolean;
   /** The stored pull request's `pushed`, after the read's rewrite of the body. */
@@ -187,6 +196,8 @@ export function mergeOwed(given: {
   testRunner: BaseTestRunner;
   personMerges: readonly string[];
   facts: RepositoryFacts | null;
+  /** Why `facts` were not read, as the end of a sentence with no full stop. */
+  factsUnread?: string;
   unread: UnreadCounts;
   /** The hold of a release's close on the merges into the pull request's base, as the store holds it when this is asked, or null where none holds them. */
   releaseHold: MergeHold | null;
@@ -197,24 +208,27 @@ export function mergeOwed(given: {
   const cleared = given.inspection?.state === "cleared";
   // Who ends a hold: `itself`, the `person`, or the person by the hold named, which the line waits on once the inspection is cleared.
   const held = (why: string, ends: "person" | "itself" | Extract<PersonHold, "into" | "draft" | "local" | "method">): { owed: false; why: string; personHold?: PersonHold; heldForPerson?: true } => ({ owed: false, why, ...(ends === "itself" || ends === "person" || !cleared ? {} : { personHold: ends }), ...(ends === "itself" ? {} : { heldForPerson: true as const }) });
+  // A read that failed, which a later one can end, and which the watch counts (`read-failures.ts`).
+  const unread = (why: string, ends: "person" | "itself" = "itself"): MergeOwed => ({ ...held(why, ends), readFailed: true });
   if (!given.chosen) return held("The routing answers Merge Owlery, and the person did not choose the merge for this work item in Owlery's window, so Owlery does not merge it.", "person");
   if (given.unnamedBase !== undefined) return held(`Owlery cannot tell how GitHub names the base the person chose the merge into, as ${given.unnamedBase.replace(/\.+$/u, "")}. It judges the merge again once git names one remote for it.`, "local");
-  if (given.chosenBase === null) return held(`The pull request merges into ${pullRequest.base}, and the work item stores no base the person chose the merge into, so Owlery does not merge it.`, "into");
-  if (pullRequest.base !== given.chosenBase) return held(`The pull request merges into ${pullRequest.base}, and the person chose the merge into ${given.chosenBase} in Owlery's window, so Owlery does not merge it.`, "into");
-  if (facts === null) return held("Owlery merges no pull request while gh repo view does not give the repository's default branch and the merge methods it allows.", "itself");
+  if (given.chosenBase === null) return held(`The pull request merges into ${pullRequest.base}, and the work item stores no base the person chose the merge into, so Owlery leaves that merge to you.`, "into");
+  if (pullRequest.base !== given.chosenBase) return held(`The pull request merges into ${pullRequest.base}, and the person chose the merge into ${given.chosenBase} in Owlery's window, so Owlery does not merge it until it merges into that base.`, "into");
+  if (facts === null) return unread(`Owlery merges no pull request while gh repo view does not give the repository's default branch and the merge methods it allows${given.factsUnread === undefined ? "" : `: ${given.factsUnread}`}.`);
   if (!mergesInto(pullRequest.base, false, given.personMerges, facts.defaultBranch)) {
-    if (pullRequest.base === facts.defaultBranch) return held(`Owlery never merges into ${pullRequest.base}, the repository's default branch.`, "into");
+    if (pullRequest.base === facts.defaultBranch) return held(`Owlery never merges into ${pullRequest.base}, the repository's default branch, so that merge is left to you.`, "into");
     const matching = given.personMerges.filter((pattern) => matchesBranch(pullRequest.base, pattern, facts.defaultBranch));
-    return held(`Owlery never merges into ${pullRequest.base}, which matches ${matching.join(", ")} of the branches you merge.`, "into");
+    return held(`Owlery never merges into ${pullRequest.base}, which matches ${matching.join(", ")} of the branches you merge, so that merge is left to you.`, "into");
   }
-  if (pullRequest.draft) return held("The pull request is a draft, and Owlery merges none.", "draft");
-  if (pullRequest.head !== given.head) return held(`The pull request's head ${pullRequest.head.slice(0, 7)} is not the branch's head ${given.head.slice(0, 7)}, so Owlery does not merge it.`, given.head === given.pushed && given.ahead ? "itself" : "person");
-  if (!cleared) return held("No inspection is cleared at the pull request's head, so Owlery does not merge it.", "itself");
+  if (pullRequest.draft) return held("The pull request is a draft, and Owlery merges none until it is marked ready for review.", "draft");
+  if (pullRequest.head !== given.head) return held(`The pull request's head ${pullRequest.head.slice(0, 7)} is not the branch's head ${given.head.slice(0, 7)}, so Owlery does not merge it until the two are one commit.`, given.head === given.pushed && given.ahead ? "itself" : "person");
+  if (!cleared && given.unplaced !== undefined && given.pushed !== "") return { owed: false, why: given.unplaced, personHold: "record" };
+  if (!cleared) return held("No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.", "itself");
   if (pullRequest.head !== given.pushed) return held(bodyUnwrittenSays, "itself");
   const conflicts = githubSays(pullRequest.mergeState) === "conflict";
   // The hold of a check GitHub does not list for a pull request in conflict with its base, judged after the base's tip.
   let missing: string | null = null;
-  if (given.testRunner.is === "unreadable") return held(given.testRunner.says, "person");
+  if (given.testRunner.is === "unreadable") return given.testRunner.differ === true ? held(given.testRunner.says, "person") : unread(given.testRunner.says, "person");
   if (given.testRunner.is === "named") {
     const { name } = given.testRunner;
     const state = pullRequest.testRunner?.name === name ? pullRequest.testRunner.state : "absent";
@@ -223,11 +237,11 @@ export function mergeOwed(given: {
   }
   if (pullRequest.checks === "pending") return held("A check on the pull request's head still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.", "itself");
   const failed = pullRequest.list.find((check) => check.state === "failed");
-  if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the pull request's head, so Owlery does not merge it.`, "person");
+  if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the pull request's head, so Owlery does not merge it until that check passes.`, "person");
   if (pullRequest.checks !== "passed" || !pullRequest.inspected) {
-    if (pullRequest.inspectionCheck?.state === "neutral") return held(`The check ${INSPECTION_CHECK} on the pull request's head judged nothing, as a draft's or a hotfix branch's result does, so Owlery does not merge it.`, "person");
-    if (pullRequest.inspectionCheck?.state === "passed") return held(`Owlery could not read from GitHub whether the check ${INSPECTION_CHECK} on the pull request's head judged the work, so it does not merge it until a later read does.`, "itself");
-    const says = `GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the pull request's head, so Owlery does not merge it.`;
+    if (pullRequest.inspectionCheck?.state === "neutral") return held(`The check ${INSPECTION_CHECK} on the pull request's head judged nothing, as a draft's or a hotfix branch's result does, so Owlery does not merge it until a run of it judges the work.`, "person");
+    if (pullRequest.inspectionCheck?.state === "passed") return unread(`Owlery could not read from GitHub whether the check ${INSPECTION_CHECK} on the pull request's head judged the work, so it does not merge it until a later read does.`);
+    const says = `GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the pull request's head, so Owlery does not merge it until one does.`;
     if (pullRequest.inspectionCheck !== undefined || !conflicts) return held(says, "person");
     missing ??= says;
   }
@@ -239,10 +253,10 @@ export function mergeOwed(given: {
   if (given.releaseHold !== null) return { owed: false, why: given.releaseHold.says, release: given.releaseHold.release, ...(given.releaseHold.heldForPerson === undefined ? {} : { heldForPerson: given.releaseHold.heldForPerson }) };
   const { reads } = given;
   if (reads === null) return { owed: "read" };
-  if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? { owed: false, why: reads.reviews.why, changes: reads.reviews.changes } : held(reads.reviews.why, "itself");
-  if (reads.method.method === null) return held(reads.method.why, reads.method.disallowed === true ? "method" : "itself");
-  if (!reads.tip.holds) return reads.tip.behind === null ? held(reads.tip.why, "itself") : { owed: false, why: reads.tip.why, tip: true };
+  if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? { owed: false, why: reads.reviews.why, changes: reads.reviews.changes } : unread(reads.reviews.why);
+  if (reads.method.method === null) return reads.method.disallowed === true ? held(`${reads.method.why} Allow one on GitHub, and Owlery judges the merge again.`, "method") : unread(reads.method.why);
+  if (!reads.tip.holds) return reads.tip.behind === null ? unread(reads.tip.why) : { owed: false, why: reads.tip.why, tip: true };
   if (missing !== null) return held(missing, "person");
-  if (!reads.runs.ended) return held(reads.runs.why, reads.runs.reason === "failed" ? "person" : "itself");
+  if (!reads.runs.ended) return reads.runs.reason === "unread" ? unread(reads.runs.why) : held(reads.runs.why, reads.runs.reason === "failed" ? "person" : "itself");
   return { owed: true, method: reads.method.method };
 }

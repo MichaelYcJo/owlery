@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { heavyUnreadSays, recordHoldOf, recordRefusedSays } from "../src/daemon/chain/says";
+import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import { HEAVY_READS_FILE, HeavyReads, holdShown } from "../src/daemon/heavy-reads";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -95,6 +96,13 @@ describe("the hold on an unread heavy decision as the lists carry it (H5, S22)",
   /** The hold as the store keeps it, whose sentence is as old as the last read of GitHub. */
   const RECORDED: PullRequest = { ...PULL, personHold: "read", held: "An old sentence.", recordHold: {} };
   const of = (more: Partial<Parameters<typeof holdShown>[1]> = {}): Parameters<typeof holdShown>[1] => ({ decisions: [], steps: [], unread: [], ...more });
+
+  it("says after the hold as the store has it now what the last read that failed said, and says nothing of it once the hold is over (#2016, S9)", () => {
+    const failed = `${LAST_READ_FAILED}git failed.`;
+    const kept: PullRequest = { ...RECORDED, held: `An old sentence.${failed}` };
+    expect(holdShown(kept, of({ decisions: [heavy(1, { read: false })] }))).toEqual({ ...PULL, personHold: "read", held: `${heavyUnreadSays({ heavy: 1, steps: 0 })}${failed}` });
+    expect(holdShown(kept, of())).toEqual(PULL);
+  });
 
   it("carries the hold and its sentence while one stands unread, and neither once each is read or no longer stands as made", () => {
     expect(holdShown(RECORDED, of({ decisions: [heavy(1, { read: true }), heavy(2, { read: false })] }))).toEqual({ ...PULL, personHold: "read", held: heavyUnreadSays({ heavy: 1, steps: 0 }) });

@@ -123,7 +123,7 @@ async function started(given: Given = {}) {
 }
 
 /** The hold of a pull request for which GitHub lists no check. */
-const NO_CHECK = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it.";
+const NO_CHECK = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it until one does.";
 
 /** The holds of the taking and the waiting work item, as the client given holds them. */
 const holds = (s: Awaited<ReturnType<typeof started>>, of = s.c): (string | null | undefined)[] => [s.a, s.w].map(({ id }) => of.workItem(id)?.pullRequest?.held);

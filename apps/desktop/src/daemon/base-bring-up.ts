@@ -40,8 +40,8 @@ export interface TipReads {
   rests: boolean;
 }
 
-/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; the sentence the pull request carries in `held` meanwhile; and `personHold` only where that sentence is one the person ends (`PullRequest.personHold`), and `heldForPerson` only where nothing merges the base until a person acts, but for a conflict of the base (`PullRequest.heldForPerson`). */
-export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base" | "local">; heldForPerson?: true };
+/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; the sentence the pull request carries in `held` meanwhile; and `personHold` only where that sentence is one the person ends (`PullRequest.personHold`), and `heldForPerson` only where nothing merges the base until a person acts, but for a conflict of the base (`PullRequest.heldForPerson`), and `readFailed` only where git did not give what the hold is judged by (`read-failures.ts`). */
+export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base" | "local">; heldForPerson?: true; readFailed?: true };
 
 /** What marks a hold on a base Owlery cannot follow on GitHub, one that is a branch of this clone or that the clone holds no branch of, for the line and for a build that waits. */
 export const LOCAL_BASE = { personHold: "local", heldForPerson: true } as const satisfies Partial<BringUp>;
@@ -311,11 +311,11 @@ export function bringUpOf(reads: TipReads): BringUp {
   const { base, tipSays, test } = reads;
   if (test?.merges === false) {
     if (!reads.hands) return conflictHold(base, test.paths);
-    if (reads.hands !== true) return { merges: false, held: `${stopsInConflict(base, test.paths)}. Owlery could not read whether that merge goes to the work item's crafter, so it merged nothing and asks again at a later read: ${reads.hands.unread.replace(/\.+$/u, "")}.` };
+    if (reads.hands !== true) return { merges: false, held: `${stopsInConflict(base, test.paths)}. Owlery could not read whether that merge goes to the work item's crafter, so it merged nothing and asks again at a later read: ${reads.hands.unread.replace(/\.+$/u, "")}.`, readFailed: true };
     return reads.rests ? { merges: false, held: limitHoldsSays(base, test.paths) } : { merges: true, held: tipSays };
   }
-  if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why) };
+  if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why), readFailed: true };
   if (reads.local) return { merges: false, held: `${tipSays} ${localBaseSays(base)}`, ...LOCAL_BASE };
-  if (reads.fetchFailed !== null) return { merges: false, held: `${tipSays} ${fetchFailedSays(base, reads.fetchFailed)}` };
+  if (reads.fetchFailed !== null) return { merges: false, held: `${tipSays} ${fetchFailedSays(base, reads.fetchFailed)}`, readFailed: true };
   return { merges: reads.lacks && test?.merges === true, held: tipSays };
 }

@@ -93,7 +93,7 @@ describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
     await w.c.until(() => (w.c.workItem(w.item.id)?.decisions?.some(({ says, heavy }) => says === TASKS && heavy !== null) ? true : undefined));
     // The commit moved the head, where no inspection is cleared, so the read after that asks no merge either.
     await w.c.asked({ type: "readLists", requestId: 9 });
-    await w.says("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
+    await w.says("No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.");
     expect([w.merges(), told(w.item, w.from).commits]).toEqual([[], [TOLD]]);
   });
 

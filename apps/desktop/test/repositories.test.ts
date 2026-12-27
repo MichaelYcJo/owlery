@@ -397,13 +397,21 @@ describe("RepositoryStore", () => {
       store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", recordHold: kept } });
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest?.recordHold).toEqual(kept);
     }
-    for (const personHold of ["base", "read", "record", "step", "into", "draft", "local", "method", "folder", "call"] as const) {
+    for (const personHold of ["base", "read", "record", "step", "into", "draft", "local", "method", "folder", "branch", "unread", "call"] as const) {
       expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold } })).toBe(true);
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });
     }
     const path = join(dir, "repositories.json");
     // The mark of a hold only a person's act ends (#2017, round 2), and any other value there, which is none.
     expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", heldForPerson: true } })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold: "call", heldForPerson: true });
+    // The time of the first failed read of an hour stands beside `unread` alone, and a value there that is no time is none (#2016, H7).
+    const hour = { ...pullRequest, personHold: "unread", unreadSince: 7 } as const;
+    expect(store.setWorkItem(item.id, { pullRequest: hour })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(hour);
+    writeFileSync(path, readFileSync(path, "utf8").replace('"unreadSince":7', '"unreadSince":"later"'));
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold: "unread" });
+    expect(store.setWorkItem(item.id, { pullRequest: { ...hour, personHold: "call", heldForPerson: true } })).toBe(true);
     expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold: "call", heldForPerson: true });
     writeFileSync(path, readFileSync(path, "utf8").replace('"heldForPerson":true', '"heldForPerson":"later"'));
     writeFileSync(path, readFileSync(path, "utf8").replace('"personHold":"call"', '"personHold":"later"'));

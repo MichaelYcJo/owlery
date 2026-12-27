@@ -3,7 +3,7 @@
 // #1641's M12), from two lists of the daemon: one for one refusal. The words
 // of the line stand in `view-line-state.test.ts`.
 import { describe, expect, it } from "vitest";
-import { mergeLeftNotifications, mergeLeftSays } from "../src/shared/merge-left";
+import { LAST_READ_FAILED, mergeLeftNotifications, mergeLeftSays } from "../src/shared/merge-left";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -68,7 +68,22 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(OPEN, refused(9, "No line."), refused(12, "No line."), OPEN, refused(12, "No line."), OPEN, refused(12, "A fence."))).toEqual([[says], [], [], [], [], [says]]);
   });
 
-  it.each(["into", "draft", "local", "method", "folder"] as const)("is raised once for the hold %s, whatever the head, over a push, a check, and the hold gone and back, and again only for another reason (#2016, S3)", (personHold) => {
+  it("is raised once for an hour of failed reads, whatever the head, over another daemon's lists, and again for the next hour alone (#2016, S21)", () => {
+    const hour = (unreadSince: number, more: Partial<PullRequest> = {}) => on({ personHold: "unread", unreadSince, heldForPerson: true, held: "For an hour.", ...more });
+    const says = { ...CALL_SAYS, body: "For an hour Owlery could not read what the merge needs" };
+    expect(run(OPEN, hour(5), hour(5, { held: "For 2 hours." }), hour(5, { head: "9".repeat(40) }), OPEN, hour(5), OPEN, hour(9))).toEqual([[says], [], [], [], [], [], [says]]);
+    expect(run(hour(5), hour(5))).toEqual([[]]);
+  });
+
+  it("reads a hold as the same one where a later read failed and says so after it (#2016, S9)", () => {
+    const failed = `${LAST_READ_FAILED}no.`;
+    for (const personHold of ["call", "record"] as const) {
+      const held = on({ personHold, held: "The hold." });
+      expect(run(OPEN, held, OPEN, on({ personHold, held: `The hold.${failed}` })).map((each) => each.length), personHold).toEqual([1, 0, 0]);
+    }
+  });
+
+  it.each(["into", "draft", "local", "method", "folder", "branch"] as const)("is raised once for the hold %s, whatever the head, over a push, a check, and the hold gone and back, and again only for another reason (#2016, S3)", (personHold) => {
     const holds = (head: string) => on({ personHold, heldForPerson: true, held: "A hold.", head });
     const [first, pushed] = [holds(HEAD), holds("9".repeat(40))];
     const says = { ...CALL_SAYS, body: mergeLeftSays(first.pullRequest) };

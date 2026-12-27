@@ -108,7 +108,7 @@ const delegatedWork = world(delegatedCleared);
  * `took-<number>` stands, and fails though it merged where `cut-<number>`
  * stands, and where `lost-<number>` stands each `pr view` of the number fails
  * from then on, until `view-fails-<number>` is taken away. `repo view` gives every method allowed and merge as the
- * person's default; the rules on a branch allow a squash alone, or say what
+ * person's default, or fails with exit 1 while `repo-fails` stands; the rules on a branch allow a squash alone, or say what
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
  * many as went through `pr merge`, as GitHub's base moves with each merge;
@@ -136,7 +136,7 @@ function mergeGh(base: string) {
       'h=0; f=0; if [ "$1 $2" = "pr view" ]; then n=${3##*/}; if [ -e "$d/view-held-$n" ]; then h=1; fi; if [ -e "$d/view-fails-$n" ]; then f=1; fi; fi',
       'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
       'case "$1 $2" in',
-      '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
+      '  "repo view") if [ -e "$d/repo-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
       '  "pr view") n=${3##*/}',
       '    if [ "$5" = baseRefName ]; then',
       '      if [ -e "$d/base-again-held" ]; then while [ ! -e "$d/base-again-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
@@ -211,6 +211,18 @@ export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void 
   /** The calls the stand-in noted in the worktree of the work item given, each without the folder's name. */
   const callsIn = (item: { worktree: string }): string[] => gh.calls().flatMap((line) => (line.startsWith(`${basename(item.worktree)} `) ? [line.slice(basename(item.worktree).length + 1)] : []));
   return { ...stood, ...started, c, first, second, callsIn };
+}
+
+/** Puts a `git` before the real one on the process's `PATH`, until the end given is called: it runs `before`, lines of the shell that call `fails` where the command is to fail with git's words for a disk that is gone, and hands every other command to the real one, whose path it gives as `$real`. */
+export function failingGit(base: string, before: string): () => void {
+  const bin = join(base, "failing-bin");
+  const path = process.env.PATH ?? "";
+  mkdirSync(bin);
+  standIn(join(bin, "git"), `real=$(PATH='${path}' command -v git)\nfails() { echo "fatal: the disk is gone" >&2; exit 128; }\n${before}\nexec "$real" "$@"`);
+  process.env.PATH = `${bin}:${path}`;
+  const end = (): void => void (process.env.PATH = path);
+  cleanups.push(end);
+  return end;
 }
 
 /** The read of the pull request's base again, the last read of GitHub before its merge, as the stand-in notes it. */

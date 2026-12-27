@@ -185,7 +185,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     // The first holds the turn, the base moves, and its start is refused: the turn is free for the second.
     baseMoved(w.made, w.remote, { "later.txt": "Later work\n" });
     refusing = true;
-    expect(await onTip(w)).toEqual({ merges: false, held: "refused", heldForPerson: true });
+    expect(await onTip(w)).toEqual({ merges: false, held: `${TIP} refused`, heldForPerson: true });
     expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: true, held: TIP });
   });
 
@@ -211,7 +211,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect((await onTip(w, STORED_BASE, main, 6)).merges).toBe(true);
     // A turn found freed stays free, though no start followed and its holder stands again.
     stored.set(6, { ...holding(6), archivedAt: NOW });
-    expect(await onTip(w, STORED_BASE, main, 7)).toEqual({ merges: false, held: "refused", heldForPerson: true });
+    expect(await onTip(w, STORED_BASE, main, 7)).toEqual({ merges: false, held: `${TIP} refused`, heldForPerson: true });
     stored.set(6, holding(6));
     expect((await onTip(w, STORED_BASE, main, 8)).merges).toBe(true);
     expect(started.map(([id]) => id)).toEqual([1, 2, 3, 4, 5, 6, 8]);
@@ -530,7 +530,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     lacksOne(gh, at);
     const c = await client(await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
     await c.message("ready");
-    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe(`Owlery never merges into ${BASE}, which matches release/* of the branches you merge.`);
+    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe(`Owlery never merges into ${BASE}, which matches release/* of the branches you merge, so that merge is left to you.`);
     expect([head(a.worktree), c.workItem(a.id)?.chain ?? null, pushedHead(stood)]).toEqual([at, null, null]);
   });
 

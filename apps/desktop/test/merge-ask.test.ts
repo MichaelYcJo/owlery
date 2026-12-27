@@ -141,7 +141,7 @@ describe("what the daemon holds of a merge, judged again as the last thing befor
       heavyUnreadSays({ heavy: 1, steps: 0 }),
       "read",
     ],
-    ["the person took the base for merges of their own", (w) => w.c.asked({ type: "setRepository", requestId: 1, id: 1, personMerges: ["release/*"] }), "Owlery never merges into release/x, which matches release/* of the branches you merge.", "into"],
+    ["the person took the base for merges of their own", (w) => w.c.asked({ type: "setRepository", requestId: 1, id: 1, personMerges: ["release/*"] }), "Owlery never merges into release/x, which matches release/* of the branches you merge, so that merge is left to you.", "into"],
   ])("asks no merge of the watch, and says why, where %s while GitHub answered the look's own read of the base, and the head did not move", async (_what, meanwhile, says, personHold) => {
     const w = await looking("base-again-held", "running-2");
     await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));

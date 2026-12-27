@@ -16,10 +16,11 @@
 import { describe, expect, it } from "vitest";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { Decision, LeftStep } from "../src/shared/protocol-decisions";
-import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
+import { LAST_READ_FAILED } from "../src/shared/merge-left";
+import type { PersonHold, PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 import { readDecisionRecord, withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { type HeadBeside, headApartSays } from "../src/daemon/chain/says";
-import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadStands, unrewrittenSays, watches } from "../src/daemon/pull-request-watch";
+import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, READS_AGAIN, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadHourSays, unreadStands, unrewrittenSays, watches, withFailedRead, withNoJudgment } from "../src/daemon/pull-request-watch";
 
 const BRANCH = "owlery/login";
 const SENT = "a".repeat(40);
@@ -307,7 +308,7 @@ describe("what a read of the watch does with the merge's answer", () => {
 
   it("gives no hold where nothing was asked of Owlery, and the hold mergeOwed gives where it holds the merge", () => {
     expect(mergeTurn({ owed: false, why: null }, HEAD, viewed, undefined)).toEqual({ holds: null });
-    expect(mergeTurn({ owed: false, why: "The pull request is a draft, and Owlery merges none." }, HEAD, viewed, { asked, held: null })).toEqual({ holds: "The pull request is a draft, and Owlery merges none." });
+    expect(mergeTurn({ owed: false, why: "The pull request is a draft, and Owlery merges none until it is marked ready for review." }, HEAD, viewed, { asked, held: null })).toEqual({ holds: "The pull request is a draft, and Owlery merges none until it is marked ready for review." });
   });
 
   it("gives the release whose close holds the merge beside its sentence, over a merge asked before at the same head and checks (#1739, H3)", () => {
@@ -341,5 +342,76 @@ describe("what a read of the watch does with the merge's answer", () => {
       mergeTurn({ owed: "read" }, HEAD, { list: LIST, listCount: 2 }, earlier),
     ];
     expect(changed.map((turn) => "reads" in turn)).toEqual([true, true, true]);
+  });
+});
+
+describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
+  const HEAD = "d".repeat(40);
+  const OPEN: PullRequest = { number: 1, url: "https://github.com/owner/project/pull/1", state: "open", head: HEAD, pushed: HEAD, checks: "passed", list: [], listCount: 0, readAt: 1, failure: null, base: "release/x", draft: false };
+  const WHY = "Owlery could not read the reviews of the pull request, so it does not merge it: no.";
+  const SAID = `${WHY} ${READS_AGAIN}`;
+  const failed = (past: readonly PersonHold[] = ["folder", "branch"]) => ({ is: "failed", why: WHY, past }) as const;
+  /** What `gh` gave no pull request for: `failure` says it, and everything else is the read before it. */
+  const SILENT = { is: "failed", why: null, past: [] } as const;
+  const held = (personHold: PersonHold, more: Partial<PullRequest> = {}): PullRequest => ({ ...OPEN, held: "The hold.", personHold, ...more });
+  const READ: PullRequest = { ...OPEN, held: SAID };
+
+  it("gives the read as it stands where nothing stood and the hour has not passed", () => {
+    expect(withFailedRead(OPEN, READ, failed(), null)).toBe(READ);
+    expect(withFailedRead({ ...OPEN, held: "A check runs.", heldForPerson: true }, READ, failed(), null)).toBe(READ);
+  });
+
+  it("keeps each hold of the person's the last read left, and a request for changes, with the failure after it, over the hour too", () => {
+    const hour = { since: 5, now: 6, cleared: true };
+    const says = `The hold.${LAST_READ_FAILED}${SAID}`;
+    for (const hold of ["read", "record", "step", "into", "local", "method", "call", "base"] as const) {
+      const before = held(hold, { heldForPerson: true, recordHold: { marked: 1 } });
+      for (const when of [null, hour]) expect(withFailedRead(before, READ, failed(), when), hold).toEqual({ ...before, held: says });
+    }
+    const asked: PullRequest = { ...OPEN, held: "The hold.", changesHold: ["dana"] };
+    expect(withFailedRead(asked, READ, failed(), hour)).toEqual({ ...asked, held: says });
+    // The failure is said once, whichever read of a run it is, and one that gave no pull request changes nothing of the hold.
+    expect(withFailedRead(held("step", { held: says }), READ, failed(), null).held).toBe(says);
+    const silent = held("folder", { failure: "no" });
+    expect(withFailedRead(silent, silent, SILENT, hour)).toBe(silent);
+  });
+
+  it.each([
+    ["a draft made ready", held("draft", { draft: true }), {}],
+    ["another base", held("into"), { base: "release/y" }],
+    ["another base, where the method was refused", held("method"), { base: "release/y" }],
+    ["another head, where GitHub refused the merge", held("call"), { head: "e".repeat(40) }],
+    ["another head, where the base conflicted", held("base"), { head: "e".repeat(40) }],
+    ["a folder that stands again", held("folder"), {}],
+    ["a branch that stands again", held("branch"), {}],
+  ])("lets the hold go at %s, which the read learnt before it failed", (_, before, now) => {
+    const read = { ...READ, ...now };
+    expect(withFailedRead(before, read, failed(), null)).toBe(read);
+  });
+
+  it("keeps a draft that is still one, and a branch no read of the clone found", () => {
+    expect(withFailedRead(held("draft", { draft: true }), { ...READ, draft: true }, failed(), null).personHold).toBe("draft");
+    expect(withFailedRead(held("branch"), READ, failed(["folder"]), null).personHold).toBe("branch");
+  });
+
+  it("leaves the hour's hold standing at a read that judged nothing and failed at nothing, and takes that read as it is where no hour stood", () => {
+    const hour: PullRequest = { ...OPEN, held: "For an hour.", personHold: "unread", unreadSince: 5, heldForPerson: true };
+    const busy: PullRequest = { ...OPEN, held: "The worktree was busy.", head: "e".repeat(40) };
+    expect(withNoJudgment(hour, busy)).toEqual({ ...hour, head: busy.head });
+    for (const before of [OPEN, held("draft")]) expect(withNoJudgment(before, busy)).toBe(busy);
+  });
+
+  it("makes the hour the person's hold where the inspection reads cleared, with its time and the last failure's words, and the sentence alone where it does not", () => {
+    const since = 1_000;
+    const now = since + 60 * 60_000;
+    const says = unreadHourSays(since, now, WHY);
+    expect(says).toBe(`For an hour Owlery could not read what the merge needs, so it does not merge the pull request. ${WHY} Owlery goes on reading, and judges the merge at the first read that comes through. Where the reads fail for something on this Mac, such as GitHub's CLI being signed out, put that right, or merge the pull request on GitHub yourself.`);
+    const release: PullRequest = { ...READ, releaseHold: "0.8.0" };
+    expect(withFailedRead(OPEN, release, failed(), { since, now, cleared: true })).toEqual({ ...OPEN, held: says, personHold: "unread", unreadSince: since, heldForPerson: true });
+    expect(withFailedRead(OPEN, READ, failed(), { since, now, cleared: false })).toEqual({ ...OPEN, held: says, heldForPerson: true });
+    // The hold of the hour before gives way to the same one, longer, and a failure the view shows itself is not said again.
+    const later = withFailedRead({ ...OPEN, held: says, personHold: "unread", unreadSince: since, heldForPerson: true }, { ...OPEN, failure: "no" }, SILENT, { since, now: since + 3 * 60 * 60_000, cleared: true });
+    expect(later).toMatchObject({ personHold: "unread", unreadSince: since, held: unreadHourSays(since, since + 3 * 60 * 60_000, null) });
+    expect(later.held).toMatch(/^For 3 hours Owlery could not read what the merge needs, so it does not merge the pull request\. Owlery goes on/u);
   });
 });

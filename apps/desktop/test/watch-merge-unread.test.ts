@@ -1,0 +1,137 @@
+// layer: daemon
+// A merge the person gave Owlery that no read could judge for an hour (S21 and
+// H7 of #2016), on a daemon over a real clone whose waits between two reads
+// are cut to moments: the work items whose `gh` fails are told of once each,
+// by the daemon with no window connected; the hold stands over later failures
+// and another daemon's start, ends at the first read that comes through, and
+// is told again after another hour; a git that fails at the base's
+// `Test runner` makes the same hour with git's words; and a draft, and a work
+// item with no cleared inspection, wait with no such hold. The count itself is held by
+// `read-failures.test.ts`, what is stored of a failed read by
+// `pull-request-watch.test.ts`, and one failed read by
+// `watch-merge-waits.test.ts`. The stand-in for `gh` is
+// `watch-merge-cases.ts`'s, so nothing reaches GitHub.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { READS_FAILED } from "../src/daemon/read-failures";
+import type { PullRequest } from "../src/shared/protocol-github";
+import { client } from "./chain-run";
+import { commitAll, write } from "./chain-work-item";
+import { noticeStandIn } from "./notice-stand-in";
+import { git } from "./repositories";
+import { pause, until } from "./waits";
+import { BASE, cleanups, failingGit, watching } from "./watch-merge-cases";
+
+const SAYS = "For an hour Owlery could not read what the merge needs";
+/** What a case waits for a hand that must not come: several gatherings. */
+const NO_HAND = 600;
+
+/** The daemon on the two cleared work items, whose flags the case sets in the stand-in, with a read of each every 30 ms, each of them a rest wait after the last, and a stand-in for the program that shows the daemon's notices. */
+async function reading(...flags: string[]) {
+  const folder = mkdtempSync(join(tmpdir(), "owlery-merge-unread-"));
+  cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  const program = noticeStandIn(folder);
+  const options = { prPollMs: 30, prRestPollMs: 30, noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier };
+  const w = await watching((gh) => (gh.set("behind", "0"), flags.forEach((flag) => gh.set(flag))), {}, null, true, options);
+  const stored = (id: number): PullRequest => (JSON.parse(readFileSync(w.file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest }[] }[] }).repositories[0]!.workItems.find((each) => each.id === id)!.pullRequest;
+  /** Waits until `count` further reads of the first pull request were asked. */
+  const reads = async (count: number): Promise<void> => {
+    const asked = (): number => w.callsIn(w.first).filter((call) => call.startsWith("pr view")).length;
+    const from = asked();
+    await until(() => (asked() >= from + count ? true : undefined), `${String(count)} further reads of the first pull request`);
+  };
+  const told = () => program.said().flat();
+  /** Closes the window, and is over once its connection ended. */
+  const leaves = async (): Promise<void> => {
+    const closed = new Promise<void>((resolve) => w.c.socket.once("close", () => resolve()));
+    w.c.socket.close();
+    await closed;
+  };
+  /** Starts another daemon on what the one before stored, once that one closed. */
+  const restarted = async () => {
+    await w.d.close();
+    return w.start({ gh: w.gh.gh, ...options });
+  };
+  return { ...w, stored, reads, told, leaves, restarted, unread: (id: number) => until(() => (stored(id).personHold === "unread" ? stored(id) : undefined), `the hour of work item ${String(id)}'s failed reads`) };
+}
+
+it("tells of each work item whose reads failed for the hour once, keeps the hold over later failures and another daemon's start, takes it away at the read that comes through, and tells again after another hour (S21)", async () => {
+  const w = await reading("running-1", "running-2");
+  await w.c.until(() => ([w.first, w.second].every(({ id }) => w.c.workItem(id)?.pullRequest?.held?.startsWith("A check on") === true) ? true : undefined));
+  await w.leaves();
+  // One cause for both, as a `gh` that is signed out.
+  for (const flag of ["view-fails-1", "view-fails-2"]) w.gh.set(flag);
+  const [one, two] = [await w.unread(w.first.id), await w.unread(w.second.id)];
+  await until(() => (w.told().length >= 2 ? true : undefined), "both notices");
+  const notices = [{ title: "First work", body: SAYS }, { title: "Second work", body: SAYS }];
+  expect(w.told()).toHaveLength(2);
+  expect(w.told()).toEqual(expect.arrayContaining(notices));
+  // The failed read's own words stand in the pull request's `failure`, so the hold does not say them a second time.
+  expect(one).toMatchObject({ heldForPerson: true, failure: "gh pr view exited with code 1: HTTP 502" });
+  expect(one.held).toMatch(new RegExp(`^${SAYS}, so it does not merge the pull request\\. Owlery goes on reading, `, "u"));
+  expect([one.unreadSince, two.unreadSince].map((since) => typeof since)).toEqual(["number", "number"]);
+
+  // Another daemon finds the hold, counts from nothing and keeps it from its first failed read on.
+  const again = await w.restarted();
+  await w.reads(READS_FAILED + 3);
+  expect(w.stored(w.first.id)).toMatchObject({ personHold: "unread", unreadSince: one.unreadSince });
+  await pause(NO_HAND, "no second hand of the hold");
+  expect(w.told()).toHaveLength(2);
+
+  // A window that connects meanwhile reads the line as the person's.
+  const c = await client(again.url, cleanups);
+  await c.until(() => (c.workItem(w.first.id)?.state?.why === "merge" ? true : undefined));
+  expect(c.workItem(w.first.id)?.state?.is).toBe("waiting");
+  const closed = new Promise<void>((resolve) => c.socket.once("close", () => resolve()));
+  c.socket.close();
+  await closed;
+
+  w.gh.unset("view-fails-1");
+  await until(() => (w.stored(w.first.id).personHold === undefined ? true : undefined), "the hold gone at the read that came through");
+  expect(w.stored(w.first.id)).toMatchObject({ failure: null, held: expect.stringMatching(/^A check on the pull request's head still runs/u) as string });
+  expect(w.stored(w.first.id)).not.toHaveProperty("unreadSince");
+  w.gh.set("view-fails-1");
+  const next = await w.unread(w.first.id);
+  expect(next.unreadSince).toBeGreaterThan(one.unreadSince!);
+  await until(() => (w.told().length >= 3 ? true : undefined), "the notice of another hour");
+  expect(w.told().slice(2)).toEqual([notices[0]]);
+});
+
+it("makes the hour of a git that fails at the base's Test runner, with git's own words, and merges once git reads it, though the key's value there does not read, which means the local run (S21)", async () => {
+  const w = await reading("running-1", "running-2");
+  const { repo } = w.made;
+  await until(() => (w.stored(w.first.id).held?.startsWith("A check on") === true ? true : undefined), "the first read of the merge");
+  // The base gains a commit whose `config.json` holds a value of the key that Owlery cannot take.
+  const base = (args: string[], input?: string): string => execFileSync("git", args, { cwd: repo, encoding: "utf8", input, env: { ...process.env, GIT_INDEX_FILE: join(w.made.base, "base-index") } }).trim();
+  const config = JSON.parse(git(repo, "show", `${BASE}:agentory/config.json`)) as Record<string, unknown>;
+  const blob = base(["hash-object", "-w", "--stdin"], JSON.stringify({ ...config, "Test runner": 7 }));
+  base(["read-tree", BASE]);
+  base(["update-index", "--cacheinfo", `100644,${blob},agentory/config.json`]);
+  base(["update-ref", `refs/heads/${BASE}`, base(["commit-tree", base(["write-tree"]), "-p", BASE, "-m", "chore: a key that does not read"])]);
+  const end = failingGit(w.made.base, `if [ "$*" = "cat-file --batch" ]; then given=$(cat); case "$given" in *"${BASE}^{commit}:agentory/config.json"*) fails ;; esac; printf '%s\\n' "$given" | "$real" "$@"; exit; fi`);
+  w.gh.unset("running-1");
+  const { held, heldForPerson, failure } = await w.unread(w.first.id);
+  expect([heldForPerson, failure]).toEqual([true, null]);
+  expect(held).toMatch(new RegExp(`^${SAYS}, so it does not merge the pull request\\. Owlery could not read \`Test runner\` of \`agentory/config\\.json\` at the work item's base, .+: fatal: the disk is gone\\. Owlery goes on reading, `, "u"));
+  expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([]);
+  end();
+  await until(() => (w.stored(w.first.id).state === "merged" ? true : undefined), "the merge once git reads the base");
+});
+
+it("leaves a draft's hold in its place through an hour of failed reads, and gives a work item with no cleared inspection the sentence with no hold the line waits on (S21)", async () => {
+  const w = await reading("draft-1", "running-2");
+  await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.personHold === "draft" ? true : undefined));
+  write(w.second.worktree, "feature.txt", "Hello again.\n");
+  commitAll(w.second.worktree, "feat: greet again");
+  await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held?.startsWith("No inspection is cleared") === true ? true : undefined));
+  w.gh.set("repo-fails");
+  await until(() => (w.stored(w.second.id).held?.startsWith(SAYS) === true ? true : undefined), "the sentence of the second's hour");
+  await w.reads(READS_FAILED);
+  expect(w.stored(w.second.id)).toMatchObject({ heldForPerson: true });
+  expect(w.stored(w.second.id)).not.toHaveProperty("personHold");
+  expect(w.stored(w.first.id)).toMatchObject({ personHold: "draft", held: expect.stringMatching(/^The pull request is a draft, and Owlery merges none until it is marked ready for review\. Owlery's last read of what the merge needs failed/u) as string });
+  expect(w.stored(w.first.id)).not.toHaveProperty("unreadSince");
+});

@@ -120,7 +120,9 @@ export class BringUpSubject {
    * the work item's chain starts for the merge of that commit, under the
    * stored name of the base, the work item takes the base's turn, and the
    * pull request carries the tip's sentence; where the start is refused,
-   * nothing is merged and it carries the start's sentence. Where a start was
+   * nothing is merged and the start's sentence follows the tip's, since the
+   * first says what keeps the chain from starting and the second what the
+   * merge waits for. Where a start was
    * made at the same head and the same commit and was not forgotten since
    * (`forgetsStart`), nothing starts, and the pull request carries the
    * tip's sentence alone, or, where git stops the merge in conflict, the
@@ -169,7 +171,7 @@ export class BringUpSubject {
     }
     const owed = bringUpOf({ base, tipSays, local, fetchFailed, lacks, test, hands, rests: restsOnLimit(this.workItem(item.id)?.chain) });
     // Nothing fetches a base the clone holds no branch of, so the next read finds none either.
-    if (commit === null) return this.leaves(item.id, ref === null ? { ...owed, ...LOCAL_BASE } : owed);
+    if (commit === null) return this.leaves(item.id, ref === null ? { merges: false, held: owed.held, ...LOCAL_BASE } : owed);
     const said = await this.listing(repository.folder, base, commit);
     const listed = (held: string): string => (said === null ? held : `${held} ${said}`);
     if (!owed.merges) return this.leaves(item.id, { ...owed, held: listed(owed.held) });
@@ -187,7 +189,7 @@ export class BringUpSubject {
     try {
       await this.start(item.id, { name: stored, commit });
     } catch (error) {
-      return this.leaves(item.id, { merges: false, held: listed(error instanceof Error ? error.message : String(error)), heldForPerson: true });
+      return this.leaves(item.id, { merges: false, held: listed(`${tipSays} ${error instanceof Error ? error.message : String(error)}`), heldForPerson: true });
     }
     this.tried.set(item.id, { head, commit });
     this.takes(repository.folder, base, item.id);

@@ -1,0 +1,73 @@
+// layer: logic
+// What the merge the person gave Owlery waits for where the daemon knows it
+// itself (`src/daemon/merge-waits.ts`, *Scope* item 2 of #2016, #996): what
+// holds it first, what the lists say in place of the stored sentence, and the
+// sentences of a branch, of records and of a routing that are not where Owlery
+// reads them. The lists a daemon sends, and a branch and a directory git
+// itself moved, stand in `watch-merge-waits.test.ts`.
+import { describe, expect, it } from "vitest";
+import { CHAIN_WAIT_SAYS, NEXT_READ_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, headUnplacedSays, mergeWait, routedElsewhereSays, waitShown } from "../src/daemon/merge-waits";
+import type { PullRequest } from "../src/shared/protocol-github";
+
+const HEAD = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
+const DRAFT: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: HEAD, pushed: HEAD, checks: "passed", list: [], listCount: 0, readAt: 10, failure: null, held: "The pull request is a draft.", personHold: "draft", heldForPerson: true };
+type Item = Parameters<typeof waitShown>[1];
+const ITEM: Item = { id: 1, archivedAt: null, route: { destination: "merge" }, pullRequest: { state: "open" }, chain: { state: "stopped" }, routeChange: null };
+const RUNS: Item = { ...ITEM, chain: { state: "running" } };
+const CHANGED: Item = { ...ITEM, routeChange: { grounds: "It is small.", at: 1 } };
+
+describe("what a merge given to Owlery waits for", () => {
+  it("names the chain before the route's change, whose commit waits for the chain too, and what keeps anything from starting before that change", () => {
+    const now = { chainRuns: false, routeChange: false, whyNoRun: null };
+    expect(mergeWait(now)).toBe(null);
+    expect(mergeWait({ ...now, routeChange: true })).toBe("route");
+    expect(mergeWait({ ...now, routeChange: true, whyNoRun: "It is archived." })).toEqual({ nothingStarts: "It is archived." });
+    expect(mergeWait({ chainRuns: true, routeChange: true, whyNoRun: "It is archived." })).toBe("chain");
+  });
+
+  it("says why the watch asked no merge at its last read, and that the next one judges it", () => {
+    for (const why of ["chain", "route", "busy", "moved"] as const) expect(askedNoneSays(why)).toMatch(/^Owlery asked for no merge at its last read of the pull request, since .+\. It judges the merge again at its next read\.$/u);
+    expect(askedNoneSays({ nothingStarts: "The folder is gone." })).toBe("Owlery asked for no merge at its last read of the pull request, since nothing starts in the work item: The folder is gone. It judges the merge again at each read.");
+  });
+});
+
+describe("the pull request as the lists carry it while its merge waits (S6, S7)", () => {
+  it("says the wait in place of the stored sentence and leaves the person's hold out, while the chain runs or the route's change waits, and keeps every other field", () => {
+    const { personHold: _, ...rest } = DRAFT;
+    expect(waitShown(DRAFT, RUNS)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
+    expect(waitShown(DRAFT, CHANGED)).toEqual({ ...rest, held: ROUTE_WAIT_SAYS });
+    expect(waitShown({ ...DRAFT, personHold: "unread", unreadSince: 5 }, RUNS)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
+    expect(waitShown(DRAFT, { ...RUNS, routeChange: CHANGED.routeChange })?.held).toBe(CHAIN_WAIT_SAYS);
+  });
+
+  it("carries the stored pull request where neither stands, where the person did not give Owlery the merge, and where the pull request is not open or the work item is archived", () => {
+    expect(waitShown(DRAFT, ITEM)).toBe(DRAFT);
+    for (const item of [{ ...RUNS, route: { destination: "pull-request" as const } }, { ...CHANGED, route: null }, { ...RUNS, archivedAt: 5 }]) expect(waitShown(DRAFT, item)).toBe(DRAFT);
+    const merged: PullRequest = { ...DRAFT, state: "merged" };
+    expect([waitShown(merged, RUNS), waitShown(null, RUNS)]).toEqual([merged, null]);
+  });
+
+  it("says that the next read judges the merge where the store holds no sentence and no failed read, as after the pull request stage", () => {
+    const { held: _, personHold: __, heldForPerson: ___, ...bare } = DRAFT;
+    expect(waitShown(bare, ITEM)).toEqual({ ...bare, held: NEXT_READ_SAYS });
+    for (const said of [{ ...bare, failure: "gh failed" }, { ...bare, rewriteFailure: "The body was not written." }]) expect(waitShown(said, ITEM)).toBe(said);
+  });
+});
+
+describe("the sentences of a branch, records and a routing that are not where Owlery reads them (S8)", () => {
+  it("names the branch the clone does not hold, and gives both what the person can do", () => {
+    expect(branchGoneSays("owlery/login")).toBe("The clone holds no branch owlery/login, where Owlery reads the work it merges, so it does not merge the pull request. Where the branch has another name now, give it this one back and Owlery judges the merge again. Otherwise merging the pull request on GitHub is left to you.");
+    expect(branchGoneSays(null)).toContain("The clone holds no branch of the work item, ");
+  });
+
+  it("says that the head holds no directory of the work item, or names each it holds", () => {
+    expect(headUnplacedSays("owlery/login", [])).toMatch(/^The branch's last commit holds no directory of the work item's records, since no routing\.md under agentory\/threads names the branch owlery\/login there/u);
+    expect(headUnplacedSays("owlery/login", ["agentory/threads/a", "agentory/threads/b"])).toMatch(/^The branch's last commit holds 2 directories that name the branch owlery\/login in their routing\.md, agentory\/threads\/a, agentory\/threads\/b, so Owlery cannot tell/u);
+  });
+
+  it("says what the routing at the head answers in place of the merge the person gave Owlery", () => {
+    expect(routedElsewhereSays({ merge: "the person", destination: "open the pull request" })).toContain('the branch\'s last commit holds answers Merge with "the person", so');
+    expect(routedElsewhereSays({ merge: "the person", destination: "stop before the pull request" })).toContain('answers Destination with "stop before the pull request", so');
+    expect(routedElsewhereSays(null)).toContain("the branch's last commit holds does not read as a routing, so");
+  });
+});

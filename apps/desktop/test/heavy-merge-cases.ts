@@ -106,7 +106,7 @@ export const refusedIn = (text: string): string => {
 };
 
 /** What holds the merge once the record does no more: the inspection a commit of the record lapsed, and the body of the pull request, still to be written, after a commit that leaves the inspection standing. */
-const ENDS = { lapsed: "No inspection is cleared at the pull request's head, so Owlery does not merge it.", kept: bodyUnwrittenSays };
+const ENDS = { lapsed: "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.", kept: bodyUnwrittenSays };
 export const hookOf = (folder: string): string => resolve(folder, git(folder, "rev-parse", "--git-path", "hooks/pre-commit").trim());
 /** Does once what the hold's words say, in their order, as a person does who reads nothing else. `commits` takes the second way where the words give two. */
 function follows(w: World, c: Window, commits: boolean): void {
