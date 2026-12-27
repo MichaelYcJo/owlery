@@ -39,6 +39,9 @@ export const CLOSURE_OPENINGS = {
   recorded: "recorded in `<path>`",
 } as const;
 
+/** How the `closure:` line of a row opens that a person closes at a settle (issue #2023), before the person's words: who closed it, which names no run and no record, so it is neither of `CLOSURE_OPENINGS`, which a stage's row takes. */
+export const PERSON_CLOSES = "the person, at a settle: ";
+
 /** The opening of an open row's `answerer:` line, with its coordinate: the phase of `frame/plan.md`, or the workflow file's path from the repository's top. */
 export type AnswererOpening = { kind: "broadGate" | "laterPart" | "person" | "beforeInspection" } | { kind: "laterAct"; phase: number } | { kind: "pullRequestChecks"; path: string };
 

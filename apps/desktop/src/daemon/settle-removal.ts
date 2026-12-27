@@ -22,12 +22,11 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { SettleKept, SettlePlan, SettleRow } from "../shared/protocol-settle";
 import { type CommitBounds, commitRunner } from "./bounded-git";
-import { CLOSING_MEMO_FILE, memoUnreadWhy } from "./closing-memo";
 import { ROUTING_FILE } from "./decision-record";
-import { untilMended, untilMerged, untilRead } from "./kept-row-ends";
+import { untilMerged, untilRead } from "./kept-row-ends";
 import { git } from "./records-place";
 import { declaredBranch } from "./routing-declaration";
-import { readCommit } from "./settle";
+import { memoRows, readCommit } from "./settle";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 import { underWay } from "./worktree-stands";
 
@@ -171,14 +170,12 @@ export async function readRemoval(folder: string, revision: string, own: OwnBran
   const declared = await declaredAt(folder, reading.commit, `${reading.root}/threads`);
   const removes: string[] = [];
   const keeps: SettleKept[] = [];
-  for (const { directory, unread, rows, gaps, memo } of [...reading.directories].sort((a, b) => byPath(a.directory, b.directory))) {
+  for (const { directory, unread, rows, memo } of [...reading.directories].sort((a, b) => byPath(a.directory, b.directory))) {
     const owns = own !== null && declared.get(directory) === own.name ? own : null;
-    const memoUnread = memo !== null && memoUnreadWhy(memo) !== null;
     const keeping: SettleRow[] = [
       ...(owns === null ? [] : [{ line: null, why: untilMerged(ownWork(owns).why, owns.name) }]),
       ...(unread === null ? [] : [{ line: null, why: untilRead(unread) }]),
-      ...(owns === null ? rows : rows.map(({ ends: _, ...row }) => row)),
-      ...gaps.map((why) => ({ line: null, why: memoUnread ? untilMended(why, CLOSING_MEMO_FILE) : why })),
+      ...[...rows, ...(memo === null ? [] : memoRows(memo))].map(({ ends, ...row }) => (owns === null && ends !== undefined ? { ...row, ends } : row)),
     ];
     if (keeping.length > 0) keeps.push({ directory, rows: keeping });
     else removes.push(directory);

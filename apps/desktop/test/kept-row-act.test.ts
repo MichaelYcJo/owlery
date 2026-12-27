@@ -1,16 +1,17 @@
 // layer: process
 // A person's press on a row that keeps a directory at a settle, in a
 // repository's main checkout (`src/daemon/kept-row-act.ts`, issue #2023): the
-// one commit that marks a step taken and the plan read after it, each state it
-// is refused in with nothing written, and what it puts back, and leaves, where
-// the commit is not made. Each case runs in a copy of one temporary repository, never in
+// one commit that marks a step taken or writes the person's answer to a
+// question, a stage's question or a row of the closing memo, and the plan read
+// after it, each state it is refused in with nothing written, and what it puts
+// back, and leaves, where the commit is not made. Each case runs in a copy of one temporary repository, never in
 // Owlery's own. The daemon's handling of the message stands in
 // `daemon-settle.test.ts`, and the dialog's words in `view-settle.test.ts`.
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { endKeptRow } from "../src/daemon/kept-row-act";
-import { ROW_DIFFERS_SAYS, ROW_GONE_SAYS } from "../src/daemon/kept-row-ends";
+import { NO_ANSWER_SAYS, ROW_DIFFERS_SAYS, ROW_GONE_SAYS } from "../src/daemon/kept-row-ends";
 import { NO_IDENTITY_SAYS, editedSays } from "../src/daemon/record-in-checkout";
 import { NO_BRANCH_SAYS, SETTLE_CHANGED_SAYS, planSettle, settleRecords } from "../src/daemon/settle-removal";
 import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
@@ -29,6 +30,15 @@ const ONE = `${T}/4-z`;
 const pathOf = (directory: string): string => `${directory}/decisions.md`;
 const step = (id: number, state = "left", does = `${FILES_OUTSIDE_OPENS}Finding ${String(id)} loses a line.`): string[] => [`${F}iadd`, `step: ${String(id)}`, `does: ${does}`, "how: File it on GitHub.  ", "grounds: Owlery sorted it to an issue.", "by: proofer", `state: ${state}`, F, ""];
 const QUESTION = [`${F}iadd`, "question: 5", "asks: May the run push?", "grounds: No document grants it.", "state: open", F, ""];
+/** A directory whose record holds an open question and a stage's question, and whose closing memo holds an open row of a run, one of a later part of the work and one closed. */
+const ASKED = `${T}/5-w`;
+const MEMO = `${ASKED}/gaps.md`;
+const ASK = [`${F}aicd`, "ask: 6", "asks: Which store holds the drafts?", "grounds: The frame names none.", "by: crafter", "at: build 2", "option: `The kept file` It stands already.", "option: `A new table`", "default: `The kept file`", F, ""];
+const memoRow = (id: number, item: string, answerer: string, ...state: string[]): string[] => [`${F}aicd`, `unverified: ${String(id)}`, `item: ${item}`, `answerer: ${answerer}`, ...state, F, ""];
+const MEMO_TEXT = ["# Closing memo: w", "", "## Not verified", "", ...memoRow(1, "The run on Windows.", "the person", "state: open"), ...memoRow(2, "The export to CSV.", "a later part", "state: open"), ...memoRow(3, "The suite.", "the broad gate", "state: closed", "closure: ran `pnpm test` at `0123abc`: it passed.")].join("\n");
+/** An answer whose text Markdown, the block reader and git each read otherwise, and the line the record holds of it. */
+const TYPED = "  Yes, `git push` | not **now**\r\n```aicd\nstep: 9\n```\n<!-- a\u0000b\t\ud800 ";
+const LINE = "Yes, `git push` | not **now** ```aicd step: 9 ``` <!-- a b\t\ufffd";
 const recordOf = (...blocks: string[][]): string => ["# Decisions", "", "Prose — a line of it.", "", ...blocks.flat(), "The end, with no line end"].join("\n");
 const TWO_STEPS = recordOf(step(1), step(2));
 const ONE_STEP = recordOf(step(1), step(2, "taken"), step(3, "left", "Publish the page."));
@@ -125,6 +135,68 @@ describe("the mark of a step taken from the row that keeps its directory", () =>
   });
 });
 
+describe("the answer to a row that keeps its directory", () => {
+  it("is offered with what is asked, and is written into the one record as one line that breaks no block: an open question answered, a stage's question ruled on by the person, a memo's row closed by the person, one for a later part that is given up among them, in one commit each whose message holds none of its words, and then the settle removes the directory (S9, S10, S11, S16)", async () => {
+    const { repo, press } = await repository();
+    write(repo, pathOf(ASKED), recordOf(QUESTION, ASK));
+    write(repo, MEMO, MEMO_TEXT);
+    commitAll(repo, "docs: a work with questions");
+    const rows = async () => (await planSettle(repo)).keeps.find(({ directory }) => directory === ASKED)?.rows ?? [];
+    expect((await rows()).map(({ ends }) => ends)).toEqual([
+      { row: { is: "question", id: 5 }, does: ["answer"], asks: "May the run push?", options: [], default: null },
+      { row: { is: "ask", id: 6 }, does: ["answer"], asks: "Which store holds the drafts?", options: [{ label: "The kept file", implies: "It stands already." }, { label: "A new table", implies: "" }], default: "The kept file" },
+      { row: { is: "memo", id: 1 }, does: ["answer"], asks: "The run on Windows." },
+      { row: { is: "memo", id: 2 }, does: ["answer"], asks: "The export to CSV." },
+    ]);
+    const answers = async (row: EndedRow, answer: string): Promise<string[]> => {
+      const commit = head(repo);
+      await endKeptRow(repo, { ...press, directory: ASKED, commit, row, answer });
+      expect([git(repo, "rev-parse", "HEAD~1").trim(), status(repo)]).toEqual([commit, ""]);
+      return [git(repo, "log", "-1", "--format=%B").trim(), git(repo, "diff", "--name-status", commit, "HEAD").trim()];
+    };
+    const trailer = "\n\nAICD-Routing: no work item";
+    expect(await answers({ is: "question", id: 5 }, TYPED)).toEqual([`chore: record at a settle that the person answered question 5${trailer}`, `M\t${pathOf(ASKED)}`]);
+    const answered = recordOf(QUESTION, ASK).replace("state: open", `state: answered\nanswer: ${LINE}`);
+    expect(read(repo, ASKED)).toBe(answered);
+    expect(await answers({ is: "ask", id: 6 }, TYPED)).toEqual([`chore: record at a settle that the person answered the stage's question 6${trailer}`, `M\t${pathOf(ASKED)}`]);
+    const ruling = [`${F}aicd`, "question: 7", "asks: Which store holds the drafts?", "grounds: On question 6: the crafter asked it at `build 2`, and the person answered it at a settle.", "state: answered", `answer: ${LINE}`, F, ""];
+    expect(read(repo, ASKED)).toBe([answered, "", ...ruling].join("\n"));
+    expect(await answers({ is: "memo", id: 1 }, TYPED)).toEqual([`chore: record at a settle that the person closed row 1 of gaps.md${trailer}`, `M\t${MEMO}`]);
+    expect((await rows()).map(({ ends }) => ends?.row)).toEqual([{ is: "memo", id: 2 }]);
+    await answers({ is: "memo", id: 2 }, "Given up.");
+    const closed = MEMO_TEXT.replace("state: open", `state: closed\nclosure: the person, at a settle: ${LINE}`).replace("state: open", "state: closed\nclosure: the person, at a settle: Given up.");
+    expect(readFileSync(join(repo, MEMO), "utf8")).toBe(closed);
+    const plan = await planSettle(repo);
+    expect([plan.removes, existsSync(join(repo, ASKED))]).toEqual([[ASKED], true]);
+    await settleRecords(repo, plan.stamp);
+    expect([existsSync(join(repo, ASKED)), status(repo)]).toEqual([false, ""]);
+  });
+
+  it("is refused, with nothing written, where it holds no words, where it is none, where a step comes with one, and where another commit ended the row", async () => {
+    const { repo, press } = await repository();
+    write(repo, pathOf(ASKED), recordOf(QUESTION, ASK));
+    write(repo, MEMO, MEMO_TEXT);
+    let commit = commitAll(repo, "docs: a work with questions");
+    const stands = () => [head(repo), status(repo), read(repo, ASKED), readFileSync(join(repo, MEMO), "utf8")];
+    const refused = async (sent: object, says: string): Promise<void> => {
+      const before = stands();
+      await expect(endKeptRow(repo, { ...press, directory: ASKED, commit, ...sent }), JSON.stringify(sent)).rejects.toThrow(says);
+      expect(stands()).toEqual(before);
+    };
+    for (const is of ["question", "ask", "memo"] as const) {
+      const row = { is, id: is === "question" ? 5 : is === "ask" ? 6 : 1 };
+      for (const answer of [undefined, "", " \n\t\u0000 "]) await refused({ row, answer }, NO_ANSWER_SAYS);
+      await refused({ row: { is, id: 3 }, answer: "Yes" }, ROW_GONE_SAYS);
+    }
+    await refused({ directory: ONE, row: { is: "step", id: 1 }, answer: "Yes" }, "A step is marked taken with no answer.");
+    write(repo, pathOf(ASKED), recordOf(QUESTION, ASK).replace("state: open", "state: answered\nanswer: By hand."));
+    write(repo, MEMO, MEMO_TEXT.replaceAll("state: open", "state: closed\nclosure: By hand."));
+    commit = commitAll(repo, "docs: answered by hand");
+    await refused({ row: { is: "question", id: 5 }, answer: "Yes" }, ROW_GONE_SAYS);
+    await refused({ row: { is: "memo", id: 1 }, answer: "Yes" }, ROW_GONE_SAYS);
+  });
+});
+
 describe("a press on a kept directory's row that is refused", () => {
   /** Each state, made in a copy after the plan was read, with the sentence the press is refused with, and what the press sends in place of the plan's. */
   const states: [string, (repo: string) => unknown, RegExp | string, ((repo: string) => object)?][] = [
@@ -142,7 +214,7 @@ describe("a press on a kept directory's row that is refused", () => {
     ["another commit turned the step into one that keeps no directory", (repo) => void commitAll((write(repo, pathOf(ONE), recordOf(step(1, "left", "Publish the page."))), repo), "docs: another step"), ROW_GONE_SAYS, (repo) => ({ commit: head(repo) })],
     ["the row is a step that files no issue", () => undefined, ROW_GONE_SAYS, () => ({ row: { is: "step", id: 3 } })],
     ["the directory is none the plan keeps", () => undefined, ROW_GONE_SAYS, () => ({ directory: `${T}/../../..` })],
-    ["the row is of a kind no press of this build ends", (repo) => void commitAll((write(repo, pathOf(ONE), recordOf(QUESTION)), repo), "docs: a question"), "names a step by its number", (repo) => ({ commit: head(repo), row: { is: "question", id: 5 } })],
+    ["the row is of a kind no press of this build ends", () => undefined, "names a step, a question, a stage's question or a row of the closing memo by its number", () => ({ row: { is: "plan" } })],
     [
       "the checkout leaves the record out and git was told not to look",
       (repo) => {

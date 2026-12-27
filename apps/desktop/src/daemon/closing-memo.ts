@@ -15,7 +15,11 @@
 // and `none`. The settle lets a directory go for `none` and for `rows` with no
 // open row (`memoKeeps`).
 //
+// Beside the reader stands the one write of a memo that is Owlery's own: the
+// close of a row, at a person's press at a settle (issue #2023).
+//
 // It reads no file and no git, so a test and the daemon read alike.
+import { moved, rewritten } from "./decision-record-text";
 import { gfmLines, stripped } from "./markdown-walk";
 import { CLOSING_MEMO_BLOCK, field, read } from "./record-blocks";
 
@@ -118,4 +122,13 @@ export function memoKeeps(reading: MemoReading): string[] {
     case "none":
       return [];
   }
+}
+
+/** The memo's text with its open row of that id written `closed` with that closure, one line, and every line outside the block as it stands. It throws where the memo does not read as rows, and where it holds no such row that is open. */
+export function withMemoRowClosed(text: string, id: number, closure: string): string {
+  const reading = readClosingMemo(text);
+  const row = reading.is === "rows" ? reading.rows.find((each) => each.id === id && each.state === "open") : undefined;
+  const block = read(text, [CLOSING_MEMO_BLOCK]).blocks.find(({ line }) => line === row?.line);
+  if (block === undefined) throw new Error(`the memo holds no open row ${String(id)}`);
+  return rewritten(text, block, moved(block, "closed", [["closure:", closure]]), [CLOSING_MEMO_BLOCK]);
 }

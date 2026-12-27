@@ -269,8 +269,8 @@ async function forkOf(worktree: string, standing: Standing): Promise<string> {
  * each path of the worktree no commit holds, which an earlier stage of this
  * phase or the person may have left (`commit-reads.ts#uncommittedPaths`), each question an earlier
  * stage of this phase asked that has its ruling, with that ruling and what
- * the person did with it, a reversal's words or a step taken, as the
- * worktree's record of decisions holds them, why the work item's
+ * the person did with it, a reversal's words or a step taken, or the person's
+ * own answer as the ruling, as the worktree's record of decisions holds them, why the work item's
  * closing memo would stop the phase's record commit, read at the head the
  * stage starts from, at the commit at which that head and the chain's
  * base went apart (`forkOf`) and at each commit on the branch's line since
@@ -291,13 +291,13 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
   const before = (standing.phases ?? []).filter((each) => each.phase < step.phase && each.commit !== null).at(-1);
   const earlier = (standing.phases ?? []).filter((each) => each.phase < step.phase).map((each) => each.phase).filter((each) => existsSync(join(directory, PHASES_FOLDER, phaseFile(each))));
   const issue = (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) !== null;
-  const { stageQuestions, decisions, steps } = readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "");
+  const { stageQuestions, decisions, steps, questions } = readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "");
   const ruled = stageQuestions
     .filter(({ at }) => at.stage === "build" && at.number === step.phase)
     .flatMap((question) => {
-      if (unruledQuestions({ stageQuestions: [question], decisions, steps }).length > 0) return [];
+      if (unruledQuestions({ stageQuestions: [question], decisions, steps, questions }).length > 0) return [];
       const opens = ({ grounds }: { grounds: string }): boolean => grounds.startsWith(stageRulingGrounds(question.id, ""));
-      const rulings = [...decisions.filter(opens).map(({ id, decided, state }) => `decision ${String(id)}, "${decided}"${state.is === "reversed" ? `, which the person reversed: "${state.message}"` : ""}`), ...steps.filter(opens).map(({ id, does, state }) => `step ${String(id)}, ${state === "taken" ? "which the person has taken" : "left for the person"}, "${does}"`)];
+      const rulings = [...decisions.filter(opens).map(({ id, decided, state }) => `decision ${String(id)}, "${decided}"${state.is === "reversed" ? `, which the person reversed: "${state.message}"` : ""}`), ...steps.filter(opens).map(({ id, does, state }) => `step ${String(id)}, ${state === "taken" ? "which the person has taken" : "left for the person"}, "${does}"`), ...questions.filter(opens).flatMap(({ id, state }) => (state.is === "answered" ? [`question ${String(id)}, which the person answered: "${state.answer}"`] : []))];
       return [{ asks: question.asks, ruling: rulings.join(" and ") }];
     });
   return buildPrompt({ ruled, worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? fork, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, { held: [standing.head, fork], started: standing.head }), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
@@ -369,7 +369,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
       const { stageQuestions } = readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "");
       const ruled = stageQuestions.filter(({ at }) => at.stage === "build" && at.number === step.phase).map((each) => each.asks);
       const words = asks.map((each) => oneLine(each.asks));
-      const stops = words.every((each) => ruled.includes(each)) ? `it left no phase record and asked again what the orchestrator ruled on already: ${words.map((each) => `"${each}"`).join(" and ")}. The rulings stand in ${relative(worktree, join(directory, RECORD_FILE))}. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch` : null;
+      const stops = words.every((each) => ruled.includes(each)) ? `it left no phase record and asked again what has its ruling already: ${words.map((each) => `"${each}"`).join(" and ")}. The rulings stand in ${relative(worktree, join(directory, RECORD_FILE))}. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch` : null;
       await commitRecords(place, [join(directory, RECORD_FILE)], STAGE_QUESTIONS_SUBJECT, { stops, owed: true }, inTurn);
       if (stops !== null) throw new ChainStop(stops);
     }

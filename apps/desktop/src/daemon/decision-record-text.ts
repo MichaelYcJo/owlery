@@ -382,7 +382,7 @@ function pairsOf(block: Block): [string, string][] {
 }
 
 /** The block's lines as pairs, in the file's order, with the `state:` line replaced by the new state and the lines given placed directly after it. */
-function moved(block: Block, state: string, after: [string, string][] = []): [string, string][] {
+export function moved(block: Block, state: string, after: [string, string][] = []): [string, string][] {
   return pairsOf(block).flatMap(([key, value]): [string, string][] => (key === "state:" ? [[key, state], ...after] : [[key, value]]));
 }
 
@@ -491,6 +491,18 @@ export function withAnswer(text: string, id: number, answer: string): string {
   const block = found(text, QUESTION_BLOCK, id);
   if (questionOf(block).state.is !== "open") throw new Error(`question ${id} is answered, and only an open question is answered`);
   return rewritten(text, block, moved(block, "answered", [["answer:", oneLine(answer)]]));
+}
+
+/** The text with a new question at its end that stands `answered` as it is written, with the person's answer: the ruling a person gives a stage's question at a settle, whose grounds name that question (`chain/stage-rulings.ts`). */
+export function withAnsweredQuestion(text: string, question: Pick<NewQuestion, "asks" | "grounds">, answer: string): string {
+  const id = nextId(text);
+  return appended(text, id, [
+    ["question:", `${id}`],
+    ["asks:", oneLine(question.asks)],
+    ["grounds:", oneLine(question.grounds)],
+    ["state:", "answered"],
+    ["answer:", oneLine(answer)],
+  ]);
 }
 
 /** The pairs of the block of a question a stage asked. */

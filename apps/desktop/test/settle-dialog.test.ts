@@ -20,7 +20,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { SETTLE_CHANGED_SAYS, SETTLE_SUBJECT } from "../src/daemon/settle-removal";
-import { MARKS_TAKEN, NONE_REMOVED_SAYS, takenSays } from "../src/renderer/view/settle";
+import { ANSWER_OPENS } from "../src/renderer/view/answer-row";
+import { CARRY_OPENS, MARKS_TAKEN, NONE_REMOVED_SAYS, takenSays } from "../src/renderer/view/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { pressRefresh } from "./refresh-press";
@@ -126,15 +127,15 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
       await app.click("#settle-submit");
       // While the commit's answer is awaited, Settle is off over the plan the person read.
       await until(() => existsSync(mark) || undefined, "the hook's run");
-      // So is the press of the row a person can carry to an issue, which would close the dialog over the answer.
-      expect(await value<boolean[]>(`["#settle-submit", "#settle-parts button"].map((press) => document.querySelector(press).disabled)`)).toEqual([true, true]);
+      // So is each press of a row, "Answer…" of the question, "Carry to an issue…" and "Answer…" of the memo's row, two of which open a dialog in this one's place.
+      expect(await value<boolean[]>(`[...document.querySelectorAll("#settle-submit, #settle-parts button")].map((press) => press.disabled)`)).toEqual([true, true, true, true]);
       expect(await parts()).toEqual([
         ["Removes", SETTLED],
         KEEPS,
       ]);
       writeFileSync(go, "");
       await app.until(`document.getElementById("settle-dialog").open && ${JSON.stringify(JSON.stringify([["Removes", NONE_REMOVED_SAYS], KEEPS]))} === JSON.stringify([...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll("h3, .path, .why, .says")].map((line) => line.textContent)))`, "the plan read again after the commit, with nothing to remove");
-      expect(await value<unknown[]>(`[document.getElementById("settle-submit").disabled, document.getElementById("settle-error").textContent, document.querySelector("#settle-parts button").disabled]`)).toEqual([true, "", false]);
+      expect(await value<unknown[]>(`[document.getElementById("settle-submit").disabled, document.getElementById("settle-error").textContent, [...document.querySelectorAll("#settle-parts button")].map((press) => [press.textContent, press.disabled])]`)).toEqual([true, "", [[ANSWER_OPENS, false], [CARRY_OPENS, false], [ANSWER_OPENS, false]]]);
       expect(git(made.repo, "rev-parse", "HEAD~1").trim()).toBe(before);
       expect(git(made.repo, "log", "-1", "--format=%B").trim()).toBe(`${SETTLE_SUBJECT}\n\nAICD-Routing: no work item`);
       expect(git(made.repo, "show", "--name-status", "--format=", "HEAD").trim().split("\n")).toEqual([`D\t${SETTLED}/frame/design.md`, `D\t${SETTLED}/routing.md`]);
@@ -169,7 +170,7 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     try {
       await app.click(press(1));
       await until(() => existsSync(mark) || undefined, "the hook's run on the mark's commit");
-      expect(await value<boolean[]>(`[...document.querySelectorAll("#settle-dialog button")].map((button) => button.disabled || button.id === "settle-close")`)).toEqual([true, true, true, true, true]);
+      expect(await value<boolean[]>(`[...document.querySelectorAll("#settle-dialog button")].map((button) => button.disabled || button.id === "settle-close")`)).toEqual([true, true, true, true, true, true, true]);
     } finally {
       writeFileSync(go, "");
     }

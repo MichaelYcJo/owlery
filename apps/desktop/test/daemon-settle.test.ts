@@ -13,6 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { NO_ANSWER_SAYS } from "../src/daemon/kept-row-ends";
 import { SETTLE_CHANGED_SAYS } from "../src/daemon/settle-removal";
 import { MARKER } from "../src/shared/protocol-repository";
 import { cleanups, client, daemon } from "./daemon-run";
@@ -191,11 +192,11 @@ describe("a repository's settle", () => {
     expect([git(repo, "rev-parse", "HEAD").trim(), git(repo, "status", "--porcelain")]).toEqual([commit, ""]);
   });
 
-  it("answers an error and writes nothing for a press that names no repository it keeps, no text for a directory, a branch or a commit, no step for its row, or an answer with a step (#2023)", async () => {
+  it("answers an error and writes nothing for a press that names no repository it keeps, no text for a directory, a branch or a commit, no row a press ends, a step with an answer, or a question whose answer is no text (#2023)", async () => {
     const { repo, commit, c } = await kept();
     const press = { type: "endSettleRow", id: 1, directory: `${T}/2-y`, branch: "main", commit, row: { is: "step", id: 1 } };
     const carries = "a press on a kept directory's row carries the directory, and the branch and the commit of the plan the person read";
-    const names = "A press on a kept directory's row names a step by its number.";
+    const names = "A press on a kept directory's row names a step, a question, a stage's question or a row of the closing memo by its number.";
     let requestId = 10;
     for (const [sent, says] of [
       [{ id: 9 }, "no repository 9"],
@@ -205,7 +206,9 @@ describe("a repository's settle", () => {
       [{ row: undefined }, names],
       [{ row: { is: "plan" } }, names],
       [{ row: { is: "step", id: "1" } }, names],
-      [{ answer: "Yes" }, "a step is marked taken with no answer"],
+      [{ answer: "Yes" }, "A step is marked taken with no answer."],
+      [{ row: { is: "question", id: 1 } }, NO_ANSWER_SAYS],
+      [{ row: { is: "question", id: 1 }, answer: ["Yes"] }, NO_ANSWER_SAYS],
     ] as const) {
       const at = (requestId += 1);
       c.send({ ...press, ...sent, requestId: at });

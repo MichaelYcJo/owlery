@@ -815,7 +815,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * path no commit holds, which an earlier stage of the phase or the person may
  * have left (`drafts`, `draftLines`), so a session that only writes the record of a phase whose code an
  * earlier stage committed closes it. Beside them it gives each question an
- * earlier stage of the phase asked, with the orchestrator's ruling on it
+ * earlier stage of the phase asked, with the ruling on it
  * (`ruled`), since the session that builds the phase again is a new one and
  * asked none of them. It says to commit the code and tests in that
  * worktree with `git -C` and its path quoted for a POSIX shell
@@ -855,7 +855,7 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
     "",
     `Build phase ${phase} of \`${frame}/${PLAN_FILE}\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C ${shellQuote(given.worktree)}\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${phases}/${phaseFile(given.phase)}\`, under the heading \`${PHASE_FOUND}\`. Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back, over each project a file you changed belongs to. Fix what it finds in this phase. Owlery fills the phase's Status cell of \`${frame}/${PLAN_FILE}\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
     "",
-    ...((given.ruled ?? []).length === 0 ? [] : ["An earlier stage of this phase asked these questions and left no phase record, and the orchestrator ruled on each. Build by the rulings. Where one leaves open what you cannot build past, ask what it leaves open, in words of its own: the chain stops at a build that writes no phase record and asks only these again.", ...(given.ruled ?? []).map(({ asks, ruling }) => `- "${asks}" Ruled in ${ruling}`), ""]),
+    ...((given.ruled ?? []).length === 0 ? [] : ["An earlier stage of this phase asked these questions and left no phase record, and each has its ruling, the orchestrator's or the person's. Build by the rulings. Where one leaves open what you cannot build past, ask what it leaves open, in words of its own: the chain stops at a build that writes no phase record and asks only these again.", ...(given.ruled ?? []).map(({ asks, ruling }) => `- "${asks}" Ruled in ${ruling}`), ""]),
     ...(given.commits.length === 0 ? [] : ["An earlier stage of this phase made these commits, which the phase's record commit follows with yours. They are a draft no party has read: read them, then keep each or undo it with a commit of your own.", ...given.commits.map(({ commit, subject }) => `- \`${commit.slice(0, 8)}\` ${subject}`), ""]),
     ...(given.drafts.length === 0
       ? ["The worktree holds no path an earlier stage of this phase left."]

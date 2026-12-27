@@ -20,4 +20,4 @@ export const partMemo = (state: "open" | "closed"): string =>
   ["# Closing memo: x", "", `${F}aicd`, "unverified: 1", "item: The window shows what the first part keeps.", "answerer: a later part: once the first one merged", `state: ${state}`, ...(state === "closed" ? ["closure: ran `node --test` at `0123abc`: the window shows it"] : []), F, ""].join("\n");
 
 /** The row that open row keeps its directory by. */
-export const PART_ROW = { line: null, why: "row 1 of gaps.md is open at line 3; item: The window shows what the first part keeps.; answerer: a later part: once the first one merged" };
+export const PART_ROW = { line: null, why: "row 1 of gaps.md is open at line 3; item: The window shows what the first part keeps.; answerer: a later part: once the first one merged", ends: { row: { is: "memo", id: 1 }, does: ["answer"], asks: "The window shows what the first part keeps." } };

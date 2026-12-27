@@ -11,7 +11,7 @@
 /** One row of a kept directory that a press ends, as the press names it: a step, a question, a stage's question or a row of the closing memo by its block's number, or the plan's open phases, which stand in one row. */
 export type EndedRow = { is: "step" | "question" | "ask" | "memo"; id: number } | { is: "plan" };
 
-/** What ends a row: the row, and each press a person ends it with. `take` marks a step taken, and this build's daemon gives it alone; a client shows no press for one it does not know. `answer` is for a row a person answers, whose `asks` is then the text answered, with `options` and `default` as a question holds them, and `carry` takes the row to an issue. */
+/** What ends a row: the row, and each press a person ends it with. `take` marks a step taken. `answer` is for an open question, a stage's question with no ruling and an open row of the closing memo: `asks` is then the text answered, the question's or the row's `item:`, and a question of either kind holds its `options` and its `default`, null where it has none. `carry` takes the row to an issue, and this build's daemon gives it on no row. A client shows no press for one it does not know. */
 export interface RowEnds {
   row: EndedRow;
   does: ("take" | "answer" | "carry")[];
@@ -20,7 +20,7 @@ export interface RowEnds {
   default?: string | null;
 }
 
-/** The client ends a row of a kept directory of the repository `id`, at a person's press: `branch` and `commit` are the plan's, `row` is the row's `ends.row`, and `answer` is left out for a step. The daemon reads the plan again, and refuses with one sentence, with no file changed, where it is blocked, where the main checkout stands on another branch or at another commit, and where the row no longer keeps the directory. It then writes the row's end into the one record and commits that file alone on that branch, with the trailer `AICD-Routing: no work item`, the person's git identity and the repository's hooks, and pushes nothing. Where the commit is not made, the record stands again as the commit holds it. It waits behind the creations, the renames of a branch, the deletes and a settle's commit. It answers with `done` or with an `error`, and removes no directory. */
+/** The client ends a row of a kept directory of the repository `id`, at a person's press: `branch` and `commit` are the plan's, `row` is the row's `ends.row`, and `answer` is the person's text for a row that `answer` ends, which the record holds as `answer-line.ts#answerLine` gives it, and is left out for a step. The daemon reads the plan again, and refuses with one sentence, with no file changed, where it is blocked, where the main checkout stands on another branch or at another commit, where the row no longer keeps the directory, and where the answer holds no words. It then writes the row's end into the one record and commits that file alone on that branch, with the trailer `AICD-Routing: no work item`, the person's git identity and the repository's hooks, and pushes nothing. Where the commit is not made, the record stands again as the commit holds it, or, where it was edited while the commit ran, as that edit left it, which the `error` then says. It waits behind the creations, the renames of a branch, the deletes and a settle's commit. It answers with `done` or with an `error`, and removes no directory. */
 export interface EndSettleRow {
   type: "endSettleRow";
   requestId: number;

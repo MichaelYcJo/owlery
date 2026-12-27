@@ -2,14 +2,16 @@
 // repository's settle (issue #139), with a directory the commit removes, one it
 // keeps for an open question, a reversed decision and a step that files an
 // issue, which "Mark taken" ends (issue #2023), and one it keeps for a closing
-// memo that does not read, whose row says what ends it, and the dialog that
-// carries that decision to an issue, with its draft, apart from
+// memo that does not read, whose row says what ends it, the dialog that
+// carries that decision to an issue, with its draft, and the dialog that takes
+// the answer to that question, with words typed, apart from
 // ./screenshots-views.ts, which stands near its limit of lines. Each view
 // commits the three directories to the scene repository's `main`, opens the
 // settle's dialog from the repository's menu and waits until it has read the
 // plan, and the second presses the row's "Carry to an issue…" and waits for the
 // draft, whose repository the stand-in for `gh` answers for the remote `origin`
-// the view adds and its leave removes. Nothing is pressed that makes a commit
+// the view adds and its leave removes, and the third presses the question's
+// "Answer…" and types the person's own words. Nothing is pressed that makes a commit
 // or reaches GitHub, and each leave closes the dialogs and takes the view's
 // commit back, so every other view draws the branch as the scene made it.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -23,7 +25,7 @@ import { OWN_ORIGIN } from "./screenshots-scene";
 import { git } from "./repositories";
 
 /** The views this file draws. */
-type SettleView = "settle" | "carry";
+type SettleView = "settle" | "carry" | "answer";
 
 const F = "```";
 /** The directory of a released work item no row keeps, which the commit removes, and the one it keeps, whose question is open, whose decision a person reversed and whose step is left. */
@@ -35,7 +37,7 @@ const SUBJECT = "chore: the records of the released work items";
 const FILES: Record<string, string> = {
   [`${SETTLED}/routing.md`]: ["# Routing: 1781000000-export-the-ledger", "", "| Axis | Answer |", "|---|---|", "| Review | through the review chain |", "| Branch | feat/export-the-ledger |", ""].join("\n"),
   [`${SETTLED}/${RECORD_FILE}`]: ["# Decisions and questions", "", `${F}aicd`, "decision: 1 scope", "decided: The ledger exports as CSV alone.", "grounds: No reader asked for another format.", "state: decided", F, ""].join("\n"),
-  [`${KEPT}/${RECORD_FILE}`]: ["# Decisions and questions", "", `${F}aicd`, "question: 1", "asks: Does a week start on Monday or on Sunday?", "grounds: The issue names neither.", "state: open", F, "", `${F}aicd`, "decision: 2 scope", "decided: The history groups by the week of a session's start.", "grounds: The ledger already keeps the start of each session.", "state: reversed", "reversal: Group by the week a session ended, as the usage panel does.", F, "", `${F}aicd`, "step: 3", `does: ${FILES_OUTSIDE_OPENS}The history keeps a session of a removed account.`, "how: Remove an account, then open the history.", "grounds: Owlery sorted it to an issue.", "by: proofer", "state: left", F, ""].join("\n"),
+  [`${KEPT}/${RECORD_FILE}`]: ["# Decisions and questions", "", `${F}aicd`, "question: 1", "asks: Does a week start on Monday or on Sunday?", "grounds: The issue names neither.", "option: `On Monday` The week matches the usage panel's.", "option: `On Sunday` The week matches the system calendar's.", "default: `On Monday`", "state: open", F, "", `${F}aicd`, "decision: 2 scope", "decided: The history groups by the week of a session's start.", "grounds: The ledger already keeps the start of each session.", "state: reversed", "reversal: Group by the week a session ended, as the usage panel does.", F, "", `${F}aicd`, "step: 3", `does: ${FILES_OUTSIDE_OPENS}The history keeps a session of a removed account.`, "how: Remove an account, then open the history.", "grounds: Owlery sorted it to an issue.", "by: proofer", "state: left", F, ""].join("\n"),
   [`${UNREAD}/${CLOSING_MEMO_FILE}`]: ["# Closing memo: 1781000200-name-the-export-by-its-month", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| closed The screenshot run | seen |", ""].join("\n"),
 };
 
@@ -73,8 +75,18 @@ export function settleViews(inbox: () => Promise<void>): { show: Record<SettleVi
       carry: async () => {
         await settle();
         git(made.repo, "remote", "add", "origin", OWN_ORIGIN);
-        await app.click("#settle-parts button");
+        await app.click("#settle-parts button[data-decision]");
         await app.until(`document.getElementById("carry-dialog").open && !document.getElementById("carry-submit").disabled`, "the dialog of the carry with its draft");
+      },
+      answer: async () => {
+        await settle();
+        await app.click("#settle-parts button[data-answers]");
+        await app.until(`document.getElementById("answer-dialog").open`, "the dialog of the answer to the question");
+        // The window keeps what an earlier shot typed for the row, which this one writes over.
+        await app.click("#answer-words");
+        await app.evaluate(`document.getElementById("answer-words").select()`);
+        await app.type("#answer-words", "On the day the person's system calendar starts its week.");
+        await app.until(`!document.getElementById("answer-submit").disabled`, "the press that sends the answer");
       },
     },
     leave: {
@@ -83,6 +95,11 @@ export function settleViews(inbox: () => Promise<void>): { show: Record<SettleVi
         await app.click("#carry-cancel");
         git(made.repo, "remote", "remove", "origin");
         await app.until(`document.getElementById("settle-dialog").open`, "the dialog of the settle, which stands again once the carry's closed");
+        await leaveSettle();
+      },
+      answer: async () => {
+        await app.click("#answer-cancel");
+        await app.until(`document.getElementById("settle-dialog").open`, "the dialog of the settle, which stands again once the answer's closed");
         await leaveSettle();
       },
     },

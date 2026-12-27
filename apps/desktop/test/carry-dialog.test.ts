@@ -21,6 +21,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CARRY_MOVED_SAYS } from "../src/daemon/decision-carry";
 import { CARRIES, NEXT_PRESS_SAYS, OPENS, READING_SAYS } from "../src/renderer/view/carry";
 import { SETTLE_CHANGED_SAYS } from "../src/daemon/settle-removal";
+import { ANSWER_OPENS } from "../src/renderer/view/answer-row";
 import { CARRY_OPENS, takenSays } from "../src/renderer/view/settle";
 import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -81,7 +82,7 @@ describe("the dialog that carries a reversed decision to an issue in the built a
   const head = (): string => git(made.repo, "rev-parse", "HEAD").trim();
   const opened = (): string[] => gh.calls().filter((call) => call.startsWith("issue create"));
   /** The press of the row of a directory's reversed decision. */
-  const press = (directory: string): string => `#settle-parts button[data-directory="${directory}"]`;
+  const press = (directory: string): string => `#settle-parts button[data-directory="${directory}"][data-decision]`;
   const onScreen = (dialog: string): string => `document.getElementById(${JSON.stringify(dialog)}).open`;
   /** The three fields' texts, whether they take none, and the button. */
   const fields = (): Promise<unknown[]> => value(`[...["carry-title", "carry-body", "carry-issue"].map((id) => document.getElementById(id)).flatMap((field) => [field.value, field.readOnly]), document.getElementById("carry-submit").textContent, document.getElementById("carry-submit").disabled]`);
@@ -147,7 +148,7 @@ describe("the dialog that carries a reversed decision to an issue in the built a
   it("opens from the row of a reversed decision alone, by the keyboard, keeps its buttons in place and a press under way as the draft comes, and gives the keyboard back to the row at a close that writes nothing (A1, A2)", async () => {
     await openSettle();
     await keeps(...DIRECTORIES);
-    expect(await value(`[...document.querySelectorAll("#settle-parts .pressed, #settle-parts li > .why")].map((row) => [row.querySelector(".why")?.textContent.slice(0, 7) ?? row.textContent.slice(0, 7), row.querySelector("button")?.textContent ?? null])`)).toEqual([["Line 3:", CARRY_OPENS], ["Line 11", null], ...DIRECTORIES.slice(1).map(() => ["Line 3:", CARRY_OPENS])]);
+    expect(await value(`[...document.querySelectorAll("#settle-parts .pressed, #settle-parts li > .why")].map((row) => [row.querySelector(".why")?.textContent.slice(0, 7) ?? row.textContent.slice(0, 7), row.querySelector("button")?.textContent ?? null])`)).toEqual([["Line 3:", CARRY_OPENS], ["Line 11", ANSWER_OPENS], ...DIRECTORIES.slice(1).map(() => ["Line 3:", CARRY_OPENS])]);
 
     await value(`window.__held = []`);
     await value(`document.querySelector(${JSON.stringify(press(FIRST))}).focus()`);

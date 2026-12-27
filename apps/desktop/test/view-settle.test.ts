@@ -2,12 +2,12 @@
 // What the dialog of a repository's settle says of the plan the daemon
 // answered with (`src/renderer/view/settle.ts`, issue #139): the scope, the
 // commit and its branch, the directories it removes and keeps with the rows
-// that keep each and the rows a person can carry to an issue or mark taken, a
-// blocked plan, a plan with nothing to remove, a refusal, and when "Settle" and
-// "Mark taken" are on. The plan itself is the daemon's, held by
+// that keep each and the rows a person can carry to an issue, mark taken or
+// answer, a blocked plan, a plan with nothing to remove, a refusal, and when "Settle",
+// "Mark taken" and "Answer…" are on. The plan itself is the daemon's, held by
 // `settle-removal.test.ts` and `daemon-settle.test.ts`.
 import { describe, expect, it } from "vitest";
-import { CARRY_OPENS, NONE_KEPT_SAYS, NONE_REMOVED_SAYS, READING_SAYS, notTakenSays, offersSettle, settleDialog, takenSays } from "../src/renderer/view/settle";
+import { CARRY_OPENS, NONE_KEPT_SAYS, NONE_REMOVED_SAYS, READING_SAYS, notTakenSays, offersSettle, rowWords, settleDialog, takenSays } from "../src/renderer/view/settle";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { Repository } from "../src/shared/protocol-repository";
 import type { RowEnds, SettlePlan } from "../src/shared/protocol-settle";
@@ -29,7 +29,7 @@ const PLAN: SettlePlan = {
   stamp: "s",
 };
 /** A row as the dialog shows it: what it says, and the decision its press carries, or none. */
-const row = (says: string, carries: number | null = null) => ({ says, carries, takes: null });
+const row = (says: string, carries: number | null = null) => ({ says, carries, takes: null, answers: null });
 
 describe("the dialog of a repository's settle", () => {
   it("shows the commit's subject and branch, each directory it removes, and each it keeps with the rows that keep it, each opening with its line where it has one, in the plan's order, and offers Settle", () => {
@@ -69,7 +69,16 @@ describe("the dialog of a repository's settle", () => {
     expect([takenSays("agentory/threads/3-y", 4, "main"), notTakenSays("agentory/threads/3-y", 4, "The hook refuses it.")]).toEqual(["Step 4 of agentory/threads/3-y is marked taken, in one commit on main that is not pushed.", "Step 4 of agentory/threads/3-y was not marked taken: The hook refuses it."]);
   });
 
-  it("has the marks on where a plan stands that is not blocked and the dialog waits on no answer, whether or not the plan removes a directory (#2023, S3)", () => {
+  it("offers the answer on the row of a question, of a stage's question and of the closing memo the daemon says a press answers, and on none that names no text to answer (#2023, S9 to S11, S17)", () => {
+    const answers = (ends: RowEnds) => rowWords({ line: 3, why: "why", ends }).answers;
+    for (const is of ["question", "ask", "memo"] as const) expect(answers({ row: { is, id: 4 }, does: ["answer", "carry"], asks: "Which?" })).toEqual({ is, id: 4 });
+    expect(answers({ row: { is: "question", id: 4 }, does: ["answer"] })).toBeNull();
+    expect(answers({ row: { is: "question", id: 4 }, does: ["carry"], asks: "Which?" })).toBeNull();
+    expect(answers({ row: { is: "step", id: 4 }, does: ["take"] })).toBeNull();
+    expect(answers({ row: { is: "plan" }, does: ["carry"] })).toBeNull();
+  });
+
+  it("has the presses that write on where a plan stands that is not blocked and the dialog waits on no answer, whether or not the plan removes a directory (#2023, S3)", () => {
     expect(settleDialog(PROJECT, PLAN, false).marks).toBe(true);
     expect(settleDialog(PROJECT, { ...PLAN, removes: [] }, false).marks).toBe(true);
     expect(settleDialog(PROJECT, PLAN, true).marks).toBe(false);

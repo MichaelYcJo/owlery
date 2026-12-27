@@ -22,7 +22,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MergeTurns } from "../src/daemon/merge-turns";
-import { settleBranch, settleSays } from "../src/daemon/release-settle";
+import { endsRowsSays, settleBranch, settleSays } from "../src/daemon/release-settle";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { stopsSays } from "../src/daemon/version-files";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
@@ -88,7 +88,8 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(git(w.remote, "diff", "--name-status", "--no-renames", w.tip, commit).trim()).toBe(`D\t${T}/1-a/routing.md`);
     expect(clone()).toEqual(before);
     expect(w.opened(w.settle)).toEqual([expect.stringMatching(new RegExp(`^pr create --head ${w.settle} --title ${SETTLE_TITLE} --body-file \\S+ --base release/next$`, "u"))]);
-    expect(w.body(w.settle)).toMatch(new RegExp(`^Owlery opened this pull request to settle release 0\\.8\\.0: [^\\n]*\\n[\\s\\S]*\\n## Directories it removes\\n\\n- \`${T}/1-a\`\\n\\n## Directories it keeps\\n\\n- \`${T}/2-b\`\\n  - Line 3 of \`decisions\\.md\`: \`\`question 2 is open; asks: May the run push the branch to \`origin\`\\?\`\`$`, "u"));
+    expect(w.body(w.settle)).toMatch(new RegExp(`^Owlery opened this pull request to settle release 0\\.8\\.0: [^\\n]*\\n[\\s\\S]*\\n## Directories it removes\\n\\n- \`${T}/1-a\`\\n\\n## Directories it keeps\\n\\n- \`${T}/2-b\`\\n  - Line 3 of \`decisions\\.md\`: \`\`question 2 is open; asks: May the run push the branch to \`origin\`\\?\`\`\\n\\n[^\\n]*$`, "u"));
+    expect(w.body(w.settle)?.endsWith(`\n\n${endsRowsSays("release/next")}`)).toBe(true);
     // Three more reads, each of which finds the settle's pull request open, push nothing and open nothing.
     const reads = w.reads();
     await first.c.until(() => (w.reads() >= reads + 3 ? true : undefined));

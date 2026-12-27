@@ -2,11 +2,13 @@
 // draws it: what it says of the plan the daemon answered with
 // (`src/shared/protocol-settle.ts`), the directories the commit removes and
 // keeps with the rows that keep each and the press of a row a person can
-// carry to an issue (`./carry.ts`) or mark taken (issue #2023), why the plan is
+// carry to an issue (`./carry.ts`), mark taken or answer (`./answer-row.ts`,
+// issue #2023), why the plan is
 // blocked, and whether its button and the presses that write in a record make
 // their commits. Like every module of this folder, it draws nothing.
 import type { Repository } from "../../shared/protocol-repository";
 import type { SettlePlan, SettleRow } from "../../shared/protocol-settle";
+import { type AnswerableRow, answerable } from "./answer-row";
 import { refusalSays } from "./connection";
 import { recordsOf } from "./repository";
 
@@ -18,11 +20,12 @@ export function offersSettle(repository: Repository | undefined): repository is 
 /** What the daemon answered the plan of a settle with: the plan, or its refusal, which names a request the daemon does not know as `unknown`. */
 export type SettlePlanned = SettlePlan | { refusal: { message: string; unknown?: true } };
 
-/** One row of a kept directory: what it says, the id of the reversed decision its press "Carry to an issue…" carries, and the id of the step its press "Mark taken" marks, each null where the row holds no such press. */
+/** One row of a kept directory: what it says, the id of the reversed decision its press "Carry to an issue…" carries, the id of the step its press "Mark taken" marks, and the row its press "Answer…" answers, each null where the row holds no such press. */
 export interface SettleRowWords {
   says: string;
   carries: number | null;
   takes: number | null;
+  answers: AnswerableRow | null;
 }
 
 /** The words of the dialog of a repository's settle, and the state of its button. */
@@ -40,7 +43,7 @@ export interface SettleWords {
   /** Each part of a plan that was read, "Removes" then "Keeps": its caption, its directories, each kept one with the rows that keep it, and the sentence of a part with no directory, empty where it has one. Null until a plan is read. */
   parts: { caption: string; directories: { directory: string; rows: SettleRowWords[] }[]; none: string }[] | null;
   submit: { label: string; enabled: boolean };
-  /** Whether each press that writes in a record from this dialog, "Mark taken", is on: a plan stands, is not blocked, and the dialog waits on no answer. */
+  /** Whether each press "Mark taken", which writes in a record, and "Answer…", whose dialog does, is on: a plan stands, is not blocked, and the dialog waits on no answer. */
   marks: boolean;
   close: string;
 }
@@ -66,22 +69,22 @@ export function notTakenSays(directory: string, step: number, why: string): stri
   return `Step ${String(step)} of ${directory} was not marked taken: ${why}`;
 }
 
-/** A row that keeps a directory as the dialog shows it: its line in the directory's `decisions.md` first where it has one, then why it keeps the directory, in the words the daemon gives the row (`protocol-settle.ts#SettleRow`), with the reversed decision it names and the step a press marks taken, each of which a daemon of an earlier build that does not know it leaves out. */
+/** A row that keeps a directory as the dialog shows it: its line in the directory's `decisions.md` first where it has one, then why it keeps the directory, in the words the daemon gives the row (`protocol-settle.ts#SettleRow`), with the reversed decision it names, the step a press marks taken and the row a press answers, each of which a daemon of an earlier build that does not know it leaves out. */
 export function rowWords(row: SettleRow): SettleRowWords {
-  return { says: row.line === null ? row.why : `Line ${String(row.line)}: ${row.why}`, carries: row.decision ?? null, takes: row.ends?.row.is === "step" && row.ends.does.includes("take") ? row.ends.row.id : null };
+  return { says: row.line === null ? row.why : `Line ${String(row.line)}: ${row.why}`, carries: row.decision ?? null, takes: row.ends?.row.is === "step" && row.ends.does.includes("take") ? row.ends.row.id : null, answers: answerable(row.ends)?.row ?? null };
 }
 
 /**
  * What the dialog of a repository's settle says, given the plan the daemon
  * answered with, or null until it answers, and whether the dialog waits on
- * an answer: a plan read again, the commit's or a mark's. The scope's sentence stands
+ * an answer: a plan read again, the commit's, a mark's or a row's answer's. The scope's sentence stands
  * whatever the plan holds. A refusal of the plan, the window's own sentence
  * for a daemon that does not know the request among them, stands where the
  * commit and the parts would. A plan that was read shows the commit's
  * subject and its branch, the sentence of a blocked plan, and the two
  * parts. "Settle" is on only where a plan was read, is not blocked, removes
- * a directory, and the dialog waits on no answer, and so is "Mark taken",
- * whether or not the plan removes a directory.
+ * a directory, and the dialog waits on no answer, and so are "Mark taken"
+ * and "Answer…", whether or not the plan removes a directory.
  */
 export function settleDialog(repository: Repository, planned: SettlePlanned | null, awaiting: boolean): SettleWords {
   const head = `Settle the records: ${repository.name}`;

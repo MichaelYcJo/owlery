@@ -8,8 +8,10 @@
 // closes. A step's row holds "Mark taken", which has the daemon mark the step in
 // one commit of its record on the branch the dialog names (issue #2023). It
 // removes nothing: the plan is read again after its answer, and the directory
-// goes at a press of "Settle". What the dialog says is ./view/settle's
-// `settleDialog`.
+// goes at a press of "Settle". The row of a question, of a stage's question or
+// of the closing memo holds "Answer…", which opens the dialog that takes the
+// person's answer (./answer-row) in this one's place, as the carry's does. What
+// the dialog says is ./view/settle's `settleDialog`.
 //
 // A press sends what the plan on screen names. An answer that comes while the
 // mouse's button is down is taken after the click (./answers), so the press
@@ -22,11 +24,13 @@
 // press of a row keeps its click. The keyboard goes back to a row's press
 // through ./keyboard, and to "Close" where that press went or is off.
 import type { Repository } from "../shared/protocol-repository";
+import { answersWait, openAnswerRow } from "./answer-row";
 import { openCarry } from "./carry";
 import { keepKeyboard } from "./keyboard";
 import type { DrawHold } from "./press";
 import { byId, request, send } from "./shared";
 import { tell } from "./sidebar";
+import { ANSWER_OPENS, askedIn, type AnswerTarget, rowName } from "./view/answer-row";
 import type { CarryTarget } from "./view/carry";
 import { CARRY_OPENS, MARKS_TAKEN, notTakenSays, offersSettle, settleDialog, type SettlePlanned, type SettleRowWords, takenSays } from "./view/settle";
 import { type Asking, opened, repositoryOf } from "./dialog";
@@ -40,20 +44,21 @@ let planRequest: number | undefined;
 let settleRequest: number | undefined;
 // The marks that wait for their answers, by their requests, each with its repository, its row and the branch the plan named. One outlives a close of the dialog, as the daemon's commit does.
 const marking = new Map<number, { repositoryId: number; directory: string; step: number; branch: string }>();
-// The sentence of the carry or the mark made since the dialog opened, and the refusal of its last commit or mark or of a carry whose own dialog closed before its answer, each empty where there is none.
+// The sentence of the carry, the mark or the answer made since the dialog opened, and the refusal of its last commit or mark or of a carry or an answer whose own dialog closed before its end, each empty where there is none.
 let made = "";
 let refused = "";
 // The parts as they were last drawn, so a draw that changes none of them leaves the page's own.
 let drawnParts = "";
+// The row's press the keyboard goes back to once it is on, after the dialog it opened closed (`giveBack`).
+let returns: string | null = null;
 let hold: DrawHold;
 
-/** Whether a mark of the dialog's repository waits for its answer. */
-const marks = (): boolean => [...marking.values()].some(({ repositoryId }) => repositoryId === settleRepository);
+/** Whether a mark or an answer to a row of the dialog's repository waits for its end. */
+const marks = (): boolean => [...marking.values()].some(({ repositoryId }) => repositoryId === settleRepository) || answersWait(settleRepository);
 
-/** The press of a row, by its directory and its decision, as the page holds it. */
-function carryPress(directory: string, decision: number): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll<HTMLButtonElement>("#settle-parts button")].find((button) => button.dataset.directory === directory && button.dataset.decision === String(decision));
-}
+/** What a draw knows each press that opens another dialog by, which this one gives the keyboard back to once that dialog closed. */
+const carryKey = ({ directory, decision }: Pick<CarryTarget, "directory" | "decision">): string => `carry ${directory} ${String(decision)}`;
+const answerKey = ({ directory, row }: Pick<AnswerTarget, "directory" | "row">): string => `answer ${directory} ${row.is} ${String(row.id)}`;
 
 /** A row with a press at its end. */
 function pressRow(why: HTMLElement, press: HTMLButtonElement): HTMLElement {
@@ -62,8 +67,8 @@ function pressRow(why: HTMLElement, press: HTMLButtonElement): HTMLElement {
   return row;
 }
 
-/** A row that keeps the directory: what it says, and at its end the press that marks its step taken, or the one that opens the dialog of the carry in this one's place, where the row holds one. */
-function rowElement(directory: string, { says, carries, takes }: SettleRowWords): HTMLElement {
+/** A row that keeps the directory: what it says, and at its end the press that marks its step taken, or the one that opens the dialog of its answer or of the carry in this one's place, where the row holds one. */
+function rowElement(directory: string, { says, carries, takes, answers }: SettleRowWords): HTMLElement {
   const why = Object.assign(document.createElement("span"), { className: "why", textContent: says });
   if (takes !== null) {
     const press = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: MARKS_TAKEN });
@@ -75,11 +80,29 @@ function rowElement(directory: string, { says, carries, takes }: SettleRowWords)
     press.addEventListener("click", () => mark(directory, takes));
     return pressRow(why, press);
   }
+  if (answers !== null) {
+    const press = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: ANSWER_OPENS });
+    press.dataset.directory = directory;
+    press.dataset.answers = `${answers.is} ${String(answers.id)}`;
+    press.dataset.keyboard = answerKey({ directory, row: answers });
+    // Each row's press reads the same, so a screen reader hears which row it answers.
+    press.setAttribute("aria-label", `${ANSWER_OPENS} ${rowName(answers)} of ${directory}`);
+    press.addEventListener("click", () => {
+      const repositoryId = settleRepository;
+      const plan = settlePlan;
+      if (repositoryId === undefined || plan === null || "refusal" in plan) return;
+      const target = { repositoryId, directory, row: answers };
+      if (askedIn(plan, target) === null) return;
+      settleDialogElement.close();
+      openAnswerRow(target, plan);
+    });
+    return pressRow(why, press);
+  }
   if (carries === null) return why;
   const press = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: CARRY_OPENS });
   press.dataset.directory = directory;
   press.dataset.decision = String(carries);
-  press.dataset.keyboard = `carry ${directory} ${String(carries)}`;
+  press.dataset.keyboard = carryKey({ directory, decision: carries });
   // Each row's press reads the same, so a screen reader hears which decision it carries.
   press.setAttribute("aria-label", `${CARRY_OPENS} decision ${String(carries)} of ${directory}`);
   press.addEventListener("click", () => {
@@ -121,10 +144,10 @@ function showParts(parts: ReturnType<typeof settleDialog>["parts"]): void {
  * Draws the dialog of the settle from the plan the daemon answered with, in
  * the words of ./view/settle's `settleDialog`: the scope, the commit and its
  * branch, why the plan is blocked, the directories the commit removes and
- * keeps, the button, the carry or the mark made since the dialog opened, and a
- * refusal. No row's press is on while the answer of a commit or of a mark is
- * awaited, which the dialog has to stay open for, and "Mark taken" is off
- * while the plan is blocked or read again too. A row's press that had the
+ * keeps, the button, the carry, the mark or the answer made since the dialog
+ * opened, and a refusal. No row's press is on while the end of a commit, of a
+ * mark or of an answer to a row is awaited, and "Mark taken" and "Answer…" are
+ * off while the plan is blocked or read again too. A row's press that had the
  * keyboard has it again, and "Close" takes it where that press went or is off.
  * It closes the dialog where the window's lists no longer hold the repository,
  * or hold it with no records root.
@@ -151,7 +174,7 @@ export function showSettle(): void {
     byId("settle-parts"),
     () => {
       showParts(words.parts);
-      for (const press of document.querySelectorAll<HTMLButtonElement>("#settle-parts button")) press.disabled = press.dataset.step === undefined ? settleRequest !== undefined || marks() : !words.marks;
+      for (const press of document.querySelectorAll<HTMLButtonElement>("#settle-parts button")) press.disabled = press.dataset.decision === undefined ? !words.marks : settleRequest !== undefined || marks();
     },
     () => byId("settle-close"),
   );
@@ -160,6 +183,7 @@ export function showSettle(): void {
   SETTLE.button.textContent = words.submit.label;
   SETTLE.button.disabled = !words.submit.enabled;
   byId("settle-close").textContent = words.close;
+  giveBack();
 }
 
 /** Asks the daemon the plan of the dialog's repository's settle. Until it answers, the button is off. */
@@ -209,14 +233,15 @@ export function openSettle(repositoryId: number): void {
   show(repositoryId, null, "");
 }
 
-/** Whether the dialog waits on an answer: a plan's, the commit's or a mark's. */
+/** Whether the dialog waits on the daemon: for a plan, or for the end of the commit, of a mark or of an answer to a row. */
 const awaiting = (): boolean => planRequest !== undefined || settleRequest !== undefined || marks();
 
-/** Shows the dialog, which was just opened on the repository, with a plan until the daemon answers a new one, and what a carry left to say. */
+/** Shows the dialog, which was just opened on the repository, with a plan until the daemon answers a new one, and what a carry or an answer left to say. */
 function show(repositoryId: number, plan: SettlePlanned | null, says: string): void {
   settleRepository = repositoryId;
   settlePlan = plan;
   settleRequest = undefined;
+  returns = null;
   made = says;
   refused = "";
   askSettlePlan();
@@ -224,24 +249,33 @@ function show(repositoryId: number, plan: SettlePlanned | null, says: string): v
   byId("settle-close").focus();
 }
 
-/** Opens the dialog again once the dialog of a carry closed: after a carry that was made, with its sentence and the plan read anew, and otherwise on the plan the person left, with the keyboard on the row's press, while the plan is read again. Where the dialog cannot open, the status line says the carry. */
-export function backToSettle(target: CarryTarget, carried: string | null): void {
+/** Opens the dialog again once the dialog of a carry or of an answer closed: after one that was made, with its sentence and the plan read anew, and otherwise on the plan the person left, with the keyboard on the row's press, while the plan is read again. Where the dialog cannot open, the status line says what was made. */
+export function backToSettle(target: CarryTarget | AnswerTarget, ended: string | null): void {
   const plan = settlePlan;
   if (!offersSettle(repositoryOf(target.repositoryId)) || !opened(SETTLE)) {
-    if (carried !== null) tell(carried);
+    if (ended !== null) tell(ended);
     return;
   }
-  show(target.repositoryId, carried === null ? plan : null, carried ?? "");
-  if (carried === null) carryPress(target.directory, target.decision)?.focus();
+  show(target.repositoryId, ended === null ? plan : null, ended ?? "");
+  if (ended !== null) return;
+  // "Answer…" is off until the plan is read, so it takes the keyboard then, where nothing else did meanwhile.
+  returns = "row" in target ? answerKey(target) : carryKey(target);
+  giveBack();
 }
 
-/** Says how a carry ended whose own dialog closed before its answer. */
-export function tellCarry(target: CarryTarget, says: string, carried: boolean): void {
-  tellEnded(target.repositoryId, says, carried);
+/** Gives the keyboard to the press of the row whose dialog closed, once that press is on and the keyboard still stands where the opening put it. */
+function giveBack(): void {
+  if (returns === null) return;
+  const press = [...document.querySelectorAll<HTMLButtonElement>("#settle-parts button")].find(({ dataset }) => dataset.keyboard === returns);
+  if (document.activeElement !== byId("settle-close")) returns = null;
+  else if (press !== undefined && !press.disabled) {
+    returns = null;
+    press.focus();
+  }
 }
 
-/** Says how a carry or a mark of a repository ended, made or refused: here, where the dialog is open on that repository, with the plan read again, and in the status line otherwise. */
-function tellEnded(repositoryId: number, says: string, done: boolean): void {
+/** Says how a carry, a mark or an answer to a row of a repository ended, made or refused: here, where the dialog is open on that repository, with the plan read again, and in the status line otherwise. */
+export function tellEnded(repositoryId: number, says: string, done: boolean): void {
   if (!settleDialogElement.open || settleRepository !== repositoryId) {
     tell(says);
     return;

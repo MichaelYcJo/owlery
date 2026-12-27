@@ -75,7 +75,7 @@ export function askedSection(workItem: WorkItem, now: number, look: Look | null)
 }
 
 /** What a view says above "Send answers" once its work item merged (issue #2023): the answer is written in the work item's worktree, which no settle reads. */
-export const ANSWER_AFTER_MERGE_SAYS = "The work item has merged, and a settle reads its records as they merged, so an answer here lets the settle remove no directory. \"Settle the records…\" of the repository's menu lists what keeps the directory.";
+export const ANSWER_AFTER_MERGE_SAYS = "The work item has merged, and a settle reads its records as they merged, so an answer here lets the settle remove no directory. \"Settle the records…\" of the repository's menu lists what keeps the directory, and takes the answer the settle reads.";
 
 /** The sentence the section of a parked work item says by its press, or empty. `settles` is whether the repository's menu holds "Settle the records…" (./settle, `offersSettle`). */
 export function answerAfterMergeSays(workItem: WorkItem, settles: boolean): string {

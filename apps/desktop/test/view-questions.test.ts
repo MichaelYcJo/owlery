@@ -86,7 +86,7 @@ describe("a work item parked with its questions", () => {
   it("says by the press of a merged work item's open questions that no settle reads the answers and where the settle lists what keeps the directory, and says it before no merge, of no answered question and in no repository without a settle (#2023, S7)", () => {
     const of = (questions: Question[], state: "open" | "merged") => ({ ...LOGIN, questions, pullRequest: { state } as WorkItem["pullRequest"] });
     expect(answerAfterMergeSays(of([BASE], "merged"), true)).toBe(ANSWER_AFTER_MERGE_SAYS);
-    expect(ANSWER_AFTER_MERGE_SAYS).toBe("The work item has merged, and a settle reads its records as they merged, so an answer here lets the settle remove no directory. \"Settle the records…\" of the repository's menu lists what keeps the directory.");
+    expect(ANSWER_AFTER_MERGE_SAYS).toBe("The work item has merged, and a settle reads its records as they merged, so an answer here lets the settle remove no directory. \"Settle the records…\" of the repository's menu lists what keeps the directory, and takes the answer the settle reads.");
     expect([answerAfterMergeSays(of([BASE], "open"), true), answerAfterMergeSays(of([{ ...BASE, answer: "main" }], "merged"), true), answerAfterMergeSays(of([BASE], "merged"), false)]).toEqual(["", "", ""]);
   });
 

@@ -64,10 +64,9 @@ export class SettleSubject {
     const end = async (): Promise<void> => {
       try {
         const folder = this.folderOf(message.id);
-        const { directory, branch, commit, answer } = message as { directory: unknown; branch: unknown; commit: unknown; answer?: unknown };
+        const { directory, branch, commit, answer } = message as { directory: unknown; branch: unknown; commit: unknown; answer?: string };
         if (typeof directory !== "string" || typeof branch !== "string" || typeof commit !== "string") throw new Error("a press on a kept directory's row carries the directory, and the branch and the commit of the plan the person read");
-        if (answer !== undefined) throw new Error("a step is marked taken with no answer");
-        await endKeptRow(folder, { directory, branch, commit, row: message.row }, this.uses.commitBounds());
+        await endKeptRow(folder, { directory, branch, commit, row: message.row, answer }, this.uses.commitBounds());
         this.uses.send(socket, { type: "done", requestId: message.requestId });
       } catch (error) {
         this.uses.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });

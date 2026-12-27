@@ -78,7 +78,7 @@ export async function runRuling(acts: RulingActs, { item }: Held, directory: str
  * question's id.
  */
 export async function runOwedRuling(acts: RulingActs, held: Held, directory: string, inside: string, { at, asks }: Extract<Step, { is: "ruling" }>): Promise<void> {
-  const { decisions, steps } = readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "");
-  if (unruledQuestions({ stageQuestions: asks, decisions, steps }).length < asks.length) await recordJudgment(acts.judgment, held.item, directory, rulingRecord(directory, at.stage, at.number, [], []));
+  const { decisions, steps, questions } = readDecisionRecord(repositoryFileText(join(directory, RECORD_FILE)) ?? "");
+  if (unruledQuestions({ stageQuestions: asks, decisions, steps, questions }).length < asks.length) await recordJudgment(acts.judgment, held.item, directory, rulingRecord(directory, at.stage, at.number, [], []));
   else await runRuling(acts, held, directory, inside, at.stage, at.number, asks);
 }
