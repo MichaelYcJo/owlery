@@ -321,15 +321,14 @@ describe("the chain command", () => {
     await on.said(["start"]);
     const first = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", proofs(givenRound(read(first.prompt))))]);
-    // A close block an earlier pass appended by hand, which no commit holds, and which the index holds too, as a cut between the `git add` of a record and its commit leaves it, is written back in both before `owed` hands the pass, and the prompt says so and names no draft (#869 S12, S13).
+    // A record neither the worktree nor the index holds is written back in both before `owed` hands the pass, and the prompt says so and names no draft (#869 S12, S13). One that stands there with a text no commit holds refuses `owed` (`chain-command-loose-records.test.ts`).
     const roundText = read(join(on.repo, recordOf(1)));
-    closeFinding(on.repo, recordOf(1), 1, "rejected");
-    git(on.repo, "add", "--", recordOf(1));
+    git(on.repo, "rm", "--quiet", "--", recordOf(1));
     const pass = await on.said(["owed"]);
     expect(pass).toMatchObject({ step: "fix-pass", round: 1, open: [1], agent: "owlery:crafter", model: "opus", from: "workflow" });
     expect([read(join(on.repo, recordOf(1))), status(on.repo)]).toEqual([roundText, []]);
     expect(read(pass.prompt)).not.toContain("These paths held a change no commit holds");
-    // A record the worktree no longer holds is written back too.
+    // A record the worktree alone lacks is written back too.
     rmSync(join(on.repo, recordOf(1)));
     expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");
     expect(read(join(on.repo, recordOf(1)))).toBe(roundText);

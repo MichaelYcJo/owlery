@@ -164,7 +164,7 @@ describe("a settlement cut between its write and its commit", () => {
     expect(closesAt(worktree)).toEqual([[1, "deferred", "decision 3"], [2, "rejected", null], [3, "deferred", "decision 3"]]);
   });
 
-  it("settles no finding of a new round of the same number, where a person took the round's commit off the branch and left the record: the new findings are settled, and their follow-up issue takes a step of its own (#1807 round 1, finding 2)", async () => {
+  it("settles no finding of a new round of the same number, where a person took the round's commit off the branch: the start is refused over the record that leaves loose (#2054), and once the person removed it the new findings are settled, and their follow-up issue takes a step of its own (#1807 round 1, finding 2)", async () => {
     let again = false;
     const base = settlesRoundOne();
     const given: Roles = {
@@ -177,6 +177,9 @@ describe("a settlement cut between its write and its commit", () => {
     const { worktree, id, next } = await cut(given, { ceiling: 1, then: (at) => void git(at, "reset", "--quiet", "HEAD~1") });
     again = true;
     const { c, orchestrators } = await next();
+    const record = `${DIRECTORY}/trail/rounds/round-1.md`;
+    expect(await c.startChain(id)).toContain(`No commit holds the record ${record} as the worktree has it`);
+    rmSync(join(worktree, record));
     expect(await c.startChain(id)).toBe("done");
     expect(await ended(c, id)).toMatchObject({ state: "rested" });
     expect(orchestrators()).toBe(1);
