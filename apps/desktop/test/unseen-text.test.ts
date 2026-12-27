@@ -40,6 +40,7 @@ describe("the text of another person as a person is shown it and an agent is giv
       Khmer: "\u1797\u17B6\u179F\u17B6\u200B\u1781\u17D2\u1798\u17C2\u179A",
       Thai: "\u0E20\u0E32\u0E29\u0E32\u200B\u0E44\u0E17\u0E22",
       "a Persian ending after a Latin word, a digit, a guillemet, a code span and an emoji": ["API", "7", "\u06F5", "\u00BB", "`foo`", "\u2764\uFE0F", `\u{1F3F4}${tagged("gbeng")}\u{E007F}`].map((before) => `${before}\u200C\u0647\u0627`).join(" "),
+      "a joiner before a Hindi letter after a Latin word and a digit": "API‍ष 7‍ष",
       "Khmer after a digit and a full stop": "\u17E5\u200B\u1781\u17C2\u17D4\u200B\u1781",
       "Thai after a Latin word": "GitHub\u200B\u0E44\u0E14\u0E49",
       Japanese: "\u65E5\u672C\u8A9E\u3000\u30C6\u30B9\u30C8",
