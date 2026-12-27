@@ -6,7 +6,8 @@
 // folder, the stand-in for `gh` (fixtures/sample-gh/gh) answers the comments
 // read of the finished work item's stored pull request with a review that
 // requests changes, a comment on two lines of a file, a conversation comment
-// and a bot's comment, and gives the pull request an `updatedAt` that moved,
+// that holds words in characters a person cannot see, in whose place the view
+// draws a sign (#2044), and a bot's comment, and gives the pull request an `updatedAt` that moved,
 // and while the file `sample-gh.check-failed` stands there it reads the
 // check `records` failed at the pull request's head (./screenshots-check.ts),
 // so no call reaches GitHub. The view puts both files there and presses the

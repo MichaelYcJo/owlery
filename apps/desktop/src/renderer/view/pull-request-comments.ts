@@ -6,10 +6,16 @@
 // them; and the pick of each check that failed at its head, which the hand
 // takes with the comments (`frame/design.md` W1 of #72). The texts come from
 // the daemon's answer to `readPullRequestComments`, which
-// ../pull-request-comments asks for and holds. Like every module of this
-// folder, it draws nothing.
-import type { CommentEvent, CommentPlace, FailedCheckRef } from "../../shared/protocol-github";
+// ../pull-request-comments asks for and holds. A row shows a text, and a pick
+// a check's name, with a sign in the place of what a person cannot see
+// (`shared/unseen-text.ts#seenText`), as the batch and the crafter's prompt
+// give them, and a pick of a comment holds for the text it was made on, which
+// is the text a hand carries. Like every module of this folder, it draws
+// nothing.
+import { joined } from "../../shared/inspection-sheet";
+import type { CommentEvent, CommentPlace, FailedCheckRef, HandedCommentRef } from "../../shared/protocol-github";
 import type { WorkItem } from "../../shared/protocol-work-item";
+import { seenText } from "../../shared/unseen-text";
 import { pullRequestOf } from "../../shared/work-item-reads";
 import { writerOf } from "../../shared/came-back";
 import { ageOf } from "./words";
@@ -49,8 +55,10 @@ export interface CommentRow {
   /** How long ago GitHub's time of it is. */
   age: string;
   url: string;
-  /** Its text whole, `NO_WORDS` where GitHub gave none, `TEXT_NOT_KEPT` where the daemon's answer holds none of it, or nothing until the window holds an answer. */
+  /** Its text whole, as `seenText` shows it, `NO_WORDS` where GitHub gave none, `TEXT_NOT_KEPT` where the daemon's answer holds none of it, or nothing until the window holds an answer. */
   text: string;
+  /** The text the row shows as the daemon sent it, which a pick is made on and a hand carries: empty where GitHub gave no words, and null while the row shows none, until the window holds an answer, where the daemon refused the read and where its answer holds none of it. */
+  given: string | null;
   /** What the person did with it: "Handed in batch" and the batch's number, "Set aside", or nothing for an open event. */
   state: string;
   /** Whether the person can pick it: every event but one handed to the crafter. */
@@ -61,7 +69,9 @@ export interface CommentRow {
 export interface CheckPick {
   /** The check's name as one text (`checkKey`), which a pick holds. */
   key: string;
+  /** The check as a hand names it, its name as GitHub gives it. */
   check: FailedCheckRef;
+  /** Its name as `seenText` shows it. */
   name: string;
   /** What the person did with it: "Handed in batch" and the batch's number, or nothing for an open check. */
   state: string;
@@ -116,9 +126,10 @@ function stateOf(taken: CommentEvent["taken"] | undefined): string {
 /** The row of one event, `texts` being the texts of this work item's answer, or null where the window holds none. */
 function rowOf(event: CommentEvent, texts: CommentTextsRead | null, now: number): CommentRow {
   const kept = texts !== null && "texts" in texts ? texts.texts.find((text) => text.kind === event.kind && text.id === event.id) : undefined;
-  const text = !event.words ? NO_WORDS : kept !== undefined ? kept.text : texts !== null && "texts" in texts ? TEXT_NOT_KEPT : "";
+  const given = !event.words ? "" : (kept?.text ?? null);
+  const text = given === "" ? NO_WORDS : given !== null ? seenText(given) : texts !== null && "texts" in texts ? TEXT_NOT_KEPT : "";
   const place = event.place === null ? null : { label: placeLabel(event.place), title: `Open ${placeLabel(event.place)} in the Changes tab`, opens: event.place };
-  return { key: eventKey(event), event: { kind: event.kind, id: event.id }, author: writerOf(event.author), what: whatOf(event), place, age: ageOf(Date.parse(event.written), now), url: event.url, text, state: stateOf(event.taken), pickable: typeof event.taken !== "number" };
+  return { key: eventKey(event), event: { kind: event.kind, id: event.id }, author: writerOf(event.author), what: whatOf(event), place, age: ageOf(Date.parse(event.written), now), url: event.url, text, given, state: stateOf(event.taken), pickable: typeof event.taken !== "number" };
 }
 
 /**
@@ -141,7 +152,7 @@ export function commentsFacts(workItem: WorkItem, read: CommentTextsRead | null,
     people: rows.filter(({ bot }) => !bot).map(({ row }) => row),
     bots: rows.filter(({ bot }) => bot).map(({ row }) => row),
     says: events.length === 0 ? "" : ours === null ? TEXTS_READING : "refusal" in ours ? ours.refusal : "",
-    checks: failed.map(({ name, taken }) => ({ key: checkKey(name), check: { kind: "check", name }, name, state: stateOf(taken), pickable: typeof taken !== "number" })),
+    checks: failed.map(({ name, taken }) => ({ key: checkKey(name), check: { kind: "check", name }, name: seenText(name), state: stateOf(taken), pickable: typeof taken !== "number" })),
   };
 }
 
@@ -150,7 +161,59 @@ export function actsOf(facts: CommentsFacts): ("hand" | "set-aside")[] {
   return facts.people.length + facts.bots.length === 0 ? ["hand"] : ["hand", "set-aside"];
 }
 
-/** The picks, by `eventKey` and `checkKey`, that still name an event of `facts` the person can pick: the comments in the order of the rows, then the failed checks in theirs. A pick of an event the lists no longer hold, or one handed since, is let go. */
-export function pickedEvents(facts: CommentsFacts, picked: ReadonlySet<string>): (Pick<CommentEvent, "kind" | "id"> | FailedCheckRef)[] {
-  return [...[...facts.people, ...facts.bots].filter((row) => row.pickable && picked.has(row.key)).map((row) => row.event), ...facts.checks.filter((pick) => pick.pickable && picked.has(pick.key)).map((pick) => pick.check)];
+/** What the person picked, by `eventKey` and `checkKey`: for a comment the text it was picked on, as its row's `given`, or null where the row showed none, and null for a failed check. */
+export type Picks = ReadonlyMap<string, string | null>;
+
+/** The rows of `facts` the person can pick and picked, in the order of the rows. */
+function pickedRows(facts: CommentsFacts, picks: Picks): CommentRow[] {
+  return [...facts.people, ...facts.bots].filter((row) => row.pickable && picks.has(row.key));
+}
+
+/** The failed checks of `facts` the person can pick and picked, in the order the pull request lists them. */
+function pickedChecks(facts: CommentsFacts, picks: Picks): CheckPick[] {
+  return facts.checks.filter((pick) => pick.pickable && picks.has(pick.key));
+}
+
+/**
+ * The picks that stand on the rows as `facts` draws them, and the author of
+ * each picked comment whose text was edited since its pick, each once. A
+ * pick is let go where the row shows another text than the one it was made
+ * on, and where the lists no longer hold what it names or it was handed
+ * since. A pick made while the row showed no text takes the text the row
+ * shows now, and one whose row shows none now stays.
+ */
+export function picksStanding(facts: CommentsFacts, picks: Picks): { picks: Map<string, string | null>; edited: string[] } {
+  const standing = new Map<string, string | null>();
+  const edited = new Set<string>();
+  for (const { key, given, author } of pickedRows(facts, picks)) {
+    const on = picks.get(key) ?? null;
+    if (on !== null && given !== null && on !== given) edited.add(author);
+    else standing.set(key, on ?? given);
+  }
+  for (const { key } of pickedChecks(facts, picks)) standing.set(key, null);
+  return { picks: standing, edited: [...edited] };
+}
+
+/** The sentence under the buttons where a picked comment was edited and its pick let go, naming the authors `picksStanding` gives. GitHub lets others than its author edit a comment, so the sentence says of whom it is and not who edited it. */
+export function editedSays(authors: readonly string[]): string {
+  return `The writing of ${joined(authors)} that you picked was edited on GitHub, so its pick was let go. Read the new text and pick it again.`;
+}
+
+/** The comments a press of "Set aside" takes: each picked one the person can pick, in the order of the rows, whether or not its text stands on its row. */
+export function setAsideTakes(facts: CommentsFacts, picks: Picks): Pick<CommentEvent, "kind" | "id">[] {
+  return pickedRows(facts, picks).map((row) => row.event);
+}
+
+/**
+ * What a press of "Hand to the crafter" takes: the picked comments in the
+ * order of the rows, each with the text it was picked on, then the picked
+ * failed checks in theirs. It takes nothing while a picked comment's row
+ * shows no text or another one, so no text is handed that is not on the
+ * screen, and where a picked comment holds no words, which the daemon
+ * refuses. The button is pressable where this takes something.
+ */
+export function handCarries(facts: CommentsFacts, picks: Picks): (HandedCommentRef | FailedCheckRef)[] {
+  const rows = pickedRows(facts, picks);
+  const comments = rows.flatMap(({ key, event, given }) => (given !== null && given !== "" && given === picks.get(key) ? [{ ...event, text: given }] : []));
+  return comments.length < rows.length ? [] : [...comments, ...pickedChecks(facts, picks).map((pick) => pick.check)];
 }

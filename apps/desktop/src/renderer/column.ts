@@ -356,16 +356,17 @@ export function showInspection(workItem: WorkItem): void {
  * keeps text of the failure, which asks the daemon for it
  * (./check-output, `askCheckOutput`), and under it stand the sentence of
  * its output (./view/facts, `CheckRowOutput`) and the text the window read,
- * whole and wrapped, with the note of a cut start above it. A check that
+ * whole and wrapped, with a sign in the place of what a person cannot see, as
+ * in the check's name, and with the note of a cut start above it. A check that
  * failed at the head opens its row with the box that picks it for the hand
  * to the crafter (./pull-request-comments, `checkPickBox`), and a check
  * handed already ends it with the batch it was handed in, in place of the
  * box (`pick`). The row's controls name the check by its name and its address
  * on GitHub, since two workflows can each hold a check of one name.
  */
-function checkItem(workItemId: number, { name, mark, words, link, output }: PullRequestFacts["rows"][number], pick: CheckPick | undefined): HTMLLIElement {
+function checkItem(workItemId: number, { name, check: called, mark, words, link, output }: PullRequestFacts["rows"][number], pick: CheckPick | undefined): HTMLLIElement {
   const item = document.createElement("li");
-  const named = JSON.stringify([workItemId, name, link]);
+  const named = JSON.stringify([workItemId, called, link]);
   const check = document.createElement(link === null ? "div" : "button");
   check.className = "row check";
   // A check's name is plain text, never markup.
@@ -395,7 +396,7 @@ function checkItem(workItemId: number, { name, mark, words, link, output }: Pull
     show.textContent = CHECK_OUTPUT_SHOWS;
     show.title = `Show what GitHub gave of the failure of ${name}`;
     show.dataset.keyboard = `check-output ${named}`;
-    show.addEventListener("click", () => askCheckOutput(workItemId, name, output.head, output.since));
+    show.addEventListener("click", () => askCheckOutput(workItemId, called, output.head, output.since));
     item.append(show);
   }
   // The daemon's sentence, the note and the text are plain text, never markup, and the text's line breaks are kept by the style.
@@ -417,7 +418,9 @@ function checkItem(workItemId: number, { name, mark, words, link, output }: Pull
  * each check (`checkItem`), which opens the check where GitHub gave it an
  * address and shows a failed check's output, how
  * many more checks GitHub listed, what logins other than the person's own
- * wrote on it (./pull-request-comments, `showPullRequestComments`), why
+ * wrote on it (./pull-request-comments, `showPullRequestComments`), which is
+ * drawn for a work item with no pull request too, so the part holds nothing
+ * of the work item the view showed before, why
  * Owlery holds a merge it was delegated,
  * why the last read failed, and after them the control that retries the
  * stage, then, in the elements the two share, the control or the merge button (./merge-pull-request, `showMerge`). Each address
@@ -438,6 +441,7 @@ export function showPullRequest(workItem: WorkItem): void {
     for (const id of ["pull-request-more", "pull-request-held", "pull-request-failure", "pull-request-rewrite-failure"]) byId(id).textContent = "";
     pullRequestList.replaceChildren();
     checksDrawn = undefined;
+    showPullRequestComments(workItem);
     return;
   }
   byId("pull-request-number").textContent = facts.head;
@@ -449,7 +453,7 @@ export function showPullRequest(workItem: WorkItem): void {
   // The rows are drawn again only where they differ, so a selection in a failed check's output stays through every `inbox` that changes none of them.
   if (key !== checksDrawn) {
     checksDrawn = key;
-    keepKeyboard(pullRequestList, () => pullRequestList.replaceChildren(...facts.rows.map((row) => checkItem(workItem.id, row, row.mark === "failed" ? picks.find((pick) => pick.name === row.name) : undefined))));
+    keepKeyboard(pullRequestList, () => pullRequestList.replaceChildren(...facts.rows.map((row) => checkItem(workItem.id, row, row.mark === "failed" ? picks.find((pick) => pick.check.name === row.check) : undefined))));
   }
   showPullRequestComments(workItem);
   byId("pull-request-more").textContent = facts.foot;

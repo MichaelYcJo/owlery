@@ -100,6 +100,16 @@ describe("the person's hand to the crafter", () => {
     expect(handPicked(spaced, 1, [{ kind: "line", id: 7 }], textOf)).toBe("Owlery cannot hand the comment on the diff 7: it is on `src/a b.ts`, and a review finding's location cannot name a path that holds white space, a colon, a `#` or a backtick, or that opens with `/`.");
   });
 
+  it("refuses the whole hand where one entry's text is no longer the one the daemon keeps, naming the comment, and takes an entry with the text it keeps and one with none, as a window of an earlier build sends (#2044 S8, S10)", () => {
+    const says = "The text of the review 1 changed since the view showed it: read it, and hand it again.";
+    expect(handPicked(held, 1, [{ kind: "line", id: 2, text: "Text 2." }, { kind: "review", id: 1, text: "Text 1, as it was." }], textOf)).toBe(says);
+    // A text that differs by characters a person cannot see alone is another text, and an entry named twice is refused for either.
+    expect(handPicked(held, 1, [{ kind: "review", id: 1, text: "Text 1.\u200B" }], textOf)).toBe(says);
+    expect(handPicked(held, 1, [{ kind: "review", id: 1, text: "Text 1." }, { kind: "review", id: 1, text: "" }], textOf)).toBe(says);
+    const picked = handPicked(held, 1, [{ kind: "line", id: 2, text: "Text 2." }, { kind: "review", id: 1 }], textOf);
+    expect(typeof picked === "string" ? picked : picked.map(({ comment }) => comment.text)).toEqual(["Text 1.", "Text 2."]);
+  });
+
   it("marks each named event handed in the batch, leaves the others as they were, lets go a name of an event the pull request no longer holds, and adds no events to a pull request that holds none (H5, #72 H3)", () => {
     expect(handedIn(held, [{ kind: "review", id: 1 }, { kind: "line", id: 2 }, { kind: "review", id: 9 }], 7).comments?.map(({ taken }) => taken)).toEqual([7, 7, 4, null, null]);
     expect(handedIn(pullRequest, [{ kind: "review", id: 1 }], 7)).toEqual(pullRequest);

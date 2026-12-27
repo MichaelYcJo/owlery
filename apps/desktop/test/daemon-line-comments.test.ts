@@ -559,10 +559,17 @@ describe("the hand of what others wrote on the pull request to the crafter over 
     return { c: again, gh, a, at, view, runDir };
   }
 
-  it("writes the picked comments as one batch of their own, in the pull request's order, commits it alone, marks each handed in the batch, keeps the pending line comment pending, writes nothing to GitHub, and refuses a pick the send or the events refuse (C9, C14)", async () => {
+  it("writes the picked comments as one batch of their own, in the pull request's order, commits it alone, marks each handed in the batch, keeps the pending line comment pending, writes nothing to GitHub, and refuses a pick the send or the events refuse, and one whose text is no longer the one the daemon keeps (C9, C14, #2044 S8, S10)", async () => {
     const { c, gh, a } = await followed();
     const before = head(a.worktree);
-    const answer = await handed(c, a.id, [{ kind: "conversation", id: 3 }, { kind: "line", id: 2 }]);
+    // The text a window shows is the one the daemon answers its read with, line ends as GitHub gave them. A hand of another text writes nothing and marks nothing handed.
+    const read = await asked(c, { type: "readPullRequestComments", workItemId: a.id });
+    const text3 = typeof read !== "string" && read.type === "pullRequestComments" ? read.texts.find(({ id }) => id === 3)?.text : undefined;
+    expect(text3).toBe("Could you split this?\r\nIt is long.");
+    expect(await handed(c, a.id, [{ kind: "line", id: 2 }, { kind: "conversation", id: 3, text: "Could you split this?" }])).toBe("The text of the comment of the conversation 3 changed since the view showed it: read it, and hand it again.");
+    expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.pullRequest?.comments?.map(({ taken }) => taken)]).toEqual([before, [], [null, null, null]]);
+    // An entry with no text, as a window of an earlier build sends, is handed with the text the daemon keeps.
+    const answer = await handed(c, a.id, [{ kind: "conversation", id: 3, text: text3 }, { kind: "line", id: 2 }]);
     expect(answer).toEqual({ type: "lineCommentsSent", requestId: expect.any(Number) as unknown, workItemId: a.id, batch: 1, commit: head(a.worktree), to: "pane", started: null });
     expect(git(a.worktree, "rev-parse", "HEAD~1").trim()).toBe(before);
     expect(commitsAfterMain(a.worktree).at(-1)).toEqual({ subject: "chore: record the person's line comments, batch 1", body: TRAILER, paths: [RECORD] });

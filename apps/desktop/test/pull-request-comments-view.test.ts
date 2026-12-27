@@ -13,8 +13,10 @@
 // the Changes tab at that file with its lines marked, and "Set aside" on the
 // picked writing lets the line go, and "Hand to the crafter" on a picked row
 // commits it as a batch of its own. A text its author edited on GitHub shows
-// in the view, and a press answered after the person moved to the other work
-// item's view says nothing there. A check that failed at the head opens its
+// in the view with a sign in the place of what a person cannot see, and lets
+// the pick of it go (#2044), and a press answered after the person moved to the
+// other work item's view says nothing there. A third work item, which has no
+// pull request, shows none of the first one's (#2053). A check that failed at the head opens its
 // row with a box, and "Hand to the crafter" hands it as a batch of its own
 // once the batch before it is closed (#72 W1). Before the writing, the check
 // `inspection` fails at the cleared head, so the view's foot says it under the
@@ -37,6 +39,7 @@ import { type Cleanups, head } from "./chain-work-item";
 import { batchOpenSays } from "../src/daemon/comment-send";
 import { COMMENT_TEXTS_FOLDER, commentFileName } from "../src/daemon/comment-texts";
 import { sentSays } from "../src/renderer/view/line-comments";
+import { editedSays } from "../src/renderer/view/pull-request-comments";
 import { git, writeStore } from "./repositories";
 import { pressRefresh } from "./refresh-press";
 import { removeFolder } from "./remove-folder";
@@ -53,13 +56,14 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   let runFolder = "";
   const LINE = '#repositories button[data-work-item="1"]';
   const SECOND = '#repositories button[data-work-item="2"]';
+  const THIRD = '#repositories button[data-work-item="3"]';
   const SAYS = '#inbox-lines button[data-work-item="1"] .says';
   const PART = "#pull-request-comments";
 
-  /** The answer of the comments read, at the pull request's `updatedAt`: the viewer `person`, a review of lee's that requests changes, which says `asks`, kim's comment on the lines `first` to `last` of the file at `path` at the head, and a bot's comment in the conversation. */
-  const written = (updatedAt: string, path: string, first: number, last: number, asks = "Please keep the rows of the last day."): string => {
+  /** The answer of the comments read, at the pull request's `updatedAt`: the viewer `person`, a review of lee's that requests changes, which says `asks`, kim's comment on the lines `first` to `last` of the file at `path` at the head, which says `names`, and a bot's comment in the conversation. */
+  const written = (updatedAt: string, path: string, first: number, last: number, asks = "Please keep the rows of the last day.", names = "Name the reviewer here."): string => {
     const who = (type: string, login: string) => ({ __typename: type, login });
-    const line = { databaseId: 501, url: `${PULL_REQUEST_URL}#discussion_r501`, body: "Name the reviewer here.", createdAt: "2026-12-15T09:25:00Z", diffHunk: "@@ -0,0 +1,2 @@", commit: { oid: at }, originalCommit: { oid: at }, author: who("User", "kim") };
+    const line = { databaseId: 501, url: `${PULL_REQUEST_URL}#discussion_r501`, body: names, createdAt: "2026-12-15T09:25:00Z", diffHunk: "@@ -0,0 +1,2 @@", commit: { oid: at }, originalCommit: { oid: at }, author: who("User", "kim") };
     return JSON.stringify({
       data: {
         viewer: { login: "person" },
@@ -85,7 +89,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   };
 
   beforeAll(async () => {
-    built = await stageWorld("cleared", ["Cleared work", "Second work"]);
+    built = await stageWorld("cleared", ["Cleared work", "Second work", "Third work"]);
     const [a] = built.workItems;
     at = head(a!.worktree);
     routing = git(a!.worktree, "ls-files", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md")) ?? "";
@@ -103,11 +107,11 @@ describe("what others wrote on a work item's pull request, in the built app", ()
           writeStore(runDir, built.made.repo, built.workItems);
           const file = join(runDir, "repositories.json");
           const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-          // Each work item stores an open pull request at the first one's head, which the stand-in's view gives for both, and the daemon's first read of each reads its comments, on which nothing is written yet.
+          // The first two work items store an open pull request each, at the first one's head, which the stand-in's view gives for both, and the daemon's first read of each reads its comments, on which nothing is written yet.
           const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
           for (const index of [0, 1]) store.repositories[0]!.workItems[index] = { ...store.repositories[0]!.workItems[index], pullRequest };
           writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-          // The person last looked before either inspection was cleared, so the summary lists both work items.
+          // The person last looked before any inspection was cleared, so the summary lists each work item.
           writeFileSync(join(runDir, "last-look.json"), JSON.stringify({ at: Date.now() - 3_600_000, sessions: [], workItems: built.workItems.map((item) => ({ ...item, repo: built.made.repo, repoName: "project", aheadOfBase: 0, newCommits: 0, commits: [], changes: null, inspection: null })) }), { mode: 0o600 });
         },
       },
@@ -282,25 +286,37 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     expect(Math.abs((await app.evaluate<number>(top)) - from)).toBeLessThanOrEqual(1);
   });
 
-  it("shows a comment's new text once its author edited it on GitHub, though its event and the lists are the same (C6, C10, H2)", async () => {
+  it("shows a comment's new text once its author edited it on GitHub, with a sign in the place of what a person cannot see, though its event and the lists are the same, and lets go the pick made on the text before it, says so, and keeps the pick of a text that did not change (C6, C10, H2, #2044 S1, S7)", async () => {
     const REVIEW_TEXT = `${PART} li[data-event="review:401"] .comment-text`;
     await app.click(LINE);
     await app.until(`document.querySelector('${REVIEW_TEXT}')?.textContent === "Please keep the rows of the last day."`, "the review's text as lee first wrote it");
+    // Kim's comment and the bot's are picked on the texts the rows show.
+    const box = (event: string): string => `document.querySelector('${PART} li[data-event="${event}"] input[type="checkbox"]')`;
+    await app.evaluate(`for (const box of [${box("line:501")}, ${box("conversation:302")}]) if (!box.checked) box.click()`);
+    expect(await app.evaluate(`[${box("line:501")}.checked, ${box("conversation:302")}.checked, document.querySelector("${PART} button.hand").disabled]`)).toEqual([true, true, false]);
     // The keyboard stands on the review's link, which the drawing of the new text replaces (#1855).
     const link = `document.querySelector('${PART} li[data-event="review:401"] .comment-link')`;
     await app.evaluate(`(() => { window.__held = ${link}; window.__held.focus(); })()`);
-    // Lee edited the review, which moved the pull request's updatedAt and changes no field of its event.
+    // Lee edited the review, and kim the comment, with a word in the invisible tag characters, which moved the pull request's updatedAt and changes no field of their events.
+    const [lees, kims] = ["Please keep the rows of the last two days.", "Name the reviewer\u{E0072}\u{E006D} there."];
     gh.answer("view", { out: viewed("2026-12-16T12:00:00Z") });
-    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:00:00Z", "notes/long.txt", 250, 251, "Please keep the rows of the last two days.") });
+    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:00:00Z", "notes/long.txt", 250, 251, lees, kims) });
     await pressRefresh(app, "page");
     await app.until(`document.querySelector('${REVIEW_TEXT}')?.textContent === "Please keep the rows of the last two days."`, "the review's text as lee edited it");
     expect(await app.evaluate(`[window.__held.isConnected, document.activeElement === ${link}]`)).toEqual([false, true]);
+    // The two texts come in one answer, so the draw of the first is the draw of the second and of the picks.
+    expect(await app.evaluate(`document.querySelector('${PART} li[data-event="line:501"] .comment-text').textContent`)).toBe("Name the reviewer⟨U+E0072 and 1 more⟩ there.");
+    expect(await app.evaluate(`[${box("line:501")}.checked, ${box("conversation:302")}.checked, document.querySelector("${PART} .comments-edited").textContent, document.querySelector("${PART} button.hand").disabled]`)).toEqual([false, true, editedSays(["kim"]), false]);
+    // A pick made on the new text takes the sentence away.
+    await app.evaluate(`${box("line:501")}.click()`);
+    expect(await app.evaluate(`[${box("line:501")}.checked, document.querySelector("${PART} .comments-edited").textContent]`)).toEqual([true, ""]);
+    await app.evaluate(`${box("line:501")}.click()`);
     // A text written again for the second work item alone, whose file the run folder lost, has the window read no texts of the first work item, whose view it shows.
     const lost = join(runFolder, COMMENT_TEXTS_FOLDER, "2", commentFileName({ kind: "review", id: 401 }));
     rmSync(lost);
     await app.evaluate(`void (window.__textReads = 0, (() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (String(data).includes('"readPullRequestComments"')) window.__textReads++; return send.call(this, data); }; })())`);
     gh.answer("view", { out: viewed("2026-12-16T12:30:00Z") });
-    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:30:00Z", "notes/long.txt", 250, 251, "Please keep the rows of the last two days.") });
+    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:30:00Z", "notes/long.txt", 250, 251, lees, kims) });
     await pressRefresh(app);
     await until(() => (existsSync(lost) ? true : undefined), "the second work item's review text written again");
     // A wait that measures time on purpose: the daemon's word of the changed text reaches the window just after the write, and a read it made the window ask would follow at once.
@@ -371,6 +387,29 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     expect(await said()).toEqual([true, "", ""]);
     await app.click(SECOND);
     await app.until(`document.querySelector('${PART} li[data-event="review:401"] .comment-state')?.textContent === "Handed in batch 1" && document.querySelector('${PART} li[data-event="line:501"] .comment-state')?.textContent === "Set aside"`, "the second work item's rows handed and set aside");
+  });
+
+  it("shows nothing of a work item's pull request in the view of one that has none, whose section stands with Open pull request, and holds no pick and no sentence of the earlier press once the person is back (#2053 S11)", async () => {
+    const BOT_BOX = `${PART} li[data-event="conversation:302"] input[type="checkbox"]`;
+    const CHECK_BOX = "#pull-request-list li.failed-check input.check-pick";
+    // The check lint fails at the first work item's head, whose batch 2, of the check build, stands open, so a hand is refused and its picks and the refusal stand.
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T13:45:00Z")) as Record<string, unknown>), statusCheckRollup: [{ __typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/owner/project/runs/lint", workflowName: "check" }] }) });
+    await app.click(LINE);
+    await pressRefresh(app);
+    await app.until(`document.getElementById("view-title").textContent === "Cleared work" && document.querySelector("${CHECK_BOX}") !== null && document.querySelector('${PART} li[data-event="conversation:302"] .comment-text') !== null`, "the first work item's failed check with its box and its rows with their texts");
+    await app.evaluate(`for (const box of [document.querySelector("${CHECK_BOX}"), document.querySelector('${BOT_BOX}')]) if (!box.checked) box.click()`);
+    await app.until(`!document.querySelector("${PART} button.hand").disabled`, "Hand to the crafter pressable with both picked");
+    await app.evaluate(`document.querySelector("${PART} button.hand").click()`);
+    await app.until(`document.querySelector("${PART} .comments-refused").textContent === ${JSON.stringify(batchOpenSays(2))}`, "the refusal of the hand while batch 2 stands open");
+
+    await app.click(THIRD);
+    await app.until(`document.getElementById("view-title").textContent === "Third work" && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && document.getElementById("pull-request-act").textContent === "Open pull request"`, "the third work item's view, which offers Open pull request");
+    expect(await app.evaluate(`[document.querySelector("${PART}").hidden, document.querySelector("${PART}").childElementCount, document.querySelectorAll("#view-pull-request li, #view-pull-request input").length]`)).toEqual([true, 0, 0]);
+    expect(await app.evaluate(`[...document.querySelectorAll("#view-pull-request button")].map((button) => button.textContent).filter((words) => words === "Hand to the crafter" || words === "Set aside")`)).toEqual([]);
+
+    await app.click(LINE);
+    await app.until(`document.getElementById("view-title").textContent === "Cleared work" && document.querySelector('${PART} li[data-event="conversation:302"] .comment-text') !== null`, "the first work item's rows again");
+    expect(await app.evaluate(`[document.querySelector("${CHECK_BOX}").checked, document.querySelector('${BOT_BOX}').checked, document.querySelector("${PART} button.hand").disabled, document.querySelector("${PART} .comments-refused").textContent, document.querySelector("${PART} .comments-handed").textContent]`)).toEqual([false, false, true, "", ""]);
   });
 
   it("draws a check GitHub skipped as \"Skipped\" with no output to show and no box, and counts it in the view's result, \"Checks passed, 1 skipped\" (#1375, S5, S6)", async () => {
