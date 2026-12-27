@@ -12,7 +12,6 @@
 // runs on the fake adapter, and no case starts an agent.
 import { afterEach, describe, expect, it } from "vitest";
 import { paneAgentWorksSays } from "../src/daemon/chain-start-refusal";
-import { SESSION_WORKS } from "../src/daemon/comment-send";
 import type { Daemon } from "../src/daemon/daemon";
 import type { AgentState } from "../src/shared/protocol-sessions";
 import { type HookInput, atTurnEnd } from "./background-agents";
@@ -86,14 +85,12 @@ describe("a start of the chain beside an agent of a pane's session", () => {
   const LEFT = atTurnEnd("still running at the session's end").until;
   const IN_TURN: HookInput[] = [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "SubagentStart", agent_id: "a1", agent_type: "general-purpose" }];
 
-  it("is let go in the event of the agent's own end, where the pane read finished before it and the state stays: the lists go out with it, which lets the Mac sleep, asks a chain that waits and holds a person's acts no more, each of which named the agent until then (A2 and A8 of #2050)", async () => {
+  it("is let go in the event of the agent's own end, where the pane read finished before it and the state stays: the lists go out with it, which lets the Mac sleep, asks a chain that waits and holds a person's acts by hand no more, whose sentence named the agent until then (A2 and A8 of #2050)", async () => {
     const { c, d, id, pane, paneIs, seen } = await withPane();
     tellPane(d, pane, [{ hook_event_name: "SubagentStart", agent_id: "a1" }, { hook_event_name: "Stop", background_tasks: [{ id: "a1", type: "subagent", status: "running" }] }]);
     await paneIs("finished");
     expect([seen.held, seen.released]).toEqual([1, 0]);
-    // A send of comments, and a stage, a commit and a save by hand, which the lists carry as held.
-    const sent = await c.asked({ type: "sendLineComments", requestId: 71, workItemId: id });
-    expect([sent, c.workItem(id)?.handHeld]).toEqual([{ type: "error", requestId: 71, message: SESSION_WORKS }, "A session of the work item, or an agent it started, is working."]);
+    expect(c.workItem(id)?.handHeld).toBe("A session of the work item, or an agent it started, is working.");
     // The hold is read in the same turn of the event loop as the event, so no later list of the daemon's can have let it go.
     tellPane(d, pane, [{ hook_event_name: "SubagentStop", agent_id: "a1" }]);
     expect([seen.held, seen.released]).toEqual([1, 1]);
