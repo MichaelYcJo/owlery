@@ -19,7 +19,7 @@
 // background, and the last case reads there the notice of a draft published
 // in the repository a signed Owlery updates from, whose name the stand-in's
 // answer gives (#1259).
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
@@ -64,11 +64,10 @@ describe("the inbox's group of draft releases in the built app", () => {
       return [];
     }
   };
-  /** What the stand-in `gh` answers a read in a repository's folder with, the drafts' read or, after `.tags`, the read of the runs at the tags: or what it answers the dialog's read of the milestones with: the text it prints, and where it fails, its exit code and what it prints on its error stream. */
+  /** What the stand-in `gh` answers a read in a repository's folder with, the drafts' read or, after `.tags`, the read of the runs at the tags: or what it answers the dialog's read of the milestones with: the text it prints, and where it fails, its exit code and what it prints on its error stream. The three stand in one file, which takes the earlier one's place whole, so no read finds a part of two answers. */
   const answer = (repo: "project" | "second" | "project.tags" | "second.tags" | "milestones", out: string, failure?: { exit: number; err: string }): void => {
-    writeFileSync(join(answers, `${repo}.out`), out);
-    writeFileSync(join(answers, `${repo}.exit`), String(failure?.exit ?? 0));
-    writeFileSync(join(answers, `${repo}.err`), failure?.err ?? "");
+    writeFileSync(join(answers, `${repo}.next`), `${String(failure?.exit ?? 0)}\n${failure?.err ?? ""}\n${out}`);
+    renameSync(join(answers, `${repo}.next`), join(answers, repo));
   };
   /** Opens the dialog "Open a release" from the first repository's menu. */
   const openRelease = async (): Promise<void> => {
@@ -106,17 +105,17 @@ describe("the inbox's group of draft releases in the built app", () => {
       [
         `d='${answers}'`,
         `printf '%s\\n' "$*" >> '${callsFile}'`,
+        // An answer is one file, read at one opening: the exit code, a line for the error stream, and the text.
+        'given() { { read -r code; IFS= read -r says; printf %s "$says" >&2; cat; } < "$d/$1"; exit "$code"; }',
         'if [ "$1 $2" = "api graphql" ]; then',
         '  k=$(basename "$(pwd -P)")',
         // The read of the runs at the tags is told from the drafts' read by its query's text, which alone reads the tags' refs.
         '  case "$*" in *refPrefix*) k="$k.tags" ;; esac',
-        '  cat "$d/$k.err" >&2',
-        '  cat "$d/$k.out"',
-        '  exit "$(cat "$d/$k.exit")"',
+        '  given "$k"',
         "fi",
         'case "$*" in',
         // The dialog's read of the milestones waits while the file `hold` stands, and no longer than this stand-in does.
-        '  *"/milestones?state=open"*) while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done; cat "$d/milestones.err" >&2; cat "$d/milestones.out"; exit "$(cat "$d/milestones.exit")" ;;',
+        '  *"/milestones?state=open"*) while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done; given milestones ;;',
         '  "issue list --milestone "*) cat "$d/issues.out" ;;',
         "  *) echo '[]' ;;",
         "esac",

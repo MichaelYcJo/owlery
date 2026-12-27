@@ -25,8 +25,7 @@ export type FixtureRun = { out: string; printed: string };
 /**
  * What a bound that encloses others adds past their sum: the time of the
  * steps no bound of their own holds, such as the start of a process and
- * Vitest's collection of a file. No run measured it; it is the margin
- * `built-app.ts#STOP_MS` gives the steps of a stop past its own bounds.
+ * Vitest's collection of a file. No run measured it.
  */
 export const MARGIN_MS = 10_000;
 
