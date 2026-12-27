@@ -637,10 +637,10 @@ export class WordSubject {
    * (`daemon-chain-run.ts#ChainRunSubject.runBuild`), as `commitOwed` commits
    * them where no chain runs, in the worktree's turn (`byChain`), and answers
    * whether the chain reads its turn again: the words are committed, by this
-   * call or since it read them, so the head the turn read is another, or
-   * something else holds the commit, a session of the work item that works
-   * among it. It answers no where no word is owed, and where the commit
-   * failed: the build goes on then, and the commit of its record carries the
+   * call or since it read them, so the head the turn read is another, or a
+   * session of the work item, or an agent it started, works by then. It
+   * answers no where no word is owed, and where one still is, as where the
+   * commit failed: the build goes on then, and the commit of its record carries the
    * words, as it carries one written after this read. A record that holds no
    * word asks git nothing. `again` is the second ask of one build: a commit
    * that failed at the first is not tried over the same text before its wait
@@ -652,7 +652,9 @@ export class WordSubject {
     const owed = await this.readOwed(asked, true);
     if (owed === null || !this.owesWord(workItemId)) return false;
     if (again && !tryDue(this.wordTries.get(workItemId), { now: Date.now(), released: false, text: owed.text, head: this.branches.get(workItemId)?.head ?? null })) return false;
-    return (await this.byChain(asked, "the person's word", () => this.owesWord(workItemId), ({ words }) => words)).is !== "refused";
+    const turn = await this.byChain(asked, "the person's word", () => this.owesWord(workItemId), ({ words }) => words);
+    // Words that still read as owed after their commit, as where git cannot read the head's record, would have the chain ask for good.
+    return turn.is === "turns" || (turn.is === "goes on" && !this.owesWord(workItemId));
   }
 
   /**

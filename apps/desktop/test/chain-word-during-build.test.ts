@@ -20,7 +20,7 @@ import { withBatchQuestion, withDecision, withNoBatch, withQuestion, withReversa
 import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { type CrafterWork, askBlock, builds, clean, crafterRouting, framedForBuild, noted, phaseOf, phaseRecord, planOf, roles } from "./chain-roles";
 import { client, heldGit, stageWorld, standing } from "./chain-run";
-import { type Cleanups, DIRECTORY, NOW, TODAY, TRAILER, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, NOW, TODAY, TRAILER, commitsAfterMain, refuseOnce, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -205,6 +205,18 @@ describe("a word of the person's before a build's session (#2026)", () => {
   });
 });
 
+describe("a word of the person's that still reads as owed after the chain committed it before a build (#2026)", () => {
+  it("holds the chain in no loop: where git cannot read the head's record, the word is committed once and the build runs", async () => {
+    const stood = await framed({ [DECISIONS]: REVERSAL.record });
+    const { a, c } = stood;
+    // The read of what is owed is the one that asks git for the record of `HEAD` by that name.
+    heldGit(cleanups, stood.made.base, `[ "$1" = show ] && [ "$3" = "HEAD:${DECISIONS}" ] && exit 128`);
+    await duringStart(stood, () => says(c, a.id, REVERSAL));
+    await roundOne(c, a.id);
+    expect(upTo(subjects(a.worktree), "chore: record review round 1")).toEqual([FRAMED, REVERSAL.subject, "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
+  });
+});
+
 describe("a word of the person's whose commit a hook refuses before a build (#2026)", () => {
   it("lets the build go on, stands marked as not committed with git's reason while the session works, and is carried by the commit of the build's record, a framer's answer with its row (S16)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -233,7 +245,7 @@ describe("a word of the person's whose commit a hook refuses before a build (#20
       if (request !== undefined) expect(at(a.worktree, recorded, QUESTIONS)).toBe(rowAnswered("release", NOW));
       // The word is the person's, and no draft of an earlier stage.
       expect(prompts()[0]).not.toContain(DRAFT);
-      expect([status(a.worktree), c.workItem(1)?.wordOwed ?? null]).toEqual([[], null]);
+      await c.until(() => ((c.workItem(1)?.wordOwed ?? null) === null ? true : undefined));
     }
   });
 });

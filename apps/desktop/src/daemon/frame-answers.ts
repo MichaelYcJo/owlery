@@ -10,7 +10,7 @@
 //
 // `framerAnswersWritten` reads and writes text alone. `writeFrameAnswers` is
 // the one act: the commit of the person's words and a stage's commit call it
-// before they commit (`daemon-word.ts#WordSubject.commitOwed`,
+// before they commit (`daemon-word.ts#WordSubject.commitWhatIsOwed`,
 // `stage-commit.ts#commitRecords`), and neither is held for what it cannot do.
 import { basename, join, relative } from "node:path";
 import { FRAME_FOLDER } from "./chain/record-names";

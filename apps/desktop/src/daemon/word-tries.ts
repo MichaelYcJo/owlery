@@ -32,7 +32,7 @@ export type OwedKind = "words" | "route";
 
 /** What runs in the work item when a try of its owed commit is weighed, as the daemon reads it. */
 export interface WhatRuns {
-  /** Whether the work item's chain runs and holds the try: a change of the route and a branch's new name that the chain commits itself, at the top of its turn, are not held by it. */
+  /** Whether the work item's chain runs and holds the try: a change of the route and a branch's new name that the chain commits itself at the top of its turn, and the words it commits before a build, are not held by it. */
   chain: boolean;
   /** Whether a session of the work item is working, in a live pane or headless, or an agent that a pane's session started (`daemon-work-items.ts#WorkItemsSubject.works`). */
   works: boolean;

@@ -1,8 +1,8 @@
 // The commit of the person's words, and of the branch's new name in the work
 // item's `routing.md`, decided from what the word's subject
-// (`daemon-word.ts#WordSubject.commitOwed`) reads: whether the name is owed,
+// (`daemon-word.ts#WordSubject.commitOwed`, `byChain`) reads: whether the name is owed,
 // what the commit's turn does before what is owed is read and after it, what
-// the chain's turn does with the name, and what the commit writes once git has said whether the routing is owed: its
+// the chain does with the name and the words it commits itself, and what the commit writes once git has said whether the routing is owed: its
 // paths, its subject and its trailer. Each function takes what the subject read, and each read it takes
 // later as a function it calls at the point and in the order the subject read
 // it before the decisions stood here. None of them writes, commits, starts a
