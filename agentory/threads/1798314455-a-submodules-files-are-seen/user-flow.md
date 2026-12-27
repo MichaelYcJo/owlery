@@ -31,7 +31,7 @@ flowchart TD
     held{"Does the submodule hold a changed or new file that is not committed, and that neither the submodule's ignore rules nor the repository's git configuration has git ignore?"}
     stops["Owlery does not go on, and names the file and what ends it"]
     goes["The chain goes on. It does not say which files that setting had it pass over, or that Owlery could not look inside"]
-    commit["Commit the file inside the submodule and push it to the submodule's remote, then commit the submodule in the worktree. Or undo the change. For files git does not track there, such as those a build writes, run #quot;git config submodule.NAME.ignore untracked#quot; in the repository. The chain then passes over every untracked file there, your own among them"]
+    commit["Commit the file inside the submodule and push it to the submodule's remote, then commit the submodule in the worktree. Or undo the change. For files git does not track there, such as those a build writes, run #quot;git config submodule.NAME.ignore untracked#quot; in the repository, which the agent of a pane is told to do only on your word. The chain then passes over every untracked file there, your own among them"]
 
     work --> want
     want -->|"delete the work item"| delete --> dialog --> lost
