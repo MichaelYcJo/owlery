@@ -211,7 +211,7 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     const index = { ...process.env, GIT_INDEX_FILE: join(base, "index") };
     execFileSync("git", ["read-tree", "owlery/1"], { cwd: repo, env: index });
     const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, input: issueText(12), encoding: "utf8" }).trim();
-    execFileSync("git", ["update-index", "--add", "--cacheinfo", `100644,${blob},agentory/threads/1-work/issue.md`], { cwd: repo, env: index });
+    execFileSync("git", ["update-index", "--cacheinfo", `100644,${blob},agentory/threads/1-work/issue.md`], { cwd: repo, env: index });
     const tree = execFileSync("git", ["write-tree"], { cwd: repo, env: index, encoding: "utf8" }).trim();
     git(repo, "branch", "--force", "owlery/1", git(repo, "commit-tree", tree, "-p", "owlery/1", "-m", "docs: other work").trim());
     expect([(await searches()) > 0, item(2).chain?.says]).toEqual([true, none]);
