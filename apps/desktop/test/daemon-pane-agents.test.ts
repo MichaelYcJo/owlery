@@ -58,6 +58,8 @@ describe("a start of the chain beside an agent of a pane's session", () => {
   it("is refused once the session's turn ended and through each tool call of the agent, by a press and by the daemon's own start, while the Mac is held awake, and is taken once the agent ended (A1, A2 and A8 of #2050)", async () => {
     const { c, id, paneIs, started, seen, tell } = await withPane();
     const { until, after } = atTurnEnd("ends by itself");
+    // The agent's end falls in a turn the session starts by itself, and the hold ends with that turn. A turn the person asked for follows it in the recording.
+    const turnEnd = after.findIndex(({ hook_event_name }) => hook_event_name === "Stop") + 1;
     const refused = async (requestId: number): Promise<void> => {
       expect(await c.asked({ type: "startInspection", requestId, workItemId: id })).toEqual({ type: "error", requestId, message: paneAgentWorksSays(id) });
       expect(await c.startChain(id)).toBe(paneAgentWorksSays(id));
@@ -70,7 +72,7 @@ describe("a start of the chain beside an agent of a pane's session", () => {
     await paneIs("working");
     await refused(2);
     expect([c.workItem(id)?.chain ?? null, started, seen.held, seen.released]).toEqual([null, [], 1, 0]);
-    tell(...after.slice(calls));
+    tell(...after.slice(calls, turnEnd));
     await paneIs("finished");
     expect([seen.held, seen.released]).toEqual([1, 1]);
     expect(await c.asked({ type: "startInspection", requestId: 3, workItemId: id })).toEqual({ type: "inspectionStarted", requestId: 3, workItemId: id, offered: "first" });
@@ -79,6 +81,17 @@ describe("a start of the chain beside an agent of a pane's session", () => {
   /** An agent the session left in the background, whose turn has ended, and one that runs in the session's turn. */
   const LEFT = atTurnEnd("still running at the session's end").until;
   const IN_TURN: HookInput[] = [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "SubagentStart", agent_id: "a1", agent_type: "general-purpose" }];
+
+  it("is let go in the event of the agent's own end, where the pane read finished before it and the state stays: the lists go out with it, which lets the Mac sleep and asks a chain that waits (A2 and A8 of #2050)", async () => {
+    const { c, d, id, pane, paneIs, seen } = await withPane();
+    tellPane(d, pane, [{ hook_event_name: "SubagentStart", agent_id: "a1" }, { hook_event_name: "Stop", background_tasks: [{ id: "a1", type: "subagent", status: "running" }] }]);
+    await paneIs("finished");
+    expect([seen.held, seen.released]).toEqual([1, 0]);
+    // The hold is read in the same turn of the event loop as the event, so no later list of the daemon's can have let it go.
+    tellPane(d, pane, [{ hook_event_name: "SubagentStop", agent_id: "a1" }]);
+    expect([seen.held, seen.released]).toEqual([1, 1]);
+    expect(await c.startChain(id)).toBe("done");
+  });
 
   it.each([
     ["the pane is closed", LEFT, ({ c, pane, paneIs }) => (c.send({ type: "close", id: pane }), paneIs("gone"))],

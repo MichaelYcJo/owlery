@@ -213,7 +213,7 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
       return chain?.says === paneWorksSays() ? chain : undefined;
     });
     expect([waits.state, kinds(waits), started.length]).toEqual(["running", ["frame"], 1]);
-    // Nothing but the agent's end asks the wait again: the pane was finished before it and stays so.
+    // The pane was finished before the agent's end and stays so. That the end alone sends the lists, at which the wait is asked again, stands in `daemon-pane-agents.test.ts`.
     d.agentEvent(session.id, "SubagentStop", { agent_id: "a1", agent_type: "general-purpose" });
     expect(kinds(await c.chain(id, "rested"))).toEqual(["frame", "build", "gate", "inspection"]);
   });
