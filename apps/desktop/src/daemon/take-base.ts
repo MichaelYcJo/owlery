@@ -1,5 +1,5 @@
-// The base a work item's branch takes once the work it is built after has
-// merged (#917, `frame/design.md` Scope item 7), or once its merge waits only
+// The base a work item's branch takes once the work it is built after is in
+// it (#917, `frame/design.md` Scope item 7), or once its merge waits only
 // for the base's tip (#683): the fetch that brings the
 // clone's ref of a remote's base up before the hold reads whether it holds a
 // merge commit (`fetchForHold`), asked once for a read of the hold and only

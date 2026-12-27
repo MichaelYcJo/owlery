@@ -18,7 +18,7 @@ import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
 import { commandReads } from "./claude-login-places";
-import { homeOf } from "../credential-places";
+import { CREDENTIAL_NAMES, homeOf, movedPlaces } from "../credential-places";
 import { signingOff } from "../role-signing";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { type ProcessEnd, childEnd } from "../process-ends";
@@ -94,9 +94,11 @@ function firstOf(text: string): string {
  * where that sandbox lets a command write by default, never in
  * `sandbox.denyWrite`, which wins over both; they read no file of
  * `sandbox.denyRead` but in `sandbox.allowRead`, so not the port and the
- * token of the daemon that listens on the loopback, and no file of the
- * places where the person's credentials stand; and they reach no host
- * but the loopback. The runs of `pnpm run role:refusal` against Claude Code
+ * token of the daemon that listens on the loopback, no file of the
+ * places where the person's credentials stand, and no `.env` file of the
+ * home or of a folder Owlery keeps but the session's own and an example,
+ * as `.env.example` (`../credential-places.ts#envReads`); and they reach no
+ * host but the loopback. The runs of `pnpm run role:refusal` against Claude Code
  * 2.1.332 showed the default to hold its own temporary folder
  * `/tmp/claude-<uid>`, the session's folder, and the git folder of the
  * repository whose linked worktree the session ran in. No command can ask
@@ -169,9 +171,10 @@ function sandboxOf(places: RoleLaunch["sandbox"], scratch: string | null): unkno
     // A sandboxed command still reaches the adapter as a request, so the daemon's grant answers it.
     autoAllowBashIfSandboxed: false,
     // A command reads no file of `denyRead`: the daemon's run folder, whose `daemon.json` names the port and the token a client reaches the
-    // daemon with on the loopback and has it act outside the sandbox, and the places where the person's credentials stand. `allowRead`
-    // wins over it, and gives back the session's scratch folder, the shell snapshots each command starts from, and the session's worktree
-    // and git folder where a refused place holds them.
+    // daemon with on the loopback and has it act outside the sandbox, the places where the person's credentials stand, and the `.env` files
+    // of the home and of the folders Owlery keeps but the session's own. `allowRead` wins over it, and gives back the session's scratch
+    // folder, its own `.env` files and each example of one, the shell snapshots each command starts from, and the session's worktree and git
+    // folder where a refused place holds them.
     filesystem: { allowWrite: places.allowWrite, denyWrite: places.denyWrite, denyRead: places.denyRead, allowRead: places.allowRead },
     // No domain is allowed, and a host is refused with no request; a local server a test starts is reached on the loopback. A command
     // binds and reaches a Unix socket in the session's scratch folder alone, so the daemon's `hooks.sock` and `turns.sock` in the run
@@ -210,8 +213,18 @@ export function promptLine(prompt: string): string {
 /** The line that opens a session's input, before the prompt: the handshake of a host that answers the session's control requests. */
 export const INITIALIZE_LINE = `${JSON.stringify({ type: "control_request", request_id: "owlery-initialize", request: { subtype: "initialize" } })}\n`;
 
-/** What the lookup has the shell print: the CLI's path, the shell's PATH and the config folder the shell names, each on a marked line of its own, the last empty where the shell names none. */
-export const LOOKUP_SCRIPT = `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' "$(command -v claude)" "$PATH" "\${${CONFIG_DIR_VARIABLE}:-}"`;
+/**
+ * What the lookup has the shell print: the CLI's path, the shell's PATH, the
+ * config folder the shell names, and the value of each name that moves a
+ * place of the person's credentials (`../credential-places.ts#CREDENTIAL_NAMES`),
+ * each on a marked line of its own, the config folder's and a name's empty
+ * where the shell holds none. A name counts whether or not the shell exports
+ * it, as zsh keeps `HISTFILE`.
+ */
+export const LOOKUP_SCRIPT = [
+  `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' "$(command -v claude)" "$PATH" "\${${CONFIG_DIR_VARIABLE}:-}"`,
+  `printf '__owlery_env_%s=%s\\n' ${Object.keys(CREDENTIAL_NAMES).map((name) => `${name} "\${${name}:-}"`).join(" ")}`,
+].join("; ");
 
 /**
  * The command that finds the CLI: the user's interactive login shell, as a
@@ -224,14 +237,15 @@ export function lookupCommand(env: NodeJS.ProcessEnv): { command: string; args: 
   return { command: env.SHELL || "/bin/zsh", args: ["-l", "-i", "-c", LOOKUP_SCRIPT] };
 }
 
-/** Reads the marked lines out of what the shell printed, the config folder null where the shell named none; nothing where it named no file as the CLI. */
-export function parseLookup(printed: string): { cli: string; path: string; configDir: string | null } | undefined {
+/** Reads the marked lines out of what the shell printed, the config folder null where the shell named none, and in `names` each name of `CREDENTIAL_NAMES` with its value, without those whose line is empty or missing; nothing where it named no file as the CLI. */
+export function parseLookup(printed: string): { cli: string; path: string; configDir: string | null; names: Record<string, string> } | undefined {
   const marked = (name: string): string | undefined => new RegExp(`^__owlery_${name}=(.*)$`, "m").exec(printed)?.[1];
   const cli = marked("cli");
   const path = marked("path");
   // An alias or a shell function is answered by its name, which is no file to launch.
   if (!cli?.startsWith("/") || !path) return undefined;
-  return { cli, path, configDir: marked("config") || null };
+  const names = Object.fromEntries(Object.keys(CREDENTIAL_NAMES).map((name) => [name, marked(`env_${name}`) ?? ""]).filter(([, value]) => value !== "")) as Record<string, string>;
+  return { cli, path, configDir: marked("config") || null, names };
 }
 
 /**
@@ -631,10 +645,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * and the file are the user's alone, as the daemon's other files are. The
    * session's commands write where `commands` lets them, and are refused the
    * bundle's folder beside what `commands` refuses. They read no file of the
-   * folders `commands` names unread, but of the scratch folder and of what
-   * `start` gives back once it knows the session's config folder, where it
-   * also adds Claude Code's own places to the refused ones
-   * (`claude-login-places.ts#commandReads`).
+   * folders `commands` names unread, but of the scratch folder, of what
+   * `commands` has them read again and of what `start` gives back once it
+   * knows the session's config folder, where it also adds to the refused
+   * ones the places the login shell moves and Claude Code's own (`claude-login-places.ts#commandReads`).
    */
   const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"], resume: string | undefined): RoleLaunch & { rules: string | null } => {
     if (!commands) throw new Error("the Claude adapter launches a role only with the places its commands may write, and was given none");
@@ -646,7 +660,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
     mkdirSync(rulesDir, { recursive: true, mode: 0o700 });
     const rulesFile = join(rulesDir, sessionRulesFileName(role, text));
     writeWholeFile(rulesFile, text);
-    return { rules, bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null, ...(budgetUsd === undefined ? {} : { budgetUsd }), ...(resume === undefined ? {} : { resume }) };
+    return { rules, bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: [...(scratch === undefined ? [] : [scratch]), ...commands.again] }, scratch: scratch ?? null, ...(budgetUsd === undefined ? {} : { budgetUsd }), ...(resume === undefined ? {} : { resume }) };
   };
 
   // The folder the login shell names, which a pane's `claude` reads, and `.claude` of the home where it names none, as Claude Code itself reads it.
@@ -661,11 +675,12 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       // The daemon launches a role's session or a refresh. A session that is neither would hold Claude Code's default tools with no grant to answer its calls, so none is launched.
       if (!role && refresh !== true) throw new Error("the Claude adapter launches a role or a refresh of an account's usage, and was given neither");
       const made = role ? launchOf(role, commands, scratch, model, stage, budgetUsd, resume?.conversation) : "refresh";
-      const { cli, path, configDir } = await located();
+      const { cli, path, configDir, names } = await located();
       // The account's folder, and under System default the folder the login shell names, as a pane of the work item would run under it.
       const folder = accountDir ?? configDir;
-      // A role's commands are refused Claude Code's own places too, its login's among them, which no caller names.
-      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads(made.sandbox, homeOf(env), [configDir, folder], commands?.own ?? []) } };
+      // A role's commands are refused the places the login shell moves a login to, which the daemon's environment need not hold, and Claude Code's own, its login's among them; no caller names either.
+      const home = homeOf(env);
+      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
       const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, path, folder), ...(launch === "refresh" ? {} : signingOff()) }, stdio: ["pipe", "pipe", "pipe"], detached: true });

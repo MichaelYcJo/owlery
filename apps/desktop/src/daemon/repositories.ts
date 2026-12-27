@@ -305,7 +305,7 @@ const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged
   atEnd: true,
   waits: true,
   resumesAt: true,
-  waitsFor: { issue: true, says: true },
+  waitsFor: { issue: true, says: true, person: true, workItems: true },
   stoppedByPerson: true,
   reviewedAt: "gone",
 };
@@ -327,6 +327,7 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
   changesHold: true,
   releaseHold: true,
   personHold: true,
+  heldForPerson: true,
   recordHold: { marked: true, reversed: true, apart: true },
   mergeState: { mergeable: true, status: true },
   failedChecks: { name: true, link: true, startedAt: true, head: true, since: true, output: true, title: true, taken: true },

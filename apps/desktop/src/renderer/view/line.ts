@@ -16,6 +16,7 @@ import { APART_LINE, inspectionApart } from "../../shared/inspection-apart";
 import { CLEARED_LINE, checkFailedSays, INSPECTION_LAPSED, stateHeading } from "../../shared/words";
 import { reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
+import { buildWaitsSays } from "./wait";
 import { ageOf } from "./words";
 import { chainOf, parkedWith, pullRequestOf, questionsOf, runningStage } from "../../shared/work-item-reads";
 
@@ -318,7 +319,9 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * answers" where none of its own does. Its chain stopped (`stopped`), or
  * rests on its account's usage limit (`usage`): the chain's sentence, which
  * says the stage and why, or the account, the window, its share and when it
- * resets, as the daemon wrote it.
+ * resets, as the daemon wrote it. Its chain rests on the work its build is
+ * built after (`prerequisites`): "Build waits for" and the issues
+ * (`wait.ts#buildWaitsSays`), as in "Build waits for #7 and #9".
  * Its branch took another work item's unmerged commit (`took`): the
  * sentence the daemon sends of it (`TakenWork.says`). Otherwise, where
  * `ahead` says a headless session or a heavy command of the work item waits
@@ -349,7 +352,7 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * says what its pane says (`paneText`). On a way back, where the daemon sent
  * what came back from the pull request (`WorkItem.cameBack`, #72 W6 and
  * W11), what came back goes before the words of a stopped chain, of a chain
- * that rests on the usage limit, of the wait for the machine, of a stage that
+ * that rests on the usage limit or on the work its build is built after, of the wait for the machine, of a stage that
  * runs, of a lapsed inspection and of a pane's stage or a pane (`pane-stage`,
  * `pane`) (`came-back.ts#wayBackLine`), the lapse then said as the batch
  * waiting for its pass while a handed section stands open and as the
@@ -383,6 +386,7 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   const over = back !== null && back.cleared !== null && (pulled === null || pullRequestRow(pulled).is === "finished");
   const told = (stands: string): string => (back === null || over ? stands : wayBackLine(back, stands));
   if ((why === "stopped" || why === "usage") && chain) return { says: "chain", text: told(chain.says) };
+  if (why === "prerequisites" && chain) return { says: "chain", text: told(buildWaitsSays(chain)) };
   const took = why === "took" ? tookUnmerged(workItem) : null;
   if (took) return { says: "took", text: took.says };
   if (ahead !== null) return { says: "machine", text: told(machineWaits(ahead)) };

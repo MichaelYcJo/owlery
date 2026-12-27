@@ -142,7 +142,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   githubLimitMs?: number;
   /** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed; `PR_POLL_MS` of `github.ts` when absent. */
   prPollMs?: number;
-  /** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say, and between two looks for the pull requests of a repository's work items; `PR_REST_POLL_MS` of `github.ts` when absent. */
+  /** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say, and between two looks for the pull requests of a repository's work items, and how long the hold of a build on the work it is built after and each issue it asks GitHub of rest between two reads while a chain rests on it; `PR_REST_POLL_MS` of `github.ts` when absent. */
   prRestPollMs?: number;
   /** How long after the watch's first read that found the checks of the work item that holds its base's turn still running at a head a read that finds them so there gives the turn on (`daemon-bring-up.ts#BringUpSubject.onRead`); `CHECKS_LIMIT_MS` of `base-bring-up.ts` when absent. */
   checksLimitMs?: number;
@@ -363,7 +363,9 @@ export class Daemon {
    * its broad gates and its clients, and resolves once each of those has
    * ended, with the entry of each run in the ledger, and so has every git and `gh` it started in the background: the
    * reads of the commits and of a branch, the watch's turn under way, whose
-   * calls of `gh` it ends (`github.ts#runProcess`), the fetches of a base,
+   * calls of `gh` it ends (`github.ts#runProcess`), the turns of the hold of a
+   * build on the work it is built after, whose calls of `gh` it ends
+   * (`daemon-prerequisites.ts#PrerequisitesSubject.close`), the fetches of a base,
    * which it ends (`worktree-bases.ts#BaseFetches`), the reads of a shared
    * workflow's source, which it ends (`source-reads.ts#SourceReads`), the changes of
    * each repository (`change-queue.ts#ChangeQueue`), a creation's read of its
@@ -405,6 +407,7 @@ export class Daemon {
     clearTimeout(this.parts.reads.commitTimer);
     clearInterval(this.parts.word.wordTimer);
     clearTimeout(this.parts.pullRequest.watchTimer);
+    this.parts.prerequisites.close();
     clearTimeout(this.parts.clientsSubject.idleTimer);
     this.parts.notices.close();
     this.parts.machine.endTimers();

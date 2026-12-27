@@ -55,7 +55,7 @@ export interface RoleStart {
   role?: RoleStage;
   accountDir?: string;
   refresh?: true;
-  commands?: { write: readonly string[]; refuse: readonly string[]; unread: readonly string[]; own: readonly string[] };
+  commands?: { write: readonly string[]; refuse: readonly string[]; unread: readonly string[]; again: readonly string[]; own: readonly string[] };
   scratch?: string;
   model?: string | null;
   stage?: Stage;
@@ -83,17 +83,20 @@ export interface RoleAdapter {
    * over. `commands`, which the daemon gives with every role and never with
    * a refresh, are the absolute folders the session's commands may write in
    * (`write`) and are refused (`refuse`), the folders and files they read
-   * nothing of (`unread`), and the session's worktree and its repository's
-   * git folder (`own`): an adapter that launches a role runs its commands in
+   * nothing of (`unread`) and those of them they read again (`again`), each
+   * a path or a pattern, and the session's worktree and its repository's git
+   * folder (`own`): an adapter that launches a role runs its commands in
    * the operating system's sandbox, which lets them write in the `write`
    * folders and never in the `refuse` ones, refuses them the adapter's own
    * folders as well, and refuses them every read in the `unread` places,
-   * and in those where the adapter's agent keeps the person's login, which
-   * the adapter adds, but in `scratch`, in an `own` folder that such a place
-   * holds, and in what its agent itself has each command read
-   * first, such as Claude Code's snapshot of the person's shell setup in
-   * the session's config folder; one that cannot, or that is given a role
-   * with no `commands`, starts no session. `scratch`, which the daemon gives
+   * in those where the adapter's agent keeps the person's login and in those
+   * where the person's login shell moves one
+   * (`../credential-places.ts#movedPlaces`), which the adapter adds, but in
+   * the `again` places, in `scratch`, in an `own` folder that such a place
+   * holds, and in what its agent itself has each command read first, such as
+   * Claude Code's snapshot of the person's shell setup in the session's
+   * config folder; one that cannot, or that is given a role with no
+   * `commands`, starts no session. `scratch`, which the daemon gives
    * where the role's commands write in a scratch folder of the session's
    * own, is that folder, which the session's file tools reach as well.
    * `model`, which the daemon gives with a role where the order of
