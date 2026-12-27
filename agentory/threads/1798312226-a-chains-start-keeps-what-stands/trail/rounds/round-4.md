@@ -15,8 +15,6 @@ severity: should
 kind: acted-on record
 location: `agentory/threads/1798312226-a-chains-start-keeps-what-stands/changelog.md:8`, `agentory/threads/1798312226-a-chains-start-keeps-what-stands/changelog.md:9`, `agentory/threads/1798312226-a-chains-start-keeps-what-stands/changelog.md:10`, `agentory/threads/1798312226-a-chains-start-keeps-what-stands/changelog.md:20`
 evidence: read `apps/desktop/src/daemon/comment-send.ts:151`, `apps/desktop/src/daemon/daemon-word.ts:733` and `apps/desktop/src/daemon/daemon-word.ts:295`; executed `node <scratch>/out.cjs`, the bundle of `<scratch>/test_tmp_offer.ts`, where `<scratch>` is this round's scratch directory
-verdict: fixed c20d2c734
-answer: Lines 8, 9, 10 and 20 of `changelog.md` say the cases the finding names, or no longer say what the code contradicts. Lines 8, 9 and 20 are shorter than the texts proposed: they give up "only" and the count of the starts that wait, so no unnamed state makes them untrue.
 ```
 
 Why it matters: the release note is what a person acts by, and the first inspection was withheld on sentences of this kind.
@@ -35,6 +33,11 @@ Line 10 is not untrue in the same way, but it leaves out the state a person sees
 - **A chain that was to start by itself, such as a build whose wait has just ended or a chain whose questions you just answered, stops instead and says why.** Start it again from the work item's view once the agent has ended. A start that follows a commit of Owlery's waits instead, since that commit waits for the agent. Such a start comes after you change the route of a chain that had reached the end of its route, and after you mark a step as taken where Owlery makes the merge. A merge of the base into your open pull request's branch waits too: Owlery tries it again at its next read of the pull request, which says meanwhile why it waits.
 ```
 
+```aicd
+verdict: fixed c20d2c734
+answer: Lines 8, 9, 10 and 20 of `changelog.md` say the cases the finding names, or no longer say what the code contradicts. Lines 8, 9 and 20 are shorter than the texts proposed: they give up "only" and the count of the starts that wait, so no unnamed state makes them untrue.
+```
+
 ### 2. The flow sends a branch that is cleared as it stands to "First inspection"
 
 ```aicd
@@ -42,14 +45,17 @@ severity: should
 kind: acted-on record
 location: `agentory/threads/1798312226-a-chains-start-keeps-what-stands/user-flow.md:5`
 evidence: executed `node <scratch>/out.cjs`, the bundle of `<scratch>/test_tmp_offer.ts`, where `<scratch>` is this round's scratch directory
-verdict: fixed c20d2c734
-answer: The flow starts at the work item the finding describes, with the text proposed.
 ```
 
 Why it matters: the question now names a verdict that lapsed, and its "no" still takes in a verdict that cleared and has not lapsed. The view then offers nothing, and says that the inspection is cleared at the branch's head. Where the chain stopped, it offers "Continue chain", and the inspector's place does show a verdict. The "no" box says "First inspection" and that no verdict is shown. A route that takes no inspection goes wrong in the same box. The flow starts at a work item that still owes an inspection, so its first box can say that, and the question can stay as it is.
 
 ```mermaid
     view["You open a work item whose route takes an inspection and whose branch holds a build that no verdict clears as it stands"]
+```
+
+```aicd
+verdict: fixed c20d2c734
+answer: The flow starts at the work item the finding describes, with the text proposed.
 ```
 
 ## Confirmations
