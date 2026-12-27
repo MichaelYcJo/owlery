@@ -624,7 +624,7 @@ describe("a person's press that opens a work item's pull request", () => {
     stood.gh.release("view");
     // The reads within the rest wait ask gh to edit nothing, and store the failed try's sentence again.
     await twoReads();
-    expect([stood.gh.calls().filter((call) => call[1] === "edit").length, stood.c.workItem(1)?.pullRequest?.rewriteFailure]).toEqual([1, says]);
+    expect([stood.gh.calls().filter((call) => call[1] === "edit").length, stood.c.workItem(1)?.pullRequest?.rewriteFailure, stood.c.workItem(1)?.pullRequest?.heldForPerson]).toEqual([1, says, undefined]);
     // A read that fails keeps the sentence beside its own.
     stood.gh.answer("view", { exit: 1, err: "HTTP 502" });
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.failure != null ? true : undefined));
@@ -654,9 +654,11 @@ describe("a person's press that opens a work item's pull request", () => {
     stood.gh.answer("list", { out: JSON.stringify([1, 2].map((number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: cleared, body: opened }))) });
     const says = await stood.c.until(() => stood.c.workItem(1)?.pullRequest?.rewriteFailure);
     expect(says).toBe(unrewritten(cleared, "GitHub lists 2 open pull requests of the branch `owlery/cleared-work`, and Owlery rewrites the body only where it lists one"));
+    expect(stood.c.workItem(1)?.pullRequest?.heldForPerson).toBe(true);
     carries(cleared, opened);
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
     expect(stood.c.workItem(1)?.pullRequest).not.toHaveProperty("rewriteFailure");
+    expect(stood.c.workItem(1)?.pullRequest).not.toHaveProperty("heldForPerson");
   });
 
   it("rewrites the body of the pull request it follows where that pull request's branch stands in a fork, as a person's who works from a fork, and sets aside another fork's pull request of the same branch name (#1435 round 2 finding 1)", async () => {

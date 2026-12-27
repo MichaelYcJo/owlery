@@ -402,6 +402,10 @@ describe("RepositoryStore", () => {
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });
     }
     const path = join(dir, "repositories.json");
+    // The mark of a hold only a person's act ends (#2017, round 2), and any other value there, which is none.
+    expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", heldForPerson: true } })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold: "call", heldForPerson: true });
+    writeFileSync(path, readFileSync(path, "utf8").replace('"heldForPerson":true', '"heldForPerson":"later"'));
     writeFileSync(path, readFileSync(path, "utf8").replace('"personHold":"call"', '"personHold":"later"'));
     expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
   });

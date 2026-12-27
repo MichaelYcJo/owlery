@@ -146,7 +146,7 @@ describe("the watch's merge of a delegated pull request", () => {
     w.c.send({ type: "readLists", requestId: 7 });
     const says = "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you.";
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
-    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", failure: null });
+    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", failure: null, heldForPerson: true });
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
   });
 

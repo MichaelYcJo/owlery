@@ -245,7 +245,7 @@ describe("withLineStates", () => {
   const PERSONS = ["waiting", true];
   const GOES_ON = ["working", false];
 
-  it("has a build that waits for a work item here wait for the person where that one's own line is asleep, lapsed, finished or cleared with the merge the person's, since only the person moves it (#2017, H1, S13)", () => {
+  it("has a build that waits for a work item here wait for the person where that one's own line is asleep or lapsed, finished with no merge, or cleared with a merge Owlery does not make by itself, since only the person moves it (#2017, H1, S13)", () => {
     const opened: WorkItem = { ...LOGIN, chain: { ...chain("rested", [ENDED]), atEnd: true }, pullRequest: pullRequest("open") };
     // The four of round 1: the default route's end, no act at all, a frame whose builder is the person's own session, and a pull request opened with no chain.
     expect([{ ...opened, inspection: CLEARED }, LOGIN, { ...LOGIN, chain: chain("rested", [ENDED]) }, { ...LOGIN, pullRequest: pullRequest("open") }].map((first) => behind([first]))).toEqual([PERSONS, PERSONS, PERSONS, PERSONS]);
@@ -253,11 +253,14 @@ describe("withLineStates", () => {
     // The merge given to Owlery moves a cleared inspection's open pull request alone.
     const given = new Set([LOGIN.id]);
     expect([behind([{ ...LOGIN, inspection: CLEARED }], [], given), behind([opened], [], given)]).toEqual([PERSONS, PERSONS]);
+    // Nor does it move one that only the person lets go, whether the record holds it or GitHub does, or one whose pull request closed with no merge.
+    const held = { ...opened, inspection: CLEARED, pullRequest: { ...pullRequest("open"), held: "Owlery holds the merge.", heldForPerson: true as const } };
+    expect([behind([held], [], given), behind([{ ...held, pullRequest: { ...pullRequest("open"), heldForPerson: true as const } }], [], given), behind([{ ...opened, pullRequest: pullRequest("closed") }], [], given), lineState(held, [held], [], KINDS).is]).toEqual([PERSONS, PERSONS, PERSONS, "cleared"]);
     // A work item the list no longer holds moves nothing.
     expect(withLineStates([{ ...SEARCH, chain: { ...onWork(), waitsFor: [{ issue: 7, says: "", workItems: [77] }] } }], [], KINDS)[0]?.state).toEqual(state("waiting", "prerequisites", NOW - 4 * MINUTE));
   });
 
-  it("keeps such a build at work while that one goes on: its line works or waits for the person by itself, its chain rests on a hold that starts it again, or Owlery makes its merge; also where one of an issue's two work items does (#2017, H1, S13)", () => {
+  it("keeps such a build at work while that one goes on: its line works or waits for the person by itself, its chain rests on a hold that starts it again, Owlery makes its merge, or its pull request merged; also where one of an issue's two work items does (#2017, H1, S13)", () => {
     const opened: WorkItem = { ...LOGIN, pullRequest: pullRequest("open"), inspection: CLEARED };
     const goes: [WorkItem, SessionInfo[]?][] = [
       [{ ...LOGIN, chain: chain("running", [STAGE]) }],
@@ -274,6 +277,8 @@ describe("withLineStates", () => {
     expect(goes.map(([first, sessions]) => behind([first], sessions))).toEqual(goes.map(() => GOES_ON));
     const given = new Set([LOGIN.id]);
     expect([behind([opened], [], given), behind([{ ...opened, pullRequest: { ...pullRequest("open"), releaseHold: "0.8.0" } }], [], given), behind([opened], [], new Set([9]))]).toEqual([GOES_ON, GOES_ON, PERSONS]);
+    // A hold that ends by itself, as a tip the head lacks, leaves the merge Owlery's. A merged pull request is what the build waits for, whoever merged it, until the hold's next turn judges it (round 2).
+    expect([behind([{ ...opened, pullRequest: { ...pullRequest("open"), held: "The head lacks 2 commits." } }], [], given), behind([{ ...opened, pullRequest: pullRequest("merged") }]), behind([{ ...LOGIN, pullRequest: pullRequest("merged") }])]).toEqual([GOES_ON, GOES_ON, GOES_ON]);
     expect(behind([{ ...LOGIN, id: 5 }, { ...LOGIN, chain: chain("running", [STAGE]) }])).toEqual(GOES_ON);
   });
 

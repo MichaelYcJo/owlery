@@ -130,7 +130,10 @@ export class BringUpSubject {
    * a local base and a fetch that failed leave unread, the sentence of the
    * order of the merges into the base (`BringUpUses.listing`) follows the
    * pull request's sentence in each of these, separated by one space, where
-   * it says one. Where no work item is named ahead and `unread` says that no
+   * it says one. A base the clone holds no branch of, a start that was refused
+   * and one made before at the same head and commit are marked as the person's
+   * (`BringUp.heldForPerson`), since a later read alone changes none of them.
+   * Where no work item is named ahead and `unread` says that no
    * read has said what became of a merge Owlery asked for into the base
    * (`merge-turns.ts#unreadSays`), nothing starts either, and the pull request
    * carries the tip's sentence and that one (#1641). A work item for which
@@ -164,7 +167,8 @@ export class BringUpSubject {
       }
     }
     const owed = bringUpOf({ base, tipSays, local, fetchFailed, lacks, test, hands, rests: restsOnLimit(this.workItem(item.id)?.chain) });
-    if (commit === null) return this.leaves(item.id, owed);
+    // Nothing fetches a base the clone holds no branch of, so the next read finds none either.
+    if (commit === null) return this.leaves(item.id, ref === null ? { ...owed, heldForPerson: true } : owed);
     const said = await this.listing(repository.folder, base, commit);
     const listed = (held: string): string => (said === null ? held : `${held} ${said}`);
     if (!owed.merges) return this.leaves(item.id, { ...owed, held: listed(owed.held) });
@@ -176,13 +180,13 @@ export class BringUpSubject {
     if (unread !== null) return this.leaves(item.id, { merges: false, held: listed(`${tipSays} ${unread}`) });
     const tried = this.tried.get(item.id);
     if (tried !== undefined && tried.head === head && tried.commit === commit) {
-      const stands: BringUp = test?.merges === false ? conflictHold(base, test.paths) : { merges: false, held: tipSays };
+      const stands: BringUp = test?.merges === false ? conflictHold(base, test.paths) : { merges: false, held: tipSays, heldForPerson: true };
       return this.leaves(item.id, { ...stands, held: listed(stands.held) });
     }
     try {
       await this.start(item.id, { name: stored, commit });
     } catch (error) {
-      return this.leaves(item.id, { merges: false, held: listed(error instanceof Error ? error.message : String(error)) });
+      return this.leaves(item.id, { merges: false, held: listed(error instanceof Error ? error.message : String(error)), heldForPerson: true });
     }
     this.tried.set(item.id, { head, commit });
     this.takes(repository.folder, base, item.id);
