@@ -1,8 +1,8 @@
 // layer: logic
 // The record of the issue a work item was picked from, `issue.md` of its
 // directory (`src/daemon/issue-record.ts`): the text written from what
-// `gh issue view` gave, and the reader the daemon takes its number, title and
-// address from, and the paragraph a Claude Code pane of the work item is told
+// `gh issue view` gave, a sign in the place of what a person cannot see, and
+// the reader the daemon takes its number, title and address from, and the paragraph a Claude Code pane of the work item is told
 // of the record. Each case calls the writer, the reader or the paragraph with
 // text.
 import { describe, expect, it } from "vitest";
@@ -11,6 +11,7 @@ import type { IssueComment, PickedIssue } from "../src/daemon/issues";
 import { gfmLines, walk } from "../src/daemon/markdown-walk";
 import { ISSUE_BLOCK, read } from "../src/daemon/record-blocks";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
+import { SIGN_SAYS, seenText } from "../src/shared/unseen-text";
 
 /** 2026-11-29T10:00:00Z. */
 const PICKED = Date.UTC(2026, 10, 29, 10, 0, 0);
@@ -112,6 +113,43 @@ describe("the record of a picked issue", () => {
     expect(["first", "second", "third", "fourth"].map((word) => text.includes(`${word} x`))).toEqual([true, true, false, false]);
     expect(text).toContain(`Left out: 0 comments GitHub hides, and 2 comments past the ${String(limit)} bytes Owlery reads of a record. The issue's page holds every comment: ${URL}\n`);
     expect(readIssueRecord(text)?.number).toBe(7);
+  });
+
+  it("holds a sign in the place of each run of characters a person cannot see in the title, the body and a comment, says once what a sign stands for, and still reads as the issue (#2044 S3)", () => {
+    const text = issueRecordText(issue({ title: "feat: start\u200B here", body: "Do it.\u{E0072}\u{E0075}\u{E006E}\r\nThen stop.", comments: [comment("Seen\u202E."), comment("Plain.")] }), PICKED);
+    expect(text).toContain("# Issue #7: feat: start⟨U+200B⟩ here\n");
+    expect(text).toContain("\n```markdown\nDo it.⟨U+E0072 and 2 more⟩\nThen stop.\n```\n");
+    expect(text).toContain("\n```markdown\nSeen⟨U+202E⟩.\n```\n");
+    expect(seenText(text)).toBe(text);
+    expect(text.split(`\n\n${SIGN_SAYS}\n\n## Body\n`)).toHaveLength(2);
+    expect(text.split(SIGN_SAYS)).toHaveLength(2);
+    expect(readIssueRecord(text)).toEqual({ number: 7, title: "feat: start⟨U+200B⟩ here", url: URL });
+    // The title, the body or a comment alone has the record say it, and a text that spells a sign itself does not.
+    for (const more of [{ title: "a\u200Bb" }, { body: "a\u200Bb" }, { comments: [comment("a\u200Bb")] }]) expect(issueRecordText(issue(more), PICKED), JSON.stringify(more)).toContain(SIGN_SAYS);
+    for (const more of [{ body: "`⟨U+200B⟩` stands there." }, { comments: [comment("a\u200Bb", { hidden: true })] }]) expect(issueRecordText(issue(more), PICKED), JSON.stringify(more)).not.toContain(SIGN_SAYS);
+  });
+
+  it("says what a sign stands for only where the record keeps the text that gained it, within the limit whether it says so or not", () => {
+    const comments = [comment(`first ${"x".repeat(300)}`), comment(`second\u200B ${"x".repeat(300)}`)];
+    const whole = issueRecordText(issue({ comments }), PICKED, 1_000_000);
+    expect(whole).toContain(SIGN_SAYS);
+    const most = Buffer.byteLength(whole, "utf8");
+    // The longest sentence of what was left out is counted before a comment is kept, so a limit of the whole record's own bytes may cut one: each limit around it is held.
+    for (let limit = most - 700; limit <= most + 100; limit += 50) {
+      const text = issueRecordText(issue({ comments }), PICKED, limit);
+      expect(Buffer.byteLength(text, "utf8"), String(limit)).toBeLessThanOrEqual(limit);
+      expect(text.includes(SIGN_SAYS), String(limit)).toBe(text.includes("second⟨U+200B⟩"));
+    }
+    expect(issueRecordText(issue({ comments }), PICKED, most - 300)).not.toContain("second");
+  });
+
+  it("stays within the bytes the daemon reads of a record for a body of the length GitHub allows whose every second character, or two of every three, a person cannot see (#2044 S12)", () => {
+    for (const part of ["\u{1F600}\u{10FFFF}", "\u{1F600}\u{10FFFF}\u{10FFFF}"]) {
+      const body = part.repeat(Math.ceil(65_536 / [...part].length));
+      const text = issueRecordText(issue({ body }), PICKED);
+      expect(Buffer.byteLength(text, "utf8"), JSON.stringify(part)).toBeLessThanOrEqual(REPOSITORY_FILE_BYTES);
+      expect(readIssueRecord(text)?.number).toBe(7);
+    }
   });
 
   it("reads no issue from a record whose block the reader refuses, that holds two blocks or none, or that a line of HTML comment breaks", () => {
