@@ -10,12 +10,12 @@
 import { spawn } from "node:child_process";
 import { constants as files, type Dirent } from "node:fs";
 import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, writeFile } from "node:fs/promises";
-import { constants } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorktreeSetup } from "../shared/protocol-work-item";
 import { idleKeepOuts } from "./idle-patterns";
 import { INCLUDE_FILE, type IncludedPaths, includedPaths, isFile } from "./included-paths";
 import { type RepositorySetup, newSetup, textOrNone } from "./person-setup";
+import { signalName } from "./process-ends";
 import { APPROVAL_MOVED, COMMAND_CHANGED_SINCE_APPROVED, type KeptSetup, approvalOf } from "./setup-command";
 
 export const SETUP_FILE = ".worktreesetup";
@@ -392,10 +392,9 @@ export const PANE_ENDED = "The setup pane ended before its command did.";
 /** The sentence of a setup the store read as running at the daemon's start. */
 export const DAEMON_STOPPED = "The daemon stopped before the setup command ended.";
 
-/** The sentence of a setup whose command's process a signal ended, by the signal's name where the system names it, as "SIGTERM". */
+/** The sentence of a setup whose command's process a signal ended, by the signal's name (`process-ends.ts#signalName`). */
 export function signalEnded(signal: number): string {
-  const name = Object.entries(constants.signals).find(([, number]) => number === signal)?.[0];
-  return `The setup command was ended by ${name ?? `signal ${signal}`}.`;
+  return `The setup command was ended by ${signalName(signal)}.`;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;

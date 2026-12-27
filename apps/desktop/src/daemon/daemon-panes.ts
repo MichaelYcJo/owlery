@@ -31,6 +31,7 @@ import { workItemDirectory } from "./decision-record";
 import { setupPaneCommand, withoutPaneVariables } from "./hooks";
 import type { PaneRecord } from "./pane-records";
 import { ISSUE_FILE } from "./issue-record";
+import { paneEnded } from "./process-ends";
 import { TerminalSession } from "./pty";
 import type { RepositoryStore } from "./repositories";
 import { checkSetupNotRunning, noSetupSays, setupAgainAsked } from "./setup-again";
@@ -705,7 +706,7 @@ export class PanesSubject {
       if (this.sessions.get(id) === session) {
         if (!this.closed) this.resume.note(session, (this.options.now ?? Date.now)());
         // The exit line is the session's last output, so a replay of an exited session ends with it and no client writes one of its own.
-        print(`\r\n[process exited with code ${exitCode}]\r\n`);
+        print(`\r\n${paneEnded(exitCode, signal, terminal.killed)}\r\n`);
         this.broadcast({ type: "exit", id, exitCode });
         this.broadcastInbox();
       } else if (setupEnded) this.broadcastInbox();

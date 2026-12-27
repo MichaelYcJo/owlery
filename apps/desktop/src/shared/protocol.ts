@@ -432,7 +432,7 @@ export type ServerMessage =
   | { type: "error"; requestId: number; message: string; unknown?: true; mayStand?: true }
   | { type: "output"; id: number; data: string }
   | { type: "replay"; id: number; data: string }
-  // The session's process ended. The session's output already ends with the line that says so, which the daemon wrote.
+  // The session's process ended. The session's output already ends with the line that says how, which the daemon wrote. `exitCode` reads 0 where a signal ended the process, and then says nothing.
   | { type: "exit"; id: number; exitCode: number }
   | { type: "agent"; id: number; event: AgentEvent; tool: string | null; at: number };
 
