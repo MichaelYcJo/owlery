@@ -186,7 +186,7 @@ async function archiveWithItsFolderRemoved(): Promise<void> {
 }
 
 /** Hands the daemon a hook's event for a pane, as the hook's own command does: the pane's id on a line and the event's JSON after it, to the socket named from inside its folder. */
-function feed(pane: number, event: Record<string, unknown>): void {
+export function feed(pane: number, event: Record<string, unknown>): void {
   execFileSync("/usr/bin/nc", ["-U", "-w", "2", "hooks.sock"], { cwd: join(app.userData, "run"), input: `${pane}\n${JSON.stringify(event)}` });
 }
 

@@ -84,6 +84,9 @@ describe("the Changes tab's source and bar", () => {
     expect(changesKey(item, [session(1, { state: "finished", stateSince: 2 })])).not.toBe(before);
     // A pane whose turn ended and whose next turn started between two lists stands in the same state, since a later time.
     expect(changesKey(item, [session(1, { state: "working", stateSince: 3 })])).not.toBe(before);
+    // An agent that outlives the turn goes on changing the worktree, and its end moves neither the state nor its time (S11 of #2076).
+    const finished = { state: "finished", stateSince: 2 } as const;
+    expect(changesKey(item, [session(1, { ...finished, agentWorks: true })])).not.toBe(changesKey(item, [session(1, finished)]));
     expect(changesKey({ ...item, commits: [{ hash: SHARED, subject: "s", at: 0, added: null, removed: null }] }, [session(1, { state: "working", stateSince: 1 })])).not.toBe(before);
     expect(changesKey({ ...item, changes: { files: 1, added: 1, removed: 0, list: [] } }, [session(1, { state: "working", stateSince: 1 })])).not.toBe(before);
   });

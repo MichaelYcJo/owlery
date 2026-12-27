@@ -189,6 +189,15 @@ describe("archivalOf", () => {
     expect(removalOf(PROJECT, [setting], [], [session(5, { kind: "shell" }), session(7, { kind: "shell" })], [], KINDS).sessions.running).toEqual(["Setup in Fix the login bug", "Shell in Fix the login bug"]);
   });
 
+  it("says beside a pane's name that an agent its session started is still working where the session's own turn does not run, in the dialog of an archive and a delete, of a repository's removal, and of the daemon's end, and names a pane whose session works by its name alone (S10 of #2076)", () => {
+    const sessions = [session(5, { state: "finished", agentWorks: true }), session(6, { state: "working", agentWorks: true }), session(7, { state: "finished" }), session(9, { workItemId: null, state: "waiting", agentWorks: true })];
+    const note = "(an agent it started is still working)";
+    expect(archivalOf(LOGIN, sessions, [], KINDS).sessions.running).toEqual([`Claude Code 1 ${note}`, "Claude Code 2", "Claude Code 3"]);
+    const inItem = [`Claude Code 1 in Fix the login bug ${note}`, "Claude Code 2 in Fix the login bug", "Claude Code 3 in Fix the login bug"];
+    expect(removalOf(PROJECT, [LOGIN], [], sessions, [], KINDS).sessions.running).toEqual(inItem);
+    expect(runningSessions([LOGIN], [], sessions, [], KINDS).running).toEqual([...inItem, `Claude Code ${note}`]);
+  });
+
   it("names none where no session of the work item runs or waits, so its sessions give its archive no cause to ask first", () => {
     expect(archivalOf(LOGIN, [session(6, { alive: false }), session(8, { workItemId: 2 })], [headless(2, { state: "finished" })], KINDS)).toEqual({ sessions: { running: [], queued: [] }, running: { panes: [], headless: [] } });
   });

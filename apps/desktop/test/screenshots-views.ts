@@ -45,6 +45,7 @@ import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
 import { commentViews } from "./screenshots-comments";
 import { wayBackViews } from "./screenshots-way-back";
+import { paneAtWorkViews } from "./screenshots-pane-at-work";
 import { adoptionViews } from "./screenshots-adoptions";
 import type { UsageView } from "./screenshots-usage";
 import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
@@ -367,6 +368,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
   ...checkViews.show,
   ...commentViews.show,
   ...wayBackViews.show,
+  ...paneAtWorkViews.show,
   ...adoptions.show,
   lapsed: async () => {
     await openLine(LAPSED_ID);
@@ -775,6 +777,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   ...checkViews.leave,
   ...commentViews.leave,
   ...wayBackViews.leave,
+  ...paneAtWorkViews.leave,
   ...adoptions.leave,
   drafts: async () => {
     // The inbox's list is scrolled back to its top, as every other view draws it.

@@ -4,7 +4,9 @@
 // pane, the other panes or the panes to its right and ask once before a
 // close of several where one is working, rename the pane, also where the
 // close event of the rename dialog's last opening came after its next name
-// was sent, and colour its tab. Then the view head's list of the
+// was sent, and colour its tab. Also the mark of a pane at work beside an
+// agent its session left, and what a close of that pane asks, where the
+// agent ends or starts under the press as well (#2076). Then the view head's list of the
 // repository's conversations, from which a bring-in is sent. Last, the strip
 // of tabs: the panes' part, whose tabs overflow it once enough panes are
 // open, which keeps the pane's tab in front in its view, and, in the view of
@@ -26,6 +28,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { alive, FRAMES_PAST, untilGone } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { commitInspection } from "./chain-roles";
+import { LATE } from "./late-answers";
 import { git } from "./repositories";
 import { pause, STATE_MS } from "./waits";
 import { app, asSecondClient, closeFromElsewhere, COMMAND, DIALOG_OPEN, holdCloseUntilSent, openPane, PANE_HAS_KEYBOARD, pidOf, press, repository, startApp, TAB_IN_FRONT, TABS, viewOf } from "./terminal-pane";
@@ -145,6 +148,84 @@ describe("a terminal pane's basics in the built app", () => {
     await closeFromElsewhere(pane);
     await app.until(`${TABS}.length === 1`, "one tab");
     expect(await untilGone([shell], STATE_MS)).toEqual([]);
+  });
+
+  /** Hands the daemon hooks' events for a pane, in the order given, each as the hook's own command does. */
+  function tell(pane: number, ...events: Record<string, unknown>[]): void {
+    for (const event of events) execFileSync("/usr/bin/nc", ["-U", "-w", "2", "hooks.sock"], { cwd: join(app.userData, "run"), input: `${String(pane)}\n${JSON.stringify(event)}` });
+  }
+
+  it("marks the tab of a pane beside whose finished session an agent it started works, and asks before a close of it that the agent ends, from the lists as they stand: where the agent ends while the dialog is open or while the button is held on the \"×\", and where one starts while it is held there (S5 and S9 of #2076)", async () => {
+    const STARTS = { hook_event_name: "SubagentStart", agent_id: "a1", agent_type: "general-purpose" };
+    const ENDS = { hook_event_name: "SubagentStop", agent_id: "a1", agent_type: "general-purpose" };
+    const TAB = `document.querySelector("#tabs .tab:nth-child(2)")`;
+    const CLOSE = "#tabs .tab:nth-child(2) .close";
+    /** What the second tab shows and says: whether it carries the working mark, its tooltip and its name to a screen reader. */
+    const SAYS = `(() => { const label = ${TAB}.querySelector(".label"); return [label.querySelector(".state-icon.working") !== null, label.getAttribute("title"), label.getAttribute("aria-label")]; })()`;
+    const SENTENCE = `document.getElementById("close-pane-sentence").textContent`;
+    const WORKS = "An agent that Claude Code started is still working. Closing the pane ends that agent.";
+    const ENDED = "The pane is no longer at work. Closing it ends its session.";
+    const pane = await openPane("Claude Code");
+    await app.until(`document.getElementById("strip-state").textContent.startsWith("Working")`, "the new pane's session as working");
+    expect(await app.evaluate(SAYS)).toEqual([true, "Claude Code, Working", "Claude Code, Working"]);
+    expect(await app.evaluate(`document.querySelector("#tabs .tab:nth-child(1) .state-icon")`)).toBeNull();
+
+    // A line at work by an agent alone shows no age, and one whose session works does.
+    tell(pane, STARTS, { hook_event_name: "Stop", background_tasks: [{ id: "a1", type: "subagent", status: "running" }] });
+    const besideAgent = (): Promise<void> => app.until(`document.getElementById("strip-state").textContent === "Working"`, "the line at work by the agent alone");
+    await besideAgent();
+    expect(await app.evaluate(SAYS)).toEqual([true, "Claude Code, Working", "Claude Code, Working"]);
+
+    // The agent ends while the dialog is open, so the dialog says so.
+    await app.click(CLOSE);
+    await app.until(DIALOG_OPEN, "the dialog that asks before the close");
+    expect(await app.evaluate<string>(SENTENCE)).toBe(WORKS);
+    tell(pane, ENDS);
+    await app.until(`${SENTENCE} === ${JSON.stringify(ENDED)}`, "the dialog saying that the pane is no longer at work");
+    expect(await app.evaluate(SAYS)).toEqual([false, null, null]);
+    await app.click("#close-pane-cancel");
+    await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Cancel");
+
+    // The page notes the last lists it read, which it draws once the press has ended.
+    await app.evaluate(LATE);
+    const listed = `JSON.parse(window.__late.lists ?? '{"sessions":[]}').sessions.find((session) => session.id === ${String(pane)})`;
+    /** Presses the tab's "×", tells the daemon `event` while the button is held, lets go once the page has read the lists it moved to, and gives the tab as it stood until then. */
+    const closeWhile = async (event: Record<string, unknown>, works: boolean): Promise<unknown> => {
+      await app.evaluate("void (window.__late.lists = null)");
+      const press = await app.press(CLOSE);
+      tell(pane, event);
+      await app.until(`(${listed}) !== undefined && ((${listed}).agentWorks === true) === ${String(works)}`, `the page's lists with ${works ? "the" : "no"} agent at work`);
+      await app.evaluate(FRAMES_PAST);
+      const stood = await app.evaluate(SAYS);
+      await press.release();
+      await app.until(DIALOG_OPEN, "the dialog that asks before the close");
+      return [stood, await app.evaluate<string>(SENTENCE)];
+    };
+    // An agent starts under the press, on a tab that carried no mark.
+    expect(await closeWhile(STARTS, true)).toEqual([[false, null, null], WORKS]);
+    await app.click("#close-pane-cancel");
+    await app.until(`!(${DIALOG_OPEN}) && ${TAB}.querySelector(".state-icon.working") !== null`, "the dialog closed and the mark drawn");
+    // The agent ends under the press, on a tab that still carried the mark.
+    expect(await closeWhile(ENDS, false)).toEqual([[true, "Claude Code, Working", "Claude Code, Working"], ENDED]);
+    await app.click("#close-pane-cancel");
+    await app.until(`!(${DIALOG_OPEN})`, "the dialog closed at Cancel again");
+
+    // "More tabs" says it of a tab out of sight.
+    tell(pane, STARTS);
+    await besideAgent();
+    const shells = await overflowing(3);
+    await app.click("#tabs-more");
+    await app.until(`${TAB_MENU} !== null`, '"More tabs"\' menu');
+    expect(await app.evaluate<string[]>(TAB_MENU_ITEMS)).toContain("Claude Code, Working");
+    await press(TAB_MENU_SELECTOR, "Escape", 27);
+    await app.until(`${TAB_MENU} === null`, "the menu closed at Escape");
+    await closeTo(2, shells);
+
+    await app.click(CLOSE);
+    await app.until(DIALOG_OPEN, "the dialog a last time");
+    await app.click("#close-pane-confirm");
+    await app.until(`${TABS}.length === 1`, "one tab");
+    await app.until(PANE_HAS_KEYBOARD, "the keyboard in the pane that is left");
   });
 
   /** Whether the dialog that renames a pane's tab is open. */

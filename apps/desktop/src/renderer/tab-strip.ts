@@ -13,6 +13,7 @@ import { openMenu } from "./menu";
 import { byId, held } from "./shared";
 import { broughtToFront, front, putInFront, screenOf, showView, viewed } from "./screens";
 import { MORE_TABS, MORE_TABS_SAYS, moreTabsMenu, outOfSight, overflows, scrollIntoSight, sidewaysScroll, type Span } from "./view/tab-strip";
+import { paneAtWork } from "../shared/pane-at-work";
 import { tabLabel } from "../shared/words";
 import { paneTabs } from "./view/work-item";
 
@@ -71,7 +72,7 @@ function openMore(): void {
   const setupPane = workItem.setup?.paneId ?? null;
   const out = outOfSight(span(part), [...part.children].map(span));
   const items = moreTabsMenu(
-    listed.map((session) => ({ id: session.id, label: tabLabel(session, listed, held.paneKinds, setupPane), colour: session.colour ?? null })),
+    listed.map((session) => ({ id: session.id, label: tabLabel(session, listed, held.paneKinds, setupPane), colour: session.colour ?? null, atWork: paneAtWork(session) })),
     out,
   );
   const box = more.getBoundingClientRect();
