@@ -98,9 +98,12 @@ export function triedAgain(tried: WordTries | undefined, failed: FailedTry): Wor
  * session of it, or an agent it started, works, and for a change of the route also where a pane's
  * stage stands or the worktree's broad gate runs or waits for its turn; the
  * last failed try's reason where one failed; and null before the first try
- * has failed. The caller gives null itself where nothing is owed.
+ * has failed. A running chain tries the commit of the words itself
+ * (`daemon-word.ts#WordSubject.commitWords`), so a failed try of them is said
+ * while it runs. The caller gives null itself where nothing is owed.
  */
 export function owedWaits(kind: OwedKind, runs: WhatRuns, tried: WordTries | undefined): WordOwed | null {
+  if (runs.chain && kind === "words" && tried !== undefined) return { waits: "retry", why: tried.why };
   if (runs.chain) return { waits: "session", why: kind === "route" ? "a stage of the work item's chain is running" : "the work item's chain is running" };
   if (runs.works) return { waits: "session", why: "a session of the work item, or an agent it started, is working" };
   if (kind === "route" && runs.paneStage !== null) return { waits: "session", why: runs.paneStage.kind === "gate" ? "the worktree's broad gate is running or waits for its turn" : "a pane of the work item is running a stage of its chain" };

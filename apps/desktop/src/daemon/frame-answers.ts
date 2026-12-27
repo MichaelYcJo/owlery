@@ -140,6 +140,16 @@ export function framerAnswersWritten(questions: string, committed: string | null
 }
 
 /**
+ * Whether a `frame/questions.md` is the one HEAD holds with the rows of the
+ * framer's answers the record owes and nothing else but the days of its
+ * answered rows (`framerAnswersWritten`), as a commit of those answers that
+ * was refused leaves it. It throws what the reading of the rows throws.
+ */
+export function answeredRowsAlone(head: string | null, questions: string, committed: string | null, record: string): boolean {
+  return head !== null && questions !== head && sameButDays(questions, framerAnswersWritten(head, committed, record, dayOf(0)).text);
+}
+
+/**
  * Writes the rows of the framer's answers the record of decisions the
  * worktree holds owes (`framerAnswersWritten`) into the work item's
  * `frame/questions.md`, and says whether the commit that carries the record

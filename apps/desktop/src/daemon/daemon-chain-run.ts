@@ -99,7 +99,7 @@ export interface ChainRunUses {
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "works">;
   route: Pick<RouteSubject, "commitRouteChange" | "routeModelsOf">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes" | "leftStep" | "withdrawn">;
-  word: Pick<WordSubject, "inWorktree" | "commitName">;
+  word: Pick<WordSubject, "inWorktree" | "commitName" | "commitWords">;
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
   pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure" | "mergedMeanwhile">;
@@ -626,11 +626,16 @@ export class ChainRunSubject {
    * commits nothing and the stage fails with a sentence that says which,
    * what the stage left staying as the next build's draft. A stage that asks
    * and leaves no phase record has its questions committed alone and leaves
-   * the phase owed.
+   * the phase owed. The person's words no commit holds are committed first, and
+   * again once the prompt is built, which can take the listing's time: where
+   * `daemon-word.ts#WordSubject.commitWords` says the turn is read again, no
+   * session starts, and the next turn builds at the head it finds.
    */
   private async runBuild({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase): Promise<void> {
+    if (await this.word.commitWords(item.id)) return;
     const place = this.placeOf(item, directory);
     const prompt = await buildStage(place, standing, step, base, this.listing());
+    if (await this.word.commitWords(item.id, true)) return;
     await this.runStage(item.id, "build", step.phase, { role: "crafter", stage: "build" }, item.worktree, prompt, (answer, refused, named, left, keep) => recordBuild({ ...place, left, keep }, standing, step, { answer, builtBy: named?.id ?? null, refused }, this.turnOf(item)));
   }
 

@@ -24,7 +24,8 @@ import { settledBefore } from "./chain/part-bounds";
 import { recurrencesOf } from "./chain/recurrences";
 import { type Standing, type Step, inFolder, readFrom } from "./chain/step";
 import { stageRulingGrounds, unruledQuestions } from "./chain/stage-rulings";
-import { oneLine, readDecisionRecord, withApplied } from "./decision-record-text";
+import { oneLine, readDecisionRecord, withApplied, wordsAlone } from "./decision-record-text";
+import { QUESTIONS_FILE, answeredRowsAlone } from "./frame-answers";
 import { closingIn } from "./left-steps";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
@@ -40,7 +41,7 @@ import { mergeDrops } from "./merge-drops";
 import { earlierRound } from "./merged-rounds";
 import type { MergeDropped } from "./chain/merge-drops-lines";
 import { workflowChanged } from "./workflow-choice";
-import { branchedAt, commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineCommitsOutside, lineSubjects, pathsBetween, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { branchedAt, commitNamed, diffBetween, fileAt, fileReadAt, filesAt, holdsCommit, lineCommits, lineCommitsOutside, lineSubjects, pathsBetween, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { git, gitIn } from "./worktree-git";
 
 /**
@@ -179,7 +180,33 @@ function notTheBuilds(path: string, directory: string, phase: number): boolean {
   return [at(ROUTING_FILE), at(RECORD_FILE), at(ISSUE_FILE), ...FRAME_FILES.map((file) => at(FRAME_FOLDER, file)), at(INSPECTION_FILE)].includes(path) || inFolder(path, trail);
 }
 
-/** Why the worktree's changes no commit holds touch a record the build does not write, as the second half of a sentence, or null where they touch none: `buildStage` reads it before the session and `recordBuild` before its commit, so the two refuse the same paths with the same sentence. */
+/**
+ * The paths among `loose` that the person's words alone changed since `head`:
+ * the record of decisions where it is `head`'s with such words and nothing
+ * else (`decision-record-text.ts#wordsAlone`), and beside it the frame's
+ * `questions.md` where it is `head`'s with the rows of those answers
+ * (`frame-answers.ts#answeredRowsAlone`), as a commit of the words that was
+ * refused leaves it. The person can give a word at any time, so it is no
+ * change a build is refused over, and no draft of an earlier stage. Git is
+ * asked only where the record is among the paths, and a read of it that fails
+ * is thrown.
+ */
+async function wordPaths(worktree: string, directory: string, loose: readonly string[], head: string): Promise<string[]> {
+  const at = (...parts: string[]): string => [directory, ...parts].join("/").split("\\").join("/");
+  const [record, questions] = [at(RECORD_FILE), at(FRAME_FOLDER, QUESTIONS_FILE)];
+  if (!loose.includes(record)) return [];
+  const [committed, rows] = [await fileReadAt(worktree, head, record), await fileReadAt(worktree, head, questions)];
+  try {
+    const written = repositoryFileText(join(worktree, record)) ?? "";
+    if (!wordsAlone(committed, written)) return [];
+    return loose.includes(questions) && answeredRowsAlone(rows, repositoryFileText(join(worktree, questions)) ?? "", committed, written) ? [record, questions] : [record];
+  } catch {
+    // A file that does not read as plain text, or rows that do not read, are no word of the person's.
+    return [];
+  }
+}
+
+/** Why the worktree's changes no commit holds, but for the person's words (`wordPaths`), touch a record the build does not write, as the second half of a sentence, or null where they touch none: `buildStage` reads it before the session and `recordBuild` before its commit, so the two refuse the same paths with the same sentence. */
 function looseRecords(loose: readonly string[], directory: string, phase: number): string | null {
   const touched = loose.filter((path) => notTheBuilds(path, directory, phase));
   return touched.length === 0 ? null : `the worktree holds a change no commit holds to a record the build does not write, at ${touched[0] ?? ""}${touched.length > 1 ? ` and ${String(touched.length - 1)} more` : ""}`;
@@ -267,7 +294,8 @@ async function forkOf(worktree: string, standing: Standing): Promise<string> {
  * (`forkOf`) for a phase with none before it, the records that stand, each
  * commit of the phase an earlier stage of it made (`phaseCommits`), and
  * each path of the worktree no commit holds, which an earlier stage of this
- * phase or the person may have left (`commit-reads.ts#uncommittedPaths`), each question an earlier
+ * phase or the person may have left (`commit-reads.ts#uncommittedPaths`), but
+ * for those the person's words alone changed (`wordPaths`), each question an earlier
  * stage of this phase asked that has its ruling, with that ruling and what
  * the person did with it, a reversal's words or a step taken, as the
  * worktree's record of decisions holds them, why the work item's
@@ -277,13 +305,15 @@ async function forkOf(worktree: string, standing: Standing): Promise<string> {
  * (`stage-commit.ts#memoStops`), as `recordBuild` reads it, and the heavy runs its
  * change owes, read against the chain's base with `lists` (`heavyRunsOf`).
  * It throws a `ChainStop` before the prompt is built, so no session starts,
- * where such a path or such a commit touches a record the build does not
- * write, which `recordBuild` would refuse, and where `runsSince` finds no
+ * where such a path, the person's words left out, or such a commit touches a
+ * record the build does not write, which `recordBuild` would refuse, and where `runsSince` finds no
  * commit the head shares with the base.
  */
 export async function buildStage(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase, lists: Lists): Promise<StagePrompt> {
   const { worktree, directory } = place;
-  const loose = (await uncommittedPaths(worktree)).sort();
+  const all = (await uncommittedPaths(worktree)).sort();
+  const words = await wordPaths(worktree, standing.directory, all, standing.head);
+  const loose = all.filter((path) => !words.includes(path));
   const touched = looseRecords(loose, standing.directory, step.phase);
   if (touched !== null) throw new ChainStop(touched);
   const fork = await forkOf(worktree, standing);
@@ -313,7 +343,8 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * nor a change no commit holds touches a record the build
  * does not write: `routing.md`, `decisions.md`, `issue.md`, the three files
  * of the frame, a file of `trail/` other than that phase's record, and
- * `inspection.md`; `builtBy` is an id a verdict block can name
+ * `inspection.md`, where a change that is the person's words alone
+ * (`wordPaths`) is none and goes into the commit; `builtBy` is an id a verdict block can name
  * (`record-blocks.ts#isSessionId`); the worktree's head descends from the
  * head the prompt named; the phase holds a commit of its own after its
  * start, which an earlier stage of the phase may have made; the worktree
@@ -361,7 +392,8 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   const { start, commits } = await phaseCommits(worktree, standing, step.phase, head, fork);
   const inside = relative(worktree, directory);
   const loose = (await uncommittedPaths(worktree)).filter((path) => inFolder(path, inside)).sort();
-  const touched = looseRecords(loose, standing.directory, step.phase);
+  const words = await wordPaths(worktree, standing.directory, loose, head);
+  const touched = looseRecords(loose.filter((path) => !words.includes(path)), standing.directory, step.phase);
   if (touched !== null) throw new ChainStop(touched);
   if (text === null && asks.length > 0) {
     if (place.left) {
