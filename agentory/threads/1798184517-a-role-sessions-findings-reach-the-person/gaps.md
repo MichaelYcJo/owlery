@@ -27,7 +27,7 @@ closure: ran `claude -p --agent owlery:orchestrator --model opus` at `1e9941550`
 
 ## Not done
 
-- **A stage that fails leaves no step for what it met outside its work.** The commit of such a stage holds its questions and its `local` decisions (`frame/design.md` *Scope*, *Out*), so the finding stands in the session's answer alone. A stage that did its work and whose commit git or a hook held back is listed as failed too, and its step is written once the chain's next start makes that commit.
+- **A session that failed or was stopped before it finished leaves no step for what it met**: its text is a draft (#2100).
 - **A daemon that ends while a session runs loses what that session would have handed over.** The stage runs again, and the new session may not meet the same thing.
 - **A press that marks a step taken from the settle's plan.** `frame/design.md` *Out* leaves it. A mark made after the merge does not reach the released record, so the person removes the directory in a commit of their own, as `docs/architecture.md` *Records are committed to the repository* says.
 - **A step whose fence bears a word after `aicd` is a notice and keeps no directory**, as any block there. Owlery writes no such fence, so only an edit by hand makes one, and the settle's command names it.
