@@ -93,7 +93,7 @@ export interface StartReads<H extends RefusedHeld> {
   root: (worktree: string) => string | null;
   /** The command the `Broad gate` key of the records root's `config.json` names (`records-place.ts#readRecordsPlace`). */
   broadGate: (worktree: string) => string | null | undefined;
-  /** Each path of the worktree that git's status names (`commit-reads.ts#uncommittedPaths`). */
+  /** Each path of the worktree that holds a change no commit holds, those inside its submodules among them (`commit-reads.ts#uncommittedPaths`). */
   uncommitted: (worktree: string) => Promise<string[]>;
   /** The worktree's head, read on its own (`commit-reads.ts#worktreeHead`). */
   head: (worktree: string) => Promise<string>;

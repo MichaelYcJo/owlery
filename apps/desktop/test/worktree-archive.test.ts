@@ -172,7 +172,7 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect([existsSync(join(place.worktree, "build")), existsSync(store)]).toEqual([false, false]);
   });
 
-  it("says why a folder cannot be removed: the main checkout, a folder git lists no worktree at, a locked worktree, a merge under way, a conflict, a submodule, a folder that is gone, no run folder, and a store that stands at the store's folder; and says whether git lists the folder as a linked worktree", async () => {
+  it("says why a folder cannot be removed: the main checkout, a folder git lists no worktree at, a locked worktree, a merge under way, a conflict, a submodule, a folder git cannot open, a folder that is gone, no run folder, and a store that stands at the store's folder; and says whether git lists the folder as a linked worktree", async () => {
     const made = repository();
     const store = join(made.archives, "7");
     const read = (worktree: string, at: string | null = store) => readArchive(made.repo, worktree, { store: at, sizes: false });
@@ -212,6 +212,14 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect(await removable(place.worktree)).toBe("The worktree holds a conflict git has not resolved, so the archive keeps the folder.");
     git(place.worktree, "checkout", "--quiet", "HEAD", "--", "README.md");
     expect(await removable(place.worktree)).toBeNull();
+    const shut = join(place.worktree, "shut");
+    mkdirSync(shut);
+    writeFileSync(join(shut, "notes.txt"), "a person's\n");
+    chmodSync(shut, 0o000);
+    expect(await removable(place.worktree)).toBe("Owlery did not look inside shut: Permission denied. An archive would leave its files behind and out of the store, so the archive keeps the folder.");
+    chmodSync(shut, 0o755);
+    expect(await removable(place.worktree)).toBeNull();
+    rmSync(shut, { recursive: true });
     git(place.worktree, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", made.repo, "sub");
     const HOLDS_SUB = "The worktree holds the submodule sub, and an archive keeps neither its files nor its commits, so the archive keeps the folder.";
     expect(await removable(place.worktree)).toBe(HOLDS_SUB);

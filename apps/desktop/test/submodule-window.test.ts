@@ -4,7 +4,8 @@
 // one without the person's force, and names a file changed inside one that
 // git's settings hide, which waits for "Force delete". Its Changes tab names,
 // on the changes not staged, the submodule with the file changed inside it,
-// and runs no program its configuration names. One start of the app
+// its Files tab marks the submodule changed, and neither runs a program its
+// configuration names. One start of the app
 // serves the cases (./menus-app.ts, `startApp`), which run in the order they
 // stand in.
 import { existsSync, writeFileSync } from "node:fs";
@@ -81,7 +82,7 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     expect(existsSync(worktree)).toBe(false);
   });
 
-  it("shows on the changes not staged a submodule whose file alone changed, with the file under it and no control to stage it, and runs nothing its configuration names; once its commit moved it is staged there, and the keyboard goes on to the next control (W1, W4, W5)", async () => {
+  it("shows on the changes not staged a submodule whose file alone changed, with the file under it and no control to stage it, and runs nothing its configuration names, and marks it changed in the Files tab; once its commit moved it is staged there, the keyboard goes on to the next control, and \"Open file\" of it says that it is a folder (W1, W4, W5, W7)", async () => {
     const { worktree } = await made("Edits a library", "edits-a-library");
     const sub = join(worktree, SUB);
     const ran = plants(cleanups, sub);
@@ -99,6 +100,19 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], false, false, false]);
     expect(await value(stages(`#changes .diff-file[data-path="a-note.txt"]`))).toBe(true);
     expect(ran()).toEqual([]);
+
+    /** Waits for the submodule's row in the Files tab with a mark, and gives the mark's letter and the row's words. */
+    const row = async (): Promise<unknown> => {
+      const at = `document.querySelector('#files .tree-row[data-path="${SUB}"]')`;
+      await app.until(`${at}?.querySelector(".mark")`, "the submodule's row in the Files tab with its mark");
+      return value(`[${at}.querySelector(".mark").textContent, ${at}.getAttribute("aria-label")]`);
+    };
+    const MARKED = ["M", "sub, changed, a repository"];
+    await app.click("#place-tabs .tab.files .label");
+    expect(await row()).toEqual(MARKED);
+    expect(ran()).toEqual([]);
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`!document.getElementById("changes").hidden && document.querySelector('${place} .inside li') && ${NOTHING_READ}`, "the submodule's place in the Changes tab again");
 
     /** Commits a file inside the submodule, so its commit moves while `a.txt` stays changed, and has the tab read that. The git is a person's, and runs what the configuration names. */
     const moves = async (path: string): Promise<void> => {
@@ -123,5 +137,10 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     // The hunk's own control stages the same link, and goes with the hunk.
     await moves("c.txt");
     await pressed(".cm-line.diff-hunk");
+
+    await moves("d.txt");
+    await app.evaluate(`[...document.querySelectorAll('${place} .file-head button.quiet')].find((button) => button.textContent === "Open file").click()`);
+    await app.until(`document.querySelector("#files .file-head .path")?.textContent === "${SUB}" && document.querySelector("#files .file-not-drawn")`, "what the Files tab says of the submodule");
+    expect([await value(`document.querySelector("#files .file-not-drawn").textContent`), await row()]).toEqual(["sub is a folder, as a submodule is, so the tab draws no lines of it.", MARKED]);
   });
 });

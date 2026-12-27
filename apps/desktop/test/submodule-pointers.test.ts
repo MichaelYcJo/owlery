@@ -7,6 +7,8 @@
 // setting and under each of the two that hide a submodule, over real
 // repositories; the same reads over a submodule whose configuration names a
 // program; and the prompts the chain command writes for such a branch.
+// What the chain and the Files tab do with a file changed inside a submodule
+// is `submodule-changes.test.ts`'s.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -158,11 +160,11 @@ describe("what the worktree alone holds of a submodule", () => {
     expect(await changesOf(repo, place)).toEqual({ uncommitted: named, unstaged: named, mark: "modified" });
   });
 
-  it("is a file changed inside it and an untracked one, at the pointer's commit: the source \"unstaged\" names the submodule, and neither the paths no commit holds nor the Files tab does (B3)", async () => {
+  it("is a file changed inside it and an untracked one, at the pointer's commit: the source \"unstaged\" and the Files tab name the submodule, and the paths no commit holds name both files (C1, W7)", async () => {
     const { repo, place } = checkedOutPlace();
     writeFileSync(join(repo, SUB, "README.md"), "changed\n");
     writeFileSync(join(repo, SUB, "built.txt"), "a build's output\n");
-    expect(await changesOf(repo, place)).toEqual({ uncommitted: [], unstaged: [SUB], mark: null });
+    expect(await changesOf(repo, place)).toEqual({ uncommitted: [`${SUB}/README.md`, `${SUB}/built.txt`], unstaged: [SUB], mark: "modified" });
   });
 });
 
@@ -177,10 +179,10 @@ describe("a submodule whose configuration names a program (B1)", () => {
     writeFileSync(join(repo, SUB, "README.md"), "changed\n");
     git(repo, "status");
     expect(ran(), "the submodule is planted: a plain `git status` runs the program").toBe(true);
-    expect([await uncommitted(), await unstaged(), await mark(), await merged()]).toEqual([{ paths: [], ran: false }, { paths: [SUB], ran: false }, { mark: null, ran: false }, { tree: 0, ran: false }]);
+    expect([await uncommitted(), await unstaged(), await mark(), await merged()]).toEqual([{ paths: [`${SUB}/README.md`], ran: false }, { paths: [SUB], ran: false }, { mark: "modified", ran: false }, { tree: 0, ran: false }]);
     moveInside(repo);
     ran();
-    expect([await uncommitted(), await unstaged(), await mark(), await merged()]).toEqual([{ paths: [SUB], ran: false }, { paths: [SUB], ran: false }, { mark: "modified", ran: false }, { tree: 1, ran: false }]);
+    expect([await uncommitted(), await unstaged(), await mark(), await merged()]).toEqual([{ paths: [SUB, `${SUB}/README.md`], ran: false }, { paths: [SUB], ran: false }, { mark: "modified", ran: false }, { tree: 1, ran: false }]);
   });
 
   it("has the listing of the paths not staged in a merge under way, which `drops` prints, run no program and name no submodule whose files alone changed", async () => {
