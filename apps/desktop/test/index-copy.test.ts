@@ -113,7 +113,7 @@ describe("a read of a worktree whose index holds a stale stat leaves the index a
     expect(left()).toEqual(before);
     writeFileSync(join(worktree, "sub", "more.txt"), "changed\n");
     git(worktree, "config", "diff.submodule", "diff");
-    expect(await sourceFile(place, UNSTAGED, "sub")).toEqual({ kind: "gone" });
+    expect(await sourceFile(place, UNSTAGED, "sub")).toEqual({ kind: "text", hunks: [], submodule: { files: [{ path: "more.txt", status: "modified" }], count: 1, unread: [] } });
     expect(left()).toEqual(before);
     expect((await readFolder(place, "")).entries.find(({ name }) => name === "sub")).toEqual({ name: "sub", kind: "repository", ignored: false, change: "added" });
     expect(left()).toEqual(before);

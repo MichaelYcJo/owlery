@@ -11,6 +11,7 @@ import { setGitLimit } from "../src/daemon/bounded-git";
 import { branchHead } from "../src/daemon/branch-since-base";
 import { readLoss, removeBranch, removeWorktree } from "../src/daemon/worktree-loss";
 import { createWorktree } from "../src/daemon/worktrees";
+import { losesWork } from "../src/shared/protocol-work-item";
 import { at, hangingHook, hangingProgram, NOT_ENDED, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { branchedWorktree, commitFile, git } from "./repositories";
 import { cleanups, clone, commitOf, repository, upstreamOf, worktrees } from "./worktrees-cases";
@@ -121,6 +122,21 @@ describe("what a delete would lose", () => {
     writeFileSync(join(worktree, ".env"), "SECRET=1\n");
     stamps.push((await readLoss(made.repo, branch, worktree)).stamp);
     expect(new Set(stamps).size).toBe(5);
+  });
+
+  it("says of a folder git cannot open that Owlery did not look inside it, which counts as work the delete loses, and names its files once git can open it", async () => {
+    const made = repository();
+    const { branch, worktree } = await workItem(made);
+    const closed = join(worktree, "closed");
+    mkdirSync(closed);
+    writeFileSync(join(closed, "notes.txt"), "kept nowhere\n");
+    const open = await readLoss(made.repo, branch, worktree);
+    expect([open.uncommitted, open.untracked]).toEqual([[], ["closed/notes.txt"]]);
+    chmodSync(closed, 0o000);
+    cleanups.push(() => existsSync(closed) && chmodSync(closed, 0o755));
+    const shut = await readLoss(made.repo, branch, worktree);
+    expect([shut.uncommitted, shut.uncommittedCount, shut.untracked]).toEqual([["Owlery did not look inside closed: Permission denied."], 1, []]);
+    expect([losesWork(shut), shut.stamp === open.stamp]).toEqual([true, false]);
   });
 
   it("names no branch that is gone, names a folder removed by hand while git still lists it, names no folder git lists no worktree at, though one stands there, and says where git reads nothing in the repository's folder", async () => {

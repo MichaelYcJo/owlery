@@ -158,11 +158,11 @@ describe("what the worktree alone holds of a submodule", () => {
     expect(await changesOf(repo, place)).toEqual({ uncommitted: named, unstaged: named, mark: "modified" });
   });
 
-  it("is a file changed inside it and an untracked one, at the pointer's commit: no read of the worktree's changes names the submodule (B3)", async () => {
+  it("is a file changed inside it and an untracked one, at the pointer's commit: the source \"unstaged\" names the submodule, and neither the paths no commit holds nor the Files tab does (B3)", async () => {
     const { repo, place } = checkedOutPlace();
     writeFileSync(join(repo, SUB, "README.md"), "changed\n");
     writeFileSync(join(repo, SUB, "built.txt"), "a build's output\n");
-    expect(await changesOf(repo, place)).toEqual({ uncommitted: [], unstaged: [], mark: null });
+    expect(await changesOf(repo, place)).toEqual({ uncommitted: [], unstaged: [SUB], mark: null });
   });
 });
 
@@ -177,7 +177,7 @@ describe("a submodule whose configuration names a program (B1)", () => {
     writeFileSync(join(repo, SUB, "README.md"), "changed\n");
     git(repo, "status");
     expect(ran(), "the submodule is planted: a plain `git status` runs the program").toBe(true);
-    expect([await uncommitted(), await unstaged(), await mark(), await merged()]).toEqual([{ paths: [], ran: false }, { paths: [], ran: false }, { mark: null, ran: false }, { tree: 0, ran: false }]);
+    expect([await uncommitted(), await unstaged(), await mark(), await merged()]).toEqual([{ paths: [], ran: false }, { paths: [SUB], ran: false }, { mark: null, ran: false }, { tree: 0, ran: false }]);
     moveInside(repo);
     ran();
     expect([await uncommitted(), await unstaged(), await mark(), await merged()]).toEqual([{ paths: [SUB], ran: false }, { paths: [SUB], ran: false }, { mark: "modified", ran: false }, { tree: 1, ran: false }]);

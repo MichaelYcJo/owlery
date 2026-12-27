@@ -2,15 +2,18 @@
 // A work item whose worktree holds a submodule, in the built app: its delete
 // dialog names the submodule that goes with the folder and deletes a clean
 // one without the person's force, and names a file changed inside one that
-// git's settings hide, which waits for "Force delete". One start of the app
+// git's settings hide, which waits for "Force delete". Its Changes tab names,
+// on the changes not staged, the submodule with the file changed inside it,
+// and runs no program its configuration names. One start of the app
 // serves the cases (./menus-app.ts, `startApp`), which run in the order they
 // stand in.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NOTHING_READ, answered } from "./answered-acts";
 import { app, clone, create, dialogClosed, dialogOpen, line, menuGone, menuShown, pressItem, rightPress, says, second, SIDEBAR, startApp, value } from "./menus-app";
 import { git } from "./repositories";
-import { SUB, adds, gitDirectory, initializes, library } from "./submodule-worktrees";
+import { SUB, adds, gitDirectory, initializes, library, plants } from "./submodule-worktrees";
 
 describe("a work item whose worktree holds a submodule, in the built app", () => {
   startApp();
@@ -76,5 +79,38 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     await dialogClosed("delete-dialog");
     await app.until(`!document.querySelector('${line(SIDEBAR, id)}')`, "the deleted work item's line gone from the sidebar");
     expect(existsSync(worktree)).toBe(false);
+  });
+
+  it("shows on the changes not staged a submodule whose file alone changed, with the file under it and no control to stage it, and runs nothing its configuration names; once its commit moved it is staged there, and the keyboard goes on to the next control (W1, W4, W5)", async () => {
+    const { worktree } = await made("Edits a library", "edits-a-library");
+    const sub = join(worktree, SUB);
+    const ran = plants(cleanups, sub);
+    writeFileSync(join(sub, "a.txt"), "changed\n");
+    writeFileSync(join(worktree, "a-note.txt"), "note\n");
+    const place = `#changes .diff-file[data-path="${SUB}"]`;
+    /** Whether a head of the tab holds the control that stages its whole file. */
+    const stages = (selector: string): string => `!!document.querySelector('${selector} .file-head button[data-index-act="stage"]')`;
+    await app.click("#place-tabs .tab.changes .label");
+    await app.until(`document.querySelector("#changes .changes-bar select")`, "the work item's Changes tab");
+    await app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "unstaged"; chooser.dispatchEvent(new Event("change")); })()`);
+    await app.until(`document.querySelector('${place} .inside li') && ${NOTHING_READ}`, "the submodule's place, drawn");
+    const drawn = (): Promise<unknown> => value(`(() => { const file = document.querySelector('${place}'); return [file.querySelector(".file-head .status").textContent, [...file.querySelectorAll(".inside li")].map((row) => [row.querySelector(".status").textContent, row.querySelector(".path").textContent]), ${stages(place)}, file.querySelector(".cm-line") !== null]; })()`);
+    expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], false, false]);
+    expect(await value(stages(`#changes .diff-file[data-path="a-note.txt"]`))).toBe(true);
+    expect(ran()).toEqual([]);
+
+    // The person commits another file inside the submodule, so its commit moved while `a.txt` stays changed. That git is a person's, and runs what the configuration names.
+    writeFileSync(join(sub, "b.txt"), "b\n");
+    git(sub, "add", "b.txt");
+    git(sub, "commit", "--quiet", "-m", "moved");
+    ran();
+    await app.click("#changes .changes-bar button.quiet");
+    await app.until(`${stages(place)} && document.querySelector('${place} .cm-line.diff-added') && ${NOTHING_READ}`, "the submodule's place with the hunk of its commit and its control");
+    expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], true, true]);
+    expect(ran()).toEqual([]);
+    await answered(app, "stage", () => app.evaluate(`(() => { const control = document.querySelector('${place} .file-head button[data-index-act="stage"]'); control.focus(); control.click(); })()`));
+    expect(git(worktree, "diff", "--cached", "--name-only")).toBe(`${SUB}\n`);
+    // The submodule keeps its place for the file inside, with no control, so the keyboard stands on the file before it.
+    await app.until(`!(${stages(place)}) && document.querySelector('${place} .inside li') && ${NOTHING_READ} && document.activeElement?.closest(".diff-file")?.dataset.path === "a-note.txt"`, "the submodule's place without the control, and the keyboard on the control of the file before it");
   });
 });

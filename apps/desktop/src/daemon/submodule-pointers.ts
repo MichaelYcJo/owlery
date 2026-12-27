@@ -13,10 +13,11 @@
 // session's command can have made that submodule. The daemon reads a worktree
 // while a session works in it. So a command that compares with the worktree
 // is told `dirty`, under which git compares the commit a submodule stands at
-// and starts nothing in it. A submodule whose files alone changed is then not
-// named. What a delete would lose is read inside each by
+// and starts nothing in it. What changed inside a submodule is read apart, for
+// a delete's loss and for the Changes tab's source `unstaged`, by
 // `submodule-look.ts`, whose git reads a configuration Owlery writes in the
-// place of the submodule's. `diff.submodule=diff` of the person's
+// place of the submodule's. Any other read names no submodule whose files
+// alone changed. `diff.submodule=diff` of the person's
 // configuration has a command that prints a patch run a `git diff` inside each
 // submodule that moved, so a `diff`, a `log` told to print patches and a
 // `show` of a commit are told `--submodule=short`, git's own default.

@@ -1,9 +1,9 @@
 // What the daemon reads of the submodules that stand in a worktree, and runs
 // nothing a submodule's configuration names: what changed inside each
 // (`lookInside`), the same with what a removal of the folder needs
-// (`lookWhole`), the submodules' repositories a worktree's git directory
-// holds (`modulesOf`), and the commits only such a repository holds
-// (`commitsHeld`).
+// (`lookWhole`), which of them are initialized (`initializedIn`), the
+// submodules' repositories a worktree's git directory holds (`modulesOf`),
+// and the commits only such a repository holds (`commitsHeld`).
 //
 // A git that runs inside a submodule reads the submodule's configuration, and
 // runs what it names, `core.fsmonitor` and a filter among it (#470). A role
@@ -259,6 +259,10 @@ async function sorted(folder: string, prefix: string, paths: readonly string[], 
 /** The sentence that says Owlery did not look inside the submodule or the folder at `path`, with why. */
 export const unreadSays = (path: string, error: unknown): string => `Owlery did not look inside ${path}: ${wordsOf(error)}`;
 
+/** The sentences for the folders a git under `LC_ALL=C` could not open. It goes on past one, and says so in a warning alone. `under` gives a folder's path from the worktree's top. */
+export const unopened = (warnings: string, under = (path: string): string => path): string[] =>
+  [...warnings.matchAll(/^warning: could not open directory '(.*)': (.*)$/gmu)].map(([, folder = "", why = ""]) => unreadSays(under(folder.replace(/\/$/u, "")), new Error(why)));
+
 /** The changes a `git status --porcelain=v2 -z` printed, each by its path inside the submodule, and which of them git gives for a file's bytes in the worktree alone. */
 function changesIn(printed: string): (SubmoduleChange & { bytes: boolean })[] {
   return nul(printed).flatMap((entry): (SubmoduleChange & { bytes: boolean })[] => {
@@ -310,8 +314,7 @@ async function looks(top: string, path: string, asks: Asks, into: WholeLook): Pr
       if (asks.whole) {
         const { stdout, stderr } = await look.run(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], { env: { LC_ALL: "C" } });
         into.ignored.push(...nul(stdout).map(under));
-        // Git goes on past a folder it cannot open, and says so in a warning alone.
-        for (const [, closedTo = "", why = ""] of stderr.matchAll(/^warning: could not open directory '(.*)': (.*)$/gmu)) into.unread.push(unreadSays(under(closedTo.replace(/\/$/u, "")), new Error(why)));
+        into.unread.push(...unopened(stderr, under));
       }
       return linksIn((await look.run(["ls-files", "--stage", "-z"])).stdout);
     });
@@ -323,9 +326,19 @@ async function looks(top: string, path: string, asks: Asks, into: WholeLook): Pr
   }
 }
 
+/** The paths of the submodules the index of a worktree holds, or of those at or under `folder` alone, in git's order. */
+const linksOf = async (worktree: string, folder: string | null): Promise<string[]> => linksIn(await git(worktree, ["-c", "core.fsmonitor=false", "ls-files", "--stage", "-z", "--", ...(folder === null ? [] : [`:(top,literal)${folder}`])], BRANCH_OUTPUT_BYTES));
+
+/** The paths of the initialized submodules of a worktree, in git's order, one whose folder Owlery could not read among them. No git runs in any. */
+export async function initializedIn(worktree: string): Promise<string[]> {
+  const links = await linksOf(worktree, null);
+  const stands = await Promise.all(links.map((path) => standsAt(worktree, path).catch(() => "initialized" as const)));
+  return links.filter((_path, at) => stands[at] === "initialized");
+}
+
 /** Looks into each initialized submodule the index of the worktree holds, and gives the folders of the others that hold anything. */
 async function readAll(worktree: string, folder: string | null, asks: Asks): Promise<{ looked: WholeLook[]; filled: string[] }> {
-  const links = linksIn(await git(worktree, ["-c", "core.fsmonitor=false", "ls-files", "--stage", "-z", "--", ...(folder === null ? [] : [`:(top,literal)${folder}`])], BRANCH_OUTPUT_BYTES));
+  const links = await linksOf(worktree, folder);
   const fresh = (path: string): WholeLook => ({ path, changes: [], unread: [], ignored: [], filled: [], places: [] });
   const looked: WholeLook[] = [];
   const filled: string[] = [];

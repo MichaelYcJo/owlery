@@ -1,5 +1,6 @@
 // How the modules of a work item's git side run git: `git`, which gives what
-// git printed and throws git's words where it fails, and `gitIn`, which gives
+// git printed and throws git's words where it fails, `gitSaying`, which gives
+// its warnings beside, and `gitIn`, which gives
 // whether it failed with its words and the lines it printed; the bound on
 // what a read of a branch's log or diff, or of the repository's refs, holds;
 // the read of a local branch that the making, the naming and the removal of a
@@ -17,14 +18,19 @@ import { execGit } from "./bounded-git";
  */
 export const BRANCH_OUTPUT_BYTES = 256 * 1024 * 1024;
 
-/** Runs git in a folder, and gives what it printed. It throws git's words where git failed. `env` is git's environment, the daemon's own where none is given. */
-export function git(cwd: string, args: string[], maxBuffer = 1024 * 1024, env?: NodeJS.ProcessEnv): Promise<string> {
+/** Runs git in a folder, and gives what it printed and what it said beside, such as a warning. It throws git's words where git failed. `env` is git's environment, the daemon's own where none is given. */
+export function gitSaying(cwd: string, args: string[], maxBuffer = 1024 * 1024, env?: NodeJS.ProcessEnv): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     execGit(args, { cwd, encoding: "utf8", maxBuffer, env }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message));
-      else resolve(stdout);
+      else resolve({ stdout, stderr });
     });
   });
+}
+
+/** What `gitSaying` gives of git's output alone. */
+export async function git(...of: Parameters<typeof gitSaying>): Promise<string> {
+  return (await gitSaying(...of)).stdout;
 }
 
 export async function branchExists(repo: string, branch: string): Promise<boolean> {

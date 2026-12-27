@@ -16,8 +16,9 @@ import { branchHead } from "./branch-since-base";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { type Planted, unlookedSays } from "./planted-gitlinks";
 import { plantedNow } from "./planted-gitlinks-kept";
+import { unopened } from "./submodule-look";
 import { type SubmodulesLost, submodulesLost } from "./submodule-loss";
-import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn, gitSaying } from "./worktree-git";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 
 /** How many entries each list of a loss carries. */
@@ -125,7 +126,8 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * What goes of the submodules there joins the lists by kind
  * (`submodule-loss.ts#submodulesLost`), the commits and the files each under
  * its submodule's path, and a sentence for each thing Owlery could not read
- * among the files with changes. `submodules` names those whose repositories
+ * among the files with changes, a folder of the worktree git could not open
+ * among them. `submodules` names those whose repositories
  * go. Git removes a worktree that holds a submodule only by force, whether or
  * not anything there would be lost, which `forced` says.
  *
@@ -165,12 +167,16 @@ export async function readLossToRemove(repo: string, branch: string | null, work
   const log = tips.length === 0 ? "" : await git(repo, ["log", "--format=%H%x1f%h%x1f%s", ...tips, "--not", ...(branch === null ? [] : [`--exclude=${branch}`]), "--branches", "--remotes", "--tags", "--"], BRANCH_OUTPUT_BYTES);
   let status = "";
   let others = "";
+  // A sentence for each folder git could not open, whose files it names in no list.
+  let shut: string[] = [];
   let planted: Planted | null = null;
   if (own !== undefined && existsSync(own.folder)) {
     // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. A repository a stage planted here is named as one nobody looked inside.
     planted = await plantedNow(own.folder);
     status = await git(own.folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES);
-    others = await git(own.folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES);
+    const listing = await gitSaying(own.folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES, { ...process.env, LC_ALL: "C" });
+    others = listing.stdout;
+    shut = unopened(listing.stderr);
   }
   const inside = own === undefined ? NO_SUBMODULES : await submodulesLost(await gitDirectoryOf(repo, own.folder), existsSync(own.folder) ? own.folder : null, new Set(planted === null || "unread" in planted ? [] : planted.named.map(({ path }) => path)));
   const entries = status.split("\0").filter((entry) => entry.length > 3);
@@ -178,7 +184,7 @@ export async function readLossToRemove(repo: string, branch: string | null, work
   const commits = cut([...log.split("\n").filter((line) => line !== "").map((line) => { const [, hash = "", ...subject] = line.split("\x1f"); return { hash, subject: subject.join("\x1f") }; }), ...bundled, ...inside.commits]);
   // A path a cut restore put back and the store keeps too is named once.
   const joined = (read: string[], kept: readonly string[]): string[] => [...new Set([...read, ...kept])];
-  const uncommitted = cut(joined(entries.filter((entry) => !entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...inside.uncommitted, ...(stored?.uncommitted ?? []), ...(planted === null ? [] : unlookedSays(planted))]));
+  const uncommitted = cut(joined(entries.filter((entry) => !entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...shut, ...inside.uncommitted, ...(stored?.uncommitted ?? []), ...(planted === null ? [] : unlookedSays(planted))]));
   const untracked = cut(joined(entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...inside.untracked, ...(stored?.untracked ?? []), ...copies]));
   const ignored = cut(joined(others.split("\0").filter((path) => path !== ""), [...inside.ignored, ...(stored?.ignored ?? [])]));
   const submodules = cut(inside.submodules);
@@ -195,7 +201,7 @@ export async function readLossToRemove(repo: string, branch: string | null, work
     ignoredCount: ignored.count,
     submodules: submodules.listed,
     submoduleCount: submodules.count,
-    stamp: createHash("sha256").update(JSON.stringify([held, log, status, others, inside, stored, copies])).digest("hex"),
+    stamp: createHash("sha256").update(JSON.stringify([held, log, status, others, shut, inside, stored, copies])).digest("hex"),
   };
   return { loss, forced: inside.forced };
 }
