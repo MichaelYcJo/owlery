@@ -262,15 +262,19 @@ describe("the questions a stage's answer asks", () => {
     expect(asksOf("")).toEqual([]);
   });
 
-  it("leave each action that leaves the machine as a step: what it does, how and why, in the answer's order, and none where the answer holds no such block; and stop the stage where the reader refuses one (#55, scenario 10)", () => {
+  it("leave each action that leaves the machine as a step: what it does, how and why, in the answer's order, and none where the answer holds no such block; and stand beside the refusal of each one the reader refuses, which says that those steps stand in no record (#55, scenario 10, S6)", () => {
     const publish = leavesBlock("Publish the page.", "`pnpm run deploy` after the merge.", "A publication leaves the machine.");
     const notes = leavesBlock("Write the release notes on GitHub.", "Paste `changelog.md` into the release.", "A write to an outside service.");
-    expect(leftStepsOf(`The build is done.\n\n${publish}\nAnd:\n\n${notes}\n${FREE}`)).toEqual([
+    const steps = [
       { does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." },
       { does: "Write the release notes on GitHub.", how: "Paste `changelog.md` into the release.", grounds: "A write to an outside service." },
-    ]);
-    expect(leftStepsOf("The build is done.")).toEqual([]);
-    expect(() => leftStepsOf("```aicd\nleaves: Publish.\ngrounds: It leaves.\n```\n")).toThrow(new ChainStop("the reader refuses line 1 of its answer's step: the leaves block holds no `how:` line, and it holds one"));
+    ];
+    expect(leftStepsOf(`The build is done.\n\n${publish}\nAnd:\n\n${notes}\n${FREE}`)).toEqual({ steps, refused: null });
+    expect(leftStepsOf("The build is done.")).toEqual({ steps: [], refused: null });
+    const refused = "```aicd\nleaves: Publish.\ngrounds: It leaves.\n```\n";
+    const why = "of its answer's step: the leaves block holds no `how:` line, and it holds one";
+    expect(leftStepsOf(refused)).toEqual({ steps: [], refused: new ChainStop(`the reader refuses line 1 ${why}; that step stands in no record`) });
+    expect(leftStepsOf(`${refused}${publish}${refused}${notes}`)).toEqual({ steps, refused: new ChainStop(`the reader refuses line 1 ${why}; the reader refuses line 10 ${why}; those steps stand in no record`) });
   });
 
   it("are read past what else an answer holds: a block of another kind, a comment's line and a fence that never closes are no question and stop nothing", () => {

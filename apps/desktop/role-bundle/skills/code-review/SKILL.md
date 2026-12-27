@@ -87,8 +87,10 @@ no finding, since that party takes the run after the rounds. An act that
 leaves the machine, which the cell names as the person's, is no run. Its one
 record is its step of `decisions.md`, as `skills/implement/framing.md` *A
 phase is verified by its suites, and each promise by a run on the real path*
-states, and a row of `gaps.md` missing for it is no finding. In a pane, where
-no step is written, a row whose `answerer:` opens with `the person` holds it.
+states, in a pane too, whose chain command writes the step, and a row of
+`gaps.md` missing for it is no finding. Where a pane's session made the build
+itself, which hands Owlery no answer, a row whose `answerer:` opens with `the
+person` holds an act the build left.
 A promise the code does not keep, that no test holds, that only a test which
 cannot fail holds, or whose run the build owed does not show is a finding.
 
