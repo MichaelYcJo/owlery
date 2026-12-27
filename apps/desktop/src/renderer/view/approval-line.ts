@@ -84,7 +84,7 @@ function buildReached(workItem: WorkItem, recorded: Recorded): Reached {
   return { state: "finished", note: words ?? "Built", label: words ?? "Built", since: null, text: null };
 }
 
-/** How far a role came by what the work item's records say; for the crafter by what the branch's head holds (`buildReached`); and for the inspector by the inspection the branch's head holds before the verdict the worktree holds. */
+/** How far a role came by what the work item's records say (`Recorded`, which says where the daemon reads each); for the crafter by what the branch's head holds (`buildReached`); and for the inspector by the inspection the branch's head holds before the verdict the records give. */
 function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached {
   switch (role) {
     case "framer":
