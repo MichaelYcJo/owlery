@@ -65,11 +65,13 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
   it.each<[where: string, first: string, asks: number]>([
     ["a block in a list, at the left edge", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n${F}\n`, 1],
     ["a block in a quote, at the left edge", `> ${open(ASK).trimEnd().replaceAll("\n", "\n> ")}\n${F}\n`, 1],
+    ["a block in a list, at the left edge above a fence of the text's own", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n${F}\n${F}\nnode list.mjs\n${F}\n`, 1],
+    ["a block indented as code, at the left edge", `The store:\n\n${indented(open(ASK))}${F}\n`, 0],
     ["a fence that shows a block and is no longer than it", `${F}markdown\n${ASK}${F}\n`, 0],
     ["a fence of the text's own, below a block in a list that never closes", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n\n${F}\nnode list.mjs\n${F}\n`, 1],
   ])("hides no block below the line that closes %s", (_where, first, asks) => {
     const tildes = LEAVES.replaceAll(F, "~~~");
-    for (const below of [LEAVES, `${tildes}\n${F}text\nnode list.mjs\n${F}\n`]) {
+    for (const below of [LEAVES, open(LEAVES), `${tildes}\n${F}text\nnode list.mjs\n${F}\n`]) {
       const answer = `${first}\n${below}`;
       expect([asksOf(answer).length, leftStepsOf(answer).steps.length, unreadSteps(answer, "crafter").length], answer).toEqual([asks, 1, 1 - asks]);
     }

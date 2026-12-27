@@ -39,9 +39,9 @@
 //   quote.
 // - The line that closes a fence which Markdown ended above it opens no fence
 //   of its own, so it hides no block below it: that of an opening apart from
-//   its lines or in a paragraph, that of a block in a list or a quote whose
-//   closing fence stands at the left edge, and that of a fence which the
-//   closing fence of a block inside it closed.
+//   its lines or in a paragraph, that of a block in a list, in a quote or
+//   indented as code whose closing fence stands at the left edge, and that of a
+//   fence which the closing fence of a block inside it closed.
 // - No line's inline marks are read.
 // - A line's leading marks are cut at `MARKS` characters, and a fence's run at
 //   `RUN`, and of blank lines one after another the first alone is read.
@@ -131,12 +131,6 @@ const fenceOf = (node: Node): Fence => ({ character: node._fenceChar ?? "", leng
 /** Whether an inner fence is shown as text by a closed fence around it: the one around it is longer or of the other character. */
 const quotes = (outer: Fence, inner: Fence): boolean => outer.length > inner.length || outer.character !== inner.character;
 
-/** Whether a line opens a block in a closed fence that does not quote it. */
-const holds = (outer: Fence, line: string): boolean => {
-  const inner = opens(line);
-  return inner !== null && !quotes(outer, inner);
-};
-
 /** The parser of one text's lines, changed as this module's head says. */
 function parserOf(lines: readonly string[]): Parser {
   // The longest run of each character that closes a fence at a line or below it, and the last line that ends a comment.
@@ -166,31 +160,34 @@ function parserOf(lines: readonly string[]): Parser {
     }
     return count % 2 === 1 ? closer : 0;
   };
+  /** The fence a block's opener opens at the first line of a parser's node, or null. */
+  const openerOf = (node: Node): Fence | null => (node.type === "code_block" ? opens(lines[node.sourcepos[0][0] - 1] ?? "") : null);
   // The line that closes the last fence whose lines ended above it, which opens no fence of its own.
   let leftover = 0;
   const reader = new Parser();
   const { code_block: code, html_block: html, paragraph } = reader.blocks;
   if (code === undefined || html === undefined || paragraph === undefined) throw new Error("the Markdown parser has no rule for a fence, for HTML or for a paragraph");
   reader.inlineParser = { parse: () => undefined, parseReference: () => 0 };
-  /** Whether the line closes a block whose list or quote ended right above it. */
-  const ends = ({ tip, lineNumber }: Parser): boolean => tip._isFenced && opens(lines[tip.sourcepos[0][0] - 1] ?? "") !== null && fenceCloses(bare(lines[lineNumber - 1] ?? ""), fenceOf(tip)) && closerOf(lineNumber - 1, fenceOf(tip)) === lineNumber;
+  /** Whether the line closes a block whose lines Markdown ended right above it. */
+  const ends = ({ tip, lineNumber }: Parser): boolean => {
+    const opener = openerOf(tip);
+    return opener !== null && closerOf(lineNumber - 1, opener) === lineNumber;
+  };
   reader.blockStarts = reader.blockStarts.map((start) => (parser, container) => (parser.lineNumber === leftover || ends(parser) ? 0 : start(parser, container)));
   reader.blocks = {
     ...reader.blocks,
     code_block: {
       ...code,
       finalize: (parser, block) => {
-        const fence = fenceOf(block);
-        const [, ...content] = (block._string_content ?? "").split("\n");
-        // A block apart from its lines, or a fence that the closer of a block inside it closed.
-        if (block._isFenced && opens(lines[block.sourcepos[0][0] - 1] ?? "") !== null) {
-          if (content.every((line) => line.trim() === "")) leftover = closerOf(parser.lineNumber - 1, fence);
-        } else if (block._isFenced && content.some((line) => holds(fence, line))) leftover = closerOf(parser.lineNumber, fence);
+        const opener = openerOf(block);
+        if (opener !== null) leftover = closerOf(parser.lineNumber - 1, opener);
+        // The closer of a block this one holds closed it, where it shows one and is no longer.
+        else if (block._string_content?.split("\n").some((line) => opens(line) !== null)) leftover = closerOf(parser.lineNumber, fenceOf(block));
         code.finalize(parser, block);
       },
       continue: (parser, block) => {
         const line = lines[parser.lineNumber - 1] ?? "";
-        const inner = block._isFenced && opens(lines[block.sourcepos[0][0] - 1] ?? "") !== null ? opens(line) : null;
+        const inner = block._isFenced && openerOf(block) !== null ? opens(line) : null;
         // One in a list or a quote that never closes is ended by `collect`, since the closers known here are those of no list and no quote.
         if (inner !== null && (!quotes(fenceOf(block), inner) || (block.parent?.type === "document" && !closes(block, parser.lineNumber)))) return 1;
         // Asked at the first line below the opener alone, where the fence holds its info string and nothing more.
