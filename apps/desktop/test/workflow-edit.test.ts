@@ -395,12 +395,18 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app.click("#files .files-bar button");
     await app.until("window.heldAsks.length > 0", "the reading asked again");
     await marks('  "inspector": "fresh"');
+    // The answer of this ask comes before the commit, so the reading after it is the one the commit's list has the tab ask for.
+    const answers = `window.arrived.filter((type) => type === "workflowDraft").length`;
+    const answered = await app.evaluate<number>(answers);
     await releaseAsks();
+    await app.until(`${answers} > ${String(answered)}`, "the reading asked again answered");
     mkdirSync(join(item.worktree, "agentory", "inspectors"), { recursive: true });
     const module = JSON.parse(readFileSync(join(BUNDLE, "inspectors", "owl-chain.json"), "utf8")) as { stage: object };
     writeFileSync(join(item.worktree, "agentory", "inspectors", "fresh.json"), `${JSON.stringify({ ...module, inspector: "fresh", stage: { ...module.stage, documents: [], model: "sonnet" } }, null, 2)}\n`);
     git(item.worktree, "add", "--all");
     git(item.worktree, "commit", "--quiet", "-m", "feat: add the module fresh");
+    // The case ends once the list of its commit came, since the next case moves the folder away and the list would reach it there (#1225).
+    await app.until(`[...document.querySelectorAll("#view-detail section.commits .commit > .open .subject")].some((subject) => subject.textContent === "feat: add the module fresh")`, "the list of the commit");
     await says(READS.replace("owl-chain", "fresh"), false);
     expect((await shown()).marked).toEqual([]);
   });
