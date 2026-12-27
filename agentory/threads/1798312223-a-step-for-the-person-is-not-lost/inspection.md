@@ -17,7 +17,7 @@
 | A build that asked, and a fix pass that left a finding open, sign their steps | `trail/phases/phase-1.md` | `agentic mutate` on `<daemon>/build-stages.ts` with `test/chain-failed-steps.test.ts` | 2 breaks, 2 red |
 | A commit Owlery takes back leaves its steps, signed | `trail/phases/phase-1.md` | `agentic mutate` on `<daemon>/cut-commit.ts` with `test/cut-commit.test.ts` | 2 breaks, 2 red |
 | The crafter's and the inspector's texts hold their new sentences | `trail/phases/phase-1.md`, `trail/phases/phase-2.md` | `agentic mutate` on the role bundle's texts, with the case files that read them | 4 breaks, 4 red |
-| A failed inspection that left a step runs the broad gate again | `changelog.md`, the paragraph that opens with these words | a probe case in a clone: a chain at a passed gate, whose inspector leaves a step and gives no verdict, then a second start of the chain, under three values of `Check inputs` | Does not hold. With no `Check inputs`, and with the entry this repository's `agentory/config.json` has, the stages are `inspection` failed, `inspection` finished, `pull-request` finished, and no gate runs. The gate runs again only where the entry names the work records |
+| After a failed inspection that left a step, the gate's run stands and the next inspection runs without it, and the gate runs again only where `Check inputs` names the work records | `frame/design.md` row S18, as `7f5189179` wrote it. The paragraph of `changelog.md` that said otherwise is gone, and the file names no gate | a probe on `<daemon>/chain/standing.ts` and `<daemon>/chain/step.ts` at `2e0e10807`: a branch at a passed gate, then the commit of an inspector's step, under three values of `Check inputs` | As the row says. The step owed after the commit is the inspection with no `Check inputs` and with this repository's entry, and the gate where the entry names the whole tree |
 | The run on the real path: one step, with its sign, after a fix pass that failed over a loose file | `gaps.md` row 1 | read of what the run wrote | As the row says: one commit of the record, and one step after the second pass |
 | The removals of `frame/design.md` `## Removes` | `frame/design.md` | `git grep` for the words of each row | No removed unit, case or sentence was found standing |
 
@@ -33,10 +33,16 @@
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `frame/design.md`, row S18 | It says the gate runs again before the next inspection. `records-place.ts#defaultGateInput` leaves the work item's directory out of the gate's input, so by default the gate's run stands and the inspection follows. The changelog's sentence has this row's fault |
+| `gaps.md` *Not done*, its last paragraph | It says the steps are lost where the daemon ends before their commit. They are lost only where it ends before it has kept that commit in the run folder. From then on the next daemon makes the commit, as `test/chain-failed-steps.test.ts` holds (S4) |
 
 ```aicd
 target: 55399023a1fbd0e7adc5533400b87158cfa58382 against origin/release/next
 confirms: round-2#1
 Verdict: withheld reason: `changelog.md`, the paragraph "A failed inspection that left a step runs the broad gate again", is contradicted by HEAD: `apps/desktop/src/daemon/records-place.ts#defaultGateInput` leaves the work item's directory out of the gate's input, so the commit of a step leaves the gate's run standing (`chain/step.ts#gateHolds`) and the next inspection runs with no gate, by default and under this repository's `Check inputs`; the gate runs again only where `Check inputs` names the work records
+```
+
+```aicd
+target: 2e0e10807fa38ed22e3c43476e7f569ab500e82b against origin/release/next
+confirms: round-2#1
+Verdict: cleared
 ```
