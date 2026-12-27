@@ -31,7 +31,7 @@ const stored = storedWorlds(["Worked in"], ["Staged"], ["Batched", "Asked later"
 
 describe("the commit of the person's change of the route in the work item's view", () => {
   type Client = Awaited<ReturnType<typeof client>>;
-  /** What a change waits for while a pane or a headless session of the work item works. */
+  /** What a change waits for while a pane or a headless session of the work item, or an agent it started, works. */
   const WORKING = { waits: "session", why: "a session of the work item, or an agent it started, is working" } as const;
   /** A pane of the work item whose agent says it is working, and its session's id. */
   const workingPane = async (d: Daemon, c: Client, requestId: number, workItemId: number): Promise<number> => {

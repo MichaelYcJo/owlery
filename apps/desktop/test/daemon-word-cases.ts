@@ -26,7 +26,7 @@ export const newest = (worktree: string) => ({
 export const QUICK = { wordPassMs: 50, wordRetryMs: 200 } as const;
 /** The record's path in the worktree of a work item whose directory `daemon-run.ts#withDirectory` made under its default name. */
 export const RECORD = "agentory/threads/1-item/decisions.md";
-/** What a work item's word waits for while a pane or a headless session of it works. */
+/** What a work item's word waits for while a pane or a headless session of it, or an agent it started, works. */
 export const WORKING = { waits: "session", why: "a session of the work item, or an agent it started, is working" } as const;
 /** The work item as an inbox carries it. */
 export const inboxItem = (m: ServerMessage, workItemId: number): WorkItem | undefined => (m.type === "inbox" ? m.workItems.find((each) => each.id === workItemId) : undefined);

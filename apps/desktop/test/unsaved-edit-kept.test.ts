@@ -29,7 +29,7 @@ import { recordReading } from "./recorded-times";
 import { git, temporaryRepository } from "./repositories";
 import { pause, STATE_MS, until } from "./waits";
 
-/** The sentence the daemon gives while a session of the work item works. */
+/** The sentence the daemon gives while a session of the work item, or an agent it started, works. */
 const WORKING = "A session of the work item, or an agent it started, is working.";
 /** Keys with ⌘ held, as a person's keyboard sends them. */
 const COMMAND = {
