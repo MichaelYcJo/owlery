@@ -271,24 +271,42 @@ describe("a press on a kept directory's row that is refused", () => {
     putBack();
   });
 
+  /** Has the repository's hook wait and then refuse the commit, and gives the wait for its start and what lets it go. */
+  const refusing = (base: string, repo: string): { running: () => Promise<unknown>; letGo: () => void } => {
+    const [noted, go] = [join(base, "hook-ran"), join(base, "go")];
+    const letGo = (): void => writeFileSync(go, "");
+    standIn(join(repo, ".git/hooks/pre-commit"), `echo ran > '${noted}'\nwhile [ ! -e '${go}' ] && [ -e "$0" ]; do sleep 0.1; done\necho 'the hook refuses the mark' >&2\nexit 1`);
+    cleanups.unshift(letGo);
+    return { running: () => until(() => (existsSync(noted) ? true : undefined), "the commit's hook to start"), letGo };
+  };
+
   it.each<[string, (file: string, text: string) => void, (text: string) => string | null]>([
     ["edited the record as the press wrote it", (file, text) => writeFileSync(file, `${text}\nThe person's line.\n`), (text) => `${text}\nThe person's line.\n`],
     ["saved the record over from the text before the press", (file) => writeFileSync(file, `${ONE_STEP}\nThe person's line.\n`), () => `${ONE_STEP}\nThe person's line.\n`],
     ["removed the record", (file) => rmSync(file), () => null],
   ])("leaves the record as the person left it, stages nothing of it and says so, where the person %s while a hook ran that then refuses the commit (#2023)", async (_, changes, leaves) => {
     const { base, repo, press } = await repository();
-    const [noted, go] = [join(base, "hook-ran"), join(base, "go")];
-    standIn(join(repo, ".git/hooks/pre-commit"), `echo ran > '${noted}'\nwhile [ ! -e '${go}' ] && [ -e "$0" ]; do sleep 0.1; done\necho 'the hook refuses the mark' >&2\nexit 1`);
-    cleanups.unshift(() => writeFileSync(go, ""));
+    const { running, letGo } = refusing(base, repo);
     const marking = endKeptRow(repo, press);
     const refused = expect(marking).rejects.toThrow(`the hook refuses the mark\n${editedSays(pathOf(ONE))}`);
-    await until(() => (existsSync(noted) ? true : undefined), "the commit's hook to start");
+    await running();
     const written = read(repo, ONE) ?? "";
     expect(written).toBe(ONE_STEP.replace("state: left", "state: taken"));
     changes(join(repo, pathOf(ONE)), written);
-    writeFileSync(go, "");
+    letGo();
     await refused;
     expect([read(repo, ONE), head(repo), git(repo, "diff", "--cached", "--name-only")]).toEqual([leaves(written), press.commit, ""]);
     expect((await planSettle(repo)).blocked).toContain(`Git lists ${pathOf(ONE)} under ${T}/ as staged, changed or not tracked`);
+  });
+
+  it("says nothing of an edit where the person put the record back as it stood while the hook ran, and leaves it so (#2023)", async () => {
+    const { base, repo, press } = await repository();
+    const { running, letGo } = refusing(base, repo);
+    const refused = endKeptRow(repo, press).then(() => "", (error: unknown) => (error as Error).message);
+    await running();
+    writeFileSync(join(repo, pathOf(ONE)), ONE_STEP);
+    letGo();
+    expect(await refused).toMatch(/the hook refuses the mark$/u);
+    expect([read(repo, ONE), status(repo), head(repo)]).toEqual([ONE_STEP, "", press.commit]);
   });
 });
