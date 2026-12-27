@@ -136,10 +136,10 @@ stands, say what was asked.
    nor a case that can fail tells whether the result the item asks for comes
    out. Where the commit lacks something the item asks to be built, it does
    not do the item, whatever a row of the memo or a step of `decisions.md`
-   says. For an item only a run can show, and for it alone, read the `item:`
-   line of each row of the memo, the work item's `gaps.md`. For such an item
-   read each step of `decisions.md` too, one that stands `taken` as one that
-   stands `left`:
+   says. For an item only a run can show, and for no other item, read the
+   `item:` line of each row of the memo, the work item's `gaps.md`. For such an
+   item read each step of `decisions.md` too, one that stands `taken` as one
+   that stands `left`:
    - A closed row holds what its `closure:` shows of the item, read as the
      rule that opens **A row of the memo that no round read** reads one,
      whichever opening it has. A part it does not show is read as an item no
@@ -195,7 +195,8 @@ stands, say what was asked.
      branch holds held gives no reason, though the audited commit no longer
      holds it.
    - Each open row of the memo, by the opening of its `answerer:` line alone,
-     its `item:` line aside, which you read as above. One that opens with
+     its `item:` line aside, which you read as above, and as the next item gives
+     for a row under `a later part`. One that opens with
      `the broad gate`, `a later act, phase <N>`, `a later part`,
      `` the pull request checks, `<path>` `` or `the person` gives no reason.
      One that opens with `before the inspection`, or with no opening of the
