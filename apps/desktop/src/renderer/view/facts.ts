@@ -524,6 +524,8 @@ export interface SetupSection {
   says: string;
   /** The command the setup's record holds, as the window shows one (`shown-command.ts#shownText`), or nothing where it names none. */
   command: string;
+  /** What it says of the person's keep-out lines that kept nothing out (`WorktreeSetup.idleKeepOuts`), or nothing where the setup names none. */
+  keptNothing: string;
   /** The paths copied from the main checkout, as the daemon listed them. */
   copied: string[];
   /** How many more paths were copied than are listed, as "and 5 more", or nothing. */
@@ -540,6 +542,13 @@ export const UNAPPROVED_SAYS = "The command did not run, since you had not appro
 /** What the "Setup" section says first of a work item that took the worktree its repository kept ready (`WorktreeSetup.takenReady`), before how the command ended. */
 export const TAKEN_READY_SAYS = "The setup ran ahead, in a worktree the repository kept ready.";
 
+/** What the "Setup" section says of the person's lines that were to keep a file out and kept nothing out, each on a line of its own as the window shows a setup's text, between quotation marks, which keep in sight the white space at its end. */
+function keptNothingSays(lines: string[]): string {
+  if (lines.length === 0) return "";
+  const head = lines.length === 1 ? 'This line of "Your files to copy" kept nothing out:' : 'These lines of "Your files to copy" kept nothing out:';
+  return [head, ...lines.map((line) => shownText(`"${line}"`)), "A file such a line was meant to keep out may have been copied into this worktree. Correcting the line takes nothing out of this worktree."].join("\n");
+}
+
 /**
  * The "Setup" section of a work item, or nothing where its repository named
  * no setup or a daemon of an earlier build sent none. Its sentence is the
@@ -547,7 +556,7 @@ export const TAKEN_READY_SAYS = "The setup ran ahead, in a worktree the reposito
  * says how long the command has run, that no command was named, or the code
  * the command ended with. A setup the work item took ready says so first
  * (`TAKEN_READY_SAYS`). It names the command the record holds, the one a run
- * again carries.
+ * again carries, and the person's keep-out lines that kept nothing out.
  */
 export function setupSection(workItem: WorkItem, now: number): SetupSection | null {
   const setup = workItem.setup ?? null;
@@ -557,7 +566,7 @@ export function setupSection(workItem: WorkItem, now: number): SetupSection | nu
   const how = setup.failure ?? (setup.unapproved === true ? UNAPPROVED_SAYS : ended);
   const says = running ? `The command has run for ${ageOf(setup.startedAt, now)}.` : setup.takenReady === true ? `${TAKEN_READY_SAYS} ${how}` : how;
   const more = setup.copiedCount - setup.copied.length;
-  return { says, command: setup.command === null ? "" : shownText(setup.command), copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
+  return { says, command: setup.command === null ? "" : shownText(setup.command), keptNothing: keptNothingSays(setup.idleKeepOuts ?? []), copied: [...setup.copied], more: more > 0 ? `and ${more} more` : "", failed: setup.failedCopies.map(({ path, why }) => ({ path, why })), runAgain: !running };
 }
 
 /** The tooltip of "Run setup again", which runs the command the section names and no other. */

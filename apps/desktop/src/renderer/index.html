@@ -261,6 +261,7 @@
       /* The setup's section: how its command ended, the command a run again carries, the paths it copied, and each it could not with why. */
       .detail .setup h3 .quiet, .detail .kept h3 .quiet { margin-left: auto; }
       .setup-says { padding: var(--space-3) 0; font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
+      .setup-says.kept-nothing { padding-top: 0; white-space: pre-wrap; user-select: text; }
       .setup-command { padding-bottom: var(--space-3); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .copied { display: flex; align-items: center; gap: var(--space-5); min-height: var(--detail-line); }
       /* A path the setup could not copy stands whole, and under it the error it was given, whole, in the fixed-width face and the failure's colour, as a failed session's error output stands under its error. */
@@ -973,6 +974,8 @@
       #settings-ready-command + .field-hint { margin-top: 0; }
       #rename-plan { min-height: 1.4em; margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-faint); overflow-wrap: anywhere; }
       #rename-error, dialog .refusal { min-height: 1.4em; margin-bottom: var(--space-4); color: var(--state-failed); overflow-wrap: anywhere; }
+      /* What the daemon said of a Save it carried out, in the refusal's place: the colour of what waits on the person, and each line of the person's patterns on a line of its own, its spaces as they wrote them. */
+      dialog .refusal.carried-out { color: var(--state-waiting); white-space: pre-wrap; user-select: text; }
       /* What a dialog says before it asks, and the things it names: each on a line, a long one cut at the dialog's edge. */
       dialog .says { margin-bottom: var(--space-5); color: var(--ink-muted); }
       /* The delete dialog's first sentence says what the delete does or would lose, so it is the dialog's lead, in the ink of what is read, and not a note. */
