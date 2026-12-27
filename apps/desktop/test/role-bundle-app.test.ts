@@ -172,7 +172,7 @@ describe("the built app's role bundle", () => {
 
     const bundleDir = join(runAppDist(), "bundle");
     const rulesFile = join(runDir, "roles", sessionRulesFileName(role, rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role))));
-    // The proofer's commands write in the scratch folder the daemon made for the session, the last folder of the launch, are refused the worktree, the repository's git folder and the bundle, read nothing of the run folder but that scratch folder, and no `.env` file but the worktree's and that folder's.
+    // The proofer's commands write in the scratch folder the daemon made for the session, the last folder of the launch, are refused the worktree, the repository's git folder and the bundle, read nothing of the run folder but that scratch folder, and no `.env` file but the worktree's, that folder's and an example.
     const args = readFileSync(join(made.base, "args"), "utf8").split("\n").slice(0, -1);
     const scratch = args.at(-1) ?? "";
     expect(dirname(scratch)).toBe(join(realpathSync(runDir), "scratch"));

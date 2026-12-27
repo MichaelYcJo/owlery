@@ -56,7 +56,7 @@ export const CREDENTIAL_PLACES: readonly string[] = [
   // The sign-in of Codex, which a person runs in a pane and which has no adapter, and those of its MCP servers. The files alone, so the rest of the folder stays readable.
   ".codex/auth.json",
   ".codex/.credentials.json",
-  // The logins of the package registries of Python, Cargo, Maven, Yarn from version 2 on, pnpm, RubyGems and Composer. RubyGems takes the second of its two where the first does not stand. Poetry's `auth.toml` and pnpm's `config.yaml` can hold one too and are left out: each tool runs nothing where its file is refused.
+  // The logins of the package registries of Python, Cargo, Maven, Yarn from version 2 on, pnpm, RubyGems and Composer. RubyGems takes the second of its two where the first does not stand. Poetry's `auth.toml` and pnpm's `config.yaml` can hold one too and are left out: Poetry, and pnpm from version 11 on, run nothing where that file is refused.
   ".pypirc",
   ".local/share/uv/credentials",
   ".cargo/credentials.toml",
@@ -108,6 +108,8 @@ export const CREDENTIAL_NAMES: Readonly<Record<string, "itself" | "each" | "home
   GOOGLE_APPLICATION_CREDENTIALS: "itself",
   NPM_CONFIG_USERCONFIG: "itself",
   npm_config_userconfig: "itself",
+  NPM_CONFIG_GLOBALCONFIG: "itself",
+  npm_config_globalconfig: "itself",
   PNPM_CONFIG_NPMRC_AUTH_FILE: "itself",
   pnpm_config_npmrc_auth_file: "itself",
   GH_CONFIG_DIR: "itself",
