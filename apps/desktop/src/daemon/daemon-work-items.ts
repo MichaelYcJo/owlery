@@ -184,6 +184,8 @@ export interface WorkItemsUses {
   dropCopies: (workItemId: number) => void;
   /** Each text those copies hold, by its path from the run folder, and each folder of them that cannot be read, as a loss names them (`taken-back-copies.ts#keptTexts`). */
   keptTexts: (workItemId: number) => string[];
+  /** Drops what is known of a work item's branch that is gone (`daemon-branch-follow.ts#BranchFollowSubject.drop`). */
+  dropGoneBranch: (workItemId: number) => void;
 }
 
 export class WorkItemsSubject {
@@ -230,6 +232,7 @@ export class WorkItemsSubject {
   private readonly removeStoreOf: WorkItemsUses["removeStoreOf"];
   private readonly dropCopies: WorkItemsUses["dropCopies"];
   private readonly keptTexts: WorkItemsUses["keptTexts"];
+  private readonly dropGoneBranch: WorkItemsUses["dropGoneBranch"];
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
@@ -273,6 +276,7 @@ export class WorkItemsSubject {
     this.removeStoreOf = uses.removeStoreOf;
     this.dropCopies = uses.dropCopies;
     this.keptTexts = uses.keptTexts;
+    this.dropGoneBranch = uses.dropGoneBranch;
   }
 
   /** Whether the daemon closed (`WorkItemsUses.isClosed`). */
@@ -488,6 +492,7 @@ export class WorkItemsSubject {
       this.aheadCounts.delete(id);
       this.branches.delete(id);
       this.branchOwed.delete(id);
+      this.dropGoneBranch(id);
       this.recordsRead.delete(id);
       this.lateReversals.drop(id);
       this.dropKept(id);

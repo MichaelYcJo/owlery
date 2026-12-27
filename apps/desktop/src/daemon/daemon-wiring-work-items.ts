@@ -23,6 +23,7 @@ import { CreationSubject } from "./daemon-creation";
 import { ReleasesSubject } from "./daemon-releases";
 import { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import { ReleaseProposalSubject } from "./daemon-release-proposal";
+import { BranchFollowSubject } from "./daemon-branch-follow";
 import { ReadsSubject } from "./daemon-reads";
 import { LedgerExportSubject } from "./daemon-ledger-export";
 import { dropsStood } from "./planted-gitlinks-kept";
@@ -76,6 +77,7 @@ export function wireWorkItems(root: Wiring): void {
     removeStoreOf: (workItemId) => parts.archive.removeStoreOf(workItemId),
     dropCopies: (workItemId) => dropCopies(options.runDir, workItemId),
     keptTexts: (workItemId) => keptTexts(options.runDir, workItemId),
+    dropGoneBranch: (workItemId) => parts.branchFollow.drop(workItemId),
   });
   parts.heldTold = new HeldTold((held, folderStands) => parts.workItems.handHeldNow(held, folderStands));
   parts.archive = new ArchiveSubject(options, {
@@ -98,6 +100,7 @@ export function wireWorkItems(root: Wiring): void {
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
     portClaims: parts.portClaims,
     letGoUnsavedEdit: (workItemId) => parts.unsavedEdits.letGo([workItemId]),
+    dropGoneBranch: (workItemId) => parts.branchFollow.drop(workItemId),
   });
   parts.drafts = new DraftsSubject(options, { store: parts.store, clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.publishDraft = new PublishDraftSubject({ store: parts.store, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), send: (socket, message) => parts.clientsSubject.send(socket, message), readDraftsNow: (repositoryId) => void parts.drafts.readNow(repositoryId) });
@@ -165,6 +168,16 @@ export function wireWorkItems(root: Wiring): void {
   parts.releases = new ReleasesSubject(options, { store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), personMergesOf: (folder) => parts.repositories.personMergesOf(folder), handOverFrom: (socket, given) => parts.creation.handOverFrom(socket, given), milestoneShown: (release) => parts.releaseMilestones.shown(release), issueWithoutFolder: (held) => parts.record.issueWithoutFolder(held), readMilestoneNow: (id) => void parts.releaseMilestones.readNow(id) });
   parts.releaseMilestones = new ReleaseMilestonesSubject(options, { store: parts.store, releases: () => parts.releases.releases.releases(), clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.releaseProposal = new ReleaseProposalSubject({ store: parts.store, ledger: parts.ledger, releases: () => parts.releases.releases.releases(), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), roleSessions: parts.roleSessions, send: (socket, message) => parts.clientsSubject.send(socket, message) });
+  parts.branchFollow = new BranchFollowSubject({
+    store: parts.store,
+    isClosed: root.isClosed,
+    workItems: parts.workItems,
+    word: parts.word,
+    folderRemovedOf: (workItemId) => parts.archive.folderRemovedOf(workItemId),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    queueChange: root.queueChange,
+    readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
+  });
   parts.reads = new ReadsSubject(options, {
     store: parts.store,
     clients: root.clients,
@@ -182,6 +195,7 @@ export function wireWorkItems(root: Wiring): void {
     repositories: parts.repositories,
     word: parts.word,
     heldTold: parts.heldTold,
+    branchFollow: parts.branchFollow,
     lateReversals: parts.lateReversals,
     startRequest: (request) => parts.chainStart.startRequest(request),
     readAgain: (repositoryId) => parts.prerequisites.readAgain(repositoryId),

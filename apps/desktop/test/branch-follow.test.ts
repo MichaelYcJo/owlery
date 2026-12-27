@@ -1,0 +1,170 @@
+// layer: process
+// The look for what became of a work item's branch, called on its subject with
+// no daemon (`src/daemon/daemon-branch-follow.ts#BranchFollowSubject`): what
+// it keeps of a branch it did not follow (`goneOf`), with why and what lets
+// the name through, what drops that again, and that nothing is written or
+// stored meanwhile. Git runs in a repository of each case's own; the store and
+// what runs in the work item are the case's. The same on a running daemon
+// stands in `daemon-branch-follow.test.ts`.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { BranchFollowSubject, type BranchFollowUses } from "../src/daemon/daemon-branch-follow";
+import type { Held } from "../src/daemon/repositories";
+import type { WhatRuns } from "../src/daemon/word-tries";
+import { MARKER } from "../src/shared/protocol-repository";
+import { git } from "./repositories";
+import { cleanups, repository } from "./worktrees-cases";
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+const OLD = "owlery/first-name";
+const NEW = "owlery/second-name";
+const ROUTING = "agentory/threads/1-item/routing.md";
+const row = (branch: string): string => `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${branch} |\n`;
+
+/** The subject over one work item, whose worktree stands on the branch `OLD` with a committed routing that names it, a second one the case can put on a branch, and what the case says runs in the first. */
+function standing() {
+  const { repo, root } = repository();
+  const worktree = join(root, "first-name");
+  git(repo, "worktree", "add", "--quiet", "-b", OLD, worktree);
+  mkdirSync(join(worktree, "agentory", "threads", "1-item"), { recursive: true });
+  writeFileSync(join(worktree, "agentory", "README.md"), `${MARKER}\n`);
+  writeFileSync(join(worktree, ROUTING), row(OLD));
+  git(worktree, "add", "--all");
+  git(worktree, "commit", "--quiet", "-m", "chore: declare the routing");
+  const item = (id: number, title: string, branch: string | null) => ({ id, title, branch, worktree: id === 1 ? worktree : join(root, "other"), createdAt: 0, baseCommit: git(repo, "rev-parse", "main").trim(), baseBranch: "main", archivedAt: null as number | null, routeChange: null });
+  const items = [item(1, "First name", OLD), item(2, "Other work", null)] as const;
+  const repositoryOf = { id: 1, folder: repo };
+  const held = items.map((each) => ({ repository: repositoryOf, item: each })) as unknown as Held[];
+  const seen = { runs: { chain: false, works: false, paneStage: null } as WhatRuns, noRun: null as string | null, closed: false, midway: (): unknown => undefined, acts: [] as string[] };
+  const uses: BranchFollowUses = {
+    store: {
+      workItem: (id) => held.find((each) => each.item.id === id),
+      workItems: () => held,
+      setWorkItem: (id, change) => {
+        seen.acts.push(`stored ${String(change.branch)}`);
+        Object.assign(held.find((each) => each.item.id === id)!.item, change);
+        return true;
+      },
+    },
+    isClosed: () => seen.closed,
+    workItems: { whyNoRun: () => seen.noRun, whatRuns: () => seen.runs },
+    word: { tryWord: () => void seen.acts.push("tried the commit"), wordOwedOf: () => null },
+    // The look asks this after git gave the names and before the records are read.
+    folderRemovedOf: () => (seen.midway(), null),
+    broadcastInbox: () => void seen.acts.push("sent the lists"),
+    queueChange: (_of, step) => step(null),
+    readBranchNow: () => void seen.acts.push("read the branch"),
+  };
+  const follow = new BranchFollowSubject(uses);
+  return { repo, worktree, items, seen, follow, look: async () => (await follow.read(held[0]!, OLD, null), follow.goneOf(1)), stands: () => follow.read(held[0]!, OLD, "a commit"), routing: () => readFileSync(join(worktree, ROUTING), "utf8") };
+}
+
+/** What a look keeps of a rename to `NEW` it did not take. */
+const waits = (reads: number, why: string, once: string, names: readonly string[] = [NEW]) => ({ reads, found: { names, why, once } });
+
+describe("the look for what became of a branch that is gone", () => {
+  it("writes the row, then stores the name, then tries the commit, sends the lists and reads the branch, and keeps nothing", async () => {
+    const of = standing();
+    git(of.worktree, "branch", "-m", NEW);
+    expect(await of.look()).toBeUndefined();
+    expect([of.seen.acts, of.items[0].branch, of.routing()]).toEqual([[`stored ${NEW}`, "tried the commit", "sent the lists", "read the branch"], NEW, row(NEW)]);
+  });
+
+  it("keeps that git's log tells of no rename, counts the looks in a row that found so, and drops it where the branch stands and where it is let go", async () => {
+    const of = standing();
+    git(of.worktree, "switch", "--quiet", "-c", "beside");
+    git(of.repo, "branch", "--quiet", "-D", OLD);
+    expect([await of.look(), await of.look(), await of.look()]).toEqual([{ reads: 1, found: null }, { reads: 2, found: null }, { reads: 2, found: null }]);
+    expect([of.stands(), of.follow.goneOf(1)]).toEqual([undefined, undefined]);
+    expect(await of.look()).toEqual({ reads: 1, found: null });
+    of.follow.drop(1);
+    expect([of.follow.goneOf(1), of.seen.acts]).toEqual([undefined, []]);
+  });
+
+  it("keeps why a name is not taken while a session works, a pane runs a stage, the broad gate stands on the worktree and a rebase is under way, and takes it once none does (S8)", async () => {
+    const of = standing();
+    git(of.worktree, "branch", "-m", NEW);
+    of.seen.runs = { chain: false, works: true, paneStage: null };
+    expect(await of.look()).toEqual(waits(1, "a session of the work item is working", "it rests"));
+    of.seen.runs = { chain: false, works: false, paneStage: { kind: "round", round: 1, since: 1 } };
+    expect(await of.look()).toEqual(waits(2, "a pane of the work item is running a stage of its chain", "it has ended"));
+    of.seen.runs = { chain: false, works: false, paneStage: { kind: "gate", round: 1, since: 1 } };
+    expect(await of.look()).toEqual(waits(3, "the worktree's broad gate is running or waits for its turn", "it has ended"));
+    of.seen.runs = { chain: false, works: false, paneStage: null };
+    const rebase = git(of.worktree, "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge").trim();
+    mkdirSync(rebase);
+    expect(await of.look()).toEqual(waits(4, "a rebase is under way in the worktree", "it has ended"));
+    expect([of.seen.acts, of.items[0].branch, of.routing()]).toEqual([[], OLD, row(OLD)]);
+    git(of.worktree, "rebase", "--quit");
+    expect([await of.look(), of.items[0].branch]).toEqual([undefined, NEW]);
+  });
+
+  it("keeps nothing and does nothing while the chain runs, where nothing may start in the work item, and once the daemon closed (S5)", async () => {
+    const of = standing();
+    git(of.worktree, "branch", "-m", NEW);
+    of.seen.runs = { chain: true, works: false, paneStage: null };
+    expect(await of.look()).toBeUndefined();
+    of.seen.runs = { chain: false, works: false, paneStage: null };
+    of.seen.noRun = "work item 1 is archived, restore it first";
+    expect(await of.look()).toBeUndefined();
+    of.seen.noRun = null;
+    of.seen.closed = true;
+    expect([await of.look(), of.seen.acts, of.items[0].branch, of.routing()]).toEqual([undefined, [], OLD, row(OLD)]);
+  });
+
+  it("reads what runs, the branch and who holds the name again after git answered, and writes nothing where one of them changed meanwhile", async () => {
+    const of = standing();
+    git(of.worktree, "branch", "-m", NEW);
+    of.seen.midway = () => (of.seen.runs = { chain: true, works: false, paneStage: null });
+    expect(await of.look()).toBeUndefined();
+    of.seen.runs = { chain: false, works: false, paneStage: null };
+    of.seen.midway = () => (of.seen.runs = { chain: false, works: true, paneStage: null });
+    expect(await of.look()).toEqual(waits(1, "a session of the work item is working", "it rests"));
+    of.seen.runs = { chain: false, works: false, paneStage: null };
+    of.seen.midway = () => (of.items[1].branch = NEW);
+    expect(await of.look()).toEqual(waits(2, `the work item "Other work" already has the branch ${NEW}`, "that work item is deleted"));
+    of.items[1].branch = null;
+    of.seen.midway = () => writeFileSync(join(of.worktree, ROUTING), row("theirs"));
+    expect(await of.look()).toMatchObject({ found: { names: [NEW] } });
+    expect([of.seen.acts, of.items[0].branch, of.routing()]).toEqual([[], OLD, row("theirs")]);
+  });
+
+  it("does not take a name another work item of the repository holds, one archived among them, and says which holds it (S6)", async () => {
+    const of = standing();
+    git(of.worktree, "branch", "-m", NEW);
+    of.items[1].branch = NEW;
+    expect(await of.look()).toEqual(waits(1, `the work item "Other work" already has the branch ${NEW}`, "that work item is deleted"));
+    of.items[1].archivedAt = 1;
+    expect(await of.look()).toEqual(waits(2, `the archived work item "Other work" already has the branch ${NEW}`, "that work item is deleted"));
+    expect([of.seen.acts, of.items[0].branch, of.routing()]).toEqual([[], OLD, row(OLD)]);
+  });
+
+  it("takes the one the worktree stands on where the logs name more than one branch, and none where it stands on none of them (S6)", async () => {
+    const of = standing();
+    git(of.worktree, "branch", "-m", NEW);
+    git(of.worktree, "checkout", "--quiet", "--detach");
+    git(of.repo, "branch", OLD);
+    git(of.repo, "branch", "-m", OLD, "third");
+    const kept = await of.look();
+    expect(kept).toEqual(waits(1, "git's log names more than one branch it became, and the worktree stands on none of them", "the worktree stands on the one that holds the work", kept?.found?.names));
+    expect([...(kept?.found?.names ?? [])].sort()).toEqual([NEW, "third"]);
+    git(of.worktree, "checkout", "--quiet", "third");
+    expect([await of.look(), of.items[0].branch]).toEqual([undefined, "third"]);
+  });
+
+  it("gives the head of the branch under the name a rename gave it, as the read of a merge asks for it, and null where no rename is found (S9)", async () => {
+    const of = standing();
+    const at = git(of.worktree, "rev-parse", "HEAD").trim();
+    const asked = { repository: { folder: of.repo }, item: of.items[0] } as unknown as Held;
+    expect(await of.follow.headOf(asked)).toBe(at);
+    git(of.worktree, "branch", "-m", NEW);
+    expect([await of.follow.headOf(asked), of.items[0].branch]).toEqual([at, NEW]);
+    git(of.worktree, "checkout", "--quiet", "--detach");
+    git(of.repo, "branch", "--quiet", "-D", NEW);
+    expect([await of.follow.headOf(asked), of.items[0].branch]).toEqual([null, NEW]);
+  });
+});

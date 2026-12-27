@@ -29,6 +29,7 @@ import type { RepositoriesSubject } from "./daemon-repositories";
 import { cutText } from "./daemon-text";
 import type { WordSubject } from "./daemon-word";
 import type { BranchReading } from "./daemon-work-items";
+import type { BranchFollowSubject } from "./daemon-branch-follow";
 import { whileStanding } from "./diff-reads";
 import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
@@ -108,6 +109,8 @@ export interface ReadsUses {
   word: Pick<WordSubject, "readOwedAt">;
   /** What the clients were told of why a person's hand act is held in a work item. */
   heldTold: Pick<HeldTold, "moved" | "saysGone">;
+  /** Told what each read of a work item's branch found, and follows a rename made outside Owlery where the branch is gone (`daemon-branch-follow.ts#BranchFollowSubject.read`). */
+  branchFollow: Pick<BranchFollowSubject, "read">;
   /** Reads the merged commit of a work item with a reversed decision, and answers whether its late reversals read otherwise (`late-reversals.ts#LateReversalsSubject.read`). */
   lateReversals: Pick<LateReversalsSubject, "read">;
   /** Sends one client a message. */
@@ -148,6 +151,7 @@ export class ReadsSubject {
   private readonly repositories: ReadsUses["repositories"];
   private readonly word: ReadsUses["word"];
   private readonly heldTold: ReadsUses["heldTold"];
+  private readonly branchFollow: ReadsUses["branchFollow"];
   private readonly startRequest: ReadsUses["startRequest"];
   private readonly readAgain: ReadsUses["readAgain"];
   private readonly lateReversals: ReadsUses["lateReversals"];
@@ -171,6 +175,7 @@ export class ReadsSubject {
     this.isClosed = uses.isClosed;
     this.record = uses.record;
     this.heldTold = uses.heldTold;
+    this.branchFollow = uses.branchFollow;
     this.startRequest = uses.startRequest;
     this.readAgain = uses.readAgain;
     this.lateReversals = uses.lateReversals;
@@ -346,6 +351,8 @@ export class ReadsSubject {
     }
     // A rename takes the old name away before the store holds the new one, and a read in between finds no branch. It is dropped, and the next read is of the new name.
     if (this.renaming.has(item.id) || item.branch !== branch) return false;
+    // The look for a rename waits in the repository's queue of changes, and no read of the branches waits for it: one it follows has the branch read again under its new name.
+    if (branch !== null) void this.branchFollow.read({ repository, item }, branch, head);
     // A `HEAD` at the base commit can still name a branch the worktree took up, so `headStands` is asked there too.
     if (branch === null && head !== null && this.takesBranch(item.id, await headStands(item.worktree, baseCommit))) this.branchUp(item.id);
     if (branch === null) distance = item.baseBranch === null || head === null ? null : await baseDistance(repo, item.baseBranch, head);
@@ -374,7 +381,7 @@ export class ReadsSubject {
       const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected, place === null && held.directory !== null ? held.built : this.builtOf(item, repo, baseCommit, held.head, distance !== null, place)]) : null;
       return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1], built: based[3], ...based[2] }) && (change.distance || change.head.kind === "count");
     }
-    // A branch that is gone takes what was read of it with it.
+    // A branch that is gone takes what was read of it with it, and where the look finds the name a rename gave it, the read after that brings each back.
     if (change.head.kind === "gone") return take(undefined);
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.

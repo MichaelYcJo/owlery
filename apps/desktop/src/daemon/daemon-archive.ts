@@ -87,6 +87,8 @@ export interface ArchiveUses {
   portClaims: Pick<PortClaims, "claim">;
   /** Lets go the work item's unsaved edit, which an archive takes with it (`daemon-unsaved-edits.ts#UnsavedEditsSubject.letGo`). */
   letGoUnsavedEdit: (workItemId: number) => void;
+  /** Drops what is known of a work item's branch that is gone, since nothing reads the branch of an archived work item (`daemon-branch-follow.ts#BranchFollowSubject.drop`). */
+  dropGoneBranch: (workItemId: number) => void;
 }
 
 export class ArchiveSubject {
@@ -112,6 +114,7 @@ export class ArchiveSubject {
   private readonly readBranchNow: ArchiveUses["readBranchNow"];
   private readonly portClaims: ArchiveUses["portClaims"];
   private readonly letGoUnsavedEdit: ArchiveUses["letGoUnsavedEdit"];
+  private readonly dropGoneBranch: ArchiveUses["dropGoneBranch"];
   /** The end of the read of the stores at the daemon's start (`recover`), which never fails: the daemon gives the work items blocks only after it, since a work item whose folder an archive removed takes none. */
   readonly recovered: Promise<void>;
 
@@ -134,6 +137,7 @@ export class ArchiveSubject {
     this.readBranchNow = uses.readBranchNow;
     this.portClaims = uses.portClaims;
     this.letGoUnsavedEdit = uses.letGoUnsavedEdit;
+    this.dropGoneBranch = uses.dropGoneBranch;
     // The stores are read before any creation can take a folder or a branch, so a creation never takes the path of a removed folder.
     this.recovered = options.runDir === undefined ? Promise.resolve() : uses.changeFirst(() => this.recover());
   }
@@ -307,6 +311,7 @@ export class ArchiveSubject {
         if (this.store.setWorkItem(id, { archivedAt: this.stores.get(id)?.archivedAt ?? (this.options.now ?? Date.now)() }) === undefined) throw new Error(`no work item ${String(id)}`);
         // The edit belongs to a worktree an archive may remove, and an archived work item takes no hand-over, so the archive lets it go before the lists carry the archive.
         this.letGoUnsavedEdit(id);
+        this.dropGoneBranch(id);
         // No pass reads an archived work item, so its record is read here, as it stands at the archive: in the folder, or in the copy the store holds of a folder the archive removed.
         this.record.readRecord(held);
         this.record.flushTimes();
@@ -362,6 +367,7 @@ export class ArchiveSubject {
       else if (this.store.setWorkItem(id, { archivedAt: manifest.archivedAt, ports: null })) {
         // The work item stands archived with part of its folder gone, so its edit goes as at a whole archive (U7).
         this.letGoUnsavedEdit(id);
+        this.dropGoneBranch(id);
         this.record.readRecord(held);
         this.record.flushTimes();
         this.broadcastInbox();

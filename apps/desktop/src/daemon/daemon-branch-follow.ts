@@ -1,0 +1,194 @@
+// The follow of a branch a person renamed outside Owlery, one subject of the
+// daemon: where a read finds a work item's branch gone, the look for the name
+// git's own log gives it, the row `Branch` of the work item's `routing.md` and
+// the store, in that order, and what is known of a branch that is gone and was
+// not followed. The read of the branches asks for it while a client is
+// connected, and the watch of the pull requests where it judges a merge, with
+// no client too. The root (`daemon.ts#Daemon`) builds it once, and passes it by
+// name the state it reads that other subjects share and the acts of other
+// subjects it calls (`BranchFollowUses`). What git's log tells is read in
+// `renamed-branch.ts`, and whether the records can take the name, and the
+// row's write, stand in `renamed-routing.ts`.
+import { branchHead } from "./branch-since-base";
+import type { QueueChange } from "./change-queue";
+import type { WordSubject } from "./daemon-word";
+import type { WorkItemsSubject } from "./daemon-work-items";
+import { branchBecame } from "./renamed-branch";
+import { type NotTaken, type RowFound, routingTakes, routingToFollow } from "./renamed-routing";
+import type { Held, RepositoryStore } from "./repositories";
+import { branchOfHead } from "./worktree-git";
+
+/** After how many looks in a row that found no line of a rename git is asked no more. A rename writes its line before it is over, so a second look finds what a first one met half done. */
+const LOOKS = 2;
+
+/** What is known of a work item's branch that is gone and was not followed: how many looks in a row found it gone, and the names it may have by now, one or more, with why Owlery took none, or null where git's log tells of no rename of it. */
+export interface GoneBranch {
+  reads: number;
+  found: (NotTaken & { names: readonly string[] }) | null;
+}
+
+/** The state of the daemon the follow reads that other subjects share, and the acts of other subjects it calls, each by name. */
+export interface BranchFollowUses {
+  /** The repositories and their work items. */
+  store: Pick<RepositoryStore, "workItem" | "workItems" | "setWorkItem">;
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
+  /** The acts of other subjects the follow calls, by the name the root holds each subject under. */
+  workItems: Pick<WorkItemsSubject, "whyNoRun" | "whatRuns">;
+  word: Pick<WordSubject, "tryWord" | "wordOwedOf">;
+  /** When an archive removed the work item's folder, or null where none did (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
+  folderRemovedOf: (workItemId: number) => number | null;
+  /** Sends every client the lists, after any change of a work item. */
+  broadcastInbox: () => void;
+  /** Queues a step behind every change of its repository's folders and branches, and gives the promise of its end. */
+  queueChange: QueueChange;
+  /** Reads one work item's branch again, and sends every client the lists once the read has ended. */
+  readBranchNow: (workItemId: number) => void;
+}
+
+export class BranchFollowSubject {
+  /** What is known of each branch that is gone and was not followed, by its work item's id. It lives in memory alone, so a daemon that starts looks again. */
+  private readonly gone = new Map<number, GoneBranch>();
+  /** The look under way or queued for each work item, by its id. */
+  private readonly looks = new Map<number, Promise<void>>();
+  /** What the log last said of a look that failed, by the work item's id. */
+  private readonly failed = new Map<number, string>();
+
+  constructor(private readonly uses: BranchFollowUses) {}
+
+  /** What is known of the work item's branch that is gone and was not followed, or undefined where it stands or was not looked for. */
+  goneOf(workItemId: number): GoneBranch | undefined {
+    return this.gone.get(workItemId);
+  }
+
+  /** Drops what is known of a work item's branch, as where it is archived or deleted. */
+  drop(workItemId: number): void {
+    this.gone.delete(workItemId);
+    this.failed.delete(workItemId);
+  }
+
+  /**
+   * Takes what a read of the work item's branch found, `head` being null where
+   * it found no branch of the name. A branch that stands drops what was known
+   * of it, and starts no process. For one that is gone it gives the promise of
+   * the look's end (`look`), which never rejects, in the queue of the
+   * repository's changes, so no rename in the window, creation or delete runs
+   * beside it, and one look of a work item stands there at a time. It asks for
+   * none where `LOOKS` looks in a row found no line of a rename.
+   */
+  read({ item }: Held, branch: string, head: string | null): Promise<void> | undefined {
+    const { id } = item;
+    if (head !== null) {
+      this.drop(id);
+      return undefined;
+    }
+    const known = this.gone.get(id);
+    if (known?.found === null && known.reads >= LOOKS) return undefined;
+    const under = this.looks.get(id);
+    if (under !== undefined) return under;
+    const look = this.uses
+      .queueChange({ workItem: id }, () => this.look(id, branch))
+      .catch((error: unknown) => {
+        const said = error instanceof Error ? error.message : String(error);
+        if (this.failed.get(id) !== said) console.error(`what became of the branch ${branch} of work item ${String(id)} was not read: ${said}`);
+        this.failed.set(id, said);
+      })
+      .finally(() => this.looks.delete(id));
+    this.looks.set(id, look);
+    return look;
+  }
+
+  /** The commit the work item's branch points at, or null where the branch or the repository is gone. Where no branch of the name stands, it waits for the look first, and reads the branch under the name the work item has then. */
+  async headOf({ repository, item }: Held): Promise<string | null> {
+    const { branch } = item;
+    if (branch === null) return null;
+    const head = await branchHead(repository.folder, branch);
+    await this.read({ repository, item }, branch, head);
+    return item.branch === null || item.branch === branch ? head : branchHead(repository.folder, item.branch);
+  }
+
+  /** The work item where its branch can be followed from the name given, or null: where its branch is another by now, where it is archived, deleted or on its way there, and where its chain runs, which finds its records by the old name and is waited for with nothing kept of the look. A folder that is gone stops nothing here. */
+  private openOf(id: number, branch: string): Held | null {
+    const held = this.uses.store.workItem(id);
+    if (this.uses.isClosed() || held === undefined || held.item.branch !== branch) return null;
+    return this.uses.workItems.whyNoRun(id, () => true) !== null || this.uses.workItems.whatRuns(held.item).chain ? null : held;
+  }
+
+  /** Why nothing is written in the work item's worktree now: an agent's session works there, or a pane's stage or the broad gate stands on its files. */
+  private atWork({ item }: Held): NotTaken | null {
+    const { works, paneStage } = this.uses.workItems.whatRuns(item);
+    if (works) return { why: "a session of the work item is working", once: "it rests" };
+    return paneStage === null ? null : { why: paneStage.kind === "gate" ? "the worktree's broad gate is running or waits for its turn" : "a pane of the work item is running a stage of its chain", once: "it has ended" };
+  }
+
+  /** Why the name is another work item's of the repository, archived or not, or null where it is none's. */
+  private heldBy({ repository, item }: Held, name: string): NotTaken | null {
+    const holder = this.uses.store.workItems().find((other) => other.repository.id === repository.id && other.item.id !== item.id && other.item.branch === name)?.item;
+    return holder === undefined ? null : { why: `the ${holder.archivedAt === null ? "" : "archived "}work item "${holder.title}" already has the branch ${name}`, once: "that work item is deleted" };
+  }
+
+  /**
+   * Looks for what became of the branch and, where git's log names the one
+   * branch it is by now, has the work item go on under that name: the row of
+   * its `routing.md` first, the store last, in one turn of the daemon's
+   * thread, so a daemon that ends between the two leaves a row the next look
+   * finds written. The row is then committed as after a rename in the window
+   * (`daemon-word.ts#WordSubject.tryWord`), the lists are sent, and the
+   * branch is read again. Whether Owlery made the branch stays as it was.
+   *
+   * Where the log names more than one branch, the one the worktree stands on is
+   * taken, and otherwise none is. What is read before git answers is read again
+   * after its last answer. Where the name is not taken, nothing is written and
+   * nothing is stored, and what is known is kept (`goneOf`) for the next look
+   * to judge again. While a session works in the work item whose names a look
+   * found already, git is not asked for them again. It throws git's words where
+   * git cannot read the repository, and keeps nothing of such a look.
+   */
+  private async look(id: number, branch: string): Promise<void> {
+    const asked = this.openOf(id, branch);
+    if (asked === null) return;
+    const { repository, item } = asked;
+    const known = this.gone.get(id);
+    const reads = (known?.reads ?? 0) + 1;
+    const works = this.atWork(asked);
+    if (known !== undefined && known.found !== null && works !== null) {
+      this.gone.set(id, { reads, found: { names: known.found.names, ...works } });
+      return;
+    }
+    const became = await branchBecame({ repo: repository.folder, worktree: item.worktree, branch, createdAt: item.createdAt });
+    this.failed.delete(id);
+    if (became.stands) return this.drop(id);
+    const { names } = became;
+    const on = names.length > 1 ? await branchOfHead(item.worktree) : null;
+    const name = names.length > 1 ? names.find((each) => each === on) : names[0];
+    // The words the daemon owes, and a change of the route in the view, are written into the file by Owlery, which commits them itself.
+    const owed = this.uses.word.wordOwedOf(item);
+    const ownChange = item.routeChange !== null || (owed !== null && owed.of !== "branch");
+    let found: RowFound | null = null;
+    if (name !== undefined && works === null && this.heldBy(asked, name) === null) found = await routingToFollow({ repo: repository.folder, worktree: item.worktree, branch, archivedAway: this.uses.folderRemovedOf(id) !== null, baseCommit: item.baseCommit, baseBranch: item.baseBranch, ownChange }, name);
+    // From here nothing waits: what is judged now holds until the store has the name.
+    const held = this.openOf(id, branch);
+    if (held === null) return;
+    if (names.length === 0) {
+      this.gone.set(id, { reads, found: null });
+      return;
+    }
+    const judged = (): NotTaken | null => {
+      if (name === undefined) return { why: "git's log names more than one branch it became, and the worktree stands on none of them", once: "the worktree stands on the one that holds the work" };
+      const refused = this.heldBy(held, name) ?? this.atWork(held);
+      if (refused !== null) return refused;
+      if (found === null) return { why: "the work item changed while Owlery looked", once: "Owlery has looked again" };
+      return "why" in found ? found : routingTakes(item.worktree, found.file, branch, name);
+    };
+    const refused = judged();
+    if (refused !== null || name === undefined) {
+      if (refused !== null) this.gone.set(id, { reads, found: { names, ...refused } });
+      return;
+    }
+    this.uses.store.setWorkItem(id, { branch: name });
+    this.drop(id);
+    this.uses.word.tryWord(held);
+    this.uses.broadcastInbox();
+    this.uses.readBranchNow(id);
+  }
+}
