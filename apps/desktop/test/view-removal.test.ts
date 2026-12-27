@@ -59,6 +59,14 @@ describe("what a delete dialog says of a loss", () => {
     expect(lossSections({ ...NOTHING, unreachable: true })).toEqual([]);
   });
 
+  it("names the submodules that go with the folder under a head of their own before the ignored files, which make no delete a forced one, and nothing of them where a daemon of an earlier build sends none (D7)", () => {
+    const one: WorkItemLoss = { ...CLEAN, submodules: ["libs/sub"], submoduleCount: 1 };
+    expect(lossSections(one).slice(1).map(({ caption }) => caption)).toEqual(["1 submodule, which goes with the folder", "2 ignored files and folders, which go with the folder"]);
+    expect(lossSections({ ...one, submoduleCount: 2 })[1]).toEqual({ caption: "2 submodules, which go with the folder", rows: [{ path: "libs/sub" }], more: "and 1 more" });
+    expect(deleteChoice(one, false)).toEqual({ forceShown: false, enabled: true });
+    expect(lossSections({ ...one, submodules: [], submoduleCount: 0 })).toEqual(lossSections(CLEAN));
+  });
+
   it("names the archive's folder among what a delete removes, where an archive removed the work item's folder, and says that the delete removes it in the place of the worktree", () => {
     const ARCHIVED: WorkItemLoss = { ...NOTHING, branch: "owlery/fix-the-login-bug", archive: "/run/archives/4", ignored: [".env"], ignoredCount: 1 };
     expect(lossSections(ARCHIVED)[0]).toEqual({ caption: "The branch and the archive's folder removed from disk", rows: [{ path: "owlery/fix-the-login-bug" }, { path: "/run/archives/4" }], more: "" });

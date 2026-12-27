@@ -67,18 +67,21 @@ export interface WorkItemLoss {
   worktree: string | null;
   /** The folder of the daemon's run folder that keeps the work item's files and commits since an archive removed its folder: a delete removes it, its manifest first. Where git reads nothing in the repository's folder, a delete removes nothing on disk, so it names the folder that stays. Null where no archive removed the folder. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   archive?: string | null;
-  /** The commits that the branch, the worktree's `HEAD` or the archived commit of the store `archive` holds and that no other local branch, no remote's branch as the clone holds it and no tag holds, the newest first. Where git no longer holds the archived commit and the store bundles commits, that commit alone, with a subject that says the bundle keeps it. */
+  /** The commits that the branch, the worktree's `HEAD` or the archived commit of the store `archive` holds and that no other local branch, no remote's branch as the clone holds it and no tag holds, the newest first. Where git no longer holds the archived commit and the store bundles commits, that commit alone, with a subject that says the bundle keeps it. After them stand, of each submodule's repository that goes with the worktree, the commits that `HEAD`, a branch, another ref or an entry of the stash there holds and that no remote's branch and no tag there holds, but for the one the work item's base commit names for a submodule and what stands before it, each such subject after the submodule's path and a colon. */
   commits: { hash: string; subject: string }[];
   commitCount: number;
-  /** The tracked files of the worktree, and of the store `archive`, with a change that is not committed, by path. */
+  /** The tracked files of the worktree, and of the store `archive`, with a change that is not committed, by path, those inside its submodules among them. A sentence that says what Owlery did not look inside or could not compare stands among them. */
   uncommitted: string[];
   uncommittedCount: number;
-  /** The untracked files of the worktree and of the store `archive`, each by its own path, and each text of the copies the daemon keeps of what was written in the work item's merges that it took back and at a record a stage wrote again, by its path from the daemon's run folder, such as `taken-back/7/1/files/c.txt`, or a folder of them it cannot read, by its path and a slash. A delete then leaves the copies. */
+  /** The untracked files of the worktree, those inside its submodules among them, and of the store `archive`, each by its own path, a folder of a submodule with no repository in it that holds anything by its path and a slash, and each text of the copies the daemon keeps of what was written in the work item's merges that it took back and at a record a stage wrote again, by its path from the daemon's run folder, such as `taken-back/7/1/files/c.txt`, or a folder of them it cannot read, by its path and a slash. A delete then leaves the copies. */
   untracked: string[];
   untrackedCount: number;
-  /** The files and the folders of the worktree and of the store `archive` that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree or of the store removes them, and they make no delete a forced one. */
+  /** The files and the folders of the worktree, of its submodules and of the store `archive` that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree or of the store removes them, and they make no delete a forced one. */
   ignored: string[];
   ignoredCount: number;
+  /** The paths of the submodules whose own repositories stand in the worktree's folder or in its git directory and go with it, those inside another submodule and a deinitialized one among them, in order. What they hold that would be lost stands in the lists above. They make no delete a forced one. A daemon of an earlier build sends neither field, and a client reads their absence as none. */
+  submodules?: string[];
+  submoduleCount?: number;
   /** Why the delete cannot run, as a sentence the window shows as it is: another worktree has the branch checked out, or the worktree is locked. Null where it can. */
   blocked: string | null;
   /** True where git reads nothing in the repository's folder. A delete then takes the work item off the list and removes nothing on disk. */

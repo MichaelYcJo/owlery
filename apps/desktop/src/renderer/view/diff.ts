@@ -6,7 +6,7 @@
 // marks of the place of a comment on the pull request's diff. Like every
 // module of this folder, it draws nothing.
 import type { BackRecords } from "../../shared/protocol-back-records";
-import type { DiffFileEntry, DiffSide, DiffSource, TurnInfo } from "../../shared/protocol-diff";
+import type { DiffFileEntry, DiffSide, DiffSource, SubmoduleInside, TurnInfo } from "../../shared/protocol-diff";
 import { paneAtWork } from "../../shared/pane-at-work";
 import type { CommentPlace } from "../../shared/protocol-github";
 import type { SessionInfo } from "../../shared/protocol-sessions";
@@ -71,11 +71,12 @@ function sideCommit(side: DiffSide): string | null {
  * The sentence of the tab's bar for a source's answer: what the source is
  * read between, and for the last turn, which pane's turn it is, whether it
  * runs or what ended it, and whether its start was read late or another
- * pane's turn ran beside it. The branch's says whether it is read from the
+ * pane's turn ran beside it, and the submodules whose inside is not in it.
+ * The branch's says whether it is read from the
  * commit the head last shares with the base branch or from the work item's
  * base commit, and that no base branch is recorded where none is.
  */
-export function sourceSays(answer: { source: DiffSource; sides: { from: DiffSide; to: DiffSide }; turn: TurnInfo | null }, workItem: Pick<WorkItem, "baseCommit" | "baseBranch">, now: number): string {
+export function sourceSays(answer: { source: DiffSource; sides: { from: DiffSide; to: DiffSide }; turn: TurnInfo | null; leavesOut?: readonly string[] }, workItem: Pick<WorkItem, "baseCommit" | "baseBranch">, now: number): string {
   const { source, sides, turn } = answer;
   const from = sideCommit(sides.from) ?? "";
   switch (source.kind) {
@@ -90,7 +91,7 @@ export function sourceSays(answer: { source: DiffSource; sides: { from: DiffSide
     case "commit":
       return typeof sides.from !== "string" && "tree" in sides.from ? `Commit ${sideCommit(sides.to) ?? ""}, the first of its history, against an empty tree.` : `Commit ${sideCommit(sides.to) ?? ""} against its first parent ${from}.`;
     case "turn":
-      return turnSays(turn, now);
+      return `${turnSays(turn, now)}${turn === null ? "" : leavesOutSays(answer.leavesOut ?? [])}`;
   }
 }
 
@@ -103,20 +104,48 @@ function turnSays(turn: TurnInfo | null, now: number): string {
   return `${head}${late}${beside}`;
 }
 
-/** The count of a source's files and the sums of their lines, or that it changed none. */
+/** How many submodules the bar names. Of more it says how many there are. */
+const LEFT_OUT_NAMED = 3;
+
+/** The end of the bar's sentence for a turn seen in a worktree with submodules: that what changed inside them is not in it. */
+function leavesOutSays(submodules: readonly string[]): string {
+  if (submodules.length === 0) return "";
+  const names = submodules.map((path) => `\`${path}\``);
+  const which = names.length === 1 ? `the submodule ${names[0] ?? ""}` : names.length > LEFT_OUT_NAMED ? `the worktree's ${String(names.length)} submodules` : `the submodules ${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+  return ` What changed inside ${which} is not in it.`;
+}
+
+/** The count of a source's files and the sums of their lines, or that it changed none, and beside it how many submodules changed inside, whose lines are not counted, and how many of which nothing is known to have changed. */
 export function filesSays(files: readonly DiffFileEntry[]): string {
-  if (files.length === 0) return "No file changed.";
-  const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0);
-  const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0);
-  return `${counted(files.length, "file", "files")}, ${lineCounts(added, removed)}`;
+  const of = (state: DiffFileEntry["submodule"]): number => files.filter((file) => file.submodule === state).length;
+  const [own, changed, unread] = [of(undefined), of("changed"), of("unread")];
+  const sum = (side: "added" | "removed"): number => files.reduce((all, file) => all + (file[side] ?? 0), 0);
+  const parts = [
+    ...(own + changed > 0 ? [] : [unread === 0 ? "No file changed." : "No file changed"]),
+    ...(own === 0 ? [] : [`${counted(own, "file", "files")}, ${lineCounts(sum("added"), sum("removed"))}`]),
+    ...(changed === 0 ? [] : [`${counted(changed, "submodule", "submodules")} changed inside`]),
+    ...(unread === 0 ? [] : [`${counted(unread, "submodule", "submodules")} not looked inside`]),
+  ];
+  return parts.join(", ");
 }
 
 /** The words of a file's status in its head. */
 const STATUS_WORDS: Record<DiffFileEntry["status"], string> = { added: "Added", deleted: "Deleted", modified: "Modified" };
 
-/** A file's head: its path, its status, and its counts, or that it is binary. */
+/** A file's head: its path, its status, or that Owlery did not look inside a submodule, and its counts, or that it is binary. */
 export function fileHead(file: DiffFileEntry): { path: string; status: string; counts: string } {
-  return { path: file.path, status: STATUS_WORDS[file.status], counts: file.binary ? "Binary" : lineCounts(file.added, file.removed) };
+  return { path: file.path, status: file.submodule === "unread" ? "Not looked inside" : STATUS_WORDS[file.status], counts: file.binary ? "Binary" : lineCounts(file.added, file.removed) };
+}
+
+/** What a submodule's place says of its inside: the sentence over its changed files, each file's status and path, how many more there are than are listed, and each sentence of what Owlery could not look at. A part with nothing to say is null, or empty. */
+export function insideSays(inside: SubmoduleInside): { lead: string | null; files: { status: string; path: string }[]; more: string | null; unread: readonly string[] } {
+  const more = inside.count - inside.files.length;
+  return {
+    lead: inside.count === 0 ? null : `Changed inside the submodule. Git stages a submodule's commit alone, so ${inside.count === 1 ? "this file is" : "these files are"} committed inside it.`,
+    files: inside.files.map(({ path, status }) => ({ path, status: STATUS_WORDS[status] })),
+    more: more > 0 ? `and ${String(more)} more` : null,
+    unread: inside.unread,
+  };
 }
 
 /** What a file's place says where the tab draws no lines of it: binary, too large with its counts, or no longer changed by the source. */

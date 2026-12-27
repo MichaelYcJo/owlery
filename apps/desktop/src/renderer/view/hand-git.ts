@@ -3,13 +3,14 @@
 // control, and what the commit bar says of a commit, a push and an inspection
 // a commit lapsed. Like every module of this folder, it draws nothing.
 import type { Inspection } from "../../shared/protocol-chain";
-import type { DiffHunk, DiffSource } from "../../shared/protocol-diff";
+import type { DiffFileEntry, DiffHunk, DiffSource } from "../../shared/protocol-diff";
 import type { PullRequest } from "../../shared/protocol-github";
 import type { IndexAct } from "../../shared/protocol-hand-git";
 import { shortCommit } from "./words";
 
-/** The act a source offers on its files and hunks: staging on the changes not staged, unstaging on the staged changes, and none on the branch, a turn or a commit. */
-export function indexActOf(source: DiffSource): IndexAct | null {
+/** The act a source offers on its files and hunks: staging on the changes not staged, unstaging on the staged changes, and none on the branch, a turn or a commit, nor on `file` where it is a submodule whose commit did not move, since git stages a submodule's commit alone. */
+export function indexActOf(source: DiffSource, file?: Pick<DiffFileEntry, "submodule">): IndexAct | null {
+  if (file?.submodule !== undefined) return null;
   if (source.kind === "unstaged") return "stage";
   if (source.kind === "staged") return "unstage";
   return null;

@@ -271,7 +271,8 @@
 // ./screenshots-usage.ts, the hold on the usage limit's, which stand in
 // ./screenshots-held.ts, those of a merge left to the person, which stand in
 // ./screenshots-merge-left.ts, that of a build that waits for other work,
-// which stands in ./screenshots-wait.ts, and the update's, which stand in
+// which stands in ./screenshots-wait.ts, those of a submodule whose files
+// changed, which stand in ./screenshots-submodule.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. Each view waits for
 // what its shot shows, and the run then takes the shot once each pane on
@@ -300,6 +301,7 @@ import { heldViews } from "./screenshots-held";
 import { mergeLeftViews } from "./screenshots-merge-left";
 import { releaseHoldViews } from "./screenshots-release";
 import { takenAtRest } from "./screenshots-rest";
+import { submoduleViews } from "./screenshots-submodule";
 import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
 import { waitViews } from "./screenshots-wait";
@@ -313,8 +315,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const update = updateViews(() => showViews.summary());
   const held = heldViews(() => showViews.inbox());
   const behind = releaseHoldViews(() => showViews.inbox());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...behind.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...behind.leave };
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...submoduleViews.show, ...behind.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...submoduleViews.leave, ...behind.leave };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>

@@ -336,8 +336,8 @@ export function takeWorktreeFile(message: Extract<ServerMessage, { type: "worktr
 function takeRead(message: Extract<ServerMessage, { type: "worktreeFile" }>): void {
   const file = tab?.file;
   if (letGoAsks.delete(message.requestId) || tab === undefined || file == null || file.request !== message.requestId) return;
-  const { text, binary, tooLarge, link, differs, edit, draft } = message;
-  const read: WorktreeFileRead = { text, binary, tooLarge, link, differs, ...(edit === undefined ? {} : { edit }), ...(draft === undefined ? {} : { draft }) };
+  const { text, binary, tooLarge, link, differs, edit, draft, folder } = message;
+  const read: WorktreeFileRead = { text, binary, tooLarge, link, differs, ...(edit === undefined ? {} : { edit }), ...(draft === undefined ? {} : { draft }), ...(folder === undefined ? {} : { folder }) };
   const takes = editTakes(file.path, read);
   tab.file = { ...file, request: null, read, refusal: null };
   if (takes === "drawn") tab.fileVersion += 1;

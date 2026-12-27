@@ -8,15 +8,17 @@
 // worktree and by an archive's store (`worktree-archive.ts`).
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { type WorkItemLoss } from "../shared/protocol-work-item";
 import { type CommitBounds, commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { branchHead } from "./branch-since-base";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { type Planted, unlookedSays } from "./planted-gitlinks";
 import { plantedNow } from "./planted-gitlinks-kept";
-import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
+import { unopened } from "./submodule-look";
+import { type SubmodulesLost, submodulesLost } from "./submodule-loss";
+import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn, gitSaying } from "./worktree-git";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 
 /** How many entries each list of a loss carries. */
@@ -64,6 +66,18 @@ export function linkedAt(listed: string, folder: string): ListedWorktree | undef
     .find((known) => placeOf(known.folder) === place);
 }
 
+/** The git directory of the linked worktree git lists at a folder, by the entry of the repository that names the folder, which stands where the folder is gone too. It throws where no entry names it. */
+export async function gitDirectoryOf(repo: string, folder: string): Promise<string> {
+  const entries = join((await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim(), "worktrees");
+  const place = placeOf(folder);
+  for (const name of await readdir(entries)) {
+    const directory = join(entries, name);
+    const named = await readFile(join(directory, "gitdir"), "utf8").catch(() => null);
+    if (named !== null && placeOf(dirname(resolve(directory, named.trim()))) === place) return directory;
+  }
+  throw new Error(`Owlery did not find the git directory of the worktree ${folder}`);
+}
+
 /** What the store of an archive that removed a work item's folder keeps, as a delete's loss names it (`worktree-archive.ts#storedWork`): the store's folder, the archived commit, whether the store bundles commits, and the kept paths by the kinds a loss names. */
 export interface StoredWork {
   folder: string;
@@ -76,6 +90,15 @@ export interface StoredWork {
 
 /** The subject a loss gives the archived commit where git no longer holds it and the store's bundle does. */
 export const BUNDLED_ONLY = "Git no longer holds this commit, and the archive's bundle keeps it.";
+
+/** What a delete of a work item would remove, and whether git removes its worktree only by force for the submodules in it, whatever the loss names. */
+export interface LossRead {
+  loss: WorkItemLoss;
+  forced: boolean;
+}
+
+/** What a removal takes of the submodules of a worktree that is none. */
+const NO_SUBMODULES: SubmodulesLost = { forced: false, submodules: [], commits: [], uncommitted: [], untracked: [], ignored: [] };
 
 /** The first `LOSS_LISTED` of the entries, and how many there are. */
 function cut<T>(entries: T[]): { listed: T[]; count: number } {
@@ -100,6 +123,14 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * The untracked files are listed each by its own path, and the ignored ones
  * with a folder as one name, which takes two reads.
  *
+ * What goes of the submodules there joins the lists by kind
+ * (`submodule-loss.ts#submodulesLost`), the commits and the files each under
+ * its submodule's path, and a sentence for each thing Owlery could not read
+ * among the files with changes, a folder of the worktree git could not open
+ * among them. `submodules` names those whose repositories
+ * go. Git removes a worktree whose submodule was made ready only by force,
+ * whether or not anything there would be lost, which `forced` says.
+ *
  * `stored` is what the store of an archive that removed the work item's
  * folder keeps, or null where no archive did. Its kept paths join the lists
  * by kind, its folder is the loss's `archive`, and its archived commit is a
@@ -116,15 +147,19 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * (`taken-back-copies.ts#keptTexts`). They join the untracked files, which a
  * delete loses only by force: it removes the texts with the worktree, and
  * leaves every copy where it cannot read one of their folders.
+ *
+ * `baseCommit` is the commit the work item started at, or null where the
+ * caller names none. A submodule's commit it named already is no loss
+ * (`submodule-loss.ts#submodulesLost`).
  */
-export async function readLoss(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null, copies: readonly string[] = []): Promise<WorkItemLoss> {
-  const nothing = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null };
+export async function readLossToRemove(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null, copies: readonly string[] = [], baseCommit: string | null = null): Promise<LossRead> {
+  const nothing = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, submodules: [], submoduleCount: 0, blocked: null };
   let listed: string;
   try {
     listed = await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES);
   } catch {
     const archive = stored?.folder ?? null;
-    return { ...nothing, archive, unreachable: true, stamp: createHash("sha256").update(JSON.stringify(["unreachable", archive])).digest("hex") };
+    return { loss: { ...nothing, archive, unreachable: true, stamp: createHash("sha256").update(JSON.stringify(["unreachable", archive])).digest("hex") }, forced: false };
   }
   const own = linkedAt(listed, worktree);
   const tip = branch === null ? null : await branchHead(repo, branch);
@@ -136,23 +171,29 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
   const log = tips.length === 0 ? "" : await git(repo, ["log", "--format=%H%x1f%h%x1f%s", ...tips, "--not", ...(branch === null ? [] : [`--exclude=${branch}`]), "--branches", "--remotes", "--tags", "--"], BRANCH_OUTPUT_BYTES);
   let status = "";
   let others = "";
+  // A sentence for each folder git could not open, whose files it names in no list.
+  let shut: string[] = [];
   let planted: Planted | null = null;
   if (own !== undefined && existsSync(own.folder)) {
-    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. What changed inside a submodule goes with the folder, so this git looks inside each (`submodule-pointers.ts`), but inside none while a stage planted a repository here, which the lists then name as one nobody looked inside.
+    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. A repository a stage planted here is named as one nobody looked inside.
     planted = await plantedNow(own.folder);
-    status = await git(own.folder, ["--no-optional-locks", "status", `--ignore-submodules=${planted === null ? "none" : "dirty"}`, "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES);
-    others = await git(own.folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES);
+    status = await git(own.folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES);
+    const listing = await gitSaying(own.folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES, { ...process.env, LC_ALL: "C" });
+    others = listing.stdout;
+    shut = unopened(listing.stderr);
   }
+  const inside = own === undefined ? NO_SUBMODULES : await submodulesLost(await gitDirectoryOf(repo, own.folder), existsSync(own.folder) ? own.folder : null, new Set(planted === null || "unread" in planted ? [] : planted.named.map(({ path }) => path)), baseCommit);
   const entries = status.split("\0").filter((entry) => entry.length > 3);
   const bundled = stored !== null && archived === null && stored.bundle ? [{ hash: stored.commit.slice(0, 7), subject: BUNDLED_ONLY }] : [];
-  const commits = cut([...log.split("\n").filter((line) => line !== "").map((line) => { const [, hash = "", ...subject] = line.split("\x1f"); return { hash, subject: subject.join("\x1f") }; }), ...bundled]);
+  const commits = cut([...log.split("\n").filter((line) => line !== "").map((line) => { const [, hash = "", ...subject] = line.split("\x1f"); return { hash, subject: subject.join("\x1f") }; }), ...bundled, ...inside.commits]);
   // A path a cut restore put back and the store keeps too is named once.
-  const joined = (read: string[], kept: readonly string[] | undefined): string[] => [...new Set([...read, ...(kept ?? [])])];
-  const uncommitted = cut(joined(entries.filter((entry) => !entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...(stored?.uncommitted ?? []), ...(planted === null ? [] : unlookedSays(planted))]));
-  const untracked = cut(joined(entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...(stored?.untracked ?? []), ...copies]));
-  const ignored = cut(joined(others.split("\0").filter((path) => path !== ""), stored?.ignored));
+  const joined = (read: string[], kept: readonly string[]): string[] => [...new Set([...read, ...kept])];
+  const uncommitted = cut(joined(entries.filter((entry) => !entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...shut, ...inside.uncommitted, ...(stored?.uncommitted ?? []), ...(planted === null ? [] : unlookedSays(planted))]));
+  const untracked = cut(joined(entries.filter((entry) => entry.startsWith("?? ")).map((entry) => entry.slice(3)), [...inside.untracked, ...(stored?.untracked ?? []), ...copies]));
+  const ignored = cut(joined(others.split("\0").filter((path) => path !== ""), [...inside.ignored, ...(stored?.ignored ?? [])]));
+  const submodules = cut(inside.submodules);
   const held = { branch: tip === null ? null : branch, worktree: own?.folder ?? null, archive: stored?.folder ?? null, blocked, unreachable: false };
-  return {
+  const loss = {
     ...held,
     commits: commits.listed,
     commitCount: commits.count,
@@ -162,8 +203,16 @@ export async function readLoss(repo: string, branch: string | null, worktree: st
     untrackedCount: untracked.count,
     ignored: ignored.listed,
     ignoredCount: ignored.count,
-    stamp: createHash("sha256").update(JSON.stringify([held, log, status, others, stored, copies])).digest("hex"),
+    submodules: submodules.listed,
+    submoduleCount: submodules.count,
+    stamp: createHash("sha256").update(JSON.stringify([held, log, status, others, shut, inside, stored, copies])).digest("hex"),
   };
+  return { loss, forced: inside.forced };
+}
+
+/** The loss `readLossToRemove` reads, for a party that removes nothing by it. */
+export async function readLoss(...of: Parameters<typeof readLossToRemove>): Promise<WorkItemLoss> {
+  return (await readLossToRemove(...of)).loss;
 }
 
 /** Whether an entry of the folder, at any depth, was made, moved or removed at the moment `since` or after it, as the times of its folders say. No link is followed. A folder that cannot be read says nothing. */
