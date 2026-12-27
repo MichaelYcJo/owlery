@@ -22,7 +22,7 @@
 // - A fence of the text's own that never closes and opens no block holds its
 //   opener's line alone. One inside a list or a quote holds the rest of that
 //   list item or quote, whose lines are read again as a text of their own.
-// - A heading holds nothing, and no line's inline marks are read.
+// - No line's inline marks are read.
 // - A line's leading marks are cut at `MARKS` characters, and a fence's run at
 //   `RUN`, and of blank lines one after another the first alone is read.
 //
@@ -32,7 +32,7 @@
 // as one that deep.
 //
 // It reads no file, so a test and the daemon read alike.
-import { type BlockStart, Parser } from "commonmark";
+import { Parser } from "commonmark";
 import { containerOf, gfmLines, leavesOpen } from "../markdown-walk";
 import { type Block, type Kind, type Refusal, blockOf } from "../record-blocks";
 
@@ -51,7 +51,6 @@ const RUN = 100;
 const LONG_RUN = new RegExp(`^(\`{${String(RUN)}}|~{${String(RUN)}})[\`~]+`, "u");
 /** A line that closes a fence no list and no quote holds. */
 const CLOSER = /^ {0,3}(`{3,}|~{3,})[ \t]*$/u;
-const HEADING = /^#{1,6}(?:[ \t]|$)/u;
 const COMMENT_END = "-->";
 
 /** The line as it is read, its leading marks and its fence's run cut to the length the reading follows. */
@@ -62,15 +61,6 @@ function cut(line: string): string {
   for (let more = at; at > MARKS && more > 0; at += more) more = containerOf(line.slice(at, at + MARKS)).length;
   return marks.slice(0, MARKS) + line.slice(at).replace(LONG_RUN, "$1");
 }
-
-/** Opens a heading, whose words no block of the answer stands in, and leaves them out: the time the package's own takes grows with the square of a run of spaces in them. */
-const heading: BlockStart = (parser) => {
-  if (parser.indented || !HEADING.test(parser.currentLine.slice(parser.nextNonspace, parser.nextNonspace + 7))) return 0;
-  parser.closeUnmatchedBlocks();
-  parser.addChild("heading", parser.nextNonspace);
-  parser.advanceOffset(parser.currentLine.length - parser.offset);
-  return 2;
-};
 
 /** The first word of a fence's info string, in lower case. */
 const wordOf = (info: string): string => (info.trim().split(/\s/u, 1)[0] ?? "").toLowerCase();
@@ -89,7 +79,6 @@ function parserOf(lines: readonly string[]): Parser {
   const { code_block: code, html_block: html } = reader.blocks;
   if (code === undefined || html === undefined) throw new Error("the Markdown parser has no rule for a fence or for HTML");
   reader.inlineParser = { parse: () => undefined, parseReference: () => 0 };
-  reader.blockStarts = [heading, ...reader.blockStarts];
   reader.blocks = {
     ...reader.blocks,
     code_block: {

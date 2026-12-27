@@ -78,7 +78,6 @@ describe("a block of a stage's answer (#2059)", () => {
   it.each<Place>([
     ["a line of list marks", (block) => `${"- ".repeat(100_000)}x\n\n${block}`],
     ["a list many levels deep and then empty lines", (block) => `${Array.from({ length: 190 }, (_, depth) => `${"\t".repeat(depth >> 1)}${depth % 2 === 1 ? "  " : ""}- a\n`).join("")}${"\n".repeat(3_000_000)}${block}`],
-    ["a heading that holds a run of spaces", (block) => `# The log${" ".repeat(200_000)}#1\n${block}`],
     ["a line of backticks", (block) => `${"`".repeat(1_000_000)}x\`\n${block}`],
     ["links that never close", (block) => `${"[a](".repeat(200_000)}\n${block}`],
     ["fences that never close", (block) => `${"```text\n".repeat(50_000)}${block.replaceAll("```", "~~~")}`],

@@ -1,5 +1,5 @@
 // What `answer-blocks.ts` uses of the package `commonmark`, which ships no
-// types. The members under an underscore, `blocks`, `blockStarts` and
+// types. The members under an underscore, `blocks`, `lineNumber` and
 // `inlineParser` are the package's own and not its documented interface, so
 // `package.json` pins its version whole, and the cases of
 // `test/answer-blocks.test.ts` hold what the module takes from them.
@@ -28,21 +28,10 @@ declare module "commonmark" {
     continue: (parser: Parser, block: Node) => 0 | 1 | 2;
   }
 
-  /** Whether a line opens a block: 0 where it does not, 1 for a block that holds blocks, 2 for one that holds lines. */
-  export type BlockStart = (parser: Parser, container: Node) => 0 | 1 | 2;
-
   export class Parser {
     parse(text: string): Node;
     blocks: Record<string, BlockRule>;
-    blockStarts: BlockStart[];
     inlineParser: { parse: (block: Node) => void; parseReference: (text: string, references: unknown) => number };
-    currentLine: string;
     lineNumber: number;
-    offset: number;
-    nextNonspace: number;
-    indented: boolean;
-    closeUnmatchedBlocks(): void;
-    addChild(type: string, offset: number): Node;
-    advanceOffset(count: number, columns?: boolean): void;
   }
 }
