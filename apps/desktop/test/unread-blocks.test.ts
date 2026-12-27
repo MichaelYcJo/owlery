@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { answerStepsOf } from "../src/daemon/chain/answer-steps";
 import { asksOf, leftStepsOf } from "../src/daemon/chain/answers";
+import { FORMS } from "../src/daemon/chain/answer-forms";
 import { answerKinds, unreadSteps } from "../src/daemon/chain/unread-blocks";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { KINDS } from "../src/daemon/record-blocks";
@@ -29,6 +30,7 @@ const CODE = "the line is indented, so Markdown shows it as code";
 const HTML = "it stands in HTML that shows its text as written";
 const FENCE = "it stands inside another fenced block";
 const PARAGRAPH = "Markdown reads the line as part of a paragraph";
+const APART = "its lines do not stand in the list or the quote its first line stands in";
 
 /** The step that tells of the opener at `line`. */
 const told = (line: number, how: string, why: string, role = "crafter") => ({
@@ -48,6 +50,9 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
     ["inside a fence left open in HTML, which its own closer closes", (each) => `<details>\n${F}text\nnode archive.mjs\n</details>\n\n${each}`, 6, FENCE],
     ["inside a longer fence left open in HTML, which one below closes", (each) => `<details>\n${F}${F}text\nnode archive.mjs\n</details>\n\n${each}\n${F}${F}text\nnode list.mjs\n${F}${F}\n`, 6, FENCE],
     ["indented below a line of a paragraph", (each) => `The store:\n${indented(each)}`, 2, PARAGRAPH],
+    ["behind a list's mark, its lines at the left edge", (each) => `The store:\n\n- ${each}`, 3, APART],
+    ["behind a list's number, its lines at the left edge below an empty line", (each) => `1. ${each.replace("\n", "\n\n")}`, 1, APART],
+    ["behind a quote mark, its lines at the left edge", (each) => `> ${each}\nThat is all.\n`, 1, APART],
     ["behind a list's number that opens no list below a line of a paragraph", (each) => `The store:\n2. ${each}`, 2, PARAGRAPH],
   ])("%s is told with its line and what stands under it, and fails nothing", (_where, place, line, why) => {
     for (const [each, lines] of [[ASK, ASK_LINES], [LEAVES, LEAVES_LINES]] as const) {
@@ -60,6 +65,8 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
   it("is told with the lines up to the first empty one, or up to the next such line, where no fence closes it", () => {
     expect(unreadSteps(`<pre>\n${open(ASK)}\nThe build is done.\n</pre>\n`, "crafter")).toEqual([told(2, ASK_LINES, HTML)]);
     expect(unreadSteps(`<pre>\n${open(ASK)}${open(LEAVES)}\n</pre>\n`, "crafter")).toEqual([told(2, ASK_LINES, HTML), told(5, LEAVES_LINES, HTML)]);
+    // The closer of the first opens a fence of its own, in which Markdown shows the second.
+    expect(unreadSteps(`1. ${ASK}\n2. ${LEAVES}`, "crafter")).toEqual([told(1, ASK_LINES, APART), told(6, LEAVES_LINES, FENCE)]);
     // An empty line above the closer ends nothing.
     expect(unreadSteps(`<pre>\n${ASK.replace("\ngrounds", "\n\ngrounds")}</pre>\n`, "crafter")).toEqual([told(2, ASK_LINES, HTML)]);
   });
@@ -101,29 +108,45 @@ describe("a block of an answer that no reader takes (#2059 S6)", () => {
     expect(steps.map(({ does }) => does)).toEqual(["File an issue for a finding outside this work: The archive loses a line."]);
   });
 
+  it("is told as one with no line where the answer ends at its opener, in a list or not", () => {
+    for (const answer of [`${F}aicd`, `- ${F}aicd\n`, `> ${F}aicd\n\n`]) expect(unreadSteps(answer, "crafter"), answer).toEqual([told(1, "No line stands under it.", "the block holds no line")]);
+  });
+
+  it("is told with its lines cut at 2,000 characters and the count of them all, no half of a character at the cut", () => {
+    const long = `Asks: ${"a".repeat(1993)}${"\u{1f989}".repeat(2000)}`;
+    expect(unreadSteps(block(long, "grounds: None."), "crafter").map(({ how }) => how)).toEqual([`Its lines: Asks: ${"a".repeat(1993)} (cut here, of ${String(long.length + 17)} characters)`]);
+  });
+
+  it("is not told where it is the copy of a stage's question the orchestrator rules on beside it, and is where the answer rules on another or a role that rules on none shows it", () => {
+    const ruling = block("rules: 1 chosen", "decided: The first store.", "grounds: It is the one in use.");
+    const copy = (id: number): string => block(`ask: ${String(id)}`, "asks: Which store?", "grounds: None.", "state: open");
+    const lines = (answer: string, role: string): (string | undefined)[] => unreadSteps(answer, role).map(({ does }) => /line \d+/u.exec(does)?.[0]);
+    expect(lines(`${copy(1)}\n${ruling}\n<pre>\n${copy(1)}</pre>\n`, "orchestrator")).toEqual([]);
+    expect([lines(`${copy(11)}\n${ruling}`, "orchestrator"), lines(`${copy(1)}\n${ruling}`, "crafter")]).toEqual([["line 1"], ["line 1"]]);
+  });
+
   it("is not told where a reader takes it, or refuses it, whichever role hands it over", () => {
     for (const role of ["crafter", "proofer"]) expect(unreadSteps(`${ASK}\n${block("asks: Which store?")}`, role), role).toEqual([]);
     for (const role of ["framer", "crafter", "proofer", "orchestrator", "inspector"]) expect(unreadSteps(`${LEAVES}\n${block("leaves: Publish the page.")}`, role), role).toEqual([]);
   });
 
-  it("is not told where nothing it holds waits for a person: any other kind of a record or of another role, a question answered or a step taken, and a form whose every value is a placeholder, read or not", () => {
+  it("is not told where nothing it holds waits for a person: any other kind of a record or of another role, a question answered or a step taken, and a form Owlery's texts show, read or not", () => {
     const quiet = [
       ...KINDS.map(({ opener }) => opener).filter((opener) => !["asks:", "ask:", "question:", "step:", "leaves:"].includes(opener) && !answerKinds("proofer").takes.some((kind) => kind.opener === opener)).map((opener) => block(`${opener} 1`)),
       block("question: 1", "asks: Which store?", "state: answered", "answer: The first."),
       block("step: 1", "does: Publish the page.", "state: taken"),
-      block("asks: <the question>", "option: `<a label>`: <what it implies>", "grounds: <why you cannot answer it>"),
-      // The form of a close as the crafter's fix pass is given it.
-      block("closes: <the finding's number>", "verdict: <`fixed <commit>`, `rejected` or `deferred <home>`>", "answer: <what the pass did, or why it made no change, on one line>"),
+      // The forms Owlery's texts show, the last of which closes a comment.
+      ...FORMS.map((form) => block(...form)),
     ];
     for (const each of quiet) expect([unreadSteps(each, "proofer"), unreadSteps(`<pre>\n${each}</pre>\n`, "proofer")], each).toEqual([[], []]);
     expect(unreadSteps(`<pre>\n${quiet.at(-1) ?? ""}</pre>\n`, "crafter")).toEqual([]);
-    // One value that is none is enough for the lines to hand something over.
-    expect(unreadSteps(`<pre>\n${block("asks: May the page hold a <b>?", "grounds: <the frame>")}</pre>\n`, "proofer")).toHaveLength(1);
+    // Marks an agent left around its own words make no form of them.
+    for (const asks of ["<Which store?>", "<the question>"]) expect(unreadSteps(`<pre>\n${block(`asks: ${asks}`, "grounds: <the frame>")}</pre>\n`, "proofer"), asks).toHaveLength(1);
   });
 });
 
 describe("the steps that tell of an answer's unread blocks", () => {
-  const ANSWER = `<pre>\n${ASK}</pre>\n\n${LEAVES}\n${ASK.replace("asks:", "Asks:")}\n<pre>\n${ASK}</pre>\n`;
+  const ANSWER = `<pre>\n${ASK}</pre>\n\n${LEAVES}\n${ASK.replace("asks:", "Asks:")}\n<pre>\n${LEAVES}</pre>\n`;
   it("stand after its actions, one for each line in the answer's order, and hold a merge as an action does (H2)", () => {
     const { steps } = answerStepsOf(ANSWER, "crafter");
     expect(steps.map(({ does }) => /line \d+/u.exec(does)?.[0] ?? does)).toEqual(["Publish the page.", "line 2", "line 14", "line 20"]);
@@ -136,5 +159,9 @@ describe("the steps that tell of an answer's unread blocks", () => {
     const once = change?.("", true) ?? "";
     expect(readDecisionRecord(once).steps.map(({ does, by, state }) => [does, by, state])).toEqual(steps.map(({ does }) => [does, "crafter", "left"]));
     expect(change?.(once, false)).toBe(once);
+    // Its blocks stand at other lines, and what they hold is the same.
+    const lower = `The build is done anew.\n\n${ANSWER}`;
+    expect(stageChange(answerStepsOf(lower, "crafter").steps, [], { role: "crafter", stage: "The build of phase 1" }, [], () => undefined)?.(once, false)).toBe(once);
+    expect(readDecisionRecord(stageChange(answerStepsOf(lower.replaceAll("Which store?", "Which file?"), "crafter").steps, [], { role: "crafter", stage: "The build of phase 1" }, [], () => undefined)?.(once, false) ?? "").steps).toHaveLength(steps.length + 2);
   });
 });

@@ -64,6 +64,7 @@ describe("the block of a plan's prerequisites", () => {
     ["indented as code", 15, ["    ```aicd", "    build-after: #3", "    ```"]],
     ["inside `<pre>`", 16, ["<pre>", block("build-after: #3"), "</pre>"]],
     ["under a key in capitals", 15, [block("Build-After: #3")]],
+    ["under a block of another kind that never closes", 17, [`${F}aicd`, "decision: 3 chosen", block("build-after: #3")]],
     ["with a line that does not read", 17, ["- It waits:", "", "  ```aicd", "  build-after: 3, 4", "  ```"]],
     ["beside the plan's own block", 21, [block("build-after: #4"), "", "- It waits too:", "", "  ```aicd", "  build-after: #3", "  ```"]],
   ])("refuses with its line a block that names work and stands where the plan's reader passes it by: %s (#2059 S11)", (_where, line, lines) => {

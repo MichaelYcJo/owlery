@@ -12,8 +12,8 @@
 // place: a block behind an indent, in a list item or under a line of HTML is
 // one, and so is one whose fence bears another word or never closes. A block
 // inside a longer fence, or inside a comment, is a quotation and no finding,
-// and the form of one, whose values are placeholders, is no finding either
-// (`answer-blocks.ts#isForm`): its lines are taken out and make no step.
+// and the form of one, repeated as Owlery's texts show it, is no finding either
+// (`answer-forms.ts#isForm`): its lines are taken out and make no step.
 //
 // A block that stands inside a round's record or an inspection's section is
 // taken out of it too, since neither record holds the kind and the record's
@@ -22,9 +22,9 @@ import { FILES_OUTSIDE_OPENS, KEPT_OUTSIDE_OPENS } from "../../shared/finding-st
 import { LINES_WITH_ENDS } from "../decision-record-text";
 import { type Fence, containerOf, fenceCloses, fenceOpener, gfmLines, stripped, walk } from "../markdown-walk";
 import { ASK_BLOCK, MET_BLOCK, OPENER, field, read } from "../record-blocks";
-import { isForm } from "./answer-blocks";
+import { isForm } from "./answer-forms";
 import type { LeavesStep } from "./answers";
-import { answerKinds } from "./unread-blocks";
+import { answerKinds, heldLines } from "./unread-blocks";
 
 /** The findings of an answer: a step for each, in the answer's order, and the answer with an empty line in place of each line of their blocks and of a form's, so that every other line keeps its number. It is the answer itself where it holds none. */
 export interface MetFindings {
@@ -99,7 +99,7 @@ function stepOf(content: readonly string[], role: string): LeavesStep {
     const met = content.map((line) => KEYED.exec(line)).find((found) => found?.[1]?.toLowerCase() === "met" && stripped(found[2] ?? "") !== "")?.[2];
     return {
       does: `${FILES_OUTSIDE_OPENS}${met ?? "one Owlery could not read."}`,
-      how: `Owlery could not read the block that hands it over. Its lines: ${content.map(stripped).filter((line) => line !== "").join(" / ")}`,
+      how: `Owlery could not read the block that hands it over. Its lines: ${heldLines(content)}`,
       grounds: `Owlery sorted it to an issue, since it could not read what the ${role} says it costs: ${(block === undefined ? got.refusals[0]?.why : undefined) ?? "its lines do not make one block"}.`,
     };
   }

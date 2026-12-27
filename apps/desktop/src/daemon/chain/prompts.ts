@@ -15,6 +15,7 @@ import { type MemoUnread, memoUnreadLines } from "../memo-unread";
 import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { addedSentencesLine } from "./added-sentences";
+import { closesForm } from "./answer-forms";
 import { listed, listedWords } from "./says";
 import type { MemoStop } from "../memo-hold";
 import type { MergeAfter } from "../round-commits";
@@ -289,7 +290,7 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * file it changed belongs to before it hands back its answer where the
  * checker reads a project, naming no command, then that the pass hands back
  * one `closes:` block for each finding it answers in its final message, in
- * the form `closesForm` shows, and edits no line of the round record, which
+ * the form `answer-forms.ts#closesForm` shows, and edits no line of the round record, which
  * Owlery writes and commits, then each path no commit
  * holds (`drafts`), which a fix pass the daemon's end cut or the person may
  * have left (`draftLines`), where one stands, then
@@ -327,7 +328,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     "",
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for each finding you answer, in this form, whose \`answer:\` and \`location:\` lines a block may leave out, and none for a finding the record closes already:`,
     "",
-    ...closesForm("finding", "`fixed <commit>`, `rejected` or `deferred <home>`"),
+    ...closesForm("finding"),
     "",
     `Edit no line of the round record and commit none of it: Owlery places the lines of each block below its \`closes:\` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its \`screenshots/\` folder you took again, left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.`,
     "",
@@ -343,24 +344,6 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
 function toFixLines(name: string, judgment: Settlement | Weighing | null, open: readonly number[]): string[] {
   const toFix = (judgment?.settled ?? []).filter(({ finding, settles }) => settles === "fix" && open.includes(finding));
   return judgment === null || toFix.length === 0 ? [] : [`- ${name}, decision ${String(judgment.id)}, left these to fix, each with its grounds:`, ...toFix.map(({ finding, grounds }) => `  - finding ${String(finding)}: ${grounds}`)];
-}
-
-/**
- * The form of a `closes:` block, as the prompt of a fix pass and of the pass
- * of a batch of line comments show it in a fence of `aicd`: the number of the
- * finding or the comment (`item`), then the lines of its close block as
- * `record-blocks.ts#CLOSING_BLOCK` reads them: the verdicts the pass may give,
- * named by `verdicts`, and the `answer:` and `location:` lines.
- */
-export function closesForm(item: "finding" | "comment", verdicts: string): string[] {
-  return [
-    "```aicd",
-    `closes: <the ${item}'s number>`,
-    `verdict: <${verdicts}>`,
-    "answer: <what the pass did, or why it made no change, on one line>",
-    `location: <each place a fix changed beyond the ${item}'s own, as a \`location:\` line of the record names places>`,
-    "```",
-  ];
 }
 
 /** The line of a pass's list, or of a frame stage's (`what`), that names the sentence the chain's last one stopped with, and none where the caller gives none. */

@@ -18,6 +18,7 @@ import type { LeavesStep } from "./chain/answers";
 import { STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT } from "./chain/record-names";
 import { ENV_HEAVY, type EnvEdit, envDecided, stageDiffers, stageName } from "./chain/says";
 import { withStageQuestions } from "./chain/stage-questions";
+import { withoutLine } from "./chain/unread-blocks";
 import { RECORD_FILE } from "./decision-record";
 import { type NewDecision, type NewStageQuestion, oneLine, readDecisionRecord, withDecision, withStep, withStepGrounds } from "./decision-record-text";
 import type { LeftChange, RecordChange } from "./stage-commit";
@@ -58,8 +59,11 @@ export interface StepsOf {
   stage: string;
 }
 
+/** Whether a step of the record is the one given, by what it does and how, the line of an answer's block that was not read aside (`chain/unread-blocks.ts#withoutLine`). */
+export const sameStep = (held: { does: string; how: string }, step: LeavesStep): boolean => withoutLine(held.does) === withoutLine(oneLine(step.does)) && held.how === oneLine(step.how);
+
 /** Whether the record's text holds a step that stands `left` in the words of the one given, by what it does and how, whoever left it. */
-const standsLeft = (text: string, step: LeavesStep): boolean => readDecisionRecord(text).steps.some(({ does, how, state }) => state === "left" && does === oneLine(step.does) && how === oneLine(step.how));
+const standsLeft = (text: string, step: LeavesStep): boolean => readDecisionRecord(text).steps.some((held) => held.state === "left" && sameStep(held, step));
 
 /**
  * The change of the record of decisions a stage's commit carries
@@ -73,7 +77,8 @@ const standsLeft = (text: string, step: LeavesStep): boolean => readDecisionReco
  * these. A question the record holds already is not written again
  * (`chain/stage-questions.ts#withStageQuestions`). A step that already stands
  * `left` in the same words, by what it does and how, is not left again,
- * whoever left it: a stage that runs again finds there the one its first
+ * whoever left it, nor is one for a block that was not read whose line alone
+ * moved (`sameStep`): a stage that runs again finds there the one its first
  * answer left (`cut-commit.ts#withoutKept`). One the person marked `taken` is
  * left anew, since the action may be owed again. Applying the change calls
  * `taken` where it writes such decisions, so the subject knows the stage's own
@@ -126,7 +131,7 @@ export function stepsOwed(committed: string, steps: readonly LeavesStep[]): Leav
 function withFailedSteps(text: string, steps: readonly LeavesStep[], { role, stage }: StepsOf): string {
   return steps.reduce((written, step) => {
     if (!standsLeft(written, step)) return withStep(written, { ...step, grounds: signedGrounds(step.grounds, stage), by: role });
-    const own = readDecisionRecord(written).steps.find((each) => each.state === "left" && each.by === role && each.does === oneLine(step.does) && each.how === oneLine(step.how) && each.grounds === oneLine(step.grounds));
+    const own = readDecisionRecord(written).steps.find((each) => each.state === "left" && each.by === role && sameStep(each, step) && each.grounds === oneLine(step.grounds));
     return own === undefined ? written : withStepGrounds(written, own.id, signedGrounds(own.grounds, stage));
   }, text);
 }

@@ -54,7 +54,6 @@ A question or an action that was lost now reaches the record. A chain whose plan
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
 | 2026-12-27 | What did the reading of the frame against the issues propose? Proposals 0, agree 0, agree with a change 0, reject 0 | the frame of this commit, as the framer handed it back | `skills/implement/frame-reading.md`, *The frame is read against the issue at the spawn* |
 | 2026-12-27 | May the work take a new dependency, `commonmark` 0.31.2? Yes | a grammar of Owlery's own is what drops the blocks today, and the frame's runs show the other parser at 8 to 83 s on answers this one reads in under a second; phase 1 reads that its licence reaches the packaged app | the plugin's core, *Judgment is spent where meaning is the question* |
 | 2026-12-27 | Is each part of *What the daemon could do beyond the issue* taken? None is. They are lines of #2006 | none is needed for *Done when* | `docs/roadmap.md` *How a finding becomes an issue* |

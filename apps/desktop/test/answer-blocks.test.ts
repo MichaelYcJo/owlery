@@ -3,16 +3,17 @@
 // by the place each stands in: read wherever Markdown shows a fenced block,
 // quoted by a comment that closes or a closed fence that holds the block, and
 // no block in prose, each of which leaves the person nothing to be told of
-// (`unread-blocks.test.ts` holds what is told). A form, whose values are
-// placeholders, hands nothing over either. The two kinds whose loss nobody hears of, a question and
-// an action, stand at each place, and one kind of the orchestrator's at one.
+// (`unread-blocks.test.ts` holds what is told). A form that Owlery's texts show
+// (`src/daemon/chain/answer-forms.ts`), repeated as it stands, hands nothing
+// over either. The two kinds whose loss nobody hears of, a question and an
+// action, stand at each place, and one kind of the orchestrator's at one.
 // What a block of each kind has to hold is `chain-answers.test.ts`'s, and the
 // blocks of what a stage met outside its work item are
 // `met-findings.test.ts`'s.
 import { describe, expect, it } from "vitest";
-import { answerBlocks, isForm } from "../src/daemon/chain/answer-blocks";
+import { answerBlocks } from "../src/daemon/chain/answer-blocks";
+import { FORMS, isForm } from "../src/daemon/chain/answer-forms";
 import { asksOf, blocksOf, closesOf, leftStepsOf } from "../src/daemon/chain/answers";
-import { closesForm } from "../src/daemon/chain/prompts";
 import { unreadSteps } from "../src/daemon/chain/unread-blocks";
 import { CONVERGENCE_BLOCK } from "../src/daemon/record-blocks";
 import { askBlock, closesBlock, convergenceBlock, leavesBlock } from "./chain-roles";
@@ -109,20 +110,48 @@ describe("a block of a stage's answer (#2059)", () => {
     expect(read("I would ask with an `asks:` block, opened by ```aicd as the rule says.\n\nasks: Which store?\ngrounds: None.\n")).toEqual(NOTHING);
   });
 
-  it("is none where it is a form, each value a placeholder, wherever it stands, and is one as soon as a value says something beside its placeholders", () => {
-    const form = askBlock({ asks: "<the question>", grounds: "<why you cannot answer it>", options: [["<a label>", "<what it implies>"]], default: "<a label>" });
-    const act = leavesBlock("<what the action is>", "<the command, as `make`, or the instructions>", "<why>.");
-    for (const each of [form, act]) for (const answer of [each, behind(each, "- ", "  "), `<pre>\n${each}</pre>\n`]) expect(read(answer), answer).toEqual(NOTHING);
-    // A pass that repeats the form its prompt shows beside its close closes the one finding.
-    const closes = (["finding", "comment"] as const).map((item) => closesForm(item, "`fixed <commit>`, `rejected` or `deferred <home>`").join("\n"));
-    const findings = [{ number: 1, close: null }];
-    for (const each of closes) expect(closesOf(`${each}\n\n${closesBlock(1, "rejected")}`, findings).map(({ finding }) => finding)).toEqual([1]);
+  it.each<Place>([
+    ["behind three backticks", (block) => `\`\`\`aicd\ndecision: 3 chosen\ngrounds: None.\n\n${block}`],
+    ["behind a longer run", (block) => `\`\`\`\`\`\`aicd\ndecision: 3 chosen\n${block}`],
+    ["behind tildes", (block) => `~~~aicd\ndecision: 3 chosen\n\n${block}`],
+    ["behind three backticks, itself below another", (block) => `\`\`\`aicd\ndecision: 3 chosen\n\`\`\`aicd\nseverity: must\n${block}`],
+    ["behind a shorter run than the block's own", (block) => `\`\`\`aicd\ndecision: 3 chosen\n${block.replaceAll("```", "`````")}`],
+    ["in a list", (block) => `- \`\`\`aicd\n  decision: 3 chosen\n${behind(block, "  ")}`],
+    ["behind a longer run in a list", (block) => `- An example:\n\n  \`\`\`\`aicd\n  decision: 3 chosen\n\n${behind(block, "  ")}\nThat is all.\n`],
+    ["behind tildes in a quote", (block) => `> ~~~aicd\n> decision: 3 chosen\n${behind(block, "> ")}`],
+  ])("is read below a block of another kind that never closes, %s, which ends above it (S2)", (_where, place) => at(place, "read"));
 
-    const lines = (block: string): string[] => block.split("\n").slice(1, -2);
-    expect(isForm(lines(form))).toBe(true);
-    for (const said of ["asks: Which store, <a> or <b>?", "asks: <b>Which store?</b>", "asks: <Button> has no label", "asks: < 5 or > 5", "asks:", "asks: ", "", "Asks: <the question>"]) expect(isForm([said, ...lines(form).slice(1)]), said).toBe(false);
-    expect(isForm([])).toBe(false);
-    for (const said of ["<b>Which store?</b>", "<Button> has no label: which?"]) expect(asksOf(askBlock({ asks: said, grounds: "<the frame>" })).map(({ asks }) => asks)).toEqual([said]);
+  it("that never closes hands over the lines above the next block's opener, and each of the two is read", () => {
+    for (const between of ["", "\n", "\n\n"]) {
+      const { asks, leaves, unread } = read(`${open(ASK)}${between}${LEAVES}`);
+      expect([asks, leaves, unread], JSON.stringify(between)).toEqual([read(ASK).asks, read(LEAVES).leaves, []]);
+      expect(answerBlocks(`- ${behind(open(ASK), "", "  ")}${between}${behind(LEAVES, "  ")}`).map(({ lines }) => lines)).toEqual([ASK, LEAVES].map((block) => block.split("\n").slice(1, -2)));
+    }
+    // The opener of another alone, right above a block, holds nothing of its own.
+    for (const mark of ["", "- "]) at((block) => `${mark}\`\`\`aicd\n${block}`, "read");
+  });
+
+  it("is none where it is a form Owlery's texts show, repeated as it stands or cut short, wherever it stands", () => {
+    for (const form of FORMS) {
+      for (const lines of [form, form.slice(0, 1), form.slice(0, 2)]) {
+        const block = `\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`;
+        for (const answer of [block, behind(block, "- ", "  "), `<pre>\n${block}</pre>\n`, open(block)]) {
+          expect(read(answer), answer).toEqual(NOTHING);
+          // A pass that repeats the form its prompt shows beside its close closes the one finding.
+          expect(closesOf(`${answer}\n${closesBlock(1, "rejected")}`, [{ number: 1, close: null }]).map(({ finding }) => finding), answer).toEqual([1]);
+        }
+      }
+    }
+    expect([isForm([]), isForm([""]), isForm(["asks: <the question>"])]).toEqual([false, false, false]);
+  });
+
+  it("is read with its marks where an agent filled a form in between them, or filled in one line of it", () => {
+    const [act] = FORMS;
+    expect(leftStepsOf(leavesBlock("<Deploy the site to production.>", "<Run `make deploy` after the merge.>", "<A deployment leaves the machine.>")).steps).toEqual([{ does: "<Deploy the site to production.>", how: "<Run `make deploy` after the merge.>", grounds: "<A deployment leaves the machine.>" }]);
+    expect(leftStepsOf(`\`\`\`aicd\n${act?.with(1, "how: <Run `make deploy` after the merge.>").join("\n")}\n\`\`\`\n`).steps.map(({ how }) => how)).toEqual(["<Run `make deploy` after the merge.>"]);
+    for (const asks of ["<보관함을 어느 저장소에 둘까요?>", "<details>, <dialog>", "<b>Which store?</b>", "<the question>"]) expect(asksOf(askBlock({ asks, grounds: "<summary>" })), asks).toMatchObject([{ asks, grounds: "<summary>" }]);
+    // One whose filled-in value its reader takes in no such marks is refused with its line.
+    expect(() => closesOf(closesBlock(1, "rejected").replace("closes: 1", "closes: <1>"), [{ number: 1, close: null }])).toThrow(/line 2/u);
   });
 
   it("is given with its opener's line in the answer and its own lines, whatever its kind, below empty lines and text that is read again", () => {
