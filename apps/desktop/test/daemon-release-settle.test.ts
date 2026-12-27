@@ -131,7 +131,7 @@ describe("the settle the daemon starts in a release's close", () => {
     await run.release((release) => release.close?.says === settleSays.waits(91, BRANCH));
     const commit = w.remoteAt(settle);
     expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, commit).trim()).toBe(`D\t${T}/1-a/routing.md`);
-    expect(w.body(settle)).toContain(`- \`${T}/3-p\`\n  - \`\`${PHASE_2_ROW.why}\`\``);
+    expect(w.body(settle)).toContain(`- \`${T}/3-p\`\n  - \`\` ${PHASE_2_ROW.why} \`\``);
     // The person merges the settle's pull request, and the close waits for nothing that `3-p` holds.
     git(w.remote, "update-ref", `refs/heads/${BRANCH}`, commit);
     w.set(`listed-${named(settle)}`, JSON.stringify([{ number: 91, url: urlOf(91), state: "MERGED" }]));
