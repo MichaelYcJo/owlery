@@ -687,7 +687,8 @@ export async function reframeStage(place: Place, standing: Standing, fold: Fold)
  * prompt named; `frame/design.md`, `frame/plan.md` and `frame/questions.md`
  * each stand as a plain file `repository-file.ts#repositoryFileText` reads; the
  * design ends with the framer's mark (`frameMarkOf`); the plan names the work
- * its build waits for in a block the reader reads, or in none, and not the
+ * its build waits for in a block the reader reads, or in none, stands no block
+ * that names such work where the reader does not look, and does not name the
  * issue of the head's `issue.md`
  * (`prerequisites-record.ts#readPrerequisites`); and the worktree holds
  * no change no commit holds outside that folder, but the work item's record

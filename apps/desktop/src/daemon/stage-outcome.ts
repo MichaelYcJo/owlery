@@ -64,8 +64,8 @@ const standsLeft = (text: string, step: LeavesStep): boolean => readDecisionReco
 /**
  * The change of the record of decisions a stage's commit carries
  * (`stage-commit.ts#Place.left`): a step `left` for each of `steps`, the
- * actions the answer leaves and the findings it hands over from outside the
- * work item (`chain/answer-steps.ts#answerStepsOf`), by the role and, where
+ * actions the answer leaves, the findings it hands over from outside the
+ * work item and the blocks of it that Owlery did not read (`chain/answer-steps.ts#answerStepsOf`), by the role and, where
  * the commit leaves the stage owed, with Owlery's sign
  * (`chain/answer-steps.ts#signedGrounds`), then each question the answer asks
  * (`chain/stage-questions.ts#questionsOfStage`), then each decision of the

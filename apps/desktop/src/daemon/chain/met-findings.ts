@@ -68,7 +68,7 @@ function extentOf(lines: readonly string[], first: number, opener: Fence): { end
  * block does, one that holds a `met:` line does, whatever stands above it,
  * and so does one that holds a `costs:` line beside a `where:` or a `shown:`
  * line or under a first line that bears a key of the kind. In any other fence
- * one that holds both `met:` and `costs:` does. A block of another kind that
+ * one that holds both `met:` and `costs:` does. A question, and a block of another kind that
  * Owlery reads in the role's answer, which its first line tells, does not,
  * and nor does one with a fence above the first of its keys, which makes the
  * lines a quotation of a block.
