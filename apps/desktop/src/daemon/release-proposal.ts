@@ -14,6 +14,7 @@
 import { isReleaseVersion } from "../shared/protocol-release";
 import type { Proposal, ProposedTrack } from "../shared/protocol-release-proposal";
 import type { HeadlessInfo } from "../shared/protocol-sessions";
+import { SIGN_SAYS, cutClean, gainsSign, seenText } from "../shared/unseen-text";
 import { blocksOf } from "./chain/answers";
 import type { StagePrompt } from "./chain/prompts";
 import { ChainStop, listedWords } from "./chain/says";
@@ -54,13 +55,14 @@ export function askRefused(issues: unknown): string | null {
 /** An issue as the person's `gh` read it, in what the judgment is given of it. */
 export type IssueGiven = Pick<PickedIssue, "number" | "title" | "labels" | "state" | "body">;
 
-/** One change of the set the judgment is given (H1): its reference, its title, its labels, its state and its text. */
+/** One change of the set the judgment is given (H1): its reference, its title, its labels, its state and its text, the title, the labels and the text as `shared/unseen-text.ts#seenText` gives them, and `signed` where one of them gains a sign. */
 export interface Change {
   reference: string;
   title: string;
   labels: readonly string[];
   state: string;
   text: string;
+  signed?: true;
 }
 
 /** The reference of the issue of that number, as a change and a block of the answer name it: `#<number>`. */
@@ -70,19 +72,22 @@ export function issueReference(number: number): string {
 
 /**
  * The text the judgment is given of an issue's body (A2), or of another
- * text, which `holder` names as the sentence names it: the text whole where
- * it holds `BODY_BYTES` bytes or fewer, and otherwise its part up to the last
- * line end inside that bound, or, where no line end stands inside it, its
- * whole characters inside it, followed by one sentence that says the text
- * was cut.
+ * text, which `holder` names as the sentence names it, as
+ * `shared/unseen-text.ts#seenText` gives it, its signs counted in its bytes:
+ * the text whole where it holds `BODY_BYTES` bytes or fewer, and otherwise
+ * its part up to the last line end inside that bound, or, where no line end
+ * stands inside it, its whole characters inside it, less a sign or an emoji's
+ * joiner the cut parted at their end (`cutClean`), followed by one sentence
+ * that says the text was cut.
  */
-export function bodyGiven(body: string, holder = "the issue's body"): string {
+export function bodyGiven(text: string, holder = "the issue's body"): string {
+  const body = seenText(text);
   const bytes = Buffer.byteLength(body, "utf8");
   if (bytes <= BODY_BYTES) return body;
   const head = Buffer.from(body, "utf8").subarray(0, BODY_BYTES);
   const end = head.lastIndexOf("\n");
   let kept = "";
-  if (end >= 0) kept = head.subarray(0, end).toString("utf8").replace(/\r$/u, "");
+  if (end >= 0) kept = head.subarray(0, end).toString("utf8");
   else {
     let held = 0;
     for (const character of body) {
@@ -90,18 +95,26 @@ export function bodyGiven(body: string, holder = "the issue's body"): string {
       if (held > BODY_BYTES) break;
       kept += character;
     }
+    kept = cutClean(kept);
   }
   return `${kept}\n\n(Owlery cut this text at the last ${end >= 0 ? "line end" : "whole character"} inside its first ${String(BODY_BYTES)} bytes: ${holder} holds ${String(bytes)} bytes.)`;
 }
 
-/** The set of changes of an opening (H1, A2): one change for each issue, in the ask's order, its body cut as `bodyGiven` cuts it. No comment of an issue is given. */
-export function changesOf(issues: readonly IssueGiven[]): Change[] {
-  return issues.map(({ number, title, labels, state, body }) => ({ reference: issueReference(number), title, labels: [...labels], state, text: bodyGiven(body) }));
+/** One change of the set from the texts GitHub gave: its title and its labels as `shared/unseen-text.ts#seenText` gives them, and `text`, what the judgment is given of `body` (`bodyGiven`), with `signed` where one of them gains a sign. */
+export function changeOf({ number, title, labels, state, body }: Omit<IssueGiven, "state"> & { state: string }, text: string = bodyGiven(body)): Change {
+  const signed = gainsSign(title) || labels.some((label) => gainsSign(label)) || gainsSign(body, text);
+  return { reference: issueReference(number), title: seenText(title), labels: labels.map(seenText), state, text, ...(signed ? { signed } : {}) };
 }
 
-/** The prompt's part on a set of changes, ending with a blank line: each change in the set's order, with its reference, its place, its title, its state, its labels and its text, or that its text is empty. */
+/** The set of changes of an opening (H1, A2): one change for each issue, in the ask's order, its body cut as `bodyGiven` cuts it. No comment of an issue is given. */
+export function changesOf(issues: readonly IssueGiven[]): Change[] {
+  return issues.map((issue) => changeOf(issue));
+}
+
+/** The prompt's part on a set of changes, ending with a blank line: `SIGN_SAYS` where a change of the set gains a sign, then each change in the set's order, with its reference, its place, its title, its state, its labels and its text, or that its text is empty. */
 export function changesShown(changes: readonly Change[]): string[] {
-  return changes.flatMap(({ reference, title, labels, state, text }, at) => [
+  const says = changes.some(({ signed }) => signed === true) ? [SIGN_SAYS, ""] : [];
+  const shown = changes.flatMap(({ reference, title, labels, state, text }, at) => [
     `### ${reference}, change ${String(at + 1)} of ${String(changes.length)}`,
     "",
     `- Title: ${title}`,
@@ -111,6 +124,7 @@ export function changesShown(changes: readonly Change[]): string[] {
     ...(text === "" ? ["Its text is empty."] : ["Its text:", "", text]),
     "",
   ]);
+  return [...says, ...shown];
 }
 
 /** The prompt's line of the last release's tag, or the sentence that no release was tagged where the remote holds none. */

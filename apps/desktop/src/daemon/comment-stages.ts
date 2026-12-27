@@ -92,11 +92,11 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
-  const { batch, comments } = readBatchRecord(committed);
+  const { batch, comments, signed } = readBatchRecord(committed);
   // The batch's `head:`, as `recordComments` reads the memo at it; a name the repository does not hold holds no memo.
   const sent = batch?.head ?? null;
   const before = sent === null ? null : await commitNamed(place.worktree, sent);
-  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: before === null ? [standing.head] : [standing.head, before], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
+  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, signed, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: before === null ? [standing.head] : [standing.head, before], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
 }
 
 /**

@@ -536,6 +536,12 @@ export function withoutBlock(text: string, is: "decision" | "step", id: number):
   return [...lines.slice(0, block.line - 1), ...lines.slice(block.end)].join("");
 }
 
+/** The text with the `grounds:` of the step of that id rewritten, and every other line as it stands. It throws where the record holds no such step that the reader returns. */
+export function withStepGrounds(text: string, id: number, grounds: string): string {
+  const block = found(text, STEP_BLOCK, id);
+  return rewritten(text, block, pairsOf(block).map(([key, value]): [string, string] => [key, key === "grounds:" ? oneLine(grounds) : value]));
+}
+
 /** The text with the person's mark on a step that stands `left`: the state becomes `taken`. It throws, in the words the window shows, where the record holds no step of that id that the reader returns, and where the step is taken already. */
 export function withStepTaken(text: string, id: number): string {
   const block = blocksOf(text).blocks.find((each) => each.kind === STEP_BLOCK && idOf(each) === id);
