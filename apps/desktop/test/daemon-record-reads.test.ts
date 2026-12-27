@@ -229,7 +229,7 @@ describe("the decisions made without asking", () => {
     expect(times()).toEqual({ workItems: { [a.id]: { 1: { state: "reversed", since: 5000 }, 3: { state: "decided", since: 5000 } } } });
   });
 
-  it("lists an archived work item under `archived` with what its record holds, the blocks written since the last pass among them, reads it again at its own start, and takes a work item's times out of `record-times.json` at its delete and at its repository's removal", async () => {
+  it("lists an archived work item under `archived` with what its record holds, the blocks written since the last pass and the verdict of its inspection among them, reads it again at its own start, and takes a work item's times out of `record-times.json` at its delete and at its repository's removal", async () => {
     const { d, c, made: repository, runDir, workItems } = await withStoredWorkItems(stored(["Archived", "Deleted", "Removed"]), { now: () => 9 });
     const [archived, deleted, removed] = workItems as [(typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0]];
     const times = (): { workItems: Record<string, unknown> } => JSON.parse(readFileSync(join(runDir, "record-times.json"), "utf8")) as { workItems: Record<string, unknown> };
@@ -243,10 +243,13 @@ describe("the decisions made without asking", () => {
     // A block a stage wrote after the daemon's last read is read at the archive, since no pass reads an archived work item.
     const file = join(directory, RECORD_FILE);
     writeFileSync(file, withDecision(readFileSync(file, "utf8"), { kind: "scope", decided: "Leave the phone out.", grounds: "docs/roadmap.md." }));
+    // No pass reads its branch either, so its verdict is the one its own records hold.
+    writeFileSync(join(directory, "inspection.md"), `\`\`\`iadd\ntarget: ${"a".repeat(40)} against main\nVerdict: withheld reason: The suite failed.\n\`\`\`\n`);
+    const recorded = { verdict: { is: "withheld", commit: "a".repeat(40), says: "The suite failed." } };
     c.send({ type: "archiveWorkItem", requestId: 1, id: archived.id, running: { panes: [], headless: [] } });
     const inbox = await c.message("inbox", (m) => m.archived.length === 1);
     const late = made(3, { kind: "scope", says: "Leave the phone out.", grounds: "docs/roadmap.md." }, 9);
-    expect(inbox.archived[0]).toMatchObject({ id: archived.id, decisions: [kept, late], questions: [question] });
+    expect(inbox.archived[0]).toMatchObject({ id: archived.id, decisions: [kept, late], questions: [question], recorded });
     expect(inbox.workItems.map(({ id }) => id)).toEqual([deleted.id, removed.id]);
     expect(Object.keys(times().workItems)).toEqual([String(archived.id), String(deleted.id), String(removed.id)]);
 
@@ -263,7 +266,7 @@ describe("the decisions made without asking", () => {
     const later = await daemon({ runDir, worktreesRoot: repository.root, commandFor: silent, now: () => 20 });
     const lc = await client(later.url);
     const ready = await lc.message("ready");
-    expect(ready.archived[0]).toMatchObject({ id: archived.id, decisions: [kept, late, made(4, { kind: "answered", says: "The tree answers it.", grounds: "docs/product.md." }, 20)], questions: [question] });
+    expect(ready.archived[0]).toMatchObject({ id: archived.id, decisions: [kept, late, made(4, { kind: "answered", says: "The tree answers it.", grounds: "docs/product.md." }, 20)], questions: [question], recorded });
 
     lc.send({ type: "removeRepository", requestId: 4, id: 1, workItems: [archived.id, removed.id], running: NONE_RUNNING });
     await lc.message("done", (m) => m.requestId === 4);
