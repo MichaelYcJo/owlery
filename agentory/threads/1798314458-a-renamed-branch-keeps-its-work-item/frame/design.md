@@ -15,7 +15,7 @@ In:
 
 Out, with why:
 
-- **The branch's name on GitHub.** `git branch -m` renames nothing there, and the upstream moves with the branch (`frame/grounding.md` F5), so Owlery goes on following the pull request and pushing to it, as it does for a branch pushed under another name.
+- **The branch's name on GitHub.** `git branch -m` renames nothing there, and the upstream moves with the branch (`frame/grounding.md` F5). Owlery takes an upstream of another name only where the records there name the branch, or where it is a name the branch bore before and the branch holds what stands there. Under that rule it goes on following the pull request and pushing to it (`frame/plan.md` *Judgments of the run*, 2026-12-28).
 - **The refusals that say a branch is gone at a press**, such as those of "Merge", a push and a resume. They stay true until the next read of the branches, which then follows the rename.
 - **A press that binds a work item to a branch the person names.** S10's sentence gives the way that needs none.
 
