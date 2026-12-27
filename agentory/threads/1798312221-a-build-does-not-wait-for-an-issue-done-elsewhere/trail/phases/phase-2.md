@@ -20,7 +20,7 @@
 
 ### Limits of what was built
 
-- A work item here that itself waits for something only a person can end reads "Needs you" on its own line. The line of the work item that waits for it reads "Working".
+- The line of a work item that waits for another work item here reads "Working" also where only a person moves that other one. Its own line then reads "Needs you" where it holds an open question or its pane waits, and does not where it is asleep, finished, or cleared with the merge the person's.
 - No notification comes when a wait turns into the person's. The bell counts it.
 
 ### The account of the search

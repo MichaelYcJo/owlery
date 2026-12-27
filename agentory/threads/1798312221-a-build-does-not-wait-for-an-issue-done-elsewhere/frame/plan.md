@@ -37,7 +37,7 @@ Read on 2026-12-27 from the issues and from the worktrees of the other items, wh
 
 ## Operational impact
 
-No migration, no new dependency and no new variable. While a build waits for an issue, the daemon reads each such issue from GitHub through the person's `gh`, once each 5 minutes and again at once where a window connects or a person has the lists read again, with one call for each 100 mentions the issue has. A chain an earlier daemon stored is read as it stands. An earlier daemon that reads a chain this one stored drops the new field. The work carries no move of the version: the release's settle does.
+No migration, no new dependency and no new variable. While a build waits for an issue, the daemon reads each such issue from GitHub through the person's `gh`, once each 5 minutes and again at once where a window connects or a person has the lists read again, with one call for each 100 mentions the issue has. A chain an earlier daemon stored is read as it stands. An earlier daemon that reads a chain this one stored drops the new fields. The work carries no move of the version: the release's settle does.
 
 ## Judgments of the run
 
