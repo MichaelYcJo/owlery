@@ -19,6 +19,7 @@ import { leftStepsOf } from "../src/daemon/chain/answers";
 import { routeJudgmentOf, rulingsOf } from "../src/daemon/chain/judgments";
 import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { settlementOf } from "../src/daemon/chain/settlement";
+import { passOverAsked, passOverSays } from "../src/daemon/chain/says";
 import { WEIGHS, weighingOf } from "../src/daemon/chain/should-weighing";
 import { SUBCOMMANDS } from "../src/daemon/chain-command";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
@@ -538,6 +539,11 @@ describe("the role bundle", () => {
       "Then write in the merge commit's message, for each run left, where its lines went, or that you dropped them on purpose and why.",
     ])
       expect(loop, said).toContain(said);
+  });
+
+  it("has a pane's session do what a refusal of the chain command names, but for what the refusal says is the person's to decide (C1 of #2066)", () => {
+    expect(read("skills/inspection/SKILL.md").replace(/\s+/gu, " ")).toContain("Do what it names, but for what it says is the person's to decide, and do not work around it.");
+    expect(passOverAsked(`at sub/x.o.${passOverSays("sub", "sub")}`)).toContain("is the person's to decide");
   });
 
   it("tells a pane's session what the step `reviewed` means: the route takes no inspection, so the loop ends there, after a round that left nothing open or, at round 0, with no review round, a judged direct leaves the person's look as the step the view lists, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372, scenario 12 of #453)", () => {

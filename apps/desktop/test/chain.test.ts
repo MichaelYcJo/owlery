@@ -16,7 +16,7 @@
 // `chain-inspection.test.ts` and `chain-pull-request.test.ts`.
 import { describe, expect, it } from "vitest";
 import { roundBase } from "../src/daemon/chain/standing";
-import { clearedSays, reviewedSays } from "../src/daemon/chain/says";
+import { clearedSays, passOverSays, reviewedSays } from "../src/daemon/chain/says";
 import { ROUNDS_CEILING, UNDECIDED_CEILING, type Standing, type Fold, type Settlement, gateBefore, inspectionBefore, failedPass, passedBefore, stepOwed } from "../src/daemon/chain/step";
 import { carriedDecided, carriedHeavy, carriedOf } from "../src/daemon/chain/carried";
 import { settlementDecided, settlementStands, settlementsOf } from "../src/daemon/chain/settlement";
@@ -700,6 +700,9 @@ describe("what a chain does before a fix pass", () => {
     // A frame stage's is the sentence of the newest frame stage of its round, 0 before any round, which a fix pass never reads.
     const unframed: ChainStage = { ...stage("frame", 0, "failed"), failure: "the plan does not read" };
     expect([failedPass([stage("route", 0), unframed], 0, "frame"), failedPass([unframed], 0), failedPass([unframed, stage("frame", 0)], 0, "frame"), failedPass([unframed, stage("round", 1), stage("judgment", 1)], 1, "frame")]).toEqual(["the plan does not read", null, null, null]);
+    // Neither is told the command that is the person's to run (#2066).
+    const loose = "the worktree holds a change no commit holds outside the frame/ folder, at sub/x.o. It stands in the submodule sub: commit it there";
+    for (const kind of ["fix-pass", "frame"] as const) expect(failedPass([{ ...stage(kind, 0, "failed"), failure: `${loose}.${passOverSays("sub", "sub")}`.replace(/\.$/u, "") }], 0, kind)).toBe(loose);
   });
 });
 

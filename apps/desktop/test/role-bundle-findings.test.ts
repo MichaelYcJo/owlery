@@ -51,7 +51,7 @@ describe("what the bundle says of a finding met outside the work", () => {
     const section = pane.slice(pane.indexOf("\n## A role is a subagent of the bundle\n"), pane.indexOf("\n## The fix pass\n")).replace(/\s+/gu, " ");
     for (const said of [
       "**Tell the person each step an answer leaves them.** `route`, `round`, `fix-pass`, `comments` and `inspect` commit, with the record, a step of the work item's `decisions.md` for each `leaves:` block of the answer, an act that is the person's to take, and for each `met:` block, a finding the role met outside the work. What each step asks stands under `left` in what the call prints. Tell the person each of them,",
-      "A refused call names in its sentence each step of the answer that no commit holds. Keep the file, mend what the sentence says, and run the same call again, which records them. Tell the person each step a refusal named that no later call prints under `left`.",
+      "A refused call names in its sentence each step of the answer that no commit holds. Keep the file, mend what the sentence leaves to you, and run the same call again, which records them. Tell the person each step a refusal named that no later call prints under `left`.",
     ]) expect(section, said).toContain(said);
   });
 

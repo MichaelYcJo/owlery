@@ -118,12 +118,13 @@ function sourceDiff(worktree: string, act: IndexAct, path: string): Promise<stri
  *
  * It throws a sentence, with the index as it stood, for a stage of a path the
  * ignore rules name, for an unmerged path, for a repository inside the
- * worktree that no submodule registers staged whole, for a hunk the file no
- * longer holds, for a file the source no longer holds, and for a hunk of a
- * file whose diff passes `DIFF_FILE_BYTES`. A registered submodule staged
- * whole moves its link to the commit its folder holds, and a tracked file
- * whose place a folder took stages its removal alone. Where git fails, as where another git holds the index's
- * lock, it throws git's words, and where the bounds end git, why they did.
+ * worktree that no submodule registers staged whole, for a submodule staged
+ * whole whose commit did not move, for a hunk the file no longer holds, for a
+ * file the source no longer holds, and for a hunk of a file whose diff passes
+ * `DIFF_FILE_BYTES`. A registered submodule whose commit moved, staged whole,
+ * moves its link to the commit its folder holds, and a tracked file whose
+ * place a folder took stages its removal alone. Where git fails, as where
+ * another git holds the index's lock, it throws git's words, and where the bounds end git, why they did.
  */
 export async function changeIndex(worktree: string, act: IndexAct, path: string, hunk: DiffHunk | null, bounds: CommitBounds = {}): Promise<void> {
   const refused = (why: string): Error => new Error(`${NOT_DONE[act]}: ${why}`);
@@ -139,6 +140,8 @@ export async function changeIndex(worktree: string, act: IndexAct, path: string,
   if (hunk === null) {
     const body = await sourceFile(place, { kind: ACT_SOURCE[act] }, path);
     if (body.kind === "gone") throw refused(`${SOURCE_WORDS[act]} no longer hold \`${path}\`.`);
+    // Git stages a submodule's commit, so an `add` of one whose files alone changed would stage nothing and say nothing.
+    if (body.kind === "text" && body.submodule !== undefined && body.hunks.length === 0) throw refused(`git stages the commit of the submodule \`${path}\`, which did not move, and its files are committed inside it.`);
     if (act === "unstage") return run(["reset", "--quiet", "--", path]);
     if ((await lstat(join(worktree, path)).catch(() => null))?.isDirectory() === true) {
       // What the index holds at the folder's path, as `<mode> <object> <stage>\t<path>`: nothing for a repository inside the worktree that no submodule registers, a link (mode 160000) for a registered submodule, and a file's entry where a folder now stands in the file's place.

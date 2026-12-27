@@ -7,7 +7,7 @@
 // framer's mark, the frame's batch and the work items its prompt names beside
 // the work item (`src/daemon/stages-before-build.ts#workItemsBeside`) in
 // `frame-batch.test.ts`.
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -20,6 +20,7 @@ import { noted } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
+import { adds, library, put } from "./submodule-worktrees";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -122,6 +123,30 @@ describe("a work item's chain", () => {
       // The first is told of no stage before it, and the second why the first's frame was refused (#2059).
       expect(started.map(({ prompt }) => prompt.split("\n").filter((line) => line.startsWith("- The chain's last frame stage stopped: ")))).toEqual([[], [`- The chain's last frame stage stopped: ${DIRECTORY}/frame/design.md does not end with the framer's mark, \`Framed <date> by framer, before the build.\`. Read why before you hand back your answer.`]]);
       expect(started[1]?.prompt).toContain(["An earlier frame stage left these files uncommitted. They are a draft no party read: read it, and rewrite it.", ...drafts.map((file) => `- \`${file}\``)].join("\n"));
+    });
+
+    it("tells the next framer why a frame was refused over a new file in a submodule, without the command that has the chain pass over the file, which is the person's to run (#2059, #2066)", async () => {
+      // The first framer alone leaves the file.
+      const { adapter, started } = noted(fakeAdapter({ pieces: () => ["The frame is written."], work: (cwd) => {
+        for (const [file, text] of Object.entries(FRAME)) write(cwd, `${DIRECTORY}/frame/${file}`, text);
+        if (started.length === 1) put(cwd, "sub/x.o");
+      } }));
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      // The base holds the submodule, so its commit is no build of the branch.
+      git(a.worktree, "reset", "--quiet", "--hard", a.baseCommit ?? "main");
+      adds(a.worktree, library(cleanups));
+      git(a.worktree, "update-ref", "refs/heads/main", "HEAD");
+      unbuilt({ ...a, baseCommit: "main" });
+      expect(await c.startChain(a.id)).toBe("done");
+      const { says } = await c.chain(a.id, "stopped");
+      const refused = `the worktree holds a change no commit holds outside the frame/ folder, at sub/x.o. It stands in the submodule sub: commit it there`;
+      expect(says).toContain(`${refused}. Or run \`git config submodule.sub.ignore untracked\`, and `);
+      rmSync(join(a.worktree, "sub/x.o"));
+      expect(await c.startChain(a.id)).toBe("done");
+      await c.until(() => (started.length === 2 ? true : undefined));
+      expect(started[1]?.prompt.split("\n").filter((line) => line.startsWith("- The chain's last frame stage stopped: "))).toEqual([`- The chain's last frame stage stopped: ${refused}. Read why before you hand back your answer.`]);
+      expect(started[1]?.prompt).not.toContain("git config");
     });
 
     it("starts no framer where the worktree holds a change no commit holds in the work item's directory outside the frame/ folder that the frame's commit would refuse: the chain lists no stage, commits nothing, and stops with the commit's sentence (scenario 13)", async () => {

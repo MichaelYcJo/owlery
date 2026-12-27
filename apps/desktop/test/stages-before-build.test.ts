@@ -28,6 +28,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { OWL_CHAIN_SKELETON } from "../src/shared/protocol-skeletons";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
+import { adds, library, put } from "./submodule-worktrees";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -724,5 +725,10 @@ describe("the frame's commit, its prompt and the reframe (#52, #55)", () => {
     expect((await reframeStage(place, given, fold)).shown).toBe(reframePrompt({ round: 2, worktree, directory: DIRECTORY, findings: [1], grounds: fold.grounds }).shown);
     write(worktree, "src/a.ts", "export {};\n");
     await expect(reframeStage(place, given, fold)).rejects.toThrow("the worktree holds a change no commit holds outside the frame/ folder, at src/a.ts");
+    // Of a new file in a submodule the sentence gives the command that has the chain pass over it (C1 of #2066).
+    rmSync(join(worktree, "src"), { recursive: true });
+    adds(worktree, library(cleanups));
+    put(worktree, "sub/x.o");
+    await expect(reframeStage(place, given, fold)).rejects.toThrow("outside the frame/ folder, at sub/x.o. It stands in the submodule sub: commit it there. Or run `git config submodule.sub.ignore untracked`, and ");
   });
 });
