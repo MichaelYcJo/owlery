@@ -10,7 +10,8 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
 import { STATE_TEXT_CHARS, cutText } from "../src/daemon/daemon-text";
-import { SETTLES, costsTaken, followUpSettled, followUpsOf, putOffSteps, settledWhole, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementStands, settlementWhy, settlementsOf, withSettlementCloses, workItemCost } from "../src/daemon/chain/settlement";
+import { SETTLES, followUpSettled, followUpsOf, putOffSteps, settledWhole, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementStands, settlementWhy, settlementsOf, withSettlementCloses, workItemCost } from "../src/daemon/chain/settlement";
+import { costsTaken } from "../src/daemon/chain/costs-told";
 import { costed } from "../src/daemon/chain/put-off-costs";
 import type { Settled } from "../src/daemon/chain/step";
 import { readRoundRecord } from "../src/daemon/round-record";
@@ -339,7 +340,13 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
     const [two, three, four, five, six] = followUpSettled([2, 3, 4, 5, 6]);
     expect(costed(answer, [two!, three!, four!, five!, six!])).toEqual([{ ...two, costs: "loses", costsWhy: "A crash drops the draft." }, three, { ...four, costs: "convenience", costsWhy: "The label is hard to find." }, five, six]);
     expect(costed(settlementBlock(2, "defer", "It is another value.", "loses"), [two!])).toEqual([two]);
-    expect(refused(() => costed(`${settlementBlock(2, "follow-up", "One.", "loses")}\n${settlementBlock(2, "follow-up", "Two.", "convenience")}`, [two!]))).toBe("its answer says twice what finding 2 costs");
+    // A cost Owlery cannot read is one nobody said, and the settlement beside it stands.
+    const block = settlementBlock(2, "follow-up", "One.", "loses");
+    for (const unread of [`${block}\n${settlementBlock(2, "follow-up", "Two.", "convenience")}`, block.replace("grounds: One.\n", ""), block.replace("costs: loses", "costs: loses\nand more")]) {
+      expect(costed(unread, [two!]), unread).toEqual([two]);
+      expect(settlementOf(`${unread}\n${settlementBlock(1, "fix")}`, [1], ALL, [2]).map(({ finding }) => finding), unread).toEqual([1]);
+    }
+    for (const other of [settlementBlock(1, "fix"), settlementBlock(2, "defer")]) expect(refused(() => settlementOf(other.replace(/grounds: .*\n/u, ""), [1], ALL, [2])), other).toMatch(/^the reader refuses line \d+ of its settlement: /u);
   });
 
   it("says in the decision's grounds what each finding put off costs, reads it back, and keeps it whole where the grounds are cut, with the sentence of the decision and each close as they are with no cost (#2015 S14, S18)", () => {
@@ -403,7 +410,7 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
       },
       keeps: {
         does: "Kept in the list, each open `should` of round 3 that costs a convenience: round-3#3.",
-        how: `Read the finding in its section of \`${record}\` on the branch \`feature\`, which stands on the base once the pull request merged: round-3#3, "### 3. The greeting of line 3 misses its full stop". File an issue for any you want done, and mark this step taken once you have read it.`,
+        how: `Read the finding in its section of \`${record}\` on the branch \`feature\`: round-3#3, "### 3. The greeting of line 3 misses its full stop". A settle after the merge can remove the record from the base, and git's history then keeps it. File an issue for any you want done, and mark this step taken once you have read it.`,
         grounds: "Owlery sorted the finding to the list on the word of the orchestrator on what it costs a person: round-3#3 `convenience`: The label is hard to find.",
       },
     });

@@ -50,7 +50,7 @@ import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, m
 import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
 import { METHOD_FIELDS, repositoryMethods } from "./merge-method";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
-import { costsTaken } from "./chain/settlement";
+import { costsTaken } from "./chain/costs-told";
 import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
 import { newestRunOf, readGate, readInspection } from "./inspection-records";
@@ -561,7 +561,7 @@ export interface BodyRecords {
   changelog: string | null;
   /** The newest run block of `trail/gate.md`, from fence to fence. */
   gate: string[] | null;
-  /** Each decision of `decisions.md`: what was decided, its grounds and its state. The grounds of this and of a heavy decision leave out what the findings put off cost a person (`chain/settlement.ts#costsTaken`), which may tell of a hole nobody has mended. */
+  /** Each decision of `decisions.md`: what was decided, its grounds and its state. The grounds of this and of a heavy decision leave out what the findings put off cost a person (`chain/costs-told.ts#costsTaken`), which may tell of a hole nobody has mended. */
   decisions: { decided: string; grounds: string; state: string }[];
   /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which the composer sets over what `bodyRecords` reads (`pull-request-send.ts#clearedBody`). */
   heavy: { id: number; decided: string; heavy: string; grounds: string; waits?: true }[];

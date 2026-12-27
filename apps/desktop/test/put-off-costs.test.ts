@@ -7,8 +7,7 @@
 // are sorted into in `chain-settlement.test.ts`, and the daemon's run of the
 // question in `chain-judgments.test.ts`. No case starts a process.
 import { describe, expect, it } from "vitest";
-import { costedAlone, costsPrompt } from "../src/daemon/chain/put-off-costs";
-import { ChainStop } from "../src/daemon/chain/says";
+import { costed, costsPrompt } from "../src/daemon/chain/put-off-costs";
 import { followUpSettled } from "../src/daemon/chain/settlement";
 import { givenCosts, givenQuestions, givenSettlement, givenWeighing, judges, settlementBlock } from "./chain-roles";
 import { DIRECTORY, NAME } from "./chain-work-item";
@@ -38,6 +37,8 @@ describe("the prompt that asks the cost of what Owlery put off, and nothing else
       "costs: <what the finding costs a person who meets it as it stands, in one word as contract rule 25 says them: loses, stops, misstates, exposes, convenience or unsettled>",
       "```",
       "",
+      "A `met:` block for each finding you met outside the work item may stand beside them (contract rule 25).",
+      "",
       "Owlery records what it put off as one decision made without asking, closes each finding `deferred decision <id>` in the round's record, and leaves the person one step that files an issue for each, but for those that cost a `convenience`, which a step of their own keeps in the work item's list. Write no file and run no command: read the files of that worktree.",
       "",
     ]);
@@ -54,27 +55,18 @@ describe("the prompt that asks the cost of what Owlery put off, and nothing else
 });
 
 describe("the reading of its answer (#2015 H5, S17)", () => {
-  /** The message of the `ChainStop` the reading throws, or `taken` where it throws none. */
-  const refused = (answer: string): string => {
-    try {
-      costedAlone(answer, PUT_OFF);
-    } catch (error) {
-      expect(error).toBeInstanceOf(ChainStop);
-      return (error as Error).message;
-    }
-    return "taken";
-  };
-
   it("gives each finding the cost its block says, and leaves one it says nothing of as Owlery put it off, so an answer that says no cost at all refuses nothing", () => {
-    expect(costedAlone(`I read it.\n\n${settlementBlock(3, "follow-up", "The list is slow.", "convenience")}`, PUT_OFF)).toEqual([PUT_OFF[0], { ...PUT_OFF[1], costs: "convenience", costsWhy: "The list is slow." }]);
-    expect(costedAlone("I could not read the round.", PUT_OFF)).toEqual(PUT_OFF);
+    expect(costed(`I read it.\n\n${settlementBlock(3, "follow-up", "The list is slow.", "convenience")}`, PUT_OFF)).toEqual([PUT_OFF[0], { ...PUT_OFF[1], costs: "convenience", costsWhy: "The list is slow." }]);
+    expect(costed("I could not read the round.", PUT_OFF)).toEqual(PUT_OFF);
     // The test's orchestrator answers the prompt so.
-    expect(costedAlone(judges(costsPrompt({ round: 2, worktree: "/w", directory: DIRECTORY, putOff: [2, 3], settles: true, decisions: false }).shown), PUT_OFF).map(({ costs }) => costs)).toEqual(["stops", "stops"]);
+    expect(costed(judges(costsPrompt({ round: 2, worktree: "/w", directory: DIRECTORY, putOff: [2, 3], settles: true, decisions: false }).shown), PUT_OFF).map(({ costs }) => costs)).toEqual(["stops", "stops"]);
   });
 
-  it("refuses a block of another finding or of another value, and a finding two blocks name", () => {
-    expect(refused(settlementBlock(1, "follow-up", "One.", "loses"))).toBe("its answer says what finding 1 costs, and its prompt asks for the cost of findings 2 and 3 alone");
-    expect(refused(settlementBlock(2, "fix", "One line."))).toBe("its answer gives finding 2 as `fix`, and Owlery put it off as `follow-up` and asks for its cost alone");
-    expect(refused(`${settlementBlock(2, "follow-up", "One.", "loses")}\n${settlementBlock(2, "follow-up", "Two.", "loses")}`)).toBe("its answer says twice what finding 2 costs");
+  it("reads a cost it cannot read as one nobody said, and keeps each other finding's: a block of another finding or of another value, a finding two blocks name, and a block the reader refuses", () => {
+    const three = settlementBlock(3, "follow-up", "The list is slow.", "convenience");
+    const block = settlementBlock(2, "follow-up", "One.", "loses");
+    for (const other of [settlementBlock(1, "follow-up", "One.", "loses"), settlementBlock(2, "fix", "One line.", "loses"), `${block}\n${block}`, `${block}\n${settlementBlock(2, "follow-up", "Two.")}`, block.replace("grounds: One.\n", ""), block.replace("costs: loses", "costs: loses\ncosts: loses")]) {
+      expect(costed(`${other}\n${three}`, PUT_OFF).map(({ costs }) => costs), other).toEqual([undefined, "convenience"]);
+    }
   });
 });

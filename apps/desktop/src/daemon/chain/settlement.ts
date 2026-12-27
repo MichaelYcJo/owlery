@@ -22,10 +22,12 @@ import type { LedgerEntry } from "../../shared/protocol-ledger";
 import { STATE_TEXT_CHARS } from "../daemon-text";
 import { RECORD_FILE } from "../decision-record";
 import type { DecisionBlock } from "../decision-record-text";
-import { COSTS, type Cost, SETTLEMENT_BLOCK, field } from "../record-blocks";
+import { stripped } from "../markdown-walk";
+import { SETTLEMENT_BLOCK, field } from "../record-blocks";
 import { type FindingsRecord, withCloses } from "../record-closes";
 import { type Finding, readRoundRecord } from "../round-record";
 import { blocksOf } from "./answers";
+import { COSTS_TOLD, costsTaken } from "./costs-told";
 import { type FindingChain, chainsSaid } from "./finding-chains";
 import { costsOf } from "./judgments";
 import { type StagePrompt, openingLine } from "./prompts";
@@ -190,8 +192,9 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
  * The orchestrator's settlement of the open findings `open`, from its
  * answer's `settles:` blocks, the lowest finding first. A block that gives
  * a `should` Owlery settled `follow-up` itself (`followUp`) that same value
- * says what the finding costs, and `put-off-costs.ts#costed` reads it. It
- * throws a `ChainStop` where the reader refuses such a block, where a block
+ * says no more than what the finding costs, and `put-off-costs.ts#costed` reads it,
+ * so nothing of it refuses the answer, one the reader refuses among them. It
+ * throws a `ChainStop` where the reader refuses any other such block, where a block
  * settles another finding as `follow-up`, which Owlery alone writes, as a value none of
  * `SETTLES` or as one that is not among `offered`, where two settle one
  * finding, where one gives such a `should` another value, where one settles another finding that is not among
@@ -199,7 +202,7 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
  */
 export function settlementOf(answer: string, open: readonly number[], offered: readonly Settles[], followUp: readonly number[] = []): Settled[] {
   const settled = new Map<number, Settled>();
-  for (const block of blocksOf(answer, SETTLEMENT_BLOCK, "its settlement")) {
+  for (const block of blocksOf(answer, SETTLEMENT_BLOCK, "its settlement", (opens) => followUp.some((finding) => stripped(opens) === `settles: ${String(finding)} ${FOLLOW_UP}`))) {
     const { finding: digits = "", settles: value = "" } = field(block, "settles:")?.groups ?? {};
     const finding = Number(digits);
     if (value === FOLLOW_UP && followUp.includes(finding)) continue;
@@ -256,25 +259,10 @@ export function settlementGrounds(round: number, settled: readonly Settled[], bl
   return `${opens}${settled.map(({ grounds }, at) => `${names[at] ?? ""}${grounds.length > share ? `${grounds.slice(0, Math.max(0, share - 1))}…` : grounds}`).join("; ")}${told}`;
 }
 
-/** The end of a `grounds:` line that says what the findings put off cost, ` What each finding put off costs a person: round-<N>#<n> \`<word>\`, ...`, which `costsTaken` reads back, so a run that finds the decision and no step sorts the findings as the one that wrote it would have. Empty where no cost was said, as in a line an earlier build wrote. */
-const COSTS_TOLD = " What each finding put off costs a person: ";
+/** The end of a `grounds:` line that says what the findings put off cost, ` What each finding put off costs a person: round-<N>#<n> \`<word>\`, ...`, which `costs-told.ts#costsTaken` reads back, so a run that finds the decision and no step sorts the findings as the one that wrote it would have. Empty where no cost was said, as in a line an earlier build wrote. */
 function costsTold(round: number, settled: readonly Settled[]): string {
   const said = settled.flatMap(({ finding, costs }) => (costs === undefined ? [] : [`${named(round, finding)} \`${costs}\``]));
   return said.length === 0 ? "" : `${COSTS_TOLD}${said.join(", ")}.`;
-}
-
-/** A `grounds:` line without the end `costsTold` writes, and the cost of each finding that end names, under the finding's name (`named`). A line whose end is not whole in that shape has none. A pull request's body takes the line alone (`github.ts#bodyRecords`), since it may be public, and that a finding `exposes` something nobody has mended is not for it. */
-export function costsTaken(line: string): { line: string; costs: ReadonlyMap<string, Cost> } {
-  const at = line.lastIndexOf(COSTS_TOLD);
-  const costs = new Map<string, Cost>();
-  if (at === -1 || !line.endsWith(".")) return { line, costs };
-  for (const item of line.slice(at + COSTS_TOLD.length, -1).split(", ")) {
-    const [, name = "", said = ""] = /^(round-[1-9][0-9]*#[1-9][0-9]*) `([a-z]+)`$/u.exec(item) ?? [];
-    const word = COSTS.find((cost) => cost === said);
-    if (word === undefined) return { line, costs: new Map() };
-    costs.set(name, word);
-  }
-  return { line: line.slice(0, at), costs };
 }
 
 /** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. A `follow-up` finding is named on no such line: what becomes of it changes nothing of the pull request, so a delegated merge waits for neither of its steps (`putOffSteps`). */
@@ -415,8 +403,9 @@ type PutOffStep = { does: string; how: string; grounds: string };
  * work item's list, each null where it would name no finding. Each names its
  * findings as `round-<N>#<n>` in its `does:`, and in its `how:` each finding's
  * heading, the path of the round's record from the worktree's top (`record`),
- * the branch, and that the record stands on the base once the pull request
- * merged, and in its `grounds:` what the orchestrator said each costs, which
+ * the branch, and in that of `files`, whose wording a run after an
+ * earlier build's compares, that the record stands on the base once the pull
+ * request merged, and in its `grounds:` what the orchestrator said each costs, which
  * no reader compares. No code of Owlery writes an issue, since an action that leaves the
  * machine is the person's. The `does:` of `files` opens with
  * `shared/filing-step.ts#FILING_STEP_OPENS`, by which `isFilingStep` tells it
@@ -445,7 +434,7 @@ export function putOffSteps(round: number, settled: readonly Omit<Settled, "grou
         ? null
         : {
             does: `${KEPT_OPENS}each open \`should\` of round ${String(round)} that costs a convenience: ${names(kept)}.`,
-            how: `Read ${each(kept)} in its section of \`${record}\` on the branch \`${branch}\`, which stands on the base once the pull request merged: ${headings(kept)}. File an issue for any you want done, and mark this step taken once you have read it.`,
+            how: `Read ${each(kept)} in its section of \`${record}\` on the branch \`${branch}\`: ${headings(kept)}. A settle after the merge can remove the record from the base, and git's history then keeps it. File an issue for any you want done, and mark this step taken once you have read it.`,
             grounds: `Owlery sorted ${each(kept)} to the list on the word of the orchestrator on what it costs a person: ${said(kept)}`,
           },
   };

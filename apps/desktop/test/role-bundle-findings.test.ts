@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { metFindingsOf } from "../src/daemon/chain/met-findings";
-import { costedAlone } from "../src/daemon/chain/put-off-costs";
+import { costed } from "../src/daemon/chain/put-off-costs";
 import { followUpSettled, settlementOf } from "../src/daemon/chain/settlement";
 import { COSTS } from "../src/daemon/record-blocks";
 import { FILES_OUTSIDE_OPENS, KEPT_OUTSIDE_OPENS } from "../src/shared/finding-step";
@@ -62,11 +62,11 @@ describe("what the orchestrator's definition says of a `should` a round puts off
   it("gives the block that says the cost of a finding Owlery put off itself, which the daemon's readers take beside a settlement and where the cost is asked alone (#2015 S20)", () => {
     const form = definition.slice(definition.indexOf("\nThe settlement is one block for each open finding"), definition.indexOf("\nThe fold is one block"));
     const [asked = "", cost = ""] = [...form.matchAll(/```aicd\n[\s\S]*?\n```/gu)].map(([block]) => block);
-    expect(costedAlone(cost, followUpSettled([4]))).toEqual([{ ...followUpSettled([4])[0], costs: "loses", costsWhy: expect.stringContaining("A person who exports the ledger") as string }]);
+    expect(costed(cost, followUpSettled([4]))).toEqual([{ ...followUpSettled([4])[0], costs: "loses", costsWhy: expect.stringContaining("A person who exports the ledger") as string }]);
     expect(settlementOf(`${asked}\n${cost}`, [2], ["fix", "reject", "defer"], [4]).map(({ finding }) => finding)).toEqual([2]);
     for (const said of [
       "Where Owlery put off each open finding of a round itself, your prompt asks what each costs a person in place of the weighing or the settlement, and nothing else.",
-      "Where your prompt names a `should` that Owlery settled or put off as `follow-up` itself, your answer holds one more block for it, which says what it costs. Where your prompt asks the cost alone, your answer holds these blocks and no other:",
+      "Where your prompt names a `should` that Owlery settled or put off as `follow-up` itself, your answer holds one more block for it, which says what it costs. Where your prompt asks the cost alone, your answer holds these blocks and settles nothing:",
     ]) expect(flat, said).toContain(said);
   });
 
@@ -78,7 +78,7 @@ describe("what the orchestrator's definition says of a `should` a round puts off
       "It says what happens to that person while nobody fixes the finding. It does not say how large the fix is, and that a finding is rare or minor is no cost. Where you cannot tell, the word is `unsettled`.",
       "In a block for a finding Owlery put off itself, the `grounds:` line says what happens to that person and where the code shows it.",
       "It leaves the person one step that files an issue for each finding put off, but for those you call a `convenience`, which a step of their own keeps in the work item's list.",
-      "A finding whose block holds no `costs:` line, or another word, is filed too, and your answer is not refused for it.",
+      "A finding whose cost Owlery cannot read, as where its block holds no `costs:` line or another word, or where two blocks say what it costs, is filed too, and your answer is not refused for it.",
       "leaves it to the person by what you say it costs, as the next rule gives it,",
     ]) expect(flat, said).toContain(said);
   });

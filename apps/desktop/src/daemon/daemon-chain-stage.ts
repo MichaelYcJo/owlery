@@ -274,7 +274,12 @@ export class ChainStageSubject {
    * on from an earlier session is started with, and null for each other
    * stage: whether it does is decided as its session begins and as it starts
    * (`daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless`), and a
-   * session that goes on and fails fails the stage as any other does.
+   * session that goes on and fails fails the stage as any other does. A stage
+   * is `silent` where its answer may say nothing and the chain goes on
+   * without it: a session of it that failed by itself then fails no stage,
+   * and `after` is given an empty answer. One that a person, its time limit or
+   * its budget stopped, or that ended at the usage limit, ends as in any other
+   * stage.
    *
    * A role whose grant writes can leave a repository in the worktree that git
    * runs a program in once it enters it. So what stands there is read before
@@ -286,7 +291,7 @@ export class ChainStageSubject {
    * `StageStopped` with the sentence that names it, over any hold on the usage
    * limit: only the person starts the chain again.
    */
-  async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null, keep: CommitKeeper) => Promise<T>, says: string = runningSays(kind, round), mayResume: MayResume | null = null): Promise<T> {
+  async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null, keep: CommitKeeper) => Promise<T>, says: string = runningSays(kind, round), mayResume: MayResume | null = null, silent = false): Promise<T> {
     await this.pullRequest.mergedMeanwhile.atTurn(workItemId, "stage");
     if (this.closed) throw new ChainStop("the daemon closed");
     const gone = this.workItems.whyNoRun(workItemId);
@@ -403,10 +408,13 @@ export class ChainStageSubject {
     const reached = account === undefined ? null : limitEnd(account.limits, working.startedAt, this.handsLimits);
     const limited = reached === null || account === undefined ? null : { name: account.name, value: reached };
     if (limited !== null) failure = limitEndFailure(limited.name, limited.value, endedAt);
+    // A session of a `silent` stage that failed by itself is read as one that said nothing. One that a person, its time limit or its budget stopped, or that ended at the usage limit, is not.
+    const unsaid = silent && failure !== null && limited === null && session.info.stopped === null;
+    if (unsaid) failure = null;
     if (failure === null) {
       try {
         // What the stage met outside its work item is taken out of the answer first, so no such block, one Owlery cannot read among them, fails the stage or stands in its record.
-        const met = metFindingsOf(session.info.answer, role.role);
+        const met = metFindingsOf(unsaid ? "" : session.info.answer, role.role);
         const steps = [...leftStepsOf(met.rest), ...met.steps];
         asks = questionsOfStage(kind, round, met.rest);
         const change = stageChange(steps, asks, role.role, locals, () => {

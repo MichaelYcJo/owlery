@@ -22,7 +22,7 @@ import { INSPECTOR } from "./chain/prompts";
 import { dayOf, type RouteAnswer } from "./chain/routing";
 import { ROUTING_TRAILER } from "./chain/record-names";
 import { ChainStop, StageStopped, chainStoppedSays, withheldSays } from "./chain/says";
-import { costed, costedAlone, costsPrompt } from "./chain/put-off-costs";
+import { costed, costsPrompt } from "./chain/put-off-costs";
 import { settledWhole, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementWhy, workItemCost } from "./chain/settlement";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
 import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, failedPass, inspectionBefore } from "./chain/step";
@@ -787,13 +787,17 @@ export class ChainRunSubject {
    * person, `putOff`, where nothing else of the round is left to judge
    * (`chain/put-off-costs.ts#costsPrompt`), and records Owlery's settlement or
    * weighing, `what`, with the costs its answer says
-   * (`chain/put-off-costs.ts#costedAlone`), as made by `owlery`. A cost the
-   * answer does not say files an issue for the finding and fails nothing. The
+   * (`chain/put-off-costs.ts#costed`), as made by `owlery`. A cost the
+   * answer does not say, or says so that Owlery cannot read it, files an issue
+   * for the finding and fails nothing, and a session that failed by itself is
+   * read as one that said none (`runStage`, `silent`). One that a person, its
+   * time limit or its budget stopped, or that ended at the usage limit, ends
+   * the stage as it ends any other. The
    * stage is stored as a `judgment` of the round.
    */
   private async runCosts({ item }: Held, directory: string, standing: Standing, what: Closing, round: number, putOff: readonly Settled[]): Promise<void> {
     const prompt = costsPrompt({ round, worktree: item.worktree, directory: standing.directory, putOff: putOff.map(({ finding }) => finding), settles: what === "settlement", decisions: existsSync(join(directory, RECORD_FILE)) });
-    await this.runStage(item.id, "judgment", round, ORCHESTRATOR, item.worktree, prompt, (answer, refused, _named, left) => recordSettlement(this.acts, item, directory, standing, { what, round, settled: costedAlone(answer, putOff), by: OWLERY_DECIDES }, { refused, left }));
+    await this.runStage(item.id, "judgment", round, ORCHESTRATOR, item.worktree, prompt, (answer, refused, _named, left) => recordSettlement(this.acts, item, directory, standing, { what, round, settled: costed(answer, putOff), by: OWLERY_DECIDES }, { refused, left }), undefined, null, true);
   }
 
   /**

@@ -16,7 +16,7 @@ import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
-import { givenCosts, builds, framedForBuild, planOf, askBlock, closesBlock, type CrafterWork, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, givenWeighing, judges, linedRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock, REVIEW_ALONE } from "./chain-roles";
+import { givenCosts, metBlock, builds, framedForBuild, planOf, askBlock, closesBlock, type CrafterWork, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, givenWeighing, judges, linedRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock, REVIEW_ALONE } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, WORLD_BOUND, refuseOnce, status, write } from "./chain-work-item";
 import { keepsNoCommit } from "./cut-stages";
@@ -715,7 +715,7 @@ describe("the weighing of a round's open `should` findings (#1790)", () => {
 
   it("puts every `should` off itself, with no fix pass and no further round, where the route takes no inspection and the round leaves nothing else open, and asks the orchestrator what each costs and nothing more (S5, #2015 S16)", async () => {
     const proofer = (given: { heading: string; target: string }): string => inRecords(linedRecord(given.heading, given.target, [1, 2], { should: [1, 2] }), 2);
-    const orchestrator = (prompt: string): string => (givenCosts(prompt) === null ? judges(prompt) : settlementBlock(2, "follow-up", "The note is hard to find.", "convenience"));
+    const orchestrator = (prompt: string): string => (givenCosts(prompt) === null ? judges(prompt) : `${metBlock("The orchestrator's finding.", "loses")}\n${settlementBlock(2, "follow-up", "The note is hard to find.", "convenience")}`);
     const { adapter, started } = noted(roles({ proofer, orchestrator }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
@@ -733,9 +733,45 @@ describe("the weighing of a round's open `should` findings (#1790)", () => {
     expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([
       ["File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1.", "owlery", "left"],
       ["Kept in the list, each open `should` of round 1 that costs a convenience: round-1#2.", "owlery", "left"],
+      ["File an issue for a finding outside this work: The orchestrator's finding.", "orchestrator", "left"],
     ]);
     expect(closesAt(a.worktree)).toEqual([[1, "deferred", "decision 1"], [2, "deferred", "decision 1"]]);
     expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("files an issue for each `should` it puts off itself where the session asked what they cost does not start, and the chain ends as it does with an answer (#2015 S16, S17)", async () => {
+    const adapter = roles({ proofer: finds([1, 2], [1, 2]) });
+    const silent: typeof adapter = { ...adapter, start: (options, listener) => (options.role?.role === "orchestrator" ? Promise.reject(new Error("the agent did not start")) : adapter.start(options, listener)) };
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: silent });
+    const a = workItems[0]!;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "rested");
+    expect(chain.stages.map(({ kind, state, failure }) => [kind, state, failure])).toEqual([["round", "finished", null], ["judgment", "finished", null]]);
+    expect(recordAtHead(a.worktree).steps.map(({ does, by, state }) => [does, by, state])).toEqual([["File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1 and round-1#2.", "owlery", "left"]]);
+  });
+
+  it.each(["the usage limit", "a person"])("puts nothing off where %s ended the session asked what it costs, as in any judgment (#2015 S16)", async (by) => {
+    const isOrchestrator = (role?: { role: string }): boolean => role?.role === "orchestrator";
+    let release: () => void = () => undefined;
+    const open = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    cleanups.push(() => release());
+    const roleAdapter = roles({ proofer: finds([1, 2], [1, 2]) }, by === "a person" ? { work: (_cwd, _prompt, role) => (isOrchestrator(role) ? open : undefined) } : { limitEnd: (_prompt, role) => (isOrchestrator(role) ? { status: "reached", used: 1, resetsAt: NOW + 3_600_000, window: "five_hour" } : null) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter });
+    const a = workItems[0]!;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    expect(await c.startChain(a.id)).toBe("done");
+    if (by === "a person") {
+      const { headless } = await c.message("headless", (m) => m.headless.workItemId === a.id && m.headless.role?.role === "orchestrator");
+      c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
+    }
+    const chain = await c.chain(a.id, by === "a person" ? "stopped" : "rested");
+    expect([chain.waits, chain.stages.at(-1)?.kind, chain.stages.at(-1)?.state]).toEqual([by === "a person" ? undefined : "usage", "judgment", "failed"]);
+    expect(existsSync(join(a.worktree, DECISIONS))).toBe(false);
   });
 
   it("tells the orchestrator that every fix owes a round where the route takes no inspection and a `must` is open beside the `should` (S5)", async () => {

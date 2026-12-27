@@ -129,6 +129,7 @@ describe("the reading of a weighing's answer (H2)", () => {
     for (const word of ["loses", "stops", "misstates", "exposes", "convenience", "unsettled"]) expect(costs(settlementBlock(2, "follow-up", "It needs a stored field.", word)), word).toEqual([word]);
     for (const other of ["minor", "`loses`", "loses, stops", "Convenience"]) expect(costs(settlementBlock(2, "follow-up", "It needs a stored field.", other)), other).toEqual(["none"]);
     expect(costs(settlementBlock(2, "follow-up"))).toEqual(["none"]);
+    for (const settles of ["follow-up", "fix"]) for (const other of ["costs:", "costs: ", "costs: loses\ncosts: loses", "costs: loses\ncosts: convenience"]) expect(costs(settlementBlock(2, settles, "One line.", "loses").replace("costs: loses", other)), `${settles} ${other}`).toEqual(["none"]);
     expect(costs(settlementBlock(2, "fix", "One line.", "loses"))).toEqual(["none"]);
   });
 

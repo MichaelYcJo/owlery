@@ -182,7 +182,7 @@ grounds: Whether a cut session's draft is kept is the person's call: neither `fr
 Where your prompt names a `should` that Owlery settled or put off as
 `follow-up` itself, your answer holds one more block for it, which says what
 it costs. Where your prompt asks the cost alone, your answer holds these
-blocks and no other:
+blocks and settles nothing:
 
 ```aicd
 settles: 4 follow-up
@@ -194,7 +194,8 @@ Owlery refuses a finding your prompt does not name as open, a finding
 named twice, a finding you are asked to settle that no block names, another
 value, and a value your prompt does not offer. In both of these judgments
 `follow-up` is Owlery's own: it refuses that value for any other finding, and
-another value for a finding it gave that one.
+another value for a finding it gave that one. It refuses no answer to the
+prompt that asks the cost alone.
 
 The fold is one block, whose first line reads `fold: yes` or `fold: no`. A
 block of `yes` holds a `findings:` line after it, naming each open finding
@@ -520,8 +521,9 @@ Owlery sorts on your word and checks it nowhere. It leaves the person one
 step that files an issue for each finding put off, but for those you call a
 `convenience`, which a step of their own keeps in the work item's list. That
 list opens closed and no line of the inbox counts it, so a loss you call a
-convenience may go unread. A finding whose block holds no `costs:` line, or
-another word, is filed too, and your answer is not refused for it.
+convenience may go unread. A finding whose cost Owlery cannot read, as where its
+block holds no `costs:` line or another word, or where two blocks say what it
+costs, is filed too, and your answer is not refused for it.
 
 **The rounds are converging where each round leaves less to do than the
 round before it.** Read every round record your prompt names, the oldest

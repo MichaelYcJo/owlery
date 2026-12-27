@@ -6,16 +6,15 @@
 // judge of them. A `convenience` is kept in the work item's list, and each
 // other word files an issue, as for a finding met outside the work item
 // (`met-findings.ts`); so does a finding whose cost nobody said, since what
-// nobody weighed is not dropped (`settlement.ts#putOffSteps`). So an answer
-// that says no cost fails no stage. This module starts no process and reads
-// no file.
+// nobody weighed is not dropped (`settlement.ts#putOffSteps`). A cost Owlery
+// cannot read is one nobody said, so no answer fails a stage over a cost. This
+// module starts no process and reads no file.
 import { RECORD_FILE } from "../decision-record";
 import { stripped } from "../markdown-walk";
-import { type Block, COSTS, type Cost, SETTLEMENT_BLOCK, field } from "../record-blocks";
-import { blocksOf } from "./answers";
+import { type Block, COSTS, type Cost, SETTLEMENT_BLOCK, field, read } from "../record-blocks";
 import { type StagePrompt, openingLine } from "./prompts";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
-import { ChainStop, listed } from "./says";
+import { listed } from "./says";
 import type { Settled } from "./step";
 
 /** The `costs:` line of the block a prompt asks for, whose `costs:` value it opens with `when`, as `under follow-up alone, `. */
@@ -26,10 +25,10 @@ export function costsLine(when = ""): string {
 /** What a prompt says Owlery leaves the person for the findings put off, as the half of a sentence. */
 export const LEFT_BY_COST = "leaves the person one step that files an issue for each, but for those that cost a `convenience`, which a step of their own keeps in the work item's list";
 
-/** The cost a block says, or undefined where it holds no `costs:` line or one that reads another word. */
+/** The cost a block says, or undefined where it holds no `costs:` line, more than one, or one that reads another word. */
 export function costOf(block: Block): Cost | undefined {
-  const said = stripped(field(block, "costs:")?.value ?? "");
-  return COSTS.find((word) => word === said);
+  const [said, second] = block.fields.get("costs:") ?? [];
+  return second === undefined ? COSTS.find((word) => word === stripped(said?.value ?? "")) : undefined;
 }
 
 /** What the grounds of a finding Owlery put off itself end with: that it is the person's, and by what it is sorted. */
@@ -37,39 +36,25 @@ export const PUT_OFF_SAYS = "Owlery leaves it to the person, sorted by what it c
 
 /**
  * The findings Owlery put off, `putOff`, each with the cost that a
- * `settles: <finding> follow-up` block of the answer says, and why. One the
- * answer holds no such block for, or a block that says no cost, comes back as
- * it was given. The finding's own grounds stay as they were: a pull request's
- * body holds them, and why it costs what it does may tell of a hole nobody
- * has mended, so the steps alone hold that. A block that
- * names another finding or another value is not read here. It throws a
- * `ChainStop` where two blocks say one finding's cost, and where the reader
- * refuses a block of the kind.
+ * `settles: <finding> follow-up` block of the answer says, and why. One comes
+ * back as it was given where Owlery cannot read what it costs: the answer
+ * holds no such block for it, more than one, or one that says no cost, or the
+ * reader refuses the block. A block that names another finding or another
+ * value is passed over, so nothing of an answer is refused here. The
+ * finding's own grounds stay as they were: a pull request's body holds them,
+ * and why it costs what it does may tell of a hole nobody has mended, so the
+ * steps alone hold that.
  */
 export function costed(answer: string, putOff: readonly Settled[]): Settled[] {
-  const said = new Map<number, Block>();
-  for (const block of blocksOf(answer, SETTLEMENT_BLOCK, "its answer")) {
-    const { finding: digits = "", settles = "" } = field(block, "settles:")?.groups ?? {};
-    if (settles !== "follow-up" || !putOff.some(({ finding }) => finding === Number(digits))) continue;
-    if (said.has(Number(digits))) throw new ChainStop(`its answer says twice what finding ${digits} costs`);
-    said.set(Number(digits), block);
-  }
+  const { blocks } = read(answer, [SETTLEMENT_BLOCK]);
   return putOff.map((settled) => {
-    const block = said.get(settled.finding);
-    const costs = block === undefined ? undefined : costOf(block);
+    const [block, second] = blocks.filter((each) => {
+      const { finding, settles } = field(each, "settles:")?.groups ?? {};
+      return Number(finding) === settled.finding && settles === "follow-up";
+    });
+    const costs = block === undefined || second !== undefined ? undefined : costOf(block);
     return block === undefined || costs === undefined ? settled : { ...settled, costs, costsWhy: field(block, "grounds:")?.value ?? "" };
   });
-}
-
-/** `costed` for the answer to `costsPrompt`, which asks for nothing else: it throws a `ChainStop` too where a block names a finding the prompt did not, or gives one another value than `follow-up`. */
-export function costedAlone(answer: string, putOff: readonly Settled[]): Settled[] {
-  const asked = putOff.map(({ finding }) => finding);
-  for (const block of blocksOf(answer, SETTLEMENT_BLOCK, "its answer")) {
-    const { finding: digits = "", settles = "" } = field(block, "settles:")?.groups ?? {};
-    if (!asked.includes(Number(digits))) throw new ChainStop(`its answer says what finding ${digits} costs, and its prompt asks for the cost of ${asked.length === 1 ? "finding" : "findings"} ${listed(asked)} alone`);
-    if (settles !== "follow-up") throw new ChainStop(`its answer gives finding ${digits} as \`${settles}\`, and Owlery put it off as \`follow-up\` and asks for its cost alone`);
-  }
-  return costed(answer, putOff);
 }
 
 /**
@@ -79,7 +64,7 @@ export function costedAlone(answer: string, putOff: readonly Settled[]): Settled
  * the frame and of the phase records, the path of the record of decisions
  * where one stands, why Owlery put them off, by whether it settled the round
  * (`settles`) or weighed it, and the form of the answer, read by
- * `costedAlone`. Its first line is that of no weighing and of no settlement,
+ * `costed`. Its first line is that of no weighing and of no settlement,
  * and no line of it opens with a number and a full stop, as a question of a
  * ruling's does.
  */
@@ -103,6 +88,8 @@ export function costsPrompt(given: { round: number; worktree: string; directory:
     "grounds: <on one line: what happens to that person, and where the code shows it>",
     costsLine(),
     "```",
+    "",
+    "A `met:` block for each finding you met outside the work item may stand beside them (contract rule 25).",
     "",
     `Owlery records what it put off as one decision made without asking, closes each finding \`deferred decision <id>\` in the round's record, and ${LEFT_BY_COST}. Write no file and run no command: read the files of that worktree.`,
     "",

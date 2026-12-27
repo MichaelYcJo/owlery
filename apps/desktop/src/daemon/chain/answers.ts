@@ -43,14 +43,15 @@ export type LeavesStep = Omit<LeftStep, "id" | "state" | "by">;
  * around its blocks, so what the reader says of the rest of it is not read:
  * another `aicd` block, a comment's line, a fence it cannot place. It throws
  * a `ChainStop` where the reader refuses a block that opens as this kind
- * does, with the line and the reader's reason.
+ * does, with the line and the reader's reason, but for a block whose first
+ * line `passes` takes, which is then not among those it gives.
  */
-export function blocksOf(answer: string, kind: Kind, what: string): Block[] {
+export function blocksOf(answer: string, kind: Kind, what: string, passes: (opens: string) => boolean = () => false): Block[] {
   const got = read(answer, [kind]);
   const lines = gfmLines(answer);
   const refused = got.refusals.find(({ block }) => {
     const head = block === null ? "" : (lines[block] ?? "");
-    return head === kind.opener || head.startsWith(`${kind.opener} `);
+    return (head === kind.opener || head.startsWith(`${kind.opener} `)) && !passes(head);
   });
   if (refused !== undefined) throw new ChainStop(`the reader refuses line ${String(refused.line)} of ${what}: ${refused.why}`);
   return got.blocks;
