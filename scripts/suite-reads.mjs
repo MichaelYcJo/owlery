@@ -27,6 +27,9 @@ export const SUITE_READERS = {
   // The source of every token's value, in both editions.
   "docs/design.md": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/themes.test.ts", "apps/desktop/test/view-new-inspection.test.ts"],
   "docs/design.ko.md": ["apps/desktop/test/themes.test.ts", "apps/desktop/test/view-new-inspection.test.ts"],
+  // A case holds the sentence of both editions that names the two kinds of a run's folder the code counts.
+  "docs/architecture.ko.md": ["apps/desktop/test/credential-places.test.ts", "apps/desktop/test/gate-leftovers.test.ts", "apps/desktop/test/role-signing.test.ts", "apps/desktop/test/run-files.test.ts", "apps/desktop/test/view-new-inspection.test.ts"],
+  "docs/architecture.md": ["apps/desktop/test/credential-places.test.ts", "apps/desktop/test/gate-leftovers.test.ts", "apps/desktop/test/role-signing.test.ts", "apps/desktop/test/run-files.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts", "apps/desktop/test/view-new-inspection.test.ts"],
   // The method's definition, in both editions, whose sentence of the line Owlery writes a case holds, and whose rule of the check a repository names another.
   "docs/aicd.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
   "docs/aicd.ko.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
@@ -43,9 +46,10 @@ export const SUITE_READS = Object.keys(SUITE_READERS);
 
 /**
  * Each place of the repository a case reaches by its path that is no
- * document of `SUITE_READERS`, whose keys `scripts/gate.mjs` reads as
- * documents, with the files that reach it. A place is the path of a file or
- * a folder from the repository's top, with `/` between names and no trailing
+ * document (`scripts/gate-course.mjs#isDocument`), with the files that reach
+ * it. A document stands in `SUITE_READERS`, since a change of documents alone
+ * runs the suite only for one of those. A place is the path of a file or a
+ * folder from the repository's top, with `/` between names and no trailing
  * `/`. A reader is the path from the top of a test file, or of a helper
  * module under `apps/desktop/test/` that holds the place's path for the test
  * files that import it. The listing names a place's readers for a path that
@@ -131,9 +135,6 @@ export const PATH_READERS = {
   "apps/desktop/src/daemon/heavy-runs.ts": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/index.html": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/press.ts": ["apps/desktop/test/tests-reading.test.ts"],
-  // A case holds the sentence of both editions that names the two kinds of a run's folder the code counts.
-  "docs/architecture.ko.md": ["apps/desktop/test/credential-places.test.ts", "apps/desktop/test/gate-leftovers.test.ts", "apps/desktop/test/role-signing.test.ts", "apps/desktop/test/run-files.test.ts", "apps/desktop/test/view-new-inspection.test.ts"],
-  "docs/architecture.md": ["apps/desktop/test/credential-places.test.ts", "apps/desktop/test/gate-leftovers.test.ts", "apps/desktop/test/role-signing.test.ts", "apps/desktop/test/run-files.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts", "apps/desktop/test/view-new-inspection.test.ts"],
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts", "apps/desktop/test/unplaced-checks.test.ts"],
   "scripts/checks-wait.mjs": ["apps/desktop/test/checks-wait.test.ts"],

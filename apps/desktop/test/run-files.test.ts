@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RUN_GROUNDS, RUN_HEAVY, RUN_NAMES, type RunEdit, isRunFile, readRunFiles, runFileEdits, runFilesDecision, runFilesOfCall, withRunFiles } from "../src/daemon/run-files";
 import { dropRunFiles, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
-import { ownPath } from "./own-repository";
+import { ownFile } from "./own-repository";
 import { git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
 
@@ -137,7 +137,7 @@ describe("a path one of the two reads did not look for (#2031)", () => {
 describe("the rule of both editions of `docs/architecture.md` (#469, D1)", () => {
   it("holds the names of the class and no other", () => {
     for (const [file, opening, names] of [["docs/architecture.md", "**A stage may edit a file that another program runs", /Such a file has a part of its path.*?from its home/u], ["docs/architecture.ko.md", "**단계는 저장소의 코드를 돌리라는 말 없이도", /그런 파일은.*?`\.zlogin`입니다/u]] as const) {
-      const rule = readFileSync(ownPath(file, __filename), "utf8").split("\n").find((line) => line.startsWith(opening)) ?? "";
+      const rule = readFileSync(ownFile(file, __filename), "utf8").split("\n").find((line) => line.startsWith(opening)) ?? "";
       const named = [...(names.exec(rule)?.[0] ?? "").matchAll(/`(\.[^`]+)`/gu)].map(([, name]) => name).filter((name) => name !== ".git");
       expect(named.sort(), file).toEqual([...RUN_NAMES].sort());
     }

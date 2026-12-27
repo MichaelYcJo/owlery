@@ -19,7 +19,7 @@ import { type Hold, heldAgain, holds, limitEnd, limitEndFailure, limitEndSays, p
 import { type AccountLimit, timeWords } from "../src/shared/protocol-accounts";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { USAGE_HOLD_DEFAULT, USAGE_HOLD_MOST } from "../src/shared/machine";
-import { ownPath } from "./own-repository";
+import { ownFile } from "./own-repository";
 
 /** Noon on 2026-12-16, by the machine's clock. */
 const NOW = new Date(2026, 11, 16, 12, 0).getTime();
@@ -158,7 +158,7 @@ describe("how long a person's \"Start now\" lasts", () => {
 
 describe("the rule in the document", () => {
   it("states the default and the range of the threshold that the machine's caps give, in the section Reading usage limits of docs/architecture.md (S15)", () => {
-    const text = readFileSync(ownPath("docs/architecture.md", __filename), "utf8");
+    const text = readFileSync(ownFile("docs/architecture.md", __filename), "utf8");
     const section = text.split("\n### ").find((part) => part.startsWith("Reading usage limits"));
     expect(section).toBeDefined();
     expect(section).toContain(`The threshold is a share of a window: ${String(USAGE_HOLD_DEFAULT)}% unless the person sets another in the Machine dialog, from 1% to ${String(USAGE_HOLD_MOST)}%.`);
