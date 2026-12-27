@@ -60,7 +60,7 @@ export const BACK_READING = "Reading the records.";
  * work item's inspection is an inspection, cleared or lapsed, where its records count a
  * round or hold a frame, a gate's run or a verdict, where the daemon sent
  * its chain, or where a place of its approval line has started
- * (`placeStarted`), as the crafter's on commits alone or a role's whose
+ * (`placeStarted`), as the crafter's on a build alone or a role's whose
  * stage a pane runs, so every place of the approval line a press can reach
  * has a sheet to open, which says where the role has no stage. A null
  * inspection and one the daemon sent none of, as before it read the
