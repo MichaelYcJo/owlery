@@ -159,7 +159,7 @@ describe("the build stage (#54)", () => {
     }
   });
 
-  it("reads the commit of the person's change of the route in the work item's view, made between two stages of one phase, as Owlery's:the next stage is let through, its prompt names the earlier stage's commit among the phase's and not that one, and the phase's record follows that commit (row 14 of #393's User scenarios)", async () => {
+  it("reads the commit of the person's change of the route in the work item's view, made between two stages of one phase, as Owlery's: the next stage is let through, its prompt names the earlier stage's commit among the phase's and not that one, and the phase's record follows that commit (row 14 of #393's User scenarios)", async () => {
     const { a, place, given, step, base, part } = await codedBeforeItsRecord({ route: "whole", destination: "stop", answered: TODAY });
     // The person changes the route to "Review only" in the work item's view, and Owlery commits `routing.md` alone under the change's subject (`daemon-route.ts#RouteSubject.commitRouteChange`).
     const routing = `${DIRECTORY}/routing.md`;

@@ -30,7 +30,7 @@ A word is a decision you turn over, an answer you give or a step you mark taken.
 
 **What to know.**
 
-- A build is still refused over any other change of those records, such as a decision a session wrote there itself. Where a word of yours waits in `decisions.md` when a build comes next, though, its commit takes the file as it stands, and such a change with it.
+- A build is still refused over any other change of those records, such as a decision a session wrote there itself. Where a word of yours waits when a build comes next, though, its commit takes `decisions.md` as it stands, and with it `routing.md` where that file changed too, and the frame's `questions.md` where your word answers a question of the framer's. A change that stands in them beside your word then goes in with it, and the build is not refused over it.
 - Where a build's session commits `decisions.md` in a commit of its own, the build still stops, and so does each later start of that phase, until that change is out of the branch (#2037).
 - Where your answer also changed `routing.md`, as one that chooses the route does, and its commit was refused, the build stops over that file. Once a commit holds the file, "Continue chain" goes on.
 

@@ -27,7 +27,8 @@ state: open
 unverified: 4
 item: S13 and S17 on the real path: in the built app, with a real crafter's session that builds a plan of one small phase, a decision turned over right after the press that starts the chain has a commit before the session's, the commit of the phase's record holds a step marked taken while the session worked, and the chain goes on to round 1. The steps stand in trail/phases/phase-3.md.
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, in a run bound to 40 minutes
-state: open
+state: closed
+closure: ran `zsh run.sh` at `2d61edc85db26779ca3083346fec7eca615d9bc5`: exit 0. The script drives the built app over a repository made for the run, with a crafter of Claude Code on Sonnet, and took 48 s. The decision turned over right after the press had the commit "chore: record the person's reversal of decision 1", of `decisions.md` alone, before the build's session. The step marked taken while that session worked went into "chore: record phase 1 of the build" with the step `taken`. The chain went on to round 1, and no word waited then
 ```
 
 ## Not done
