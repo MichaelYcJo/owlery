@@ -320,12 +320,15 @@ decision of `decisions.md` that holds a `heavy:` line, is already the
 person's to read before the merge: Owlery shows that decision at the top of
 the pull request, and holds a merge the person delegated until they have
 read it in the work item's view. So is a finding closed `deferred decision <id>` whose decision
-weighs or settles it `follow-up`: a `should` that went to a follow-up issue
-after any round, which the person files by the step
-that decision's commit left. That step holds no merge the person delegated,
-since the issue it files changes nothing of the pull request, whose body
-does not list the step: the work item's line in Owlery shows it until the
-person marks it taken, after the merge too. Whether such a finding leaves a promise of the
+weighs or settles it `follow-up`: a `should` that was put off after any round
+is the person's by a step that decision's commit left. One step files an issue
+for each such finding, but for those the orchestrator said cost a
+`convenience`, which a step of their own keeps in the work item's list.
+Neither step holds a merge the person delegated, since what becomes of the
+finding changes nothing of the pull request, whose body lists neither. The
+work item's line in Owlery counts the step that files until the person marks
+it taken, after the merge too, and the work item's view lists the one that
+keeps. Whether such a finding leaves a promise of the
 issue unkept, and so is a `withheld` reason, stays your judgment.
 
 **A question the orchestrator carried to the person ends your questions.**
