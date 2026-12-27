@@ -110,7 +110,8 @@ describe("a work item whose worktree holds a submodule, in the built app", () =>
     expect(await drawn()).toEqual(["Modified", [["Modified", "a.txt"]], true, true, true]);
     expect(ran()).toEqual([]);
     await answered(app, "stage", () => app.evaluate(`(() => { const control = document.querySelector('${place} .file-head button[data-index-act="stage"]'); control.focus(); control.click(); })()`));
-    expect(git(worktree, "diff", "--cached", "--name-only")).toBe(`${SUB}\n`);
+    // The index is read for the link, since the settings the case before gave the repository hide a submodule from every diff.
+    expect(git(worktree, "ls-files", "--stage", "--", SUB)).toBe(`160000 ${git(sub, "rev-parse", "HEAD").trim()} 0\t${SUB}\n`);
     // The submodule keeps its place for the file inside, with no control, so the keyboard stands on the file before it.
     await app.until(`!(${stages(place)}) && document.querySelector('${place} .inside li') && ${NOTHING_READ} && document.activeElement?.closest(".diff-file")?.dataset.path === "a-note.txt"`, "the submodule's place without the control, and the keyboard on the control of the file before it");
   });
