@@ -15,6 +15,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
+import { paneWorksSays } from "../src/daemon/chain/says";
 import { dayOf, judgedRoutingText, routeQuestion } from "../src/daemon/chain/routing";
 import { withBatchQuestion, withDecision, withNoBatch, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
@@ -37,6 +38,8 @@ const DECISIONS = `${DIRECTORY}/decisions.md`;
 const ROUTING = `${DIRECTORY}/routing.md`;
 const QUESTIONS = `${DIRECTORY}/frame/questions.md`;
 const FRAMED = "chore: record the frame of the work item";
+/** The prompt of a session of the work item that is none of its chain's. */
+const WORKS = "Work until the case ends you.";
 const DRAFT = "These paths held a change no commit holds before this stage began.";
 /** The read of the worktree's changes no commit holds, which a start and a build's record both make. */
 const READS_LOOSE = '[ "$1" = --no-optional-locks ] && [ "$2" = status ]';
@@ -74,9 +77,9 @@ const rowAnswered = (name: string, now: number): string => ROWS.replace("| open 
 
 type Stood = Awaited<ReturnType<typeof standing>>;
 
-/** The built world's work item framed for a crafter, with the plan of the phases given and the files given in the frame's own commit, and a daemon whose crafter does the work given in a build and nothing in a fix pass, which a reversal owes after round 1, and whose proofer finds nothing. */
+/** The built world's work item framed for a crafter, with the plan of the phases given and the files given in the frame's own commit, and a daemon whose crafter does the work given in a build and in the session of `WORKS`, and nothing in a fix pass, which a reversal owes after round 1, and whose proofer finds nothing. */
 async function framed(files: Record<string, string>, work: CrafterWork = builds, options: { phases?: number; request?: number; answer?: Parameters<typeof crafterRouting>[1] } = {}) {
-  const { adapter, started } = noted(roles({ proofer: clean, crafter: (cwd, prompt) => (phaseOf(prompt) === 0 ? undefined : work(cwd, prompt)) }));
+  const { adapter, started } = noted(roles({ proofer: clean, crafter: (cwd, prompt) => (phaseOf(prompt) === 0 && !prompt.includes(WORKS) ? undefined : work(cwd, prompt)) }));
   const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, wordPassMs: 60_000, ...(options.request === undefined ? {} : { request: options.request }) });
   const a = stood.workItems[0]!;
   framedForBuild(a, planOf(Array.from({ length: options.phases ?? 1 }, () => "")), options.answer);
@@ -84,7 +87,7 @@ async function framed(files: Record<string, string>, work: CrafterWork = builds,
   git(a.worktree, "add", "--all");
   git(a.worktree, "commit", "--quiet", "--amend", "--no-edit");
   /** The prompts of the builds that started, in order. */
-  const prompts = (): string[] => started.filter(({ role }) => role?.role === "crafter").map(({ prompt }) => prompt);
+  const prompts = (): string[] => started.filter(({ role, prompt }) => role?.role === "crafter" && phaseOf(prompt) !== 0).map(({ prompt }) => prompt);
   return { ...stood, a, prompts };
 }
 
@@ -202,6 +205,27 @@ describe("a word of the person's before a build's session (#2026)", () => {
     expect(upTo(subjects(a.worktree), "chore: record review round 1")).toEqual([FRAMED, REVERSAL.subject, "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
     expect(prompts()).toHaveLength(1);
     expect(prompts()[0]).toContain(git(a.worktree, "log", "--format=%H", "--fixed-strings", `--grep=${REVERSAL.subject}`, "-1").trim());
+  });
+});
+
+describe("a word of the person's while another session of the work item works before a build (#2026)", () => {
+  it("is committed, and the build starts, only once that session, which began after the chain's turn had opened, has ended", async () => {
+    let end = (): void => undefined;
+    const ended = new Promise<void>((resolve) => (end = resolve));
+    const stood = await framed({ [DECISIONS]: REVERSAL.record }, (cwd, prompt) => (prompt.includes(WORKS) ? ended : builds(cwd, prompt)));
+    const { a, c, d, prompts } = stood;
+    // The chain's turn has asked whether a session works before it reads the head's record for the words.
+    const held = heldGit(cleanups, stood.made.base, `[ "$1" = show ] && [ "$3" = "HEAD:${DECISIONS}" ]`);
+    await duringStart(stood, () => says(c, a.id, REVERSAL));
+    await until(() => held.waiting() || undefined, "the read of the head's record, held");
+    await c.until(() => (c.workItem(a.id)?.chain?.state === "running" ? true : undefined));
+    await d.startRoleSession(a.id, WORKS, { role: "crafter", stage: "build" });
+    held.release();
+    await c.until(() => (prompts().length > 0 || c.workItem(a.id)?.chain?.says === paneWorksSays() ? true : undefined));
+    expect([prompts(), subjects(a.worktree)]).toEqual([[], [FRAMED]]);
+    end();
+    await roundOne(c, a.id);
+    expect(upTo(subjects(a.worktree), "chore: record review round 1")).toEqual([FRAMED, REVERSAL.subject, "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
   });
 });
 

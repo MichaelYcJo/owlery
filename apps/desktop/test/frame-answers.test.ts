@@ -104,8 +104,9 @@ describe("the rows a framer's answers are written into", () => {
       answeredRowsAlone(head, text.replace("Is it the same?", "Is it one?"), committed, record),
       answeredRowsAlone(head, text.replace("**Fast** |", "**Slow** |"), committed, record),
       answeredRowsAlone(head, head, committed, record),
+      answeredRowsAlone(head, head, committed, committed),
       answeredRowsAlone(null, text, committed, record),
-    ]).toEqual([false, false, false, false]);
+    ]).toEqual([false, false, false, false, false]);
   });
 });
 
