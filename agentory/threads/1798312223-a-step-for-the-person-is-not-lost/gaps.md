@@ -38,4 +38,5 @@ Cases the fix of round 1's finding leaves open in a pane. No step is lost in any
 - A fix pass's call ended while the hook runs leaves its closes in the round record. The same call is then refused over that record, and names the step, until the record stands as committed again.
 - The same call made again after a pass that left a finding open names a step the head holds as taken, since the round's pass is still owed.
 - A call refused before it reads what the records owe, such as one without `--by`, does not name a step in the words and on the grounds of one an earlier pass left and the person took. The call made whole leaves it.
-- **The daemon that ends just after a failed stage's answer**, before the commit of the steps, loses them with the stage, as it loses a stage's questions. The session's answer still holds them. Read, not run.
+
+One case loses the step: the daemon that ends just after a failed stage's answer, before the commit of the steps, loses them with the stage, as it loses a stage's questions. The session's answer still holds them. Read, not run.
