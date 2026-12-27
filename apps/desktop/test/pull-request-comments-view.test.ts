@@ -287,7 +287,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     expect(Math.abs((await app.evaluate<number>(top)) - from)).toBeLessThanOrEqual(1);
   });
 
-  it("shows a comment's new text once its author edited it on GitHub, with a sign in the place of what a person cannot see, though its event and the lists are the same, and lets go the pick made on the text before it, says so, and keeps the pick of a text that did not change (C6, C10, H2, #2044 S1, S7)", async () => {
+  it("shows a comment's new text once its author edited it on GitHub, with a sign in the place of what a person cannot see, though its event and the lists are the same, and lets go the pick made on the text before it, says so in that work item's view alone, and keeps the pick of a text that did not change (C6, C10, H2, #2044 S1, S7)", async () => {
     const REVIEW_TEXT = `${PART} li[data-event="review:401"] .comment-text`;
     await app.click(LINE);
     await app.until(`document.querySelector('${REVIEW_TEXT}')?.textContent === "Please keep the rows of the last day."`, "the review's text as lee first wrote it");
@@ -323,6 +323,15 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // A wait that measures time on purpose: the daemon's word of the changed text reaches the window just after the write, and a read it made the window ask would follow at once.
     await pause(1000, "no read of the first work item's texts");
     expect(await app.evaluate("window.__textReads")).toBe(0);
+    // The word of an edit is of a comment of this view, so the view of another work item does not say it.
+    await app.evaluate(`${box("line:501")}.click()`);
+    gh.answer("view", { out: viewed("2026-12-16T12:45:00Z") });
+    gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:45:00Z", "notes/long.txt", 250, 251, lees, "Name the reviewer twice.") });
+    await pressRefresh(app);
+    await app.until(`document.querySelector("${PART} .comments-edited").textContent === ${JSON.stringify(editedSays(["kim"]))}`, "the word of kim's second edit");
+    await app.click(SECOND);
+    await app.until(`document.getElementById("view-title").textContent === "Second work" && document.querySelector('${PART} li[data-event="line:501"]') !== null`, "the second work item's rows");
+    expect(await app.evaluate(`document.querySelector("${PART} .comments-edited").textContent`)).toBe("");
   });
 
   it("opens a failed check's row with the box that picks it, hands the picked check to the crafter with the press under the lists once batch 1 is closed, and says the batch on the row in place of the box (#72 W1)", async () => {
@@ -366,7 +375,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     /** Picks `event` in the second work item's view, presses `act` there, and in the same turn of the page, before any answer can come, moves to the first work item's view and picks its comment on lines. */
     const pressThenMove = async (event: string, act: "hand" | "set-aside"): Promise<void> => {
       await app.click(SECOND);
-      await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector('${box(event)}') && !document.querySelector('${box(event)}').disabled`, `the second work item's view, whose ${event} can be picked`);
+      // The rows stand before their texts, and a text that comes makes its row taller, so the box moves until each text stands.
+      await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector('${box(event)}') && !document.querySelector('${box(event)}').disabled && document.querySelector('${PART} li[data-event="${event}"] .comment-text') !== null && document.querySelector("${PART} .comments-says") === null`, `the second work item's view, whose ${event} stands with its text and can be picked`);
       await app.evaluate(`document.querySelector('${box(event)}').scrollIntoView({ block: "nearest" })`);
       await app.click(box(event));
       await app.until(`!document.querySelector("${PART} button.${act}").disabled`, `${act} pressable in the second work item's view`);
