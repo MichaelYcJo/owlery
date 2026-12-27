@@ -25,6 +25,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { workflowText } from "../src/daemon/records-place";
 import { FOLDERS, GUIDE } from "../../../scripts/file-sizes.mjs";
+import { isDocument } from "../../../scripts/gate-course.mjs";
 import { PATH_READERS, SUITE_READERS, SUITE_READS, WALK_READERS } from "../../../scripts/suite-reads.mjs";
 import { CALM, CALM_LOAD } from "./gate-load-lines";
 import { ownFile, ownPath } from "./own-repository";
@@ -99,8 +100,8 @@ function gate(copy: { base: string; repo: string; bin: string }, args: string[] 
 /** What the gate says of arguments it does not take. */
 const USAGE = "The gate takes no argument, --decide --base <ref>, --work-item --head <commit> --branch <name>, or --reading --base <ref>.\n";
 
-/** The leg's line for the built repository's three documents. */
-const LEG = "The documents' leg passed: 4 documents, each with its Korean twin.\n";
+/** The leg's line for the built repository's documents. */
+const LEG = "The documents' leg passed: 5 documents, each with its Korean twin.\n";
 
 /** The course's line where the run of test files failed with the code 3 and wrote no record of its failures (`scripts/gate-course.mjs`). */
 const NO_RECORD = "The run left no record of its failures, so no file runs again, and the gate writes no line and fails with the run's code, 3.\n";
@@ -619,10 +620,11 @@ describe("the documents the suite reads and the places it reaches by their paths
     expect(() => ownPath("pr-check/lib", __filename)).toThrow("A case reaches pr-check/lib of this repository by its path, which PATH_READERS");
   });
 
-  it("names in the three maps only files and folders the tree holds, each place with no trailing `/` and each reader under `apps/desktop/test/`, so a path moved or removed fails here and not as a listing that names nothing (S7)", () => {
+  it("names in the three maps only files and folders the tree holds, each place with no trailing `/` and no document or folder of documents among them, whose change alone would run no reader, and each reader under `apps/desktop/test/`, so a path moved or removed fails here and not as a listing that names nothing (S7)", () => {
     for (const [path, readers] of [...entries(SUITE_READERS), ...entries(PATH_READERS), ...entries(WALK_READERS)]) for (const file of [path, ...readers]) expect(existsSync(join(top, file)), file).toBe(true);
     for (const [place, readers] of entries(PATH_READERS)) {
       expect(place.endsWith("/"), place).toBe(false);
+      expect(isDocument(place) || isDocument(`${place}/`), `${place} is a document, whose readers stand in SUITE_READERS`).toBe(false);
       for (const reader of readers) expect(reader.startsWith("apps/desktop/test/"), reader).toBe(true);
     }
   });

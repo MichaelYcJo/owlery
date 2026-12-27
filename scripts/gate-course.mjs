@@ -38,9 +38,9 @@
 // (`apps/desktop/scripts/tests-reading.mjs`) names for the change's paths,
 // each built-app file where the change holds a path the `test:app` entry of
 // `Check inputs` selects, and each file the last run's line names after
-// `failed in` that the tree still holds. A change of documents alone runs the
-// files the last run failed in, and no other. The files run through the app's
-// launcher, which takes their slots on the machine.
+// `failed in` that the tree still holds. A change of documents the suite
+// does not read runs the files the last run failed in, and no other. The files
+// run through the app's launcher, which takes their slots on the machine.
 //
 // Where that run fails and the reporter's record
 // (`apps/desktop/scripts/test-failures.mjs`) names the files that failed,
@@ -178,7 +178,7 @@ export function changedPaths(/** @type {string} */ ref, /** @type {string[]} */ 
 }
 
 /** Whether a path is a document. */
-const isDocument = (/** @type {string} */ path) => DOCUMENT_FILES.includes(path) || DOCUMENT_FOLDERS.some((folder) => path.startsWith(folder));
+export const isDocument = (/** @type {string} */ path) => DOCUMENT_FILES.includes(path) || DOCUMENT_FOLDERS.some((folder) => path.startsWith(folder));
 
 /**
  * `documents` where `paths`, the change since `named` at the commit `sha`,
