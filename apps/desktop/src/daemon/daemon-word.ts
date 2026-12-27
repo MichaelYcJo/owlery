@@ -643,8 +643,8 @@ export class WordSubject {
    * commit failed: the build goes on then, and the commit of its record carries the
    * words, as it carries one written after this read. A record that holds no
    * word asks git nothing. `again` is the second ask of one build: a commit
-   * that failed at the first is not tried over the same text before its wait
-   * is over (`word-tries.ts#tryDue`).
+   * that failed at the first is not tried over the same text and the same
+   * head the daemon read before its wait is over (`word-tries.ts#tryDue`).
    */
   async commitWords(workItemId: number, again = false): Promise<boolean> {
     const asked = this.store.workItem(workItemId);

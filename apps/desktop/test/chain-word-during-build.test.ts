@@ -21,7 +21,7 @@ import { withBatchQuestion, withDecision, withNoBatch, withQuestion, withReversa
 import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { type CrafterWork, askBlock, builds, clean, crafterRouting, framedForBuild, noted, phaseOf, phaseRecord, planOf, roles } from "./chain-roles";
 import { client, heldGit, stageWorld, standing } from "./chain-run";
-import { type Cleanups, DIRECTORY, NOW, TODAY, TRAILER, commitsAfterMain, refuseOnce, write } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, NOW, TODAY, TRAILER, commitsAfterMain, head, refuseOnce, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -258,9 +258,11 @@ describe("a word of the person's whose commit a hook refuses before a build (#20
         return builds(cwd, prompt);
       };
       const stood = await framed(files, work, request === undefined ? {} : { request });
-      const { a, c, prompts } = stood;
+      const { a, c, d, prompts } = stood;
       seen.c = c;
       refuseOnce(a.worktree, word.subject);
+      // A head the daemon had not read at the refused try is another one at the build's second ask, which then tries again at once.
+      await until(() => (d["branches"].get(a.id)?.head === head(a.worktree) ? true : undefined), "the daemon's read of the branch's head");
       await duringStart(stood, () => says(c, a.id, word));
       await roundOne(c, a.id);
       expect(seen.owed).toEqual({ waits: "retry", why: expect.stringContaining("the hook refuses") as string });
