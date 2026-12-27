@@ -109,6 +109,62 @@ describe("the comparison of two lists (#1266, N2)", () => {
   });
 });
 
+describe("a merge and a stop of the chain (#2074, S9)", () => {
+  const MERGED: PullRequest = { ...PULL_REQUEST, state: "merged", readAt: 20 };
+  const PASSED: PullRequest = { ...PULL_REQUEST, checks: "passed" };
+  const STOPPED: Chain = { ...CHAIN, state: "stopped", since: 30 };
+  const FINISHED = ["Finished"];
+  /** What each list tells after the one before it, as a daemon with no window compares them, and the window's comparison gives the same. */
+  const bodies = (...states: Partial<WorkItem>[]): string[][] =>
+    states.slice(1).map((now, at) => {
+      const [before, after] = [lists({ workItems: [of(1, states[at])] }), lists({ workItems: [of(1, now)] })];
+      const given = told(keptLists(before), after).map(({ body }) => body);
+      expect(told(before, after).map(({ body }) => body)).toEqual(given);
+      return given;
+    });
+
+  it.each([["pending", PULL_REQUEST], ["passed", PASSED]] as const)("tells one Finished and no Needs you where the merge is read while the chain runs and the chain then stops, in two lists or in one, the checks before the merge being %s", (_checks, open) => {
+    expect(bodies({ chain: CHAIN, pullRequest: open }, { chain: CHAIN, pullRequest: MERGED }, { chain: STOPPED, pullRequest: MERGED })).toEqual([[], FINISHED]);
+    expect(bodies({ chain: CHAIN, pullRequest: open }, { chain: STOPPED, pullRequest: MERGED })).toEqual([FINISHED]);
+    // A chain that ran to its rest as the merge landed.
+    expect(bodies({ chain: CHAIN, pullRequest: open }, { chain: CHAIN, pullRequest: MERGED }, { chain: { ...CHAIN, state: "rested", since: 30 }, pullRequest: MERGED })).toEqual([[], FINISHED]);
+  });
+
+  it.each([["pending", PULL_REQUEST], ["passed", PASSED]] as const)("tells Finished at the merge of work whose chain had stopped or waited, and nothing at a later stop, the checks before the merge being %s", (_checks, open) => {
+    expect(bodies({ chain: CHAIN, pullRequest: open }, { chain: STOPPED, pullRequest: open }, { chain: STOPPED, pullRequest: MERGED })).toEqual([["Needs you"], FINISHED]);
+    for (const waits of ["usage", "prerequisites"] as const) {
+      const rests: Chain = { ...CHAIN, state: "rested", waits };
+      expect(bodies({ chain: rests, pullRequest: open }, { chain: rests, pullRequest: MERGED }, { chain: STOPPED, pullRequest: MERGED }), waits).toEqual([FINISHED, []]);
+    }
+  });
+
+  it("tells Finished at the merge of work whose request held its line, waiting for another work item to be framed or for its answer", () => {
+    const answered = { ...PARKS, asked: "batch" as const, answer: "The cookie" };
+    const own = { request: 7, questions: [answered], pullRequest: PASSED };
+    for (const questions of [[], [{ ...answered, answer: null }]]) {
+      const other = of(2, { request: 7, questions });
+      expect(told(lists({ workItems: [of(1, own), other] }), lists({ workItems: [of(1, { ...own, pullRequest: MERGED }), other] })).map(({ body }) => body)).toEqual(FINISHED);
+    }
+  });
+
+  it("tells nothing where a chain came to its rest on a pull request whose passed checks were told, which has not merged", () => {
+    expect(bodies({ chain: CHAIN, pullRequest: PASSED }, { chain: { ...CHAIN, state: "rested", since: 30 }, pullRequest: PASSED })).toEqual([[]]);
+  });
+
+  it("tells Finished once where a start crossed the read of the merge, so the chain began to run on work already read merged", () => {
+    const crossed: Chain = { ...CHAIN, since: 25 };
+    expect(bodies({ pullRequest: PULL_REQUEST }, { pullRequest: MERGED }, { chain: crossed, pullRequest: MERGED }, { chain: STOPPED, pullRequest: MERGED })).toEqual([FINISHED, [], []]);
+  });
+
+  it("tells of neither for a muted work item, one whose view is in front and one that is archived, and tells of a stop whose pull request is open or closed as before", () => {
+    const [before, now] = [{ chain: CHAIN, pullRequest: PASSED }, { chain: STOPPED, pullRequest: MERGED }];
+    expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, { ...now, muted: true })] }))).toEqual([]);
+    expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }), { inFront: { workItem: 1, panes: new Set() } })).toEqual([]);
+    expect(told(lists({ workItems: [of(1, before)] }), lists({ archived: [of(1, now)] }))).toEqual([]);
+    for (const state of ["open", "closed"] as const) expect(bodies({ chain: CHAIN, pullRequest: { ...PASSED, state } }, { chain: STOPPED, pullRequest: { ...PASSED, state } }), state).toEqual([["Needs you"]]);
+  });
+});
+
 describe("what is kept of lists until the next ones (#1266)", () => {
   it("tells of a hold on the record once where a check between took it away, from what is kept as from the lists themselves (#2016, S3)", () => {
     const step = { id: 4, does: "Publish the page.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter", state: "left" as const };
