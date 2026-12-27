@@ -554,8 +554,8 @@ that holds and the findings that hold it.
 what each one more fix costs.** Your prompt asks the settlement after a
 `no`, after each later round once a settlement stands, and after the round
 at the ceiling of rounds. In a work item merged in parts, an earlier part's
-settlement and rounds count toward neither of the last two. From that round on the rounds stop fixing every
-finding, and each open finding whose `severity:` reads `should` goes to a
+settlement and rounds count toward neither of the last two. From that round
+on the rounds stop fixing every finding, and each open finding whose `severity:` reads `should` goes to a
 follow-up issue: Owlery settles it `follow-up` itself, closes it `deferred
 decision <id>` to the settlement's decision, and leaves the person one step
 that files the issue. Your prompt names those findings apart, and asks you
