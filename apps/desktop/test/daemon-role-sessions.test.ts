@@ -19,8 +19,8 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { ROLE_STAGES, pairKey } from "../src/shared/protocol-roles";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { removeFolder } from "./remove-folder";
-import { git } from "./repositories";
-import { cleanups, client, PROOFER, proofersAnswer, withScratch } from "./daemon-run";
+import { git, temporaryRepository } from "./repositories";
+import { cleanups, client, daemon, PROOFER, proofersAnswer, withScratch } from "./daemon-run";
 import { BUNDLE, told, withWorkItem, withFramedWorkItem, watched } from "./daemon-role-sessions-cases";
 import { pause, until } from "./waits";
 
@@ -315,6 +315,29 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.state === "finished");
     expect(placesOf(adapter).slice(CREDENTIAL_PLACES.length)).toEqual([join(codex, "history"), join(codex, "auth.json")]);
+  });
+
+  it("refuses the `.env` files of each work item's worktree the daemon keeps where it stands under neither the home, a main checkout nor today's folder of worktrees, and of each repository's main checkout, and gives back the session's own (S9 of #2011)", async () => {
+    const runDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-env-run-")));
+    cleanups.push(() => removeFolder(runDir));
+    // Two work items of two repositories, each made where the folder of worktrees was another one than the daemon's now.
+    const first = await withWorkItem({ runDir });
+    const second = temporaryRepository();
+    cleanups.push(second.remove);
+    first.c.send({ type: "createWorkItem", requestId: 101, repo: second.repo, title: "The other", cols: 80, rows: 24 });
+    const { workItem: other } = await first.c.message("workItemCreated", (m) => m.requestId === 101);
+    await first.daemon.close();
+    const adapter = fakeAdapter();
+    const { daemon: d, url } = await daemon({ runDir, worktreesRoot: join(runDir, "trees"), roleAdapter: adapter });
+    const c = await client(url);
+    await c.message("ready");
+    await d.startRoleSession(first.workItem.id, "Q", PROOFER);
+    await c.message("headless", (m) => m.headless.state === "finished");
+    const env = (folder: string): string[] => [`${folder}/**/.env`, `${folder}/**/.env.*`];
+    const commands = adapter.starts[0]?.commands;
+    const patterns = (commands?.unread ?? []).filter((place) => place.includes("**"));
+    expect(patterns.slice(4).sort()).toEqual([first.repo, first.workItem.worktree, second.repo, other.worktree].flatMap((folder) => env(realpathSync(folder))).sort());
+    expect(commands?.again.slice(0, 2)).toEqual(env(realpathSync(first.workItem.worktree)));
   });
 
   it("names the folder of each account the daemon keeps among what a session's commands read nothing of, by its real path, the session's own account's and another's alike (H1 of #285)", async () => {

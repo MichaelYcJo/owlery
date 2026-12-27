@@ -94,8 +94,9 @@ function firstOf(text: string): string {
  * `sandbox.denyWrite`, which wins over both; they read no file of
  * `sandbox.denyRead` but in `sandbox.allowRead`, so not the port and the
  * token of the daemon that listens on the loopback, no file of the
- * places where the person's credentials stand, and no `.env` file but the
- * session's own (`../credential-places.ts#envReads`); and they reach no host
+ * places where the person's credentials stand, and no `.env` file of the
+ * home or of a folder Owlery keeps but the session's own
+ * (`../credential-places.ts#envReads`); and they reach no host
  * but the loopback. The runs of `pnpm run role:refusal` against Claude Code
  * 2.1.332 showed the default to hold its own temporary folder
  * `/tmp/claude-<uid>`, the session's folder, and the git folder of the
@@ -169,9 +170,10 @@ function sandboxOf(places: RoleLaunch["sandbox"], scratch: string | null): unkno
     // A sandboxed command still reaches the adapter as a request, so the daemon's grant answers it.
     autoAllowBashIfSandboxed: false,
     // A command reads no file of `denyRead`: the daemon's run folder, whose `daemon.json` names the port and the token a client reaches the
-    // daemon with on the loopback and has it act outside the sandbox, the places where the person's credentials stand, and each `.env` file
-    // but the session's own. `allowRead` wins over it, and gives back the session's scratch folder, its own `.env` files, the shell
-    // snapshots each command starts from, and the session's worktree and git folder where a refused place holds them.
+    // daemon with on the loopback and has it act outside the sandbox, the places where the person's credentials stand, and the `.env` files
+    // of the home and of the folders Owlery keeps but the session's own. `allowRead` wins over it, and gives back the session's scratch
+    // folder, its own `.env` files, the shell snapshots each command starts from, and the session's worktree and git folder where a refused
+    // place holds them.
     filesystem: { allowWrite: places.allowWrite, denyWrite: places.denyWrite, denyRead: places.denyRead, allowRead: places.allowRead },
     // No domain is allowed, and a host is refused with no request; a local server a test starts is reached on the loopback. A command
     // binds and reaches a Unix socket in the session's scratch folder alone, so the daemon's `hooks.sock` and `turns.sock` in the run
