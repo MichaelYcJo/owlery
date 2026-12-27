@@ -1,20 +1,21 @@
 # Runs the workspace's checks on every pull request into `main` and into a
 # release branch, and reports them as one job, `check`. The job `changes`
 # runs the documents' leg and decides from the changed paths whether the
-# suite runs, by the rule of the broad gate (`scripts/gate.mjs`): a change of
-# documents the suite does not read runs no suite. The whole suite runs here
-# only on a pull request into `main`, the release's or a draft's: for a pull
-# request into a release branch that a work item names, the run of the suite
-# is that work item's broad gate on the owner's Mac, so that pull request asks
-# for no macOS runner and waits on none (issue #1334). A pull request into a
-# release branch that no work item names, such as a release's settle or a move
-# of the version, has no such gate, so the job `reading` runs the typecheck
-# and the test files that read its change (issue #1651). On a pull request
-# into `main`, for a change that is no document, the layers before the built
-# app run in the shards of `unit` and the built-app files in `app`, each of
-# which keeps its times record as an artifact of the run, and `changes` deals
-# the shards' files by the times of the newest earlier run that kept them.
-# The job `changes` also names each file past the guide that the change grew
+# suite runs, by the rule of the broad gate (`scripts/gate.mjs`): a change
+# of documents the suite does not read runs no suite. The shards of `unit`
+# and the job `app` run here only on a pull request into `main`, the
+# release's or a draft's: for a pull request into a release branch that a
+# work item names, the run of the suite is that work item's broad gate on
+# the owner's Mac, so that pull request asks for no macOS runner and waits
+# on none (issue #1334). A pull request into a release branch that no work
+# item names, such as a release's settle or a move of the version, has no
+# such gate, so the job `reading` runs the typecheck and the test files that
+# read its change (issue #1651). On a pull request into `main`, for a change
+# that is no document, the layers before the built app run in the shards of
+# `unit` and the built-app files in `app`, each of which keeps its times
+# record as an artifact of the run, and `changes` deals the shards' files by
+# the times of the newest earlier run that kept them. The job `changes` also
+# names each file past the guide that the change grew
 # (`scripts/file-sizes-notice.mjs`), which decides nothing. The job
 # `slowdowns` lists each file and case of the run that ran slower than its
 # usual time in earlier runs by more than the hosted runner's share
@@ -273,7 +274,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          # The job runs the pull request's own code, and no step of it asks GitHub for anything.
+          # The job runs the pull request's own code, and no step of it needs git's credential.
           persist-credentials: false
 
       # The version comes from `packageManager` in the root package.json.
@@ -341,11 +342,12 @@ jobs:
         run: node apps/desktop/scripts/slowdowns.mjs --hosted --current="$RUNNER_TEMP/this-run" --records="$RUNNER_TEMP/earlier-runs" --repo="$REPO" --run="$RUN" --summary="$GITHUB_STEP_SUMMARY"
 
   # The one result. GitHub gives a matrix job one result, `success` only
-  # where each of its jobs succeeded. A change of documents alone skips `unit`,
-  # `app` and `reading`. Any other change into `main` needs `unit` and `app` to
-  # succeed. Any other change into a release branch needs `reading` to succeed,
-  # and passes with it skipped only where `changes` said that a work item names
-  # the pull request, so a condition that wrongly skips a job fails here.
+  # where each of its jobs succeeded. A change of documents the suite does
+  # not read skips `unit`, `app` and `reading`. Any other change into `main`
+  # needs `unit` and `app` to succeed. Any other change into a release branch
+  # needs `reading` to succeed, and passes with it skipped only where
+  # `changes` said that a work item names the pull request, so a condition
+  # that wrongly skips a job fails here.
   check:
     needs: [changes, unit, app, reading]
     if: always()
