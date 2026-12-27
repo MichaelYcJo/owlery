@@ -82,10 +82,10 @@ The work changes what a person meets after giving Owlery a merge. They learn tha
 |---|---|---|---|---|
 | `call`, `base`, `read` | as today | | | as today |
 | `record` | as today; or the head holds no one directory that names the branch, on a pull request Owlery has sent a cleared inspection with; or the routing at the head gives the merge to another party than the person chose | the third | | as today |
-| `step` | a step left for the person holds the merge, no heavy decision is unread and no record is to be put right. A step that only files an issue holds nothing, and one marked done waits for Owlery's commit | yes | yes | A step left for you holds the merge |
+| `step` | a step left for the person holds the merge, no heavy decision is unread and no record is to be put right. A step that only files an issue or keeps a finding in the list holds nothing, and one marked done waits for Owlery's commit. A step left after the person took the one they were told of is another reason | yes | yes | A step left for you holds the merge |
 | `into` | the pull request merges into another base than the person chose, or the work item stores none, or the base is one the person merges themselves | yes | yes | Owlery does not merge into the pull request's base |
 | `draft` | the pull request is a draft | yes | yes | The pull request is a draft, so its merge waits for you |
-| `local` | the head lacks the tip of a base that is a branch of this clone, or git names no remote to tell the base by | yes | yes | Owlery cannot follow the pull request's base on GitHub |
+| `local` | the head lacks the tip of a base that is a branch of this clone or that the clone holds no branch of, or git names no remote to tell the base by | yes | yes | Owlery cannot follow the pull request's base on GitHub |
 | `method` | the repository and the base's rules allow no merge method between them | yes | yes | GitHub allows no merge method on the base |
 | `folder` | the worktree's folder is gone | | yes | The work item's worktree is gone, so the merge is yours |
 | `branch` | the clone holds no branch of the work item's name | | yes | The work item's branch is gone, so the merge is yours |
@@ -94,6 +94,10 @@ The work changes what a person meets after giving Owlery a merge. They learn tha
 | `check` | the check `inspection`, or the check named in `Test runner`, ended without judging; the two bases name different checks; a workflow failed that no failed check of the list shows; or a check the merge needs is not listed at two reads of one head at least `PR_REST_POLL_MS` apart, with no workflow run of that head still to end | yes | | A check the merge needs waits for you |
 | `queue` | GitHub took the merge and holds the pull request in no queue (S11) | yes | | GitHub's merge queue let the pull request go |
 | `unread` | the reads that judge the merge have failed for the hour of H7. A hold of this table, or a review that requests changes, that the last read to come through left standing keeps its place, since the line then waits already | as the daemon last read it, or, where it read none since its start, where the head is the one Owlery last sent with the body | tells again only after a read came through | For an hour Owlery could not read what the merge needs |
+
+**Where this meets #2017's `heldForPerson`.** #2017 stores `PullRequest.heldForPerson` beside `held` where only a person's act ends a hold, and a build that waits for the work item reads it (`apps/desktop/src/shared/line-state.ts#withLineStates`). `personHold` says which hold it is, for the work item's own line and the notification. The two are given by one judgment: where a hold of this table is the person's, the judgment names the value, and the mark follows from it. So a value of this table never stands without the mark, but for `call`, `base`, `read` and `record`, which #2017 left without it because the value alone says so. The mark stands without a value where this table gives none: before the inspection is cleared, for a merge the person never gave Owlery, for a failed check, which has its own row of the line, for a release's close that waits for the person, which phases 4 and 5 tell, for what a cut stage left, which the next read finds as a decision or a step, and for a bring-up of the branch that was refused or tried before.
+
+A build that waits reads as it did before this work. A hold with the mark leaves the build with the person, and the build reads the work item's line as it stands without that hold. So at a draft both lines stand under "Needs you", as they do where a chain stopped, and at an unread heavy decision the work item's line alone does, as before.
 
 `PR_REST_POLL_MS` is the watch's own rest wait, five minutes. GitHub bounds it from outside: a workflow run is listed once GitHub takes the event, and a check another service posts can come later than that. The person is then told once of a check that comes after all.
 
@@ -151,12 +155,13 @@ git grep -n -i -E 'left to the person,|left to them|몫으로 남' -- docs apps/
 | `apps/desktop/src/daemon/chain/pull-request.ts` "What `mergeOwed` answers" and "person before the merge (`says.ts#recordHoldOf`), and the answer says in" | `rewritten` |
 | `apps/desktop/src/daemon/chain/says.ts` "Why Owlery holds a merge the person delegated on the work item's record" | `rewritten` |
 | `apps/desktop/src/daemon/pull-request-watch.ts` "What a read of the watch does with `mergeOwed`'s answer" | `rewritten` |
-| `apps/desktop/src/daemon/base-bring-up.ts` "What a merge held on the base's tip owes" | stands, since it says the field stands where the person ends the sentence, which a local base's now is |
+| `apps/desktop/src/daemon/base-bring-up.ts` "What a merge held on the base's tip owes" | `rewritten`, since #2017 had it say that a hold with `heldForPerson` is one the line does not say, which a local base's now is not |
 | `apps/desktop/src/daemon/daemon-pull-request.ts` "it is still open, the hold that says so, with `personHold` where the call" and "`read` in `personHold` where a heavy decision" | `rewritten` |
 | `apps/desktop/src/shared/merge-left.ts` "Which refusal left the work item's merge to the person" and "The notifications for the merges left to the person" | `rewritten` |
-| `apps/desktop/src/shared/line-state.ts` "15. `waiting`, on the merge the person delegated" | stands, since it reads the field and names no value |
+| `apps/desktop/src/shared/line-state.ts` "17. `waiting`, on the merge the person delegated" | stands, since it reads the field and names no value |
 | `apps/desktop/src/renderer/view/decisions.ts` "No step and no decision changes the line's state or its group by itself" | `rewritten` |
 | `apps/desktop/test/line-state.test.ts` "changes no state for a decision made without asking" | stands, since its work item holds no merge |
+| `apps/desktop/src/shared/protocol-github.ts` "Whether only a person's act ends what keeps Owlery from the merge" and `apps/desktop/src/shared/line-state.ts` "keeps Owlery from that merge (`PullRequest.heldForPerson`)" | `rewritten`, since a hold with that mark now moves the work item's own line too |
 
 The cases of `apps/desktop/test` that pin a hold with no `personHold` follow H1. The one that pins the step is `apps/desktop/test/heavy-reads-merge.test.ts`, "carries no wait for the person where a step alone holds it".
 
