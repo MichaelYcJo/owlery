@@ -211,11 +211,11 @@ export function setAsideTakes(facts: CommentsFacts, picks: Picks): Pick<CommentE
  * order of the rows, each with the text it was picked on, then the picked
  * failed checks in theirs. It takes nothing while a picked comment's row
  * shows no text or another one, so no text is handed that is not on the
- * screen, and where a picked comment holds no words, which the daemon
- * refuses. The button is pressable where this takes something.
+ * screen. A picked comment that holds no words is taken, and the daemon's
+ * refusal names it. The button is pressable where this takes something.
  */
 export function handCarries(facts: CommentsFacts, picks: Picks): (HandedCommentRef | FailedCheckRef)[] {
   const rows = pickedRows(facts, picks);
-  const comments = rows.flatMap(({ key, event, given }) => (given !== null && given !== "" && given === picks.get(key) ? [{ ...event, text: given }] : []));
+  const comments = rows.flatMap(({ key, event, given }) => (given !== null && given === picks.get(key) ? [{ ...event, text: given }] : []));
   return comments.length < rows.length ? [] : [...comments, ...pickedChecks(facts, picks).map((pick) => pick.check)];
 }

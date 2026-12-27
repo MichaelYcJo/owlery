@@ -149,7 +149,7 @@ describe("what a press of the buttons sends", () => {
     expect([handCarries(factsOf(TEXTS), new Map()), setAsideTakes(factsOf(TEXTS), picksOf("check:build"))]).toEqual([[], []]);
   });
 
-  it("hands nothing while a picked comment's text is not on its row or is another one, or holds no words, sets it aside as before, and hands a failed check picked alone (#2044 S9)", () => {
+  it("hands nothing while a picked comment's text is not on its row or is another one, sets it aside as before, and hands a failed check picked alone (#2044 S9)", () => {
     const picks = picksOf("review:1", "check:build");
     const refused: CommentTextsRead = { workItemId: LOGIN.id, refusal: "The daemon does not know this request." };
     const without: CommentTextsRead = { workItemId: LOGIN.id, texts: TEXTS.texts.filter(({ id }) => id !== 1) };
@@ -159,7 +159,11 @@ describe("what a press of the buttons sends", () => {
       expect(setAsideTakes(factsOf(read), picks)).toEqual([{ kind: "review", id: 1 }]);
       expect(handCarries(factsOf(read), picksOf("check:build"))).toEqual([{ kind: "check", name: "build" }]);
     }
-    expect(handCarries(factsOf(TEXTS), new Map([["review:6", ""]]))).toEqual([]);
-    expect(setAsideTakes(factsOf(TEXTS), new Map([["review:6", ""]]))).toEqual([{ kind: "review", id: 6 }]);
+  });
+
+  it("takes a picked comment that holds no words with the others, so the press answers with the daemon's sentence that names it (#2044 S9)", () => {
+    const picks = new Map([...picksOf("review:1"), ["review:6", ""]]);
+    expect(handCarries(factsOf(TEXTS), picks)).toEqual([{ kind: "review", id: 1, text: "Please keep the query string.\n\nSee the redirect." }, { kind: "review", id: 6, text: "" }]);
+    expect(setAsideTakes(factsOf(TEXTS), picks)).toEqual([{ kind: "review", id: 1 }, { kind: "review", id: 6 }]);
   });
 });

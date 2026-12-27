@@ -94,7 +94,8 @@ describe("the person's hand to the crafter", () => {
     expect(handPicked(held, 1, [{ kind: "review", id: 1 }, { kind: "review", id: 9 }], textOf)).toBe("The pull request of work item 1 holds no review 9.");
     expect(handPicked(null, 1, [{ kind: "review", id: 1 }], textOf)).toBe("The pull request of work item 1 holds no review 1.");
     expect(handPicked(held, 1, [{ kind: "conversation", id: 3 }], textOf)).toBe("The comment of the conversation 3 was handed to the crafter in batch 4 already.");
-    expect(handPicked(held, 1, [{ kind: "conversation", id: 5 }], textOf)).toBe("The comment of the conversation 5 holds no words to hand to the crafter.");
+    // The window sends the empty text of a comment with no words, and the refusal is the same.
+    for (const text of [undefined, ""]) expect(handPicked(held, 1, [{ kind: "conversation", id: 5, text }], textOf)).toBe("The comment of the conversation 5 holds no words to hand to the crafter.");
     expect(handPicked(held, 1, [{ kind: "conversation", id: 6 }], textOf)).toBe("Owlery keeps no text of the comment of the conversation 6, so it cannot hand it. Owlery reads the text from GitHub again at a later read of the pull request; hand it once the view shows it.");
     const spaced = { ...held, comments: [stored("line", 7, { place: { ...stored("line", 7).place!, path: "src/a b.ts" } })] };
     expect(handPicked(spaced, 1, [{ kind: "line", id: 7 }], textOf)).toBe("Owlery cannot hand the comment on the diff 7: it is on `src/a b.ts`, and a review finding's location cannot name a path that holds white space, a colon, a `#` or a backtick, or that opens with `/`.");
