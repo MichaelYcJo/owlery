@@ -309,7 +309,7 @@ export interface WorkItem {
   machineWait?: MachineWait | null;
   /** What the commit of a word of the person's waits for, where the work item's record in its worktree holds one, a reversal, an answer or a step marked taken, that the record at the worktree's HEAD does not hold, or of the branch's new name, where the `routing.md` at that HEAD names another branch than the work item's (`WordOwed.of`). Null where neither is owed, and where the first try to commit it is due or under way. The daemon reads it from the tree and stores none, so a look keeps none, and it is no change of the work item since the look. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   wordOwed?: WordOwed | null;
-  /** What the commit of the person's change of the work item's route in its view waits for, where the daemon keeps one that no commit of its `routing.md` holds yet (`changeRoute`): `session` while a stage of its chain runs, a session of it works, a pane of it runs a stage or the worktree's broad gate runs or waits for its turn, and `retry` after a failed try. Null where no change waits, where it is archived, and where the first try to commit it is due or under way. The daemon stores the change and not this, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  /** What the commit of the person's change of the work item's route in its view waits for, where the daemon keeps one that no commit of its `routing.md` holds yet (`changeRoute`): `session` while a stage of its chain runs, a session of it, or an agent it started, works, a pane of it runs a stage or the worktree's broad gate runs or waits for its turn, and `retry` after a failed try. Null where no change waits, where it is archived, and where the first try to commit it is due or under way. The daemon stores the change and not this, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   routeOwed?: WordOwed | null;
   /** Why the work item's branch was not made at the first commit in its worktree, where git was ended while it made it and the worktree's `HEAD` still stands at that commit: what Owlery says of that last try, without a period at its end. The daemon then tries again once `HEAD` stands at another commit, and at a rename that makes the branch. Null where nothing is owed: where the work item has a branch, where `HEAD` moved and where it is archived. The daemon keeps it in memory, so a look keeps none and a daemon that starts again tries once more. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   branchOwed?: string | null;
@@ -321,7 +321,7 @@ export interface WorkItem {
   unsavedEdit?: string | null;
   /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   paneStage?: PaneStage | null;
-  /** The daemon's sentence of why a hand act that changes the worktree, a save of a file of the Files tab and a stage, an unstage or a commit of the Changes tab, is held now, or null where none is (`daemon/hand-git-act.ts#handHeldWhy`): nothing can run in the work item, as where it is archived or its folder is gone, and otherwise its chain runs, a session of it works, or a pane's stage or the worktree's broad gate of it stands. A save refused for a held work item gives the same reason. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and saves no file. */
+  /** The daemon's sentence of why a hand act that changes the worktree, a save of a file of the Files tab and a stage, an unstage or a commit of the Changes tab, is held now, or null where none is (`daemon/hand-git-act.ts#handHeldWhy`): nothing can run in the work item, as where it is archived or its folder is gone, and otherwise its chain runs, a session of it, or an agent it started, works, or a pane's stage or the worktree's broad gate of it stands. A save refused for a held work item gives the same reason. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and saves no file. */
   handHeld?: string | null;
   /** The route the window shows for the work item: the one `routing.md` at its branch's head names, as the whole Owl Chain, the inspection alone, the review alone or direct (`daemon/chain/routing.ts#routeChoiceOf`), each with the destination its rows give, and with `left` where its `route` block leaves the route to the orchestrator, where the daemon read a directory of the branch there, and otherwise the route the work item stores: the person's answer in the "New work item" form, in a Claude Code pane of the work item before routing stood, or in the work item's view, whose direct carries no destination (`protocol-route.ts#isRouteChoice`). Absent where neither stands, as for a work item made before routes were offered, and from a daemon of an earlier build: a client reads its absence as no route. */
   route?: WorkItemRoute | null;
@@ -396,14 +396,14 @@ export interface PaneStage {
  * What the commit of a word of the person's, of a renamed branch's new name
  * in the work item's `routing.md`, or of the person's change of
  * a work item's route in its view, waits for. `session`: the work item's
- * chain is running or a session of it is working, and for the route also a
+ * chain is running or a session of it, or an agent it started, is working, and for the route also a
  * pane of it runs a stage or the worktree's broad gate stands, and the
  * daemon makes the commit once that has ended, unless a commit made
  * meanwhile carried it. `retry`: the daemon's last try failed, and it tries
  * again. `why` is the second half of a sentence: for `session`, "the work
- * item's chain is running" or "a session of the work item is working", and
+ * item's chain is running" or "a session of the work item, or an agent it started, is working", and
  * for the route "a stage of the work item's chain is running", "a session
- * of the work item is working", "a pane of the work item is running a stage
+ * of the work item, or an agent it started, is working", "a pane of the work item is running a stage
  * of its chain" or "the worktree's broad gate is running or waits for its
  * turn"; for `retry`, the first line that is not empty of what the failed
  * commit said, or of why nothing was written, without the periods and the

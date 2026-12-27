@@ -13,7 +13,8 @@ import { portsEnv, withoutPorts } from "./worktree-ports";
 
 /**
  * The Claude Code hook events Owlery listens to: the inbox reads session state
- * from them, and the phone will read the conversation from them
+ * from them, the daemon the agents a session started that have not ended
+ * (`pane-agents.ts`), and the phone will read the conversation from them
  * (docs/architecture.md, "The phone: the terminal session as a chat").
  */
 export const HOOK_EVENTS = [
@@ -26,6 +27,8 @@ export const HOOK_EVENTS = [
   "Notification",
   "Stop",
   "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
 ] as const;
 
 export interface HookEvent {

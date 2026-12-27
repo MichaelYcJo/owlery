@@ -57,7 +57,7 @@ export interface OpenReads<H extends TurnHeld> {
   closed: () => boolean;
   /** Why nothing starts in the work item now, or null (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
   whyNoRun: (id: number) => string | null;
-  /** Whether a session of the work item works (`daemon-work-items.ts#WorkItemsSubject.works`). */
+  /** Whether a session of the work item, or an agent that a pane's session started, works (`daemon-work-items.ts#WorkItemsSubject.works`). */
   works: (id: number) => boolean;
   /** The work item of the id, with its repository, or undefined where the daemon keeps none (`repositories.ts#RepositoryStore.workItem`). */
   workItem: (id: number) => H | undefined;
@@ -71,10 +71,10 @@ export type Opened<H> = { is: "ends" } | { is: "stops"; says: string } | { is: "
  * that holds decides: the daemon closed, and the run ends; `whyNoRun` gives
  * a reason, the work item was archived, is being deleted, lost its folder or
  * is in a repository being removed since the last stage, and the chain stops
- * with it; a session of the work item works, or its worktree's setup command
+ * with it; a session of the work item, or an agent it started, works, or its worktree's setup command
  * runs in its pane, and the chain waits for it, running (`waitSays`); the store no longer holds the
  * work item, and the run ends. Otherwise the turn reads on with the work
- * item as the store held it. The store is read once, only where no session
+ * item as the store held it. The store is read once, only where neither
  * works, and gives both the setup's state and the work item read on with:
  * no await stands between the two, so the run's two reads of it gave one
  * value.
@@ -93,9 +93,9 @@ export function turnOpens<H extends TurnHeld>(workItemId: number, reads: OpenRea
 /**
  * The sentence a chain that waits says at each ask of its wait, so it
  * follows whichever still holds the chain: `chain/says.ts#paneWorksSays`,
- * with the setup's command where no session of the work item works, since a
+ * with the setup's command where no session of the work item and no agent it started works, since a
  * person who handed the work over opened no pane and the wait lasts as long
- * as the command runs, and with none where a session works. The setup is
+ * as the command runs, and with none where one does. The setup is
  * read before the sessions, as the wait read them.
  */
 export function waitSays<H extends TurnHeld>(workItemId: number, reads: Pick<OpenReads<H>, "workItem" | "works">): string {

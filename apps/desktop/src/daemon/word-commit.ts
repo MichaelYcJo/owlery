@@ -51,7 +51,7 @@ export function wordTurnOpens<H extends { item: { archivedAt: number | null } }>
  * where nothing is owed, where the work item has no directory of its own and
  * where it has no branch yet, which has no directory either
  * (`decision-record.ts#workItemDirectory`); `held` where its chain runs or a
- * session of it works (`word-tries.ts#tryHeld`), so what is owed waits: a
+ * session of it, or an agent it started, works (`word-tries.ts#tryHeld`), so what is owed waits: a
  * running chain commits the name itself at the top of its turn (`nameTurn`),
  * and its next stage's commit carries the record; and `due` otherwise, with the reading, the directory and the
  * branch. What runs is read only where something is owed and the work item
@@ -66,7 +66,7 @@ export function wordTurn<R extends { words: OwedWords }>(read: R | null, branch:
   return { is: "due", read, directory, branch };
 }
 
-/** What the chain does at the top of its turn with the branch's new name: it goes on where none waits, reads its turn again where a session of the work item works, which it then waits for, or commits the directory's `routing.md` alone. */
+/** What the chain does at the top of its turn with the branch's new name: it goes on where none waits, reads its turn again where a session of the work item, or an agent it started, works, which it then waits for, or commits the directory's `routing.md` alone. */
 export type NameTurn = { is: "goes on" } | { is: "turns" } | { is: "due"; directory: string; branch: string };
 
 /** What the chain does at the top of its turn with the branch's new name (`NameTurn`), from whether the name is owed, the work item's branch, the directory of its own, and what runs in it, read only where a name is owed. The chain's own run holds nothing here, since the chain is what asks. */
