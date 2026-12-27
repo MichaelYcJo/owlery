@@ -65,16 +65,21 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
   it.each<[where: string, first: string, asks: number]>([
     ["a block in a list, at the left edge", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n${F}\n`, 1],
     ["a block in a quote, at the left edge", `> ${open(ASK).trimEnd().replaceAll("\n", "\n> ")}\n${F}\n`, 1],
-    ["a block in a list, at the left edge above a fence of the text's own", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n${F}\n${F}\nnode list.mjs\n${F}\n`, 1],
+    ["a block in a list, at the left edge above a fence of the text's own", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n${F}\n${F}\n<!-- the list\n${F}\n`, 1],
     ["a block indented as code, at the left edge", `The store:\n\n${indented(open(ASK))}${F}\n`, 0],
     ["a fence that shows a block and is no longer than it", `${F}markdown\n${ASK}${F}\n`, 0],
     ["a fence of the text's own, below a block in a list that never closes", `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n\n${F}\nnode list.mjs\n${F}\n`, 1],
   ])("hides no block below the line that closes %s", (_where, first, asks) => {
     const tildes = LEAVES.replaceAll(F, "~~~");
-    for (const below of [LEAVES, open(LEAVES), `${tildes}\n${F}text\nnode list.mjs\n${F}\n`]) {
+    for (const below of [`${LEAVES}\nIt runs a --> b.\n`, `${LEAVES}${F}\n`, `${tildes}\n${F}text\nnode list.mjs\n${F}\n`]) {
       const answer = `${first}\n${below}`;
       expect([asksOf(answer).length, leftStepsOf(answer).steps.length, unreadSteps(answer, "crafter").length], answer).toEqual([asks, 1, 1 - asks]);
     }
+  });
+
+  it("is none inside a comment that a block's closing fence stands in", () => {
+    const answer = `- ${open(ASK).trimEnd().replaceAll("\n", "\n  ")}\n<!-- the list\n${F}\n${LEAVES}-->\n`;
+    expect([asksOf(answer).length, leftStepsOf(answer).steps, unreadSteps(answer, "crafter")]).toEqual([1, [], []]);
   });
 
   it("is told with the lines up to the first empty one, or up to the next such line, where no fence closes it", () => {

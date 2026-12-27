@@ -187,7 +187,7 @@ function parserOf(lines: readonly string[]): Parser {
       },
       continue: (parser, block) => {
         const line = lines[parser.lineNumber - 1] ?? "";
-        const inner = block._isFenced && openerOf(block) !== null ? opens(line) : null;
+        const inner = openerOf(block) !== null ? opens(line) : null;
         // One in a list or a quote that never closes is ended by `collect`, since the closers known here are those of no list and no quote.
         if (inner !== null && (!quotes(fenceOf(block), inner) || (block.parent?.type === "document" && !closes(block, parser.lineNumber)))) return 1;
         // Asked at the first line below the opener alone, where the fence holds its info string and nothing more.
