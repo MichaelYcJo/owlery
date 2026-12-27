@@ -105,6 +105,10 @@ describe("what a stage met outside its work item", () => {
     for (const lines of [INSIDE.with(0, "met:"), INSIDE.slice(1)]) expect(only(`\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`).does).toBe(`${FILES}one Owlery could not read.`);
   });
 
+  it("holds 2,000 characters of the lines of a block it could not read, with the count of them all", () => {
+    expect(only(`\`\`\`aicd\nmet: ${"a".repeat(3000)}\n\`\`\`\n`).how).toBe(`Owlery could not read the block that hands it over. Its lines: met: ${"a".repeat(1995)} (cut here, of 3005 characters)`);
+  });
+
   it.each<[string, string]>([
     ["under a line of HTML, where a record's reader places no fence", `<details>\n\n${LOSES}`],
     ["in a list item", `- One more:\n\n  ${LOSES.trimEnd().replaceAll("\n", "\n  ")}\n`],

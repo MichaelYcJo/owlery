@@ -111,6 +111,16 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect(readDecisionRecord(read(join(on.repo, DECISIONS))).steps.map(({ does, state }) => [does, state])).toEqual([[PUBLISH, "taken"], [FILES, "left"], [PUBLISH, "left"]]);
   });
 
+  it("hold one step for a block Owlery did not read that the pass owed again hands back at another line, and `left` names it both times (#2059 H2)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await toPass(on, [1, 2]);
+    const unread = `<pre>\n${askBlock({ asks: "Which store?", grounds: "None." })}</pre>\n`;
+    const pass = async (finding: number, above: string): Promise<unknown> => (await on.said<{ left: string[] }>(["fix-pass", on.answer(`pass-${String(finding)}.md`, `${above}${unread}\n${closesBlock(finding, `fixed ${commitFix(on.repo)}`)}`), "--by", "the session"])).left;
+    const first = await pass(1, "");
+    expect(first).toEqual([expect.stringMatching(/^Read the block that line 2 of the crafter's answer opens/u)]);
+    expect([await pass(2, "The build ran.\n\n"), stepsAt(on).length]).toEqual([first, 1]);
+  });
+
   it("stand in the commit of the pass of a batch of line comments, and `comments` names them under `left`", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
