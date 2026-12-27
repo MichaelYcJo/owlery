@@ -403,7 +403,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.until(`document.querySelector("${PART} .comments-refused").textContent === ${JSON.stringify(batchOpenSays(2))}`, "the refusal of the hand while batch 2 stands open");
 
     await app.click(THIRD);
-    await app.until(`document.getElementById("view-title").textContent === "Third work" && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && document.getElementById("pull-request-act").textContent === "Open pull request"`, "the third work item's view, which offers Open pull request");
+    await app.until(`document.getElementById("view-title").textContent === "Third work" && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && (({ hidden, textContent }) => !hidden && textContent === "Open pull request")(document.querySelector('[data-pull-request-act="open"]'))`, "the third work item's view, which offers Open pull request");
     expect(await app.evaluate(`[document.querySelector("${PART}").hidden, document.querySelector("${PART}").childElementCount, document.querySelectorAll("#view-pull-request li, #view-pull-request input").length]`)).toEqual([true, 0, 0]);
     expect(await app.evaluate(`[...document.querySelectorAll("#view-pull-request button")].map((button) => button.textContent).filter((words) => words === "Hand to the crafter" || words === "Set aside")`)).toEqual([]);
 
