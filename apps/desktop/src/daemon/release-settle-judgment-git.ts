@@ -77,8 +77,8 @@ async function designsAt(folder: string, commit: string, threads: string): Promi
  * Each directory under `threads`, by where the commit that merged it stands
  * on the commit's first-parent line, oldest first: the first commit that
  * added its `routing.md`, or, for one of `continued`, which an earlier
- * release shipped with a part still to merge, the last that changed the
- * directory, the merge of its last part. A
+ * release shipped and none shipped whole, the last that changed the
+ * directory, as the merge of its last part does. A
  * work item squashed into the release's branch is placed by its squash, and
  * one merged by a merge commit by that merge, since a merge's change is read
  * against its first parent. A commit that removes one `routing.md` and adds
