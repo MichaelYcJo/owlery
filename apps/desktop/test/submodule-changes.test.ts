@@ -130,8 +130,8 @@ describe("the chain", () => {
   const PASSES = ` Or run \`${COMMAND}\`, and the chain passes over each new file in sub, your own among them, in every work item of the repository.`;
 
   it.each([
-    ["sub/x.o", " It stands in the submodule sub: commit it there."],
-    ["sub/in/x.o", " It stands in the submodule sub/in: commit it there, and then in each submodule around it, up to sub."],
+    ["sub/build/x.o", " It stands in the submodule sub: commit it there."],
+    ["sub/in/build/x.o", " It stands in the submodule sub/in: commit it there, and then in each submodule around it, up to sub."],
   ])("starts beside the new file %s of a submodule once the command its refusal names was run", async (path, commit) => {
     const { repo, refusal, runs, said } = await nested();
     put(repo, path);
