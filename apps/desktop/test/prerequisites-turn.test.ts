@@ -249,9 +249,8 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     symlinkSync("routing.md", issue);
     expect(await says()).toEqual([none, OPEN]);
     rmSync(issue);
-    // A file beside the folders and a folder with no `routing.md` name no branch.
-    write(worktree, "agentory/threads/note.md", routing("1-work", branch));
-    write(worktree, "agentory/threads/9-empty/issue.md", issueText(12));
+    // Only the `routing.md` of a folder itself names a branch, and no other file with its rows.
+    for (const path of ["note.md", "9-empty/issue.md", "9-empty/notes/routing.md"]) write(worktree, `agentory/threads/${path}`, routing("9-empty", branch));
     git(worktree, "add", "--all", "--", "agentory");
     git(worktree, "commit", "--quiet", "-m", "docs: no issue");
     git(repo, "worktree", "remove", "--force", worktree);
