@@ -168,11 +168,16 @@ describe("a delegated merge and the person's read of a heavy decision (#548)", (
     await second.until(() => (merges(w).length === 1 ? true : undefined));
   });
 
-  it("carries no wait for the person where a step alone holds it, or where a check still runs over an unread decision (S20)", async () => {
+  it("waits for the person on a step left for them until they mark it taken, and carries no wait where a check still runs over an unread decision (S20; #2016, S1, S4)", async () => {
     const w = await holding([], true);
     w.gh.unset("running-1");
     await readAgain(w.c);
-    expect([line(w.c, w).held, line(w.c, w).personHold, line(w.c, w).why === "merge", merges(w)]).toEqual([heavyUnreadSays({ heavy: 0, steps: 1 }), undefined, false, []]);
+    expect([line(w.c, w).held, line(w.c, w).personHold, line(w.c, w).is, line(w.c, w).why, merges(w)]).toEqual([heavyUnreadSays({ heavy: 0, steps: 1 }), "step", "waiting", "merge", []]);
+    // GitHub is asked no more, so the lists that follow the mark alone end the wait.
+    w.gh.set("view-held-1");
+    expect(await w.c.asked({ type: "markStepTaken", requestId: 1, workItemId: w.first.id, stepId: 1 })).toMatchObject({ type: "done" });
+    await w.c.until(() => (line(w.c, w).personHold === undefined ? true : undefined));
+    expect(line(w.c, w).why).not.toBe("merge");
     const running = await holding(["The drafts go to a file."]);
     await readAgain(running.c);
     expect([line(running.c, running).personHold, line(running.c, running).why, merges(running)]).toEqual([undefined, "checks", []]);

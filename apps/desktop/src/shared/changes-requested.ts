@@ -57,3 +57,19 @@ export function authorsSaid(authors: readonly (string | null)[]): string {
   const last = names.at(-1) ?? "";
   return names.length < 2 ? last : `${names.slice(0, -1).join(", ")} and ${last}`;
 }
+
+/**
+ * What the line's second row says, and the notification of a request a bot wrote
+ * (`merge-left.ts#mergeLeftNotifications`), where the merge the person delegated waits
+ * for changes a reviewer requested (`changes`), `authors` being the logins
+ * its pull request names (`PullRequest.changesHold`), oldest first: the
+ * oldest request's author and how many more people requested, as in "The
+ * merge waits for the changes dana requested (and 2 more people)". An
+ * author GitHub gives none for counts as one person, and is named "a deleted
+ * account" (`NO_LOGIN`).
+ */
+export function changesSays(authors: readonly (string | null)[]): string {
+  const first = authors[0] ?? null;
+  const others = new Set(authors.filter((author) => author !== first)).size;
+  return `The merge waits for the changes ${first ?? NO_LOGIN} requested${others > 0 ? ` (and ${String(others)} more ${others === 1 ? "person" : "people"})` : ""}`;
+}

@@ -8,7 +8,7 @@
 // nothing of it.
 import type { Decision, HeavyRead, LeftStep, Unread } from "../shared/protocol-decisions";
 import type { PullRequest } from "../shared/protocol-github";
-import { isFindingStep } from "../shared/finding-step";
+import { holdingStep } from "../shared/finding-step";
 import { heavyUnread, refusedLines } from "../shared/heavy-decision";
 import { recordHoldOf } from "./chain/says";
 import { type AsideWords, type SetAside, StateFile, asideSays } from "./state-file";
@@ -120,6 +120,6 @@ export class HeavyReads {
 export function holdShown(pullRequest: PullRequest | null, { decisions, steps, unread }: { decisions: readonly Decision[]; steps: readonly LeftStep[]; unread: readonly Unread[] }): PullRequest | null {
   if (pullRequest?.recordHold === undefined) return pullRequest;
   const { personHold: _, held: __, heldForPerson: ___, recordHold, ...rest } = pullRequest;
-  const left = steps.filter((step) => step.state === "left" && !isFindingStep(step)).length;
+  const left = steps.filter(holdingStep).length;
   return { ...rest, ...recordHoldOf({ ...recordHold, heavy: decisions.filter(heavyUnread).length, steps: left + (recordHold.marked ?? 0), refused: refusedLines(unread) }) };
 }

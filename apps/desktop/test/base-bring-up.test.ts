@@ -38,7 +38,7 @@ describe("what a merge held on the base's tip owes", () => {
   it("owes the merge of a base git cannot merge alone where the work item's chain hands it to the crafter, with the tip's sentence until it is made, as a merge git can make (#920's A1, A9)", () => {
     expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] }, hands: true }))).toEqual({ merges: true, held: TIP });
     // The hand-over reads nothing past the conflict: a base the clone holds, or one whose fetch failed, gives no test at all.
-    expect(bringUpOf(reads({ test: null, local: true, hands: true }))).toEqual({ merges: false, held: `${TIP} ${localBaseSays("release/x")}`, heldForPerson: true });
+    expect(bringUpOf(reads({ test: null, local: true, hands: true }))).toEqual({ merges: false, held: `${TIP} ${localBaseSays("release/x")}`, personHold: "local", heldForPerson: true });
   });
 
   it("owes no merge git cannot make alone while the chain that hands it to the crafter rests on its usage limit, and says that the merge goes to the crafter once the limit lets the chain go on, with each path in conflict where git names one; a merge git can make, and one the chain hands to nobody, are owed as they are with no such rest (#1738's A1, A4, H1)", () => {
@@ -58,7 +58,7 @@ describe("what a merge held on the base's tip owes", () => {
   it("gives the tip's sentence, then why Owlery merges nothing, where the base is a branch of the clone or its fetch failed, with git's reason (A6)", () => {
     expect(localBaseSays("release/x")).toBe("The work item's base release/x is a branch of this clone, which Owlery does not move, so Owlery merges nothing into the branch.");
     expect(fetchFailedSays("release/x", "fatal: could not read from remote repository.")).toBe("Owlery merges nothing into the branch, since its fetch of release/x failed: fatal: could not read from remote repository.");
-    expect(bringUpOf(reads({ local: true, test: null }))).toEqual({ merges: false, held: `${TIP} ${localBaseSays("release/x")}`, heldForPerson: true });
+    expect(bringUpOf(reads({ local: true, test: null }))).toEqual({ merges: false, held: `${TIP} ${localBaseSays("release/x")}`, personHold: "local", heldForPerson: true });
     expect(bringUpOf(reads({ fetchFailed: "origin did not answer in 10 seconds", test: null }))).toEqual({ merges: false, held: `${TIP} ${fetchFailedSays("release/x", "origin did not answer in 10 seconds")}` });
   });
 

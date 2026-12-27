@@ -148,8 +148,28 @@ describe("the watch's merge of a delegated pull request", () => {
     w.c.send({ type: "readLists", requestId: 7 });
     const says = "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you.";
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
-    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", failure: null, heldForPerson: true });
+    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", failure: null, personHold: "folder", heldForPerson: true });
+    expect(w.c.workItem(w.first.id)?.state).toMatchObject({ is: "waiting", why: "merge" });
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
+  });
+
+  it("waits for the person at a draft and at another base, and asks the merge at the first read after they made it ready or gave it the base they chose (#2016, S1, S4)", async () => {
+    const w = await watching((gh) => {
+      gh.set("draft-1");
+      gh.set("base-2", "release/y");
+    });
+    const line = (id: number) => [w.c.workItem(id)?.pullRequest?.personHold, w.c.workItem(id)?.pullRequest?.heldForPerson, w.c.workItem(id)?.state?.is, w.c.workItem(id)?.state?.why];
+    for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.state?.why === "merge" ? true : undefined));
+    expect([line(w.first.id), line(w.second.id)]).toEqual([["draft", true, "waiting", "merge"], ["into", true, "waiting", "merge"]]);
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
+    for (const [flag, { id }] of [["draft-1", w.first], ["base-2", w.second]] as const) {
+      w.gh.unset(flag);
+      // The first merge moves GitHub's base, which holds the second on its tip, so the count of the commits it lacks stands at none.
+      w.gh.set("behind", "0");
+      w.c.send({ type: "readLists", requestId: id });
+      await w.c.until(() => (w.c.workItem(id)?.pullRequest?.state === "merged" ? true : undefined));
+      expect(line(id)).toEqual([undefined, undefined, "finished", "merged"]);
+    }
   });
 
   it("holds the merge with a sentence that names the base where the rules on it do not read, and a press of Merge is refused with that sentence (A2)", async () => {

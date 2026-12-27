@@ -673,7 +673,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect((await first.chain(a.id, "stopped")).says).toMatch(/^The pull request stage failed: no gh stands on the PATH/u);
     const at = head(a.worktree);
     first.socket.close();
-    // A pane's session pushed the branch and opened the pull request. With two remotes, neither named origin, and the base on neither, github.ts#pushTarget throws, and every other arm of the merge passes: a cleared head into release/x, every check passed.
+    // A pane's session pushed the branch and opened the pull request. With two remotes, neither named origin, and the base on neither, github.ts#pushTarget names none, and every other arm of the merge passes: a cleared head into release/x, every check passed.
     git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
     git(stood.made.repo, "remote", "rename", "origin", "fork");
     git(stood.made.repo, "remote", "add", "mirror", join(stood.made.base, "mirror.git"));
@@ -686,8 +686,9 @@ describe("the pull request stage of a work item's chain", () => {
     const views = (): number => stood.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
     await c.until(() => (views() >= 3 ? true : undefined));
     expect(merges(stood.gh)).toEqual([]);
-    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", base: "release/x" });
-    expect(c.workItem(a.id)?.pullRequest?.held ?? null).toBeNull();
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", base: "release/x", personHold: "local", heldForPerson: true });
+    expect(c.workItem(a.id)?.pullRequest?.held).toMatch(/^Owlery cannot tell how GitHub names the base the person chose the merge into, as the clone has the remotes fork and mirror, none of them named origin/u);
+    expect(c.workItem(a.id)?.state).toMatchObject({ is: "waiting", why: "merge" });
   });
 
   it("keeps on the pull request the hold of a merge GitHub refused across the watch's reads, asks that merge once with --match-head-commit at the head, asks it again once the checks changed, and clears the hold once it went through (scenario 9)", async () => {

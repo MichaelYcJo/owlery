@@ -10,7 +10,7 @@
 // passed as a function it calls after that check, so a read the subject
 // skipped stays skipped. None of them calls git or `gh`, stores, logs or
 // sends a message: the subject keeps each of those acts, and their order.
-import { isFindingStep } from "../shared/finding-step";
+import { holdingStep, isFindingStep } from "../shared/finding-step";
 import { heavyUnread, refusedLines } from "../shared/heavy-decision";
 import type { Decision, HeavyRead, LeftStep, Unread } from "../shared/protocol-decisions";
 import type { PersonHold, PullRequest, RecordHold } from "../shared/protocol-github";
@@ -222,7 +222,7 @@ export function fileHere(text: string | null, refused: boolean): HeadBeside["fil
 export function unreadBeforeMerge(given: UnreadReads): UnreadCounts {
   const here = readDecisionRecord(given.text ?? "");
   const head = readDecisionRecord(given.committed ?? "");
-  const holding = (given.read?.steps ?? []).filter((step) => step.state === "left" && !isFindingStep(step)).length;
+  const holding = (given.read?.steps ?? []).filter(holdingStep).length;
   const findings = new Set(here.steps.filter(isFindingStep).map((step) => step.id));
   const marked = given.text === null ? 0 : owedWords(given.committed, given.text).taken.filter((id) => !findings.has(id)).length;
   const refused = refusedLines(given.read?.unread ?? []);
@@ -232,7 +232,7 @@ export function unreadBeforeMerge(given: UnreadReads): UnreadCounts {
   // Only a decision the daemon's own read gives the lists is counted there, and shown to the person there.
   const shown = (read: HeavyRead): boolean => (given.read?.decisions ?? []).some(({ id, says, heavy, state }) => state === "decided" && id === read.id && says === read.says && heavy === read.heavy);
   const alone = weighed.filter((read) => !undone.has(read.id) && !given.holds(read) && !shown(read)).length;
-  const lost = head.steps.filter((step) => step.state === "left" && !isFindingStep(step) && !here.steps.some(({ id }) => id === step.id && !findings.has(id))).length;
+  const lost = head.steps.filter((step) => holdingStep(step) && !here.steps.some(({ id }) => id === step.id && !findings.has(id))).length;
   const unread = head.refusals.length + head.notices.length;
   return {
     heavy: (given.read?.decisions ?? []).filter(heavyUnread).length,
@@ -251,7 +251,7 @@ export interface MergeAsk extends Pick<OpenAfter, "personHold"> {
   unread?: MergeCall;
 }
 
-/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null, and with the version of the release that holds the merge, `release`, only where one does, and `personHold` only where the hold is that of a call GitHub did not make (`merge-end.ts#openAfter`) or that of an unread heavy decision or of what of the record was not read, `heldForPerson` only where a person's act alone ends the hold, with `recordHold` where the record holds the merge; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */
+/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null, and with the version of the release that holds the merge, `release`, only where one does, and `personHold` only where the line waits for the person on the hold (`PersonHold`), a call GitHub did not make among them (`merge-end.ts#openAfter`), `heldForPerson` only where a person's act alone ends the hold, with `recordHold` where the record holds the merge; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */
 export type MergeTurn = { holds: string | null; release?: string; personHold?: PersonHold; heldForPerson?: true; recordHold?: RecordHold } | { reads: string };
 
 /** Whether a merge of the pull request at `url` whose end no read has said still holds the merges into its base, from the work item as the store holds it (`merge-turns.ts#UnreadMerge.stands`): it stands listed and not archived, and does not store that pull request merged or closed. */

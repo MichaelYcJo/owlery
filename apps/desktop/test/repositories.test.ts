@@ -397,7 +397,7 @@ describe("RepositoryStore", () => {
       store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", recordHold: kept } });
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest?.recordHold).toEqual(kept);
     }
-    for (const personHold of ["base", "read", "record", "call"] as const) {
+    for (const personHold of ["base", "read", "record", "step", "into", "draft", "local", "method", "folder", "call"] as const) {
       expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold } })).toBe(true);
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });
     }

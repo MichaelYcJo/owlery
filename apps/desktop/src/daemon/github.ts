@@ -47,6 +47,7 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
 import { isFindingStep } from "../shared/finding-step";
+import { isPersonHold } from "../shared/merge-left";
 import { INSPECTION_CHECK, type MergeState, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
 import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
@@ -285,6 +286,9 @@ export function ghEnvironment(env: Record<string, string>): Record<string, strin
 // ---------------------------------------------------------------------------
 // Where the branch goes.
 
+/** That git names no one remote a work item's branch goes to, which only a person changes (`pushTarget`). */
+export class NoRemoteNamed extends Error {}
+
 /**
  * The remote a work item's branch is pushed to, and the base its pull
  * request is opened against, as GitHub names a branch. Where the base branch
@@ -292,26 +296,32 @@ export function ghEnvironment(env: Record<string, string>): Record<string, strin
  * remote is that branch's and the base is its name there. Otherwise the base
  * is the local branch's name, or null where the work item has no base
  * branch, and the remote is the clone's one remote, or `origin` among
- * several. It throws, with the second half of a sentence, where none of
- * those names a remote.
+ * several. It throws, with the second half of a sentence, a `NoRemoteNamed`
+ * where none of those names a remote, and another error where git did not list
+ * the remotes.
  */
 export async function pushTarget(worktree: string, baseBranch: string | null): Promise<{ remote: string; base: string | null }> {
   if (baseBranch !== null && (await baseRef(worktree, baseBranch)) !== `refs/heads/${baseBranch}`) {
     const from = await remoteOf(worktree, baseBranch);
     if (from !== null) return { remote: from.remote, base: from.branch };
   }
-  const names = (await gitOut(worktree, ["remote"])).split("\n").filter((name) => name !== "").sort();
+  const listed = await gitRun(worktree, ["remote"]);
+  if (listed.code !== 0) throw new Error("git did not list the clone's remotes");
+  const names = listed.out.split("\n").filter((name) => name !== "").sort();
   const [only] = names;
   if (names.length === 1 && only !== undefined) return { remote: only, base: baseBranch };
   if (names.includes("origin")) return { remote: "origin", base: baseBranch };
-  if (names.length === 0) throw new Error("the clone has no remote to push the branch to");
+  if (names.length === 0) throw new NoRemoteNamed("the clone has no remote to push the branch to");
   const base = baseBranch === null ? "the work item has no base branch" : `the work item's base branch ${baseBranch} is on none of them`;
-  throw new Error(`the clone has the remotes ${joined(names)}, none of them named origin, and ${base}, so Owlery cannot tell which to push to`);
+  throw new NoRemoteNamed(`the clone has the remotes ${joined(names)}, none of them named origin, and ${base}, so Owlery cannot tell which to push to`);
 }
+
+/** Git's run with the arguments in a folder, with no prompt. */
+const gitRun = (cwd: string, args: readonly string[]): ReturnType<typeof runProcess> => runProcess("git", args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>, limitMs: GITHUB_LIMIT_MS });
 
 /** What git prints for the arguments in a folder, or the empty text where it fails. */
 async function gitOut(cwd: string, args: readonly string[]): Promise<string> {
-  const ended = await runProcess("git", args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>, limitMs: GITHUB_LIMIT_MS });
+  const ended = await gitRun(cwd, args);
   return ended.code === 0 ? ended.out : "";
 }
 
@@ -892,5 +902,5 @@ export function isPullRequest(value: unknown): value is PullRequest {
 /** Only the fields of a pull request, each check with its start where it holds one, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, which release holds it, whether the hold is the person's, whether only a person's act ends it, what the store keeps of a hold on the record, what GitHub says of the merge, the events, the newest run of `INSPECTION_CHECK`, the check that runs the suite and the merge commit only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
   const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, releaseHold, personHold, heldForPerson, recordHold, failedChecks, inspectionCheck, testRunner, mergeCommit, comments } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(typeof releaseHold === "string" ? { releaseHold } : {}), ...(personHold === "call" || personHold === "base" || personHold === "read" || personHold === "record" ? { personHold } : {}), ...(heldForPerson === true ? { heldForPerson } : {}), ...(recordHold === undefined ? {} : { recordHold: { ...recordHold } }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(testRunner === undefined ? {} : { testRunner: { name: testRunner.name, state: testRunner.state } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(typeof releaseHold === "string" ? { releaseHold } : {}), ...(isPersonHold(personHold) ? { personHold } : {}), ...(heldForPerson === true ? { heldForPerson } : {}), ...(recordHold === undefined ? {} : { recordHold: { ...recordHold } }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(testRunner === undefined ? {} : { testRunner: { name: testRunner.name, state: testRunner.state } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
 }

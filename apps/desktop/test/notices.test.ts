@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import { type Compared, keptLists, type NoticeLists, noticesBetween, opensText, readOpens } from "../src/shared/notices";
 import type { Chain } from "../src/shared/protocol-chain";
-import type { Question } from "../src/shared/protocol-decisions";
-import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
+import type { Decision, Question } from "../src/shared/protocol-decisions";
+import type { CommentEvent, PersonHold, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, PROJECT, session } from "./view-fixtures";
 
@@ -110,6 +110,19 @@ describe("the comparison of two lists (#1266, N2)", () => {
 });
 
 describe("what is kept of lists until the next ones (#1266)", () => {
+  it("tells of a hold on the record once where a check between took it away, from what is kept as from the lists themselves (#2016, S3)", () => {
+    const step = { id: 4, does: "Publish the page.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter", state: "left" as const };
+    const decision: Decision = { id: 2, kind: "chosen", says: "The drafts go to a file.", grounds: "None.", by: "crafter", state: "decided", reversal: null, landed: null, since: null, heavy: "It moves every draft.", read: false };
+    const holds: [PersonHold, Partial<WorkItem>][] = [["step", { steps: [{ ...step, id: 3, state: "taken" }, step] }], ["read", { decisions: [decision] }], ["record", { unread: [{ line: 3, why: "No line." }] }]];
+    for (const [personHold, record] of holds) {
+      const open = lists({ workItems: [of(1, { ...record, pullRequest: PULL_REQUEST })] });
+      const held = lists({ workItems: [of(1, { ...record, pullRequest: { ...PULL_REQUEST, personHold, held: "Held." } })] });
+      const mergesLeftTold = new Map<number, string>();
+      const run = [open, held, held, open, held].map((now, at, all) => (at === 0 ? [] : told(keptLists(all[at - 1]!), now, { mergesLeftTold })));
+      expect(run.map((notices) => notices.length), personHold).toEqual([0, 1, 0, 0, 0]);
+    }
+  });
+
   /** A comparison with what is kept of the lists before gives what one with the lists themselves gives, and tells of nothing against the same lists. */
   const alike = (before: NoticeLists, now: NoticeLists): void => {
     expect(told(keptLists(before), now)).toEqual(told(before, now));

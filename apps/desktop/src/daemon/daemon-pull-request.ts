@@ -59,7 +59,7 @@ import type { PublishDraftDoes } from "./daemon-publish-draft";
 import type { ReleasesDoes } from "./daemon-releases";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, NoRemoteNamed, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import type { MergeHold } from "./release-hold";
 import { PullRequestFind, branchRefs, listOpen, lookedFor, pushedAs } from "./pull-request-find";
 import { askMerge } from "./merge-ask";
@@ -83,6 +83,12 @@ import { fileAt, holdsCommit, worktreeHead } from "./commit-reads";
 
 /** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
 const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
+
+/** The chosen base of a merge where git names no remote to tell its name on GitHub by, as `mergeOwed` takes it. Every other failure is thrown on. */
+function unnamedBase(error: unknown): { chosenBase: null; unnamedBase: string } {
+  if (error instanceof NoRemoteNamed) return { chosenBase: null, unnamedBase: error.message };
+  throw error;
+}
 
 /** The options of the daemon the pull request reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface PullRequestOptions {
@@ -698,17 +704,16 @@ export class PullRequestSubject {
    * in the worktree, the head moved or the merge waits; and
    * in `changesHold` whose request for changes held it, only where one did,
    * in `releaseHold` the version of the release that held it, only where one did, and
-   * `read` in `personHold` where a heavy decision the person has not read held it, or `record` where a line of the record that was not read did, or what the head's record holds and the worktree does not show, and in `recordHold` what the lists need to say such a hold anew; and
+   * in `personHold` which hold the line waits for the person on (`PersonHold`), only where one is, and in `recordHold` what the lists need to say such a hold anew; and
    * `heldForPerson` where only a person's act ends the hold (`PullRequest.heldForPerson`), what a cut stage left and the folder that is gone among them. A read of git that
-   * fails is logged, and the pull request is not merged, as where
-   * `pushTarget` names no remote.
+   * fails is logged, and the pull request is not merged.
    */
   private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, testRunner: BaseTestRunner, cli: GitHubCli, turn: MergeTurn | undefined): Promise<PullRequest> {
     if (item.branch === null || viewed.state !== "open") return read;
     // The sentence stands under a draft, one no inspection cleared and one whose branch is gone too, so it says whose the merge is and not that the pull request can merge.
     if (!existsSync(item.worktree)) {
       await this.bringUp.onRead(item.id, { given: false });
-      return { ...read, held: "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you.", heldForPerson: true };
+      return { ...read, held: "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you.", ...(mergeChosen(item) ? { personHold: "folder" as const } : {}), heldForPerson: true };
     }
     let head: string | null;
     let given: Omit<MergeAsked, keyof MergeStands | "reads">;
@@ -726,10 +731,10 @@ export class PullRequestSubject {
       }
       // The inspection is the one the merge's own commit holds, whatever the worktree still names.
       const place = recorded === null ? null : { folder: item.worktree, directory: join(item.worktree, recorded.directory) };
-      const [inspection, facts, chosenBase] = await Promise.all([this.inspectionOf(item, head, place), repositoryFacts(cli).catch(() => null), mergeChosen(item) ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null]);
+      const [inspection, facts, target] = await Promise.all([this.inspectionOf(item, head, place), repositoryFacts(cli).catch(() => null), mergeChosen(item) ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => ({ chosenBase: base }), unnamedBase) : { chosenBase: null }]);
       // Git throws at a commit the clone does not hold, which is one made elsewhere.
       const ahead = viewed.head === head || (await holdsCommit(repository.folder, head, viewed.head).catch(() => false));
-      given = { merge: rows.merge, destination: rows.destination, chosenBase, pullRequest: viewed, head, ahead, pushed: read.pushed, inspection, testRunner, facts };
+      given = { merge: rows.merge, destination: rows.destination, ...target, pullRequest: viewed, head, ahead, pushed: read.pushed, inspection, testRunner, facts };
       owed = mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, recorded), reads: null });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);

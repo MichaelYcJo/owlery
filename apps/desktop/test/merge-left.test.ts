@@ -3,9 +3,9 @@
 // #1641's M12), from two lists of the daemon: one for one refusal. The words
 // of the line stand in `view-line-state.test.ts`.
 import { describe, expect, it } from "vitest";
-import { mergeLeftNotifications } from "../src/shared/merge-left";
+import { mergeLeftNotifications, mergeLeftSays } from "../src/shared/merge-left";
 import type { Decision } from "../src/shared/protocol-decisions";
-import type { PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LOGIN, SEARCH } from "./view-fixtures";
 
@@ -66,6 +66,39 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     const refused = (line: number, why: string) => on({ personHold: "record", held: "Mend it." }, { unread: [{ line, why }] });
     const says = { ...CALL_SAYS, body: "The merge waits for you to put the work item's records right" };
     expect(run(OPEN, refused(9, "No line."), refused(12, "No line."), OPEN, refused(12, "No line."), OPEN, refused(12, "A fence."))).toEqual([[says], [], [], [], [], [says]]);
+  });
+
+  it.each(["into", "draft", "local", "method", "folder"] as const)("is raised once for the hold %s, whatever the head, over a push, a check, and the hold gone and back, and again only for another reason (#2016, S3)", (personHold) => {
+    const holds = (head: string) => on({ personHold, heldForPerson: true, held: "A hold.", head });
+    const [first, pushed] = [holds(HEAD), holds("9".repeat(40))];
+    const says = { ...CALL_SAYS, body: mergeLeftSays(first.pullRequest) };
+    expect(run(OPEN, first, first, pushed, on({ checks: "pending" }), pushed, OPEN, first)).toEqual([[says], [], [], [], [], [], []]);
+    expect(run(OPEN, first, BASE, first)).toEqual([[says], [BASE_SAYS], [says]]);
+    // A daemon that starts again holds it in its first lists.
+    expect(run(first, first, OPEN, pushed)).toEqual([[], [], []]);
+    // Another pull request of the work item is another.
+    expect(run(OPEN, first, on({ personHold, held: "A hold.", url: "https://github.com/o/r/pull/13" }))).toEqual([[says], [says]]);
+  });
+
+  it("is raised once for a step left for the person, over a push and a check, and again for one left after they took it (#2016, S3)", () => {
+    const step = (id: number, state: "left" | "taken" = "left") => ({ id, does: `Publish page ${String(id)}.`, how: "By hand.", grounds: "It leaves the machine.", by: "crafter", state });
+    const holds = (head: string, ...steps: ReturnType<typeof step>[]) => on({ personHold: "step", held: "Take it.", head }, { steps });
+    const says = { ...CALL_SAYS, body: "A step left for you holds the merge" };
+    const pushed = "9".repeat(40);
+    expect(run(OPEN, holds(HEAD, step(1)), holds(HEAD, step(1), step(2)), on({ checks: "pending", head: pushed }, { steps: [step(1), step(2)] }), holds(pushed, step(1), step(2)), holds(pushed, step(1, "taken"), step(2)))).toEqual([[says], [], [], [], []]);
+    expect(run(OPEN, holds(HEAD, step(1)), on({}, { steps: [step(1, "taken")] }), holds(pushed, step(1, "taken"), step(2)))).toEqual([[says], [], [says]]);
+  });
+
+  it("is raised once for a request for changes a bot wrote, with the line's words, once the events hold it, and for none a person wrote, which is told as writing (#2016, S20)", () => {
+    const review = (id: number, author: string, bot: boolean): CommentEvent => ({ kind: "review", id, author, bot, review: "changes-requested", place: null, url: `https://github.com/o/r/pull/12#r${String(id)}`, written: "2026-12-26T10:00:00Z", since: 5, words: true, taken: null });
+    const asked = (authors: (string | null)[], comments: CommentEvent[], head = HEAD) => on({ changesHold: authors, held: "Changes.", comments, head });
+    const says = { ...CALL_SAYS, body: "The merge waits for the changes checker requested" };
+    const first = asked(["checker"], [review(1, "checker", true)]);
+    expect(run(OPEN, asked(["checker"], []), first, first, asked(["checker"], [review(1, "checker", true)], "9".repeat(40)), OPEN, first)).toEqual([[], [says], [], [], [], []]);
+    // A later request of the bot's is another, at the same head too.
+    expect(run(first, asked(["checker"], [review(1, "checker", true), review(4, "checker", true)]))).toEqual([[says]]);
+    // A person's, a bot's that holds nothing, and a bot's comment are told by none here.
+    expect(run(OPEN, asked(["dana"], [review(1, "dana", false), review(2, "checker", true)]), on({ comments: [review(2, "checker", true)] }), asked(["checker"], [{ ...review(3, "checker", true), review: "commented" }]))).toEqual([[], [], []]);
   });
 
   it("is not raised for a muted work item, for the one in front of a focused window, whose refusal then counts as told, nor for a pull request that is not open or that a daemon of an earlier build sent", () => {

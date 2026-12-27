@@ -352,9 +352,9 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const failed = await onTip(w);
     expect([failed.merges, failed.held.startsWith(`${TIP} Owlery merges nothing into the branch, since its fetch of ${BASE} failed: fatal: `)]).toEqual([false, true]);
     git(w.made.repo, "branch", "local-base", "main");
-    expect(await onTip(w, "local-base")).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}`, heldForPerson: true });
+    expect(await onTip(w, "local-base")).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}`, personHold: "local", heldForPerson: true });
     // A failed fetch is tried again at the next read, and a base the clone holds no branch of is fetched by nobody (#2017, round 2).
-    expect([failed.heldForPerson, await onTip(w, "origin/nowhere")]).toEqual([undefined, { merges: false, held: `${TIP} ${fetchFailedSays(BASE, "the clone has no branch origin/nowhere")}`, heldForPerson: true }]);
+    expect([failed.heldForPerson, await onTip(w, "origin/nowhere")]).toEqual([undefined, { merges: false, held: `${TIP} ${fetchFailedSays(BASE, "the clone has no branch origin/nowhere")}`, personHold: "local", heldForPerson: true }]);
     expect(started).toEqual([]);
   });
 

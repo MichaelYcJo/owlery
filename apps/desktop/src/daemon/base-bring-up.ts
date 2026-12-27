@@ -40,8 +40,11 @@ export interface TipReads {
   rests: boolean;
 }
 
-/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; the sentence the pull request carries in `held` meanwhile; and `personHold` only where that sentence is one the person ends (`PullRequest.personHold`), and `heldForPerson` only where nothing merges the base until a person acts and the line does not say so (`PullRequest.heldForPerson`). */
-export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base">; heldForPerson?: true };
+/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; the sentence the pull request carries in `held` meanwhile; and `personHold` only where that sentence is one the person ends (`PullRequest.personHold`), and `heldForPerson` only where nothing merges the base until a person acts, but for a conflict of the base (`PullRequest.heldForPerson`). */
+export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base" | "local">; heldForPerson?: true };
+
+/** What marks a hold on a base Owlery cannot follow on GitHub, one that is a branch of this clone or that the clone holds no branch of, for the line and for a build that waits. */
+export const LOCAL_BASE = { personHold: "local", heldForPerson: true } as const satisfies Partial<BringUp>;
 
 /** What the two sentences of a merge of the base git cannot make alone open with, naming the base and each path in conflict, where git names one. */
 function stopsInConflict(base: string, paths: readonly string[]): string {
@@ -299,7 +302,7 @@ export class BaseTurns {
  * account's usage limit, whose merge waits for the limit with
  * `limitHoldsSays` (#1738); the test
  * gave no answer; the base is a local branch, which only a person moves
- * (`heldForPerson`), or its fetch failed, each after the tip's sentence; the clone's ref of the base holds no commit the head
+ * (`LOCAL_BASE`), or its fetch failed, each after the tip's sentence; the clone's ref of the base holds no commit the head
  * lacks, with the tip's sentence alone; and otherwise the merge, with the
  * tip's sentence until it is made. Where the test was not asked and none of
  * the others holds, nothing is merged.
@@ -312,7 +315,7 @@ export function bringUpOf(reads: TipReads): BringUp {
     return reads.rests ? { merges: false, held: limitHoldsSays(base, test.paths) } : { merges: true, held: tipSays };
   }
   if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why) };
-  if (reads.local) return { merges: false, held: `${tipSays} ${localBaseSays(base)}`, heldForPerson: true };
+  if (reads.local) return { merges: false, held: `${tipSays} ${localBaseSays(base)}`, ...LOCAL_BASE };
   if (reads.fetchFailed !== null) return { merges: false, held: `${tipSays} ${fetchFailedSays(base, reads.fetchFailed)}` };
   return { merges: reads.lacks && test?.merges === true, held: tipSays };
 }

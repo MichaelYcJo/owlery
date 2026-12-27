@@ -307,7 +307,7 @@ describe("where the bring-up adds the listing's sentence", () => {
     expect(await onTip(8, w.clash)).toEqual({ merges: true, held: `${TIP} ${LISTED}` });
     expect(await onTip(8, w.clash)).toEqual({ merges: false, held: `${conflictSays(BASE, ["other.txt"])} ${LISTED}`, personHold: "base" });
     expect(listed).toEqual(Array.from({ length: 8 }, () => [w.repo, BASE, w.moved]));
-    expect(await onTip(6, w.work, BASE)).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}`, heldForPerson: true });
+    expect(await onTip(6, w.work, BASE)).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}`, personHold: "local", heldForPerson: true });
     git(w.repo, "remote", "set-url", "origin", join(w.base, "gone"));
     const failed = await onTip(7, w.work);
     expect([failed.merges, failed.held.startsWith(`${TIP} Owlery merges nothing into the branch, since its fetch of ${BASE} failed: `), failed.held.endsWith(LISTED)]).toEqual([false, true, false]);

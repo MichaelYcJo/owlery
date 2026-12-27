@@ -35,7 +35,7 @@
 // the store itself. The root (`daemon.ts#Daemon`) builds it once, and passes
 // it by name the acts of other subjects it calls (`BringUpUses`).
 import type { PullRequest } from "../shared/protocol-github";
-import { BaseTurns, type BringUp, CHECKS_LIMIT_MS, type HolderFound, type HolderReads, NO_READS, type PassedWhy, type StageReads, type TipReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictHold, heldWith, holderRead, takesAtStage, turnFreed } from "./base-bring-up";
+import { BaseTurns, type BringUp, CHECKS_LIMIT_MS, LOCAL_BASE, type HolderFound, type HolderReads, NO_READS, type PassedWhy, type StageReads, type TipReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictHold, heldWith, holderRead, takesAtStage, turnFreed } from "./base-bring-up";
 import { commitNamed, holdsCommit } from "./commit-reads";
 import { type MergeTest, testMerge } from "./merge-tree";
 import { mergeChosen } from "./pull-request-watch";
@@ -132,7 +132,7 @@ export class BringUpSubject {
    * pull request's sentence in each of these, separated by one space, where
    * it says one. A base the clone holds no branch of, a start that was refused
    * and one made before at the same head and commit are marked as the person's
-   * (`BringUp.heldForPerson`), since no read changes the first and the last,
+   * (`BringUp.heldForPerson`), the first with the line's wait for it (`LOCAL_BASE`), since no read changes the first and the last,
    * and a refused start is marked until the next read tries it again.
    * Where no work item is named ahead and `unread` says that no
    * read has said what became of a merge Owlery asked for into the base
@@ -169,7 +169,7 @@ export class BringUpSubject {
     }
     const owed = bringUpOf({ base, tipSays, local, fetchFailed, lacks, test, hands, rests: restsOnLimit(this.workItem(item.id)?.chain) });
     // Nothing fetches a base the clone holds no branch of, so the next read finds none either.
-    if (commit === null) return this.leaves(item.id, ref === null ? { ...owed, heldForPerson: true } : owed);
+    if (commit === null) return this.leaves(item.id, ref === null ? { ...owed, ...LOCAL_BASE } : owed);
     const said = await this.listing(repository.folder, base, commit);
     const listed = (held: string): string => (said === null ? held : `${held} ${said}`);
     if (!owed.merges) return this.leaves(item.id, { ...owed, held: listed(owed.held) });
