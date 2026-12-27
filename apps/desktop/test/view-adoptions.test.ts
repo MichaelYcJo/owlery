@@ -111,6 +111,26 @@ describe("the dialog of a repository's shared workflows", () => {
   });
 });
 
+describe("a line of a shared workflow with characters a person cannot see (#2044 S6)", () => {
+  /** What the dialog shows of the one file the plan writes: each line's mark and text. */
+  const shown = (file: AdoptionPlan["files"][number]) => planWords({ offer: "update", address: ADDRESS, kind: "workflow", name: "careful" }, { ...PLAN, files: [file] }).files[0]?.lines?.map(({ mark, text }) => `${mark} ${text}`);
+  const PATH = "agentory/workflows/careful/crafter.md";
+
+  it("stands removed and added where the source differs from the copy by those characters alone, the added line with the sign, in a changed, an added and a removed file, and leaves the plan's text as the source has it", () => {
+    const hidden = "Read the diff.\u{E0072}\u{E006D}\nEnd.\n";
+    const file = { path: PATH, action: "change" as const, before: "Read the diff.\nEnd.\n", after: hidden };
+    expect(shown(file)).toEqual(["- Read the diff.", "+ Read the diff.⟨U+E0072 and 1 more⟩", "  End."]);
+    expect(file.after).toBe(hidden);
+    expect(shown({ path: PATH, action: "add", before: null, after: hidden })).toEqual(["+ Read the diff.⟨U+E0072 and 1 more⟩", "+ End."]);
+    expect(shown({ path: PATH, action: "remove", before: hidden, after: null })).toEqual(["- Read the diff.⟨U+E0072 and 1 more⟩", "- End."]);
+  });
+
+  it("signs a carriage return inside a line, and one that ends a line only where a change removes or adds the line", () => {
+    expect(shown({ path: PATH, action: "change", before: "one\ntwo\r\n", after: "one\r\ntwo\r\n" })).toEqual(["- one", "+ one⟨U+000D⟩", "  two"]);
+    expect(shown({ path: PATH, action: "add", before: null, after: "one\r\ntwo\r  three\r\n\n" })).toEqual(["+ one", "+ two⟨U+000D⟩  three", "+ "]);
+  });
+});
+
 describe("the plan of an adoption or an update in the dialog", () => {
   const ADOPT = { offer: "adopt" as const, address: ADDRESS, kind: "workflow" as const, name: "careful" };
   const UPDATE = { offer: "update" as const, address: ADDRESS, kind: "inspector" as const, name: "pair" };

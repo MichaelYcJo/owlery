@@ -758,9 +758,9 @@ describe("a work item's pull request", () => {
     expect([some, every, PASSED].map(said)).toEqual(["Checks passed, 2 skipped", "Checks skipped", "Checks passed"]);
     expect([some, every, PASSED].map((workItem) => pullRequestFacts(workItem)?.checks)).toEqual(["Checks passed, 2 skipped", "Checks skipped", "Checks passed"]);
     expect(pullRequestFacts(some)?.rows).toEqual([
-      { name: "unit", mark: "no-agent", words: "Skipped", link: "https://github.com/owner/project/runs/unit" },
-      { name: "app", mark: "no-agent", words: "Skipped", link: "https://github.com/owner/project/runs/app" },
-      { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link },
+      { name: "unit", check: "unit", mark: "no-agent", words: "Skipped", link: "https://github.com/owner/project/runs/unit" },
+      { name: "app", check: "app", mark: "no-agent", words: "Skipped", link: "https://github.com/owner/project/runs/app" },
+      { name: "inspection", check: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link },
     ]);
     // A skipped check beside a running or a failed one leaves the words of that result.
     expect(said(with_({ checks: "pending", list: [{ name: "build", state: "pending", link: null }, skipped("unit")], listCount: 2 }))).toBe("Checks running");
@@ -792,8 +792,8 @@ describe("a work item's pull request", () => {
       expect(pullRequestFacts(workItem)?.checks, words).toBe(words);
     }
     expect(pullRequestFacts(with_({ checks: "passed", list: [neutral("inspection"), INSPECTION_PASSED], listCount: 2 }))?.rows).toEqual([
-      { name: "inspection", mark: "no-agent", words: "Neutral", link: "https://github.com/owner/project/runs/inspection" },
-      { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link },
+      { name: "inspection", check: "inspection", mark: "no-agent", words: "Neutral", link: "https://github.com/owner/project/runs/inspection" },
+      { name: "inspection", check: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link },
     ]);
     // A neutral check beside a running or a failed one leaves the words of that result.
     expect(said(with_({ checks: "pending", list: [{ name: "build", state: "pending", link: null }, neutral("inspection")], listCount: 2 }))).toBe("Checks running");
@@ -801,9 +801,9 @@ describe("a work item's pull request", () => {
   });
 
   it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, why Owlery held a merge it was delegated, and why the last read failed", () => {
-    const passed = { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link };
+    const passed = { name: "inspection", check: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link };
     expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", held: "", failure: "", rewriteFailure: "" });
-    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", held: "", failure: "", rewriteFailure: "" });
+    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", check: "inspection", mark: "working", words: "Running", link: null }], foot: "", held: "", failure: "", rewriteFailure: "" });
     // The checks in the order the daemon keeps them, the failed ones first.
     expect(pullRequestFacts(FAILED)).toMatchObject({ checks: "2 checks failed", rows: [{ name: "build", mark: "failed", words: "Failed", link: BUILD_FAILED.link }, { name: "lint", mark: "failed", words: "Failed", link: null }, passed] });
     expect(pullRequestFacts(with_({ checks: "failed", list: [BUILD_FAILED, INSPECTION_PASSED], listCount: 2 }))?.checks).toBe("1 check failed");

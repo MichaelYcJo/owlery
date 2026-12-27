@@ -1,6 +1,8 @@
 // The record of the issue a work item was picked from: `issue.md` of the
 // work item's directory, written once at the work item's creation from what
-// `gh issue view` gave (`issues.ts#readPickedIssue`), and read by the daemon
+// `gh issue view` gave (`issues.ts#readPickedIssue`), its title, its body and
+// its comments with a sign in the place of what a person cannot see
+// (`shared/unseen-text.ts#seenText`), and read by the daemon
 // for the lists and by the inspector as what was asked. A Claude Code pane
 // of the work item is told where it stands (`issueRecordSays`). The record is the
 // issue as it stood when it was picked, and no later edit of the issue
@@ -16,6 +18,7 @@
 // (`stages-before-build.ts#recordIssue`) and reads the file.
 import { posix } from "node:path";
 import type { WorkItemIssue } from "../shared/protocol-github";
+import { SIGN_SAYS, gainsSign, seenText } from "../shared/unseen-text";
 import type { IssueComment, PickedIssue } from "./issues";
 import { ISSUE_BLOCK, assemble, field, read } from "./record-blocks";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
@@ -52,9 +55,9 @@ function byline(author: string | null, association: string | null, at: string): 
   return `${author ?? "ghost"}${association === null ? "" : ` (${association})`}, ${at}`;
 }
 
-/** One comment as the record holds it: a heading of who wrote it and when, then its text in its own fence. */
+/** One comment as the record holds it: a heading of who wrote it and when, then its text (`seenText`) in its own fence. */
 function commentText(comment: IssueComment): string {
-  return `### ${byline(comment.author, comment.association, comment.createdAt)}\n\n${fenced(comment.body)}`;
+  return `### ${byline(comment.author, comment.association, comment.createdAt)}\n\n${fenced(seenText(comment.body))}`;
 }
 
 /** The sentence the record ends with: how many comments were left out, those GitHub hides and those past the limit, and where they stand. */
@@ -64,9 +67,11 @@ function leftOutText(hidden: number, cut: number, limit: number, url: string): s
 }
 
 /**
- * The text of `issue.md` for the issue as `gh issue view` gave it, picked at
- * the time given in milliseconds: a heading of its number and title, the
- * `aicd` block, then `## Body` with its author and when it was opened, and
+ * The text of `issue.md` for the issue `gh issue view` gave, picked at
+ * the time given in milliseconds, its title, its body and each comment as
+ * `shared/unseen-text.ts#seenText` gives them: a heading of its number and
+ * title, the `aicd` block, the sentence `SIGN_SAYS` where the title, the body
+ * or a comment the record keeps gains a sign, then `## Body` with its author and when it was opened, and
  * the body in its fence, then `## Comments`, each comment GitHub does not
  * hide under a heading of its author, their association to the repository
  * and its time, in a fence of its own, and the sentence of what was left
@@ -75,11 +80,12 @@ function leftOutText(hidden: number, cut: number, limit: number, url: string): s
  * within `limit` bytes of UTF-8, the most of a record the daemon reads, and
  * the first that would take it past the limit is left out with every one
  * after it. The body is kept whole, which GitHub holds to 65,536 characters.
- * Every line end is written as `\n`.
+ * With a sign for every second character of it the record stays within the
+ * limit. Every line end is written as `\n`.
  */
 export function issueRecordText(issue: PickedIssue, pickedAt: number, limit: number = REPOSITORY_FILE_BYTES): string {
-  const title = oneLine(issue.title);
-  const head = [
+  const title = oneLine(seenText(issue.title));
+  const opening = [
     `# Issue #${String(issue.number)}: ${title}`,
     "",
     assemble(
@@ -92,11 +98,14 @@ export function issueRecordText(issue: PickedIssue, pickedAt: number, limit: num
       ],
       [ISSUE_BLOCK],
     ),
+    "",
+  ].join("\n");
+  const head = [
     "## Body",
     "",
     byline(issue.author, null, issue.createdAt),
     "",
-    fenced(issue.body),
+    fenced(seenText(issue.body)),
     "## Comments",
     "",
     "",
@@ -105,7 +114,10 @@ export function issueRecordText(issue: PickedIssue, pickedAt: number, limit: num
   const hidden = issue.comments.length - shown.length;
   const bytes = (text: string): number => Buffer.byteLength(text, "utf8");
   // The sentence is held at its longest, with every shown comment counted as cut, so a kept comment never pushes it past the limit.
-  const room = limit - bytes(head) - bytes(leftOutText(hidden, shown.length, limit, issue.url));
+  // So is the sentence of the signs, where the title, the body or any shown comment gains one.
+  const says = `${SIGN_SAYS}\n\n`;
+  const signed = gainsSign(issue.title) || gainsSign(issue.body);
+  const room = limit - bytes(opening) - bytes(head) - (signed || shown.some(({ body }) => gainsSign(body)) ? bytes(says) : 0) - bytes(leftOutText(hidden, shown.length, limit, issue.url));
   let used = 0;
   const kept: string[] = [];
   for (const comment of shown) {
@@ -114,7 +126,8 @@ export function issueRecordText(issue: PickedIssue, pickedAt: number, limit: num
     used += bytes(text);
     kept.push(text);
   }
-  return `${head}${kept.join("")}${leftOutText(hidden, shown.length - kept.length, limit, issue.url)}`;
+  const told = signed || shown.slice(0, kept.length).some(({ body }) => gainsSign(body));
+  return `${opening}${told ? says : ""}${head}${kept.join("")}${leftOutText(hidden, shown.length - kept.length, limit, issue.url)}`;
 }
 
 /**

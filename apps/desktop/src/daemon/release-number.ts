@@ -22,7 +22,7 @@ import { dayOf } from "./chain/routing";
 import { listedWords } from "./chain/says";
 import { type Kind, PROPOSED_NUMBER_BLOCK, type Spec } from "./record-blocks";
 import { type CloseFacts, type MergedPullRequest, closeOwed, codeSpan } from "./release-close";
-import { type Change, PROPOSAL_ISSUES, type Reading, bodyGiven, changesShown, issueReference, lastTagShown, versionOfAnswer } from "./release-proposal";
+import { type Change, PROPOSAL_ISSUES, type Reading, bodyGiven, changeOf, changesShown, lastTagShown, versionOfAnswer } from "./release-proposal";
 
 /**
  * Whether the release owes the judgment of its number (N1 to N3): it reads
@@ -46,19 +46,14 @@ export const TEXT_LEFT_OUT = `Owlery leaves this change's text out: the judgment
 /**
  * The set of changes of a close (H3): one change for each pull request
  * given, the release's own of those merged into its branch, in the order
- * they merged, with its reference `#<number>`, its title, no label, the
+ * they merged, as `release-proposal.ts#changeOf` gives one, with its
+ * reference `#<number>`, its title, no label, the
  * state `merged`, and as its text its description cut as
  * `release-proposal.ts#bodyGiven` cuts an issue's body; each change past
  * the `PROPOSAL_ISSUES`th holds `TEXT_LEFT_OUT` as its text.
  */
 export function closeChangesOf(merged: readonly Pick<MergedPullRequest, "number" | "title" | "body">[]): Change[] {
-  return merged.map(({ number, title, body }, at) => ({
-    reference: issueReference(number),
-    title,
-    labels: [],
-    state: "merged",
-    text: at < PROPOSAL_ISSUES ? bodyGiven(body, "the pull request's description") : TEXT_LEFT_OUT,
-  }));
+  return merged.map(({ number, title, body }, at) => changeOf({ number, title, labels: [], state: "merged", body }, at < PROPOSAL_ISSUES ? bodyGiven(body, "the pull request's description") : TEXT_LEFT_OUT));
 }
 
 /**
