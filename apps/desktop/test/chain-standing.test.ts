@@ -14,7 +14,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, buildAt, buildOwedAt, recordedBase, roundBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
+import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, buildAt, frameAt, recordedBase, roundBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
 import { INSPECTION_RULING_SUBJECT, VERDICT_SUBJECT } from "../src/daemon/chain/record-names";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { weighingDecided } from "../src/daemon/chain/should-weighing";
@@ -84,9 +84,9 @@ describe("the plan a crafter builds to, as the standing reads it (scenario 10 of
     expect(git(worktree, "status", "--porcelain")).toBe("");
   });
 
-  it("owes a build by `buildOwedAt` where the order owes one: with an open phase, and neither with no plan, with every phase closed nor once a round record stands (#927)", async () => {
+  it("owes a build by `frameAt` where the order owes one: with an open phase, and neither with no plan, with every phase closed nor once a round record stands (#927)", async () => {
     const { worktree, base, read } = crafted();
-    const owes = async () => [await buildOwedAt(worktree, join(worktree, DIRECTORY), head(worktree)), stepOwed(await read()).is === "build"];
+    const owes = async () => [(await frameAt(worktree, join(worktree, DIRECTORY), head(worktree))).buildOwed, stepOwed(await read()).is === "build"];
     const planned = async (status: string) => {
       write(worktree, `${DIRECTORY}/frame/plan.md`, planOf([status]));
       commitAll(worktree, "chore: record the plan");
@@ -98,6 +98,19 @@ describe("the plan a crafter builds to, as the standing reads it (scenario 10 of
     write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, roundRecord(HEADING(1), `${head(worktree)} against ${base}`));
     commitAll(worktree, "chore: record review round 1");
     expect({ none, closed, open, rounded: await owes() }).toEqual({ none: [false, false], closed: [false, false], open: [true, true], rounded: [false, false] });
+  });
+
+  it("holds a frame by `frameAt` where the head holds `frame/design.md`, beside a plan that does not read and beside a round record alike, and none where the worktree alone does (#590)", async () => {
+    const { worktree } = crafted();
+    const reads = () => frameAt(worktree, join(worktree, DIRECTORY), head(worktree));
+    write(worktree, `${DIRECTORY}/frame/design.md`, "# Design\n");
+    expect(await reads()).toEqual({ framed: false, buildOwed: false });
+    write(worktree, `${DIRECTORY}/frame/plan.md`, "# Plan\n\nThe work is one phase.\n");
+    commitAll(worktree, "docs: frame the work item");
+    expect(await reads()).toEqual({ framed: true, buildOwed: true });
+    write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, "# Round 1\n");
+    commitAll(worktree, "chore: record review round 1");
+    expect(await reads()).toEqual({ framed: true, buildOwed: false });
   });
 });
 
