@@ -178,6 +178,9 @@ export interface Settlement {
   settled: Settled[];
 }
 
+/** The word a record's `target:` line names the base by: the commit it names in place of the base's name, where it does, and otherwise the base. */
+export const baseWritten = ({ base, named }: Pick<Standing, "base" | "named">): string => named ?? base;
+
 /** The weighing of a round's open `should` findings before a fix pass, as the record of decisions holds it (`should-weighing.ts#weighingsOf`), in a settlement's shape: each finding it names is `fix` or `follow-up`. It is no settlement, and ends no round. */
 export type Weighing = Settlement;
 
@@ -192,8 +195,10 @@ export interface Standing {
   reversals: Reversal[];
   /** The branch's head, whole. */
   head: string;
-  /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
+  /** What git reads the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`), and the base branch where either is a commit in place of its name (`odd-base.ts#readFor`). */
   base: string;
+  /** That commit, which a record's `target:` line names in place of `base`, and left out where the line names `base` itself (`baseWritten`). */
+  named?: string;
   /** The commit `base` names, whole, read once for the standing (`standing.ts#standingOf`), and null where it names none. `changed`, `resolved`, the walk of each check's input, a verifying round's changes (`build-stages.ts#roundStage`) and the commits the inspector is told no round read (`stage-records.ts#inspectionStage`) leave out the commits it holds, and none where it is null, so these read the base at one moment. */
   baseHead: string | null;
   /** The commit an earlier part's records are read at (`merged-rounds.ts#earlierRound`, `#earlierUndecided`): `baseHead`, or, where that is null, as once the branch round 1's record names is gone, the commit of the first base the reader was given as stored that names one. Null where none does. */
@@ -268,7 +273,7 @@ export interface Standing {
   unruled: boolean;
   /** The inspector's questions the orchestrator carried to the person, from the record of decisions (`carried.ts#carriedOf`), in the record's order. */
   carried: Carried[];
-  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`): the base round 1's record names, or the first of the bases the caller stores that names a commit where no such record stands or its name is gone (`standing.ts#buildAt`), and not `base`, which can be the commit of a branch the `target:` line does not take. True where none names one. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
+  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`): the base git reads for round 1's record (`standing.ts#recordedRead`), or the first of the bases the caller stores that names a commit where no such record stands or its name is gone (`standing.ts#buildAt`), and not `base`, whose name can be gone. True where none names one. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
   /** The lowest batch of the person's line comments the branch's head holds in the work item's `trail/comments/` that holds a comment with no close block, with the numbers of its open comments in the record's order (`comment-batch.ts#readBatchRecord`), and null where no batch holds one. */
   comments: { batch: number; open: number[] } | null;
@@ -522,7 +527,7 @@ export function stepOwed(standing: Standing): Step {
   if (judged !== undefined && judged.read === null && standing.review === "straight to the PR" && standing.built) return { is: "route", built: standing.built };
   const reviewing = standing.review !== "straight to the PR";
   const last = reviewing ? standing.rounds.at(-1) : undefined;
-  if (reviewing && last === undefined) return { is: "round", round: 1, target: `${standing.head} against ${standing.base}`, from: null };
+  if (reviewing && last === undefined) return { is: "round", round: 1, target: `${standing.head} against ${baseWritten(standing)}`, from: null };
   if (last !== undefined) {
     const open = last.findings.filter((finding) => finding.close === null).map((finding) => finding.number);
     if (open.length > 0 || standing.reversals.length > 0) return { is: "fix-pass", round: last.round, open, reversals: standing.reversals };

@@ -9,16 +9,17 @@
 // watch asks for the hold before a merge it makes
 // (`daemon-pull-request.ts#PullRequestSubject.mergeRead`), and a take-on asks
 // whether its release holds (`release-take-on.ts#takeOnRefusal`).
-import { type Release, ofRelease, releaseTag } from "../shared/protocol-release";
+import { type Release, ofRelease, releaseMergeOf, releaseTag } from "../shared/protocol-release";
 import { mergesInto } from "../shared/protocol-route";
 import { type WatchedItem, mergeChosen } from "./pull-request-watch";
 import type { SettleStep } from "./release-settle";
 import type { VersionOwed } from "./version-files";
 
-/** The hold a merge waits for: the version of the release that holds it, and the sentence the work item's view shows (`holdSays`). */
+/** The hold a merge waits for: the version of the release that holds it, the sentence the work item's view shows (`holdSays`), and `heldForPerson` where the release's close itself waits for a person's act (`mergeHold`). */
 export interface MergeHold {
   release: string;
   says: string;
+  heldForPerson?: true;
 }
 
 /** What a read of the close moves a release's hold to: begun, where it does not stand already, or lifted. */
@@ -43,12 +44,19 @@ export function holds({ state, close }: Pick<Release, "state" | "close">): boole
  * several do, the lower id first where two opened at one clock reading (A13).
  * `closes` is whether the daemon's options turn the close of releases on
  * (`daemon-release-close.ts#ReleaseCloseOptions.releaseClose`): a daemon that
- * runs no close would end no hold, so there no release holds (A12).
+ * runs no close would end no hold, so there no release holds (A12). The hold
+ * is marked `heldForPerson` where the release's close cannot end without a
+ * person's act: the sentence it last kept waits for one
+ * (`ReleaseClose.heldForPerson`), or its pull request stands and the person
+ * kept its merge and its tag (`protocol-release.ts#releaseMergeOf`), whatever
+ * that sentence says meanwhile.
  */
 export function mergeHold(releases: readonly Release[], { repositoryId, base, closes }: { repositoryId: number; base: string; closes: boolean }): MergeHold | null {
   if (!closes) return null;
   const [first] = releases.filter((release) => release.repositoryId === repositoryId && release.branch === base && holds(release)).sort((one, other) => one.openedAt - other.openedAt || one.id - other.id);
-  return first === undefined ? null : { release: first.version, says: holdSays(first) };
+  if (first === undefined) return null;
+  const persons = first.close?.heldForPerson === true || (first.close !== null && first.close.pullRequest !== null && releaseMergeOf(first) !== "owlery");
+  return { release: first.version, says: holdSays(first), ...(persons ? { heldForPerson: true as const } : {}) };
 }
 
 /** A work item as `heldBack` reads it, each member but `keepsMerge` as `repositories.ts#StoredWorkItem` holds it. `keepsMerge` says that a routing of the work item keeps the merge with the person, or that the caller could not read whether one does (`release-left-out.ts#mayLeaveOut`), and is absent where the caller asked nothing. */

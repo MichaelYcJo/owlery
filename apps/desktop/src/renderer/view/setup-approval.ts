@@ -21,8 +21,11 @@ export interface CommandMark {
   ticked: boolean;
 }
 
+/** What an approval of the command covers and what it does not (#2012). The form and the settings, which take the approval, both say it. */
+export const APPROVAL_SAYS = "Your approval is of this text, and not of what the command runs from the worktree, such as a script or a package's install step that a later commit changes.";
+
 /** What the form says under the command it asks about. */
-export const ASK_SAYS = 'This repository names this command. With the box ticked, it runs with your rights in each new worktree of the repository until its text changes. Your approval is of this text, and not of what the command runs from the worktree, such as a script or a package\'s install step that a later commit changes. With the box clear, the work is made and the command does not run: you can approve it later in the repository\'s settings, then press "Run setup again" in a work item\'s view.';
+export const ASK_SAYS = `This repository names this command. With the box ticked, it runs with your rights in each new worktree of the repository until its text changes. ${APPROVAL_SAYS} With the box clear, the work is made and the command does not run: you can approve it later in the repository's settings, then press "Run setup again" in a work item's view.`;
 
 /** The form's question about the repository's setup command: whether it stands, the command whole, and whether its box is ticked. */
 export interface SetupAsk {
@@ -75,6 +78,8 @@ export interface CommandRow {
 
 const COMMAND_SAYS = "This repository names this command. While the box is ticked, it runs with your rights in each new worktree.";
 
+const CHANGED_SAYS = "It changed since you approved it, so it does not run until you approve it again.";
+
 const REPLACED_SAYS = "This repository names this command. Your setup command below runs in each new worktree in place of it, so this one does not run. An approval you gave it stays as it is.";
 
 /**
@@ -98,7 +103,8 @@ export function commandRow(repository: Pick<Repository, "folder" | "setupApprove
   if (holdsCommand(own)) return { shown: true, command, ticked: false, length, enabled: false, says: REPLACED_SAYS };
   const marked = mark !== null && mark.repo === repository.folder && mark.command === command;
   const changed = setupApproved !== null && setupApproved !== command;
-  return { shown: true, command, ticked: marked ? mark.ticked : setupApproved === command, length, enabled: true, says: changed ? `${COMMAND_SAYS} It changed since you approved it, so it does not run until you approve it again.` : COMMAND_SAYS };
+  const says = [COMMAND_SAYS, ...(changed ? [CHANGED_SAYS] : []), APPROVAL_SAYS].join(" ");
+  return { shown: true, command, ticked: marked ? mark.ticked : setupApproved === command, length, enabled: true, says };
 }
 
 /** What the settings send of the approval at "Save": the command shown where its box is ticked and it is not the approved one, null where the box is clear and an approval stands, and nothing otherwise, as where the part does not stand or its box takes no press. */

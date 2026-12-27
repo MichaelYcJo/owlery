@@ -25,6 +25,7 @@ import type { Handlers } from "./daemon-handlers";
 import type { AccountStore } from "./accounts";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { PanesSubject, Session } from "./daemon-panes";
+import type { PaneAgents } from "./pane-agents";
 import type { StatusLinesSubject } from "./daemon-status-lines";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ConversationsSubject } from "./daemon-conversations";
@@ -110,6 +111,8 @@ export interface DaemonParts {
   expectedSpend: ExpectedSpendSubject;
   /** The line comments: a work item's pending comments, kept in `line-comments.json` of the run folder, and the send that commits them as one batch. */
   comments: LineCommentStore;
+  /** The agents each pane's session started that have not ended, and whether a pane works, which every reader of whether an agent works asks. */
+  paneAgents: PaneAgents;
   /** The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake. */
   machine: MachineSubject;
   /** The choice of every block of ports, and the hold on each from its choice until it is stored or its making failed. */
@@ -201,7 +204,7 @@ export interface DaemonParts {
   chainStage: ChainStageSubject;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
-  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block and at the end of a run that rested a chain on it, and which archived work items the resting chains wait for. */
+  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, and which archived work items the resting chains wait for. */
   prerequisites: PrerequisitesSubject;
   /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
   chainRun: ChainRunSubject;

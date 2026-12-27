@@ -286,7 +286,7 @@ export function paneAnswerTaken(stored: StoredRoute | null, answer: { route: unk
 /**
  * What the commit of the person's change of the work item's route in its
  * view waits for, as the lists carry it (`WorkItem.routeOwed`): a session
- * where a stage of its chain runs, a session of it works, a pane's stage
+ * where a stage of its chain runs, a session of it, or an agent it started, works, a pane's stage
  * stands or the worktree's broad gate runs or waits for its turn; the last
  * failed try's reason where one failed; and null before the first try has
  * failed, as `word-tries.ts#owedWaits` gives it for a change of the route,

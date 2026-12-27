@@ -6,9 +6,9 @@
 // creation by Return runs no command; the approval of a command the file no
 // longer holds is refused, with the new command shown and its box clear; a
 // creation with the box ticked runs the command in its worktree; and the
-// repository's settings take the approval back, give it, and refuse a
-// command that moved on, after which "Run setup again" runs the command for
-// the work item made without it. Then the settings show both files of the
+// repository's settings say what an approval does not cover (#2012), take the
+// approval back, give it, and refuse a command that moved on, after which
+// "Run setup again" runs the command for the work item made without it. Then the settings show both files of the
 // repository and take a command and patterns of the person's own, which a new
 // worktree gets with nothing written in the main checkout, and stay open at a
 // save of a pattern that does nothing, which the view of a work item made
@@ -24,6 +24,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { idleSays } from "../src/daemon/idle-patterns";
 import { APPROVAL_MOVED } from "../src/daemon/setup-command";
 import { UNAPPROVED_SAYS } from "../src/renderer/view/facts";
+import { APPROVAL_SAYS } from "../src/renderer/view/setup-approval";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { temporaryRepository } from "./repositories";
@@ -59,6 +60,8 @@ describe("a repository's setup in the built app", () => {
   const ASKED = `[!document.getElementById("work-item-approve-field").hidden, document.getElementById("work-item-approve-command").textContent, document.getElementById("work-item-approve").checked]`;
   /** The same of the settings' part. */
   const SHOWN = `[!document.getElementById("settings-command-field").hidden, document.getElementById("settings-command-text").textContent, document.getElementById("settings-command").checked]`;
+  /** Whether the settings' sentence under the box says what an approval does not cover. */
+  const COVERS_SAID = `document.getElementById("settings-command-says").textContent.includes(${JSON.stringify(APPROVAL_SAYS)})`;
   const says = (part: string, expected: [boolean, string, boolean], what: string): Promise<void> => app.until(`JSON.stringify(${part}) === ${JSON.stringify(JSON.stringify(expected))}`, what);
   const closed = (dialog: string): Promise<void> => app.until(`!document.getElementById("${dialog}").open`, `${dialog} closed`);
   const SETUP_SAYS = `document.querySelector("#view-detail section.setup .setup-says")?.textContent`;
@@ -147,14 +150,16 @@ describe("a repository's setup in the built app", () => {
     await closed("work-item-dialog");
   });
 
-  it("takes the approval back and gives it in the repository's settings, refuses there a command that moved on with the new one shown, and then runs the command for the work item made without it (S5, S6)", async () => {
+  it("takes the approval back and gives it in the repository's settings, says there with the box ticked and clear what an approval does not cover (#2012), refuses there a command that moved on with the new one shown, and then runs the command for the work item made without it (S5, S6)", async () => {
     await openSettings();
     await says(SHOWN, [true, SECOND, true], "the approved command, its box ticked");
+    await app.until(COVERS_SAID, "what the approval does not cover, under the ticked box");
     await tickInSettings();
     await app.click("#settings-submit");
     await closed("settings-dialog");
     await openSettings();
     await says(SHOWN, [true, SECOND, false], "the command, its approval taken back");
+    await app.until(COVERS_SAID, "what an approval does not cover, under the clear box");
     await tickInSettings();
     names(FIRST);
     await app.click("#settings-submit");

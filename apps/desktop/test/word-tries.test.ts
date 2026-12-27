@@ -132,8 +132,8 @@ describe("what an owed commit waits for", () => {
   it("is a session where a session of the work item works, ahead of a pane's stage and a failed try, for both kinds", () => {
     const runs = { ...IDLE, works: true, paneStage: GATE };
     expect([owedWaits("words", runs, TRIED), owedWaits("route", runs, TRIED)]).toEqual([
-      { waits: "session", why: "a session of the work item is working" },
-      { waits: "session", why: "a session of the work item is working" },
+      { waits: "session", why: "a session of the work item, or an agent it started, is working" },
+      { waits: "session", why: "a session of the work item, or an agent it started, is working" },
     ]);
   });
 

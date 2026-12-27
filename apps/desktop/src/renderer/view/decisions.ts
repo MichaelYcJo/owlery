@@ -231,7 +231,7 @@ export function branchOwedSays(workItem: WorkItem): string | null {
   return owed === null ? null : `The work item's branch was not made: ${owed}. Owlery tries again at the next commit and when you rename the work item with its branch.`;
 }
 
-/** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line, and neither does the branch's new name where it is all that waits. */
+/** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session, or an agent it started, is the usual case and marks no line, and neither does the branch's new name where it is all that waits. */
 export function wordOwedMark(workItem: WorkItem): string {
   return workItem.wordOwed?.waits === "retry" && workItem.wordOwed.of !== "branch" ? "word not committed" : "";
 }

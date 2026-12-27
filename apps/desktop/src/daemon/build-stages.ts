@@ -80,14 +80,13 @@ function stageRecorded(subject: string): HeavyRuns["since"]["stage"] {
  * the heavy runs ask what this tree was not run with, and not whose work it
  * is. A merge on that line is one commit,
  * so a merge of the base is read as a commit after the stage it follows. The base is read as the
- * chain reads the branch against it, by `base.reads`, and not by the name
- * round 1's record gives (`Standing.base`), which names no commit once that
- * branch is gone. It throws a `ChainStop` where git names no commit the
+ * chain reads the branch against it, by `base.reads`, and not by
+ * `Standing.base`, which names no commit once a branch of that name is gone. It throws a `ChainStop` where git names no commit the
  * head shares with it, so the stage starts no session.
  */
 export async function runsSince(worktree: string, standing: Standing, base: ChainBase): Promise<HeavyRuns["since"]> {
   const fork = await branchedAt(worktree, standing.head, base.reads);
-  if (fork === null) throw new ChainStop(`the branch and its base ${base.named} share no commit, so no commit stands to read the heavy runs since`);
+  if (fork === null) throw new ChainStop(`the branch and its base ${base.reads} share no commit, so no commit stands to read the heavy runs since`);
   const line = await lineSubjects(worktree, fork.commit, standing.head);
   for (const { commit, subject } of line) {
     const stage = stageRecorded(subject);

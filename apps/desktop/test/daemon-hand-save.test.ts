@@ -173,7 +173,7 @@ describe("saves in the worktree's turn", () => {
     const answer = await first;
     expect(answer).toMatchObject({ type: "worktreeFileSaved", commit: head(worktree), uncommitted: null });
     expect(git(worktree, "show", "HEAD:feature.txt")).toBe("A greeting, first\n");
-    expect(await second).toBe("Nothing was saved: a session of the work item is working. Save it once that has ended.");
+    expect(await second).toBe("Nothing was saved: a session of the work item, or an agent it started, is working. Save it once that has ended.");
     release();
     await c.message("headless", (m) => m.headless.id === session.id && (m.headless.state === "finished" || m.headless.state === "failed"));
     // The same two saves once nothing holds the work item: the second, from the text the first started from, meets the first's write.

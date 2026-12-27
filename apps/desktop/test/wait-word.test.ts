@@ -62,7 +62,7 @@ describe("whether the word is taken at its worktree's turn", () => {
 
   it("refuses a word while a session works in the work item, a pane runs a stage of its chain or the worktree's gate runs (S5)", () => {
     const until = "Start the build without that work once that has ended.";
-    expect(turn({}, { what: { works: true } }).answer).toEqual({ refused: `Nothing was written: a session of the work item is working. ${until}` });
+    expect(turn({}, { what: { works: true } }).answer).toEqual({ refused: `Nothing was written: a session of the work item, or an agent it started, is working. ${until}` });
     expect(turn({}, { what: { paneStage: { kind: "round" } as WhatRuns["paneStage"] } }).answer).toEqual({ refused: `Nothing was written: a pane of the work item is running a stage of its chain. ${until}` });
     expect(turn({}, { what: { paneStage: { kind: "gate" } as WhatRuns["paneStage"] } }).answer).toEqual({ refused: `Nothing was written: the worktree's broad gate is running or waits for its turn. ${until}` });
   });

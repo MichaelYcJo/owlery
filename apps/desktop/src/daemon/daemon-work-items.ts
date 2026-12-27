@@ -17,7 +17,7 @@ import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { Inspection, TakenWork } from "../shared/protocol-chain";
+import type { Inspection, Recorded, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
@@ -41,6 +41,7 @@ import type { LateReversalsSubject } from "./late-reversals";
 import type { Ledger } from "./ledger";
 import type { LineCommentStore } from "./line-comments";
 import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
+import type { PaneAgents } from "./pane-agents";
 import { type HeldStage, entryOfHeld, heldAfter, withPaneValue } from "./pane-stage-entries";
 import type { LimitValue } from "./stage-windows";
 import type { StageLine } from "./turn-socket";
@@ -74,6 +75,8 @@ export interface BranchReading {
   commits: CommitInfo[] | null;
   changes: Changes | null;
   inspection: Inspection | null;
+  /** The newest verdict of the inspection `head` holds (`inspection-state.ts#verdictAt`), as `WorkItem.recorded` carries it. */
+  verdict: Recorded["verdict"];
   marks: CommitMark[];
   /** What came back on the way back at `head`, as `WorkItem.cameBack` carries it. */
   cameBack: CameBack | null;
@@ -114,6 +117,8 @@ export interface WorkItemsUses {
   ledger: Pick<Ledger, "add">;
   /** The panes, by their ids. */
   sessions: Map<number, Session>;
+  /** The agents each pane's session started that have not ended. */
+  paneAgents: PaneAgents;
   /** The headless sessions, by their ids. */
   headless: Map<number, HeadlessSession>;
   /** The work items an archive is under way for, by their ids. */
@@ -194,6 +199,7 @@ export class WorkItemsSubject {
   private readonly store: WorkItemsUses["store"];
   private readonly ledger: WorkItemsUses["ledger"];
   private readonly sessions: WorkItemsUses["sessions"];
+  private readonly paneAgents: PaneAgents;
   private readonly headless: WorkItemsUses["headless"];
   private readonly archiving: WorkItemsUses["archiving"];
   private readonly deleting: WorkItemsUses["deleting"];
@@ -238,6 +244,7 @@ export class WorkItemsSubject {
     this.store = uses.store;
     this.ledger = uses.ledger;
     this.sessions = uses.sessions;
+    this.paneAgents = uses.paneAgents;
     this.headless = uses.headless;
     this.archiving = uses.archiving;
     this.deleting = uses.deleting;
@@ -661,6 +668,8 @@ export class WorkItemsSubject {
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(read?.rootless === true ? { noRecords: true as const } : {}),
       ...record,
+      // The offer of a start and the inspector's place read this verdict, and the start judges by the head, so a verdict that stands in the worktree alone is not sent. An archived work item's branch is not read again, and its archive's records give it.
+      recorded: item.archivedAt === null ? { ...record.recorded, verdict: read?.verdict ?? null } : record.recorded,
       decisions,
       pullRequest: holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }),
       ...(late === null ? {} : { lateReversals: late }),
@@ -688,7 +697,7 @@ export class WorkItemsSubject {
     return handHeldWhy(this.whyNoRun(item.id, folderStands), () => this.whatRuns(item));
   }
 
-  /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it, and a pane's stage or its worktree's broad gate. */
+  /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it or an agent it started, and a pane's stage or its worktree's broad gate. */
   whatRuns(item: Held["item"]): WhatRuns {
     return { chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) };
   }
@@ -749,8 +758,13 @@ export class WorkItemsSubject {
     return dropped;
   }
 
-  /** Whether a live pane of the work item says it is working, or a headless session of it is working. */
+  /** Whether an agent that the session of a pane of the work item started has not ended (`pane-agents.ts#PaneAgents.works`). */
+  paneAgentWorks(workItemId: number): boolean {
+    return [...this.sessions.values()].some(({ info }) => info.workItemId === workItemId && this.paneAgents.works(info.id));
+  }
+
+  /** Whether a live pane of the work item works, its session or an agent that session started (`pane-agents.ts#PaneAgents.paneWorks`), or a headless session of it is working. */
   works(workItemId: number): boolean {
-    return [...this.sessions.values()].some(({ info }) => info.alive && info.workItemId === workItemId && info.state === "working") || [...this.headless.values()].some(({ info }) => info.workItemId === workItemId && info.state === "working");
+    return [...this.sessions.values()].some(({ info }) => info.workItemId === workItemId && this.paneAgents.paneWorks(info)) || [...this.headless.values()].some(({ info }) => info.workItemId === workItemId && info.state === "working");
   }
 }

@@ -18,7 +18,7 @@ import { runnerBrought, runnerChanges } from "../test-runner-changes";
 import { checkInputOf, checksAt, configPathOf, inputSince } from "../gate-checks";
 import { BROAD_GATE_CHECK } from "../workflow";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
-import { type BaseReads, blobIdAt, commitNamed, fileAt, filesAt, heldCommit, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceFork, sharedCommit, takenWork } from "../commit-reads";
+import { type BaseReads, blobIdAt, commitNamed, fileAt, filesAt, heldCommit, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceFork, readsAt, sharedCommit, takenWork } from "../commit-reads";
 import { closingIn, lapsesSince } from "../left-steps";
 import { mergesAfter, owingRound } from "../round-commits";
 import { mergedRounds } from "../merged-rounds";
@@ -27,6 +27,7 @@ import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
 import { holdsRuling } from "./inspector-ruling";
 import { convergedOf, foldsOf } from "./judgments";
+import { oddOf, readFor } from "./odd-base";
 import { followUpsOf, settlementStands, settlementsOf } from "./settlement";
 import { unruledQuestions } from "./stage-rulings";
 import { weighingsOf } from "./should-weighing";
@@ -47,7 +48,8 @@ import { type CheckStanding, type FailureStanding, type RoundStanding, type Stan
  * records none. A record
  * whose target named a base the line does not take would be refused by the
  * daemon's reader and by the pull request check at every round 1, and a
- * commit is always a word the line takes.
+ * commit is always a word the line takes. What git reads the branch against
+ * is then the base branch all the same (`odd-base.ts#readFor`).
  */
 export function roundBase(baseBranch: string | null, baseCommit: string | null, head: string): string {
   return baseBranch !== null && ROUND_BASE.test(baseBranch) ? baseBranch : (baseCommit ?? head);
@@ -62,7 +64,7 @@ export interface ChainBase {
   named: string;
   /** The base's commit, whole, which a run of the broad gate names and the commits of the base stand at or before. Null where the chain has none. */
   commit: string | null;
-  /** What git reads the branch against for round 1's diff and the inspector's: a name that names a commit in the worktree. */
+  /** What git reads the branch against: a name that names a commit in the worktree. It is the base branch where `named` is a commit in place of its name (`odd-base.ts#readFor`). */
   reads: string;
   /** The base as a branch's name, which a pull request is opened against, or null where the base is no branch. */
   branch: string | null;
@@ -77,6 +79,12 @@ export interface ChainBase {
 export async function recordedBase(worktree: string, directory: string, head: string): Promise<string | null> {
   const text = await fileAt(worktree, head, join(relative(worktree, directory), ROUNDS_FOLDER, roundFile(1)));
   return text === null ? null : (readRoundRecord(text).target?.base ?? null);
+}
+
+/** What git reads the branch against where the head holds a round 1 record (`recordedBase`, `odd-base.ts#readFor`), and null where it holds none that reads. `stored` is the bases the caller holds. */
+export async function recordedRead(worktree: string, directory: string, head: string, stored: readonly (string | null)[]): Promise<string | null> {
+  const recorded = await recordedBase(worktree, directory, head);
+  return recorded === null ? null : readFor(readsAt(worktree), recorded, stored);
 }
 
 /**
@@ -106,18 +114,18 @@ async function firstNamed(worktree: string, names: readonly (string | null)[], k
 /**
  * Whether the branch holds a build at `head` as the chain reads it there
  * (`buildStands`, which `standingOf` reads `Standing.built` by), whatever
- * the routing names: against the base round 1's record names at `head`, where
- * the head holds that record, and otherwise, or where that names no commit,
- * against the first of `stored` that names one, the bases the caller holds as
- * `standingOf` takes them. So a merge of a base branch whose name no `target:`
- * line takes is no build (`roundBase` names such a base by a commit), and
- * neither is a base branch that is gone. `directory` is the work item's, a folder of `worktree`, or null where none
+ * the routing names: against the base git reads for round 1's record at `head`
+ * (`recordedRead`), where the head holds that record, and otherwise, or where
+ * that names no commit, against the first of `stored` that names one, the
+ * bases the caller holds as `standingOf` takes them. So a merge of a base
+ * branch whose name no `target:` line takes is no build, and neither is a
+ * base branch that is gone. `directory` is the work item's, a folder of `worktree`, or null where none
  * is found, so every path counts. `known` holds the bases the caller already
  * read, as `firstNamed` takes them, which git is not asked of again. It
  * throws where no base names a commit, and git's words.
  */
 export async function buildAt(worktree: string, directory: string | null, head: string, stored: readonly (string | null)[], known: ReadonlyMap<string, string | null> = new Map()): Promise<boolean> {
-  const recorded = directory === null ? null : await recordedBase(worktree, directory, head);
+  const recorded = directory === null ? null : await recordedRead(worktree, directory, head, stored);
   const baseHead = await firstNamed(worktree, [recorded, ...stored], known);
   if (baseHead === null) throw new Error(`no base of the branch names a commit at ${head}`);
   return buildStands(worktree, baseHead, head, directory === null ? null : relative(worktree, directory));
@@ -165,16 +173,19 @@ export async function buildOwedAt(worktree: string, directory: string, head: str
  * command's option. So a branch that was moved onto another base is read
  * against the base its first round read it against, whatever the work item
  * stores. A base recorded as a branch's name is read from the commit it and
- * the head last shared, and a base recorded as a commit is that commit, so
- * `whyNoBase` refuses a branch that no longer holds it. It is a branch where
- * a base of that name stands (`worktree-bases.ts#baseRef`). Git is asked
+ * the head last shared, and so is the branch `stated` holds where the record
+ * names a commit in place of its name (`odd-base.ts#readFor`). Any other
+ * commit recorded is the base itself, so `whyNoBase` refuses a branch that no
+ * longer holds it. The base is a branch where one of the name git reads
+ * stands (`worktree-bases.ts#baseRef`). Git is asked
  * through `reads`, the caller's reads at the head (`commit-reads.ts#readsAt`).
  */
 export async function baseOf(reads: BaseReads, head: string, recorded: string | null, stated: ChainBase): Promise<ChainBase> {
   const commit = recorded === null ? null : await reads.commitNamed(recorded);
   if (recorded === null || commit === null) return stated;
-  const branch = (await reads.baseRef(recorded)) === null ? null : recorded;
-  return { named: recorded, commit: branch === null ? commit : await reads.sharedCommit(recorded, head), reads: recorded, branch: branch ?? stated.branch };
+  const read = await readFor(reads, recorded, [stated.branch]);
+  const branch = (await reads.baseRef(read)) === null ? null : read;
+  return { named: recorded, commit: branch === null ? commit : await reads.sharedCommit(read, head), reads: read, branch: branch ?? stated.branch };
 }
 
 /**
@@ -187,7 +198,7 @@ export async function baseOf(reads: BaseReads, head: string, recorded: string | 
  */
 export async function whyNoBase(reads: BaseReads, head: string, base: ChainBase, how: string): Promise<string | null> {
   if (base.commit !== null && !(await reads.holdsCommit(head, base.commit))) return `The branch no longer holds ${base.commit.slice(0, 7)}, the commit its chain reads it against, so a round has no base to read the branch against. ${how}`;
-  if ((await reads.commitNamed(base.reads)) !== null && (await reads.sharedCommit(base.reads, head)) === null) return `The branch and its base ${base.named} share no commit, so a round has no base to read the branch against. ${how}`;
+  if ((await reads.commitNamed(base.reads)) !== null && (await reads.sharedCommit(base.reads, head)) === null) return `The branch and its base ${base.reads} share no commit, so a round has no base to read the branch against. ${how}`;
   return null;
 }
 
@@ -262,7 +273,9 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * What the order reads of a work item, in its worktree: each round record of
  * the directory as the commit `head` holds it, the record of decisions and
  * questions where `decisionsAt` says, the base, which is the one round 1's
- * record names where the head holds that record and `base` otherwise, the
+ * record names where the head holds that record and `base` otherwise, or the
+ * base branch of `stored` that either names a commit in place of
+ * (`odd-base.ts#readFor`), the
  * paths the branch's own commits after the last record's target changed,
  * read from the commit the head and the base last shared where the head
  * does not hold that target and the base already holds the record
@@ -322,8 +335,8 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * at the head is read (`inspection-state.ts`). The questions of the work
  * item's stages that have no ruling are read as the commit `head` holds the
  * record in either case (`Standing.unruledQuestions`). `Test runner` is read at the
- * first base git gives a commit for of the one round 1's record names and
- * then `stored`, the bases the caller holds, in their order
+ * first base git gives a commit for of the one git reads for round 1's record
+ * and then `stored`, the bases the caller holds, in their order
  * (`test-runner.ts#testRunnerAt`), and never at `head`. The inspection sheet
  * reads the same bases. Where a caller gives none, it is `base`, unless
  * `base` is the head that stands in where nothing names one (`roundBase`).
@@ -367,10 +380,13 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const decisions = text === null ? null : readDecisionRecord(text);
   // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
   const first = rounds.find(({ round }) => round === 1)?.target.base ?? null;
-  const against = first ?? base;
+  const recorded = first === null ? null : await readFor(readsAt(worktree), first, stored);
   // The key of the base and never the branch's own, so a branch cannot take its own run away.
   const asked = new Map<string, string | null>();
-  const runner = await testRunnerAt(worktree, [first, ...stored], undefined, asked);
+  const runner = await testRunnerAt(worktree, [recorded, ...stored], undefined, asked);
+  // Before that record, `base` is a commit where the caller holds a branch whose name no `target:` line takes (`roundBase`), and git reads that branch while its name gives a commit, as the chain does.
+  const odd = oddOf(stored);
+  const against = recorded ?? (odd !== null && (await firstNamed(worktree, [odd], asked)) !== null ? odd : base);
   // The base's commit for each read below that takes `baseHead`: the read of the key above gave it, and git is asked for it by a process of its own only where that read did not ask the base's name, as where the caller stores another base before it or git failed. A read below that takes `against` gives git the base's name again.
   const answered = asked.get(against);
   const baseHead = answered === undefined ? await commitNamed(worktree, against) : answered;
@@ -424,8 +440,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const implementation = route?.implementation ?? null;
   // The build is read where a step reads it: the judgment of a route left to the orchestrator, the frame and the build.
   const reads = left !== null || planning === "framer" || implementation === "crafter";
-  // The build is read against the bases `buildAt` reads it against, and never first against `base`, a commit where the `target:` line takes no such branch's name (`roundBase`), from which the base's own commits would count. `base` comes last, for a caller that stores none. Where none names a commit, git could not say whether a build stands, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
-  const builtFrom = reads ? await firstNamed(worktree, [first, ...stored, base], new Map([...asked, [against, baseHead]])) : null;
+  // The build is read against the bases `buildAt` reads it against, `base` last, for a caller that stores none. Where none names a commit, git could not say whether a build stands, which is read as built, so a judgment that skipped the rounds is made again rather than kept, and no frame is asked of a branch that may hold one.
+  const builtFrom = reads ? await firstNamed(worktree, [recorded, ...stored, base], new Map([...asked, [against, baseHead]])) : null;
   const built = reads && (builtFrom === null || (await buildStands(worktree, builtFrom, head, from(directory))));
   const design = planning === "framer" ? await fileAt(worktree, head, join(from(directory), FRAME_FOLDER, DESIGN_FILE)) : null;
   const framed = design !== null;
@@ -494,6 +510,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
     reversals: (decisions?.decisions ?? []).flatMap(({ id, decided, state }) => (state.is === "reversed" ? [{ id, decided, message: state.message }] : [])),
     head,
     base: against,
+    ...((first ?? base) === against ? {} : { named: first ?? base }),
     baseHead,
     partHead,
     changed,

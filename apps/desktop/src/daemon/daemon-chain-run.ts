@@ -89,7 +89,7 @@ export interface ChainRunUses {
   chains: Map<number, Promise<void>>;
   /** The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as. */
   chainStaged: Set<number>;
-  /** The chains that wait for a session of their work item to stop working, or for its worktree's setup command to end, each by the check that ends its wait. */
+  /** The chains that wait for a session of their work item, or an agent it started, to stop working, or for its worktree's setup command to end, each by the check that ends its wait. */
   idleWaits: Set<() => void>;
   /** Settled once the daemon closes. */
   closes: Promise<void>;
@@ -211,7 +211,7 @@ export class ChainRunSubject {
     return this.isClosed();
   }
 
-  /** Settles once no session of the work item works (`daemon-work-items.ts#WorkItemsSubject.works`) and its worktree's setup command no longer runs in its pane (`WorktreeSetup.state`), or the daemon closes, and calls `held` at each ask that finds the wait still held, the first ask among them: each change of a pane's state and the end of a setup end in `daemon-clients.ts#ClientsSubject.broadcastInbox`, and each change of a headless session in `daemon-role-sessions.ts#RoleSessionsSubject.headlessChanged`, and both ask every wait again. */
+  /** Settles once no session of the work item, and no agent that a pane's session started, works (`daemon-work-items.ts#WorkItemsSubject.works`) and its worktree's setup command no longer runs in its pane (`WorktreeSetup.state`), or the daemon closes, and calls `held` at each ask that finds the wait still held, the first ask among them: each change of a pane's state and the end of a setup end in `daemon-clients.ts#ClientsSubject.broadcastInbox`, and each change of a headless session in `daemon-role-sessions.ts#RoleSessionsSubject.headlessChanged`, and both ask every wait again. */
   private sessionsIdle(workItemId: number, held: () => void): Promise<void> {
     return new Promise<void>((resolve) => {
       const ask = (): void => {
@@ -324,7 +324,7 @@ export class ChainRunSubject {
    * (`daemon-merge-pass.ts#runMergePass`), whose record's commit owes the
    * verifying round, and a pass that made no merge stops the chain, or rests
    * it where a usage limit that names its reset time held or ended the pass, but where `runMergePass` finds the branch rewritten, or a copy no stage can name. Before each step, while a session of the
-   * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
+   * work item, or an agent it started, works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
    * wait is asked, starts nothing, and reads the records again once neither does
@@ -393,7 +393,7 @@ export class ChainRunSubject {
         if (opened.is === "stops") throw new ChainStop(opened.says);
         this.pullRequest.mergedMeanwhile.stopsMerged(workItemId);
         if (opened.is === "waits") {
-          // A session of the work item that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again. The line is said at each ask of the wait (`chain-turn.ts#waitSays`).
+          // A session of the work item, or an agent it started, that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again. The line is said at each ask of the wait (`chain-turn.ts#waitSays`).
           await this.sessionsIdle(workItemId, () => {
             const says = waitSays(workItemId, { workItem: (id) => this.store.workItem(id), works: (id) => this.workItems.works(id) });
             const chain = this.store.workItem(workItemId)?.item.chain;
@@ -437,6 +437,8 @@ export class ChainRunSubject {
         if (await commitRouteOwes(this.placeOf(held.item, directory), standing, skeleton, held.item.request !== null, this.turnOf(held.item))) continue;
         // What the step owes, its rest, the accepted inspectors' guard, the judgment, the batch's write, the request's hold and start, the hold of the work a build is built after, the pull request stage or the stage, is decided from the step and the run's state, with the guard, the batch's test and the holds' reads taken as functions where the decision reaches them (`chain-turn.ts#stepAct`).
         const act = await stepAct(read, { alone, released, request: held.item.request, takes }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.builtAfterAt(held, standing.directory, standing.head) });
+        // The daemon closed while the holds were read, which ends a call of `gh` of the hold on the work the build is built after.
+        if (this.closed) return;
         // The base the start named is the first step's to take, and no later step's.
         takes = null;
         if (act.is === "rests") return rest(act.state, act.says, act.marks);

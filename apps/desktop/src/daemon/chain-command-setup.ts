@@ -16,6 +16,7 @@ import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays, migrateRecords, planMigration } from "./records-migration";
 import { repositoryFileText } from "./repository-file";
 import { Ledger } from "./ledger";
+import { whyNoCommandOver } from "./loose-records";
 import { ModelOutcomes } from "./model-outcomes";
 import { modelRecord, personalDefaults, stagesInForce } from "./stage-models";
 import { personalRanges } from "./stage-ranges";
@@ -213,7 +214,9 @@ export async function chooseRoute(context: CommandContext, args: readonly string
  * and with none, with no daemon that answers, and where the daemon keeps
  * no work item of the worktree, it holds today's rows. It refuses, with nothing
  * written, what the daemon refuses a start for: a records root whose
- * `config.json` names no broad gate, a change no commit holds, a branch
+ * `config.json` names no broad gate, a change no commit holds, a record
+ * of the work item that no commit holds as it stands
+ * (`loose-records.ts#whyNoCommandOver`), a branch
  * that left its base, and a branch that holds no commit after its base. It
  * also refuses an answer other than `yes` and `no`, and an answer that a
  * routing which stands does not hold, since it writes no routing that
@@ -254,8 +257,11 @@ export async function start(context: CommandContext, args: readonly string[]): P
     const value = stands.reads ? modelsValue(stands.choice) : null;
     if (value !== modelsValue(choice.choice)) throw new Refusal(`${inside}/${ROUTING_FILE} stands and ${value === null ? "its \`Models\` row does not read" : value === "" ? "holds no \`Models\` row" : `chooses \`${value}\` in its \`Models\` row`}, and \`start\` writes a routing only where none names the branch. Change the row in that file and commit it.`);
   }
-  const loose = (await uncommittedPaths(worktree)).filter((path) => inside === null || !inFolder(path, inside));
+  const uncommitted = await uncommittedPaths(worktree);
+  const loose = uncommitted.filter((path) => inside === null || !inFolder(path, inside));
   if (loose.length > 0) throw new Refusal(`The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`);
+  const over = inside === null ? null : await whyNoCommandOver(worktree, inside, head, uncommitted);
+  if (over !== null) throw new Refusal(over);
   const base = await baseHere(context, at, options.get("--base"));
   if (base.commit !== null && (await newCommits(worktree, branch, base.commit)) === 0) throw new Refusal("The branch holds no commit after its base, so a round has nothing to read.");
   const directory = await declaredDirectory(worktree, branch, context.now(), undefined, automation, {}, route, choice.choice, null, skeleton);

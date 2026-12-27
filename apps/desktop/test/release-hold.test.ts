@@ -15,7 +15,7 @@ import { closeSays } from "../src/daemon/release-close";
 import { type HeldItem, heldBack, holdSays, holds, liftsHold, mergeHold, settleHold } from "../src/daemon/release-hold";
 import type { SettleStep } from "../src/daemon/release-settle";
 import type { VersionOwed } from "../src/daemon/version-files";
-import type { Release, ReleaseClose } from "../src/shared/protocol-release";
+import { type Release, type ReleaseClose, releaseMergeWords } from "../src/shared/protocol-release";
 
 const AT = 1_797_000_000_000;
 /** A close that waits and holds since `AT`, changed as the case says. */
@@ -42,6 +42,19 @@ describe("which release holds the merges into a branch (A12, A13, A15)", () => {
     expect(mergeHold([releaseOf({ repositoryId: 2 }), releaseOf({ branch: "release/v0.8.0" }), releaseOf({ state: "closed" }), releaseOf({ close: null })], into)).toBeNull();
     expect(mergeHold([release], { ...into, closes: false })).toBeNull();
     expect(mergeHold([], into)).toBeNull();
+  });
+
+  it("marks the hold as a person's where the sentence the close last kept waits for a person, or where its pull request stands and the person kept its merge, whatever that sentence says, and no other (#2017, round 3)", () => {
+    const answers = (by: "person" | "owlery") => ({ releaseMerge: { by, words: releaseMergeWords(by, "main"), at: AT } }) as Release["answers"];
+    const release = (by: "person" | "owlery", more: Partial<ReleaseClose> | null) => releaseOf({ state: "closing", defaultBranch: "main", answers: answers(by), close: more === null ? null : closeOf(more) });
+    const marked = (each: Release): boolean | undefined => mergeHold([each], into)?.heldForPerson;
+    const pullRequest = { number: 80, url: "u" };
+    expect([marked(release("person", { pullRequest })), marked(release("person", { pullRequest, mergeCommit: "a".repeat(40) })), marked(release("owlery", { heldForPerson: true })), marked(release("owlery", { pullRequest, heldForPerson: true }))]).toEqual([true, true, true, true]);
+    // Before its pull request opens, what the close waits for alone says who ends it.
+    expect([marked(release("owlery", { pullRequest })), marked(release("person", {})), marked(release("person", null))]).toEqual([undefined, undefined, undefined]);
+    // Of two that hold the branch, the first alone gives the mark.
+    const second = { ...release("owlery", { heldForPerson: true }), id: 2, openedAt: AT + 1 };
+    expect(mergeHold([second, release("owlery", {})], into)).toEqual({ release: "0.8.0", says: holdSays(release("owlery", {})) });
   });
 
   it("names the release that opened first of two that hold the branch, whatever order the store lists them in, the lower id first where two opened at once, and the other where the first holds no more", () => {

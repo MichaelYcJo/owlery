@@ -340,7 +340,7 @@ describe("what a change of the route waits for, as the lists carry it", () => {
 
   it("waits for a session while one works, for the last failed try's reason, and for nothing before a try failed", () => {
     const owed = { archivedAt: null, routeChange: CHANGE };
-    expect(routeOwed(owed, () => ({ ...IDLE, works: true }), TRIED)).toEqual({ waits: "session", why: "a session of the work item is working" });
+    expect(routeOwed(owed, () => ({ ...IDLE, works: true }), TRIED)).toEqual({ waits: "session", why: "a session of the work item, or an agent it started, is working" });
     expect(routeOwed(owed, () => ({ ...IDLE, chain: true }), undefined)).toEqual({ waits: "session", why: "a stage of the work item's chain is running" });
     expect(routeOwed(owed, () => IDLE, TRIED)).toEqual({ waits: "retry", why: "the hook says no" });
     expect(routeOwed(owed, () => IDLE, undefined)).toBeNull();
