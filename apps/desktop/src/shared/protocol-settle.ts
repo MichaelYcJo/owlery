@@ -5,7 +5,8 @@
 // the rows that keep it. The daemon makes it (`src/daemon/settle-removal.ts`),
 // and a client asks it with `planSettle` and confirms it with
 // `settleRecords` (`protocol.ts`). A client ends one row that keeps a
-// directory with `endSettleRow` below, at a person's press (issue #2023,
+// directory with `endSettleRow` below, or carries it to an issue by the
+// messages of `protocol-carry.ts`, at a person's press (issue #2023,
 // `src/daemon/kept-row-act.ts`), and then asks the plan again.
 
 /** One row of a kept directory that a person can carry to an issue, as the press names it: a question, a stage's question or a row of the closing memo by its block's number, or the plan's open phases, which stand in one row. */

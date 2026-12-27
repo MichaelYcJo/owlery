@@ -403,7 +403,9 @@ describe("the role bundle", () => {
       "The row stands in the head the inspector reads, and on a route with no inspection in the head the pull request opens on.",
       "The builder of the later part closes the row once the branch holds what its `item:` names, as any row is closed.",
       "Where the later part is given up, the person closes the row, at a settle.",
+      "They can carry it to an issue there instead.",
       `Owlery writes its \`closure:\`, which opens with \`${PERSON_CLOSES}\` and goes on with the person's words.`,
+      "Where they carried the row to an issue there, it is `carried to #<number>`.",
       "A row under `before the inspection` does not stand open at the inspection, and a row of each other kind does.",
       "A memo with nothing unverified and no later part to name holds, in place of rows, one block that says why:",
     ])
