@@ -1,7 +1,7 @@
 // layer: process
 // The repository's broad gate, `scripts/gate.mjs` at its top, which
 // `agentory/config.json` names under `Broad gate` and the job `changes` of
-// `.github/workflows/check.yml` runs with `--decide`, the notice of the files
+// `.github/workflows/check.yml` runs with `--decide` and with `--work-item`, the notice of the files
 // past the guide it prints after the documents' leg
 // (`scripts/file-sizes-notice.mjs`), and the check of the records it runs
 // after that notice (`scripts/records-check.mjs`, #1148). Each case takes a copy
@@ -95,6 +95,9 @@ function gate(copy: { base: string; repo: string; bin: string }, args: string[] 
   });
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, pnpm: readFileSync(calls, "utf8").split("\n").filter((line) => line !== "") };
 }
+
+/** What the gate says of arguments it does not take. */
+const USAGE = "The gate takes no argument, --decide --base <ref>, --work-item --head <commit> --branch <name>, or --reading --base <ref>.\n";
 
 /** The leg's line for the built repository's three documents. */
 const LEG = "The documents' leg passed: 4 documents, each with its Korean twin.\n";
@@ -556,11 +559,42 @@ describe("the gate's refusals", () => {
     expect(gate(copy)).toEqual({ status: 1, stdout: "", stderr: "docs/product.md has no Korean twin docs/product.ko.md.\n", pnpm: [] });
   });
 
+  it("says with --work-item, of the pull request's head and its branch, named where one routing.md at that commit names the branch in its one Branch row, and none where the base alone holds it, where no one or two do, where the row stands twice or in another spelling, and where the name is a piece of another's or holds what a pattern or a shell reads (S12, S16 of #1651)", async () => {
+    const copy = await repository.copy(cleanups);
+    const routing = (item: string, ...branches: string[]): void => write(copy.repo, `agentory/threads/${item}/routing.md`, `# Routing\n\n| Axis | Answer |\n|---|---|\n${branches.map((branch) => `| Branch | ${branch} |\n`).join("")}`);
+    const asked = (branch: string, head = "HEAD"): Ran => gate(copy, ["--work-item", "--head", head, "--branch", branch]);
+    routing("1-x", "topic");
+    routing("2-x", "fix/$(touch made)`touch made`;.*");
+    routing("3-x", "shared");
+    routing("4-x", "shared");
+    routing("5-x", "twice", "twice");
+    write(copy.repo, "agentory/threads/6-x/routing.md", "|Branch|spelt|\n");
+    write(copy.repo, "agentory/threads/7-x/frame/routing.md", "| Branch | deeper |\n");
+    commitAll(copy.repo, "docs: route");
+    const head = git(copy.repo, "rev-parse", "HEAD").trim();
+    // What the job checks out is the merge into a base that holds more: the head alone is read.
+    routing("8-x", "later");
+    commitAll(copy.repo, "the base's work item");
+    expect(asked("topic", head)).toEqual({ status: 0, stdout: "named\n", stderr: `agentory/threads/1-x/routing.md at the head ${head.slice(0, 12)} names the branch topic in its one Branch row, so its work item's broad gate runs the test files.\n`, pnpm: [] });
+    expect(asked("fix/$(touch made)`touch made`;.*", head).stdout).toBe("named\n");
+    expect(asked("later", head)).toEqual({ status: 0, stdout: "none\n", stderr: `No routing.md of agentory/threads/ at the head ${head.slice(0, 12)} names the branch later in its one Branch row, so no broad gate stands for this pull request.\n`, pnpm: [] });
+    expect(asked("shared", head)).toEqual({ status: 0, stdout: "none\n", stderr: `agentory/threads/3-x/routing.md and agentory/threads/4-x/routing.md at the head ${head.slice(0, 12)} each name the branch shared, which is not one work item, so no broad gate stands for this pull request.\n`, pnpm: [] });
+    for (const branch of ["twice", "spelt", "deeper", "topi", "opic", "t.pic", ".*", "fix/x", "docs/settle-release-1.0.0"]) expect(asked(branch, head).stdout, branch).toBe("none\n");
+    expect(existsSync(join(copy.repo, "made"))).toBe(false);
+  });
+
+  it("refuses with --work-item a head that names no commit, with --reading a base that names none, and either with an argument missing, and starts nothing (S16 of #1651)", async () => {
+    const copy = await repository.copy(cleanups);
+    expect(gate(copy, ["--work-item", "--head", "", "--branch", "topic"])).toEqual({ status: 1, stdout: "", stderr: "--head  names no commit of this repository.\n", pnpm: [] });
+    expect(gate(copy, ["--reading", "--base", "origin/gone"])).toEqual({ status: 1, stdout: "", stderr: "--base origin/gone names no commit of this repository.\n", pnpm: [] });
+    for (const args of [["--work-item", "--head", "HEAD"], ["--work-item", "--head", "HEAD", "topic"], ["--reading"], ["--reading", "--base"]]) expect(gate(copy, args), args.join(" ")).toEqual({ status: 1, stdout: "", stderr: USAGE, pnpm: [] });
+  });
+
   it("refuses with --decide a base that names no commit, and a --decide with no base or with more arguments", async () => {
     const copy = await repository.copy(cleanups);
     expect(gate(copy, ["--decide", "--base", "origin/gone"])).toEqual({ status: 1, stdout: "", stderr: "--base origin/gone names no commit of this repository.\n", pnpm: [] });
-    expect(gate(copy, ["--decide"])).toEqual({ status: 1, stdout: "", stderr: "The gate takes no argument, or --decide --base <ref>.\n", pnpm: [] });
-    expect(gate(copy, ["--decide", "--base", RELEASE, "--again"])).toEqual({ status: 1, stdout: "", stderr: "The gate takes no argument, or --decide --base <ref>.\n", pnpm: [] });
+    expect(gate(copy, ["--decide"])).toEqual({ status: 1, stdout: "", stderr: USAGE, pnpm: [] });
+    expect(gate(copy, ["--decide", "--base", RELEASE, "--again"])).toEqual({ status: 1, stdout: "", stderr: USAGE, pnpm: [] });
   });
 });
 

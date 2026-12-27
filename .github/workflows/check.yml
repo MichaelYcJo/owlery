@@ -2,20 +2,25 @@
 # release branch, and reports them as one job, `check`. The job `changes`
 # runs the documents' leg and decides from the changed paths whether the
 # suite runs, by the rule of the broad gate (`scripts/gate.mjs`): a change of
-# documents the suite does not read runs no suite. The suite runs here only
-# on a pull request into `main`, the release's or a draft's: for a pull
-# request into a release branch the run of the suite is its work item's
-# broad gate on the owner's Mac, so that pull request asks for no macOS
-# runner and waits on none (issue #1334). On a pull request into `main`, for
-# a change that is no document, the layers before the built app run in the
-# shards of `unit` and the built-app files in `app`, each of which keeps its
-# times record as an artifact of the run, and `changes` deals the shards'
-# files by the times of the newest earlier run that kept them.
+# documents the suite does not read runs no suite. The whole suite runs here
+# only on a pull request into `main`, the release's or a draft's: for a pull
+# request into a release branch that a work item names, the run of the suite
+# is that work item's broad gate on the owner's Mac, so that pull request asks
+# for no macOS runner and waits on none (issue #1334). A pull request into a
+# release branch that no work item names, such as a release's settle or a move
+# of the version, has no such gate, so the job `reading` runs the typecheck
+# and the test files that read its change (issue #1651). On a pull request
+# into `main`, for a change that is no document, the layers before the built
+# app run in the shards of `unit` and the built-app files in `app`, each of
+# which keeps its times record as an artifact of the run, and `changes` deals
+# the shards' files by the times of the newest earlier run that kept them.
 # The job `changes` also names each file past the guide that the change grew
 # (`scripts/file-sizes-notice.mjs`), which decides nothing. The job
 # `slowdowns` lists each file and case of the run that ran slower than its
 # usual time in earlier runs by more than the hosted runner's share
 # (`apps/desktop/scripts/slowdowns.mjs`, issue #1142), and fails nothing.
+# The name of a pull request's branch is text its author wrote, so it reaches
+# a step as a variable and never as text of the script.
 # The suite runs in Electron's Node, the Node the daemon ships on, and the
 # built-app files start the app, so those jobs run on macOS, the one platform
 # the app is built for. Each is a job of its own, so `rerun-unstarted.yml`
@@ -49,6 +54,7 @@ jobs:
     outputs:
       decision: ${{ steps.decide.outputs.decision }}
       shards: ${{ steps.deal.outputs.shards }}
+      work-item: ${{ steps.work-item.outputs.work-item }}
     steps:
       # The whole history, so the merge base with the pull request's base branch stands.
       - uses: actions/checkout@v4
@@ -67,6 +73,20 @@ jobs:
         run: |
           decision=$(node scripts/gate.mjs --decide --base "origin/$BASE")
           echo "decision=$decision" >> "$GITHUB_OUTPUT"
+
+      # The word is `named` where one `routing.md` at the pull request's head
+      # names its branch, and `none` otherwise, and the line that says why is
+      # in the step's log. The check `inspection` asks the gate's record of
+      # the same head. Where the step fails, so does the job, and with it `check`.
+      - name: whether a work item names the pull request
+        id: work-item
+        if: github.base_ref != 'main'
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          word=$(node scripts/gate.mjs --work-item --head "$HEAD_SHA" --branch "$HEAD_BRANCH")
+          echo "work-item=$word" >> "$GITHUB_OUTPUT"
 
       - name: the documents' leg
         run: node scripts/documents-check.mjs
@@ -230,6 +250,57 @@ jobs:
           path: ${{ runner.temp }}/case-times.json
           if-no-files-found: ignore
 
+  # The test files that read the change of a pull request into a release branch
+  # that no work item names, with the typecheck before them, as the broad gate
+  # takes them for such a change (`scripts/gate-course.mjs#readingCourse`): a
+  # file that fails runs once more, and the log says which files ran and why.
+  # It runs too where `changes` did not say whether a work item names the pull
+  # request. It is one macOS job, since GitHub runs five at once for the
+  # repository and every other pull request shares them. By the times of
+  # earlier hosted runs a move of the version takes about 25 minutes, and a
+  # change of what every test file runs under, which runs every one of them,
+  # about 95, or 115 on the slowest runner of those runs. The limit of 150
+  # holds that, and GitHub ends a hosted job at 360. It keeps no record of its
+  # times: the deal and the job `slowdowns` would read a part of the suite as
+  # the whole.
+  reading:
+    needs: changes
+    if: needs.changes.outputs.decision == 'suite' && github.base_ref != 'main' && needs.changes.outputs.work-item != 'named'
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      # The whole history, so the merge base with the pull request's base branch stands.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # The job runs the pull request's own code, and no step of it asks GitHub for anything.
+          persist-credentials: false
+
+      # The version comes from `packageManager` in the root package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The suite runs the pull request check of `pr-check/` with `python3`,
+      # and the check needs Python 3.12 or newer.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The desktop app's postinstall rebuilds node-pty for Electron. The step's
+      # timeout stands under the job's (apps/desktop/test/check-workflow.test.ts).
+      - name: install
+        timeout-minutes: 10
+        run: pnpm install --frozen-lockfile
+
+      - name: the typecheck and the test files that read the change
+        env:
+          BASE: ${{ github.base_ref }}
+        run: node scripts/gate.mjs --reading --base "origin/$BASE"
+
   # What ran slower than usual: this run's records of its latest attempt,
   # against those of the newest earlier runs of check that kept them, eight
   # at most, found as the deal finds an earlier run and each downloaded in one
@@ -270,12 +341,13 @@ jobs:
         run: node apps/desktop/scripts/slowdowns.mjs --hosted --current="$RUNNER_TEMP/this-run" --records="$RUNNER_TEMP/earlier-runs" --repo="$REPO" --run="$RUN" --summary="$GITHUB_STEP_SUMMARY"
 
   # The one result. GitHub gives a matrix job one result, `success` only
-  # where each of its jobs succeeded. `unit` and `app` are skipped for a
-  # change of documents alone and for any change into a release branch, and
-  # that is a success here alone: a change that runs the suite into `main`
-  # needs both to succeed, so a condition that wrongly skips them fails here.
+  # where each of its jobs succeeded. A change of documents alone skips `unit`,
+  # `app` and `reading`. Any other change into `main` needs `unit` and `app` to
+  # succeed. Any other change into a release branch needs `reading` to succeed,
+  # and passes with it skipped only where `changes` said that a work item names
+  # the pull request, so a condition that wrongly skips a job fails here.
   check:
-    needs: [changes, unit, app]
+    needs: [changes, unit, app, reading]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -286,12 +358,15 @@ jobs:
           DECISION: ${{ needs.changes.outputs.decision }}
           UNIT: ${{ needs.unit.result }}
           APP: ${{ needs.app.result }}
+          READING: ${{ needs.reading.result }}
+          WORK_ITEM: ${{ needs.changes.outputs.work-item }}
           BASE: ${{ github.base_ref }}
         run: |
           if [ "$BASE" = main ]; then kind=main; else kind=release; fi
-          case "$CHANGES $DECISION $kind $UNIT $APP" in
-            "success suite main success success") echo "The change runs the suite into main, and every shard of unit and the job app succeeded." ;;
-            "success suite release skipped skipped") echo "The change into a release branch runs no suite here, its work item's broad gate ran it, and the documents' leg passed." ;;
-            "success documents "*" skipped skipped") echo "The change is of documents the suite does not read, and the documents' leg passed." ;;
-            *) echo "changes: $CHANGES, its decision: ${DECISION:-none}, its base: ${BASE:-none}, unit: $UNIT, app: $APP. check succeeds where changes succeeded and unit and app succeeded under suite into main, or were skipped under documents or under suite into a release branch."; exit 1 ;;
+          case "$CHANGES $DECISION $kind $UNIT $APP $READING ${WORK_ITEM:-unsaid}" in
+            "success suite main success success skipped "*) echo "The change runs the suite into main, and every shard of unit and the job app succeeded." ;;
+            "success suite release skipped skipped skipped named") echo "A work item names this pull request into a release branch, so no suite runs here: the check inspection asks the record of its broad gate. The documents' leg passed." ;;
+            "success suite release skipped skipped success "*) echo "No work item names this pull request into a release branch, and the job reading ran the test files that read its change: they passed, and so did the documents' leg." ;;
+            "success documents "*" skipped skipped skipped "*) echo "The change is of documents the suite does not read, and the documents' leg passed." ;;
+            *) echo "changes: $CHANGES, its decision: ${DECISION:-none}, its base: ${BASE:-none}, the work item: ${WORK_ITEM:-unsaid}, unit: $UNIT, app: $APP, reading: $READING. check succeeds where changes succeeded and, under suite into main, unit and app succeeded; under suite into a release branch, reading succeeded, or was skipped with the work item named; under documents, all three were skipped."; exit 1 ;;
           esac

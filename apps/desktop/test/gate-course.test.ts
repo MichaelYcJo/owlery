@@ -3,7 +3,9 @@
 // `scripts/gate.mjs` runs after its documents' leg, its notice and its check
 // of the records, which finds no workflow here and so runs nothing), and the
 // line it writes of the run into the work item's record
-// (`scripts/gate-record.mjs`; rows R1 to R4, R6 to R8 of #1011). Each case
+// (`scripts/gate-record.mjs`; rows R1 to R4, R6 to R8 of #1011), and what the
+// run of a pull request that no work item names takes, which the job `reading`
+// of `check.yml` makes with `--reading` (S10, S11 and S14 of #1651). Each case
 // takes a copy of one repository built once for the file: a commit on `main`,
 // a release branch one commit further on, with remote-tracking branches of
 // `origin` for both, and the branch `topic` cut from it, which the routing of
@@ -100,18 +102,18 @@ type Ran = { status: number | null; stdout: string; stderr: string; pnpm: string
 
 /**
  * Runs the gate in the copy's repository, as `node scripts/gate.mjs` runs at
- * its top, on the machine `CALM` gives it, with `env`. The variables of this
+ * its top, on the machine `CALM` gives it, with `env` and `args`. The variables of this
  * run's vitest and of a slowed run are left out, so the listing the gate
  * starts is a vitest of its own and the variable the stand-in notes is the
  * gate's.
  */
-function gate(copy: Copy, env: Record<string, string> = {}): Ran {
+function gate(copy: Copy, env: Record<string, string> = {}, args: string[] = []): Ran {
   const calls = join(copy.base, "pnpm-calls");
   const slow = join(copy.base, "pnpm-slow");
   writeFileSync(calls, "");
   writeFileSync(slow, "");
   const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_TEST_SLOW", "OWLERY_BACKGROUND", "OWLERY_GATE_NOTES"].includes(name)));
-  const ran = spawnSync(process.execPath, [GATE], {
+  const ran = spawnSync(process.execPath, [GATE, ...args], {
     cwd: copy.repo,
     encoding: "utf8",
     env: { ...own, ELECTRON_RUN_AS_NODE: "1", PATH: `${copy.bin}:${process.env.PATH ?? ""}`, PNPM_CALLS: calls, PNPM_SLOW: slow, ...CALM, ...env },
@@ -266,6 +268,72 @@ describe("a gate after a run (R2, R4, R6)", () => {
     const gated = gate(copy);
     expect(gated).toMatchObject({ status: 0, pnpm: [run("test/a.test.ts")] });
     expect(gated.stdout).toContain(`, so the typecheck does not run, and the files the last run failed in run: apps/desktop/test/a.test.ts.\n${line(headOf(copy), "1 test file", SINCE_RUN(ran))}\n`);
+  });
+});
+
+describe("the run of a pull request that no work item names (#1651)", () => {
+  /** The arguments the job `reading` gives the gate, for a pull request into the release branch. */
+  const READING = ["--reading", "--base", RELEASE];
+
+  /** Commits the change `write` makes on `topic`, then, as GitHub gives a job its pull request, stands on no branch at the merge of `topic` into a base that went on by a change of `src/y.ts`. */
+  function merged(copy: Copy, path: string, text: string): string {
+    write(copy.repo, path, text);
+    const topic = commitAll(copy.repo, "the pull request's change");
+    git(copy.repo, "checkout", "--quiet", "--detach", RELEASE);
+    write(copy.repo, "apps/desktop/src/y.ts", "export const y = 2;\n");
+    const base = commitAll(copy.repo, "another pull request's change");
+    git(copy.repo, "update-ref", `refs/remotes/${RELEASE}`, base);
+    git(copy.repo, "merge", "--quiet", "--no-edit", topic);
+    return base;
+  }
+
+  it("runs the typecheck and the files that read its change alone, and no file another change of the base reaches, says which and why, and writes no record, though no last run stands (S10, S11)", async () => {
+    const copy = await repository.copy(cleanups);
+    const base = merged(copy, "apps/desktop/src/x.ts", "export const x = 3;\n");
+    const ran = gate(copy, {}, READING);
+    expect(ran).toMatchObject({ status: 0, stderr: "", pnpm: [TYPECHECK, run("test/a.test.ts")] });
+    expect(ran.stdout).toBe(
+      `The change since ${RELEASE} at ${base.slice(0, 12)} holds apps/desktop/src/x.ts, which is no document, so the typecheck runs, and 1 test file, apps/desktop/test/a.test.ts, which read it, run.\n` +
+        `${line(headOf(copy), "the typecheck and 1 test file", `for the change since ${RELEASE} at ${base.slice(0, 12)}`)}\n${NO_RECORD(headOf(copy), "the reporter wrote no record of the run")}\n`,
+    );
+    expect(git(copy.repo, "status", "--porcelain", "--untracked-files=all")).toBe("");
+    expect(existsSync(join(copy.repo, ".git", "owlery-run-times"))).toBe(false);
+  });
+
+  it("runs the files that read a moved version and the built-app files the entry test:app selects, and not every file, for a move of the version alone, as after a last run (S10)", async () => {
+    const copy = await repository.copy(cleanups);
+    const config = JSON.parse(readFileSync(join(copy.repo, "agentory/config.json"), "utf8")) as { "Check inputs": Record<string, string[]> };
+    config["Check inputs"]["test:app"] = ["apps/desktop/package.json"];
+    write(copy.repo, "agentory/config.json", `${JSON.stringify(config)}\n`);
+    write(copy.repo, "apps/desktop/package.json", '{ "name": "@owlery/desktop", "version": "0.1.0" }\n');
+    write(copy.repo, "apps/desktop/test/version-files.test.ts", "// layer: logic\nexport const v = 1;\n");
+    git(copy.repo, "update-ref", `refs/remotes/${RELEASE}`, commitAll(copy.repo, "a version"));
+    merged(copy, "apps/desktop/package.json", '{ "name": "@owlery/desktop", "version": "0.2.0" }\n');
+    const ran = gate(copy, { TEST_EXIT: "3" }, READING);
+    expect(ran).toMatchObject({ status: 3, pnpm: [TYPECHECK, run("test/c.test.ts", "test/version-files.test.ts")] });
+    expect(ran.stdout).toContain("and of apps/desktop/package.json the top-level version alone differs, so the typecheck runs, and 2 test files, apps/desktop/test/c.test.ts, apps/desktop/test/version-files.test.ts, which read it, run.\n");
+  });
+
+  it("runs every test file where its change holds a path of the harness, and where the listing fails, and says which (S14)", async () => {
+    const harness = await repository.copy(cleanups);
+    merged(harness, "apps/desktop/scripts/tool.mjs", "export const tool = 1;\n");
+    const ran = gate(harness, {}, READING);
+    expect(ran).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
+    expect(ran.stdout).toContain(", and it holds apps/desktop/scripts/tool.mjs, a path of the suite's harness, so the typecheck and every test file run.\n");
+    const failing = await repository.copy(cleanups);
+    write(failing.repo, "apps/desktop/vitest.config.mts", "export default {\n");
+    git(failing.repo, "update-ref", `refs/remotes/${RELEASE}`, commitAll(failing.repo, "a configuration that does not load"));
+    merged(failing, "apps/desktop/src/x.ts", "export const x = 3;\n");
+    const unlisted = gate(failing, {}, READING);
+    expect(unlisted).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
+    expect(unlisted.stdout).toContain("; the listing of the test files that read it failed: ");
+  });
+
+  it("fails with the typecheck's code and runs no test file where the typecheck fails, and passes with the typecheck alone where no file reads the change", async () => {
+    const copy = await repository.copy(cleanups);
+    merged(copy, "apps/desktop/src/z.ts", "export const z = 2;\n");
+    expect(gate(copy, { TYPECHECK_EXIT: "2" }, READING)).toMatchObject({ status: 2, pnpm: [TYPECHECK] });
+    expect(gate(copy, {}, READING)).toMatchObject({ status: 0, pnpm: [TYPECHECK] });
   });
 });
 

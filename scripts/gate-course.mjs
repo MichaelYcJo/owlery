@@ -1,6 +1,7 @@
 // What a run of the broad gate takes, after the documents' leg, the notice and
 // the check of the records of `scripts/gate.mjs`: one course for every run of
-// a work item's gate (`course`).
+// a work item's gate (`course`), and the run of a pull request that no work
+// item names, which `check` makes (`readingCourse`).
 //
 // The record is the `trail/gate.md`, as the working tree holds it, of the one
 // work item whose `routing.md` names HEAD's branch in its one `Branch` row,
@@ -63,6 +64,20 @@
 // line that cannot be written ends the gate with 1.
 // The gate runs no file slowed, waits on no reading of the load, and makes no
 // third run.
+//
+// A pull request that no work item names has no gate, so the job `reading` of
+// `.github/workflows/check.yml` runs `readingCourse` over it: the same course,
+// which reads the change from the pull request's base as a gate reads it from
+// its last run, and so runs the typecheck and the files the listing names, or
+// every test file where the change holds a path of the harness or the listing
+// fails. Its files that fail run once more by the same rule, against the pull
+// request's own change. It prints its lines and writes none into a record, and
+// it keeps no record of times and lists nothing slower than usual, since the
+// runner that made it keeps no earlier run. Whether a work item names the pull
+// request is `declared`'s to say, which reads the pull request's head commit
+// and not the merge of it into its base that the job checks out: the check
+// `inspection` judges that head, and a work item that stands on the base alone
+// has no gate at it.
 //
 // The first run of test files writes its records of the files' and the
 // cases' times (`OWLERY_TEST_TIMES`, `OWLERY_CASE_TIMES`), and the gate prints
@@ -231,6 +246,35 @@ function lastRunBlock(/** @type {string} */ text) {
   return RUN_LINE.exec(last[0] ?? "")?.[1] ?? null;
 }
 
+/** Whether `lines`, a `routing.md`'s, name `branch` in their one `Branch` row, in the one spelling its writer gives. */
+function rowNames(/** @type {string[]} */ lines, /** @type {string} */ branch) {
+  const rows = lines.filter((line) => line.startsWith("| Branch |"));
+  return rows.length === 1 && rows[0] === `| Branch | ${branch} |`;
+}
+
+/**
+ * `named` where one `routing.md` of `agentory/threads/` at the commit `sha`
+ * names `branch` in its one `Branch` row, and `none` where no one or more
+ * than one does, with the sentence that says why. A read git could not make
+ * is `none` too, under which the pull request's test files run.
+ */
+export function declared(/** @type {string} */ sha, /** @type {string} */ branch) {
+  /** @type {Map<string, string[]>} */
+  const rows = new Map();
+  // Each line of the output is the commit and the path, a NUL, and the line git found.
+  for (const found of (asked(["grep", "--null", "--no-color", "--no-line-number", "--fixed-strings", "-e", "| Branch |", sha, "--", `:(glob)${THREADS}/*/routing.md`]) ?? "").split("\n")) {
+    const at = found.indexOf("\0");
+    if (at === -1) continue;
+    const path = found.slice(sha.length + 1, at);
+    rows.set(path, [...(rows.get(path) ?? []), found.slice(at + 1)]);
+  }
+  const naming = [...rows].filter(([, lines]) => rowNames(lines, branch)).map(([path]) => path);
+  const head = `at the head ${sha.slice(0, 12)}`;
+  if (naming.length === 1) return { word: "named", why: `${naming[0]} ${head} names the branch ${branch} in its one Branch row, so its work item's broad gate runs the test files` };
+  const none = naming.length === 0 ? `No routing.md of ${THREADS}/ ${head} names the branch ${branch} in its one Branch row` : `${naming.join(" and ")} ${head} each name the branch ${branch}, which is not one work item`;
+  return { word: "none", why: `${none}, so no broad gate stands for this pull request` };
+}
+
 /**
  * HEAD's branch, or null where HEAD is on no branch, and the directory of
  * `agentory/threads/` whose `routing.md` names it in its one `Branch` row,
@@ -249,16 +293,12 @@ function workItemOfBranch() {
   } catch {
     return { branch, workItem: null };
   }
-  const row = `| Branch | ${branch} |`;
   const naming = names.filter((name) => {
-    let text;
     try {
-      text = readFileSync(join(THREADS, name, "routing.md"), "utf8");
+      return rowNames(readFileSync(join(THREADS, name, "routing.md"), "utf8").split("\n"), branch);
     } catch {
       return false;
     }
-    const rows = text.split("\n").filter((line) => line.startsWith("| Branch |"));
-    return rows.length === 1 && rows[0] === row;
   });
   return { branch, workItem: naming.length === 1 ? `${THREADS}/${naming[0]}` : null };
 }
@@ -428,8 +468,9 @@ const named = (/** @type {string[] | "every"} */ files) => (files === "every" ? 
 /**
  * What the run of the gate takes, with the line that says why: whether the
  * typecheck runs, and the test files, each from the repository's top, or
- * `every`. `last` is the last run, `from` the change's base, or null where no
- * change is read.
+ * `every`. `last` is the last run, or for a pull request that no work item
+ * names the merge base its change is read from, which failed in no file;
+ * `from` is the change's base, or null where no change is read.
  * @returns {Promise<{ typecheck: boolean, files: string[] | "every" }>}
  */
 async function taken(
@@ -500,22 +541,49 @@ export async function course(/** @type {(line: string) => void} */ say) {
   const record = where.workItem === null ? null : `${where.workItem}/trail/gate.md`;
   const last = record === null ? null : lastRunIn(record);
   const base = nearestBase();
-  const head = git(["rev-parse", "HEAD"]).trim();
   /** @type {{ ref: string, sha: string, named: string, range: string } | null} */
   let from = null;
   if (last !== null) from = { ref: last.sha, sha: last.sha, named: `the last run of ${record}`, range: since("its last run", last.sha) };
   else if (base !== null) from = { ref: base.ref, sha: base.sha, named: base.ref, range: since(base.ref, git(["merge-base", base.ref, "HEAD"]).trim()) };
+  return run(say, { last, from, where, work: { ref: base?.ref ?? null, whose: "work item" } });
+}
+
+/**
+ * Runs the course of a pull request that no work item names, over its change
+ * since its merge base with `ref`, at the commit `sha`, and gives its exit
+ * code. `say` prints a line, and no line is written into a record.
+ */
+export async function readingCourse(/** @type {string} */ ref, /** @type {string} */ sha, /** @type {(line: string) => void} */ say) {
+  const from = git(["merge-base", sha, "HEAD"]).trim();
+  return run(say, { last: { sha: from, failed: [] }, from: { ref: from, sha: from, named: ref, range: since(ref, from) }, where: null, work: { ref, whose: "pull request" } });
+}
+
+/**
+ * Runs the typecheck and the test files `taken` gives for the change since
+ * `from`, with the files that failed once more, and gives the exit code.
+ * `where` is the branch and the work item whose record takes the lines, or
+ * null for a pull request that no work item names, whose lines are printed
+ * alone and whose times are not kept. `work` is what the run is of, as a line
+ * names it, and the base of its whole change, whose files a second run does
+ * not excuse, or null where no base stands.
+ */
+async function run(
+  /** @type {(line: string) => void} */ say,
+  /** @type {{ last: { sha: string, failed: string[] } | null, from: { ref: string, sha: string, named: string, range: string } | null, where: ReturnType<typeof workItemOfBranch> | null, work: { ref: string | null, whose: "work item" | "pull request" } }} */ { last, from, where, work },
+) {
+  const head = git(["rev-parse", "HEAD"]).trim();
   const plan = await taken(last, from, say);
   const range = from === null ? NO_BASE : from.range;
   /**
    * Writes the line of a run, and right below it, where the run ran test
    * files and left its reporter's record at `failures`, the line of the files
    * it skipped whole, says them and where they stand, or gives false where
-   * they could not be written.
+   * they could not be written. With no `where` it says them alone.
    */
   const line = (/** @type {Parameters<typeof lineOf>[0]} */ run, /** @type {string | null} */ failures = null) => {
     const text = failures === null ? lineOf(run) : `${lineOf(run)}\n${skippedLineOf(head, failures)}`;
     say(text);
+    if (where === null) return true;
     try {
       say(written(text, where));
       return true;
@@ -539,7 +607,7 @@ export async function course(/** @type {(line: string) => void} */ say) {
     if (plan.files !== "every" && plan.files.length === 0) return line({ head, typecheck: plan.typecheck, files: 0, range, failed: [], held: [], load: plan.typecheck ? loadOf(before, loadNow()) : "" }) ? 0 : 1;
     const first = join(folder, "first.json");
     const files = plan.files === "every" ? [] : plan.files.map((file) => file.slice(APP.length));
-    const kept = keeping(say);
+    const kept = where === null ? null : keeping(say);
     // Only a run of every test file gives a usual time, so a run of a few files writes its records in the gate's own folder.
     const listing = kept === null ? null : { folder: kept.folder, names: plan.files === "every" ? kept.names : { testTimes: join(folder, "test-times.json"), caseTimes: join(folder, "case-times.json") } };
     const timesOf = listing === null ? {} : { OWLERY_TEST_TIMES: listing.names.testTimes, OWLERY_CASE_TIMES: listing.names.caseTimes };
@@ -573,19 +641,19 @@ export async function course(/** @type {(line: string) => void} */ say) {
       say(`${still.why}, so the gate writes no line for the second run and fails with its code, ${rerun.status}.`);
       return rerun.status;
     }
-    const work = base === null ? [] : changedPaths(base.ref);
-    // A file of the work item's change that failed in the first run and passed in the second fails the gate whichever way the second run ended, so the line the next gate reads names it.
-    const heldFiles = found.files.filter((file) => !still.files.includes(file) && work.includes(file));
-    if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: still.files, held: heldFiles, load: loadOf(again, ended) }, second)) return 1;
+    const changed = work.ref === null ? [] : changedPaths(work.ref);
+    // A file of that change that failed in the first run and passed in the second fails the gate whichever way the second run ended, so the line the next gate reads names it. A pull request has no next gate, and the sentence below names the file.
+    const heldFiles = found.files.filter((file) => !still.files.includes(file) && changed.includes(file));
+    if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: still.files, held: where === null ? [] : heldFiles, load: loadOf(again, ended) }, second)) return 1;
     if (rerun.status !== 0) {
       say(`The second run failed, so the gate fails with its code, ${rerun.status}.`);
       return rerun.status;
     }
     if (heldFiles.length > 0) {
-      say(`The work item's change${base === null ? "" : ` since ${base.ref}`} holds ${heldFiles.join(", ")}, which failed in the first run, so the gate fails with that run's code, ${ran.status}.`);
+      say(`The ${work.whose}'s change since ${work.ref} holds ${heldFiles.join(", ")}, which failed in the first run, so the gate fails with that run's code, ${ran.status}.`);
       return ran.status;
     }
-    say("The files that failed passed in the second run, and the work item's change holds none of them, so the gate passes.");
+    say(`The files that failed passed in the second run, and the ${work.whose}'s change holds none of them, so the gate passes.`);
     return 0;
   } finally {
     rmSync(folder, { recursive: true, force: true });

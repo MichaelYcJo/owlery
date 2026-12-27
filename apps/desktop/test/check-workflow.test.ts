@@ -4,10 +4,11 @@
 // `timeout-minutes` of its own, under its job's, so a download that stalls
 // with its connection open ends the step and not the job (#719). The workflow
 // is read by `check-workflow-reader.ts`. The case of the tree asks for the
-// jobs `unit` and `app` among those that run `pnpm install`, so a change of
+// jobs `unit`, `app` and `reading` among those that run `pnpm install`, so a change of
 // the file's style that hides their steps from the reader fails it. The
 // cases of the times records and the deal of the shards (issue #1030) and of
-// where the suite runs (issue #1334) read the same jobs.
+// where the suite runs (issue #1334), and of the job of a pull request that no
+// work item names (issue #1651), read the same jobs.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CHECK, jobOf, jobsOf, stepOf, type Job } from "./check-workflow-reader";
@@ -33,7 +34,7 @@ function unbounded(jobs: Job[]): string[] {
 describe("the install's own bound", () => {
   it("each job of check.yml in the tree that runs pnpm install runs it in a step named install whose timeout-minutes stands under its job's (A17)", () => {
     const jobs = jobsOf(readFileSync(CHECK, "utf8"));
-    expect(installing(jobs)).toEqual(expect.arrayContaining(["unit", "app"]));
+    expect(installing(jobs)).toEqual(expect.arrayContaining(["unit", "app", "reading"]));
     expect(unbounded(jobs)).toEqual([]);
   });
 
@@ -136,17 +137,13 @@ describe("the times records and the deal of the shards", () => {
     ]);
   });
 
-  it("changes deals the files at the matrix's count with read access to the runs' artifacts, a deal that fails or stalls leaves the job to go on, each shard runs the files dealt to it, or vitest's slice at the same count where none were dealt, and the shards and the job app make at most five macOS jobs (A8, A9)", () => {
-    const jobs = jobsOf(readFileSync(CHECK, "utf8"));
+  it("changes deals the files at the matrix's count with read access to the runs' artifacts, a deal that fails or stalls leaves the job to go on, each shard runs the files dealt to it, or vitest's slice at the same count where none were dealt (A8, A9)", () => {
     const [changes, unit] = [jobOf("changes"), jobOf("unit")];
     const shardsOf = (job: Job): number => (job.values["strategy.matrix.shard"] ?? "").replace(/[[\]\s]/g, "").split(",").length;
     const count = shardsOf(unit);
     const deal = changes.steps.find((step) => step.values.id === "deal");
     const test = stepOf(unit, "the layers before the built app");
     expect(count).toBeGreaterThan(1);
-    // GitHub runs at most five macOS jobs at once for the repository's plan, and every run of check shares them (issue #1030).
-    const macOS = jobs.filter((job) => job.values["runs-on"] === "macos-latest").reduce((sum, job) => sum + (job.values["strategy.matrix.shard"] === undefined ? 1 : shardsOf(job)), 0);
-    expect(macOS, "the macOS jobs of one run of check").toBeLessThanOrEqual(5);
     // A deal whose gh stalls ends at its own timeout, under the job's, and a deal that fails or ends there writes no list, so each shard runs vitest's slice.
     expect([deal?.values["continue-on-error"], deal?.values["timeout-minutes"], changes.timeout]).toEqual(["true", "2", 5]);
     expect([changes.values["permissions.contents"], changes.values["permissions.actions"], changes.values["outputs.shards"]]).toEqual(["read", "read", "${{ steps.deal.outputs.shards }}"]);
@@ -165,7 +162,7 @@ describe("the times records and the deal of the shards", () => {
     expect([list.values["continue-on-error"], list.values["timeout-minutes"], list.values["env.GH_TOKEN"], list.values["env.REPO"], list.values["env.RUN"]]).toEqual(["true", "3", "${{ github.token }}", "${{ github.repository }}", "${{ github.run_id }}"]);
     expect(list.run).toBe('node apps/desktop/scripts/slowdowns.mjs --hosted --current="$RUNNER_TEMP/this-run" --records="$RUNNER_TEMP/earlier-runs" --repo="$REPO" --run="$RUN" --summary="$GITHUB_STEP_SUMMARY"');
     expect(job.steps.some((step) => step.run?.includes("install") === true || step.values.uses?.startsWith("pnpm/") === true)).toBe(false);
-    expect(jobOf("check").values.needs).toBe("[changes, unit, app]");
+    expect(jobOf("check").values.needs).toBe("[changes, unit, app, reading]");
   });
 
   it("keeps each key of a job outside its steps and of a step by its path, and a run block's lines apart from them", () => {
@@ -191,8 +188,47 @@ describe("where the suite runs (issue #1334)", () => {
       "steps.decide.outputs.decision == 'suite' && github.base_ref == 'main'",
     ]);
     // Only the jobs of the suite are skipped by the base: the documents' leg and the one result run on every pull request.
-    expect(jobs.filter((job) => job.values.if?.includes("base_ref") === true).map((job) => job.name)).toEqual(["unit", "app", "slowdowns"]);
+    expect(jobs.filter((job) => job.values.if?.includes("base_ref") === true).map((job) => job.name)).toEqual(["unit", "app", "reading", "slowdowns"]);
     expect(jobOf("changes").values.if).toBeUndefined();
     expect(jobOf("check").values.if).toBe("always()");
+  });
+});
+
+describe("a pull request that no work item names (issue #1651)", () => {
+  it("the job reading runs where changes printed suite, the base is not main and changes did not say that a work item names the pull request, so one it said nothing of runs too, and no pull request asks for more than five macOS jobs (S12, S13, S16, S20)", () => {
+    expect(jobOf("reading").values.if).toBe("needs.changes.outputs.decision == 'suite' && github.base_ref != 'main' && needs.changes.outputs.work-item != 'named'");
+    const shards = (job: Job): number => job.values["strategy.matrix.shard"]?.split(",").length ?? 1;
+    const macOS = jobsOf(readFileSync(CHECK, "utf8")).filter((job) => job.values["runs-on"] === "macos-latest");
+    const [intoMain, elsewhere] = [macOS.filter((job) => job.values.if?.includes("github.base_ref == 'main'")), macOS.filter((job) => job.values.if?.includes("github.base_ref != 'main'"))];
+    // Each macOS job names the base it runs for, so the jobs of one pull request are those of one side. GitHub runs at most five at once for the repository's plan, and every run of check shares them (issue #1030).
+    expect(intoMain.length + elsewhere.length).toBe(macOS.length);
+    expect([intoMain, elsewhere].map((jobs) => jobs.reduce((sum, job) => sum + shards(job), 0)), "the macOS jobs of a pull request into main, and of one into a release branch").toEqual([5, 1]);
+  });
+
+  it("changes says whether a work item names the pull request, from its head commit and its branch's name, which reach the step as variables, and a step that fails fails the job (S12, S16)", () => {
+    const changes = jobOf("changes");
+    const step = stepOf(changes, "whether a work item names the pull request");
+    expect(changes.values["outputs.work-item"]).toBe("${{ steps.work-item.outputs.work-item }}");
+    expect([step.values.id, step.values.if, step.values["env.HEAD_BRANCH"], step.values["env.HEAD_SHA"], step.values["continue-on-error"]]).toEqual(["work-item", "github.base_ref != 'main'", "${{ github.head_ref }}", "${{ github.event.pull_request.head.sha }}", undefined]);
+    expect(step.run).toBe('word=$(node scripts/gate.mjs --work-item --head "$HEAD_SHA" --branch "$HEAD_BRANCH")\necho "work-item=$word" >> "$GITHUB_OUTPUT"\n');
+  });
+
+  it("no script of check.yml holds the text of an expression that a pull request's author writes: a branch's name, a title or a body reaches a step in a variable or not at all", () => {
+    const named = jobsOf(readFileSync(CHECK, "utf8")).flatMap((job) => job.steps.flatMap((step) => [...(step.run ?? "").matchAll(/\$\{\{\s*(.*?)\s*\}\}/gu)].map((found) => `${job.name}: ${found[1] ?? ""}`)));
+    // The number of a shard is the workflow's own.
+    expect(named.filter((expression) => expression !== "unit: matrix.shard")).toEqual([]);
+  });
+
+  it("the job reading checks out the whole history with no credential kept, installs, sets the Python of the check's cases, runs the gate's reading of the change since the base within its limit, holds no permission of its own and keeps no artifact (S10, S18, S19)", () => {
+    const job = jobOf("reading");
+    const [checkout, , , python] = job.steps;
+    expect([job.values.needs, job.values["runs-on"], job.timeout]).toEqual(["changes", "macos-latest", 150]);
+    expect(Object.keys(job.values).filter((key) => key.startsWith("permissions"))).toEqual([]);
+    expect([checkout?.values.uses, checkout?.values["with.fetch-depth"], checkout?.values["with.persist-credentials"]]).toEqual(["actions/checkout@v4", "0", "false"]);
+    expect([python?.values.uses, python?.values["with.python-version"]]).toEqual(["actions/setup-python@v5", '"3.12"']);
+    const step = stepOf(job, "the typecheck and the test files that read the change");
+    expect([step.values["env.BASE"], step.run]).toEqual(["${{ github.base_ref }}", 'node scripts/gate.mjs --reading --base "origin/$BASE"']);
+    expect(job.steps.map((one) => one.values.uses ?? "").filter((uses) => uses.includes("artifact"))).toEqual([]);
+    expect(job.steps.map((one) => one.values["continue-on-error"])).toEqual(job.steps.map(() => undefined));
   });
 });
