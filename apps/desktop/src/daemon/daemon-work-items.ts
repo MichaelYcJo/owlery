@@ -92,6 +92,8 @@ export interface BranchReading {
   took: TakenWork | null;
   /** How many commits of the branch's own `head` holds that change a path outside the work item's records, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
+  /** Whether the base took one of `buildCommits`, as `WorkItem.buildTaken` carries it. */
+  buildTaken: boolean;
   /** Whether `head` holds a build, as `WorkItem.built` carries it. */
   built: boolean | null;
   /** Whether `head` holds a frame, as `WorkItem.recorded` carries it, or null where git could not say. */
@@ -662,7 +664,7 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, built: read.built, buildOwed: read.buildOwed, hotfix: hotfixBranch(read.prefix, item.branch) }),
+      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, buildTaken: read.buildTaken, built: read.built, buildOwed: read.buildOwed, hotfix: hotfixBranch(read.prefix, item.branch) }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),

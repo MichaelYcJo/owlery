@@ -348,7 +348,7 @@ describe("the approval line", () => {
   });
 
   /** What a daemon of this build sends of a head it read, with no build and no commit of the branch's own, on a base the head stands apart from. */
-  const READ: WorkItem = { ...EMPTY, newCommits: 4, buildCommits: 0, built: false, buildOwed: false, aheadOfBase: 2, behindBase: 0 };
+  const READ: WorkItem = { ...EMPTY, newCommits: 4, buildCommits: 0, buildTaken: false, built: false, buildOwed: false, aheadOfBase: 2, behindBase: 0 };
   /** The crafter's place as a person reads it, on the whole Owl Chain and with the rows a hand-over writes. */
   const crafterOf = (fields: Partial<WorkItem>, rows: WorkItem["roles"] = HANDED_ROWS): string[] | undefined => read(roled({ ...READ, ...fields }, "whole", rows))?.[1]?.slice(1);
   const commitsRead = (count: number): string[] => ["finished", `${String(count)} commit${count === 1 ? "" : "s"}`, `Crafter: ${String(count)} commit${count === 1 ? "" : "s"}`];
@@ -377,8 +377,10 @@ describe("the approval line", () => {
     expect(crafterOf({ buildCommits: null })).toEqual(UNBUILT);
   });
 
-  it("keeps the crafter's place started once the base took the work, where the chain reads no build any more: by the count where the base holds the head, and, where a round, a gate's run, a verdict or a merged pull request is known, by the count after a squash that the branch merged back, and as Built where the base holds the head and no count tells; a branch only brought up to its base and a review of records alone start none (S4 to S7 of #590)", () => {
+  it("keeps the crafter's place started once the base took the work, where the chain reads no build any more: by the count where the base holds the head or took commits that count, and, where a round, a gate's run, a verdict or a merged pull request is known, by the count after a squash that the branch merged back, and as Built where the base holds the head and no count tells; a branch only brought up to its base and a review of records alone start none (S4 to S7 of #590)", () => {
     expect(crafterOf({ aheadOfBase: 0, buildCommits: 2 })).toEqual(commitsRead(2));
+    expect(crafterOf({ buildTaken: true, buildCommits: 2 })).toEqual(commitsRead(2));
+    expect(crafterOf({ buildTaken: true, buildCommits: 2 }, SESSION_ROWS)).toEqual(commitsRead(2));
     expect(crafterOf({ aheadOfBase: 0, behindBase: 3 })).toEqual(UNBUILT);
     for (const [what, known] of KNOWN) {
       expect(crafterOf({ ...known, buildCommits: 2 }), what).toEqual(commitsRead(2));

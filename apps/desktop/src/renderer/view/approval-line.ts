@@ -54,7 +54,8 @@ const SKIPPED: Reached = { state: "skipped", note: "Skipped", label: "Skipped", 
  * How far the crafter came. The place has started where the branch's head
  * holds a build by the reading the chain's order stands on (`WorkItem.built`).
  * That reading can give none of work the base took, so the place has started too
- * where two of three hold: the base holds the head, the head holds commits of
+ * where two of three hold: the base holds the head or took commits that count
+ * (`WorkItem.buildTaken`), the head holds commits of
  * the branch's own that change more than its records (`WorkItem.buildCommits`),
  * and a round, a gate's run, a verdict or a merged pull request is known. Its
  * words are the count of those commits, and "Built" where it has none to tell.
@@ -72,7 +73,7 @@ function buildReached(workItem: WorkItem, recorded: Recorded): Reached {
   const merged = mergedWorkItem(workItem);
   const commits = workItem.buildCommits ?? (built === undefined ? workItem.newCommits : null);
   const counts = commits !== null && commits > 0;
-  const taken = workItem.aheadOfBase === 0;
+  const taken = workItem.aheadOfBase === 0 || workItem.buildTaken === true;
   const known = recorded.rounds > 0 || recorded.gate !== null || recorded.verdict !== null || merged;
   const started = built === undefined ? counts || (commits === null && known) : built === true || [taken, counts, known].filter(Boolean).length > 1;
   if (!started) {

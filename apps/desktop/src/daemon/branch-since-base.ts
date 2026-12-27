@@ -4,8 +4,10 @@
 // (`readBranches`), the commits and the files the branch changed, as the
 // daemon lists them, the commit the files are read from (`changesFrom`), and
 // how many commits of the branch's own change a path outside the work item's
-// records (`buildCommits`).
+// records, with whether the base took one of them (`buildCommits`).
+import { basename } from "node:path";
 import { type Changes, type CommitInfo, type FileChange } from "../shared/protocol-work-item";
+import { ROUTING_TRAILERS_READ } from "./chain/record-names";
 import { commitsOutside, worktreeHead } from "./commit-reads";
 import { REF_FIELDS, type RefLine, baseRef, basePatterns, baseRefIn, refLines } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
@@ -225,33 +227,47 @@ export async function branchCommits(repo: string, baseCommit: string, head: stri
  * commit of the branch's own line that brought it (`beforeTaken`), so the count
  * stays as it was once the base takes the branch by a merge commit, whether or
  * not the branch then goes on and is taken again. Where a commit of that line
- * stands on the base's own first-parent line, as after a fast-forward, neither
- * it nor one before it counts, since nothing there tells the branch's commits
- * from the base's. With no base, every commit after `baseCommit` is the
- * branch's own. `count`, `base` and `distance` are how many
+ * stands on the base's own first-parent line, as after a fast-forward either
+ * way, it and those before it count where a routing trailer names the work item
+ * by its directory's name (`chain/record-names.ts#ROUTING_TRAILERS_READ`), and
+ * no other does, since nothing else there tells the branch's commits from the
+ * base's. With no base, every commit after `baseCommit` is the
+ * branch's own. `taken` says that the base took a commit that counts, by a
+ * merge commit or on its own first-parent line, and is false where there is no
+ * base. A squash or a rebase takes none: the base then holds other commits.
+ * `count`, `base` and `distance` are how many
  * commits `head` holds after `baseCommit` and where it stands from the base, as
  * the caller read them (`readBranches`). It throws where that read gave no
  * distance, and git's words where git gives no log: the repository or a commit
  * is gone, or the log is longer than `worktree-git.ts#BRANCH_OUTPUT_BYTES`.
  */
-export async function buildCommits(repo: string, baseCommit: string, head: string, { count, base, distance }: Omit<BranchRead, "head">, directory: string | null): Promise<number> {
+export async function buildCommits(repo: string, baseCommit: string, head: string, { count, base, distance }: Omit<BranchRead, "head">, directory: string | null): Promise<{ count: number; taken: boolean }> {
   // A branch that stands where it was cut holds no commit, so git is not asked.
-  if (head === baseCommit) return 0;
-  if (base === null) return (await commitsOutside(repo, baseCommit, head, null, directory)).length;
+  if (head === baseCommit) return { count: 0, taken: false };
+  if (base === null) return { count: (await commitsOutside(repo, baseCommit, head, null, directory)).length, taken: false };
   if (distance === null) throw new Error(`git did not say whether the base's commit ${base} holds ${head}`);
   // The base holds none of the commits after `baseCommit`, so it took none of the branch's, and git is not asked for one.
-  if (count === distance.ahead) return (await commitsOutside(repo, baseCommit, head, base, directory)).length;
+  if (count === distance.ahead) return { count: (await commitsOutside(repo, baseCommit, head, base, directory)).length, taken: false };
   let own = 0;
+  let taken = false;
   let [at, outside] = [head, distance.ahead === 0 ? await beforeTaken(repo, base, head) : base];
   while (at !== outside) {
-    own += (await commitsOutside(repo, baseCommit, at, outside, directory)).length;
+    const found = (await commitsOutside(repo, baseCommit, at, outside, directory)).length;
+    own += found;
+    // Every `outside` but the base itself is the base as it stood before it took `at`.
+    taken ||= found > 0 && outside !== base;
     // The branch's own line down to the newest commit of it that `outside` holds: one the base took before the branch went on, or the commit the branch was cut at.
     const line = (await git(repo, ["rev-list", "--first-parent", "--parents", `${baseCommit}..${at}`, `^${outside}`, "--"], BRANCH_OUTPUT_BYTES)).trim().split("\n");
     const held = line.at(-1)!.split(" ")[1];
     if (held === undefined || held === baseCommit) break;
     [at, outside] = [held, await beforeTaken(repo, outside, held)];
   }
-  return own;
+  // The walk ended on the base's own line, where a commit is told as the branch's by its trailer alone.
+  if (at === outside && directory !== null) {
+    const named = (await commitsOutside(repo, baseCommit, at, null, directory, { keys: ROUTING_TRAILERS_READ, value: basename(directory) })).length;
+    return { count: own + named, taken: taken || named > 0 };
+  }
+  return { count: own, taken };
 }
 
 /**

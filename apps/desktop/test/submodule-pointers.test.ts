@@ -98,7 +98,7 @@ describe.each(SETTINGS)("a pointer the branch moved, under %s", (setting) => {
     // A commit that moves the pointer beside a record of the work item is no commit of the records alone.
     write(repo, `${ITEM}/plan.md`, "# Plan\n");
     pointerAt(repo, "3".repeat(40));
-    expect(await buildCommits(repo, head, commitAll(repo, "docs: a record, and the submodule"), { count: null, base: null, distance: null }, ITEM)).toBe(1);
+    expect(await buildCommits(repo, head, commitAll(repo, "docs: a record, and the submodule"), { count: null, base: null, distance: null }, ITEM)).toEqual({ count: 1, taken: false });
   });
 
   it("lapses the inspection that cleared the branch before it (S7)", async () => {

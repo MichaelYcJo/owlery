@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
-import { withBatchQuestion } from "../src/daemon/decision-record-text";
+import { withBatchQuestion, withStep } from "../src/daemon/decision-record-text";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
 import { approvalPlaces } from "../src/renderer/view/approval-line";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -179,6 +179,31 @@ describe("the build's commits", () => {
     commitAll(worktree, "docs: a step is taken");
     const after = await readNow(c);
     expect([after.built, after.aheadOfBase, after.buildCommits, crafterNote(after)]).toEqual([false, 1, 2, "2 commits"]);
+  });
+
+  it("keeps the count at the crafter's place on a direct route, where nothing is ever recorded of a review, once the person merged the branch by hand and marked the look at the work taken: after a merge commit, and after a fast-forward where the commits' trailers name the work item (S4, S6 of #590)", async () => {
+    for (const [how, trailer] of [["--no-ff", ""], ["--ff-only", `\n\nAICD-Routing: ${RECORDS}`]] as const) {
+      const { d, c, repo, worktree, branch } = await started({ commitPollMs: 60_000 }, ({ worktree: at, branch: own }) => {
+        const routing = routingText(RECORDS, own, TODAY, null, { route: "left", destination: "stop", answered: TODAY }, 46, new Map(), null, true);
+        write(at, `${DIRECTORY}/routing.md`, judgedRoutingText(routing, { route: "direct", grounds: "Done is the person's eye.", look: "Open the list and read its dates." }, null, TODAY));
+        write(at, `${DIRECTORY}/${RECORD_FILE}`, withStep("", { does: "Look at the work.", how: "Open the list and read its dates.", grounds: "Done is the person's eye.", by: "orchestrator" }));
+        commitAll(at, "chore: record the judgment");
+      });
+      write(worktree, "src/dates.ts", "export const zone = 'local';\n");
+      commitAll(worktree, `feat: read the person's time zone${trailer}`);
+      const built = await readNow(c);
+      expect([built.route?.route, built.buildTaken, crafterNote(built)]).toEqual(["direct", false, "1 commit"]);
+      git(repo, "merge", "--quiet", how, ...(how === "--no-ff" ? ["--no-edit"] : []), branch);
+      const merged = await readNow(c);
+      expect([merged.aheadOfBase, merged.buildTaken, crafterNote(merged)], how).toEqual([0, true, "1 commit"]);
+      const step = merged.steps?.find(({ state }) => state === "left");
+      expect(await answerTo(c, { type: "markStepTaken", workItemId: 1, stepId: step!.id })).toMatchObject({ type: "done" });
+      // The daemon commits the mark after its answer.
+      await c.until(() => (git(worktree, "rev-parse", "HEAD").trim() === merged.branchHead ? undefined : true));
+      const marked = await readNow(c);
+      expect([marked.aheadOfBase, marked.built, marked.buildCommits, marked.buildTaken, crafterNote(marked)], how).toEqual([1, false, 1, true, "1 commit"]);
+      await d.close();
+    }
   });
 
   it("counts none of the base's commits for a work item whose branch git refuses to make, once its detached worktree merged the base", async () => {
