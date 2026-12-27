@@ -63,7 +63,8 @@ export type SettledRelease = Pick<Release, "id" | "repositoryId" | "version" | "
 
 /**
  * The settle of a release at a read of its close: the sentence the release
- * keeps in the place of the close's, or null where the settle does nothing and
+ * keeps in the place of the close's, with `heldForPerson` where only a
+ * person's act ends what it names, or null where the settle does nothing and
  * the close says what it says. Where the release's work has merged
  * (`release-settle.ts#workMerged`), it reads the release's directories and
  * the policy root at the tip (`release-settle-judgment-git.ts#readJudgmentTip`),
@@ -103,12 +104,12 @@ export type SettledRelease = Pick<Release, "id" | "repositoryId" | "version" | "
  * `mergeSettle` states, and a call of that merge that throws throws out of
  * it, so the close keeps its sentence of a read that failed.
  */
-export async function startSettle(release: SettledRelease, reach: SettleMergeReach, facts: SettleFacts, judgments: SettleJudgments): Promise<string | null> {
+export async function startSettle(release: SettledRelease, reach: SettleMergeReach, facts: SettleFacts, judgments: SettleJudgments): Promise<{ says: string; heldForPerson?: true } | null> {
   // Either reading of the settle asks the release's work to have merged, so no git is read before it has.
   if (!workMerged(facts.workItems)) return null;
   const branch = settleBranch(release.version, facts.tip);
   const owlery = releaseMergeOf(release) === "owlery";
-  const failed = (error: unknown): string => settleSays.failed(release.version, error instanceof Error ? error.message : String(error));
+  const failed = (error: unknown): { says: string } => ({ says: settleSays.failed(release.version, error instanceof Error ? error.message : String(error)) });
   let atTip: JudgmentTip;
   let found: SettlePullRequest | null;
   let removal: SettleRemoval;
@@ -134,7 +135,7 @@ export async function startSettle(release: SettledRelease, reach: SettleMergeRea
   const move = settleHold(found, version, step);
   if (move !== null) reach.hold(move);
   if (step.does === "nothing") return null;
-  if (step.does === "say") return step.says;
+  if (step.does === "say") return { says: step.says, heldForPerson: true };
   const moves = movesOf(version);
   if (step.does === "merge") return mergeSettle(release, reach, { found: step.found, branch, tip: facts.tip, removes: removal.removes, moves });
   try {
@@ -205,12 +206,12 @@ async function bodyOf(facts: JudgedFacts, judged: string | null): Promise<string
  * Owlery merges it otherwise; or the sentence of a branch of the name that holds
  * another commit, which opens nothing.
  */
-async function openSettle(facts: JudgedFacts, pushed: SettleBranchEnd): Promise<string> {
+async function openSettle(facts: JudgedFacts, pushed: SettleBranchEnd): Promise<{ says: string; heldForPerson?: true }> {
   const { release, branch } = facts;
-  if (pushed.stands === "other") return settleSays.other(branch, release.remote, pushed.commit, facts.atTip.commit);
+  if (pushed.stands === "other") return { says: settleSays.other(branch, release.remote, pushed.commit, facts.atTip.commit), heldForPerson: true };
   const opened = await openSettlePullRequest(facts.reach.cli, { branch, base: release.branch, title: settleTitle(release.version), body: await bodyOf(facts, pushed.judged) });
-  if (releaseMergeOf(release) !== "owlery") return settleSays.waits(opened.number, release.branch);
-  return pushed.judged === null ? settleSays.opened(opened.number, release.branch) : settleSays.judged(opened.number, release.branch);
+  if (releaseMergeOf(release) !== "owlery") return { says: settleSays.waits(opened.number, release.branch), heldForPerson: true };
+  return pushed.judged === null ? { says: settleSays.opened(opened.number, release.branch) } : { says: settleSays.judged(opened.number, release.branch), heldForPerson: true };
 }
 
 /**
@@ -231,20 +232,20 @@ async function openSettle(facts: JudgedFacts, pushed: SettleBranchEnd): Promise<
  * begins (`daemon-release-settle-judgment.ts#SettleJudgments.begin`), with
  * the sentence that the settler's session works.
  */
-async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Promise<string> {
+async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Promise<{ says: string; heldForPerson?: true }> {
   const { release, reach, branch, atTip, judgment } = facts;
-  if (judgment !== undefined && judgment.end === null) return judgmentSays.working(release.version, judgment.tip);
+  if (judgment !== undefined && judgment.end === null) return { says: judgmentSays.working(release.version, judgment.tip) };
   const end = judgment?.tip === atTip.commit ? (judgment.end ?? null) : null;
-  if (end !== null && "stopped" in end) return end.stopped;
+  if (end !== null && "stopped" in end) return { says: end.stopped, heldForPerson: true };
   const commit = end?.commit ?? null;
   if (commit === null) {
     const standing = await readSettleBranch(reach, { remote: release.remote, branch, tip: atTip.commit, shape: shapeOf(facts) });
     if (standing !== null) return openSettle(facts, standing);
     judgments.begin(release, reach, atTip);
-    return judgmentSays.working(release.version, atTip.commit);
+    return { says: judgmentSays.working(release.version, atTip.commit) };
   }
   const at = await settleAt(facts, commit);
-  if (at.version.is === "refused") return settleSays.stopped(at.version.says, release.branch);
+  if (at.version.is === "refused") return { says: settleSays.stopped(at.version.says, release.branch), heldForPerson: true };
   const { removes } = at.removal;
   const moves = movesOf(at.version);
   const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: atTip.commit, removes, moves, subject: settleSubject(release.version, { removes, moves }), judged: commit, judgment: shapeOf(facts) });
@@ -277,13 +278,14 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
  * the turn. A call that throws, the view, the fetch or a read of the turn
  * among them, throws out of it.
  */
-async function mergeSettle(release: SettledRelease, { folder, cli, turns, calls, hold }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<string | null> {
+async function mergeSettle(release: SettledRelease, { folder, cli, turns, calls, hold }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<{ says: string; heldForPerson?: true } | null> {
   const viewed = await viewPullRequest(cli, given.found.url);
   if (viewed.state === "closed") hold("lifts");
   const settle = viewed.state === "open" && (await readSettleHead({ folder, cli }, { remote: release.remote, branch: given.branch, tip: given.tip, removes: given.removes, moves: given.moves, head: viewed.head }));
   const judged = { branch: release.branch, tip: given.tip, pullRequest: viewed, settle };
   const first = settleMergeOwed({ ...judged, reads: null });
-  if (first.owed === false) return first.says;
+  if (first.owed === false) return { says: first.says, ...(first.heldForPerson === undefined ? {} : { heldForPerson: first.heldForPerson }) };
   const end = await delegatedMerge({ folder, cli, turns, of: `the settle of release ${release.version}`, calls, pullRequest: viewed, judge: (reads) => settleMergeOwed({ ...judged, reads }) });
-  return end.asked ? settleSays.merged(viewed.number, release.branch) : end.says;
+  if (end.asked) return { says: settleSays.merged(viewed.number, release.branch) };
+  return end.says === null ? null : { says: end.says, ...(end.heldForPerson === undefined ? {} : { heldForPerson: end.heldForPerson }) };
 }

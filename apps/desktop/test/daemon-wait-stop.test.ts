@@ -61,7 +61,7 @@ describe("a person's stop of a chain that waits for the work its build is built 
   });
 
   it("starts nothing where the work merges after the stop, and rests the chain on the wait again at a press while the wait holds (S10)", async () => {
-    const { c, made, gh, worktree, stop, press, turned, started } = await waiting(cleanups, { pullRequest: { ...MERGED, state: "open" } });
+    const { c, made, gh, worktree, stop, press, turned, started } = await waiting(cleanups, { pullRequest: { ...MERGED, state: "open" }, restMs: 100 });
     await c.until(() => (c.workItem(1)?.chain?.waitsFor?.length === 3 && c.workItem(1)?.inspection === null ? true : undefined));
     expect(await stop()).toMatchObject({ type: "done" });
     await c.chain(1, "stopped");

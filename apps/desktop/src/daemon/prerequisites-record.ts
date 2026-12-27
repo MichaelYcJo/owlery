@@ -3,8 +3,8 @@
 // (`record-blocks.ts#PREREQUISITES_BLOCK`). The framer writes it, and the
 // daemon writes its line again where a person takes an issue out of it in the
 // work item's view (`withoutPrerequisites`). It says
-// that no build stage of the work item starts before the pull request of each
-// issue's work item has merged into the work item's base. The frame's commit
+// that no build stage of the work item starts before the work of each issue is
+// in the work item's base, whoever did it (`prerequisite-hold.ts`). The frame's commit
 // reads it before it commits the plan (`stages-before-build.ts#recordFrame`),
 // and the hold before a build reads it at the head
 // (`prerequisite-hold.ts`). No other part of the plan is read for it: a block

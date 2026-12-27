@@ -264,8 +264,8 @@ export function recordUnplacedSays({ branch, directory, lost, others }: { branch
   return `Owlery holds the merge, since it cannot tell which decisions are this work item's. In the worktree only ${directory}, the folder the branch's last commit holds, may name the branch ${branch} in its routing.md. ${ends.join(" ")} Owlery then judges the merge by the decisions that stand there.`;
 }
 
-/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and whether the person ends the hold (`PersonHold`), which a step left or a commit Owlery owes does not say. Null where nothing of it holds the merge. */
-export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record"> } | null {
+/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and whether the person ends the hold (`PersonHold`), which a step left or a commit Owlery owes does not say; and `heldForPerson` where a step stands left that the person has not marked taken, which holds the merge until they take it. Null where nothing of it holds the merge. */
+export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record">; heldForPerson?: true } | null {
   const [first, ...more] = refused;
   const says = [
     ...(left.heavy > 0 || left.steps > 0 ? [heavyUnreadSays(left)] : []),
@@ -274,7 +274,7 @@ export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCo
     ...(apart === undefined ? [] : [apart]),
   ];
   if (says.length === 0) return null;
-  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : {}) };
+  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : {}), ...(left.steps > (left.marked ?? 0) ? { heldForPerson: true as const } : {}) };
 }
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */

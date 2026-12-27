@@ -27,6 +27,7 @@ import type { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import { type Handlers, dispatch } from "./daemon-handlers";
 import type { MachineSubject } from "./daemon-machine";
 import type { Session } from "./daemon-panes";
+import type { PrerequisitesSubject } from "./daemon-prerequisites";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
@@ -36,6 +37,7 @@ import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import type { NoticesSubject } from "./daemon-notices";
+import { mergeChosen } from "./pull-request-watch";
 import type { HeldTold } from "./held-told";
 import type { PaneAgents } from "./pane-agents";
 import type { HoldAwake } from "./keep-awake";
@@ -101,6 +103,8 @@ export interface ClientsUses {
   heldTold: Pick<HeldTold, "toEvery" | "toOne">;
   reads: Pick<ReadsSubject, "readCommitsNow" | "readingCommits">;
   pullRequest: Pick<PullRequestSubject, "scheduleWatch">;
+  /** The hold of a build on the work it is built after, which a hello and a `readLists` have read again. */
+  prerequisites: Pick<PrerequisitesSubject, "look">;
   resume: Pick<ResumeSubject, "offerOf">;
   drafts: Pick<DraftsSubject, "look">;
   failingCases: Pick<FailingCasesSubject, "look">;
@@ -154,6 +158,7 @@ export class ClientsSubject {
   private readonly heldTold: ClientsUses["heldTold"];
   private readonly reads: ClientsUses["reads"];
   private readonly pullRequest: ClientsUses["pullRequest"];
+  private readonly prerequisites: ClientsUses["prerequisites"];
   private readonly resume: ClientsUses["resume"];
   private readonly drafts: ClientsUses["drafts"];
   private readonly failingCases: ClientsUses["failingCases"];
@@ -187,6 +192,7 @@ export class ClientsSubject {
     this.heldTold = uses.heldTold;
     this.reads = uses.reads;
     this.pullRequest = uses.pullRequest;
+    this.prerequisites = uses.prerequisites;
     this.resume = uses.resume;
     this.drafts = uses.drafts;
     this.failingCases = uses.failingCases;
@@ -260,6 +266,8 @@ export class ClientsSubject {
    * hello and a `readLists` both read, so a press reads what a window that
    * connects reads. It reads the adapter's notice where one stands, makes
    * every watched pull request, and each that `archived-pull-request.ts` reads, due now, reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`), and
+   * has the hold of each chain that rests on the work its build is built after
+   * read again, and its issues on GitHub with it (`daemon-prerequisites.ts#PrerequisitesSubject.look`), and
    * starts the read of each repository's draft releases (`daemon-drafts.ts#DraftsSubject.look`) and of
    * its kept records of the suite's failed runs (`daemon-failing-cases.ts#FailingCasesSubject.look`), and of
    * the milestone of each open release (`daemon-release-milestones.ts#ReleaseMilestonesSubject.look`). It
@@ -276,6 +284,7 @@ export class ClientsSubject {
     this.pullRequestAsks++;
     const pullRequests = new Promise<void>((resolve) => this.turnWaits.push(resolve));
     this.pullRequest.scheduleWatch();
+    this.prerequisites.look();
     void this.drafts.look();
     void this.failingCases.look();
     void this.releaseMilestones.look();
@@ -389,10 +398,12 @@ export class ClientsSubject {
     return [...this.headless.values()].map((s) => s.info);
   }
 
-  /** Every work item, archived or not, each with the state of its line, read beside the others and the sessions given (`line-state.ts#withLineStates`), and then with the budgets its spend is expected to pass, which its line's state decides whether it says (`daemon-expected-spend.ts#ExpectedSpendSubject.withExpected`). */
+  /** Every work item, archived or not, each with the state of its line, read beside the others, the sessions given and which merges Owlery makes: those the person chose in the window (`pull-request-watch.ts#mergeChosen`) whose work item's route, as the lists carry it, gives Owlery the merge too, since a routing at the head that gives it to the person asks nothing of Owlery (`line-state.ts#withLineStates`), and then with the budgets its spend is expected to pass, which its line's state decides whether it says (`daemon-expected-spend.ts#ExpectedSpendSubject.withExpected`). */
   private linedWorkItems(sessions: readonly SessionInfo[]): WorkItem[] {
     const held = this.store.workItems();
-    const lined = withLineStates(held.map((each) => this.workItems.workItemOf(each)), sessions, this.options.paneKinds);
+    const shown = held.map((each) => this.workItems.workItemOf(each));
+    const merges = new Set(held.flatMap(({ item }, index) => (mergeChosen(item) && shown[index]?.route?.destination === "merge" ? [item.id] : [])));
+    const lined = withLineStates(shown, sessions, this.options.paneKinds, merges);
     return this.expectedSpend.withExpected(lined.map((workItem, index) => ({ workItem, repository: { accountId: held[index]?.repository.accountId ?? null } })));
   }
 
