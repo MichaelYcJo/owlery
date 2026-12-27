@@ -6,7 +6,8 @@
 unverified: 1
 item: on the real path, that a failed fix pass keeps the step its answer left, once and with H1 (S1, S2 and S8 for a failed stage)
 answerer: before the preflight: the orchestrator takes it as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states: the built app on a scratch repository whose committed round 1 holds one finding whose fix asks for an act that leaves the machine, such as a deployment, with an untracked file beside it. Read: the pass failed over the file, the step with H1 in a commit of the record, in the view and in no second copy after the file is moved out and the chain is started again. Bound: 30 minutes. Where the agent leaves no step, the run shows nothing of S1, and the daemon case holds it
-state: open
+state: closed
+closure: ran `node <scratch>/real/run.cjs` at `fa95f2a18`: 2026-12-27, 12:54 to 12:59, with the real Claude Code. The first fix pass failed over a loose file and its step stands with H1 in a commit of the record and once in the view. The file was moved out and the chain started again: the second pass read the step and left none, so one stands. The run does not show Owlery refusing a repeated step, which the daemon cases hold. The loose file was put in after the start, since a chain does not start over one
 ```
 
 ```aicd
