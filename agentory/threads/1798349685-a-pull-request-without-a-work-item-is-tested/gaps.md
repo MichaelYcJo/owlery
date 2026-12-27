@@ -21,7 +21,8 @@ closure: ran `<scratch>/run.sh` at `3879381c22ea51265ead2c407c6ae937e80881b8`: e
 unverified: 3
 item: S10 and S11: a throwaway pull request into release/next that no work item names fails reading and check while records-place-workflow-text.test.ts fails, and passes both once the pin has moved; bound 120 minutes
 answerer: before the preflight: the orchestrator, as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states, with the commands of trail/phases/phase-2.md
-state: open
+state: closed
+closure: ran `node scripts/checks-wait.mjs 2131 cb8314f2bccc075dc5a0fd186bdb5e64b42eee0f --until 2026-12-28T07:33:59+09:00` at `cb8314f2bccc075dc5a0fd186bdb5e64b42eee0f`: exit 0. The throwaway pull request #2131 is closed unmerged and its branch deleted. At its first commit, the version moved alone, `reading` failed after 22 min with `records-place-workflow-text.test.ts` and `version-files.test.ts`, in both runs of the files, and `check` failed. A third file failed there too, `check-workflow-result.test.ts`: its shell read the `~/.bashrc` of the runner. `21b277f58` mends it. At the second commit, with the pin moved and that fix in, `reading` passed after 19 min 31 s, `check` passed and `checks-wait` exited 0
 ```
 
 ```aicd
