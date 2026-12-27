@@ -70,11 +70,11 @@ git grep -n -E -- "--decide" HEAD -- scripts apps/desktop docs .github
 - `docs/testing.md` and `docs/testing.ko.md`, *The runs of a work item*, "`check` runs every file at each push of a pull request into `main`": still true.
 - `scripts/version-alone.mjs`, `scripts/gate-course.mjs` and `apps/desktop/test/repository-gate.test.ts` name `--decide`, which does what it did.
 
-**The run on the real path of S10 and S11, for the orchestrator.** Its bound is 120 minutes from the first push. The commits stand on the release branch and hold this phase's change squashed, with `no work item` as their routing, so that `inspection` reads no work item's trailers on a branch no `routing.md` names. `<scratch>` is a folder outside the repository, and `<end>` the start plus the bound, such as `2026-12-28T12:00:00+09:00`. The first commit:
+**The run on the real path of S10 and S11, for the orchestrator.** Its bound is 120 minutes from the first push. The commits stand on the release branch and hold this phase's change squashed, with `no work item` as their routing, so that `inspection` reads no work item's trailers on a branch no `routing.md` names. They leave out `58fab8205`, round 5's fix of the documents a test reads: it changes `scripts/suite-reads.mjs`, which the setup of every test file imports, so with it `reading` would run every test file in each of the two runs, and neither the bound nor what #1649 changed would hold. Nothing that S10 and S11 read stands in that commit. `<scratch>` is a folder outside the repository, and `<end>` the start plus the bound, such as `2026-12-28T12:00:00+09:00`. The first commit:
 
 ```
 git fetch origin release/next && git worktree add -b probe/1651-the-version-moves-alone <scratch>/probe origin/release/next && cd <scratch>/probe
-git merge --squash ci/1651-a-pull-request-with-no-work-item-runs-its-tests && git restore --source origin/release/next --staged --worktree agentory
+git merge --squash ci/1651-a-pull-request-with-no-work-item-runs-its-tests && git revert --no-commit 58fab8205 && git restore --source origin/release/next --staged --worktree agentory
 old=$(node -p 'require("./apps/desktop/package.json").version'); new=$(node -p 'const [a, b, c] = process.argv[1].split(/[.-]/); `${a}.${b}.${Number(c) + 1}-next`' "$old"); echo "$old to $new"
 sed -i '' "s/^  \"version\": \"$old\",\$/  \"version\": \"$new\",/" apps/desktop/package.json && git commit -a -m "chore: move the version alone, on the job of #1651 (throwaway)" -m "AICD-Routing: no work item"
 git push -u origin probe/1651-the-version-moves-alone
@@ -99,7 +99,7 @@ gh pr close probe/1651-the-version-moves-alone && git push origin --delete probe
 
 S12 is read on this phase's own pull request: `reading` is skipped and `check` passes.
 
-The same two commits were rehearsed in a clone on this machine, with a stand-in for `pnpm` that runs nothing. `--work-item` printed `none` for each, `--reading` chose the typecheck and 136 test files, `records-place-workflow-text.test.ts` among them, and `scripts/records-check.mjs` refused neither.
+The same two commits were rehearsed in a clone on this machine, with a stand-in for `pnpm` that runs nothing. `--work-item` printed `none` for each, and `scripts/records-check.mjs` refused neither. Over `95bdcc1f7`, which holds the base and round 5's fixes, `--reading` chose the typecheck and 139 test files for each, `records-place-workflow-text.test.ts` and `version-files.test.ts` among them, and 894 with `58fab8205` left in.
 
 In the same clone, the two test files that hold the version to the pin, at the first commit and at the second:
 
