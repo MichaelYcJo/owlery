@@ -6,7 +6,7 @@
 // commit holds, the head it is made on and what follows it
 // (`stage-commit.ts#commitRecords`), and the chain's next run finishes the
 // commit from it (`cut-commit.ts#finishCut`). It keeps the commit of what a
-// failed stage asked or changed on the machine the same way
+// failed stage left for the person, asked or changed on the machine the same way
 // (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). This module holds the file's
 // form, its write, its read and its removal, and reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -28,8 +28,8 @@ const FORM = 2;
 /** The form an earlier build wrote, which is still read: the questions the stage asked stand in `then.asks`, and in no block. */
 const FORM_BEFORE = 1;
 
-/** The kinds of the stages whose answer comes from a framer, a crafter, a proofer or an inspector. No stage of another kind keeps its commit. */
-export const KEPT_KINDS: readonly ChainStageKind[] = ["frame", "build", "round", "fix-pass", "inspection"];
+/** The kinds of the stages that a session answers, whose commit the daemon keeps: a framer's, a crafter's, a proofer's and an inspector's their record's, and each of them, a judgment of the orchestrator's among them, that of what it left where it failed. The gate and the pull request stage run no session and keep none. */
+export const KEPT_KINDS: readonly ChainStageKind[] = ["route", "frame", "build", "round", "fix-pass", "judgment", "ruling", "inspection"];
 
 /** The stage a kept commit records, as the stored chain lists it. */
 export type KeptStage = Pick<ChainStage, "kind" | "round" | "startedAt" | "refusals">;
