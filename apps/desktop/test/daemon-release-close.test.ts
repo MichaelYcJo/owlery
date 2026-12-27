@@ -81,7 +81,8 @@ function environment(): Record<string, string> {
  * the branch `branch-<number>` names on the remote, closed where
  * `closed-<number>` stands, merged where `merged-<number>` holds its merge
  * commit, and open otherwise, its check `inspection` passed or, where
- * `pending-<number>` stands, running, and its base alone, read with `--json
+ * `pending-<number>` stands, running, or a check `build` in its place where
+ * `unlisted-<number>` stands, and its base alone, read with `--json
  * baseRefName`, as the name `base-again-<number>` holds where it stands, or
  * failing with the words `base-again-fails-<number>` holds; the repository's
  * methods, the rules on
@@ -129,8 +130,8 @@ function closeGh(base: string, remote: string) {
       '    if [ -e "$d/view-fails-$n" ]; then echo "HTTP 504" >&2; exit 1; fi',
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")")',
       '    s=OPEN; mc=null; if [ -e "$d/closed-$n" ]; then s=CLOSED; elif [ -e "$d/merged-$n" ]; then s=MERGED; mc="{\\"oid\\":\\"$(cat "$d/merged-$n")\\"}"; fi',
-      '    r=\'"status":"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/pending-$n" ] || r=\'"status":"IN_PROGRESS","conclusion":null\'',
-      '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n\' "$n" "$3" "$s" "$tip" "$mc" "$r" ;;',
+      '    r=\'"status":"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/pending-$n" ] || r=\'"status":"IN_PROGRESS","conclusion":null\'; i=inspection; [ ! -e "$d/unlisted-$n" ] || i=build',
+      '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"%s",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n\' "$n" "$3" "$s" "$tip" "$mc" "$i" "$r" ;;',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
       '  "pr merge") n=${3##*/}; [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi',
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")"); main=$(git -C "$R" rev-parse refs/heads/main)',
@@ -393,6 +394,14 @@ describe("the daemon's close of a release", () => {
     await w.release("0.8.0", (release) => release.close?.says === "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. Owlery asks again at each read of the release's close.");
     w.gh.drop("refuse-80");
     await w.release("0.8.0", (release) => release.state === "closed");
+  });
+
+  it("leaves a check inspection GitHub does not list to the next read where the read opened the pull request, and to the person from that next read on (#2017, round 3)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => gh.set("unlisted-80") });
+    const says = "GitHub lists no check inspection that concluded SUCCESS on the head of the release's pull request #80, so Owlery does not merge it.";
+    const opened = await w.release("0.8.0", (release) => release.close?.says === says);
+    expect(opened.close?.heldForPerson).toBeUndefined();
+    await w.release("0.8.0", (release) => release.close?.says === says && release.close.heldForPerson === true);
   });
 
   it("says that Owlery does not know what became of the release's merge while no read of its pull request answers, though later reads of the close fail, asks no second merge, and closes the release once a read says GitHub merged it (#1641, M4, M8)", async () => {
