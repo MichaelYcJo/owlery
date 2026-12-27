@@ -15,6 +15,7 @@ import { type DiffPlace, fileAtCommit, sourceFile, sourceFileRead, sourceFiles, 
 import { folderNamed, pathNamed, sideNamed, sourceNamed } from "./diff-request";
 import { readFolder, readWorktreeFile } from "./file-reads";
 import type { Held, RepositoryStore } from "./repositories";
+import { initializedIn } from "./submodule-look";
 import type { TurnBounds } from "./turn-bounds";
 
 /** The state of the daemon the diffs read that other subjects share, and the acts of other subjects they call, each by name. */
@@ -86,7 +87,8 @@ export class DiffsSubject {
       const source = sourceNamed(message.source);
       const { place, turn } = await this.placeFor(held, source);
       const { sides, files } = place === null ? { sides: NO_TURN, files: [] } : await sourceFiles(place, source);
-      return { type: "diffFiles", requestId: message.requestId, workItemId: held.item.id, source, sides, files, turn };
+      const leavesOut = place !== null && source.kind === "turn" ? await initializedIn(place.worktree) : [];
+      return { type: "diffFiles", requestId: message.requestId, workItemId: held.item.id, source, sides, files, turn, ...(leavesOut.length === 0 ? {} : { leavesOut }) };
     });
   }
 
