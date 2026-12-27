@@ -169,6 +169,12 @@ describe("a press in a dialog while the daemon's answer to it arrives, in the bu
       await app.until(dialog.drawn, "the answer in the dialog");
       await keep();
       await closed(dialog);
+      // The event of a dialog's close comes in a later task, and an answer taken before it finds the dialog closed.
+      await waitingOn(dialog);
+      const before = await inside(dialog.id);
+      await handAnswerTo(dialog.asks, `document.querySelector(${JSON.stringify(dialog.cancel)}).click()`);
+      expect(await value(open(dialog.id))).toBe(false);
+      expect(await inside(dialog.id), `${dialog.id} at an answer before the event of its close`).toBe(before);
     });
   }
 
@@ -193,6 +199,56 @@ describe("a press in a dialog while the daemon's answer to it arrives, in the bu
     await app.click("#adoptions-list");
     expect(await answerKept("listSource")).toBe("error");
     await cancelsUnder(DIALOGS.adoptions, "listSource");
+  });
+
+  it("asks the daemon nothing more for a dialog the press closed, where the answer that arrives during the press is one an open dialog asks on (#2072, S1)", async () => {
+    // The daemon gets neither request, since GitHub's stand-in holds no such answer, and the page is handed one in the daemon's form.
+    const handTo = (type: string, answer: object): Promise<unknown> =>
+      value(`window.__late.hand(JSON.stringify({ ...${JSON.stringify(answer)}, requestId: window.__late.sent.findLast((message) => message.type === ${JSON.stringify(type)}).requestId }))`);
+    const cases = [
+      {
+        dialog: DIALOGS.form,
+        asks: "listIssues",
+        more: "readIssue",
+        answer: { type: "issues", issues: [], assigned: [], cut: false },
+        // A number typed before the list of the issues came is read once it came.
+        type: () => value(`(() => { const field = document.getElementById("work-item-issue"); field.focus(); field.value = "7"; field.dispatchEvent(new Event("input", { bubbles: true })); field.blur(); })()`),
+      },
+      {
+        dialog: DIALOGS.adoptions,
+        asks: "listSource",
+        more: "countUsers",
+        answer: { type: "sourceListing", listing: { address: "https://github.com/other/shared", owner: "other", commit: "a".repeat(40), listed: [{ kind: "module", name: "one", file: "one.yaml", read: null, refused: "Not read." }] } },
+        type: async () => {
+          await handAnswerTo("readAdoptions");
+          await app.until(DIALOGS.adoptions.drawn, "the repository's files in the dialog");
+          await value(`(() => { const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(join(made.base, "no-such-source"))}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+          await app.click("#adoptions-list");
+        },
+      },
+    ];
+    await value(`window.__late.swallow = ${JSON.stringify(cases.flatMap(({ asks, more }) => [asks, more]))}`);
+    for (const { dialog, asks, more, answer, type } of cases) {
+      const asked = async (): Promise<void> => {
+        await waitingOn(dialog);
+        await type();
+        await app.until(`window.__late.sent.some(({ type }) => type === ${JSON.stringify(asks)})`, `the request ${asks} of the page`);
+      };
+      await asked();
+      const held = await app.press(dialog.cancel);
+      await handTo(asks, answer);
+      await held.release();
+      await app.until(`!${open(dialog.id)}`, `the dialog ${dialog.id} closed by the press`);
+      // The answer the press kept is taken in a task after the click, which these frames are past.
+      await value(FRAMES_PAST);
+      expect(await sent(more), more).toEqual([]);
+      // The same answer in the open dialog is one it asks on.
+      await asked();
+      await handTo(asks, answer);
+      expect(await sent(more), more).toHaveLength(1);
+      await keep();
+      await closed(dialog);
+    }
   });
 
   it("does at a press of a dialog's main button what the person saw under it where the answer arrives during the press, and draws the answer after the click where the dialog still waits on it (#2072, S2)", async () => {

@@ -57,8 +57,8 @@ export function lateAnswers(app: () => BuiltApp) {
       await app().until(`${answerTo(type)} >= 0`, `the daemon's answer to ${type}, kept back`);
       return value<string>(`JSON.parse(window.__late.kept[${answerTo(type)}]).type`);
     },
-    /** Hands the page the kept answer to the last request of the type it sent. */
-    handAnswerTo: (type: string): Promise<unknown> => value(`window.__late.hand(window.__late.kept.splice(${answerTo(type)}, 1)[0])`),
+    /** Hands the page the kept answer to the last request of the type it sent, right after the page ran `first`, with no task between the two. */
+    handAnswerTo: (type: string, first = ""): Promise<unknown> => value(`${first}; window.__late.hand(window.__late.kept.splice(${answerTo(type)}, 1)[0])`),
     /** The requests of a type the page sent since the count was last begun. */
     sent: <T = Record<string, unknown>>(type: string): Promise<T[]> => value(`window.__late.sent.filter((message) => message.type === ${JSON.stringify(type)})`),
     countAnew: (): Promise<unknown> => value(`window.__late.sent = []`),
