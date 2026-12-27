@@ -43,6 +43,8 @@ const WORKS = "Work until the case ends you.";
 const DRAFT = "These paths held a change no commit holds before this stage began.";
 /** The read of the worktree's changes no commit holds, which a start and a build's record both make. */
 const READS_LOOSE = '[ "$1" = --no-optional-locks ] && [ "$2" = status ]';
+/** Whether the store holds a chain that runs, as a test of the shell. */
+const RUNS = (runDir: string): string => `grep -q '"state": *"running"' '${join(runDir, "repositories.json")}'`;
 
 /** One word of the person's: the record it is given on, the client's message, and the subject and the lines its commit holds. */
 interface Word {
@@ -196,7 +198,7 @@ describe("a word of the person's before a build's session (#2026)", () => {
     const stood = await framed({ [DECISIONS]: REVERSAL.record });
     const { a, c, prompts } = stood;
     // The chain runs once its state is stored, and the first read of the worktree's changes from then on is the build's prompt's.
-    const held = heldGit(cleanups, stood.made.base, `${READS_LOOSE} && grep -q '"state": *"running"' '${join(stood.runDir, "repositories.json")}'`);
+    const held = heldGit(cleanups, stood.made.base, `${READS_LOOSE} && ${RUNS(stood.runDir)}`);
     expect(await c.startChain(a.id)).toBe("done");
     await until(() => held.waiting() || undefined, "the build's prompt, held at its read of the worktree's changes");
     await says(c, a.id, REVERSAL);
@@ -214,8 +216,8 @@ describe("a word of the person's while another session of the work item works be
     const ended = new Promise<void>((resolve) => (end = resolve));
     const stood = await framed({ [DECISIONS]: REVERSAL.record }, (cwd, prompt) => (prompt.includes(WORKS) ? ended : builds(cwd, prompt)));
     const { a, c, d, prompts } = stood;
-    // The chain's turn has asked whether a session works before it reads the head's record for the words.
-    const held = heldGit(cleanups, stood.made.base, `[ "$1" = show ] && [ "$3" = "HEAD:${DECISIONS}" ]`);
+    // The chain runs once its state is stored, and its turn has asked whether a session works before it reads the head's record for the words.
+    const held = heldGit(cleanups, stood.made.base, `[ "$1" = show ] && [ "$3" = "HEAD:${DECISIONS}" ] && ${RUNS(stood.runDir)}`);
     await duringStart(stood, () => says(c, a.id, REVERSAL));
     await until(() => held.waiting() || undefined, "the read of the head's record, held");
     await c.until(() => (c.workItem(a.id)?.chain?.state === "running" ? true : undefined));
