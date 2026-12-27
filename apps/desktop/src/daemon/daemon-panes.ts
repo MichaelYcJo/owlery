@@ -472,10 +472,10 @@ export class PanesSubject {
    * last named, or anew where they named none, in its folder and at the size
    * a client last gave it, as a new pane of its work item would be launched
    * now. `said`, where given, is printed first, before the agent's first
-   * output. Nothing of the old process stays on the pane: its state and a log
-   * it could not read. That its end cut a turn stays known (`Session.cutBeside`),
-   * for the pane's record. Where the agent cannot start,
-   * the pane stays ended, says why, and the error is thrown. A change of
+   * output. The state the old process left goes, and that its log could not
+   * be read. That its end cut a turn stays known (`Session.cutBeside`), for
+   * the pane's record. Where the agent cannot start, the pane stays ended,
+   * says why, and the error is thrown. A change of
    * account and a resume (`daemon-resume.ts#ResumeSubject.resume`) both start
    * the agent through it.
    */
@@ -797,9 +797,9 @@ export class PanesSubject {
   }
 
   /**
-   * Watches the session log at `path` for a pane whose session's turn runs, where no watch of
-   * that log reads: a watch of another log ends first. A path that is no
-   * text starts nothing, and leaves the watch that reads as it is. Each line
+   * Watches the session log at `path` for a pane whose session's turn runs,
+   * where no watch of that log reads: a watch of another log ends first. A
+   * path that is no text starts nothing, and leaves the watch that reads as it is. Each line
    * the log gains is read for the entry of an interrupted turn, and nothing
    * else of it is kept or sent.
    */
