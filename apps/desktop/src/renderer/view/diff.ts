@@ -114,14 +114,18 @@ function leavesOutSays(submodules: readonly string[]): string {
   return ` What changed inside ${which} is not in it.`;
 }
 
-/** The count of a source's files and the sums of their lines, or that it changed none, and how many submodules stand among its places of which nothing is known to have changed. */
+/** The count of a source's files and the sums of their lines, or that it changed none, and beside it how many submodules changed inside, whose lines are not counted, and how many of which nothing is known to have changed. */
 export function filesSays(files: readonly DiffFileEntry[]): string {
-  const unread = files.filter((file) => file.submodule === "unread").length;
-  const beside = unread === 0 ? "" : `${counted(unread, "submodule", "submodules")} not looked inside`;
-  if (files.length === unread) return beside === "" ? "No file changed." : `No file changed, ${beside}`;
-  const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0);
-  const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0);
-  return `${counted(files.length - unread, "file", "files")}, ${lineCounts(added, removed)}${beside === "" ? "" : `, ${beside}`}`;
+  const of = (state: DiffFileEntry["submodule"]): number => files.filter((file) => file.submodule === state).length;
+  const [own, changed, unread] = [of(undefined), of("changed"), of("unread")];
+  const sum = (side: "added" | "removed"): number => files.reduce((all, file) => all + (file[side] ?? 0), 0);
+  const parts = [
+    ...(own + changed > 0 ? [] : [unread === 0 ? "No file changed." : "No file changed"]),
+    ...(own === 0 ? [] : [`${counted(own, "file", "files")}, ${lineCounts(sum("added"), sum("removed"))}`]),
+    ...(changed === 0 ? [] : [`${counted(changed, "submodule", "submodules")} changed inside`]),
+    ...(unread === 0 ? [] : [`${counted(unread, "submodule", "submodules")} not looked inside`]),
+  ];
+  return parts.join(", ");
 }
 
 /** The words of a file's status in its head. */

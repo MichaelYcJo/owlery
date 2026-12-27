@@ -67,9 +67,10 @@ describe("the Changes tab's source and bar", () => {
     expect(says(["sub"], null)).toBe(says(undefined, null));
   });
 
-  it("counts a submodule whose files changed as a place that changed, and says apart how many were not looked inside (W3)", () => {
+  it("says apart from the files and their lines how many submodules changed inside and how many were not looked inside (W3)", () => {
     const at = (submodule: "changed" | "unread"): DiffFileEntry => ({ path: submodule, status: "modified", binary: false, added: null, removed: null, submodule });
-    expect(filesSays([{ path: "a.ts", status: "modified", binary: false, added: 3, removed: 1 }, at("changed"), at("unread")])).toBe("2 files, +3 −1, 1 submodule not looked inside");
+    expect(filesSays([{ path: "a.ts", status: "modified", binary: false, added: 3, removed: 1 }, at("changed"), at("unread")])).toBe("1 file, +3 −1, 1 submodule changed inside, 1 submodule not looked inside");
+    expect(filesSays([at("changed")])).toBe("1 submodule changed inside");
     expect(filesSays([at("unread"), at("unread")])).toBe("No file changed, 2 submodules not looked inside");
     expect([fileHead(at("changed")), fileHead(at("unread"))]).toEqual([{ path: "changed", status: "Modified", counts: "" }, { path: "unread", status: "Not looked inside", counts: "" }]);
   });
