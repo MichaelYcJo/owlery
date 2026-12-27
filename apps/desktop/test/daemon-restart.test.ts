@@ -126,7 +126,7 @@ describe("a restart of the daemon in the built app", () => {
     const written = discovery(runDir);
     expect(written.build).toBe(build);
     expect(await app.evaluate(STATUS)).toEqual({ text: "Daemon running, no agent", notice: false });
-    // A daemon of an earlier build leaves a daemon.json without `build`. The file keeps the daemon's process, port and token, so the app attaches to the same daemon and the harness still ends it.
+    // A daemon of an earlier build leaves a daemon.json without `build`. The file keeps the daemon's process, port and token, so the app attaches to the same daemon.
     writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port: written.port, token: written.token, pid: written.pid }));
     await app.cdp("Page.reload");
     await app.until(`document.getElementById("status")?.textContent === ${JSON.stringify(OTHER_BUILD)}`, "the status line's sentence for a daemon of another build");
