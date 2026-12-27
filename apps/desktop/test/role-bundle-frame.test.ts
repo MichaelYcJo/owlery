@@ -391,6 +391,24 @@ describe("the role bundle", () => {
     for (const file of texts) expect(flat(file), file).not.toMatch(/whose `answerer:` names|its `answerer:` names/u);
   });
 
+  it("tells the builder when the closing memo owes the row of a later part, who writes it and before what, and who closes it, and lets no memo that owes one hold the block of nothing unverified (S24 of #2010)", () => {
+    const { laterPart } = ANSWERER_OPENINGS;
+    const skill = flat("skills/implement/SKILL.md");
+    for (const said of [
+      `- \`${laterPart}\`: a part of the work item that is to merge in a later pull request and that the plan does not name. The row names no run, and its \`item:\` says what the later part brings in place of what was not verified. The rule below that opens **A later part the plan does not name** says when the row is owed and who writes and closes it.`,
+      "**A later part the plan does not name is an open row of the memo before the first part merges.**",
+      "The plan names a part where the phase that brings it has an empty Status cell in the table of `frame/plan.md` *Phases* and another phase's Status cell is filled.",
+      `Each other part that is to merge later is one open row under \`${laterPart}\`. What went to an issue of its own is no part of this work item and owes no row.`,
+      "The party that builds the part that merges first writes the row, the crafter or the session that builds, and where the work is cut after its build, the party that cuts it does.",
+      "The row stands in the head the inspector reads, and on a route with no inspection in the head the pull request opens on.",
+      "The builder of the later part closes the row once the branch holds what its `item:` names, as any row is closed.",
+      "A row under `before the inspection` does not stand open at the inspection, and a row of each other kind does.",
+      "A memo with nothing unverified and no later part to name holds, in place of rows, one block that says why:",
+    ])
+      expect(skill, said).toContain(said);
+    expect(flat("templates/records/sdd-gaps.md")).toContain("or, where nothing went out unverified and that section has the memo name no later part, the one block `unverified: none` with its `grounds:`>");
+  });
+
   it("takes AgenticSeal 0.52.0's texts for the framer in Owlery's words: the checklist's list of an input's cases holds the empty or unreadable input, the source in no order and the tool or ref that answers nothing; a Done when item that names an instance is held to a scenario or a cell; a question's row holds a summary, options named in bold and a default that opens with one name; and an answered row's status names one option (S3, S5 and S6 of #1029)", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     expect(flat("skills/implement/framing.md")).toContain("two stated cases that hold at once, an input that is empty or unreadable, a source that gives its members in no order, and a tool or a ref that refuses or answers nothing.");
