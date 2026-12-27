@@ -45,7 +45,7 @@ const RECORDS = {
   batchAnsweredParked: readDecisionRecord(withQuestion(withAnswer(withBatchQuestion("", ROUTE), 1, "Whole Owl Chain"), PARK)),
 };
 /** Every read a start that is taken asks for, in the order it asks for each, with the work item's directory standing and a record in it. */
-const TAKEN = ["workItem", "running", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"];
+const TAKEN = ["workItem", "running", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"];
 /** The reads of `TAKEN` up to and with the one named. */
 const until = (last: string): string[] => TAKEN.slice(0, TAKEN.indexOf(last) + 1);
 
@@ -61,6 +61,7 @@ type Given = {
   root?: string | null;
   broadGate?: string | null | undefined;
   uncommitted?: string[];
+  over?: string | null;
   recorded?: string | null;
   base?: ChainBase;
   whyNoBase?: string | null;
@@ -91,6 +92,7 @@ const startReads = (read: string[], given: Given = {}, handed: Record<string, un
     broadGate: (worktree) => note("broadGate", "broadGate" in given ? given.broadGate : "true", worktree),
     uncommitted: (worktree) => Promise.resolve(note("uncommitted", given.uncommitted ?? [], worktree)),
     head: (worktree) => Promise.resolve(note("head", "c".repeat(40), worktree)),
+    looseRecord: (held, directory, head, paths) => Promise.resolve(note("looseRecord", given.over ?? null, held, directory, head, paths)),
     baseReads: (held, stands) => note("baseReads", BASE_READS, held, stands),
     recordedBase: (worktree, directory, head) => Promise.resolve(note("recordedBase", given.recorded ?? null, worktree, directory, head)),
     chainBase: (held, directory, head, reads) => Promise.resolve(note("chainBase", given.base ?? BASE, held, directory, head, reads)),
@@ -121,7 +123,7 @@ describe("why a work item's chain cannot start", () => {
   it("takes a start with each read once, in the order of its checks, and hands each read what the reads before it gave", async () => {
     const read: string[] = [];
     const handed: Record<string, unknown[]> = {};
-    expect(await whyNoStart(ID, startReads(read, { recorded: "main" }, handed))).toBeNull();
+    expect(await whyNoStart(ID, startReads(read, { recorded: "main", uncommitted: ["agentory/threads/1795388700-started/notes.md"] }, handed))).toBeNull();
     expect(read).toEqual(TAKEN);
     const held = { item: ITEM, repository: { folder: REPO } };
     expect(handed).toEqual({
@@ -135,6 +137,7 @@ describe("why a work item's chain cannot start", () => {
       broadGate: [WORKTREE],
       directories: [WORKTREE, BRANCH],
       uncommitted: [WORKTREE],
+      looseRecord: [held, DIRECTORY, HEAD, ["agentory/threads/1795388700-started/notes.md"]],
       baseReads: [held, STANDS],
       recordedBase: [WORKTREE, DIRECTORY, HEAD],
       chainBase: [held, DIRECTORY, HEAD, BASE_READS],
@@ -164,7 +167,7 @@ describe("why a work item's chain cannot start", () => {
     expect(await refusal({ item: { ...direct, branch: null }, directories: [] })).toEqual([DIRECT_NO_CHAIN, [...until("works"), "directories"]]);
     expect(await refusal({ item: direct })).toEqual([null, [...until("works"), "directories", ...TAKEN.slice(3)]]);
     // Another route reads no directory before the records' checks.
-    expect(await refusal({ item: { route: { route: "whole" } }, directories: [] })).toEqual([null, TAKEN.filter((name) => name !== "recordedBase" && name !== "record")]);
+    expect(await refusal({ item: { route: { route: "whole" } }, directories: [] })).toEqual([null, TAKEN.filter((name) => !["looseRecord", "recordedBase", "record"].includes(name))]);
   });
 
   it("refuses a work item with no branch yet before it reads git", async () => {
@@ -205,6 +208,15 @@ describe("why a work item's chain cannot start", () => {
     expect((await refusal({ uncommitted: ["agentory/threads/1795388700-started-other/notes.md", "agentory/threads/1795388700-started/notes.md"] }))[0]).toBe(says("agentory/threads/1795388700-started-other/notes.md"));
     // With no directory of the work item yet, a file under the records root is outside it too.
     expect((await refusal({ directories: [], uncommitted: ["agentory/threads/1795388700-started/notes.md"] }))[0]).toBe(says("agentory/threads/1795388700-started/notes.md"));
+  });
+
+  it("refuses a loose record of the work item with the sentence it is given, after a change outside its directory and before it reads the base, whatever stage came last, and asks for none where the work item has no directory (L1, L3 of #2054)", async () => {
+    const over = "No commit holds the record inspection.md as the worktree has it.";
+    expect(await refusal({ over })).toEqual([over, until("looseRecord")]);
+    expect((await refusal({ over, uncommitted: ["feature.txt"] }))[1]).toEqual(until("uncommitted"));
+    // A build's draft lets the start go on over files outside the directory, and not over a record.
+    expect((await refusal({ over, uncommitted: ["feature.txt"], item: { chain: { stages: [{ kind: "build", state: "failed", round: 1, failure: "the session failed" }] } } }))[0]).toBe(over);
+    expect((await refusal({ over, directories: [] }))[0]).toBeNull();
   });
 
   it("takes a change no commit holds where the newest stage left a draft: a build that did not finish, a ruling during the build and a fix pass the daemon's end cut; and refuses it after a finished build, a later ruling and a fix pass that failed otherwise", async () => {
@@ -251,7 +263,7 @@ describe("why a work item's chain cannot start", () => {
     const read: string[] = [];
     const handed: Record<string, unknown[]> = {};
     expect(await whyNoStart(ID, startReads(read, { stands: null }, handed))).toBeNull();
-    expect(read).toEqual(["workItem", "running", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "head", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"]);
+    expect(read).toEqual(["workItem", "running", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "head", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"]);
     expect([handed.baseReads?.[1], handed.recordedBase?.[2], handed.whyNoBase?.[1]]).toEqual([null, "c".repeat(40), "c".repeat(40)]);
   });
 
@@ -296,7 +308,7 @@ describe("why a work item's chain cannot start", () => {
   });
 
   it("reads no record where the work item has no directory, and throws the reader's reason where the record stands and cannot be read", async () => {
-    expect(await refusal({ directories: [], record: RECORDS.batchOpen })).toEqual([null, TAKEN.filter((name) => name !== "recordedBase" && name !== "record")]);
+    expect(await refusal({ directories: [], record: RECORDS.batchOpen })).toEqual([null, TAKEN.filter((name) => !["looseRecord", "recordedBase", "record"].includes(name))]);
     await expect(refusal({ record: new Error("decisions.md is a link, and Owlery reads it only as a file of its own") })).rejects.toThrow("decisions.md is a link");
   });
 });

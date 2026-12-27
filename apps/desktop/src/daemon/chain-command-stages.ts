@@ -40,6 +40,7 @@ import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
+import { whyNoCommandOver } from "./loose-records";
 import { inspectionRowsStop } from "./memo-hold";
 import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, modelFor, modelRecord, personalDefaults, stagesInForce } from "./stage-models";
@@ -54,7 +55,7 @@ import { commentsRound, commentsStage } from "./comment-stages";
 import { answeredTarget, gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
-import { newestCommitOf, worktreeHead } from "./commit-reads";
+import { newestCommitOf, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { namedCheck, testRunnerAt } from "./test-runner";
 import { repositoryOf } from "./worktree-repository";
 import { type CommandContext, type Here, Refusal, USAGE, acceptedHere, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
@@ -303,7 +304,9 @@ export function tell(context: CommandContext, line: StageLine): Promise<void> {
  * prompt is written it tells the daemon the stage it hands, with the pane
  * `OWLERY_PANE_ID` names, or tells nothing where that names no pane; for a
  * step that hands no stage it tells the daemon that the worktree's stage
- * ended. A refused call tells nothing.
+ * ended. A record of the work item that no commit holds as it stands refuses
+ * the call before any of this, with nothing written
+ * (`loose-records.ts#whyNoCommandOver`). A refused call tells nothing.
  */
 export async function owed(context: CommandContext, args: readonly string[]): Promise<object> {
   const { options } = parsed(args, ["--base", PERSONS_WORD]);
@@ -321,6 +324,9 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const none = (printed: object) => ({ printed, stage: null });
   if (found.directory === null) return none({ step: "start" });
   const at = declared(found);
+  // The stage the step hands would write over a record no commit holds. The commands that record a stage's answer take it, so an answer whose commit was refused is recorded by its command again.
+  const over = await whyNoCommandOver(at.worktree, relative(at.worktree, at.directory), at.head, await uncommittedPaths(at.worktree));
+  if (over !== null) throw new Refusal(over);
   const base = await baseHere(context, at, options.get("--base"));
   const standing = await standingHere(at, base);
   // The workflow is read before any prompt is written, so a choice or a file that does not read, or a routing its skeleton refuses, leaves no prompt behind.

@@ -112,7 +112,7 @@ export interface Chain {
   stoppedByPerson?: true;
 }
 
-/** What a work item's records say of its chain, as the daemon last read them in its worktree, committed or not, in the copy the store of an archive that removed its folder holds, or, where its folder is gone and no such store gives anything, as after a person removed it by hand, at a commit of its branch. */
+/** What a work item's records say of its chain, as the daemon last read them in its worktree, committed or not, but for `verdict`, in the copy the store of an archive that removed its folder holds, or, where its folder is gone and no such store gives anything, as after a person removed it by hand, at a commit of its branch. */
 export interface Recorded {
   /** Whether `frame/design.md` stands in the work item's directory, as a plain file. */
   framed: boolean;
@@ -120,7 +120,7 @@ export interface Recorded {
   rounds: number;
   /** The commit the last run block of the gate's record names, or null. */
   gate: string | null;
-  /** The last verdict block of the inspection: the verdict's word, the commit it names, and the reason or the question, 2,000 characters of it at most, or null. */
+  /** The last verdict block of the inspection the branch's head holds, or of an archived work item's records: the verdict's word, the commit it names, and the reason or the question, 2,000 characters of it at most. Null where there is none, and until the daemon has read the branch. An inspection that no commit holds gives none. */
   verdict: { is: "cleared" | "withheld" | "undecided"; commit: string; says: string | null } | null;
 }
 

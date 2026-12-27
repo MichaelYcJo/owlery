@@ -17,7 +17,7 @@ import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { Inspection, TakenWork } from "../shared/protocol-chain";
+import type { Inspection, Recorded, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
@@ -74,6 +74,8 @@ export interface BranchReading {
   commits: CommitInfo[] | null;
   changes: Changes | null;
   inspection: Inspection | null;
+  /** The newest verdict of the inspection `head` holds (`inspection-state.ts#verdictAt`), as `WorkItem.recorded` carries it. */
+  verdict: Recorded["verdict"];
   marks: CommitMark[];
   /** What came back on the way back at `head`, as `WorkItem.cameBack` carries it. */
   cameBack: CameBack | null;
@@ -656,6 +658,8 @@ export class WorkItemsSubject {
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(read?.rootless === true ? { noRecords: true as const } : {}),
       ...record,
+      // The offer of a start and the inspector's place read this verdict, and the start judges by the head, so a verdict that stands in the worktree alone is not sent. An archived work item's branch is not read again, and its archive's records give it.
+      recorded: item.archivedAt === null ? { ...record.recorded, verdict: read?.verdict ?? null } : record.recorded,
       decisions,
       pullRequest: holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }),
       ...(late === null ? {} : { lateReversals: late }),

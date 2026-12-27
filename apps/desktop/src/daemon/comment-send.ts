@@ -2,7 +2,7 @@
 // subject of the line comments (`daemon-line-comments.ts#LineCommentsSubject`)
 // reads: whether the send is refused, and why, from the comments pending,
 // what runs in the work item, its pull request, its records, where its worktree stands, the
-// changes no commit holds, its workflow and the batches its head holds open;
+// changes no commit holds, its workflow, the batches its head holds open and what stands where the next one is written;
 // what runs, read again in the worktree's turn; and the number of the next
 // batch from the records its head holds. Each function takes what the
 // subject read, and each read it takes later as a function it calls at the
@@ -96,6 +96,8 @@ export interface SendReads extends RunsReads {
   workflow: (directory: string, head: string) => Promise<Pick<Workflow, "skeleton"> | null>;
   /** The first batch of comments the head holds open under the directory, or null (`chain/standing.ts#batchesOwed`). */
   batchesOwed: (head: string, inside: string) => Promise<{ batch: number } | null>;
+  /** Why the next batch has no place to be written, since a file no commit holds stands at its record's path, or null (`loose-records.ts#whyNoBatchOver`). */
+  looseBatch: (head: string, inside: string) => Promise<string | null>;
 }
 
 /**
@@ -107,9 +109,10 @@ export interface SendReads extends RunsReads {
  * direct; a worktree that cannot take a commit on its branch, with
  * `whyNoCommit`'s reason; a change or an untracked file outside the work
  * item's directory, the first of them named; a workflow whose skeleton
- * holds no fix pass at the head, or which does not read; and a batch at the
+ * holds no fix pass at the head, or which does not read; a batch at the
  * head that holds a comment with no close block, or that the order's reader
- * refuses. A read that throws anything but the workflow's or the order's
+ * refuses; and a file no commit holds at the path of the next batch's record,
+ * which the send would write over. A read that throws anything but the workflow's or the order's
  * refusal throws on.
  */
 export async function sendRefused(item: { worktree: string; branch: string | null; route: { route: string } | null; pullRequest: { number: number; state: string } | null }, pending: number, reads: SendReads): Promise<string | null> {
@@ -130,11 +133,11 @@ export async function sendRefused(item: { worktree: string; branch: string | nul
     if (!SKELETONS[skeleton].stages.some(({ stage: kind }) => kind === "fix-pass")) return noFixPassSays(skeleton);
     const open = await reads.batchesOwed(head, inside);
     if (open !== null) return batchOpenSays(open.batch);
+    return await reads.looseBatch(head, inside);
   } catch (error) {
     if (error instanceof WorkflowRefusal || error instanceof ChainStop) return error.message;
     throw error;
   }
-  return null;
 }
 
 /** The number of the next batch: one past the highest batch whose record the head's comments folder holds, by the record's name (`chain/record-names.ts#batchNumber`), or 1 where it holds none. */

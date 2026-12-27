@@ -22,7 +22,7 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffLine } from "../shared/protocol-diff";
 import { LINE_COMMENT_CHARS, type SpanEnd } from "../shared/protocol-line-comments";
 import type { PaneStage } from "../shared/protocol-work-item";
-import { COMMENTS_FOLDER, ROUTING_TRAILER, commentsSubject } from "./chain/record-names";
+import { COMMENTS_FOLDER, ROUTING_TRAILER, batchFile, commentsSubject } from "./chain/record-names";
 import { dayOf } from "./chain/routing";
 import { batchesOwed } from "./chain/standing";
 import type { CommitBounds } from "./bounded-git";
@@ -34,6 +34,7 @@ import { filesAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import type { DiffsSubject } from "./daemon-diffs";
 import { workItemDirectory } from "./decision-record";
 import type { LineCommentStore } from "./line-comments";
+import { whyNoBatchOver } from "./loose-records";
 import type { Held, RepositoryStore } from "./repositories";
 import type { CommentText } from "./pull-request-comments";
 import type { WorkflowReader } from "./workflow-choice";
@@ -159,6 +160,13 @@ function endOf(value: unknown): SpanEnd | null {
 
 /** Whether a value is a whole number of 1 or more. */
 const counted = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
+
+/** The next batch at the commit `head` of a work item whose directory is `inside`, from the worktree's top: its number (`comment-send.ts#nextBatch`) and the path of its record from that top. */
+async function nextRecord(worktree: string, head: string, inside: string): Promise<{ batch: number; file: string }> {
+  const folder = join(inside, COMMENTS_FOLDER);
+  const batch = nextBatch(await filesAt(worktree, head, folder));
+  return { batch, file: join(folder, batchFile(batch)) };
+}
 
 export class LineCommentsSubject {
   // The last message of each work item's comments, by its id: each runs once the one before it has been answered.
@@ -328,21 +336,25 @@ export class LineCommentsSubject {
    * the send's subject and the routing's trailer, in the worktree's turn,
    * after every commit of the person's words under way there, once
    * `comment-send.ts#runsSays` gives no reason from what runs, read again
-   * there. Where the commit fails, the record is removed. It gives the
+   * there, and nothing stands at the record's path (`loose-records.ts#whyNoBatchOver`).
+   * Where the commit fails, the record is removed. It gives the
    * batch's number and the commit.
    */
   private async commitBatch(held: Held, comments: readonly (BatchComment | HandedComment | HandedCheck)[]): Promise<{ batch: number; commit: string }> {
     const { worktree, branch } = held.item;
     const directory = workItemDirectory(worktree, branch);
     if (directory === null || branch === null) throw new Error(NO_RECORDS);
-    const folder = join(directory, COMMENTS_FOLDER);
     return this.uses.inWorktree(worktree, async () => {
       // What runs is read again in the worktree's turn, as `daemon-word.ts#WordSubject.commitOwed` reads it, so a chain stored running while the send read git refuses the send.
       const runs = runsSays(this.runsReads(held));
       if (runs !== null) throw new Error(runs);
       const head = await worktreeHead(worktree);
-      const batch = nextBatch(await filesAt(worktree, head, relative(worktree, folder)));
-      const file = join(folder, `batch-${String(batch)}.md`);
+      const next = await nextRecord(worktree, head, relative(worktree, directory));
+      const { batch } = next;
+      const file = join(worktree, next.file);
+      // A file that came to stand there since the send was taken is no batch's of the head either, and nothing waits between this read and the write.
+      const over = whyNoBatchOver(worktree, next.file);
+      if (over !== null) throw new Error(over);
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, batchRecordText({ workItem: basename(directory), batch, sent: dayOf(this.uses.now()), head, comments }));
       try {
@@ -367,8 +379,8 @@ export class LineCommentsSubject {
    * What a send reads before the worktree's turn, each where
    * `comment-send.ts#sendRefused` asks for it: what runs (`runsReads`), the
    * work item's directory, where the worktree stands, the paths no commit
-   * holds, the head, the workflow at the head and the batches the head holds
-   * open.
+   * holds, the head, the workflow at the head, the batches the head holds
+   * open and what stands where the next batch's record is written.
    */
   private sendReads(held: Held): SendReads {
     const { worktree, branch } = held.item;
@@ -380,6 +392,7 @@ export class LineCommentsSubject {
       head: () => worktreeHead(worktree),
       workflow: (directory, head) => this.uses.workflowOf(worktree, directory, head),
       batchesOwed: (head, inside) => batchesOwed(worktree, head, inside),
+      looseBatch: async (head, inside) => whyNoBatchOver(worktree, (await nextRecord(worktree, head, inside)).file),
     };
   }
 

@@ -97,6 +97,8 @@ export interface StartReads<H extends RefusedHeld> {
   uncommitted: (worktree: string) => Promise<string[]>;
   /** The worktree's head, read on its own (`commit-reads.ts#worktreeHead`). */
   head: (worktree: string) => Promise<string>;
+  /** Why no chain starts over a record of the work item in its directory that the head does not hold as it stands, among the paths `uncommitted` gave, or null (`loose-records.ts#whyNoStartOver`). */
+  looseRecord: (held: H, directory: string, head: string, paths: readonly string[]) => Promise<string | null>;
   /** The reads of the chain's base at the head (`daemon-chain-start.ts#baseReads`). */
   baseReads: (held: H, stands: Stands | null) => BaseReads;
   /** The base round 1's record names, at the head (`chain/standing.ts#recordedBase`). */
@@ -151,7 +153,10 @@ export interface StartReads<H extends RefusedHeld> {
  * fix pass, is given what it left as its draft, and any other finished build
  * stage is refused, one that asked and closed its phase among them: its
  * record was committed over a clean tree, so the change is a person's, and
- * the round after the last phase starts on a clean tree; the
+ * the round after the last phase starts on a clean tree; a record in the work
+ * item's directory that a stage writes whole stands as the head does not hold
+ * it, and neither Owlery's own stage nor its own judgment left it there for
+ * the next run to take up (`StartReads.looseRecord`), since that stage would write over it; the
  * branch left the base its chain reads it against
  * (`chain/standing.ts#whyNoBase`), which is the base round 1's record names
  * where one stands and the work item's stored base otherwise; the branch
@@ -194,7 +199,8 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   if (directories.length > 1) return `Two directories of the worktree's records name the branch ${branch}: ${directories.map((directory) => relative(worktree, directory)).join(" and ")}. Owlery cannot tell which is the work item's.`;
   const [directory] = directories;
   const inside = directory === undefined ? null : relative(worktree, directory);
-  const loose = (await reads.uncommitted(worktree)).filter((path) => inside === null || !inFolder(path, inside));
+  const uncommitted = await reads.uncommitted(worktree);
+  const loose = uncommitted.filter((path) => inside === null || !inFolder(path, inside));
   // A build stage that failed left its draft, and so did a build that asked, whose ruling during the build, round 0, is then the newest stage, and a fix pass the daemon's end cut or the usage limit ended: the next build of the phase, or the next fix pass, is given those files, and the start goes on from them.
   const newest = held.item.chain?.stages.at(-1);
   const drafted = newest !== undefined && ((newest.kind === "build" && newest.state !== "finished") || (newest.kind === "ruling" && newest.round === 0) || (newest.kind === "fix-pass" && (failureAlone(newest.failure) === DAEMON_ENDED || newest.reached === "usage")));
@@ -207,6 +213,8 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   };
   if (loose.length > 0 && !drafted && !asked()) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
   const head = stands?.head ?? (await reads.head(worktree));
+  const over = directory === undefined ? null : await reads.looseRecord(held, directory, head, uncommitted);
+  if (over !== null) return over;
   const baseReads = reads.baseReads(held, stands);
   const recorded = directory === undefined ? null : await reads.recordedBase(worktree, directory, head);
   const base = await reads.chainBase(held, directory ?? null, head, baseReads);

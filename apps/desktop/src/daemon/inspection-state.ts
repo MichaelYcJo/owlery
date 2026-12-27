@@ -23,7 +23,7 @@
 // reads it again each time a branch's head moves, when its base gains a
 // commit the branch already held, and when it starts.
 import { join, relative } from "node:path";
-import type { Inspection } from "../shared/protocol-chain";
+import type { Inspection, Recorded } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { WorkItem, WorkItemRoles, WorkItemWorkflow } from "../shared/protocol-work-item";
@@ -130,6 +130,12 @@ function unconfirmedSays(round: number, unconfirmed: readonly string[], commit: 
   return `The verdict that cleared \`${shown(commit)}\` holds no \`confirms:\` line for ${unconfirmed.map((name) => `\`${name}\``).join(", ")}, so ${stageName("round", round)}, the verifying round, is owed.`;
 }
 
+/** The newest verdict of the inspection the commit `head` holds in the work item's directory, a path under `worktree` (`chain-records.ts#lastVerdict`), or null where it holds none there or the reader refuses a line of it. No edit of the worktree's file moves it. */
+export async function verdictAt(worktree: string, directory: string, head: string): Promise<Recorded["verdict"]> {
+  const text = await fileAt(worktree, head, join(relative(worktree, directory), INSPECTION_FILE));
+  return text === null ? null : lastVerdict(text);
+}
+
 /**
  * The inspection the commit `head` holds for the work item's directory, a path
  * under `worktree`, the folder of the clone git is run in, read by the first of these that
@@ -163,9 +169,7 @@ function unconfirmedSays(round: number, unconfirmed: readonly string[], commit: 
  * given). It throws what git throws other than through a `ChainStop`.
  */
 export async function inspectionAt(worktree: string, directory: string, head: string, base: string, stored: readonly (string | null)[], workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
-  const place = relative(worktree, directory);
-  const text = await fileAt(worktree, head, join(place, INSPECTION_FILE));
-  const verdict = text === null ? null : lastVerdict(text);
+  const verdict = await verdictAt(worktree, directory, head);
   if (verdict === null || verdict.is !== "cleared") return null;
   const whole = await commitNamed(worktree, verdict.commit);
   if (whole === null) return lapsed(verdict.commit, `The repository holds no cleared commit \`${shown(verdict.commit)}\`.`);

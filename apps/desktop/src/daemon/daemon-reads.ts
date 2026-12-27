@@ -32,7 +32,7 @@ import type { BranchReading } from "./daemon-work-items";
 import { standing } from "./diff-reads";
 import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
-import { routeAt, workItemInspection } from "./inspection-state";
+import { routeAt, verdictAt, workItemInspection } from "./inspection-state";
 import type { LateReversalsSubject } from "./late-reversals";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
@@ -500,11 +500,17 @@ export class ReadsSubject {
     void this.queueChange({ workItem: workItemId }, up);
   }
 
-  /** The inspection a head of the work item's branch holds (`inspectionOf`), with what is read by it at that head: the commits its records name (`marksOf`) and what came back on its way back (`cameBackOf`). */
-  private async inspectedOf(item: Held["item"], head: string, place: RecordPlace | null): Promise<Pick<BranchReading, "inspection" | "marks" | "cameBack">> {
-    const inspection = await this.inspectionOf(item, head, place);
+  /** The inspection a head of the work item's branch holds (`inspectionOf`) and its newest verdict, whichever it is (`verdictOf`), with what is read by the inspection at that head: the commits its records name (`marksOf`) and what came back on its way back (`cameBackOf`). */
+  private async inspectedOf(item: Held["item"], head: string, place: RecordPlace | null): Promise<Pick<BranchReading, "inspection" | "verdict" | "marks" | "cameBack">> {
+    const [inspection, verdict] = await Promise.all([this.inspectionOf(item, head, place), this.verdictOf(head, place)]);
     const [marks, cameBack] = await Promise.all([this.marksOf(item, head, inspection, place), this.cameBackOf(item, head, inspection, place)]);
-    return { inspection, marks, cameBack };
+    return { inspection, verdict, marks, cameBack };
+  }
+
+  /** The newest verdict of the inspection a head of the work item's branch holds in `place` (`inspection-state.ts#verdictAt`), its reason or question cut at `daemon-text.ts#STATE_TEXT_CHARS`. Null where there is no place and where the head holds none that reads. */
+  private async verdictOf(head: string, place: RecordPlace | null): Promise<BranchReading["verdict"]> {
+    const verdict = place === null ? null : await verdictAt(place.folder, place.directory, head);
+    return verdict === null ? null : { ...verdict, says: cutText(verdict.says) };
   }
 
   /** The inspection a head of the work item's branch holds, read in `place`, or, where the caller gives none, in the place of the work item's records now (`daemon-record.ts#RecordSubject.placeOf`), its sentence cut at `daemon-text.ts#STATE_TEXT_CHARS`, since a sentence that quotes a line the reader refuses can be long. Null where it holds none and where git could not say, which the log then says. */

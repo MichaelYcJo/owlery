@@ -354,7 +354,7 @@ describe("what a work item's records say of its chain", () => {
     expect(itemOf(await c.message("inbox"), a.id)?.recorded).toEqual(NOTHING_RECORDED);
   });
 
-  it("reads the records of a work item's directory at every pass, uncommitted and once committed alike, the last block of the gate's record and of the inspection, and a reason of 2000 characters at most, and sends every client the lists where they read otherwise and nothing where they read the same", async () => {
+  it("reads the records of a work item's directory at every pass, uncommitted and once committed alike, the last block of the gate's record, and the last block of the inspection once the branch's head holds it and never one the worktree alone holds, with a reason of 2000 characters at most, and sends every client the lists where they read otherwise and nothing where they read the same", async () => {
     const { c, url, workItems } = await withStoredWorkItems(stored(["Recorded", "Another"]), { commitPollMs: 30 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
@@ -365,17 +365,17 @@ describe("what a work item's records say of its chain", () => {
     put(directory, "trail/gate.md", `${run(A)}\n${run(B)}`);
     put(directory, "inspection.md", `${verdict(A, "withheld reason: The suite failed.")}\n${verdict(B, "cleared")}`);
     expect(git(a.worktree, "status", "--porcelain", "--", "agentory")).toContain("?? agentory/");
-    const said = { framed: true, rounds: 3, gate: B, verdict: { is: "cleared", commit: B, says: null } };
+    const said = { framed: true, rounds: 3, gate: B, verdict: null };
     for (const told of [c, other]) {
       const inbox = await told.message("inbox", (m) => itemOf(m, a.id)?.recorded?.rounds === 3);
       expect([itemOf(inbox, a.id)?.recorded, itemOf(inbox, b.id)?.recorded]).toEqual([said, NOTHING_RECORDED]);
     }
 
-    // Committed, the records read the same: the inbox the new commit sends carries them as they were.
+    // Committed, the records read the same, and the verdict is read with the new commit.
     git(a.worktree, "add", "agentory");
     git(a.worktree, "commit", "--quiet", "-m", "records");
     const committed = await c.message("inbox", (m) => itemOf(m, a.id)?.newCommits === 1);
-    expect(itemOf(committed, a.id)?.recorded).toEqual(said);
+    expect(itemOf(committed, a.id)?.recorded).toEqual({ ...said, verdict: { is: "cleared", commit: B, says: null } });
     // A pass that reads the records as it read them last sends nothing.
     await settled(c);
     c.messages.length = 0;
@@ -383,10 +383,15 @@ describe("what a work item's records say of its chain", () => {
     await pause(300, "a pass that sent something");
     expect(c.messages).toEqual([]);
 
-    // A record that reads otherwise is sent, and a reason is cut at 2000 characters.
+    // A frame that is gone is sent with the committed verdict beside it, whatever the worktree's inspection holds, and that one is sent once a commit holds it, its reason cut at 2000 characters.
     put(directory, "inspection.md", verdict(A, `withheld reason: ${"가".repeat(2001)}`));
+    rmSync(join(directory, "frame/design.md"));
+    const unframed = await c.message("inbox", (m) => itemOf(m, a.id)?.recorded?.framed === false);
+    expect(itemOf(unframed, a.id)?.recorded).toEqual({ ...said, framed: false, verdict: { is: "cleared", commit: B, says: null } });
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "withhold");
     const withheld = await c.message("inbox", (m) => itemOf(m, a.id)?.recorded?.verdict?.is === "withheld");
-    expect(itemOf(withheld, a.id)?.recorded).toEqual({ ...said, verdict: { is: "withheld", commit: A, says: "가".repeat(2000) } });
+    expect(itemOf(withheld, a.id)?.recorded).toEqual({ ...said, framed: false, verdict: { is: "withheld", commit: A, says: "가".repeat(2000) } });
   });
 });
 

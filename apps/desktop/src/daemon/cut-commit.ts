@@ -16,7 +16,7 @@
 // commit, and the order owes its ruling once that commit stands.
 import { existsSync, lstatSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import type { Chain, ChainStage } from "../shared/protocol-chain";
+import type { Chain } from "../shared/protocol-chain";
 import { COMMENTS_FOLDER, CUT_STAGE_SUBJECT, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, MERGES_FOLDER, REFUSALS_FILE, ROUTING_TRAILER, STAGE_QUESTIONS_SUBJECT, frameFoot } from "./chain/record-names";
 import { ChainStop, StageStopped, commitAgainSays, firstRefusal, stageName, stoppedSays } from "./chain/says";
 import { withStageQuestions } from "./chain/stage-questions";
@@ -41,7 +41,7 @@ import { repositoryFileText } from "./repository-file";
 import { readRoundRecord } from "./round-record";
 import { dropRunFiles } from "./run-files-kept";
 import { type InTurn, type Place, firstWords } from "./stage-commit";
-import { KEPT_KINDS, type KeptCommit, type KeptStage, dropKeptCommit, markRefused, readKept, writeKept } from "./stage-commit-kept";
+import { KEPT_KINDS, type KeptCommit, type KeptStage, dropKeptCommit, isStage, markRefused, readKept, writeKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision, afterFailure, stageEnded } from "./stage-outcome";
 import { type KeptCopy, copiedFile, copySays, keepCopy, pathSaid, removeCopy, takenBackFolder } from "./taken-back-copies";
 import { gitIn } from "./worktree-git";
@@ -190,11 +190,6 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   dropKeptCommit(acts.runDir, item.id);
   if (stops !== null) throw new StageStopped(withheld ? stops : stoppedSays(kind, round, afterFailure(stops)));
   return true;
-}
-
-/** Whether a listed stage is the one a kept commit records. */
-export function isStage(listed: ChainStage | undefined, { stage }: KeptCommit): listed is ChainStage {
-  return listed !== undefined && listed.kind === stage.kind && listed.round === stage.round && listed.startedAt === stage.startedAt;
 }
 
 /** Whether a kept commit is the one of a merge record (`merge-pass-stages.ts#recordMerge`) whose merge still stands: its pass made the merge before that commit, and the branch holds the base's commit the record names, which a branch rewritten to before the merge does not. */

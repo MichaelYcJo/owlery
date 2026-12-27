@@ -15,7 +15,7 @@
 // (`ChainStartUses`). What it alone reads and writes stands here.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import type { WebSocket } from "ws";
 import { inspectionOffer } from "../shared/new-inspection";
 import { pullRequestRetry } from "../shared/pull-request-retry";
@@ -39,6 +39,7 @@ import type { AccountsSubject } from "./daemon-accounts";
 import type { RecordSubject } from "./daemon-record";
 import { worktreePlace } from "./record-source";
 import type { Ledger } from "./ledger";
+import { whyNoStartOver } from "./loose-records";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
@@ -757,6 +758,7 @@ export class ChainStartSubject {
       broadGate: (worktree) => readRecordsPlace(worktree).broadGate,
       uncommitted: uncommittedPaths,
       head: worktreeHead,
+      looseRecord: ({ item }, directory, head, paths) => whyNoStartOver(this.options.runDir, item, item.worktree, relative(item.worktree, directory), head, paths),
       baseReads: (held, stands) => baseReads(held.item, stands),
       recordedBase,
       chainBase: (held, directory, head, reads) => this.chainBase(held.item, directory, head, reads),
