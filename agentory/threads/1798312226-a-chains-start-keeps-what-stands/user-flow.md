@@ -8,7 +8,7 @@ flowchart TD
     new["The view offers New inspection"]
     press["You press what it offers"]
     agent{"Does an agent that the session in a pane of the work item started still work?"}
-    works["Nothing starts. You read that the agent still works, that the chain can start once it has ended, and that closing the pane ends the agent. The pane itself can read as finished"]
+    works["Nothing starts. You read that the agent still works, that the chain can start once it has ended, and that closing the pane ends the agent. The session's own turn can have ended"]
     wait{"Do you let the agent finish?"}
     ends["The agent ends"]
     close["You close the pane"]
