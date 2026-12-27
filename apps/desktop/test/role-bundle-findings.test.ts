@@ -39,10 +39,13 @@ describe("what the bundle says of a finding met outside the work", () => {
     ]) expect(flat, said).toContain(said);
   });
 
-  it("has a pane's session show the person each `met:` block of a role's answer, which the chain command records nowhere (#2015 S13)", () => {
+  it("has a pane's session tell the person each step the chain command wrote from an answer, a finding's among them, by `left`, and each a refusal named that no later call prints (#2022 S16)", () => {
     const pane = read("skills/inspection/SKILL.md");
     const section = pane.slice(pane.indexOf("\n## A role is a subagent of the bundle\n"), pane.indexOf("\n## The fix pass\n")).replace(/\s+/gu, " ");
-    expect(section).toContain("**Show the person each `met:` block of a role's answer**, a finding the role met outside the work: the command records none of them, so what you do not show is lost.");
+    for (const said of [
+      "**Tell the person each step an answer leaves them.** `route`, `round`, `fix-pass`, `comments` and `inspect` commit, with the record, a step of the work item's `decisions.md` for each `leaves:` block of the answer, an act that is the person's to take, and for each `met:` block, a finding the role met outside the work. What each step asks stands under `left` in what the call prints. Tell the person each of them,",
+      "A refused call names in its sentence each step of the answer that no commit holds. Keep the file, mend what the sentence says, and run the same call again, which records them. Tell the person each step a refusal named that no later call prints under `left`.",
+    ]) expect(section, said).toContain(said);
   });
 
   it("has the inspector give no reason over a path that a finding's step names and a commit of the branch held, by the words the daemon opens such a step with (#2015 S22)", () => {
