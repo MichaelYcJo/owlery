@@ -1,0 +1,59 @@
+# User flow: 1798314455-a-submodules-files-are-seen
+
+```mermaid
+flowchart TD
+    work["A work item's worktree holds a submodule that was made ready"]
+    want{"What do you do?"}
+
+    delete["Press #quot;Delete#quot; in the work item's menu"]
+    dialog["The dialog names the submodules that go with the folder, and each changed, new or ignored file and each commit no remote holds that you would lose there"]
+    lost{"Would anything be lost, or could Owlery not look at something?"}
+    force["#quot;Delete#quot; stays off until you check #quot;Force delete#quot;"]
+    plain["#quot;Delete#quot; is on"]
+    again{"Did something change since the dialog listed it?"}
+    refused["Nothing is deleted, and the message says why"]
+    gone["The worktree, the submodule's repository in it and the branch are deleted"]
+    stays["You close the dialog, and nothing is deleted"]
+
+    changes["Open the Changes tab and choose #quot;Not staged#quot;"]
+    inside{"What does Owlery find inside the submodule?"}
+    list["The submodule is listed with the files that changed inside it"]
+    unread["The submodule is listed as #quot;Not looked inside#quot;, with why"]
+    none["The submodule is not listed"]
+
+    files["Open the Files tab"]
+    mark{"What does Owlery find inside the submodule?"}
+    letter["The submodule is marked M"]
+    question["The submodule is marked ?"]
+    clean["The submodule has no mark"]
+
+    start["Start Owlery's chain, or let it go on to its next stage"]
+    held{"Is a changed file inside the submodule not committed?"}
+    stops["Owlery does not go on, and names the file"]
+    goes["The chain goes on, also where Owlery could not look inside"]
+    commit["Commit the file inside the submodule, then the submodule in the worktree, or undo the change"]
+
+    work --> want
+    want -->|"delete the work item"| delete --> dialog --> lost
+    lost -->|yes| force
+    lost -->|no| plain
+    force -->|"check it and press #quot;Delete#quot;"| again
+    force -->|"keep the work"| stays
+    plain -->|"press #quot;Delete#quot;"| again
+    again -->|yes| refused --> dialog
+    again -->|no| gone
+
+    want -->|"read what is not committed"| changes --> inside
+    inside -->|"changed files"| list --> commit
+    inside -->|"it could not look, and knows of no change"| unread
+    inside -->|"no change"| none
+    want -->|"read the files"| files --> mark
+    mark -->|"changed files, or another commit"| letter
+    mark -->|"it could not look, and knows of no change"| question
+    mark -->|"no change"| clean
+
+    want -->|"have it reviewed"| start --> held
+    held -->|yes| stops --> commit
+    held -->|no| goes
+    commit -->|"start again"| start
+```
