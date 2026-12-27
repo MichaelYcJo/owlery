@@ -16,9 +16,18 @@ answerer: before the preflight: the orchestrator, as skills/implement/before-the
 state: open
 ```
 
+```aicd
+unverified: 3
+item: S9, S11 and S12 for .env files: on the installed Claude Code, in folders whose names hold [1], the system refuses a role session's command the .env of the main checkout, one of another folder of the home, and the main checkout's through a link in the worktree, and lets it read the worktree's own and make, read, move and remove such files where the role writes
+answerer: before the preflight: the orchestrator, as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states, by the run that closes row 2 as well, bound 40 minutes, from apps/desktop, one after another: pnpm run role:refusal; then pnpm run role:refusal:crafter:build; then OWLERY_ROLE_CLI="$HOME/.local/share/claude/versions/2.1.333" pnpm run role:refusal, 2.1.333 being the oldest version installed on 2026-12-27
+state: open
+```
+
 ## Not done
 
 - **A script the approved command calls that changed since the approval** (#2012). The command runs, and nothing says that the script changed. `frame/design.md` *Cases left out* defers it with nothing owed: the issue takes the ask that says what it does not cover, and a command such as `pnpm install` names no file a notice could follow.
 - **A login in a file or a folder that neither the list nor a name gives** (#2011). A command reads it. `frame/design.md` *Cases left out* defers it with nothing owed, and `docs/architecture.md` *Agent adapters* says which kinds stay readable and why.
 - **A secret in a settings file that a build reads its settings from, such as `gradle.properties` or `pip.conf`** (#2011). A command reads it. The same section defers it with nothing owed, and the same rule says it.
 - **A name set after the daemon asked the login shell, or set by a tool in some folders alone** (#2011). The place it gives stays readable, the first until the daemon starts again. The same section defers it to #2006, and the same rule says it.
+- **The `.env` file of a repository that stands outside the home and that Owlery does not keep, and that of a repository or a worktree outside the home that Owlery took in after the session started** (#2011). A command reads it. The daemon names the folders it keeps as the session starts, and knows no other. `frame/design.md` H4 draws that bound, and `docs/architecture.md` *Agent adapters* says the first and that the folders are those of the session's start.
+- **A secret in a file of another name, such as `.envrc`** (#2011). A command reads it, since the name is neither `.env` nor one that opens with `.env.`. H4 takes the two forms `apps/desktop/src/daemon/commit-reads.ts#isEnvFile` takes.
