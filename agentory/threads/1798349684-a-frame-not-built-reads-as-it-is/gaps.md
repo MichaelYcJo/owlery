@@ -1,0 +1,18 @@
+# Closing memo: 1798349684-a-frame-not-built-reads-as-it-is
+
+## Not verified
+
+```aicd
+unverified: 1
+item: The suite over this phase's commits, beside the test files the phase ran
+answerer: the broad run: the orchestrator's broad run; the phase ran the files that name what it changed, and tests-reading.mjs prints nearly the whole suite for its paths
+state: open
+```
+
+## Not done
+
+- A base fast-forwarded to the branch by hand, or one that squashed it by hand and that the branch then merged back, with no round, gate's run, verdict or merged pull request known: the place says "Not started". `frame/design.md` *Cases left out* defers it to #2013, and a merge by hand with no pull request to #2006.
+- A base branch that is gone: what the branch merged from it counts as a build and in the number, as the chain reads it. `frame/design.md` *Cases left out* defers it to #2006.
+- A base that took a part of the branch by a merge commit while the branch went on: the number is that of the commits the base does not hold, so it falls. H1 of `frame/design.md` counts so, and a number over both parts would need the walk to the base's merge for each part.
+- A pane's chain started against a base other than the work item's own: whether a build stands is read against the base round 1's record names, and the number against the work item's own, so the number can hold commits of the other base. The mark is the chain's either way.
+- No view of the screenshot scene draws a crafter's place that is not finished with no stage of the crafter's running or failed. `apps/desktop/test/view-approval-line.test.ts` holds its words and its mark's class, which is the mark of a place not started.
