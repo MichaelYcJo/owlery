@@ -6,12 +6,14 @@
 // takes: `chain-restart.ts#cutStage` and `chain-start-refusal.ts#whyNoStart`.
 // A failure handed to an agent (`chain/step.ts#failedPass`) is
 // `failureForAgent`, which also leaves out a copy the stage's own sentence
-// names, as that of a pass that made no merge does. The
+// names, as that of a pass that made no merge does, and a command that is the
+// person's to run (`says.ts#withoutPassOver`). The
 // window shows the failure whole, so the person reads where the copy stands.
 // Nothing here reads or writes a file or the store.
 import type { Chain, ChainStage } from "../../shared/protocol-chain";
 import type { TakenBack } from "../merge-take-back";
 import { copySays, withoutCopies } from "../taken-back-copies";
+import { withoutPassOver } from "./says";
 
 /** What opens the clause, from its semicolon to the base's name. A base's name holds no space, and no failure the daemon words holds these words otherwise. */
 const CLAUSE = /; Owlery (?:took back|could not take back) its merge of /u;
@@ -26,10 +28,10 @@ export function failureAlone(failure: string | null): string | null {
   return failure === null ? null : (failure.split(CLAUSE, 1)[0] ?? "");
 }
 
-/** A stage's failure as an agent is handed it, and null for none: without any clause written after it, and without the clause that names a copy in the failure's own sentence, what follows that clause kept. */
+/** A stage's failure as an agent is handed it, and null for none: without any clause written after it, and without the clause that names a copy in the failure's own sentence, what follows that clause kept, and without the command that has the chain pass over files (`says.ts#withoutPassOver`). */
 export function failureForAgent(failure: string | null): string | null {
   const alone = failureAlone(failure);
-  return alone === null ? null : withoutCopies(alone);
+  return alone === null ? null : withoutPassOver(withoutCopies(alone));
 }
 
 /**

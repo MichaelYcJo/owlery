@@ -20,6 +20,7 @@ import { cleanups, client, daemon, heldGit, paneWorkWorld } from "./daemon-run";
 import { START } from "./daemon-inbox-cases";
 import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
+import { SUB, adds, library } from "./submodule-worktrees";
 import { pause } from "./waits";
 import { world } from "./worlds";
 
@@ -134,9 +135,15 @@ describe("the source turn on the real path", () => {
     await run.ended(run.send(pane, STOP));
     const ended = await run.turn();
     expect(pathsOf(ended)).toEqual(["added a.txt", "added b.txt"]);
-    // The person's change after the turn's end is no part of the turn.
+    // The person's change after the turn's end is no part of the turn, and the answer names the submodule whose inside no turn holds, which no other source's does.
     writeFileSync(join(run.worktree, "after.txt"), "later\n");
-    expect(pathsOf(await run.turn())).toEqual(["added a.txt", "added b.txt"]);
+    expect(ended).not.toHaveProperty("leavesOut");
+    adds(run.worktree, library(cleanups));
+    const later = await run.turn();
+    expect(pathsOf(later)).toEqual(["added a.txt", "added b.txt"]);
+    expect(later).toMatchObject({ leavesOut: [SUB] });
+    run.c.send({ type: "readDiffFiles", requestId: 1, workItemId: 1, source: { kind: "unstaged" } });
+    expect(await run.c.message("diffFiles", (m) => m.requestId === 1)).not.toHaveProperty("leavesOut");
     expect(ended).toMatchObject({ sides: { from: { tree: expect.any(String) }, to: { tree: expect.any(String) } }, turn: { paneId: pane, endedAt: expect.any(Number), endedBy: "stop", lateStart: false } });
     expect(await run.file("b.txt")).toEqual({ kind: "text", hunks: [{ header: "@@ -0,0 +1 @@", oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, lines: [{ kind: "added", text: "left", old: null, new: 1 }] }] });
     expect(await run.file("person.txt")).toEqual({ kind: "gone" });

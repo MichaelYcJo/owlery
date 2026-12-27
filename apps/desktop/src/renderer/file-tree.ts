@@ -126,7 +126,7 @@ function setOpen(path: string, open: boolean): void {
 /** The words a screen reader says for an entry's row: its name and its mark. */
 function rowLabel(row: Extract<TreeRow, { kind: "entry" }>): string {
   const { entry } = row;
-  const mark = changeMark(entry.change);
+  const mark = changeMark(entry);
   const says = [entry.name, ...(mark === null ? [] : [mark.word]), ...(entry.change === "holds" ? ["holds changes"] : []), ...(entry.ignored ? ["ignored"] : []), ...(entry.kind === "repository" ? ["a repository"] : []), ...(entry.kind === "link" ? ["a link"] : [])];
   return says.join(", ");
 }
@@ -154,7 +154,7 @@ function rowElement(row: Extract<TreeRow, { kind: "entry" }>, selected: boolean,
   name.className = "name";
   name.textContent = entry.name;
   button.append(twisty, name);
-  const mark = changeMark(entry.change);
+  const mark = changeMark(entry);
   if (mark !== null) {
     const letter = document.createElement("span");
     letter.className = `mark ${entry.change ?? ""}`;

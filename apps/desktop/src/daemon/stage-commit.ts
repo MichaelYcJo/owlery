@@ -28,6 +28,7 @@ import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-r
 import { withClosed } from "./plan-record";
 import { type MemoStop, stageRowsStop } from "./memo-hold";
 import type { CommitKeeper } from "./stage-commit-kept";
+import { insideSays } from "./submodule-loose";
 import { commitPaths } from "./worktree-stands";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
@@ -297,11 +298,18 @@ export async function memoStops(worktree: string, directory: string, { held, sta
   return why === null ? null : { why: `the closing memo ${path} does not read: ${why}`, until: READS };
 }
 
-/** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */
+/** Why a stage's commit refuses the worktree over the changes no commit holds at `loose`, at least one, which stand outside `where`: the first of them, how many more there are, and what ends it where the first stands inside a submodule (`submodule-loose.ts#insideSays`), with no full stop at its end, as a `ChainStop` has none. */
+export async function outsideSays(worktree: string, where: string, loose: readonly string[]): Promise<string> {
+  const [first = "", ...more] = loose;
+  const ends = (await insideSays(worktree, first)).replace(/\.$/u, "");
+  return `the worktree holds a change no commit holds outside ${where}, at ${first}${more.length > 0 ? ` and ${String(more.length)} more` : ""}${ends === "" ? "" : `.${ends}`}`;
+}
+
+/** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory (`outsideSays`). */
 export async function noChangeOutside(worktree: string, directory: string): Promise<void> {
   const inside = relative(worktree, directory);
   const loose = (await uncommittedPaths(worktree)).filter((path) => !inFolder(path, inside));
-  if (loose.length > 0) throw new ChainStop(`the worktree holds a change no commit holds outside the work item's directory, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}`);
+  if (loose.length > 0) throw new ChainStop(await outsideSays(worktree, "the work item's directory", loose));
 }
 
 /** Why a broad gate cannot run on the worktree as the head's tree, as the second half of a sentence, or null where it can: the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */

@@ -62,6 +62,7 @@ const sendReads = (
     read.push("uncommittedPaths");
     return Promise.resolve(given.loose ?? []);
   },
+  insideSays: (path) => Promise.resolve(path.startsWith("sub/") ? ` Inside, at ${path}.` : ""),
   head: () => {
     read.push("head");
     return Promise.resolve(HEAD);
@@ -173,12 +174,13 @@ describe("why a send is refused before the worktree's turn", () => {
     }
   });
 
-  it("refuses a change or an untracked file outside the work item's directory, naming the first and counting the rest, and takes the directory's own", async () => {
+  it("refuses a change or an untracked file outside the work item's directory, naming the first and counting the rest, with what a path inside a submodule adds, and takes the directory's own", async () => {
     const refused = async (loose: string[]): Promise<string | null> => sendRefused(ITEM, 1, sendReads([], { loose, skeleton: "inspection-alone" }));
     expect(await refused(["stray.txt"])).toBe(looseSays(["stray.txt"]));
     expect(await refused([`${INSIDE}/notes.txt`, "feature.txt"])).toBe(looseSays(["feature.txt"]));
     expect(await refused(["feature.txt", `${INSIDE}-other/notes.txt`, `${INSIDE}/notes.txt`])).toBe("The worktree holds a change no commit holds, at feature.txt and 1 more. Commit it or remove it before you send, so the crafter's pass starts from a committed tree.");
     expect(looseSays(["stray.txt"])).toBe("The worktree holds a change no commit holds, at stray.txt. Commit it or remove it before you send, so the crafter's pass starts from a committed tree.");
+    expect(await refused([`${INSIDE}/notes.txt`, "sub/a.txt", "feature.txt"])).toBe(`${looseSays(["sub/a.txt", "feature.txt"])} Inside, at sub/a.txt.`);
     // The directory's own paths pass on to the workflow's check, which this skeleton refuses.
     expect(await refused([`${INSIDE}/notes.txt`])).toBe(noFixPassSays("inspection-alone"));
   });

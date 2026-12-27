@@ -172,7 +172,7 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect([existsSync(join(place.worktree, "build")), existsSync(store)]).toEqual([false, false]);
   });
 
-  it("says why a folder cannot be removed: the main checkout, a folder git lists no worktree at, a locked worktree, a merge under way, a conflict, a submodule, a folder that is gone, no run folder, and a store that stands at the store's folder; and says whether git lists the folder as a linked worktree", async () => {
+  it("says why a folder cannot be removed: the main checkout, a folder git lists no worktree at, a locked worktree, a merge under way, a conflict, a submodule, a folder git cannot open, a folder that is gone, no run folder, and a store that stands at the store's folder; and says whether git lists the folder as a linked worktree", async () => {
     const made = repository();
     const store = join(made.archives, "7");
     const read = (worktree: string, at: string | null = store) => readArchive(made.repo, worktree, { store: at, sizes: false });
@@ -212,8 +212,29 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect(await removable(place.worktree)).toBe("The worktree holds a conflict git has not resolved, so the archive keeps the folder.");
     git(place.worktree, "checkout", "--quiet", "HEAD", "--", "README.md");
     expect(await removable(place.worktree)).toBeNull();
+    const shut = join(place.worktree, "shut");
+    mkdirSync(shut);
+    writeFileSync(join(shut, "notes.txt"), "a person's\n");
+    chmodSync(shut, 0o000);
+    const closed = await removable(place.worktree);
+    // Opened before the assertion, so the case's end can remove it.
+    chmodSync(shut, 0o755);
+    expect(closed).toBe("Owlery did not look inside shut: Permission denied. An archive would leave its files behind and out of the store, so the archive keeps the folder.");
+    expect(await removable(place.worktree)).toBeNull();
+    rmSync(shut, { recursive: true });
     git(place.worktree, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", made.repo, "sub");
-    expect(await removable(place.worktree)).toBe("The worktree holds the submodule sub, and git removes no worktree that holds one, so the archive keeps the folder.");
+    const HOLDS_SUB = "The worktree holds the submodule sub, and an archive keeps neither its files nor its commits, so the archive keeps the folder.";
+    expect(await removable(place.worktree)).toBe(HOLDS_SUB);
+    // The repository of a deinitialized one still stands in the worktree's git directory, and its folder is empty.
+    git(place.worktree, "commit", "--quiet", "-m", "a submodule");
+    git(place.worktree, "submodule", "--quiet", "deinit", "--force", "sub");
+    expect(readdirSync(join(place.worktree, "sub"))).toEqual([]);
+    expect(await removable(place.worktree)).toBe(HOLDS_SUB);
+    // One that was never made ready holds nothing, unless a person put a file into its folder, which git names nowhere.
+    rmSync(join(git(place.worktree, "rev-parse", "--absolute-git-dir").trim(), "modules"), { recursive: true });
+    expect(await removable(place.worktree)).toBeNull();
+    writeFileSync(join(place.worktree, "sub", "notes.txt"), "a person's\n");
+    expect(await removable(place.worktree)).toBe(HOLDS_SUB);
   });
 
   it("plans a restore that the folder's path or a branch checked out elsewhere blocks, names the archived commit and the tip of a branch that moved, and restores on the tip with the kept files laid over it", async () => {
