@@ -32,7 +32,9 @@ import { branchHead } from "./branch-since-base";
 import { type PersonSetup, newSetup } from "./person-setup";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { SHOTS_FOLDER } from "./shot-links";
-import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn, gitSaying } from "./worktree-git";
+import { standsAt, unopened } from "./submodule-look";
+import { submodulesHeld } from "./submodule-loss";
 import { type StoredWork, linkedAt, listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
 import { addWorktree } from "./worktree-making";
 import { MAIN_CHECKOUT } from "./worktree-repository";
@@ -168,14 +170,14 @@ function sorted(status: string, index: Map<string, { mode: string; object: strin
 /** The path a folder entry of git's lists names, without the slash git ends a folder with. */
 const bare = (path: string): string => (path.endsWith("/") ? path.slice(0, -1) : path);
 
-/** What a linked worktree's folder holds, as git's lists and the disk give it, and the digest of it all: its folder and head, `git status`, the ignored entries, the staged entries, and the kind, mode, size and time of change of each path an archive keeps. It throws where a stage planted a repository there, which this git would enter (`planted-gitlinks-kept.ts#whyNoGit`). */
+/** What a linked worktree's folder holds, as git's lists and the disk give it, and the digest of it all: its folder and head, `git status`, the ignored entries, the staged entries, and the kind, mode, size and time of change of each path an archive keeps, with a sentence for each folder git could not open, whose files it names in no list. It throws where a stage planted a repository there, which this git would enter (`planted-gitlinks-kept.ts#whyNoGit`). */
 async function contentOf(worktree: string, own: { folder: string; head: string | null; branch: string | null }) {
   const planted = await whyNoGit(worktree);
   if (planted !== null) throw new Error(planted);
-  const [status, others, staged] = await Promise.all([
+  const [status, { stdout: others, stderr: warned }, staged] = await Promise.all([
     // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. What changed inside a submodule goes with the folder, so this git looks inside each (`submodule-pointers.ts`).
     git(worktree, ["--no-optional-locks", "status", "--ignore-submodules=none", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], BRANCH_OUTPUT_BYTES),
-    git(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES),
+    gitSaying(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES, { ...process.env, LC_ALL: "C" }),
     git(worktree, ["ls-files", "--stage", "-z"], BRANCH_OUTPUT_BYTES),
   ]);
   const index = new Map<string, { mode: string; object: string }>();
@@ -185,9 +187,11 @@ async function contentOf(worktree: string, own: { folder: string; head: string |
     if (!found) continue;
     const [, mode = "", object = "", stage = "", path = ""] = found;
     if (stage === "0") index.set(path, { mode, object });
-    // An initialized submodule holds its own `.git` in the worktree.
-    if (mode === "160000" && existsSync(join(worktree, path, ".git"))) submodules.push(path);
+    // An initialized submodule holds a `.git`, and git names no file in the folder of one that holds none.
+    if (mode === "160000" && (await standsAt(worktree, path)) !== null) submodules.push(path);
   }
+  // The repository of a deinitialized one stands in the worktree's git directory, which goes with the folder.
+  submodules.push(...(await submodulesHeld((await git(worktree, ["rev-parse", "--absolute-git-dir"])).trim())).filter((path) => !submodules.includes(path)));
   const paths = sorted(status, index);
   const listedOthers = others.split("\0").filter((path) => path !== "");
   // Git lists a folder that holds no tracked file and whose ignored files it lists one by one, and each folder between: such a folder is no ignored folder, and its files are kept. A folder it lists whole has nothing of it listed under it.
@@ -199,7 +203,7 @@ async function contentOf(worktree: string, own: { folder: string; head: string |
   const held = createHash("sha256")
     .update(JSON.stringify([own.folder, head, status, others, paths.staged, copied.map((path) => [path, statOf(join(worktree, bare(path)))])]))
     .digest("hex");
-  return { paths, folders, submodules, copied, head, held };
+  return { paths, folders, submodules, shut: unopened(warned), copied, head, held };
 }
 
 /**
@@ -232,9 +236,12 @@ async function heldIn(repo: string, worktree: string): Promise<string | null> {
  * lists, the worktree is locked, a rebase, a merge, a cherry-pick, a revert
  * or a `git am` is under way in it, a stage planted a repository in it
  * (`planted-gitlinks-kept.ts#whyNoGit`), it holds a conflict git has not
- * resolved, or it holds an initialized submodule, which `git worktree
- * remove` refuses. The ignored entries git lists as a folder are left out,
- * the first `LEFT_OUT_LISTED` of them, and an ignored file is kept. With
+ * resolved, a submodule's files or its repository stand in it, a
+ * deinitialized one's among them, of which the store keeps neither, or git
+ * cannot open a folder of it that it does not ignore, whose files the store
+ * would lack and a removal leaves on the disk with git's entry of the worktree
+ * gone. The ignored entries git lists as a folder are left out, the first
+ * `LEFT_OUT_LISTED` of them, and an ignored file is kept. With
  * `sizes`, each left-out folder is measured with `du`, and so is the folder,
  * less the kept files, for what the removal frees; without it no size is
  * read, which the act of the archive does not need. The stamp is read from
@@ -268,8 +275,8 @@ export async function readArchive(repo: string, worktree: string, options: { sto
   if (own.locked) return refused(`The worktree ${own.folder} is locked, so git does not remove it.`);
   const planted = await whyNoGit(worktree);
   if (planted !== null) return refused(`${planted}. Until then the archive keeps the folder.`);
-  const [{ paths, folders, submodules, copied, head, held }, under] = await Promise.all([contentOf(worktree, own), underWay(worktree)]);
-  const removable = under !== null ? `${under.charAt(0).toUpperCase()}${under.slice(1)} is under way in the worktree, so the archive keeps the folder.` : paths.conflict ? "The worktree holds a conflict git has not resolved, so the archive keeps the folder." : submodules.length > 0 ? `The worktree holds the submodule ${submodules[0] ?? ""}, and git removes no worktree that holds one, so the archive keeps the folder.` : null;
+  const [{ paths, folders, submodules, shut, copied, head, held }, under] = await Promise.all([contentOf(worktree, own), underWay(worktree)]);
+  const removable = under !== null ? `${under.charAt(0).toUpperCase()}${under.slice(1)} is under way in the worktree, so the archive keeps the folder.` : paths.conflict ? "The worktree holds a conflict git has not resolved, so the archive keeps the folder." : submodules.length > 0 ? `The worktree holds the submodule ${submodules[0] ?? ""}, and an archive keeps neither its files nor its commits, so the archive keeps the folder.` : shut[0] !== undefined ? `${shut[0]} An archive would leave its files behind and out of the store, so the archive keeps the folder.` : null;
   const stamp = createHash("sha256").update(JSON.stringify([removable, held])).digest("hex");
   const listedFolders = folders.slice(0, LEFT_OUT_LISTED);
   let sizes = new Map<string, number>();
