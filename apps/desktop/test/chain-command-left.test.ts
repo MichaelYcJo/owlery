@@ -152,7 +152,7 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect((await on.run(call)).err).toBe("The records owe review round 2, and `fix-pass` records a fix pass. Ask `owed` for the step.\n");
   });
 
-  it("stand in no record after a refused call, so the person is shown none to take before the same call leaves each once, another answer refused between them, and a call refused once a commit holds them names none the person took, but one of another role or on other grounds (S14)", async () => {
+  it("stand in no record after a refused call, so the person is shown none to take before the same call leaves each once, another answer refused between them, and a call refused once a commit holds them names none the person took, but one that differs in its act, its way, its grounds or its role (S14)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await toPass(on, [1]);
     const closes = closesBlock(1, `fixed ${commitFix(on.repo)}`);
@@ -168,7 +168,8 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     commitAll(on.repo, "chore: mark a step taken");
     const owesRound = "The records owe review round 2, and `fix-pass` records a fix pass. Ask `owed` for the step.\n";
     expect((await on.run(call)).err).toBe(owesRound);
-    expect((await on.run(pass("grounds.md", leavesBlock("Publish the page.", "`make`", "The page is old.")))).err).toBe(`${owesRound}${uncommitted(PUBLISH)}`);
+    const others = [leavesBlock("Publish the site.", "`make`", "It leaves the machine."), leavesBlock(PUBLISH, "`make site`", "It leaves the machine."), leavesBlock(PUBLISH, "`make`", "The page is old.")];
+    expect((await on.run(pass("others.md", others.join("\n")))).err).toBe(`${owesRound}${uncommitted("Publish the site.", PUBLISH, PUBLISH)}`);
     expect((await on.run(["inspect", call[1] ?? ""])).err.endsWith(`\n${uncommitted(PUBLISH)}`)).toBe(true);
     expect(stepsAt(on)).toEqual([{ ...stepsBy("crafter")[0], state: "taken" }, stepsBy("crafter")[1]]);
   });
