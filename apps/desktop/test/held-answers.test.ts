@@ -427,14 +427,14 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     expect(await pressWhile("#changes .finding-says", async () => {
       await value(`(() => {
         const lists = JSON.parse(window.__late.lists);
-        lists.workItems.find((each) => each.id === ${String(other.id)}).chain = { state: "stopped", says: "Stopped.", stages: [], since: Date.now() };
+        Object.assign(lists.workItems.find((each) => each.id === ${String(other.id)}), { title: "Stopped meanwhile", chain: { state: "stopped", says: "Stopped.", stages: [], since: Date.now() } });
         window.__late.hand(JSON.stringify(lists));
       })()`);
-      expect(await told()).toEqual([other.title]);
+      expect(await told()).toEqual(["Stopped meanwhile"]);
       expect(await value(line)).toBe(before);
     })).toEqual(UNTOUCHED);
-    await app.until(`${line} !== ${JSON.stringify(before)}`, "the work item's line with its stopped chain, after the release");
-    expect(await told()).toEqual([other.title]);
+    await app.until(`${line}.includes("Stopped meanwhile")`, "the work item's line as the lists have it, after the release");
+    expect(await told()).toEqual(["Stopped meanwhile"]);
     await value(`window.__late.hand(window.__late.kept.at(-1) ?? window.__late.lists)`);
   });
 

@@ -18,6 +18,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, formPlanOf, FRAMES_PAST, STOP_MS } from "./built-app";
 import { draftsText, githubStandIn, releaseNode, tagsText } from "./github-stand-in";
 import { LATE, lateAnswers } from "./late-answers";
+import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
@@ -140,6 +141,9 @@ describe("a press in a dialog while the daemon's answer to it arrives, in the bu
     await app.evaluate(LATE);
     await app.click("#nav-inbox");
     await app.until(`document.querySelector("#inbox-lines .draft-item > button.publish")`, "the inbox with the draft's row");
+    // The refresh is answered after an `inbox`, which the page then keeps as the last lists the daemon sent.
+    await pressRefresh(app);
+    await app.until("window.__late.lists !== null", "the daemon's lists, noted by the page");
   }, 120_000);
 
   afterEach(async () => {
