@@ -25,6 +25,7 @@ import { declaredDirectory } from "./stages-before-build";
 import { newCommits } from "./branch-since-base";
 import { uncommittedPaths, worktreeHead } from "./commit-reads";
 import { repositoryOf } from "./worktree-repository";
+import { insideSays } from "./submodule-loose";
 import { standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { type CommandContext, NO_BRANCH_HERE, Refusal, USAGE, baseHere, gitSays, here, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 
@@ -255,7 +256,7 @@ export async function start(context: CommandContext, args: readonly string[]): P
     if (value !== modelsValue(choice.choice)) throw new Refusal(`${inside}/${ROUTING_FILE} stands and ${value === null ? "its \`Models\` row does not read" : value === "" ? "holds no \`Models\` row" : `chooses \`${value}\` in its \`Models\` row`}, and \`start\` writes a routing only where none names the branch. Change the row in that file and commit it.`);
   }
   const loose = (await uncommittedPaths(worktree)).filter((path) => inside === null || !inFolder(path, inside));
-  if (loose.length > 0) throw new Refusal(`The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`);
+  if (loose.length > 0) throw new Refusal(`The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.${await insideSays(worktree, loose[0] ?? "")}`);
   const base = await baseHere(context, at, options.get("--base"));
   if (base.commit !== null && (await newCommits(worktree, branch, base.commit)) === 0) throw new Refusal("The branch holds no commit after its base, so a round has nothing to read.");
   const directory = await declaredDirectory(worktree, branch, context.now(), undefined, automation, {}, route, choice.choice, null, skeleton);

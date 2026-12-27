@@ -90,6 +90,7 @@ const startReads = (read: string[], given: Given = {}, handed: Record<string, un
     root: (worktree) => note("root", given.root === undefined ? "agentory" : given.root, worktree),
     broadGate: (worktree) => note("broadGate", "broadGate" in given ? given.broadGate : "true", worktree),
     uncommitted: (worktree) => Promise.resolve(note("uncommitted", given.uncommitted ?? [], worktree)),
+    insideSays: (_worktree, path) => Promise.resolve(path.startsWith("sub/") ? ` Inside, at ${path}.` : ""),
     head: (worktree) => Promise.resolve(note("head", "c".repeat(40), worktree)),
     baseReads: (held, stands) => note("baseReads", BASE_READS, held, stands),
     recordedBase: (worktree, directory, head) => Promise.resolve(note("recordedBase", given.recorded ?? null, worktree, directory, head)),
@@ -196,11 +197,12 @@ describe("why a work item's chain cannot start", () => {
     expect(await refusal({ directories })).toEqual([`Two directories of the worktree's records name the branch ${BRANCH}: agentory/threads/1-one and agentory/threads/2-two. Owlery cannot tell which is the work item's.`, until("directories")]);
   });
 
-  it("refuses a change no commit holds outside the work item's directory, and anywhere where it has none, naming the first and how many more, and takes one inside it", async () => {
+  it("refuses a change no commit holds outside the work item's directory, and anywhere where it has none, naming the first and how many more, with what a path inside a submodule adds, and takes one inside it", async () => {
     const says = (at: string): string => `The worktree holds a change no commit holds, at ${at}. A round reads a committed tree: commit the change or remove it first.`;
     expect(await refusal({ uncommitted: ["feature.txt"] })).toEqual([says("feature.txt"), until("uncommitted")]);
     expect((await refusal({ uncommitted: ["feature.txt", "notes.txt", "more.txt"] }))[0]).toBe(says("feature.txt and 2 more"));
     expect((await refusal({ uncommitted: ["agentory/threads/1795388700-started/notes.md"] }))[0]).toBeNull();
+    expect((await refusal({ uncommitted: ["sub/a.txt", "notes.txt"] }))[0]).toBe(`${says("sub/a.txt and 1 more")} Inside, at sub/a.txt.`);
     // A folder whose name only begins with the directory's is outside it.
     expect((await refusal({ uncommitted: ["agentory/threads/1795388700-started-other/notes.md", "agentory/threads/1795388700-started/notes.md"] }))[0]).toBe(says("agentory/threads/1795388700-started-other/notes.md"));
     // With no directory of the work item yet, a file under the records root is outside it too.

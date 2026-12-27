@@ -35,6 +35,7 @@ import type { DiffsSubject } from "./daemon-diffs";
 import { workItemDirectory } from "./decision-record";
 import type { LineCommentStore } from "./line-comments";
 import type { Held, RepositoryStore } from "./repositories";
+import { insideSays } from "./submodule-loose";
 import type { CommentText } from "./pull-request-comments";
 import type { WorkflowReader } from "./workflow-choice";
 import { commitPaths, whyNoCommit } from "./worktree-stands";
@@ -378,6 +379,7 @@ export class LineCommentsSubject {
       directory: () => workItemDirectory(worktree, branch),
       whyNoCommit: (named) => whyNoCommit(worktree, named),
       uncommittedPaths: () => uncommittedPaths(worktree),
+      insideSays: (path) => insideSays(worktree, path),
       head: () => worktreeHead(worktree),
       workflow: (directory, head) => this.uses.workflowOf(worktree, directory, head),
       batchesOwed: (head, inside) => batchesOwed(worktree, head, inside),

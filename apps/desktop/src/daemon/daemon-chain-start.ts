@@ -45,6 +45,7 @@ import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type BaseReads, readsAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { newCommits } from "./branch-since-base";
+import { insideSays } from "./submodule-loose";
 import { type TakenBase, handedBackSays, handedUnderWay, takeBackHanded } from "./take-base";
 import { withCopyNamed } from "./chain/taken-back";
 import type { TakenBack } from "./merge-take-back";
@@ -756,6 +757,7 @@ export class ChainStartSubject {
       root: rootOf,
       broadGate: (worktree) => readRecordsPlace(worktree).broadGate,
       uncommitted: uncommittedPaths,
+      insideSays,
       head: worktreeHead,
       baseReads: (held, stands) => baseReads(held.item, stands),
       recordedBase,

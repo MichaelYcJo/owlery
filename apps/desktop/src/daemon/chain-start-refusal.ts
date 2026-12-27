@@ -95,6 +95,8 @@ export interface StartReads<H extends RefusedHeld> {
   broadGate: (worktree: string) => string | null | undefined;
   /** Each path of the worktree that holds a change no commit holds, those inside its submodules among them (`commit-reads.ts#uncommittedPaths`). */
   uncommitted: (worktree: string) => Promise<string[]>;
+  /** What the refusal over such a path adds where it stands inside a submodule (`submodule-loose.ts#insideSays`). */
+  insideSays: (worktree: string, path: string) => Promise<string>;
   /** The worktree's head, read on its own (`commit-reads.ts#worktreeHead`). */
   head: (worktree: string) => Promise<string>;
   /** The reads of the chain's base at the head (`daemon-chain-start.ts#baseReads`). */
@@ -205,7 +207,7 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
     const { stageQuestions, decisions, steps } = reads.record(directory) ?? { stageQuestions: [], decisions: [], steps: [] };
     return unruledQuestions({ stageQuestions, decisions, steps }).some(({ at }) => at.stage === "build" && at.number === newest.round);
   };
-  if (loose.length > 0 && !drafted && !asked()) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.`;
+  if (loose.length > 0 && !drafted && !asked()) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.${await reads.insideSays(worktree, loose[0] ?? "")}`;
   const head = stands?.head ?? (await reads.head(worktree));
   const baseReads = reads.baseReads(held, stands);
   const recorded = directory === undefined ? null : await reads.recordedBase(worktree, directory, head);

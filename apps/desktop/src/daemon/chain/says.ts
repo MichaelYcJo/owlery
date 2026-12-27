@@ -206,7 +206,7 @@ export function recordRefusedSays([first, ...more]: readonly [Unread, ...Unread[
 }
 
 /** A text as a word of a shell's line, as it stands where a shell reads nothing in it. */
-const shellWord = (text: string): string => (/^[\w./@:+-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
+export const shellWord = (text: string): string => (/^[\w./@:+-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
 
 /** The command that puts `path` back as the branch's last commit holds it, wherever the worktree stands, and whatever tag bears the branch's name. */
 const restores = (branch: string, path: string): string => `\`git restore --source=${shellWord(`refs/heads/${branch}`)} --staged --worktree -- ${shellWord(path)}\``;

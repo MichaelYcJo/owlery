@@ -6,6 +6,7 @@
 // in the Files tab with what the tab says of a folder it is asked to open
 // (`src/daemon/file-reads.ts`). Each case runs git in temporary repositories,
 // and the submodule's configuration names programs none of the reads may run.
+import { execFileSync } from "node:child_process";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -69,17 +70,59 @@ describe("the paths no commit holds", () => {
   });
 });
 
+describe("the paths no commit holds of a submodule git is told to ignore", () => {
+  const built = "libs/other/build/x.o";
+  const all = [built, "libs/other/a.txt"].sort();
+  /** The submodule `libs/other`, which git names `other`, with a new file and a changed one inside, and the read under a value of the setting, in the repository's configuration or, for none, as it stands. */
+  const ignoring = () => {
+    const { repo } = world();
+    adds(repo, library(cleanups), "libs/other", "--name", "The other");
+    put(repo, built);
+    put(repo, "libs/other/a.txt", "changed\n");
+    return { repo, under: async (value: string) => { git(repo, "config", "submodule.The other.ignore", value); return (await uncommittedPaths(repo)).sort(); } };
+  };
+
+  it("leave out what git's configuration of the repository has it ignore there: the new files under `untracked`, and the changed ones too under `dirty` and `all`", async () => {
+    const { repo, under } = ignoring();
+    expect([await under("none"), await under("untracked"), await under("dirty"), await under("all")]).toEqual([all, ["libs/other/a.txt"], [], []]);
+    // A commit that moved is the worktree's own change.
+    commits(join(repo, "libs/other"), "a change of the library");
+    expect(await under("all")).toEqual(["libs/other"]);
+  });
+
+  it("name each where `.gitmodules` alone says to ignore it, since a branch can write that", async () => {
+    const { repo } = ignoring();
+    git(repo, "config", "--file", ".gitmodules", "submodule.The other.ignore", "all");
+    commits(repo, "ignore the submodule");
+    // Git's own status passes over them.
+    expect(git(repo, "status", "--porcelain")).toBe("");
+    expect((await uncommittedPaths(repo)).sort()).toEqual(all);
+  });
+});
+
 describe("the chain", () => {
-  it("starts on no worktree whose submodule holds a changed file, and names the file; once it is committed inside the submodule it names the submodule, and once that commit is committed too it starts (C1)", async () => {
+  it("starts on no worktree whose submodule holds a changed file, names the file and says to commit it inside the submodule; once it is committed inside the submodule it names the submodule, and once that commit is committed too it starts (C1)", async () => {
     const on = await commandOn(cleanups);
     adds(on.repo, library(cleanups));
-    const refused = (path: string) => ({ code: 1, out: "", err: `The worktree holds a change no commit holds, at ${path}. A round reads a committed tree: commit the change or remove it first.\n` });
+    const refused = (path: string, inside = "") => ({ code: 1, out: "", err: `The worktree holds a change no commit holds, at ${path}. A round reads a committed tree: commit the change or remove it first.${inside}\n` });
+    const inside = " It stands in the submodule sub: commit it there, or have git ignore the new files a build writes there with `git config submodule.sub.ignore untracked`.";
     put(on.repo, "sub/a.txt", "changed\n");
-    expect(await on.run(["start"])).toEqual(refused("sub/a.txt"));
+    expect(await on.run(["start"])).toEqual(refused("sub/a.txt", inside));
     expect(existsSync(join(on.repo, "agentory/threads"))).toBe(false);
     commits(join(on.repo, SUB), "a change of the library");
     expect(await on.run(["start"])).toEqual(refused(SUB));
     commits(on.repo, "the library's change");
+    expect(await on.said(["start"])).toMatchObject({ step: "start", declared: true });
+  });
+
+  it("starts beside a build's new file in a submodule once the command its refusal names was run", async () => {
+    const on = await commandOn(cleanups);
+    adds(on.repo, library(cleanups), SUB, "--name", "the library's");
+    put(on.repo, "sub/x.o");
+    const { err } = await on.run(["start"]);
+    const command = /`(git config .*)`\.\n$/u.exec(err)?.[1] ?? "";
+    expect(command).toBe("git config 'submodule.the library'\\''s.ignore' untracked");
+    execFileSync("/bin/sh", ["-c", command], { cwd: on.repo });
     expect(await on.said(["start"])).toMatchObject({ step: "start", declared: true });
   });
 

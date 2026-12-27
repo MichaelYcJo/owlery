@@ -90,6 +90,8 @@ export interface SendReads extends RunsReads {
   whyNoCommit: (branch: string) => Promise<string | null>;
   /** The paths of the worktree no commit holds, changed or untracked (`commit-reads.ts#uncommittedPaths`). */
   uncommittedPaths: () => Promise<string[]>;
+  /** What the refusal over such a path adds where it stands inside a submodule (`submodule-loose.ts#insideSays`). */
+  insideSays: (path: string) => Promise<string>;
   /** The worktree's head (`commit-reads.ts#worktreeHead`). */
   head: () => Promise<string>;
   /** The work item's workflow at the head, or null where it names none (`daemon.ts#Daemon`'s `workflowOf`). */
@@ -123,7 +125,7 @@ export async function sendRefused(item: { worktree: string; branch: string | nul
   if (why !== null) return `Owlery cannot commit the batch in the worktree now: ${why}.`;
   const inside = relative(item.worktree, directory);
   const loose = (await reads.uncommittedPaths()).filter((path) => !inFolder(path, inside));
-  if (loose.length > 0) return looseSays(loose);
+  if (loose.length > 0) return `${looseSays(loose)}${await reads.insideSays(loose[0] ?? "")}`;
   const head = await reads.head();
   try {
     const skeleton = skeletonOf(await reads.workflow(directory, head));
