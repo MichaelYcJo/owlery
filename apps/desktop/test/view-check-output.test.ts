@@ -64,6 +64,18 @@ describe("a failed check's row in the view's pull request section", () => {
     expect(outputs(failing(event("build", "unread")), { ...read, text: LOG, cut: false }).build).toEqual({ head: HEAD, since: 5, offer: false, says: CHECK_OUTPUT_UNREAD, shown: null });
   });
 
+  it("shows a check's name and the failure's text with a sign in the place of what a person cannot see, and keeps the name as GitHub gives it to ask for the output by (#2044 S4)", () => {
+    const name = "bu\u{E0072}\u{E006D}ild";
+    const workItem = failing(event(name, "kept"));
+    workItem.pullRequest = { ...(workItem.pullRequest as PullRequest), list: [{ name, state: "failed", link: null }, { name: "re\u200Bcords", state: "passed", link: null }] };
+    const facts = pullRequestFacts(workItem, { workItemId: LOGIN.id, name, head: HEAD, since: 5, text: "FAIL\u202E a.test.ts\r\n1 failed\n", cut: false });
+    expect(facts?.rows.map((row) => [row.name, row.check])).toEqual([
+      ["bu⟨U+E0072 and 1 more⟩ild", name],
+      ["re⟨U+200B⟩cords", "re\u200Bcords"],
+    ]);
+    expect(facts?.rows[0]?.output?.shown).toEqual({ text: "FAIL⟨U+202E⟩ a.test.ts\n1 failed\n", note: "" });
+  });
+
   it("places what the window read under the row of its own event alone: not under another work item's, another check's, the same check's at another head or the same check's at the same head with another `since`", () => {
     const read = { workItemId: LOGIN.id, name: "build", head: HEAD, since: 5, text: LOG, cut: false };
     const bare = { head: HEAD, since: 5, offer: true, says: "", shown: null };

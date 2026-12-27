@@ -304,7 +304,8 @@ export class LineCommentsSubject {
    * request to the crafter as one batch at a client's
    * `handPullRequestComments` (`frame/design.md` H5 of #71, H3 of #72): the
    * comment events named, with the text the daemon keeps of each
-   * (`LineCommentsUses.commentText`), and then the failed checks named, where
+   * (`LineCommentsUses.commentText`), which is the text the person picked it
+   * on where the message carries one, and then the failed checks named, where
    * `comment-events.ts#handTakes` refuses none of them and
    * `comment-send.ts#sendRefused` refuses no send, are written and committed
    * as a send writes and commits its batch (`commitBatch`). Once the commit
