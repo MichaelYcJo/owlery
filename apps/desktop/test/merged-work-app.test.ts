@@ -1,6 +1,6 @@
 // layer: app
 // A work item whose pull request merged after its chain stopped or waited, in
-// the built app (#2074, S1 and S6, the run on the real path). It starts the
+// the built app (#2074, S1, S3 and S6, the run on the real path). It starts the
 // app once, in the background, on a temporary repository whose store holds
 // three work items: one whose chain stopped and one whose build waits, each
 // with a merged pull request, and one whose chain stopped with none. The
