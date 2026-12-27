@@ -54,8 +54,8 @@ Out:
 | S13 a pane | The sentence of `apps/desktop/role-bundle/skills/inspection/SKILL.md` has the pane's session show the person each `met:` block of a role's answer. | a case that reads the file in the tree |
 | S14 a put-off `should` is sorted | Given a weighing or a settlement whose answer sends `should` findings on as `follow-up`, each with the `costs:` line of H5. Then the step that files follow-up issues names those whose word is not `convenience`, and one kept step by `owlery` names the others, as H3 gives it. The decision's `decided:` line and each close block are what they are today. | cases of `apps/desktop/test/judgment-records.test.ts`, `apps/desktop/test/should-weighing.test.ts` and `apps/desktop/test/chain-settlement.test.ts` |
 | S15 none of a kind | Where no finding sent on costs more than a convenience, no step that files follow-up issues is written. Where each does, no kept step is written. | cases of `apps/desktop/test/judgment-records.test.ts` |
-| S16 Owlery puts a `should` off alone | Where Owlery sends a `should` on with no judgment of the orchestrator's asked, a round that leaves `should` findings alone open on a route with no inspection and a settlement that leaves no other finding open among the cases, it asks the orchestrator for the cost of each, in a judgment whose prompt offers `follow-up` alone. | cases of the suite of the layer `daemon` |
-| S17 no cost said | A `follow-up` whose block holds no `costs:` line, or `unsettled`, goes to the step that files follow-up issues. An answer of an orchestrator under an earlier bundle holds no such line, so each finding it sends on is filed as today. | cases of `apps/desktop/test/should-weighing.test.ts` and `apps/desktop/test/chain-settlement.test.ts` |
+| S16 Owlery puts a `should` off alone | Where Owlery sends a `should` on with no judgment of the orchestrator's asked, a round that leaves `should` findings alone open on a route with no inspection and a settlement that leaves no other finding open among the cases, it asks the orchestrator for the cost of each, in a judgment whose prompt offers `follow-up` alone. Where that session fails by itself, it is read as one that said no cost, so each finding goes to the step that files follow-up issues. Where a person, its time limit or its budget stops it, or it ends at the usage limit, the chain ends as it does for any judgment. | cases of the suite of the layer `daemon` |
+| S17 no cost said | A `follow-up` whose cost Owlery cannot read goes to the step that files follow-up issues: its block holds no `costs:` line, an empty one, more than one or another word, or, where Owlery put the finding off itself, two blocks say what it costs or the block does not read. So does one whose cost is `unsettled`. No chain stops over a cost. An answer of an orchestrator under an earlier bundle holds no `costs:` line, so each finding it sends on is filed as today. | cases of `apps/desktop/test/should-weighing.test.ts`, `apps/desktop/test/put-off-costs.test.ts` and `apps/desktop/test/chain-settlement.test.ts` |
 | S18 a daemon that ended between the write and the commit | The chain's next run finds the decision, the step that files and the kept step in the worktree, writes the one that is owed and not there, and asks the orchestrator nothing again. | cases of `apps/desktop/test/chain-judgment-cut.test.ts` and `apps/desktop/test/judgment-left.test.ts` |
 | S19 a record of an earlier build | A step that files follow-up issues written before this work, naming each finding sent on, reads as it does today, and no kept step is owed for it. | a case of `apps/desktop/test/filing-step.test.ts` |
 | S20 the definitions | The orchestrator's definition gives the `costs:` line and the words of H2 in its weighing and its settlement. The inspector's rule says that a finding sent on is the person's by the step that files it or by the work item's list. | cases of `apps/desktop/test/role-bundle-texts.test.ts` that read the files in the tree; the run `frame/plan.md` *Phases* gives the orchestrator in phase 6 |
@@ -87,7 +87,7 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
 | H2 | **The words of `costs:` and what each sorts to.** `loses`: work, data or an answer a person gave is lost. `stops`: a run or a flow a person started stops and does not go on by itself. `misstates`: something shown or recorded says what is not so. `exposes`: a secret is exposed, or a permission or an approval is passed by. `convenience`: none of those four, and the cost is time or effort. `unsettled`: the stage could not tell which. `convenience` sorts to a kept step, and each other word to a step that files an issue. The person is whoever uses the repository's software or works in the repository. | the reader and the sorter (phase 1); rule 25 (phase 3); the orchestrator's `costs:` line of H5 (phase 5) |
 | H3 | **The step a finding is kept as**, a step block of `decisions.md` in the form the record has today, written `left`. For a finding met outside the work: `does:` is the opener and the block's `met:` text, the opener being `File an issue for a finding outside this work: ` or `Kept in the list, a finding outside this work: `; `how:` holds the block's `how:` text, its places and its `shown:` value; `grounds:` names Owlery as the sorter, the role and the word of H2 between backticks; `by:` is the role. For the `should` findings of a round that a judgment sent on and that cost a convenience: one step by `owlery` whose `does:` opens with ``Kept in the list, each open `should` of round `` and names the round and each finding as `round-<N>#<n>`, and whose `how:` names the round's record and each finding's heading, as the step that files follow-up issues does. | the stage's commit and the judgment's commit; the predicates of H4; the window; the inspector, which reads each step that stands `left`; a build before this work, as S21 says |
 | H4 | **Which step holds a finding.** A step *files an issue* where `shared/filing-step.ts` says it is a filing step, or where its `does:` opens with `File an issue for a finding outside this work: `, whoever left it. A step is *kept* where its `does:` opens with `Kept in the list, `, whoever left it. A step that is either holds no delegated merge. | `apps/desktop/src/daemon/pull-request-watch.ts`, `apps/desktop/src/renderer/view/decisions.ts` and the view's list (phases 1 and 2); the settle's reader (phase 4); the judgment's steps (phase 5) |
-| H5 | **The orchestrator's word on a `should` it sends on.** The block that weighs or settles a finding as `follow-up` holds at most one `costs:` line after its `grounds:` line, with one word of H2. A judgment whose prompt offers `follow-up` alone answers one such block for each finding it names. | `apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts` and the orchestrator under its definition (phases 5 and 6) |
+| H5 | **The orchestrator's word on a `should` it sends on.** The block that weighs or settles a finding as `follow-up` holds at most one `costs:` line after its `grounds:` line, with one word of H2. A judgment whose prompt offers `follow-up` alone answers one such block for each finding it names. Owlery refuses nothing for a cost: one it cannot read is one nobody said (S17). | `apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts` and the orchestrator under its definition (phases 5 and 6) |
 | H6 | **The test files the new rule's `check:` line names**: `apps/desktop/test/met-findings.test.ts` and `apps/desktop/test/finding-step.test.ts`. | the phase that writes the rule into the documents, and the check of the documents |
 
 ## Rule changes
@@ -301,22 +301,32 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: Where the round leaves no other finding open, no orchestrator session starts.
-  to: The same answer says what each `follow-up` finding costs a person, and where the round leaves no other finding open, that is all the orchestrator is asked.
+  to: The same answer says what each `follow-up` finding costs a person, and where the round leaves no other finding open, that is all the orchestrator is asked. A cost the daemon cannot read is one nobody said, and so is each cost where a session asked for the costs alone fails by itself.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 그 회차에 다른 열린 지적이 없으면 orchestrator 세션은 뜨지 않습니다.
-  to: 같은 답이 `follow-up` 지적마다 사람의 손해를 말하고, 그 회차에 다른 열린 지적이 없으면 orchestrator에게는 그것만 묻습니다.
+  to: 같은 답이 `follow-up` 지적마다 사람의 손해를 말하고, 그 회차에 다른 열린 지적이 없으면 orchestrator에게는 그것만 묻습니다. 데몬이 읽지 못한 손해는 아무도 말하지 않은 것으로 읽고, 손해만 묻는 세션이 스스로 실패하면 모든 손해를 그렇게 읽습니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The daemon records the settlement as one decision with each finding's grounds.
-  to: The daemon records the settlement as one decision with each finding's grounds, whose end says what each `follow-up` finding costs, as a weighing's does, and which the pull request's body gives without that end.
+  to: The daemon records the settlement as one decision with each finding's grounds, whose end says what each `follow-up` finding costs, as a weighing's does, and which the pull request's body and a release's list of decisions give without that end.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 데몬은 정리를 지적마다 근거를 단 결정 하나로 기록합니다.
-  to: 데몬은 정리를 지적마다 근거를 단 결정 하나로 기록합니다. 근거의 끝은 저울질의 결정에서처럼 `follow-up` 지적마다의 손해를 말하고, PR의 본문은 그 끝을 빼고 근거를 옮깁니다.
+  to: 데몬은 정리를 지적마다 근거를 단 결정 하나로 기록합니다. 근거의 끝은 저울질의 결정에서처럼 `follow-up` 지적마다의 손해를 말하고, PR의 본문과 릴리스의 결정 목록은 그 끝을 빼고 근거를 옮깁니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A stage that fails, an answer the daemon refuses and a `withheld` verdict still stop the chain, since none of them is a question.
+  to: A stage that fails, an answer the daemon refuses and a `withheld` verdict still stop the chain, since none of them is a question. A session asked for the costs alone that fails by itself is no such stage.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 실패한 단계, 데몬이 받지 않은 답, `withheld` 판정은 질문이 아니므로 여전히 체인을 멈춥니다.
+  to: 실패한 단계, 데몬이 받지 않은 답, `withheld` 판정은 질문이 아니므로 여전히 체인을 멈춥니다. 손해만 묻는 세션이 스스로 실패한 것은 그런 단계가 아닙니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges

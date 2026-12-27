@@ -7,10 +7,10 @@ Issue #2015: a review round marks each defect it finds as one to fix before the 
 - **The others are kept under "Kept findings" in the work item's view.** They stand in one row for the round, which names each one and the round's record that describes it. No line of the inbox counts them, and you can still file an issue for any of them. The row has no "Copy issue", since it can hold several defects.
 - **A merge you gave Owlery waits for neither.**
 
-**Owlery now starts a session of the orchestrator where it started none.** Where a round leaves nothing open but defects that Owlery puts off by itself, it asks the orchestrator what they cost, and nothing else. This happens on a route without an inspection, and once the rounds have stopped fixing every defect. If that session fails, or Owlery cannot read its answer, the chain stops, as it does for every judgment.
+**Owlery now starts a session of the orchestrator where it started none.** Where a round leaves nothing open but defects that Owlery puts off by itself, it asks the orchestrator what they cost, and nothing else. This happens on a route without an inspection, and once the rounds have stopped fixing every defect. If that session fails by itself, or Owlery cannot read what it says a defect costs, Owlery asks you to file an issue for that defect, and the chain goes on. If you stop the session, or it reaches its time limit or its budget, the chain stops, as it does for every judgment.
 
 **Owlery does not check what the orchestrator says a defect costs,** so a loss it calls a matter of time is under "Kept findings".
 
-**On a public repository, these costs are public once the branch is pushed.** The committed `decisions.md` holds them. Owlery leaves them out of the pull request's body, where each defect's title and the orchestrator's reason for putting it off stand as before.
+**On a public repository, these costs are public once the branch is pushed.** The committed `decisions.md` holds them. Owlery leaves them out of the pull request's body and of a release's list of decisions, where each defect's title and the orchestrator's reason for putting it off stand as before.
 
 Nothing changes in a pane, where the session's own fix pass takes each open defect, nor for a defect that an earlier build put off. Until the running Owlery has restarted on this build, its older background part still asks you to file an issue for each one.

@@ -42,4 +42,6 @@ state: open
 - **Owlery does not check the cost the orchestrator gives a `should` a round puts off**, so a loss it calls a convenience is in the list.
 - **A build before this work reads the costs at the end of a decision's grounds as part of the last finding's grounds.** Put back over a judgment whose commit a cut held back, it files an issue for each finding, and a pull request's body it writes holds those words.
 - **Where a person rewrote a judgment by hand to a value it could not have made, the chain asks again, and the steps of the first answer stay beside those of the second.** The step that files did so before. The step that keeps does so too.
-- **What the question of the cost alone costs is not measured** (`frame/questions.md` Q3). A session that fails stops the chain, as every judgment's does.
+- **What the question of the cost alone costs is not measured** (`frame/questions.md` Q3).
+- **A session asked for the costs alone that failed by itself leaves its stage finished.** The work item's list of sessions shows the failure, and the step that files says "with no word" of each finding.
+- **An issue a person opens to carry a reversed decision holds the decision's grounds whole**, the words on what its findings cost among them. The person reads that draft before the issue is opened.
