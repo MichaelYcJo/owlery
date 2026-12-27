@@ -10,7 +10,7 @@ import type { ChainStop } from "./says";
 
 /** What a stage's answer leaves for the person. */
 export interface AnswerSteps {
-  /** The answer without the blocks of what the stage met outside its work item (`met-findings.ts#MetFindings.rest`), which every other reader of the answer is given. */
+  /** The answer with an empty line in place of each line of the blocks of what the stage met outside its work item (`met-findings.ts#MetFindings.rest`), which every other reader of the answer is given: a line one of them names is the answer's own. */
   rest: string;
   /** A step for each action the answer leaves, in its order, then one for each finding it hands over, in its order. */
   steps: LeavesStep[];

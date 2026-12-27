@@ -62,6 +62,11 @@ describe("the reading of its answer (#2015 H5, S17)", () => {
     expect(costed(judges(costsPrompt({ round: 2, worktree: "/w", directory: DIRECTORY, putOff: [2, 3], settles: true, decisions: false }).shown), PUT_OFF).map(({ costs }) => costs)).toEqual(["stops", "stops"]);
   });
 
+  it("reads the cost of a finding whose block stands in a list, as an orchestrator that numbers its findings writes it (#2059 S1)", () => {
+    const three = settlementBlock(3, "follow-up", "The list is slow.", "convenience");
+    expect(costed(`1. Finding 3:\n\n   ${three.trimEnd().replaceAll("\n", "\n   ")}\n`, PUT_OFF)).toEqual([PUT_OFF[0], { ...PUT_OFF[1], costs: "convenience", costsWhy: "The list is slow." }]);
+  });
+
   it("reads a cost it cannot read as one nobody said, and keeps each other finding's: a block of another finding or of another value, a finding two blocks name, and a block the reader refuses", () => {
     const three = settlementBlock(3, "follow-up", "The list is slow.", "convenience");
     const block = settlementBlock(2, "follow-up", "One.", "loses");

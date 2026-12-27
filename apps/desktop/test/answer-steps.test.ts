@@ -7,7 +7,7 @@
 // decisions is `stage-outcome.test.ts`'s and `chain-failed-steps.test.ts`'s.
 import { describe, expect, it } from "vitest";
 import { answerStepsOf, signedGrounds } from "../src/daemon/chain/answer-steps";
-import { asksOf } from "../src/daemon/chain/answers";
+import { asksOf, closesOf, leftStepsOf } from "../src/daemon/chain/answers";
 import { putOffSteps } from "../src/daemon/chain/settlement";
 import { readDecisionRecord, withStep } from "../src/daemon/decision-record-text";
 import { stageChange } from "../src/daemon/stage-outcome";
@@ -33,6 +33,16 @@ describe("the steps a stage's answer leaves", () => {
     expect(steps.map(({ does }) => does)).toEqual(["Publish the page.", "File an issue for a finding outside this work: The archive loses a line."]);
     expect(refused?.message).toBe("the reader refuses line 6 of its answer's step: the leaves block holds no `how:` line, and it holds one; that step stands in no record");
     expect(asksOf(rest).map(({ asks }) => asks)).toEqual(["Which store?"]);
+  });
+
+  it("name in a refusal the line of the answer as it was handed over, below a finding whose block is taken out of it, for an action, a question and a close alike (#2059 S8)", () => {
+    // Its blocks stand on lines 1 to 7 and from line 8, whatever ends them.
+    for (const [found, end] of [[FOUND, "\n"], [FOUND.replaceAll("\n", "\r\n"), "\r\n"]] as const) {
+      const below = (...lines: string[]): string => answerStepsOf(`${found}${["```aicd", ...lines, "```", ""].join(end)}`, "crafter").rest;
+      expect(leftStepsOf(below("leaves: Deploy.", "grounds: It leaves.")).refused?.message).toMatch(/^the reader refuses line 8 of its answer's step: the leaves block holds no `how:` line/u);
+      expect(() => asksOf(below("asks: Which store?", "grounds:"))).toThrow(/^the reader refuses line 10 of its answer's question: `grounds:` does not read whole/u);
+      expect(() => closesOf(below("closes: 1", "verdict: done"), [{ number: 1, close: null }])).toThrow(/^the reader refuses line 10 of its answer's close: `verdict: done` does not read whole/u);
+    }
   });
 });
 

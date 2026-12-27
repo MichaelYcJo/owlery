@@ -22,7 +22,7 @@ import { type Fence, containerOf, fenceCloses, fenceOpener, gfmLines, stripped, 
 import { ACCOUNT_BLOCK, ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, FAILURE_CLOSE_BLOCK, FOLD_BLOCK, type Kind, LEAVES_BLOCK, MET_BLOCK, NO_MERGE_BLOCK, OPENER, RECOMMEND_ANSWER_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, VERDICT_BLOCK, field, read } from "../record-blocks";
 import type { LeavesStep } from "./answers";
 
-/** The findings of an answer: a step for each, in the answer's order, and the answer without their blocks, which is the answer itself where it holds none. */
+/** The findings of an answer: a step for each, in the answer's order, and the answer with an empty line in place of each line of their blocks, so that every other line keeps its number. It is the answer itself where it holds none. */
 export interface MetFindings {
   steps: LeavesStep[];
   rest: string;
@@ -144,6 +144,7 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
           while (from < lines.length && fenceOpener(bare(lines[from] ?? "")) === null) from += 1;
         }
         steps.push(stepOf(content, role));
+        rest.push(...raw.slice(at, next).map((each) => /[\r\n]*$/u.exec(each)?.[0] ?? ""));
         at = next;
         continue;
       }

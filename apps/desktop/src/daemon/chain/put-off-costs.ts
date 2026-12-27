@@ -13,7 +13,8 @@
 // This module starts no process and reads no file.
 import { RECORD_FILE } from "../decision-record";
 import { stripped } from "../markdown-walk";
-import { type Block, COSTS, type Cost, SETTLEMENT_BLOCK, field, read } from "../record-blocks";
+import { type Block, COSTS, type Cost, SETTLEMENT_BLOCK, field } from "../record-blocks";
+import { blocksRead } from "./answers";
 import { type StagePrompt, openingLine } from "./prompts";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
 import { listed } from "./says";
@@ -48,7 +49,7 @@ export const PUT_OFF_SAYS = "Owlery leaves it to the person, sorted by what it c
  * steps alone hold that.
  */
 export function costed(answer: string, putOff: readonly Settled[]): Settled[] {
-  const { blocks } = read(answer, [SETTLEMENT_BLOCK]);
+  const { blocks } = blocksRead(answer, SETTLEMENT_BLOCK, "its costs");
   return putOff.map((settled) => {
     const [block, second] = blocks.filter((each) => {
       const { finding, settles } = field(each, "settles:")?.groups ?? {};

@@ -9,14 +9,14 @@
 import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { PermissionAction } from "../adapters/adapter";
-import { gfmLines } from "../markdown-walk";
 import { isFindingStep } from "../../shared/finding-step";
-import { ASK_BLOCK, CLOSING_BLOCK, LEAVES_BLOCK, type Block, type Kind, field, read } from "../record-blocks";
+import { ASK_BLOCK, CLOSING_BLOCK, LEAVES_BLOCK, type Block, type Kind, field } from "../record-blocks";
 import { type FindingsRecord, type RecordClose, withCloses } from "../record-closes";
 import { REFUSAL_RULES, type RefusalRule } from "../role-grants";
 import { type Close, type Reference, type RoundRecord, readRoundRecord } from "../round-record";
 import { INSPECTION_FILE } from "../inspection-records";
 import { commitNamed, holdsCommit, pathsOfCommit } from "../commit-reads";
+import { blocksOpening } from "./answer-blocks";
 import { roundHeading } from "./prompts";
 import { roundFile } from "./record-names";
 import { ChainStop, firstRefusal, listed } from "./says";
@@ -41,19 +41,19 @@ export type LeavesStep = Omit<LeftStep, "id" | "state" | "by">;
 /**
  * The blocks of one kind an answer holds, in its order, and a sentence for
  * each block that opens as this kind does and that the reader refuses, with
- * the line and the reader's reason, but for a block whose first line `passes`
- * takes, which stands in neither. An answer is prose around its blocks, so
- * what the reader says of the rest of it is not read: another `aicd` block, a
- * comment's line, a fence it cannot place.
+ * the line of the answer and the reader's reason, but for a block whose first
+ * line `passes` takes, which stands in neither. A block is read wherever
+ * Markdown shows one (`answer-blocks.ts`), and one of another kind is left to
+ * that kind's own reader.
  */
-function blocksRead(answer: string, kind: Kind, what: string, passes: (opens: string) => boolean = () => false): { blocks: Block[]; refused: string[] } {
-  const got = read(answer, [kind]);
-  const lines = gfmLines(answer);
-  const refused = got.refusals.filter(({ block }) => {
-    const head = block === null ? "" : (lines[block] ?? "");
-    return (head === kind.opener || head.startsWith(`${kind.opener} `)) && !passes(head);
-  });
-  return { blocks: got.blocks, refused: refused.map(({ line, why }) => `the reader refuses line ${String(line)} of ${what}: ${why}`) };
+export function blocksRead(answer: string, kind: Kind, what: string, passes: (opens: string) => boolean = () => false): { blocks: Block[]; refused: string[] } {
+  const blocks: Block[] = [];
+  const refused: string[] = [];
+  for (const { opens, got } of blocksOpening(answer, kind)) {
+    if ("fields" in got) blocks.push(got);
+    else if (!passes(opens)) refused.push(`the reader refuses line ${String(got.line)} of ${what}: ${got.why}`);
+  }
+  return { blocks, refused };
 }
 
 /** The blocks of one kind an answer holds, in its order (`blocksRead`). It throws a `ChainStop` with the first refusal where the reader refuses such a block that `passes` does not take. */

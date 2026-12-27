@@ -759,21 +759,20 @@ function keyOf(line: string, keys: Iterable<string>): string | undefined {
   return undefined;
 }
 
-/** The block whose opener is at index `first` and closer at `last`, or the refusal at its first refused line. */
-function blockAt(lines: readonly string[], first: number, last: number, kinds: readonly Kind[]): Block | Refusal {
-  const refused = (line: number, why: string): Refusal => ({ line, why, block: first + 1 });
+/** The block that `content`, the lines under an opener that stands at the 1-based line `opener`, makes as one of the kinds, or the refusal at its first refused line. */
+export function blockOf(content: readonly string[], opener: number, kinds: readonly Kind[]): Block | Refusal {
+  const refused = (line: number, why: string): Refusal => ({ line, why, block: opener });
   const openers = listed(
     kinds.map((each) => each.opener),
     "or",
   );
-  if (last === first + 1) return refused(first + 1, `an empty \`aicd\` block: its first line opens with ${openers}`);
-  const head = lines[first + 1] ?? "";
+  if (content.length === 0) return refused(opener, `an empty \`aicd\` block: its first line opens with ${openers}`);
+  const head = content[0] ?? "";
   const found = kinds.find((each) => keyOf(head, [each.opener]) !== undefined);
-  if (found === undefined) return refused(first + 2, `\`${head}\` opens no \`aicd\` block this record holds: a block's first line opens with ${openers}`);
+  if (found === undefined) return refused(opener + 1, `\`${head}\` opens no \`aicd\` block this record holds: a block's first line opens with ${openers}`);
   const fields = new Map<string, Field[]>();
-  for (let index = first + 1; index < last; index += 1) {
-    const line = lines[index] ?? "";
-    const number = index + 1;
+  for (const [index, line] of content.entries()) {
+    const number = opener + 1 + index;
     if (stripped(line) === "") return refused(number, "a blank line inside an `aicd` block: its lines are fields, one after another, and the block is not read past it");
     const key = keyOf(line, found.keys.keys());
     const its = key === undefined ? undefined : found.keys.get(key);
@@ -793,11 +792,11 @@ function blockAt(lines: readonly string[], first: number, last: number, kinds: r
     fields.set(key, [...(fields.get(key) ?? []), { value, line: number, groups: { ...match.groups } }]);
   }
   for (const [key, its] of found.keys) {
-    if (its.many === "one" && !fields.has(key)) return refused(first + 1, `the ${found.name} block holds no \`${key}\` line, and it holds one`);
+    if (its.many === "one" && !fields.has(key)) return refused(opener, `the ${found.name} block holds no \`${key}\` line, and it holds one`);
   }
-  const block: Block = { kind: found, line: first + 1, end: last + 1, fields };
+  const block: Block = { kind: found, line: opener, end: opener + content.length + 1, fields };
   const broken = found.check?.(block) ?? null;
-  return broken === null ? block : refused(first + 1, broken);
+  return broken === null ? block : refused(opener, broken);
 }
 
 /**
@@ -817,7 +816,7 @@ export function read(text: string, kinds: readonly Kind[]): BlocksRead {
     while (last + 1 < lines.length && walked.kinds[last + 1] === "fence" && !walked.opens.has(last + 1)) last += 1;
     for (let index = first; index <= last; index += 1) inside.add(index);
     if (OPENERS_READ.includes(lines[first] ?? "")) {
-      const got = blockAt(lines, first, last, kinds);
+      const got = blockOf(lines.slice(first + 1, last), first + 1, kinds);
       if ("why" in got) refusals.push(got);
       else blocks.push(got);
       continue;

@@ -133,7 +133,9 @@ describe("what a stage met outside its work item", () => {
     // The first never closes, and the question under it is asked all the same.
     const { steps, rest } = metFindingsOf(`Done.\n\n${LOSES.replace(/```\n$/u, "")}\n${ask}\n${metBlock("The banner stays.", "convenience")}\n${leaves}`, "crafter");
     expect(steps.map(({ does }) => does)).toEqual([`${FILES}The archive loses the last lines of a pane.`, `${KEPT}The banner stays.`]);
-    expect(rest).toBe(`Done.\n\n\n${ask}\n\n${leaves}`);
+    // Each line of a block is an empty one, so every other line keeps its number (#2059 S8).
+    const blank = (block: string): string => "\n".repeat(block.split("\n").length - 1);
+    expect(rest).toBe(`Done.\n\n${blank(LOSES.replace(/```\n$/u, ""))}\n${ask}\n${blank(LOSES)}\n${leaves}`);
     expect([asksOf(rest).length, leftStepsOf(rest).steps.length]).toEqual([1, 1]);
   });
 
