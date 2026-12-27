@@ -5,6 +5,7 @@
 // on a temporary repository, and no case starts an agent. What a build left
 // that Owlery refuses or commits, and the prompts of a build and a fix pass,
 // which the stage's functions decide, stand in `build-stages.test.ts`.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,6 +18,7 @@ import { branchOf, git } from "./repositories";
 import { shellQuote } from "../src/daemon/hooks";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
+import { adds, library, put } from "./submodule-worktrees";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -132,6 +134,30 @@ describe("a work item's chain", () => {
       // Once a stage other than a failed build is the newest, a failed round here, a change no commit holds is refused again.
       write(a.worktree, "src/draft.ts", "export const draft = 2;\n");
       expect(await c.startChain(a.id)).toBe("The worktree holds a change no commit holds, at src/draft.ts. A round reads a committed tree: commit the change or remove it first.");
+    });
+
+    it("ends a build that left a new file in a submodule with the command that has the chain pass over it, builds the phase again at each start until that command was run, and then records it (C1 of #2066)", async () => {
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({
+        proofer: clean,
+        crafter: (cwd, prompt) => {
+          if (!existsSync(join(cwd, "src/part-1.ts"))) builds(cwd, prompt);
+          put(cwd, "sub/build/x.o");
+        },
+      }) });
+      const a = workItems[0]!;
+      framedForBuild(a, planOf([""]));
+      adds(a.worktree, library(cleanups));
+      const run = async (end: "stopped" | "rested") => {
+        expect(await c.startChain(a.id)).toBe("done");
+        const { says, stages } = await c.chain(a.id, end);
+        return { says, stages: stages.map(({ kind, round, state }) => `${kind} ${String(round)} ${state}`) };
+      };
+      const command = "git config submodule.sub.ignore untracked";
+      const says = stoppedSays("build", 1, `the worktree holds a change no commit holds outside the work item's directory, at sub/build/x.o. It stands in the submodule sub: commit it there. Or run \`${command}\`, and the chain passes over each file git does not track in sub, your own among them, in every work item of the repository`);
+      expect(await run("stopped")).toEqual({ says, stages: ["build 1 failed"] });
+      expect(await run("stopped")).toEqual({ says, stages: ["build 1 failed", "build 1 failed"] });
+      execFileSync("/bin/sh", ["-c", /`(git config [^`]*)`/u.exec(says)?.[1] ?? ""], { cwd: a.worktree });
+      expect(await run("rested")).toEqual({ says: reviewedSays(1), stages: ["build 1 failed", "build 1 failed", "build 1 finished", "round 1 finished"] });
     });
 
     it("rests `unplanned` and runs no stage where the routing names a crafter and the head holds no plan and no build (scenario 10)", async () => {

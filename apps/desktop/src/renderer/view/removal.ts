@@ -288,10 +288,10 @@ export interface LossSection {
  * being the one an archive that removed the work item's folder kept its
  * work in; the commits nothing else holds, each by its hash and its
  * subject; the tracked files with a change that is not committed; the
- * untracked files; and the ignored files and folders, which a removal of
- * the folder takes with it. The heading of each of the four last kinds
- * counts what the loss counts, the entries the daemon left out among them,
- * and counts one in the singular.
+ * untracked files; the submodules whose repositories a removal of the folder
+ * takes with it; and the ignored files and folders, which it takes too. The
+ * heading of each kind but the first counts what the loss counts, the
+ * entries the daemon left out among them, and counts one in the singular.
  */
 export function lossSections(loss: WorkItemLoss): LossSection[] {
   const section = (caption: string, rows: LossRow[], count: number): LossSection[] => (rows.length === 0 ? [] : [{ caption, rows, more: count > rows.length ? `and ${count - rows.length} more` : "" }]);
@@ -312,6 +312,7 @@ export function lossSections(loss: WorkItemLoss): LossSection[] {
     ),
     ...section(counted(loss.uncommittedCount, "file with changes that are not committed", "files with changes that are not committed"), paths(loss.uncommitted), loss.uncommittedCount),
     ...section(counted(loss.untrackedCount, "untracked file", "untracked files"), paths(loss.untracked), loss.untrackedCount),
+    ...section(counted(loss.submoduleCount ?? 0, "submodule, which goes with the folder", "submodules, which go with the folder"), paths(loss.submodules ?? []), loss.submoduleCount ?? 0),
     ...section(counted(loss.ignoredCount, "ignored file or folder, which goes with the folder", "ignored files and folders, which go with the folder"), paths(loss.ignored), loss.ignoredCount),
   ];
 }

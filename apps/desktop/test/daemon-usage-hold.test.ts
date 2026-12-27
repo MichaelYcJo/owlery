@@ -162,6 +162,9 @@ describe("the turn of a chain that rests on its account's usage limit", () => {
     expect(await c.asked({ type: "setCaps", requestId: 2, usageHold: 96 })).toMatchObject({ type: "done" });
     const stopped = await c.chain(id, "stopped");
     expect([stopped.says, stopped.stages, stood.started]).toEqual([`The chain did not start again once the usage limit no longer held it. ${MERGED_SAYS}`, [], []]);
+    // The chain no longer rests on the hold, and the press is still refused with the merge (#2074, S7).
+    expect(await c.asked({ type: "startPastHold", requestId: 3, workItemId: id })).toEqual({ type: "error", requestId: 3, message: MERGED_SAYS });
+    expect(c.workItem(id)?.chain).toEqual(stopped);
   });
 
   it("stops the chain where its pull request merged while it rested, though a read finds another window that holds it past the first (S6)", async () => {
