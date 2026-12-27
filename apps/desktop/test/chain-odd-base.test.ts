@@ -96,10 +96,11 @@ describe("what git reads the branch against where round 1's record names a commi
 describe("a chain in a pane on such a base (#2055)", () => {
   /** The command on a copy of the world, in a pane whose environment names the base given. */
   const onBase = (base: string) => commandOn(cleanups, { world: oddWork, env: { OWLERY_BASE: base } });
-  /** Runs the chain to the record of round 1, which holds no finding, on a branch that took the base's first own commit. Gives that commit. */
+  /** Runs the chain to the record of round 1, which holds no finding, on a branch that took the base's first own commit and not its second. Gives the first. */
   async function rounded(on: Awaited<ReturnType<typeof commandOn>>, base: string): Promise<string> {
     const shared = baseMoves(on.repo, base, { "base.txt": "The base's own\n", "shared.txt": "One\n" });
     merges(on.repo, base);
+    baseMoves(on.repo, base, { "ahead.txt": "The base's own, ahead of the branch\n" });
     await on.said(["start"]);
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
@@ -119,6 +120,18 @@ describe("a chain in a pane on such a base (#2055)", () => {
     expect(await on.said(["owed"])).toMatchObject({ step: "round", round: 2 });
   }, 60_000);
 
+  it("shows the orchestrator that judges the route the base branch by its name, and counts from it", async () => {
+    const on = await commandOn(cleanups, { world: oddWork, env: { OWLERY_BASE: ODD, OWLERY_ROUTE: '{"route":"left","destination":"pull-request","answered":"2026-11-29"}' } });
+    baseMoves(on.repo, ODD, { "base.txt": "The base's own\n" });
+    merges(on.repo, ODD);
+    await on.said(["start"]);
+    const owed = await on.said(["owed"]);
+    expect(owed.step).toBe("route");
+    const prompt = read(owed.prompt);
+    expect(prompt).toContain(`\`${ODD}\``);
+    expect(prompt).not.toContain("base.txt");
+  }, 60_000);
+
   it("reads the check that runs the suite from the base branch once round 1's record names a commit, so a base that came to name one owes no gate", async () => {
     const on = await onBase(ODD);
     await rounded(on, ODD);
@@ -127,7 +140,7 @@ describe("a chain in a pane on such a base (#2055)", () => {
     expect(await on.said(["owed"])).toMatchObject({ step: "inspection", run: 1 });
   }, 60_000);
 
-  it("names the base in round 1's record by the commit the branch last shared with it, and in the verdict by that commit and the one the base stood at, by the commit alone where the two are one; and the pull request check reads the second word: the inspection holds, and lapses at the path the base gains later", async () => {
+  it("names the base in round 1's record by the commit the branch last shared with it, and in the verdict by that commit and the one the base stood at when the inspector's prompt was written; and the pull request check reads the second: the inspection holds, and lapses at the path the base gains later", async () => {
     const on = await onBase(ODD);
     const { repo } = on;
     // Another work item's branch, whose work this one took and took back.
@@ -141,10 +154,11 @@ describe("a chain in a pane on such a base (#2055)", () => {
     const shared = await rounded(on, ODD);
     expect(git(repo, "show", `HEAD:${DIRECTORY}/trail/rounds/round-1.md`)).toContain(` against ${shared}\n`);
     await on.said(["gate"]);
-    expect((await on.said(["owed"])).target).toMatch(new RegExp(` against ${shared}$`, "u"));
     const tip = baseMoves(repo, ODD, { "later.txt": "The base's own, later\n" });
     const inspection = await on.said(["owed"]);
     expect(inspection.target).toBe(`${inspection.commit ?? ""} against ${shared}@${tip}`);
+    // The base gains a commit while the inspector reads, which the verdict's line does not name.
+    baseMoves(repo, ODD, { "meanwhile.txt": "The base's own, meanwhile\n" });
     await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
     expect(git(repo, "show", `HEAD:${DIRECTORY}/inspection.md`)).toContain(`target: ${inspection.target ?? ""}\n`);
     expect(await on.said(["owed"])).toMatchObject({ step: "cleared" });

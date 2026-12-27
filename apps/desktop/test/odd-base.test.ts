@@ -5,6 +5,7 @@
 // stands in `chain-odd-base.test.ts`.
 import { describe, expect, it } from "vitest";
 import { oddOf, readFor } from "../src/daemon/chain/odd-base";
+import { whyNoBase } from "../src/daemon/chain/standing";
 import type { BaseReads } from "../src/daemon/commit-reads";
 import { A } from "./chain-work-item";
 
@@ -39,5 +40,10 @@ describe("the base branch a recorded commit is read as (#2055)", () => {
     expect(await readFor(repository({ holds: false }).reads, A, [ODD])).toBe(A);
     asked.length = 0;
     expect([await readFor(reads, A, ["main", null]), asked]).toEqual([A, []]);
+  });
+
+  it("is the base a refusal names where the branch shares no commit with it, and not the commit the record names", async () => {
+    const reads: BaseReads = { ...repository().reads, commitNamed: () => Promise.resolve(A), sharedCommit: () => Promise.resolve(null) };
+    expect(await whyNoBase(reads, "head", { named: A, commit: null, reads: ODD, branch: ODD }, "Name another.")).toBe(`The branch and its base ${ODD} share no commit, so a round has no base to read the branch against. Name another.`);
   });
 });

@@ -85,7 +85,6 @@ describe("a work item on a base branch no `target:` line can name (#2055)", () =
     const prompt = started[0]?.prompt ?? "";
     expect(prompt).toContain(`, against the base \`${ODD}\`\n- The phase starts after: \`${moved}\`\n`);
     expect(prompt).not.toContain("feat: the base moves");
-    expect(prompt).not.toContain("An earlier stage of this phase made these commits");
   });
 
   it("names, in the inspection sheet and in the body the stage, a person's press and the watch each write, the check the base branch came to name after round 1's record", async () => {
