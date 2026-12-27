@@ -124,6 +124,10 @@ describe("what counts as an agent at work", () => {
     expect(late.works(PANE)).toBe(false);
     tell(late, [started("a1")]);
     expect(late.works(PANE)).toBe(true);
+    // Started again, it is dropped and brought back as any agent is.
+    late.interrupted(PANE);
+    tell(late, [calls("a1")]);
+    expect(late.works(PANE)).toBe(true);
     // An agent the list named again is one whose end the later events tell anew.
     const listed = after(started("a1"), ended("a1"), stop({ id: "a1", type: "subagent" }));
     listed.interrupted(PANE);
@@ -134,6 +138,8 @@ describe("what counts as an agent at work", () => {
 
   it("counts an agent whose start was not told from its next tool call or its request for a permission", () => {
     expect([after(calls("a1")).works(PANE), after({ hook_event_name: "PermissionRequest", agent_id: "a1", tool_name: "Bash" }).works(PANE)]).toEqual([true, true]);
+    // An answer that names an agent and did not leave it in the background is the answer of a finished one.
+    expect(after({ hook_event_name: "PostToolUse", tool_name: "Agent", tool_response: { status: "completed", agentId: "a1" } }).works(PANE)).toBe(false);
     // The session's own calls name no agent.
     expect(after({ hook_event_name: "PreToolUse", tool_name: "Bash" }, { hook_event_name: "PostToolUse", tool_name: "Bash", tool_response: "text" }).works(PANE)).toBe(false);
   });
