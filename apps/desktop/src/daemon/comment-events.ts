@@ -11,7 +11,7 @@
 // stores, and removes the text of each event that no longer stands
 // (`comment-texts.ts`). Nothing here calls git or `gh`, stores, logs or sends
 // a message.
-import type { CommentEvent, CommentPlace, FailedCheck, FailedCheckRef, PullRequest } from "../shared/protocol-github";
+import type { CommentEvent, CommentPlace, FailedCheck, FailedCheckRef, HandedCommentRef, PullRequest } from "../shared/protocol-github";
 import { checksPicked } from "./check-failures";
 import { type HandedCheck, type HandedComment, locatable } from "./comment-batch";
 import type { CommentText, ReadEvent } from "./pull-request-comments";
@@ -88,11 +88,13 @@ export const NOTHING_PICKED = "Pick at least one comment or failed check to hand
  * hand, with nothing handed: where the list names no event, where an entry
  * names none, where the pull request holds no event named, holds one handed
  * already, holds one with no words, or holds one whose text `textOf` gives
- * none of, and where a comment on the diff stands on a path a `location:`
- * line cannot name (`comment-batch.ts#locatable`). An event set aside can be
- * handed.
+ * none of or gives other than the `text` its entry carries, so no text is
+ * handed that the person did not pick, and where a comment on the diff stands
+ * on a path a `location:` line cannot name (`comment-batch.ts#locatable`). An
+ * entry with no `text`, as a client of an earlier build sends, is compared
+ * with nothing. An event set aside can be handed.
  */
-export function handPicked(pullRequest: PullRequest | null, workItemId: number, events: readonly CommentRef[], textOf: (event: CommentRef) => CommentText | null): { event: CommentEvent; comment: HandedComment }[] | string {
+export function handPicked(pullRequest: PullRequest | null, workItemId: number, events: readonly HandedCommentRef[], textOf: (event: CommentRef) => CommentText | null): { event: CommentEvent; comment: HandedComment }[] | string {
   if (events.length === 0) return NOTHING_PICKED;
   const stored = pullRequest?.comments ?? [];
   for (const ref of events) {
@@ -102,7 +104,9 @@ export function handPicked(pullRequest: PullRequest | null, workItemId: number, 
     if (event === undefined) return `The pull request of work item ${String(workItemId)} holds no ${named(ref)}.`;
     if (typeof event.taken === "number") return `The ${named(ref)} was handed to the crafter in batch ${String(event.taken)} already.`;
     if (!event.words) return `The ${named(ref)} holds no words to hand to the crafter.`;
-    if (textOf(event) === null) return `Owlery keeps no text of the ${named(ref)}, so it cannot hand it. Owlery reads the text from GitHub again at a later read of the pull request; hand it once the view shows it.`;
+    const kept = textOf(event);
+    if (kept === null) return `Owlery keeps no text of the ${named(ref)}, so it cannot hand it. Owlery reads the text from GitHub again at a later read of the pull request; hand it once the view shows it.`;
+    if (ref.text !== undefined && ref.text !== kept.text) return `The text of the ${named(ref)} changed since the view showed it: read it, and hand it again.`;
     if (event.place !== null && !locatable(event.place.path)) return `Owlery cannot hand the ${named(ref)}: it is on \`${event.place.path}\`, and a review finding's location cannot name a path that holds white space, a colon, a \`#\` or a backtick, or that opens with \`/\`.`;
   }
   return stored.flatMap((event) => {
@@ -124,7 +128,7 @@ export function handPicked(pullRequest: PullRequest | null, workItemId: number, 
 export function handTakes(pullRequest: PullRequest | null, workItemId: number, entries: readonly unknown[], textOf: (event: CommentRef) => CommentText | null): { comments: { event: CommentEvent; comment: HandedComment }[]; checks: { event: FailedCheck; check: HandedCheck }[] } | string {
   const isCheck = (entry: unknown): entry is FailedCheckRef => isRecord(entry) && entry.kind === "check";
   const checkRefs = entries.filter(isCheck);
-  const commentRefs = entries.filter((entry) => !isCheck(entry)) as CommentRef[];
+  const commentRefs = entries.filter((entry) => !isCheck(entry)) as HandedCommentRef[];
   if (checkRefs.length === 0 && commentRefs.length === 0) return NOTHING_PICKED;
   const comments = commentRefs.length === 0 ? [] : handPicked(pullRequest, workItemId, commentRefs, textOf);
   if (typeof comments === "string") return comments;
