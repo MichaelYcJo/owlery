@@ -297,17 +297,17 @@ describe("where the bring-up adds the listing's sentence", () => {
       },
     });
     const onTip = (id: number, at: string, baseBranch = `origin/${BASE}`) => bringUp.onTip({ repository: { folder: w.repo }, item: { id, baseBranch, worktree: w.repo } }, at, BASE, TIP);
-    expect(await onTip(3, w.work)).toEqual({ merges: false, held: `The start is refused. ${LISTED}` });
+    expect(await onTip(3, w.work)).toEqual({ merges: false, held: `The start is refused. ${LISTED}`, heldForPerson: true });
     expect(await onTip(4, w.clash)).toEqual({ merges: false, held: `${conflictSays(BASE, ["other.txt"])} ${LISTED}`, personHold: "base" });
     expect(await onTip(5, w.moved)).toEqual({ merges: false, held: `${TIP} ${LISTED}` });
     expect(await onTip(1, w.work)).toEqual({ merges: true, held: `${TIP} ${LISTED}` });
     expect(await onTip(2, w.work)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 1")} ${LISTED}` });
-    expect(await onTip(1, w.work)).toEqual({ merges: false, held: `${TIP} ${LISTED}` });
+    expect(await onTip(1, w.work)).toEqual({ merges: false, held: `${TIP} ${LISTED}`, heldForPerson: true });
     // A conflict whose merge the chain hands to the crafter starts the chain, and once that start made no merge, carries the conflict's sentence.
     expect(await onTip(8, w.clash)).toEqual({ merges: true, held: `${TIP} ${LISTED}` });
     expect(await onTip(8, w.clash)).toEqual({ merges: false, held: `${conflictSays(BASE, ["other.txt"])} ${LISTED}`, personHold: "base" });
     expect(listed).toEqual(Array.from({ length: 8 }, () => [w.repo, BASE, w.moved]));
-    expect(await onTip(6, w.work, BASE)).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}` });
+    expect(await onTip(6, w.work, BASE)).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}`, heldForPerson: true });
     git(w.repo, "remote", "set-url", "origin", join(w.base, "gone"));
     const failed = await onTip(7, w.work);
     expect([failed.merges, failed.held.startsWith(`${TIP} Owlery merges nothing into the branch, since its fetch of ${BASE} failed: `), failed.held.endsWith(LISTED)]).toEqual([false, true, false]);

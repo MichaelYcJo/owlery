@@ -24,8 +24,8 @@ export interface RequiredCheck {
   app: number | null;
 }
 
-/** What the read gives: the method, with the status checks the base's rules require where they require any, which hold no merge back here and name what is missing where GitHub refused one (`merge-end.ts`); or none and the sentence that says why and names the base. */
-export type MergeMethodRead = { method: MergeMethod; why: null; required?: readonly RequiredCheck[] } | { method: null; why: string };
+/** What the read gives: the method, with the status checks the base's rules require where they require any, which hold no merge back here and name what is missing where GitHub refused one (`merge-end.ts`); or none and the sentence that says why and names the base, with `disallowed` where the repository and the rules were read and allow none in common, which only a person changes on GitHub, and not where the rules were not read. */
+export type MergeMethodRead = { method: MergeMethod; why: null; required?: readonly RequiredCheck[] } | { method: null; why: string; disallowed?: true };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -81,7 +81,7 @@ function rulesRequire(value: unknown): RequiredCheck[] {
 export function mergeMethodOf(base: string, repository: RepositoryMethods, rules: readonly MergeMethod[]): MergeMethodRead {
   const stays = repository.allowed.filter((method) => rules.includes(method));
   const method = repository.preferred !== null && stays.includes(repository.preferred) ? repository.preferred : stays[0];
-  if (method === undefined) return { method: null, why: `No merge method is allowed both by the repository and by the rules on ${base}, so Owlery merges nothing into it.` };
+  if (method === undefined) return { method: null, why: `No merge method is allowed both by the repository and by the rules on ${base}, so Owlery merges nothing into it.`, disallowed: true };
   return { method, why: null };
 }
 

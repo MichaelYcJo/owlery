@@ -10,6 +10,7 @@ import { type HeadBeside, bodyUnwrittenSays, headApartSays, headUnreadSays, heav
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
+import type { DaemonOptions } from "../src/daemon/daemon";
 import type { Unread } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { client } from "./chain-run";
@@ -50,9 +51,9 @@ export async function committed(flags: string[], write: (record: string) => void
   const stored = store.repositories[0]!.workItems.find(({ id }) => id === first.id)!.pullRequest;
   stored.head = stored.pushed = head(worktree);
   writeFileSync(w.file, JSON.stringify(store), { mode: 0o600 });
-  /** Starts the daemon, which reads GitHub at its start and at a `readLists` alone. */
-  const window = async (): Promise<Window> => {
-    const c = await client(await w.start({ gh: w.gh.gh, listsWaitMs: CASE_MS, commitPollMs: 200, wordPassMs: 200, wordRetryMs: 200, prPollMs: CASE_MS, prRestPollMs: CASE_MS }), cleanups);
+  /** Starts the daemon, which reads GitHub at its start and at a `readLists` alone, with the further options a case gives it. */
+  const window = async (more: Partial<DaemonOptions> = {}): Promise<Window> => {
+    const c = await client(await w.start({ gh: w.gh.gh, listsWaitMs: CASE_MS, commitPollMs: 200, wordPassMs: 200, wordRetryMs: 200, prPollMs: CASE_MS, prRestPollMs: CASE_MS, ...more }), cleanups);
     await c.message("ready");
     return c;
   };

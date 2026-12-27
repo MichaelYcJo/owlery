@@ -39,6 +39,7 @@ export function wireClients(root: Wiring): void {
     heldTold: parts.heldTold,
     reads: parts.reads,
     pullRequest: parts.pullRequest,
+    prerequisites: parts.prerequisites,
     resume: parts.resume,
     drafts: parts.drafts,
     failingCases: parts.failingCases,

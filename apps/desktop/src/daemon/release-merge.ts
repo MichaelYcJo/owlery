@@ -37,8 +37,8 @@ import { readMergeMethod } from "./merge-method";
 import { readMergeReviews } from "./merge-reviews";
 import { type MergeTurns, unreadSays } from "./merge-turns";
 
-/** The caller's judgment of the reads the merge makes in its turn: the merge owed with its method, or not owed with the sentence of the hold. `read` stands for an answer that asks for the reads again, which a judgment given the reads does not give, and holds the merge with no sentence. */
-export type MergeJudged = { owed: true; method: MergeMethod } | { owed: false; says: string } | { owed: "read" };
+/** The caller's judgment of the reads the merge makes in its turn: the merge owed with its method, or not owed with the sentence of the hold and `heldForPerson` where only a person's act ends it. `read` stands for an answer that asks for the reads again, which a judgment given the reads does not give, and holds the merge with no sentence. */
+export type MergeJudged = { owed: true; method: MergeMethod } | { owed: false; says: string; heldForPerson?: true } | { owed: "read" };
 
 /** What a delegated merge is given. */
 export interface DelegatedMerge {
@@ -60,8 +60,8 @@ export interface DelegatedMerge {
   lacked?: (tip: string | undefined) => Promise<string | null>;
 }
 
-/** How a delegated merge ended: Owlery asked it and GitHub reads the pull request merged after the call, as that read gave it; or no read found it merged, with the sentence of what held it or of what became of the call, and null where nothing is to be said, as where the daemon's close ended the turn's wait. */
-export type DelegatedMergeEnd = { asked: true; after: Viewed } | { asked: false; says: string | null };
+/** How a delegated merge ended: Owlery asked it and GitHub reads the pull request merged after the call, as that read gave it; or no read found it merged, with the sentence of what held it or of what became of the call, and null where nothing is to be said, as where the daemon's close ended the turn's wait, and `heldForPerson` where only a person's act ends it: a hold the judgment marks so, a call GitHub refused at the head it named, and a pull request closed after the call. */
+export type DelegatedMergeEnd = { asked: true; after: Viewed } | { asked: false; says: string | null; heldForPerson?: true };
 
 /** Merges the pull request given in its turn of its base, after the reads of the turn, the caller's judgment of them and the read of its base again, and judges what became of the call from the read after it. One that GitHub took a merge of at the same head and checks, and that the caller's view reads open still, is asked no second one; one whose call did not end well is asked again at the caller's next read, which has read it open first. A read after the call that fails gives the sentence that Owlery does not know, which `calls` keeps. A call of `gh` that throws in the reads of the turn, `gh repo view`, throws out of it, after the turn has ended. Where one of the turn's reads made at once throws, the others are waited for before the turn ends, so no `gh` of the merge runs on after it or after the throw (#1755). */
 export async function delegatedMerge({ folder, cli, turns, of, calls, pullRequest, judge, lacked }: DelegatedMerge): Promise<DelegatedMergeEnd> {
@@ -89,7 +89,8 @@ export async function delegatedMerge({ folder, cli, turns, of, calls, pullReques
     // `Promise.all` throws at the first read that fails, while the others' processes still run.
     const [reviews, method, runs, tip] = await Promise.all(reads).finally(() => Promise.allSettled(reads));
     const owing = judge({ reviews, method, runs, tip });
-    if (owing.owed !== true) return { asked: false, says: owing.owed === false ? owing.says : null };
+    if (owing.owed === "read") return { asked: false, says: null };
+    if (!owing.owed) return { asked: false, says: owing.says, ...(owing.heldForPerson === undefined ? {} : { heldForPerson: owing.heldForPerson }) };
     if (unread !== null) return { asked: false, says: unreadSays(base, unread) };
     // `--match-head-commit` pins the head on GitHub and nothing pins the base, so the base is the last read of GitHub before the merge.
     const again = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), url, base);
@@ -104,10 +105,10 @@ export async function delegatedMerge({ folder, cli, turns, of, calls, pullReques
     if (closed()) return { asked: false, says: null };
     const became = await mergeBecame(() => viewPullRequest(cli, url), { head, base, required: method.why === null ? (method.required ?? []) : [], failed }, CLOSE_ASKS_AGAIN);
     if (became.is === "merged") return { asked: true, after: became.after };
-    if (became.is === "closed") return { asked: false, says: "GitHub reads the pull request closed without a merge after Owlery asked to merge it." };
+    if (became.is === "closed") return { asked: false, says: "GitHub reads the pull request closed without a merge after Owlery asked to merge it.", heldForPerson: true };
     if (became.is === "unread") turns.leaveUnread(folder, base, { url, of });
     calls.keep(url, { asks, took: failed === null, unread: became.is === "unread" ? became.held : null });
-    return { asked: false, says: became.held };
+    return { asked: false, says: became.held, ...(became.personHold === undefined ? {} : { heldForPerson: true }) };
   } finally {
     turn.end();
   }

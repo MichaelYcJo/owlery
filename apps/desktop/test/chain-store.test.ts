@@ -35,9 +35,12 @@ describe("a chain as the store reads it", () => {
   });
 
   it("keeps the issues a chain that rests on the work its build is built after waits for through a restart, each its own fields alone, and reads them as none on any other chain and where a value is no list this build writes (#1248, H1)", () => {
-    const waitsFor = [{ issue: 7, says: "#7 (Login) has not merged into `main`" }, { issue: 9, says: "Owlery holds no work item for #9 on `main`" }];
+    const waitsFor = [{ issue: 7, says: "#7 (Login) has not merged into `main`", workItems: [3, 4] }, { issue: 9, says: "Owlery holds no work item for #9 on `main`", person: true }];
     const read = (more: object) => chainRead({ ...chain({ waits: "prerequisites" }), ...more } as Chain, 9);
     expect(read({ waitsFor: waitsFor.map((each) => ({ ...each, extra: 1 })) })?.waitsFor).toEqual(waitsFor);
+    // A mark no build writes on an issue is read as none (#2017, H1).
+    for (const person of [false, "true", 1, null]) expect(read({ waitsFor: [{ issue: 7, says: "", person }] })?.waitsFor, String(person)).toStrictEqual([{ issue: 7, says: "" }]);
+    for (const workItems of [3, ["3"], [1.5], null]) expect(read({ waitsFor: [{ issue: 7, says: "", workItems }] })?.waitsFor, JSON.stringify(workItems)).toStrictEqual([{ issue: 7, says: "" }]);
     for (const other of [{ waits: "request" }, { waits: undefined }, { state: "stopped" }, { waitsFor: [] }, { waitsFor: "#7" }, { waitsFor: [waitsFor[0], { issue: "9", says: "" }] }, { waitsFor: [{ issue: 7 }] }, { waitsFor: [{ issue: 0, says: "" }] }]) expect(read({ waitsFor, ...other }), JSON.stringify(other)).not.toHaveProperty("waitsFor");
   });
 
@@ -144,7 +147,7 @@ describe("a chain as the store reads it", () => {
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: lines.slice(0, 1) })?.held).toBe(`${first} Mend that text ${anew}`);
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: lines.slice(0, 2) })?.held).toBe(`${first} 1 more line was not read either. Mend each ${anew}`);
     expect(recordHoldOf({ heavy: 1, steps: 0, refused: lines })?.held).toBe(`${heavyUnreadSays({ heavy: 1, steps: 0 })} ${first} 2 more lines were not read either. Mend each ${anew}`);
-    expect(recordHoldOf({ heavy: 1, steps: 1, refused: [] })).toEqual({ held: heavyUnreadSays({ heavy: 1, steps: 1 }), personHold: "read" });
+    expect(recordHoldOf({ heavy: 1, steps: 1, refused: [] })).toEqual({ held: heavyUnreadSays({ heavy: 1, steps: 1 }), personHold: "read", heldForPerson: true });
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [] })).toBeNull();
     // Owlery makes the commit of a reversal, which costs an inspection as any other of the record does.
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 2 })).toEqual({ held: 'Owlery holds the merge until a commit holds your reversal of 2 heavy decisions. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.' });

@@ -97,19 +97,20 @@ export interface ClosingMade {
  * findings, as `judgment-records.ts#settlementRecord` or
  * `#weighingRecord` gives it (`recordJudgment`): one decision of the kind `route`, made by
  * `by`, with each finding's value and grounds and, where it defers one, the
- * `heavy:` line that names each deferred finding; the step that files a
- * follow-up issue for each `follow-up` finding, made by `owlery`, where it
+ * `heavy:` line that names each deferred finding; for its `follow-up`
+ * findings the step that files an issue and the step that keeps in the work
+ * item's list those that cost a convenience, made by `owlery`, each where it
  * names one; and a close block under each rejected finding, `rejected`,
  * and each deferred or `follow-up` one, `deferred decision <id>`, in the
  * round's record as the head holds it, with the grounds as the answer
  * (`chain/settlement.ts#withSettlementCloses`). The decision `id` names, and
- * a step for the same findings the record holds (`judgment-left.ts#stepLeft`),
+ * each step for the same findings the record holds (`judgment-left.ts#stepLeft`),
  * are not written again. It commits the two files
  * in one commit of the work item's records alone. A finding left to fix
  * stays open for the fix pass. A record that cannot take the close blocks
  * is refused before the decision is written, a step that is not written
- * takes a decision this call wrote out of the record again before any
- * commit, and a commit that fails leaves the decision and the step in it.
+ * takes a decision and a step this call wrote out of the record again before
+ * any commit, and a commit that fails leaves the decision and its steps in it.
  */
 export async function recordSettlement(acts: JudgmentActs, item: Held["item"], directory: string, standing: Standing, { what, round, settled, by, id }: ClosingMade, stage: StageGave): Promise<void> {
   const findings = standing.rounds.find((each) => each.round === round)?.findings ?? [];

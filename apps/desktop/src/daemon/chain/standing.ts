@@ -329,6 +329,8 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * `base` is the head that stands in where nothing names one (`roundBase`).
  * Where that read asked git for `Standing.base`, it gives the commit that name
  * gives too (`Standing.baseHead`), and otherwise git is asked for it once.
+ * Where that name gives none, an earlier part's records are read at the first
+ * of `stored` that names a commit (`Standing.partHead`).
  * Where the base names a check, and a merge of the base after the cleared
  * commit brought the name of one (`test-runner-changes.ts#runnerBrought`), each path of a workflow or an action the branch changed joins
  * what lapsed the inspection (`Standing.sinceCleared`): that inspection was
@@ -372,6 +374,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
   // The base's commit for each read below that takes `baseHead`: the read of the key above gave it, and git is asked for it by a process of its own only where that read did not ask the base's name, as where the caller stores another base before it or git failed. A read below that takes `against` gives git the base's name again.
   const answered = asked.get(against);
   const baseHead = answered === undefined ? await commitNamed(worktree, against) : answered;
+  // A release's own branch is often gone once it shipped, and the base the caller stores holds the earlier part's records then.
+  const partHead = baseHead ?? (await firstNamed(worktree, stored, asked));
   const testRunner = namedCheck(runner);
   const last = rounds.at(-1);
   const open = (last?.findings ?? []).filter(({ close }) => close === null).map(({ number }) => number);
@@ -491,6 +495,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
     head,
     base: against,
     baseHead,
+    partHead,
     changed,
     resolved,
     recordsOnly,
@@ -520,10 +525,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
     reframed,
     converged: convergedOf(decisions?.decisions ?? [], true),
     unconverged: convergedOf(decisions?.decisions ?? [], false),
-    // A settlement whose commit a cut kept from the head does not stand where it rejects, defers or sends a finding to a follow-up issue: the head's record of its round does not close that finding. It is then owed, and the chain's run looks for its decision in the record before it asks (`record-judgment.ts#closingFound`).
+    // A settlement whose commit a cut kept from the head does not stand where it rejects, defers or puts off a finding as `follow-up`: the head's record of its round does not close that finding. It is then owed, and the chain's run looks for its decision in the record before it asks (`record-judgment.ts#closingFound`).
     settlements: settlementsOf(decisions?.decisions ?? []).filter((settlement) => settlementStands(settlement, rounds.find(({ round }) => round === settlement.round)?.findings ?? [])),
     shoulds: followUpsOf(last?.findings ?? [], open),
-    // A weighing whose commit a cut kept from the head does not stand where it sends a finding to a follow-up issue, and is then owed as a settlement is.
+    // A weighing whose commit a cut kept from the head does not stand where it puts a finding off as `follow-up`, and is then owed as a settlement is.
     weighings: weighingsOf(decisions?.decisions ?? []).filter((weighing) => settlementStands(weighing, rounds.find(({ round }) => round === weighing.round)?.findings ?? [])),
     atThird: last === undefined ? [] : atThird(chainsOf(rounds, last.round, open, from(directory))),
     unruled,

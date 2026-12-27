@@ -35,7 +35,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { behindSays, conflictSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
+import { behindSays, conflictSays, fetchFailedSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { unreadSays } from "../src/daemon/merge-turns";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { StageStopped, chainStoppedSays } from "../src/daemon/chain/says";
@@ -178,14 +178,14 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     bringUp.onRead(w.a.id, { given: true, cleared: true, checks: "failed" });
     expect((await onTip(w, STORED_BASE, w.at, 2)).merges).toBe(true);
     // Work item 2 holds the turn; at the same head and commit it starts nothing again, and frees the turn, which the first then takes once a person started its chain.
-    expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: false, held: TIP });
+    expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: false, held: TIP, heldForPerson: true });
     bringUp.forgetsStart(w.a.id);
     expect((await onTip(w)).merges).toBe(true);
     expect(started.map(([id]) => id)).toEqual([w.a.id, 2, w.a.id]);
     // The first holds the turn, the base moves, and its start is refused: the turn is free for the second.
     baseMoved(w.made, w.remote, { "later.txt": "Later work\n" });
     refusing = true;
-    expect(await onTip(w)).toEqual({ merges: false, held: "refused" });
+    expect(await onTip(w)).toEqual({ merges: false, held: "refused", heldForPerson: true });
     expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: true, held: TIP });
   });
 
@@ -211,7 +211,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect((await onTip(w, STORED_BASE, main, 6)).merges).toBe(true);
     // A turn found freed stays free, though no start followed and its holder stands again.
     stored.set(6, { ...holding(6), archivedAt: NOW });
-    expect(await onTip(w, STORED_BASE, main, 7)).toEqual({ merges: false, held: "refused" });
+    expect(await onTip(w, STORED_BASE, main, 7)).toEqual({ merges: false, held: "refused", heldForPerson: true });
     stored.set(6, holding(6));
     expect((await onTip(w, STORED_BASE, main, 8)).merges).toBe(true);
     expect(started.map(([id]) => id)).toEqual([1, 2, 3, 4, 5, 6, 8]);
@@ -234,7 +234,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const { bringUp, started, onTip } = subject();
     const moved = baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
     expect(await onTip(w)).toEqual({ merges: true, held: TIP });
-    expect(await onTip(w)).toEqual({ merges: false, held: TIP });
+    expect(await onTip(w)).toEqual({ merges: false, held: TIP, heldForPerson: true });
     expect(started).toHaveLength(1);
     bringUp.forgetsStart(w.a.id);
     expect(await onTip(w)).toEqual({ merges: true, held: TIP });
@@ -254,8 +254,8 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const refusal = "A session of work item 1 is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.";
     const { onTip } = subject(() => refusal);
     baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
-    expect(await onTip(w)).toEqual({ merges: false, held: refusal });
-    expect(await onTip(w)).toEqual({ merges: false, held: refusal });
+    expect(await onTip(w)).toEqual({ merges: false, held: refusal, heldForPerson: true });
+    expect(await onTip(w)).toEqual({ merges: false, held: refusal, heldForPerson: true });
   });
 
   it("starts the chain of a work item into which git cannot merge the base where its chain hands the merge to the crafter, asking that only of a conflict, takes the base's turn so another waits behind it, and at the same head and commit starts nothing again and carries the conflict's sentence (#920's A1, A7, A9)", async () => {
@@ -352,7 +352,9 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const failed = await onTip(w);
     expect([failed.merges, failed.held.startsWith(`${TIP} Owlery merges nothing into the branch, since its fetch of ${BASE} failed: fatal: `)]).toEqual([false, true]);
     git(w.made.repo, "branch", "local-base", "main");
-    expect(await onTip(w, "local-base")).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}` });
+    expect(await onTip(w, "local-base")).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}`, heldForPerson: true });
+    // A failed fetch is tried again at the next read, and a base the clone holds no branch of is fetched by nobody (#2017, round 2).
+    expect([failed.heldForPerson, await onTip(w, "origin/nowhere")]).toEqual([undefined, { merges: false, held: `${TIP} ${fetchFailedSays(BASE, "the clone has no branch origin/nowhere")}`, heldForPerson: true }]);
     expect(started).toEqual([]);
   });
 
