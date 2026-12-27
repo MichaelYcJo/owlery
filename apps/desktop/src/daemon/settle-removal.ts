@@ -5,7 +5,7 @@
 // the reading the close of a release reads a branch with, so the close reads
 // the settle's commit as settled. A directory stays where that reading keeps
 // it, for a row of its `decisions.md`, a phase its `frame/plan.md` leaves open
-// beside one that is closed (`plan-parts.ts#planKeeps`) or a reason its
+// once one Status cell is filled (`plan-parts.ts#planKeeps`) or a reason its
 // closing memo `gaps.md` gives (`closing-memo.ts#memoKeeps`), an open row
 // among them, where one of the three cannot be read, and where its `routing.md` declares
 // the branch the checkout stands on, which is that branch's own work; every

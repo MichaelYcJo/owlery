@@ -30,7 +30,7 @@ describe("the phases of a plan that are still to merge", () => {
     expect(openPhases(planOf("`0123abcd`", status))).toEqual(["2"]);
   });
 
-  it("leaves a phase open at a date in eight digits, and closes one at a commit's id in digits alone or one that begins like a date", () => {
+  it("leaves a phase open at a date in eight digits that opens with a year from 2000 to 2099, and closes one at a commit's id in digits alone or one that begins like a date", () => {
     expect(openPhases(planOf("`0123abcd`", "in progress since 20261227", "498555455", "97920139", "20269999", "20261227a", "since 20261227, at 97920139"))).toEqual(["2"]);
   });
 

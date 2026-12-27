@@ -15,8 +15,9 @@
 // open. What reads as a commit's id is 7 to 64 digits and letters `a` to `f`
 // that stand as a word of their own: no piece of a name a hyphen or an
 // underscore joins, such as a work item's directory or a session's id, and no
-// date in eight digits. No git is asked, so another number of that length,
-// such as that of a run on GitHub, reads as one too. A plan with no such
+// date in eight digits that opens with a year from 2000 to 2099. No git is
+// asked, so another number of that length, such as that of a run on GitHub or
+// a date that opens with its day, reads as one too. A plan with no such
 // table, or whose Status cells are all empty, names no part.
 //
 // It reads no file and no git, so a test and the daemon read alike.
