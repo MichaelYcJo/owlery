@@ -35,6 +35,12 @@ In `apps/desktop/test/should-weighing.test.ts`, below the line that opens `expec
 
 With both in `<fixed>`, the chain of the probe rests with one step that files both findings, and the files of the settlement, the weighing, the costs, the bundle's texts and the record's blocks pass.
 
+```aicd
+verdict: fixed c6fe3d88f
+answer: An empty `costs:` line reads as no cost said, under `fix` and under `follow-up`. Written wider than the paste: the block takes any number of `costs:` lines, and `put-off-costs.ts#costOf`, which the finding does not name, reads two as no word, since a second one stopped the chain over a cost as the empty one did. The round's case is taken, with the doubled line beside the empty one, and it is red with the line back at one character or more and with the count back at one. Cases that drive another program: none in `apps/desktop/test/should-weighing.test.ts`: the reading of an answer given as a text
+location: `apps/desktop/src/daemon/chain/put-off-costs.ts`
+```
+
 ### 2. Where Owlery puts the findings off alone, a cost session that fails stops a chain that ended by itself before this work
 
 ```aicd
@@ -94,6 +100,12 @@ If that session fails by itself, Owlery asks you to file an issue for each of th
 ```
 
 The last sentence of the row "What the question of the cost alone costs is not measured" in `gaps.md` goes.
+
+```aicd
+verdict: fixed c6fe3d88f
+answer: A session asked for the costs alone that failed by itself is read as one that said nothing, as the paste has it, so each finding is filed and the chain goes on. By the orchestrator's order the fix goes past the paste: no cost refuses an answer. What the replaced lines of `put-off-costs.ts` handled, and each is dropped by that order: a finding two blocks name has no cost; a block of another finding or of another value is passed over; a block the reader refuses is no cost. `costedAlone`, which refused the second of these, is gone, since `costed` then reads both answers. Beside a settlement, `settlementOf` passes over a refused block that opens as the cost of a finding Owlery put off, and refuses each other one as before. Kept, with the cases that hold them: a stop by a person and the usage limit end the stage as in any judgment ("puts nothing off where" in `chain-judgments.test.ts`, red with either condition taken out; a time limit and a budget stand behind the first condition, `HeadlessInfo.stopped`, with no case of their own here). The round's case is taken and runs a second time over a session that fails after it said a cost (f3234217d), which holds that nothing of its answer is read. The frame's S16, S17 and H5, a row of its judgments, its rule changes, the policy in both languages, the orchestrator's definition, `changelog.md` and `gaps.md` say it (d6376850c, 49644f7ad). `trail/phases/phase-5.md` says that a finding named twice, and in the answer to the cost alone a block of another finding or value, fails the stage; HEAD files the finding. Beside the finding, the costs' own prompt says that a `met:` block may stand beside its blocks, and the step that keeps findings says that a settle can remove their record from the base, and no longer that it stands there. One mutant survived over `chain-judgments.test.ts`, the reading as unsaid given to a session of every stage (`silent` taken out of `daemon-chain-stage.ts`), and "stops its one chain where a round's session fails" of `apps/desktop/test/chain-start-stopped.test.ts` turns it red; no other mutant of the fix survived. Cases that drive another program: `apps/desktop/test/chain-judgments.test.ts` "files an issue for each `should` it puts off itself": the start of the chain stands on the work item `standing` gives, shown reached by the client's first read of it there; the reads of the stages and of the head stand on the chain's end, shown reached by `c.chain(a.id, "rested")`; `apps/desktop/test/chain-judgments.test.ts` "puts nothing off where": the start as above; the stop stands on the daemon's listing of the orchestrator's session, shown reached by `c.message("headless", ...)` for that role, and the session waits on the case's own promise until then; the reads of the stages and of the worktree stand on the chain's end, shown reached by `c.chain(a.id, ...)` for `stopped` or `rested`; none in `apps/desktop/test/put-off-costs.test.ts`, `apps/desktop/test/chain-settlement.test.ts`, `apps/desktop/test/role-bundle-findings.test.ts`, `apps/desktop/test/role-bundle-texts.test.ts`: texts and values that functions give
+location: `apps/desktop/src/daemon/daemon-chain-stage.ts`, `apps/desktop/src/daemon/chain/put-off-costs.ts`, `apps/desktop/src/daemon/chain/answers.ts`, `apps/desktop/src/daemon/chain/settlement.ts`, `apps/desktop/role-bundle/agents/orchestrator.md`, `docs/architecture.md`, `docs/architecture.ko.md`, `apps/desktop/test/put-off-costs.test.ts`, `apps/desktop/test/chain-settlement.test.ts`, `apps/desktop/test/role-bundle-findings.test.ts`, `apps/desktop/test/role-bundle-texts.test.ts`
+```
 
 ### 3. The list a release's pull request and note carry says which finding put off exposes something
 
@@ -155,6 +167,12 @@ The case, in `settle.test.ts` above "lists the work items added since the ref":
 
 The sentence of `changelog.md` that opens "Owlery leaves them out" then reads "Owlery leaves them out of the pull request's body and of a release's list of decisions, where".
 
+```aicd
+verdict: fixed c6fe3d88f
+answer: As the round gives it: the reading stands in `chain/costs-told.ts`, a module the frame does not name and the orchestrator ordered as the round gives it, and `settle.ts#listMarkdown` takes the costs off each decision's grounds. The code of `costsTaken` moved unchanged; one word of its comment names `costsTold`, which writes that end. The round's case is red with the grounds given whole. The policy, its rows of the frame's rule changes and `changelog.md` name the list beside the body. An issue a person opens to carry a reversed decision still holds the grounds whole, after the person reads the draft, and `gaps.md` says so. Cases that drive another program: none in `apps/desktop/test/settle.test.ts`: the settle's command over a repository, each run awaited; `apps/desktop/test/chain-settlement.test.ts`: values that functions give
+location: `apps/desktop/src/daemon/chain/costs-told.ts`, `apps/desktop/src/daemon/chain/settlement.ts`, `apps/desktop/src/daemon/github.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `apps/desktop/test/chain-settlement.test.ts`
+```
+
 ### 4. No case fails where the session asked the cost alone loses what it met outside its work
 
 ```aicd
@@ -177,6 +195,11 @@ In the case "puts every `should` off itself", with `metBlock` imported from `./c
 ```
 
 The second line stands below the one of the step that keeps. With both in `<fixed>` the case passes, and with `left` taken out it is red.
+
+```aicd
+verdict: fixed c6fe3d88f
+answer: The round's case is taken as given: the orchestrator's answer holds a `met:` block beside its cost, and the step stands in the record by `orchestrator`. `agentic mutate` on `daemon-chain-run.ts` with `left` taken out of what `runCosts` records is red on that case. Cases that drive another program: `apps/desktop/test/chain-judgments.test.ts` "puts every `should` off itself": the start of the chain stands on the work item `standing` gives, shown reached by the client's first read of it there; the reads of the head, the closes and the status stand on the chain's end, shown reached by `c.chain(a.id, "rested")`
+```
 
 ## Confirmations
 
