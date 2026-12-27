@@ -10,7 +10,7 @@
 // `prerequisites-turn.test.ts`, the keeper's in `ready-worktree*.test.ts`, the
 // chain a change of the route starts in `chain-route-change.test.ts`, the one
 // an answer starts in `chain-no-request.test.ts`, and the one a step taken
-// starts in `chain-pull-request.test.ts`.
+// starts in `chain-pull-request-merge.test.ts`.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";

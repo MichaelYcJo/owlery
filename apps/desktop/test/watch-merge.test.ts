@@ -20,7 +20,7 @@
 // from an answer stands in `merge-reviews.test.ts`, `merge-method.test.ts`,
 // `head-runs.test.ts`, `base-tip.test.ts` and `base-again.test.ts`, which arm holds the merge in `pull-request-owed.test.ts`,
 // the turns in `merge-turns.test.ts`, and the watch's merge of one work item
-// end to end, a merge GitHub refused among it, in `chain-pull-request.test.ts`.
+// end to end, a merge GitHub refused among it, in `chain-pull-request-merge.test.ts`.
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";

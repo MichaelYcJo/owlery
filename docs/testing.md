@@ -50,7 +50,7 @@ check: apps/desktop/test/chain-gate.test.ts
 ## A case that only reads an input is a call
 
 **A case whose fact is how the daemon reads an input calls the reader with that input in the case's process, and its group keeps one case that runs the stage end to end for each arm: the input taken, and the input refused.** An input is a role's answer, a record, an answer of `gh` and the like. One whole chain on the fake adapter started about 205 git processes and took 3.6 s on 2026-11-28, and a call of `src/daemon/chain/answers.ts#roundRecordOf` with a refused answer starts none and still checks the sentence the chain stops with. A case whose fact is that the daemon and git agree keeps git. A case that fed several inputs through several whole chains becomes one call for each input and one case end to end.
-check: apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts
+check: apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-merge.test.ts
 
 ## Git in the tests
 
@@ -76,7 +76,7 @@ printf '#!/bin/sh\n:\n' > "$TMPDIR/first-run" && chmod 755 "$TMPDIR/first-run"
 A first run near the second says the system checks no new executable there. The reporter shows the other change: a release of macOS that comes to check a hard link as a new file lengthens the Claude adapter's test files whose cases run stand-ins, `claude-adapter.test.ts`, `claude-role-launch.test.ts` and `claude-streams.test.ts`, and the `process` layer's sum of files' times with them, with nothing failing.
 
 **No limit of the daemon ends a stand-in before the case has read that it started, unless the limit is the case's fact.** A stand-in's start is no part of what a case checks, and under a whole run's load it took longer than a limit of 1 s. A case that has to hold a call of `gh` gives that call a `held` answer of `apps/desktop/test/chain-run.ts#GhAnswer`, waits for the stand-in's note of the call, and lets it go with `release`. A case whose fact is the limit keeps the limit, as the case of a `gh` that never ends keeps its 2 s.
-check: apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts
+check: apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-merge.test.ts
 
 **A run by any other means than the launcher writes each stand-in whole.** The launcher names the wrapper as `OWLERY_TEST_STAND_IN`. Without it `standIn` writes the script whole, with the mode 0o755, which does the same and pays the first-run check.
 

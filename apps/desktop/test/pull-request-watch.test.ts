@@ -10,7 +10,7 @@
 // they answer; none starts a command. `mergeOwed`'s own arms stand in its
 // cases. The cases that run the watch end to end through a daemon, and the
 // order of its reads of git and `gh`, its merge, its rewrite and its store,
-// stand in `chain-pull-request.test.ts`, `daemon-pull-request.test.ts` and
+// stand in `chain-pull-request-merge.test.ts`, `daemon-pull-request.test.ts` and
 // `daemon-open-pull-request.test.ts`, and the look for the pull request of a
 // work item that stores none in `pull-request-find.test.ts`.
 import { describe, expect, it } from "vitest";

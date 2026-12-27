@@ -6,7 +6,7 @@
 // section and the inspection sheet, followed by the section of the
 // screenshots' links where the work item committed screenshots
 // (`shot-links.ts`).
-// This module reads no stored state and writes none: `daemon-pull-request.ts#PullRequestSubject.runPullRequest`
+// This module reads no stored state and writes none: `daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`
 // and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which

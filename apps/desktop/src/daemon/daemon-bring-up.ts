@@ -196,7 +196,7 @@ export class BringUpSubject {
 
   /**
    * The end of the work item's pull request stage at `cleared` that ended
-   * well (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`), with
+   * well (`daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`), with
    * the `Merge` and `Destination` rows of the routing at the head it sent:
    * where `base-bring-up.ts#takesAtStage` gives
    * the work item the turn of the base of the pull request the store then

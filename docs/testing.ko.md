@@ -50,7 +50,7 @@ check: apps/desktop/test/chain-gate.test.ts
 ## 입력을 읽는 방식만 보는 테스트는 함수 호출로 씁니다
 
 **데몬이 입력을 어떻게 읽는지가 사실인 테스트는 테스트의 프로세스 안에서 그 입력으로 읽는 함수를 부르고, 그 묶음은 갈래마다, 곧 입력을 받는 쪽과 거절하는 쪽에 하나씩, 단계를 처음부터 끝까지 돌리는 테스트를 남깁니다.** 입력은 역할의 답, 기록, `gh`의 답 같은 것입니다. 2026-11-28에 가짜 어댑터 위의 체인 하나를 끝까지 돌리면 git 프로세스가 약 205개 떴고 3.6초가 걸렸습니다. 거절한 답으로 `src/daemon/chain/answers.ts#roundRecordOf`를 부르면 프로세스는 하나도 뜨지 않고, 체인이 멈출 때 하는 문장도 그대로 확인합니다. 데몬과 git이 같은 답을 내는지가 사실인 테스트는 git을 그대로 둡니다. 입력 여럿을 체인 여럿에 끝까지 흘려 보던 테스트는 입력마다 함수 호출 하나와, 끝까지 도는 테스트 하나가 됩니다.
-check: apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts
+check: apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-merge.test.ts
 
 ## 테스트 안의 git
 
@@ -76,7 +76,7 @@ printf '#!/bin/sh\n:\n' > "$TMPDIR/first-run" && chmod 755 "$TMPDIR/first-run"
 첫 실행이 두 번째와 비슷하면 그 컴퓨터는 새 실행 파일을 검사하지 않는 것입니다. 반대쪽 변화는 시간 보고기가 보여 줍니다. 하드 링크도 새 파일처럼 검사하는 macOS 릴리스가 나오면, 아무것도 실패하지 않은 채 테스트가 대역을 돌리는 Claude 어댑터의 테스트 파일들, 곧 `claude-adapter.test.ts`, `claude-role-launch.test.ts`, `claude-streams.test.ts`가 길어지고, 그만큼 `process` 레이어의 파일 시간의 합도 늘어납니다.
 
 **데몬의 어떤 제한 시간도, 그 제한이 테스트의 사실이 아닌 한, 테스트가 대역이 시작한 것을 읽기 전에 대역을 끝내지 않습니다.** 대역이 시작하는 일은 테스트가 확인하는 것이 아닌데, 전체 실행의 부하 아래에서는 1초 제한보다 오래 걸렸습니다. `gh` 호출을 붙잡아 둬야 하는 테스트는 그 호출에 `apps/desktop/test/chain-run.ts#GhAnswer`의 `held` 답을 주고, 대역이 호출을 적어 둘 때까지 기다린 뒤, `release`로 놓아 줍니다. 제한 자체가 사실인 테스트는 제한을 그대로 둡니다. 끝나지 않는 `gh`의 테스트가 2초를 그대로 두는 것이 그렇습니다.
-check: apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts
+check: apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/chain-pull-request-merge.test.ts
 
 **실행기가 아닌 방법으로 돌리면 대역은 모두 통째로 쓰입니다.** 실행기는 감싸개를 `OWLERY_TEST_STAND_IN`으로 알려 줍니다. 그것이 없으면 `standIn`은 스크립트를 모드 0o755로 통째로 쓰고, 그 스크립트는 같은 일을 하면서 첫 실행의 검사를 치릅니다.
 

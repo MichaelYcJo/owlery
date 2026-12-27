@@ -226,7 +226,7 @@ export function heldWith(held: string | null, base: string, why: PassedWhy | nul
 
 /**
  * What the daemon read at the end of a work item's pull request stage at
- * `cleared` that ended well (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`, H2
+ * `cleared` that ended well (`daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`, H2
  * of #1081), since a stage that failed takes no turn: `merge` and
  * `destination`, the `Merge` and `Destination` rows of the work item's
  * `routing.md` at the head the stage sent, or null where the routing does not

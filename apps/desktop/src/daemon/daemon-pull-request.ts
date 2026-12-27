@@ -1,8 +1,9 @@
-// The pull request, one subject of the daemon: the chain's stage that opens
-// a work item's pull request or carries its head to the one open, the watch
+// The pull request, one subject of the daemon: the watch
 // that reads it again from GitHub, and the merge Owlery makes where the
 // person delegated it, with the environment and the person's `gh` these run
-// with. The watch's decisions from what it read, which work items it reads,
+// with. The chain's stage that opens
+// a work item's pull request or carries its head to the one open stands in
+// `daemon-pull-request-stage.ts`, which this subject makes and holds. The watch's decisions from what it read, which work items it reads,
 // whether it rewrites a body, the sentence it stores where that rewrite did
 // not go, and what a merge does around
 // `chain/pull-request.ts#mergeOwed`, stand in `pull-request-watch.ts`, and
@@ -20,29 +21,27 @@
 // item that a resting chain waits for, whose pull request that module also
 // stores and tells the comments' subject nothing of. This subject keeps the watch's
 // reads of a pull request and its adoption of one the look found for a work
-// item that is not archived, the stage's sending of one, the stores and logs
+// item that is not archived, the stores and logs
 // of those, and their order. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PullRequestUses`). What it alone reads and writes stands here.
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { Chain, ChainStage } from "../shared/protocol-chain";
+import type { Chain } from "../shared/protocol-chain";
 import type { HeavyRead } from "../shared/protocol-decisions";
 import type { PullRequest } from "../shared/protocol-github";
 import { failuresCarried, failuresKept, withFailures } from "./check-failures";
 import { commentsCarried, withComments } from "./comment-events";
 import { PullRequestCommentsSubject } from "./daemon-pull-request-comments";
+import { PullRequestStage } from "./daemon-pull-request-stage";
 import type { HandedFailure } from "./check-output";
 import { CheckOutputSubject, type OwedOutputs } from "./daemon-check-output";
-import { CHAIN_STAGES_KEPT } from "./chain/store";
-import { type ChainBase, recordedRead } from "./chain/standing";
-import { ChainStop, StageStopped, headUnreadSays, pullRequestCarriesSays, pullRequestOpenSays, recordUnplacedSays, runningSays, stoppedSays } from "./chain/says";
-import { type MergeOwed, OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "./chain/pull-request";
-import type { Standing, Step } from "./chain/step";
-import { chainBranch } from "./daemon-chain-branch";
+import { recordedRead } from "./chain/standing";
+import { headUnreadSays, recordUnplacedSays } from "./chain/says";
+import { type MergeOwed, OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed } from "./chain/pull-request";
 import type { TurnRead } from "./base-bring-up";
 import type { BringUpSubject } from "./daemon-bring-up";
 import type { ReadsSubject } from "./daemon-reads";
@@ -67,7 +66,7 @@ import { PRESS_ASKS, WATCH_ASKS_AGAIN, failedLine, mergeBecame, openAfter } from
 import { readRunUnended } from "./head-runs";
 import { readForMerge } from "./merge-reads";
 import { type MergeTurn, MergeTurns, mergeOrder, unreadSays } from "./merge-turns";
-import { clearedBody, followCleared, sendHead } from "./pull-request-send";
+import { clearedBody, followCleared } from "./pull-request-send";
 import { type BaseTestRunner, baseTestRunner, namedCheck, testRunnerAt } from "./test-runner";
 import { type MergeAsk, type RewriteReads, type SaidRewrite, type WatchReads, fileHere, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadStands, unrewrittenSays, watches } from "./pull-request-watch";
 import type { HeavyReads } from "./heavy-reads";
@@ -79,7 +78,7 @@ import { type RecordPlace, placePath } from "./record-source";
 import { rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
-import { fileAt, holdsCommit, worktreeHead } from "./commit-reads";
+import { holdsCommit } from "./commit-reads";
 
 /** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
 const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
@@ -187,7 +186,6 @@ export class PullRequestSubject {
   private readonly repositories: PullRequestUses["repositories"];
   private readonly releaseHold: PullRequestUses["releaseHold"];
   private readonly broadcastInbox: PullRequestUses["broadcastInbox"];
-  private readonly chainSet: PullRequestUses["chainSet"];
   private readonly inspectionOf: PullRequestUses["inspectionOf"];
   private readonly bringUp: PullRequestUses["bringUp"];
   // What the watch's decisions read of the daemon beside the store (`pull-request-watch.ts#WatchReads`).
@@ -200,6 +198,8 @@ export class PullRequestSubject {
   private readonly outputs: CheckOutputSubject;
   // The comments reads of the followed pull requests, their events' store and their texts (`daemon-pull-request-comments.ts`).
   private readonly comments: PullRequestCommentsSubject;
+  /** The chain's stage that opens a work item's pull request or carries its head to the one open, which the run of a chain calls (`daemon-pull-request-stage.ts`). */
+  readonly stage: PullRequestStage;
 
   constructor(private readonly options: PullRequestOptions, uses: PullRequestUses) {
     this.store = uses.store;
@@ -220,7 +220,6 @@ export class PullRequestSubject {
     this.repositories = uses.repositories;
     this.releaseHold = uses.releaseHold;
     this.broadcastInbox = uses.broadcastInbox;
-    this.chainSet = uses.chainSet;
     this.inspectionOf = uses.inspectionOf;
     this.bringUp = uses.bringUp;
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
@@ -229,6 +228,7 @@ export class PullRequestSubject {
     this.mergedMeanwhile = new MergedMeanwhile({ store: this.store, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), storeRead: (id, read) => this.storeRead(id, read), broadcastInbox: () => this.broadcastInbox(), now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.outputs = new CheckOutputSubject(options.runDir, { store: this.store, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox() });
     this.comments = new PullRequestCommentsSubject(options.runDir, { store: this.store, cli: async (folder) => this.watchCli(await this.commandEnvironment(), folder), watched: (id) => this.watched().some(({ item }) => item.id === id), now: () => (this.options.now ?? Date.now)(), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox(), broadcast: uses.broadcast });
+    this.stage = new PullRequestStage({ options, store: this.store, ledger: this.ledger, isClosed: this.isClosed, chainSet: uses.chainSet, pullRequestDue: this.pullRequestDue, workItems: this.workItems, commandEnvironment: () => this.commandEnvironment(), githubCli: (env, worktree, does) => this.githubCli(env, worktree, does), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), storeRead: (id, read) => this.storeRead(id, read), mergedMeanwhile: this.mergedMeanwhile, replaced: (id) => this.comments.replaced(id), bringUp: this.bringUp });
   }
 
   /** Whether the daemon closed (`PullRequestUses.isClosed`). */
@@ -239,132 +239,6 @@ export class PullRequestSubject {
   /** How many times every watched pull request was made due at once (`PullRequestUses.pullRequestAsksNow`). */
   private get pullRequestAsks(): number {
     return this.pullRequestAsksNow();
-  }
-
-  /**
-   * Runs the pull request stage at the step `cleared` where it is owed
-   * (`chain/pull-request.ts#pullRequestOwed`): the `Destination` row of the
-   * work item's `routing.md` at the branch's head, and the pull request the
-   * daemon stores, decide it. Where no stage is owed it gives the sentence of
-   * the open pull request that already carries the head, and null where the
-   * routing sends the work to none or the stored one is not open; otherwise
-   * it gives the chain's sentence once the stage ended well. It is no session, so it
-   * starts through no adapter, and it is listed with the chain as its newest
-   * stage, in the form of `daemon-gate.ts#GateSubject.runGate`.
-   *
-   * The stage reads the records the head commit holds (`github.ts#bodyRecords`),
-   * composes the inspection sheet from what those records say for it and the
-   * ledger's entries of the work item as they stand then, as `readBackRecords`
-   * and `readLedger` give them to the window (`../shared/inspection-sheet`),
-   * and sends them through `pull-request-send.ts#sendHead`, as a person's
-   * press sends a cleared head: it pushes
-   * that head commit, by its id, with the person's git to the branch that the
-   * remote `github.ts#pushTarget` names holds the work item's branch under: the
-   * branch's own name, unless its upstream names another branch on that remote
-   * whose remote-tracking branch holds the work item's own `routing.md`
-   * (`pull-request-find.ts#pushedTo`) and on which the person's `gh` lists
-   * exactly one open pull request of the repository before the push. It
-   * writes that branch as the local branch's upstream where the repository's `config` does not name it yet (`pull-request-send.ts#sendHead`), and takes that
-   * branch's open pull requests from the person's
-   * `gh`, of which it keeps those of this repository and, of those GitHub
-   * lists from another repository's fork, only the one the work item stores
-   * (`pull-request-send.ts#workItemsOwn`), so it neither edits nor stores a
-   * stranger's fork pull request of the branch's name (#1510). Where it
-   * keeps one, the stage replaces that body's inspection
-   * section, its section of the screenshots' links and its back's section,
-   * putting the back's after the inspection section where the body holds
-   * none and the links after the back's, taking the links out where the
-   * work item's `screenshots/` holds no file, and sends the body with `gh pr
-   * edit`; where it keeps none, it opens one with `gh pr create`, ready, with
-   * the work item's title, its base and the body `github.ts#pullRequestBody`
-   * composes. Before it sends either body, it counts the body's links
-   * (`shot-links.ts#refuseUnlinked`), and right before it opens one it reads
-   * the pull request the work item stores again, where it stores one, and,
-   * whether or not it stores one, lists the merged ones of the branch's name,
-   * and of the branch its upstream names where that is another, for the branch's
-   * own (`merged-meanwhile.ts#MergedMeanwhile.beforeCreate`). It then reads the pull request
-   * with `gh pr view` and stores it with the work item. `gh` is the
-   * `DaemonOptions` one, or the one on the `PATH` of the broad gate's
-   * environment, and runs with that environment, no prompt and no colour.
-   * The body's file stands in the run folder, or in the system's temporary
-   * folder for a daemon given none, and is removed when the stage ends. The
-   * stage commits nothing and writes no file in the worktree, since a commit
-   * after the cleared one that is no closing record would lapse the
-   * inspection.
-   *
-   * The stage fails where no `gh` is found, where the worktree's head moved
-   * after the records were read, where a commit of the branch adds or
-   * changes a path the repository's ignore rules ignore, with `chain/says.ts#ignoredSentSays`, or a `.env` file
-   * the base's `Committed env files` does not name, with `env-files.ts#envSentSays`
-   * (`env-files.ts#unsentPaths`), and no push, where no remote can be told
-   * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
-   * the head, where git cannot be read for the branch's upstream, where the push, the writing of the upstream or a call of `gh` fails or passes its time
-   * limit, where an answer of `gh` does not read, where the stored pull request, or one of the branch that the work item does not store, merged by the time it would open one, or whether one did cannot be read, where it keeps more than
-   * one open pull request of the branch, where the body it keeps holds the
-   * markers of any of Owlery's sections otherwise than once each, and where
-   * the body it would send leaves a file under the work item's
-   * `screenshots/` at the head without its link, naming each such file and
-   * sending no body. It then throws a `StageStopped`
-   * with the chain's sentence, and the stored pull request is as it was, but for that merge, which `beforeCreate` stores. The
-   * pull request it stores is the one it read with the events of the stored
-   * one at the same address (`storeRead`). A
-   * daemon that closed meanwhile stores nothing. A stage that ended well
-   * then tells the bring-up so, where a work item whose merge Owlery owes
-   * takes its base's turn once the stage left its pull request open
-   * (`daemon-bring-up.ts#BringUpSubject.onStage`); one that failed takes no
-   * turn.
-   */
-  async runPullRequest(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "cleared" }>, base: ChainBase): Promise<string | null> {
-    const { item } = held;
-    const { worktree, title } = item;
-    const branch = chainBranch(item);
-    const routing = await fileAt(worktree, standing.head, relative(worktree, join(directory, ROUTING_FILE)));
-    const rows = routeRows(routing ?? "");
-    const destination = rows?.destination ?? null;
-    if (!pullRequestOwed(destination, item.pullRequest, standing.head)) {
-      // An open pull request that already carries the head: the chain says that it is open.
-      return destination === OPEN_PULL_REQUEST && item.pullRequest?.state === "open" ? pullRequestOpenSays(item.pullRequest.number) : null;
-    }
-    const env = await this.commandEnvironment();
-    // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted, lost its folder or is in a repository being removed while the shell was asked.
-    if (this.closed) throw new ChainStop("the daemon closed");
-    const gone = this.workItems.whyNoRun(item.id);
-    if (gone !== null) throw new ChainStop(gone);
-    const before = this.store.workItem(item.id)?.item.chain;
-    if (!before) throw new ChainStop("the daemon no longer keeps the work item");
-    const now = this.options.now ?? Date.now;
-    const working: ChainStage = { kind: "pull-request", round: step.round, state: "working", failure: null, startedAt: now(), endedAt: null, headlessId: null, refusals: 0, gate: null };
-    this.chainSet(item.id, { ...before, says: runningSays("pull-request", step.round), stages: [...before.stages, working].slice(-CHAIN_STAGES_KEPT) });
-    let body: { file: string; remove: () => void } | undefined;
-    let failure: string | null = null;
-    let says = "";
-    try {
-      const cli = this.githubCli(env, worktree, "open the pull request");
-      const head = await worktreeHead(worktree);
-      if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
-      body = this.pullRequestBodyFile(item.id);
-      // The bases `daemon-chain-run.ts#ChainRunSubject.chainBase` reads in its order, less the head it takes where none stands, since the head names no check.
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, title, testRunner: await testRunnerAt(worktree, [await recordedRead(worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.unreadOf(item.id)) });
-      if (this.closed) throw new ChainStop("the daemon closed");
-      // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
-      this.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
-      this.comments.replaced(item.id);
-      // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait, whatever this read gave.
-      this.pullRequestDue.set(item.id, Date.now() + (this.options.prPollMs ?? PR_POLL_MS));
-      says = opened ? pullRequestOpenSays(viewed.number) : pullRequestCarriesSays(viewed.number, step.at);
-    } catch (error) {
-      if (this.closed) throw new ChainStop("the daemon closed");
-      failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
-    } finally {
-      body?.remove();
-    }
-    const ended: ChainStage = { ...working, state: failure === null ? "finished" : "failed", failure, endedAt: now() };
-    const chain = this.store.workItem(item.id)?.item.chain;
-    if (chain) this.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === working ? ended : stage)) });
-    if (failure !== null) throw new StageStopped(stoppedSays("pull-request", step.round, failure));
-    // A work item whose merge Owlery owes takes its base's turn once the stage left its pull request open, so no other is brought up beside it while its checks run (H2 of #1081). A stage that failed takes none.
-    await this.bringUp.onStage(held, { merge: rows?.merge ?? null, destination });
-    return says;
   }
 
   /** The environment a broad gate's command, the person's `gh` and the push run with: the `gateEnv` option, or a pane's with the `PATH` of the person's interactive login shell, which is asked once in the daemon's life (`gate.ts#gateEnvironment`). */

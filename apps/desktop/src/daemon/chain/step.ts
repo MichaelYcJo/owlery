@@ -40,7 +40,7 @@
 // pull request and the pull request the daemon stores does not carry the
 // branch's head (`pull-request.ts#pullRequestOwed`): no step of the order,
 // since what GitHub holds is no record.
-// `daemon-pull-request.ts#PullRequestSubject.runPullRequest` runs it, and
+// `daemon-pull-request-stage.ts#PullRequestStage.runPullRequest` runs it, and
 // commits nothing, so the inspection it carries stands. Where the routing
 // delegates the merge, the watch
 // (`daemon-pull-request.ts#PullRequestSubject.readPullRequest`) then merges
