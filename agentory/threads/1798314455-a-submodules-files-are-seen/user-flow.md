@@ -6,8 +6,8 @@ flowchart TD
     want{"What do you do?"}
 
     delete["Press #quot;Delete#quot; in the work item's menu"]
-    dialog["The dialog names the submodules that go with the folder, and each changed, new or ignored file and each commit no remote holds that you would lose there"]
-    lost{"Would anything be lost, or could Owlery not look at something?"}
+    dialog["The dialog names the submodules that go with the folder, with their changed, new and ignored files and each commit on no remote's branch, under no tag and not in what the work item started with"]
+    lost{"Does it name a commit, a changed or new file, or something Owlery could not look at?"}
     force["#quot;Delete#quot; stays off until you check #quot;Force delete#quot;"]
     plain["#quot;Delete#quot; is on"]
     again{"Did something change since the dialog listed it?"}
@@ -23,15 +23,15 @@ flowchart TD
 
     files["Open the Files tab"]
     mark{"What does Owlery find inside the submodule?"}
-    letter["The submodule is marked M"]
+    letter["The submodule is marked M, or keeps its A where the branch added it"]
     question["The submodule is marked ?"]
     clean["The submodule has no mark"]
 
     start["Start Owlery's chain, or let it go on to its next stage"]
-    held{"Is a changed file inside the submodule not committed?"}
+    held{"Does the submodule hold a changed or new file that is not committed, and that the repository's git configuration does not ignore?"}
     stops["Owlery does not go on, and names the file"]
     goes["The chain goes on, also where Owlery could not look inside"]
-    commit["Commit the file inside the submodule, then the submodule in the worktree, or undo the change"]
+    commit["Commit the file inside the submodule and push it to the submodule's remote, then commit the submodule in the worktree. Or undo the change. For new files a build writes, run #quot;git config submodule.NAME.ignore untracked#quot; in the repository"]
 
     work --> want
     want -->|"delete the work item"| delete --> dialog --> lost

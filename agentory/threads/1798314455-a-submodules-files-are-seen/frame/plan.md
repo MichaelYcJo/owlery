@@ -10,7 +10,7 @@
 | A file whose filter the submodule's configuration alone names is said not to have been compared | A person with such a filter reads the sentence for a clean submodule | chosen over calling it changed, which can be false |
 | The loss names each file inside a submodule in the lists that stand, and its commits after its path | A submodule with many changed files fills a list | chosen: the lists are cut and counted already, and a window of an earlier build shows them |
 | The daemon gives git the force where the loss it has just read names nothing lost and a submodule's repository goes with the worktree | A file written after that read is lost (*Cases left out*) | chosen: git gives no other way (`frame/grounding.md` F1) |
-| The daemon's one read of the paths no commit holds gives the files inside a submodule | A chain that went on in release 0.21.0 now stops where a build wrote into a submodule a file git does not ignore there | chosen: it stopped before 0.21.0 unless a setting hid it, the sentence names the file, and the person commits it or has the submodule ignore it. Otherwise a gate's record vouches for files no commit holds |
+| The daemon's one read of the paths no commit holds gives the files inside a submodule | A chain that went on in release 0.21.0 now stops where a build wrote into a submodule a file git does not ignore there | chosen, but for what `submodule.<name>.ignore` has git ignore where git's configuration of the repository holds it, and not where `.gitmodules` alone does, which a branch can write. The sentence names the file, and says to commit it inside the submodule, and gives the command that sets this. Otherwise a gate's record vouches for files no commit holds |
 | The archive's own read of the worktree keeps git's option and the read of planted repositories before it | It runs what a person's own submodule names, as today | chosen: it refuses each such worktree, so another way would change nothing a person sees |
 | Which settings the look copies beyond those of L3 | A clean file reads as changed under a setting nobody copied | left to the build: the proofer stands on the list, in `trail/phases/phase-1.md` under `## What this phase found` |
 | How the look finds a submodule's git directory, how many it reads at once, and what it does with what stands in the place of a file | A slow read | left to the build: no person and no program reads it, and L5 and L6 hold what comes of it |
@@ -45,7 +45,7 @@ Read on 2026-12-27 in the items' worktrees, committed or not.
 
 ## Operational impact
 
-No migration, no dependency and no environment variable. A chain in a worktree whose submodule holds changed or new files that git does not ignore there stops and names one, where release 0.21.0 went on. The optional fields H2 to H5 are read as absent from a daemon of an earlier build. The work carries no version move.
+No migration, no dependency and no environment variable. A chain in a worktree whose submodule holds changed or new files that git does not ignore there stops and names one, where release 0.21.0 went on. So does one in a repository whose `.gitmodules` alone sets `ignore` for the submodule, which went on in every release; `git config submodule.<name>.ignore untracked`, run once in the repository, has it go on past new files. The optional fields H2 to H6 are read as absent from a daemon of an earlier build. The work carries no version move.
 
 ## Judgments of the run
 
