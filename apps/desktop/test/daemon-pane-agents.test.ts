@@ -12,6 +12,7 @@
 // runs on the fake adapter, and no case starts an agent.
 import { afterEach, describe, expect, it } from "vitest";
 import { paneAgentWorksSays } from "../src/daemon/chain-start-refusal";
+import { SESSION_WORKS } from "../src/daemon/comment-send";
 import type { Daemon } from "../src/daemon/daemon";
 import type { AgentState } from "../src/shared/protocol-sessions";
 import { type HookInput, atTurnEnd } from "./background-agents";
@@ -29,6 +30,9 @@ afterEach(async () => {
 
 /** The work item `Cleared work` with its one commit and no records, so it offers a first inspection. */
 const builtWork = world(() => stageWorld("built"));
+
+/** Two work items of one repository, each with its one commit and no records. */
+const pairWork = world(() => stageWorld("built", ["Cleared work", "Other work"]));
 
 /** A daemon on a copy of `builtWork` with a Claude Code pane whose process ends when a line arrives, and what a case asks of the pane. */
 async function withPane() {
@@ -82,15 +86,29 @@ describe("a start of the chain beside an agent of a pane's session", () => {
   const LEFT = atTurnEnd("still running at the session's end").until;
   const IN_TURN: HookInput[] = [{ hook_event_name: "UserPromptSubmit" }, { hook_event_name: "SubagentStart", agent_id: "a1", agent_type: "general-purpose" }];
 
-  it("is let go in the event of the agent's own end, where the pane read finished before it and the state stays: the lists go out with it, which lets the Mac sleep and asks a chain that waits (A2 and A8 of #2050)", async () => {
+  it("is let go in the event of the agent's own end, where the pane read finished before it and the state stays: the lists go out with it, which lets the Mac sleep, asks a chain that waits and holds a person's acts no more, each of which named the agent until then (A2 and A8 of #2050)", async () => {
     const { c, d, id, pane, paneIs, seen } = await withPane();
     tellPane(d, pane, [{ hook_event_name: "SubagentStart", agent_id: "a1" }, { hook_event_name: "Stop", background_tasks: [{ id: "a1", type: "subagent", status: "running" }] }]);
     await paneIs("finished");
     expect([seen.held, seen.released]).toEqual([1, 0]);
+    // A send of comments, and a stage, a commit and a save by hand, which the lists carry as held.
+    const sent = await c.asked({ type: "sendLineComments", requestId: 71, workItemId: id });
+    expect([sent, c.workItem(id)?.handHeld]).toEqual([{ type: "error", requestId: 71, message: SESSION_WORKS }, "A session of the work item, or an agent it started, is working."]);
     // The hold is read in the same turn of the event loop as the event, so no later list of the daemon's can have let it go.
     tellPane(d, pane, [{ hook_event_name: "SubagentStop", agent_id: "a1" }]);
     expect([seen.held, seen.released]).toEqual([1, 1]);
+    await c.until(() => (c.workItem(id)?.handHeld === null ? true : undefined));
     expect(await c.startChain(id)).toBe("done");
+  });
+
+  it("is refused for the pane's own work item alone, and taken for another (A1 of #2050)", async () => {
+    const { c, d, workItems } = await standing(cleanups, ["Cleared work", "Other work"], { world: pairWork, roleAdapter: roles({ proofer: clean }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line; exit 0"], env: {} }) });
+    const [own, other] = workItems.map(({ id }) => id) as [number, number];
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 70, workItemId: own });
+    const pane = (await c.message("started", (m) => m.requestId === 70)).session.id;
+    tellPane(d, pane, [{ hook_event_name: "SubagentStart", agent_id: "a1" }, { hook_event_name: "Stop", background_tasks: [{ id: "a1", type: "subagent", status: "running" }] }]);
+    expect(await c.startChain(own)).toBe(paneAgentWorksSays(own));
+    expect(await c.startChain(other)).toBe("done");
   });
 
   it.each([
