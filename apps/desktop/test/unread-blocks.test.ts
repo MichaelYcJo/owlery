@@ -104,12 +104,11 @@ describe("a line of an answer that opens a block and was not read (#2059 S5)", (
   });
 
   it("is read below a fence that the closing fence of the last block it shows closed, and is none in the next one where the fence closed by its own", () => {
-    const [tildes, act] = [open(ASK).replace(F, "~~~"), LEAVES.replaceAll(F, "~~~")];
     // The line closes the second block, so the fence's own closing line is left over and opens none.
     expect(leftStepsOf(`${F}\n${ASK.replaceAll(/^(?=.)/gmu, "> ")}${ASK}${F}\n\n${LEAVES}`).steps.length).toBe(1);
-    // It can close no block in tildes, so it is the fence's own, and the next fence shows its block.
-    const shown = `${F}\n${tildes}${F}\n\n${F}\n${act}${F}\n`;
-    expect([leftStepsOf(shown).steps, unreadSteps(shown, "crafter")]).toEqual([[], []]);
+    // A line shorter than the block's own fence cannot close it, so it is the fence's own, and the next fence quotes its block.
+    const shown = `${F}\n${open(ASK).replace(F, `${F}\``)}${F}\n\n${F}\`\n${LEAVES}${F}\`\n`;
+    expect([leftStepsOf(shown).steps, unreadSteps(shown, "crafter").length]).toEqual([[], 1]);
   });
 
   it("is read below a block that nothing closes, where another in a comment and a fence of the text's own stand between them", () => {
