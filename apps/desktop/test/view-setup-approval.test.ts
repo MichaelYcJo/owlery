@@ -65,14 +65,15 @@ describe("the length a box's label says", () => {
 describe("the settings' part", () => {
   const at = (setupApproved: string | null | undefined) => ({ folder: "/r/project", setupApproved });
 
-  it("shows the command whole, its box ticked while that text is the approved one, and says that it runs while the box is ticked and that a command changed since its approval does not run", () => {
-    expect(commandRow(at(COMMAND), PLAN, null)).toMatchObject({ shown: true, command: COMMAND, ticked: true });
-    const none = commandRow(at(null), PLAN, null);
-    expect(none).toMatchObject({ ticked: false });
-    expect(none.says).toBe("This repository names this command. While the box is ticked, it runs with your rights in each new worktree.");
+  it("shows the command whole, its box ticked while that text is the approved one, and says that it runs while the box is ticked, that a command changed since its approval does not run, and what an approval does not cover, ticked or clear, in the form's words (#2012)", () => {
+    const COVERS = "Your approval is of this text, and not of what the command runs from the worktree, such as a script or a package's install step that a later commit changes.";
+    const SAYS = `This repository names this command. While the box is ticked, it runs with your rights in each new worktree. ${COVERS}`;
+    expect(ASK_SAYS).toContain(COVERS);
+    expect(commandRow(at(COMMAND), PLAN, null)).toMatchObject({ shown: true, command: COMMAND, ticked: true, says: SAYS });
+    expect(commandRow(at(null), PLAN, null)).toMatchObject({ ticked: false, says: SAYS });
     const changed = commandRow(at("pnpm install"), PLAN, null);
     expect(changed.ticked).toBe(false);
-    expect(changed.says).toBe("This repository names this command. While the box is ticked, it runs with your rights in each new worktree. It changed since you approved it, so it does not run until you approve it again.");
+    expect(changed.says).toBe(`This repository names this command. While the box is ticked, it runs with your rights in each new worktree. It changed since you approved it, so it does not run until you approve it again. ${COVERS}`);
   });
 
   it("approves the text shown at a Save with the box ticked, takes an approval back with it clear, and sends nothing where the approval stands as the box has it", () => {
