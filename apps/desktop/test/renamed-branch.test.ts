@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Became, branchBecame, branchGoneSays, namesBefore } from "../src/daemon/renamed-branch";
+import { type Became, branchBecame, branchGoneSays, namesBefore, pushedWhile } from "../src/daemon/renamed-branch";
 import { codeParts } from "../src/renderer/view/inspection";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -247,12 +247,36 @@ describe("the names a branch bore before", () => {
     git(of.repo, "branch", "-c", NEW, "copy");
     git(of.worktree, "branch", "-m", "third");
     git(of.repo, "branch", "other");
-    const asked = (createdAt: number) => namesBefore(of.repo, ["third", "copy", "other"].map((branch) => ({ branch, createdAt })));
+    const named = async (bearers: Parameters<typeof namesBefore>[1]) => new Map([...await namesBefore(of.repo, bearers)].map(([branch, borne]) => [branch, borne.map(({ name }) => name)]));
+    const asked = (createdAt: number) => named(["third", "copy", "other"].map((branch) => ({ branch, createdAt })));
     expect(await asked(0)).toEqual(new Map([["third", [NEW, OLD]], ["copy", []], ["other", []]]));
     expect((await asked(Date.now() + 5000)).get("third")).toEqual([]);
     git(of.worktree, "branch", "-m", OLD);
-    expect(await namesBefore(of.repo, [{ branch: OLD, createdAt: 0 }])).toEqual(new Map([[OLD, ["third", NEW]]]));
-    expect(await namesBefore(of.repo, [])).toEqual(new Map());
+    expect(await named([{ branch: OLD, createdAt: 0 }])).toEqual(new Map([[OLD, ["third", NEW]]]));
+    expect(await named([])).toEqual(new Map());
+  });
+
+  it("each come with the time the branch bore it, the first from where its log begins, and a push counts for a name only within that time", async () => {
+    const { repo } = repository();
+    const origin = join(repo, "..", "origin.git");
+    git(repo, "init", "--quiet", "--bare", origin);
+    git(repo, "remote", "add", "origin", origin);
+    const typed = (at: number, ...args: string[]) => void execFileSync("git", args, { cwd: repo, env: { ...process.env, GIT_COMMITTER_DATE: `${String(at)} +0000` }, stdio: "pipe" });
+    const now = Math.floor(Date.now() / 1000) - 1000;
+    typed(now, "branch", OLD);
+    typed(now + 10, "branch", "-m", OLD, NEW);
+    typed(now + 20, "branch", "-m", NEW, "third");
+    const [second, first] = (await namesBefore(repo, [{ branch: "third", createdAt: 0 }])).get("third")!;
+    expect([second, first]).toEqual([{ name: NEW, from: now + 10, until: now + 20 }, { name: OLD, from: now, until: now + 10 }]);
+    // A name given up before the work item was made is none of its branch's, and one it had by then is, from before too.
+    expect((await namesBefore(repo, [{ branch: "third", createdAt: (now + 15) * 1000 }])).get("third")).toEqual([second]);
+    const ref = `refs/remotes/origin/${NEW}`;
+    const commits = [now + 5, now + 15, now + 25].map((at) => {
+      const commit = git(repo, "commit-tree", "main^{tree}", "-p", "main", "-m", `pushed at ${String(at)}`).trim();
+      typed(at, "push", "--quiet", "--force", "origin", `${commit}:refs/heads/${NEW}`);
+      return commit;
+    });
+    expect([await pushedWhile(repo, ref, second!), await pushedWhile(repo, ref, { ...second!, until: now + 12 }), await pushedWhile(repo, ref, { ...second!, until: now + 25 }), await pushedWhile(repo, "refs/remotes/origin/none", second!)]).toEqual([commits[1], null, commits[2], null]);
   });
 });
 

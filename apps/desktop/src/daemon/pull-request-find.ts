@@ -19,7 +19,7 @@
 import type { PullRequest } from "../shared/protocol-github";
 import { ROUTING_FILE } from "./decision-record";
 import { type GitHubCli, ghCall, pushTarget } from "./github";
-import { holds, namesBefore } from "./renamed-branch";
+import { holds, namesBefore, pushedWhile } from "./renamed-branch";
 import type { LookedBranch, PrunedName } from "./merged-of-branch";
 import { type RecordPlace, placePath } from "./record-source";
 import type { Held } from "./repositories";
@@ -198,28 +198,30 @@ export interface RefsItem {
  * to holds, and only where the clone holds no remote-tracking branch of the
  * branch's own name there, since a push of that name came after the rename.
  * A name is passed over where a local branch bears it by now, where another
- * work item stores it, where it is the work item's base, and where the
- * remote's branch is another's that bore the name first: the commit it stands
- * at, or the one a push of this clone last sent it, is held by the branch
- * (`renamed-branch.ts#holds`) where it is the work item's own. It reads git
- * once where no branch bore another name, and reaches no network.
+ * work item stores it, where it is the work item's base, where this clone
+ * never pushed to it while the branch bore the name
+ * (`renamed-branch.ts#pushedWhile`), where what it pushed is no commit of the
+ * branch (`renamed-branch.ts#holds`), and where the remote's branch holds that
+ * commit no more. The remote's branch is then another person's, or nothing
+ * here tells whose it is, though this branch can hold its commits, as one it
+ * merged or was checked out from. It reads git once where no branch bore
+ * another name, and reaches no network.
  */
 async function boreOn(folder: string, items: readonly RefsItem[]): Promise<Map<string, { remote: string; name: string }>> {
   const before = await namesBefore(folder, items.map(({ branch, earlier }) => ({ branch, createdAt: earlier.createdAt })));
   const bore = new Map<string, { remote: string; name: string }>();
   for (const { branch, baseBranch, earlier } of items) {
-    const names = (before.get(branch) ?? []).filter((name) => !earlier.beside.includes(name));
+    const names = (before.get(branch) ?? []).filter(({ name }) => !earlier.beside.includes(name));
     const remote = names.length === 0 ? null : await pushTarget(folder, baseBranch).then(({ remote: pushed }) => pushed, () => null);
     if (remote === null) continue;
     const tracking = (name: string): string => `refs/remotes/${remote}/${name}`;
-    const refs = new Set((await git(folder, ["for-each-ref", "--format=%(refname)", tracking(branch), ...names.flatMap((name) => [`refs/heads/${name}`, tracking(name)])], BRANCH_OUTPUT_BYTES)).split("\n"));
+    const refs = new Set((await git(folder, ["for-each-ref", "--format=%(refname)", tracking(branch), ...names.flatMap(({ name }) => [`refs/heads/${name}`, tracking(name)])], BRANCH_OUTPUT_BYTES)).split("\n"));
     if (refs.has(tracking(branch))) continue;
-    for (const name of names) {
+    for (const borne of names) {
+      const { name } = borne;
       if (refs.has(`refs/heads/${name}`) || !refs.has(tracking(name)) || isBase(remote, name, baseBranch)) continue;
-      const tip = (await git(folder, ["rev-parse", tracking(name)])).trim();
-      const sent = (await gitIn(folder, ["log", "--walk-reflogs", "--no-show-signature", "--max-count=1", "--grep-reflog=^update by push", "--format=%H", tracking(name), "--"])).printed;
-      const own = await Promise.all([...new Set([tip, ...sent])].filter((commit) => commit !== "").map((commit) => holds(folder, branch, commit)));
-      if (!own.includes(true)) continue;
+      const sent = await pushedWhile(folder, tracking(name), borne);
+      if (sent === null || (await gitIn(folder, ["merge-base", "--is-ancestor", sent, tracking(name)])).failed || !(await holds(folder, branch, sent))) continue;
       bore.set(branch, { remote, name });
       break;
     }

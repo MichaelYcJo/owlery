@@ -12,8 +12,10 @@
 import { changesFrom } from "./branch-since-base";
 import { envSentSays, unsentPaths } from "./env-files";
 import { type GitHubCli, pushTarget, runProcess, writeUpstream } from "./github";
+import { shellQuote } from "./hooks";
 import type { Earlier } from "./pull-request-find";
 import { UpstreamUnlisted, UpstreamUnread, pushName } from "./push-name";
+import { codeSpan } from "./release-close";
 
 /** How much of what a refused push printed is kept, from its start. */
 export const PUSH_OUTPUT_CHARS = 64 * 1024;
@@ -73,7 +75,9 @@ export interface PushBounds {
  * name, whether or not git ignores it (`env-files.ts#unsentPaths`), where no
  * remote can be chosen, where git cannot be read for the branch's refs, and
  * where the list of the pull requests of a branch of another name cannot
- * be made. Where git refuses, it throws git's output as git printed it, its
+ * be made, as where the remote is no GitHub: that sentence gives the command
+ * with which the person pushes to the branch's own name, which the next push
+ * goes on to without a list. Where git refuses, it throws git's output as git printed it, its
  * error output before its standard output, up to `PUSH_OUTPUT_CHARS`; where
  * the bounds ended it, or it did not start, why. Where git pushed and the
  * upstream could not be written, it throws a sentence that says the commit was
@@ -120,7 +124,7 @@ async function nameOf(place: PushPlace, remote: string, cli: () => GitHubCli): P
     return (await pushName({ worktree: place.worktree, branch: place.branch, baseBranch: place.baseBranch, earlier: place.earlier, cli })).name;
   } catch (error) {
     if (error instanceof UpstreamUnread) throw new Error(`${NOT_PUSHED}: Owlery could not read the branch's upstream${error.line === null ? "" : `: ${error.line}`}.`);
-    if (error instanceof UpstreamUnlisted) throw new Error(`${NOT_PUSHED}: Owlery pushes to ${error.upstream} on ${remote}, the name the branch has there, only where GitHub lists one open pull request of this repository on it, and it could not list them: ${error.message}.`);
+    if (error instanceof UpstreamUnlisted) throw new Error(`${NOT_PUSHED}: Owlery pushes to ${error.upstream} on ${remote}, the name the branch has there, only where GitHub lists one open pull request of this repository on it, and it could not list them: ${error.message.replace(/\.$/u, "")}. To push to the branch's own name instead, run ${codeSpan(`git push --set-upstream ${shellQuote(remote)} ${shellQuote(place.branch)}`)} once in the worktree.`);
     throw error;
   }
 }

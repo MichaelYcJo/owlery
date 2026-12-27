@@ -15,7 +15,7 @@ In:
 
 Out, with why:
 
-- **The branch's name on GitHub.** `git branch -m` renames nothing there, and the upstream moves with the branch (`frame/grounding.md` F5). Owlery takes an upstream of another name only where the records there name the branch, or where it is a name the branch bore before and the branch holds what stands there. Under that rule it goes on following the pull request and pushing to it (`frame/plan.md` *Judgments of the run*, 2026-12-28).
+- **The branch's name on GitHub.** `git branch -m` renames nothing there, and the upstream moves with the branch (`frame/grounding.md` F5). Owlery takes an upstream of another name only where the records there name the branch, or where it is a name the branch bore before, this clone pushed the branch there while it bore that name, and the remote's branch still holds that push. Under that rule it goes on following the pull request and pushing to it (`frame/plan.md` *Judgments of the run*, 2026-12-28).
 - **The refusals that say a branch is gone at a press**, such as those of "Merge", a push and a resume. They stay true until the next read of the branches, which then follows the rename.
 - **A press that binds a work item to a branch the person names.** S10's sentence gives the way that needs none.
 
@@ -30,7 +30,7 @@ Out, with why:
 
 ## User scenarios & acceptance *(mandatory)*
 
-"Followed" means that the work item is listed under the new name, with the counts, the commits, the records and the pull request it had, and that a delete and a merge of it take the new name. On the remote the branch keeps the name it has there, as *Scope* says, and a push goes on to it while one open pull request stands on it.
+"Followed" means that the work item is listed under the new name, with the counts, the commits, the records and the pull request it had, and that a delete and a merge of it take the new name. On the remote the branch keeps the name it has there, and a push goes on to it under the rule *Scope* gives, while one open pull request stands on it.
 
 | Scenario | Given / When / Then | Verifiable how |
 |---|---|---|

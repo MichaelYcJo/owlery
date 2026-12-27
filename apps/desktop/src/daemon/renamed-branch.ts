@@ -153,20 +153,41 @@ export interface Bearer {
   createdAt: number;
 }
 
+/** A name a branch bore, from when until when, in the seconds git's logs hold. */
+export interface Borne {
+  name: string;
+  from: number;
+  until: number;
+}
+
 /**
  * The names each branch given bore before, by the branch, the latest first, as
- * the branch's own log tells of its renames, with one read of git. A line
- * older than the work item is passed over. It throws git's words where git
- * cannot read a branch.
+ * the branch's own log tells of its renames, each with the time the branch
+ * bore it. The first of them it bore from where its log begins, which a branch
+ * made anew under a name begins anew. A name given up before the work item was
+ * made is passed over. It reads git once, and once more where a branch bore
+ * another name, and throws git's words where git cannot read a branch.
  */
-export async function namesBefore(repo: string, of: readonly Bearer[]): Promise<Map<string, string[]>> {
-  if (of.length === 0) return new Map();
-  const logs = linesIn((await git(repo, [...READ, RENAMES, ...of.map(({ branch }) => `refs/heads/${branch}`), "--"], BRANCH_OUTPUT_BYTES)).split("\n"));
-  return new Map(of.map(({ branch, createdAt }) => {
-    const names: string[] = [];
-    for (const { at, from, to } of renamesIn(logs.get(`refs/heads/${branch}`) ?? []).reverse()) if (to === (names.at(-1) ?? branch) && at >= Math.floor(createdAt / 1000)) names.push(from);
-    return [branch, [...new Set(names)].filter((name) => name !== branch)];
+export async function namesBefore(repo: string, of: readonly Bearer[]): Promise<Map<string, Borne[]>> {
+  const logs = async (branches: readonly string[], ...only: string[]): Promise<Map<string, Logged[]>> =>
+    branches.length === 0 ? new Map<string, Logged[]>() : linesIn((await git(repo, [...READ, ...only, ...branches.map((branch) => `refs/heads/${branch}`), "--"], BRANCH_OUTPUT_BYTES)).split("\n"));
+  const renames = await logs(of.map(({ branch }) => branch), RENAMES);
+  const lead = of.map(({ branch, createdAt }) => {
+    const back: Rename[] = [];
+    for (const rename of renamesIn(renames.get(`refs/heads/${branch}`) ?? []).reverse()) if (rename.to === (back.at(-1)?.from ?? branch)) back.push(rename);
+    return { branch, back, given: back.filter(({ at }) => at >= Math.floor(createdAt / 1000)).length };
+  });
+  const whole = await logs(lead.filter(({ given }) => given > 0).map(({ branch }) => branch));
+  return new Map(lead.map(({ branch, back, given }) => {
+    const begun = whole.get(`refs/heads/${branch}`)?.[0]?.at ?? 0;
+    return [branch, back.slice(0, given).map(({ from, at }, index) => ({ name: from, from: back[index + 1]?.at ?? begun, until: at })).filter(({ name }) => name !== branch)];
   }));
+}
+
+/** The commit a push of this clone last sent to the remote's branch that `ref` tracks while a branch bore its name, as the log of `ref` tells, or null where it tells of none: the line of a fetch is no push. */
+export async function pushedWhile(repo: string, ref: string, { from, until }: Borne): Promise<string | null> {
+  const lines = linesIn((await gitIn(repo, [...READ, "--grep-reflog=^update by push", ref, "--"])).printed).get(ref) ?? [];
+  return lines.findLast(({ at }) => at >= from && at <= until)?.commit ?? null;
 }
 
 /** Names in a sentence, the last two joined by "and". */
