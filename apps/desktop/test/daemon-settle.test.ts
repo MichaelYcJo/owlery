@@ -175,6 +175,22 @@ describe("a repository's settle", () => {
     expect([existsSync(join(repo, `${T}/3-z`)), git(repo, "status", "--porcelain")]).toEqual([false, ""]);
   });
 
+  it("ends the commit of a press on a kept directory's row where the daemon closes while it runs, and puts the record back as the commit holds it (#2023, S3)", async () => {
+    const { base, repo, d, c } = await kept();
+    write(repo, `${T}/3-z/decisions.md`, ["# Decisions and questions", "", `${F}iadd`, ...STEP, F, ""].join("\n"));
+    const commit = commitAll(repo, "docs: a step left");
+    const noted = join(base, "hook-pids.txt");
+    standIn(join(repo, ".git/hooks/pre-commit"), `echo $$ >> '${noted}'\nwhile [ ! -e '${join(base, "never")}' ] && [ -e "$0" ]; do sleep 0.1; done`);
+    const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
+    cleanups.push(() => {
+      for (const pid of started()) if (runs(pid)) process.kill(pid, "SIGKILL");
+    });
+    c.send({ type: "endSettleRow", requestId: 3, id: 1, directory: `${T}/3-z`, branch: "main", commit, row: { is: "step", id: 1 } });
+    await until(() => (started().length === 1 ? true : undefined), "the press's hook to start");
+    await d.close();
+    expect([git(repo, "rev-parse", "HEAD").trim(), git(repo, "status", "--porcelain")]).toEqual([commit, ""]);
+  });
+
   it("answers an error and writes nothing for a press that names no repository it keeps, no text for a directory, a branch or a commit, no step for its row, or an answer with a step (#2023)", async () => {
     const { repo, commit, c } = await kept();
     const press = { type: "endSettleRow", id: 1, directory: `${T}/2-y`, branch: "main", commit, row: { is: "step", id: 1 } };

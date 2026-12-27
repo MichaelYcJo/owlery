@@ -323,9 +323,10 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     await app.click("#carry-cancel");
     await app.until(`${onScreen("settle-dialog")} && document.querySelector(${JSON.stringify(marks)})?.disabled === false`, "the settle's dialog with its plan read, while the carry waits");
     // The button goes down before the carry's answer comes and up after it.
+    const answers = await value<number>(`window.__came.carried`);
     const held = await app.press(marks);
     await value(`window.__letGo()`);
-    await app.until(`window.__came.carried > 0`, "the carry's answer in the page, under the press");
+    await app.until(`window.__came.carried > ${String(answers)}`, "the carry's answer in the page, under the press");
     const carried = head();
     expect([await at("settle-made", "textContent"), git(made.repo, "rev-parse", "HEAD~1").trim()]).toEqual(["", before]);
     await held.release();
