@@ -93,8 +93,9 @@ function firstOf(text: string): string {
  * where that sandbox lets a command write by default, never in
  * `sandbox.denyWrite`, which wins over both; they read no file of
  * `sandbox.denyRead` but in `sandbox.allowRead`, so not the port and the
- * token of the daemon that listens on the loopback, and no file of the
- * places where the person's credentials stand; and they reach no host
+ * token of the daemon that listens on the loopback, no file of the
+ * places where the person's credentials stand, and no `.env` file but the
+ * session's own (`../credential-places.ts#envReads`); and they reach no host
  * but the loopback. The runs of `pnpm run role:refusal` against Claude Code
  * 2.1.332 showed the default to hold its own temporary folder
  * `/tmp/claude-<uid>`, the session's folder, and the git folder of the
@@ -168,9 +169,9 @@ function sandboxOf(places: RoleLaunch["sandbox"], scratch: string | null): unkno
     // A sandboxed command still reaches the adapter as a request, so the daemon's grant answers it.
     autoAllowBashIfSandboxed: false,
     // A command reads no file of `denyRead`: the daemon's run folder, whose `daemon.json` names the port and the token a client reaches the
-    // daemon with on the loopback and has it act outside the sandbox, and the places where the person's credentials stand. `allowRead`
-    // wins over it, and gives back the session's scratch folder, the shell snapshots each command starts from, and the session's worktree
-    // and git folder where a refused place holds them.
+    // daemon with on the loopback and has it act outside the sandbox, the places where the person's credentials stand, and each `.env` file
+    // but the session's own. `allowRead` wins over it, and gives back the session's scratch folder, its own `.env` files, the shell
+    // snapshots each command starts from, and the session's worktree and git folder where a refused place holds them.
     filesystem: { allowWrite: places.allowWrite, denyWrite: places.denyWrite, denyRead: places.denyRead, allowRead: places.allowRead },
     // No domain is allowed, and a host is refused with no request; a local server a test starts is reached on the loopback. A command
     // binds and reaches a Unix socket in the session's scratch folder alone, so the daemon's `hooks.sock` and `turns.sock` in the run
@@ -641,10 +642,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * and the file are the user's alone, as the daemon's other files are. The
    * session's commands write where `commands` lets them, and are refused the
    * bundle's folder beside what `commands` refuses. They read no file of the
-   * folders `commands` names unread, but of the scratch folder and of what
-   * `start` gives back once it knows the session's config folder, where it
-   * also adds to the refused ones the places the login shell moves and Claude
-   * Code's own (`claude-login-places.ts#commandReads`).
+   * folders `commands` names unread, but of the scratch folder, of what
+   * `commands` has them read again and of what `start` gives back once it
+   * knows the session's config folder, where it also adds to the refused
+   * ones the places the login shell moves and Claude Code's own (`claude-login-places.ts#commandReads`).
    */
   const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"], resume: string | undefined): RoleLaunch & { rules: string | null } => {
     if (!commands) throw new Error("the Claude adapter launches a role only with the places its commands may write, and was given none");
@@ -656,7 +657,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
     mkdirSync(rulesDir, { recursive: true, mode: 0o700 });
     const rulesFile = join(rulesDir, sessionRulesFileName(role, text));
     writeWholeFile(rulesFile, text);
-    return { rules, bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null, ...(budgetUsd === undefined ? {} : { budgetUsd }), ...(resume === undefined ? {} : { resume }) };
+    return { rules, bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: [...(scratch === undefined ? [] : [scratch]), ...commands.again] }, scratch: scratch ?? null, ...(budgetUsd === undefined ? {} : { budgetUsd }), ...(resume === undefined ? {} : { resume }) };
   };
 
   // The folder the login shell names, which a pane's `claude` reads, and `.claude` of the home where it names none, as Claude Code itself reads it.

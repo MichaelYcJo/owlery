@@ -33,6 +33,9 @@ describe("headless sessions", () => {
     vi.unstubAllEnvs();
   });
 
+  /** The places the first session's commands read nothing of, but for the patterns of the `.env` files. */
+  const placesOf = (adapter: ReturnType<typeof fakeAdapter>): string[] => (adapter.starts[0]?.commands?.unread ?? []).filter((place) => !place.includes("**"));
+
   type Headless = Extract<ServerMessage, { type: "headless" }>;
 
   it("starts no session at a message of a client: a client that sends what a window of an earlier build sent to start one is refused as a request the daemon does not know, and the daemon lists no session", async () => {
@@ -228,7 +231,7 @@ describe("headless sessions", () => {
     expect(seen.started).toEqual([expect.objectContaining({ prompt: withScratch("Where am I?", seen.started[0]?.scratch ?? ""), cwd: workItem.worktree, role: PROOFER })]);
   });
 
-  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less the places that decide what git runs, and a new scratch folder of its own, a framer, a proofer, an inspector and a settler a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder, and none of the places of the person's credentials under the home, each by its real path, with the worktree and the git folder named as the session's own (scenarios 1 to 4 of #127, scenario 4 of #310, C1 and C4 of #285)", async () => {
+  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less the places that decide what git runs, and a new scratch folder of its own, a framer, a proofer, an inspector and a settler a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder, none of the places of the person's credentials under the home, each by its real path, and no `.env` file but its own, with the worktree and the git folder named as the session's own (scenarios 1 to 4 of #127, scenario 4 of #310, C1 and C4 of #285, S9 of #2011)", async () => {
     // The run folder is reached through a link the case makes, so its path is not its real one, whatever `TMPDIR` the suite runs with.
     const runs = realpathSync(mkdtempSync(join(tmpdir(), "owlery-scratch-run-")));
     cleanups.push(() => removeFolder(runs));
@@ -250,7 +253,10 @@ describe("headless sessions", () => {
     expect(worktree).not.toBe(workItem.worktree);
     const common = realpathSync(join(repo, ".git"));
     const home = join(realpathSync(roots), "home");
-    const unread = [realpathSync(runDir), ...CREDENTIAL_PLACES.map((place) => (place === ".aws" ? join(realpathSync(roots), "aws") : join(home, place)))];
+    // The `.env` files under the home, in the folder of worktrees and in the main checkout are refused, and those of the worktree and of the session's scratch folder read again (S9 of #2011).
+    const env = (folder: string): string[] => [`${folder}/**/.env`, `${folder}/**/.env.*`];
+    const unread = [realpathSync(runDir), ...CREDENTIAL_PLACES.map((place) => (place === ".aws" ? join(realpathSync(roots), "aws") : join(home, place))), ...[home, join(realpathSync(roots), "roots"), realpathSync(repo)].flatMap(env)];
+    const again = (...scratch: string[]): string[] => [worktree, ...scratch].flatMap((folder) => [...env(folder), ...env(folder).map((file) => `${file}/**/*`)]);
     const own = [worktree, common];
     // Which places a crafter is refused is `role-grants.test.ts`'s; here, that they are those of this worktree, of its own git directory and of the repository's git folder.
     const directory = realpathSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-dir").trim());
@@ -275,14 +281,14 @@ describe("headless sessions", () => {
     expect(basename(crafters)).toMatch(/^4-[A-Za-z0-9]{6}$/u);
     expect(basename(inspectors)).toMatch(/^5-[A-Za-z0-9]{6}$/u);
     expect(basename(settlers)).toMatch(/^7-[A-Za-z0-9]{6}$/u);
-    expect(byPair.get("framer at frame")).toEqual({ prompt: withScratch("Q", framers), cwd: workItem.worktree, role: { role: "framer", stage: "frame" }, commands: { write: [framers], refuse: [worktree, common], unread, own }, scratch: framers });
-    expect(byPair.get("crafter at build")).toEqual({ prompt: withScratch("Q", builders, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "build" }, commands: { write: [worktree, common, builders], refuse: control, unread, own }, scratch: builders });
-    expect(byPair.get("proofer at round")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread, own }, scratch: proofers });
-    expect(byPair.get("crafter at fix-pass")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: control, unread, own }, scratch: crafters });
-    expect(byPair.get("inspector at inspection")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread, own }, scratch: inspectors });
-    expect(byPair.get("orchestrator at judgment")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread, own } });
+    expect(byPair.get("framer at frame")).toEqual({ prompt: withScratch("Q", framers), cwd: workItem.worktree, role: { role: "framer", stage: "frame" }, commands: { write: [framers], refuse: [worktree, common], unread, again: again(framers), own }, scratch: framers });
+    expect(byPair.get("crafter at build")).toEqual({ prompt: withScratch("Q", builders, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "build" }, commands: { write: [worktree, common, builders], refuse: control, unread, again: again(builders), own }, scratch: builders });
+    expect(byPair.get("proofer at round")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread, again: again(proofers), own }, scratch: proofers });
+    expect(byPair.get("crafter at fix-pass")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: control, unread, again: again(crafters), own }, scratch: crafters });
+    expect(byPair.get("inspector at inspection")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread, again: again(inspectors), own }, scratch: inspectors });
+    expect(byPair.get("orchestrator at judgment")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread, again: again(), own } });
     // The settler edits the documents through its tools, and its commands write in its scratch folder alone.
-    expect(byPair.get("settler at settle")).toEqual({ prompt: withScratch("Q", settlers), cwd: workItem.worktree, role: { role: "settler", stage: "settle" }, commands: { write: [settlers], refuse: [worktree, common], unread, own }, scratch: settlers });
+    expect(byPair.get("settler at settle")).toEqual({ prompt: withScratch("Q", settlers), cwd: workItem.worktree, role: { role: "settler", stage: "settle" }, commands: { write: [settlers], refuse: [worktree, common], unread, again: again(settlers), own }, scratch: settlers });
     // A scratch folder for each session that writes in one, and for none other, each empty.
     expect(readdirSync(scratches).sort()).toEqual([basename(framers), basename(builders), basename(proofers), basename(crafters), basename(inspectors), basename(settlers)].sort());
     for (const folder of [framers, builders, proofers, crafters, inspectors, settlers]) {
@@ -297,7 +303,7 @@ describe("headless sessions", () => {
     const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter, homeFolder });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.state === "finished");
-    expect(adapter.starts[0]?.commands?.unread).toEqual(CREDENTIAL_PLACES.map((place) => join(homeFolder, place)));
+    expect(placesOf(adapter)).toEqual(CREDENTIAL_PLACES.map((place) => join(homeFolder, place)));
   });
 
   it("names what a name of the daemon's environment moves among what a session's commands read nothing of: Codex's sign-in file in the folder `CODEX_HOME` names, and the history `HISTFILE` names (H1 of #285, S4 of #2011)", async () => {
@@ -308,7 +314,7 @@ describe("headless sessions", () => {
     const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.state === "finished");
-    expect(adapter.starts[0]?.commands?.unread.slice(CREDENTIAL_PLACES.length)).toEqual([join(codex, "history"), join(codex, "auth.json")]);
+    expect(placesOf(adapter).slice(CREDENTIAL_PLACES.length)).toEqual([join(codex, "history"), join(codex, "auth.json")]);
   });
 
   it("names the folder of each account the daemon keeps among what a session's commands read nothing of, by its real path, the session's own account's and another's alike (H1 of #285)", async () => {
@@ -324,7 +330,7 @@ describe("headless sessions", () => {
     await c.message("done", (m) => m.requestId === 2);
     await d.startRoleSession(workItem.id, "Q", PROOFER, 1);
     await c.message("headless", (m) => m.headless.state === "finished");
-    expect(adapter.starts[0]?.commands?.unread.slice(CREDENTIAL_PLACES.length)).toEqual([join(folders, "work"), join(folders, "other")]);
+    expect(placesOf(adapter).slice(CREDENTIAL_PLACES.length)).toEqual([join(folders, "work"), join(folders, "other")]);
   });
 
   it("ends the prompt a framer's, a proofer's, a crafter's and an inspector's session give the adapter with one paragraph that names the session's scratch folder, says by the grant's place what goes there, that the system refuses a framer's, a proofer's and an inspector's write to the worktree, that a command binds a Unix socket in that folder alone and runs a test that binds one with `TMPDIR` quoted to it, and that the folder goes once the process has ended; the orchestrator's prompt holds none, and every session lists the prompt it was started with (scenario 7 of #127, scenarios 4 and 5 of #310)", async () => {

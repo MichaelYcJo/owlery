@@ -50,8 +50,8 @@ describe("the Claude adapter's role launch", () => {
     return args[args.indexOf("--append-system-prompt-file") + 1] ?? "";
   };
 
-  /** The places a case's role launch is given for its commands, where they are not what it tests: the folder alone, nothing refused or unread, and no folder of its own. */
-  const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [], own: [] });
+  /** The places a case's role launch is given for its commands, where they are not what it tests: the folder alone, nothing refused, unread or read again, and no folder of its own. */
+  const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [], again: [], own: [] });
 
   /** The reads a launch adds for Claude Code's own places where the home is `folder`, the shell names no config folder and the session is given no account: `.claude.json` and `.claude` of the home, less its shell snapshots. */
   const ownReads = (folder: string) => ({ denyRead: [join(folder, ".claude.json"), join(folder, ".claude")], allowRead: [join(folder, ".claude", "shell-snapshots")] });
@@ -193,17 +193,19 @@ describe("the Claude adapter's role launch", () => {
     }
   });
 
-  it("bounds each role's commands to the places it was given: they write where `write` names, are refused what `refuse` names and the bundle's folder, read nothing of what `unread` names nor of Claude Code's own places, `.claude.json` and `.claude` of the home and an account's folder, but of the scratch folder, of each config folder's `shell-snapshots` and of a git folder a refused place holds (C1 and C4 of #285), and a scratch folder is added after the bundle's (scenarios 1 to 3 of #127); they bind and reach a Unix socket in the scratch folder alone, where the session has one, and no key opens a terminal device or runs a command outside the sandbox (scenarios 2 and 3 of #310)", async () => {
-    const unread = ["/run", "/home/.ssh"];
+  it("bounds each role's commands to the places it was given: they write where `write` names, are refused what `refuse` names and the bundle's folder, read nothing of what `unread` names nor of Claude Code's own places, `.claude.json` and `.claude` of the home and an account's folder, but of the scratch folder, of what `again` names, of each config folder's `shell-snapshots` and of a git folder a refused place holds (C1 and C4 of #285, S9 of #2011), and a scratch folder is added after the bundle's (scenarios 1 to 3 of #127); they bind and reach a Unix socket in the scratch folder alone, where the session has one, and no key opens a terminal device or runs a command outside the sandbox (scenarios 2 and 3 of #310)", async () => {
+    const unread = ["/run", "/home/.ssh", "/home/**/.env"];
+    // The session's own `.env` files, which the daemon names in the sandbox's patterns.
+    const again = ["/w/tree/**/.env"];
     // The worktree stands in no refused place, and the repository's git folder in one.
     const own = ["/w/tree", "/home/.ssh/repo/.git"];
     const given = {
-      framer: { commands: { write: ["/run/scratch/4"], refuse: ["/w/tree", "/repo/.git"], unread, own }, scratch: "/run/scratch/4" },
-      crafter: { commands: { write: ["/w/tree", "/repo/.git", "/run/scratch/3"], refuse: ["/repo/.git/hooks", "/repo/.git/config"], unread, own }, scratch: "/run/scratch/3", account: true },
-      proofer: { commands: { write: ["/run/scratch/1"], refuse: ["/w/tree"], unread, own }, scratch: "/run/scratch/1", account: true },
-      inspector: { commands: { write: ["/run/scratch/2"], refuse: ["/w/tree"], unread, own }, scratch: "/run/scratch/2" },
-      orchestrator: { commands: { write: [], refuse: ["/w/tree"], unread, own } },
-      settler: { commands: { write: ["/run/scratch/5"], refuse: ["/w/tree", "/repo/.git"], unread, own }, scratch: "/run/scratch/5" },
+      framer: { commands: { write: ["/run/scratch/4"], refuse: ["/w/tree", "/repo/.git"], unread, again, own }, scratch: "/run/scratch/4" },
+      crafter: { commands: { write: ["/w/tree", "/repo/.git", "/run/scratch/3"], refuse: ["/repo/.git/hooks", "/repo/.git/config"], unread, again, own }, scratch: "/run/scratch/3", account: true },
+      proofer: { commands: { write: ["/run/scratch/1"], refuse: ["/w/tree"], unread, again, own }, scratch: "/run/scratch/1", account: true },
+      inspector: { commands: { write: ["/run/scratch/2"], refuse: ["/w/tree"], unread, again, own }, scratch: "/run/scratch/2" },
+      orchestrator: { commands: { write: [], refuse: ["/w/tree"], unread, again, own } },
+      settler: { commands: { write: ["/run/scratch/5"], refuse: ["/w/tree", "/repo/.git"], unread, again, own }, scratch: "/run/scratch/5" },
     };
     for (const pair of ROLE_STAGES) {
       const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
@@ -225,7 +227,7 @@ describe("the Claude adapter's role launch", () => {
         failIfUnavailable: true,
         allowUnsandboxedCommands: false,
         autoAllowBashIfSandboxed: false,
-        filesystem: { allowWrite: bound.commands.write, denyWrite: [...bound.commands.refuse, bundleDir], denyRead: [...bound.commands.unread, ...ownReads(folder).denyRead, ...(accountDir === undefined ? [] : [accountDir])], allowRead: [...(bound.scratch === undefined ? [] : [bound.scratch]), ...ownReads(folder).allowRead, ...(accountDir === undefined ? [] : [join(accountDir, "shell-snapshots")]), "/home/.ssh/repo/.git"] },
+        filesystem: { allowWrite: bound.commands.write, denyWrite: [...bound.commands.refuse, bundleDir], denyRead: [...bound.commands.unread, ...ownReads(folder).denyRead, ...(accountDir === undefined ? [] : [accountDir])], allowRead: [...(bound.scratch === undefined ? [] : [bound.scratch]), ...bound.commands.again, ...ownReads(folder).allowRead, ...(accountDir === undefined ? [] : [join(accountDir, "shell-snapshots")]), "/home/.ssh/repo/.git"] },
         network: { strictAllowlist: true, allowedDomains: [], allowLocalBinding: true, ...(bound.scratch === undefined ? {} : { allowUnixSockets: [bound.scratch] }) },
       });
       expect(args.slice(args.indexOf("--add-dir")), pair.role).toEqual(["--add-dir", folder, bundleDir, ...(bound.scratch === undefined ? [] : [bound.scratch])]);
@@ -261,7 +263,7 @@ describe("the Claude adapter's role launch", () => {
     const shell = script(folder, "shell-with-names", [`printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=\\n' '${join(folder, "cli")}' '/usr/bin:/bin'`, ...Object.entries(names).map(([name, value]) => `echo '__owlery_env_${name}=${value}'`)].join("\n"));
     const given = [join(folder, "daemon", "auth.json"), join(folder, "both")];
     const own = [join(folder, "keys", "w"), join(folder, "repo", ".git")];
-    await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir }), folder, PROOFER, { commands: { write: [folder], refuse: [], unread: given, own } });
+    await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir }), folder, PROOFER, { commands: { write: [folder], refuse: [], unread: given, again: [], own } });
     const { denyRead, allowRead } = readsOf(folder);
     expect(denyRead).toEqual([...given, join(folder, "keys"), join(folder, "k"), join(folder, "shell", "auth.json"), ...ownReads(folder).denyRead]);
     expect(allowRead).toEqual([...ownReads(folder).allowRead, own[0]]);

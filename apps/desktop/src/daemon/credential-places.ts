@@ -9,7 +9,10 @@
 // the names by which a person moves such a place, read from the daemon's
 // environment and from the person's login shell. Both are a sample of where a
 // login can stand, and a login kept anywhere else stays readable to a command.
-// The roles' subject gives the list and what the daemon's environment moves to
+// The module also names the `.env` files a session's commands are refused, in
+// whatever folder of the home or of Owlery's they stand, and the session's own
+// ones, which they read (`envReads`).
+// The roles' subject gives all of these but what the login shell moves to
 // each launch beside the run folder
 // (`daemon-role-sessions.ts#RoleSessionsSubject.commandsOf`), and the adapter
 // adds what the login shell moves (`adapters/claude.ts#claudeAdapter`).
@@ -18,6 +21,7 @@
 import { realpathSync } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, sep } from "node:path";
+import { isEnvFile } from "./commit-reads";
 
 /** The places, each a path under the person's home, whether or not it stands there. */
 export const CREDENTIAL_PLACES: readonly string[] = [
@@ -53,8 +57,9 @@ export const CREDENTIAL_PLACES: readonly string[] = [
   ".gem/credentials",
   ".composer/auth.json",
   ".config/composer/auth.json",
-  // The logins of GitLab's CLI, of a container registry as Podman keeps it, and of PostgreSQL's servers.
+  // The logins of GitLab's CLI, which on macOS keeps them in the second folder where the first holds no file (its configuration reference, read 2026-12-27), of a container registry as Podman keeps it, and of PostgreSQL's servers.
   ".config/glab-cli",
+  "Library/Application Support/glab-cli",
   ".config/containers/auth.json",
   ".pgpass",
   // The shells' histories, which hold each token or password a person typed on a command line.
@@ -79,6 +84,8 @@ export const CREDENTIAL_NAMES: Readonly<Record<string, "itself" | "each" | reado
   NPM_CONFIG_USERCONFIG: "itself",
   npm_config_userconfig: "itself",
   GH_CONFIG_DIR: "itself",
+  GLAB_CONFIG_DIR: "itself",
+  REGISTRY_AUTH_FILE: "itself",
   NETRC: "itself",
   TF_CLI_CONFIG_FILE: "itself",
   PGPASSFILE: "itself",
@@ -148,4 +155,40 @@ export function credentialPlaces(home: string, env: NodeJS.ProcessEnv): string[]
 /** Those of `folders` that one of `places` holds or is, each path a real one: a launch that refuses the reads in `places` gives these back. */
 export function heldIn(places: readonly string[], folders: readonly string[]): string[] {
   return folders.filter((folder) => places.some((place) => holds(place, folder)));
+}
+
+/** The folders a session's `.env` files are its own in, each a real path: its worktree and its scratch folder, or null where it has none; and its repository's git folder. */
+export interface OwnFolders {
+  worktree: string;
+  gitFolder: string;
+  scratch: string | null;
+}
+
+/**
+ * The `.env` files a session's commands read nothing of (`unread`), and those
+ * they read again (`again`), as the patterns the sandbox takes: a file whose
+ * name `commit-reads.ts#isEnvFile` takes, at any depth, and a folder so named
+ * with all it holds. Refused are those under the home and in each of `kept`,
+ * the folders Owlery keeps, so one that is not yet made is refused too, and
+ * read again are those of the session's own worktree and scratch folder,
+ * wherever these stand. The files themselves are read again, since Claude
+ * Code's sandbox lets a refused pattern win over a folder that is read again.
+ * Of a folder so named, the pattern that reads the folder again leaves what
+ * it holds refused, so a second one names that. A folder of `kept` that
+ * another of them or the home holds is not named. Where the worktree or the
+ * git folder itself stands in a folder so named, it is read again whole, as
+ * no command of the session would run otherwise.
+ */
+export function envReads(home: string, kept: readonly string[], own: OwnFolders): { unread: string[]; again: string[] } {
+  const all = [...new Set([realPlace(home, home), ...kept.map((folder) => realPlace(folder))])];
+  const folders = all.filter((folder) => !all.some((other) => other !== folder && holds(other, folder)));
+  const files = (folder: string): string[] => [join(folder, "**", ".env"), join(folder, "**", ".env.*")];
+  const inside = (path: string): boolean => folders.some((folder) => holds(folder, path) && path.slice(folder.length).split(sep).some(isEnvFile));
+  return {
+    unread: folders.flatMap(files),
+    again: [
+      ...[own.worktree, ...(own.scratch === null ? [] : [own.scratch])].flatMap((folder) => [...files(folder), ...files(folder).map((file) => join(file, "**", "*"))]),
+      ...[own.worktree, own.gitFolder].filter(inside),
+    ],
+  };
 }
