@@ -22,7 +22,7 @@ import { stepOwed } from "../src/daemon/chain/step";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { type NewStageQuestion, withDecision, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
-import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
+import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closedRecord, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -566,6 +566,24 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     const kept = await reviewed();
     const read = await owed(kept.place);
     expect((await fixPassStage(kept.place, read.standing, read.step, baseAt(kept.main), NO_LISTING)).prompt.shown).not.toContain(REWRITTEN);
+  });
+
+  it("gives a later part's fix pass the findings at a chain's second finding where only the part before it was settled (#2010)", async () => {
+    const on = await reviewed((target) => closedRecord(1, `${target} against main`, { 1: "rejected" }));
+    const settled = [{ finding: 1, settles: "reject" as const, grounds: "The code says it does not hold." }];
+    write(on.repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "route", decided: settlementDecided(1, settled), grounds: settlementGrounds(1, settled), by: "orchestrator" }));
+    const first = commitAll(on.repo, "chore: record the orchestrator's judgment after round 1");
+    write(on.repo, `${DIRECTORY}/trail/rounds/round-2.md`, linedRecord(HEADING(2), `${first}, fixes ${on.target}..${first}`, [1], { lines: { 1: "reopens: round-1#1" } }));
+    commitAll(on.repo, "chore: record review round 2");
+    const shown = async (): Promise<string> => {
+      const read = await owed(on.place);
+      expect(read.step).toMatchObject({ round: 2, open: [1] });
+      return (await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown;
+    };
+    expect(await shown()).not.toContain("second finding");
+    // The base comes to hold round 1, as the merge of the part before leaves it.
+    git(on.repo, "branch", "--force", "main", first);
+    expect(await shown()).toContain("\n- The open findings at a chain's second finding,");
   });
 
   it("gives the fix pass the findings at a chain's second finding where no settlement stands, and none once the orchestrator's settlement of the round stands (scenario 22)", async () => {

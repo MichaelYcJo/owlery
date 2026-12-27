@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { type FailureStanding, type Standing, ROUNDS_CEILING, stepOwed } from "../src/daemon/chain/step";
 import { afterFailure, failedAlone, gateAt, handsOver, heldCases, newestFailureOf, nextFailure, rejectedAt } from "../src/daemon/chain/failed-gate";
 import type { FailureClose } from "../src/daemon/gate-failure-record";
+import { gateFailedSays } from "../src/daemon/gate-stage";
 import { closedRecord, round } from "./chain-roles";
 import { A, B, DIRECTORY } from "./chain-work-item";
 
@@ -144,6 +145,14 @@ describe("what the chain does after a check failed", () => {
     expect(afterFailure(ran("FAIL greets"), { ...NOTHING, failures: [failure(1, { holds: false })] }, at(2))).toEqual({ is: "stops", why: { is: "moved", failure: failure(1, { holds: false }) } });
     // A passed run newer than a rejected record answers it, and the failure is handed over again.
     expect(afterFailure(ran("FAIL greets"), { ...NOTHING, failures: [failure(1, { close: REJECTED, passedSince: true })] }, at(2))).toEqual({ is: "hands over", failure: 2 });
+  });
+
+  it("hands a failure over in a later part's rounds past the number of the ceiling, and stops at the part's own, naming it by the round it falls on (S16 of #2010)", () => {
+    const later = (round: number) => ({ ...at(round), ceiling: 4 + ROUNDS_CEILING });
+    expect(afterFailure(ran("FAIL greets"), NOTHING, later(9))).toEqual({ is: "hands over", failure: 1 });
+    const stopped = afterFailure(ran("FAIL greets"), NOTHING, later(10));
+    expect(stopped).toEqual({ is: "stops", why: { is: "ceiling", round: 10, ceiling: 10 } });
+    if (stopped.is === "stops") expect(gateFailedSays("broad gate", "the command exited with code 1", stopped.why)).toBe("The broad gate failed: the command exited with code 1, and round 10 is at the ceiling of rounds, 10, or past it, so no fix pass is handed the failure.");
   });
 
   it("owes the pass on the open record that holds at the head after the run that stood in for its lost output, and writes no second record (S7 of #147)", () => {

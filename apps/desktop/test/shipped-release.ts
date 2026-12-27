@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { git } from "./repositories";
 
 /** How GitHub merges a pull request. */
-export type MergeMethod = "merge" | "squash" | "rebase";
+type MergeMethod = "merge" | "squash" | "rebase";
 export const METHODS: readonly MergeMethod[] = ["merge", "squash", "rebase"];
 
 const T = "agentory/threads";

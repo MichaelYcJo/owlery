@@ -293,10 +293,11 @@ export function judgedAct(judged: { route: OrchestratorRoute["route"]; asked: bo
  */
 export type FixPassAct = { is: "weighing" } | { is: "judgment"; judged: number } | { is: "chained" } | { is: "settlement" } | { is: "fold" } | { is: "reframe"; fold: Fold } | { is: "stops"; says: string } | { is: "pass"; second: boolean };
 
-/** The run's state the act at the step `fix-pass` reads: the round this run's judgment of convergence was answered yes after, or null, and whether the step is the first of a start a person made. */
+/** The run's state the act at the step `fix-pass` reads: the round this run's judgment of convergence was answered yes after, or null, whether the step is the first of a start a person made, and the last round an earlier part of the work item ran, 0 where none did (`chain/part-bounds.ts#RoundBounds`). */
 export interface PassRun {
   judged: number | null;
   first: boolean;
+  earlier: number;
 }
 
 /**
@@ -311,7 +312,7 @@ export interface PassRun {
  * only for its own round.
  */
 export function fixPassAct(step: Extract<Step, { is: "fix-pass" }>, stages: readonly ChainStage[], ceiling: number, run: PassRun, standing: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "shoulds" | "weighings" | "atThird">): FixPassAct {
-  const gate = gateBefore(step, stages, ceiling, { judged: run.judged === step.round, first: run.first, settles: true }, standing);
+  const gate = gateBefore(step, stages, ceiling, { judged: run.judged === step.round, first: run.first, settles: true, earlier: run.earlier }, standing);
   if (gate === "judgment") return { is: "judgment", judged: step.round };
   if (gate === "weighing" || gate === "chained" || gate === "settlement" || gate === "fold") return { is: gate };
   if (gate === "reframe") {

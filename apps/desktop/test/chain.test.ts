@@ -465,8 +465,8 @@ describe("the step a chain owes", () => {
 describe("what a chain does before a fix pass", () => {
   const stage = (kind: ChainStage["kind"], round: number, state: ChainStage["state"] = "finished"): ChainStage => ({ kind, round, state, failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
   /** A run of the daemon's chain, which settles, and one of the chain command in a pane, which does not and whose session judges convergence itself. */
-  const RUN = { judged: false, first: false, settles: true };
-  const PANE = { judged: true, first: false, settles: false };
+  const RUN = { judged: false, first: false, settles: true, earlier: 0 };
+  const PANE = { judged: true, first: false, settles: false, earlier: 0 };
   /** The records of a work item the routing names no framer of, with no judgment, settlement or fold. */
   const RECORDS: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [] };
   const settlement = (round: number): Settlement => ({ id: 4, round, settled: [{ finding: 1, settles: "fix", grounds: "The code says so." }] });
@@ -789,7 +789,7 @@ describe("a fix pass after a settlement (#538, with S17)", () => {
 
 describe("a hand resolution after a settlement (#538 scenario 19, with #536's H3)", () => {
   const stage = (kind: ChainStage["kind"], round: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
-  const RUN = { judged: false, first: false, settles: true };
+  const RUN = { judged: false, first: false, settles: true, earlier: 0 };
   const EDITED = { merge: B, paths: ["src/a.ts"], why: null };
   const UNREAD = { merge: B, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" };
   /** The records of round `at` after its settlement closed every open finding `deferred`, as the settlement of a round past the ceiling leaves them. */

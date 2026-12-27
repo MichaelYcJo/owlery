@@ -17,9 +17,10 @@ import { readDecisionRecord, withQuestion } from "../src/daemon/decision-record-
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
 import { builds, framedForBuild, planOf, askBlock, closesBlock, type CrafterWork, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, givenWeighing, judges, linedRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock, REVIEW_ALONE } from "./chain-roles";
-import { stageWorld, standing } from "./chain-run";
+import { GATE_GIVEN, stageWorld, standing } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, WORLD_BOUND, refuseOnce, status, write } from "./chain-work-item";
 import { keepsNoCommit } from "./cut-stages";
+import { openLaterPart } from "./later-part";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
@@ -31,6 +32,8 @@ afterEach(async () => {
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
 const gatedWork = world(() => stageWorld("gated"));
+/** The same work item with its build alone, whose broad gate runs the command a case gives. */
+const givenBuilt = world(() => stageWorld("built", ["Cleared work"], { gate: GATE_GIVEN }));
 
 /** The grounds with the blob a settlement's or a weighing's opening names put as `<id>`. */
 const unnamed = (grounds: string): string => grounds.replace(/^(On round [0-9]+'s record at blob) [0-9a-f]{12}: /u, "$1 <id>: ");
@@ -292,6 +295,22 @@ describe("a work item's chain", () => {
       expect(commits[settled]).toEqual({ subject: "chore: record the orchestrator's judgment after round 3", body: TRAILER, paths: [DECISIONS, `${DIRECTORY}/trail/rounds/round-3.md`] });
       expect(commits[settled + 1]?.subject).toBe("chore: record the broad gate's run");
       expect(status(a.worktree)).toEqual([]);
+    });
+
+    it("counts the rounds of a later part alone toward its ceiling: after the two rounds of the part before it, whose last a settlement ended, round 3 is judged and is settled for the answer no alone, round 4 is settled as the ceiling, and a check that fails after round 5 stops at a ceiling of 4 (S15 to S17 of #2010)", async () => {
+      const orchestrator = (prompt: string): string => (givenSettlement(prompt) === null ? convergenceBlock("no", "Round 3 found what the first part's round found.") : settlementBlock(1, "fix", "The code shows it."));
+      const { adapter, started } = noted(roles({ proofer: findsUntil(4), orchestrator }));
+      const { c, workItems, made } = await standing(cleanups, ["Cleared work"], { world: givenBuilt, gateCommand: "exit 1", roleAdapter: adapter, roundsCeiling: 2 });
+      const a = workItems[0]!;
+      openLaterPart(made.repo, a);
+      expect(await c.startChain(a.id)).toBe("done");
+      const chain = await c.chain(a.id, "stopped");
+      expect(stagesOf(chain)).toEqual([["round", 3, "finished"], ["judgment", 3, "finished"], ["judgment", 3, "finished"], ["fix-pass", 3, "finished"], ["round", 4, "finished"], ["judgment", 4, "finished"], ["fix-pass", 4, "finished"], ["round", 5, "finished"], ["gate", 5, "failed"]]);
+      expect(started.map(({ prompt }) => givenSettlement(prompt)?.round ?? null)).toEqual([null, null, 3, null, null, 4, null, null]);
+      expect(started[2]?.prompt).not.toContain("A settlement stands after an earlier round");
+      expect(givenSettlement(started[5]?.prompt ?? "")).toEqual({ round: 4, open: [1], offered: ["fix", "reject", "defer"] });
+      expect(started[5]?.prompt).toContain("\nRound 4 is the ceiling of rounds, 4, so the rounds end in your settlement of its open findings:");
+      expect(chain.says).toBe("The broad gate failed: the command exited with code 1, and round 5 is at the ceiling of rounds, 4, or past it, so no fix pass is handed the failure.");
     });
 
     it("has a crafter's two questions ruled on once the pass's record is committed: the one decided is a decision by orchestrator and the one whose answer leaves the machine a step left by orchestrator, both committed in the ruling's commit, and the chain goes on with no person's word to the fix pass on the same record (#55, Scope items 9 and 11, scenario 8)", async () => {
