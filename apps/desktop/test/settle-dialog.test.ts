@@ -41,10 +41,13 @@ const GAPS_ROW = "row 1 of gaps.md is open at line 5; item: The run on GitHub's 
 const OLD_GAPS = ["# Closing memo: t", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| closed The screenshot run | seen |", ""].join("\n");
 /** The row that keeps the directory for that memo, as the dialog shows it. */
 const OLD_ROW = "gaps.md is in the closing memo's form before this one, whose table's head `| Item | Who must answer |` stands at line 5: each row is rewritten as an `aicd` block of the closing memo's form; the directory goes at the settle after a commit that mends gaps.md, once no other row keeps it, or in a commit that removes the directory";
-/** A directory whose record holds one step that files an issue, and the row that keeps it, as the dialog shows it. */
+/** A directory whose record holds two steps that file an issue, and the row each keeps it by, as the dialog shows them. */
 const STEPPED = "agentory/threads/3-z";
-const STEP_ROW = "Line 3: step 1, which files an issue, is not marked taken; does: File an issue for a finding outside this work: The archive loses a line.";
-const STEP_RECORD = ["# Decisions and questions", "", `${F}aicd`, "step: 1", "does: File an issue for a finding outside this work: The archive loses a line.", "how: File it on GitHub.", "grounds: Owlery sorted it to an issue.", "by: proofer", "state: left", F, ""].join("\n");
+const DOES = "File an issue for a finding outside this work: The archive loses a line.";
+const stepRow = (id: number, line: number): string => `Line ${String(line)}: step ${String(id)}, which files an issue, is not marked taken; does: ${DOES}`;
+const STEP_ROWS = [stepRow(1, 3), stepRow(2, 12)] as const;
+/** The record with the state of each step. */
+const stepRecord = (...states: string[]): string => ["# Decisions and questions", "", ...states.flatMap((state, at) => [`${F}aicd`, `step: ${String(at + 1)}`, `does: ${DOES}`, "how: File it on GitHub.", "grounds: Owlery sorted it to an issue.", "by: proofer", `state: ${state}`, F, ""])].join("\n");
 /** The part of the dialog that lists the directories the commit keeps, as `parts` reads it. */
 const KEEPS = ["Keeps", OLD, OLD_ROW, OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", "Line 10: decision 1 is reversed; decided: No framer.; reversal: Frame it first.", GAPS_ROW];
 /** A record of an open question, at line 3 after its head of two lines, and a decision a person reversed. */
@@ -145,35 +148,52 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     }
   });
 
-  it("marks a step taken from the row that keeps its directory, in one commit, says so and reads the plan again, which removes the directory; and Settle then takes it out, with no worktree of the work item on the machine (#2023, S1, S2)", async () => {
-    write(`${STEPPED}/decisions.md`, STEP_RECORD);
+  it("marks each step taken from the row that keeps its directory, in one commit each, says so in the dialog and reads the plan again, or in the status line where the dialog closed meanwhile; and Settle then removes the directory, with no worktree of the work item on the machine (#2023, S1, S2)", async () => {
+    write(`${STEPPED}/decisions.md`, stepRecord("left", "left"));
     git(made.repo, "add", "agentory");
     git(made.repo, "commit", "--quiet", "-m", "chore: the records of a work with a step left");
     const before = git(made.repo, "rev-parse", "HEAD").trim();
     const drawn = (...expected: string[][]): string => `document.getElementById("settle-dialog").open && ${JSON.stringify(JSON.stringify(expected))} === JSON.stringify([...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll("h3, .path, .why, .says")].map((line) => line.textContent)))`;
-    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
-    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
-    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settle the records…").click()`);
-    await app.until(drawn(["Removes", NONE_REMOVED_SAYS], [...KEEPS, STEPPED, STEP_ROW]), "the plan that keeps the directory for its step");
-    const press = `#settle-parts button[data-directory="${STEPPED}"]`;
-    expect(await value(`(({ textContent, disabled }) => [textContent, disabled, document.getElementById("settle-submit").disabled])(document.querySelector(${JSON.stringify(press)}))`)).toEqual([MARKS_TAKEN, false, true]);
+    const opens = async (): Promise<void> => {
+      await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+      await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+      await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settle the records…").click()`);
+    };
+    await opens();
+    await app.until(drawn(["Removes", NONE_REMOVED_SAYS], [...KEEPS, STEPPED, ...STEP_ROWS]), "the plan that keeps the directory for its steps");
+    const press = (step: number): string => `#settle-parts button[data-directory="${STEPPED}"][data-step="${String(step)}"]`;
+    expect(await value(`(({ textContent, disabled }) => [textContent, disabled, document.getElementById("settle-submit").disabled])(document.querySelector(${JSON.stringify(press(1))}))`)).toEqual([MARKS_TAKEN, false, true]);
     // The hook holds the mark's commit until `go` stands again, so the dialog is read while it waits on the answer: every press but Close is off.
     rmSync(go);
     rmSync(mark);
     try {
-      await app.click(press);
+      await app.click(press(1));
       await until(() => existsSync(mark) || undefined, "the hook's run on the mark's commit");
-      expect(await value<boolean[]>(`[...document.querySelectorAll("#settle-dialog button")].map((button) => button.disabled || button.id === "settle-close")`)).toEqual([true, true, true, true]);
+      expect(await value<boolean[]>(`[...document.querySelectorAll("#settle-dialog button")].map((button) => button.disabled || button.id === "settle-close")`)).toEqual([true, true, true, true, true]);
     } finally {
       writeFileSync(go, "");
     }
-    await app.until(`${drawn(["Removes", STEPPED], KEEPS)} && !document.getElementById("settle-submit").disabled`, "the plan read again, which removes the directory");
+    await app.until(`${drawn(["Removes", NONE_REMOVED_SAYS], [...KEEPS, STEPPED, STEP_ROWS[1]])} && !document.querySelector(${JSON.stringify(press(2))}).disabled`, "the plan read again, which keeps the directory for its other step");
     expect([await text("settle-made"), await text("settle-error")]).toEqual([takenSays(STEPPED, 1, "main"), ""]);
-    // The press removed nothing.
-    expect([git(made.repo, "show", "--name-status", "--format=%s", "HEAD").trim(), readFileSync(join(made.repo, STEPPED, "decisions.md"), "utf8")]).toEqual([`chore: record at a settle that the person took step 1\n\nM\t${STEPPED}/decisions.md`, STEP_RECORD.replace("state: left", "state: taken")]);
+    expect([git(made.repo, "show", "--name-status", "--format=%s", "HEAD").trim(), readFileSync(join(made.repo, STEPPED, "decisions.md"), "utf8")]).toEqual([`chore: record at a settle that the person took step 1\n\nM\t${STEPPED}/decisions.md`, stepRecord("taken", "left")]);
+    rmSync(go);
+    rmSync(mark);
+    try {
+      await app.click(press(2));
+      await until(() => existsSync(mark) || undefined, "the hook's run on the second mark's commit");
+      await app.click("#settle-close");
+      await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed while the mark waits");
+    } finally {
+      writeFileSync(go, "");
+    }
+    await app.until(`document.getElementById("status").textContent.includes(${JSON.stringify(takenSays(STEPPED, 2, "main"))})`, "the end of the mark in the status line");
+    // The presses removed nothing.
+    expect(readFileSync(join(made.repo, STEPPED, "decisions.md"), "utf8")).toBe(stepRecord("taken", "taken"));
+    await opens();
+    await app.until(`${drawn(["Removes", STEPPED], KEEPS)} && !document.getElementById("settle-submit").disabled`, "the plan that removes the directory");
     await app.click("#settle-submit");
     await app.until(drawn(["Removes", NONE_REMOVED_SAYS], KEEPS), "the plan read again after the settle");
-    expect(git(made.repo, "log", "--format=%s", `${before}..HEAD`).trim().split("\n")).toEqual([SETTLE_SUBJECT, "chore: record at a settle that the person took step 1"]);
+    expect(git(made.repo, "log", "--format=%s", `${before}..HEAD`).trim().split("\n")).toEqual([SETTLE_SUBJECT, "chore: record at a settle that the person took step 2", "chore: record at a settle that the person took step 1"]);
     expect([existsSync(join(made.repo, STEPPED)), git(made.repo, "status", "--porcelain=v1", "--untracked-files=all"), git(made.repo, "worktree", "list", "--porcelain").match(/^worktree /gmu)?.length]).toEqual([false, "", 1]);
     await app.click("#settle-close");
     await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed");
