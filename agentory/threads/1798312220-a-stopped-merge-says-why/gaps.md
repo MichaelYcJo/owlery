@@ -23,11 +23,23 @@ answerer: the broad run: the files run in their place stand in trail/phases/phas
 state: open
 ```
 
+```aicd
+unverified: 4
+item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 3
+answerer: the broad run: the files run in their place stand in trail/phases/phase-3.md
+state: open
+```
+
 ## Not done
 
 - **An open pull request whose head never held a cleared inspection, with nothing at work.** Its line reads finished, with the sentence that no inspection is cleared at the head. A pane or a chain still ends it. `frame/design.md` *Cases left out* gives the route that takes no inspection to #2064.
 - **A release's close that has opened no pull request yet.** Its sentence stands in the dialog "Open a release" as before. No merge of the release has stopped there, and each work item says its own hold, so nothing is owed.
-- **A hold that begins after the daemon ended.** The daemon tells it at its first read after it starts again. #2049 holds the daemon's life where work waits.
+- **A hold that begins after the daemon ended.** The daemon that starts again tells nobody of what its first whole read finds, as with every notification, and the line waits. Where that read fails and a later one finds the hold, it is told. #2049 holds the daemon's life where work waits.
 - **What was told is not written to disk.** A daemon that starts takes the holds it finds stored as told. A hold that was told, stood away at the start and comes back after it is told once more. The four holds from before this work do the same.
 - **A body that Owlery cannot rewrite for an hour tells nobody.** The pull request says why in its own field, as before. H7 counts the reads that judge a merge, and a rewrite that fails is no such read.
-- **An inspection that git fails to read counts as none cleared.** The pull request then says that no inspection is cleared at the head, and that read counts as one that judged the merge. The reader of the inspection gives no failure of its own, and it served the merge so before this work.
+- **A stage of the chain that git fails to read can still read as a lapsed inspection.** Git's failure at `inspection.md` itself now fails the read of the merge. A name of a commit that git does not resolve while the record's other files are read still gives a lapsed inspection for that read, as before this work, and the next read puts it right.
+- **A merge queue that takes a pull request back and lets it go again at the same commit is told once.** The line waits again with no second notification, since the daemon tells a hold `queue` once for each head.
+- **A person's own push can put the line under "Needs you" for one read.** Where GitHub still names the older commit at that read, and Owlery did not send the new one, the hold is `head`. The next read ends it.
+- **A draft marked ready and read within seconds can meet the draft's own check.** Its `inspection` concluded neutral, so the merge waits for the person as `check` until GitHub lists the new run. The next read ends it.
+- **A merge of a release that GitHub took is known in memory alone.** A daemon that starts again asks for it once more. Phase 4 can judge it, as it stores what a close stopped for.
+- **A daemon that ends right after a failed read of a merge GitHub took can ask that merge a second time.** What it took is read back from the stored sentence, and a read that failed for another reason can stand in that place.
