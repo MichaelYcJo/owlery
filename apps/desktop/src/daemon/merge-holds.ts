@@ -1,11 +1,14 @@
 // The holds of a merge a person gave Owlery that take more than the values of
-// one read (*Scope* item 1 of #2016): whether anything here can still bring the
-// pull request's head and the branch's to one commit, whether the branch has
-// more than one open pull request, whether a check GitHub does not list has
-// stayed unlisted, whether the commit Owlery last sent was sent without a
-// cleared inspection, and whether a hold ended here while a read of GitHub fails. `chain/pull-request.ts#mergeOwed` judges the merge, and
-// the watch (`daemon-pull-request.ts#PullRequestSubject.mergeRead`) asks these
-// for it. What was first read of an unlisted check is kept in memory alone.
+// one read (*Scope* item 1 of #2016): whether anything here can still bring
+// the pull request's head and the branch's to one commit, whether the branch
+// has more than one open pull request, whether a workflow of the head waits
+// for a person's approval, whether a check GitHub does not list has stayed
+// unlisted, whether the commit Owlery last sent was sent without a cleared
+// inspection, and whether a hold ended here while a read of GitHub fails.
+// `chain/pull-request.ts#mergeOwed` judges the merge, and the watch
+// (`daemon-pull-request.ts#PullRequestSubject.mergeRead`) asks these for it.
+// What was first read of an unlisted check, and the checks at which no run
+// waited for an approval, are kept in memory alone.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Chain, Inspection } from "../shared/protocol-chain";
@@ -15,7 +18,9 @@ import { branchHead } from "./branch-since-base";
 import { UNNAMED_BASE_SAYS } from "./chain/pull-request";
 import { type UnreadCounts, recordHoldOf } from "./chain/says";
 import { commitNamed } from "./commit-reads";
+import type { GhRead } from "./check-output";
 import { pushTarget } from "./github";
+import { readHeadRuns } from "./head-runs";
 import type { RecordPlace } from "./record-source";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
@@ -85,6 +90,31 @@ export function hereReads({ repository, item }: { repository: Pick<Held["reposit
     },
     named: () => pushTarget(item.worktree, item.baseBranch),
   };
+}
+
+/**
+ * What the watch asks of the workflow runs of a head whose merge waits for a
+ * check: a run that GitHub starts only once a person approved it lists no
+ * check, or one that does not end. While a check runs the watch reads every
+ * half minute, so the runs are asked for there only where the checks changed
+ * since an answer that held no such run, which is kept in memory alone.
+ */
+export class Approvals {
+  private readonly none = new Map<number, string>();
+
+  /** The sentence of a run of `head` that waits for an approval, or null where none does or the read did not say. `at` names the checks as they stand (`merge-end.ts#asksAt`), or is null where each read asks. */
+  async waits(workItemId: number, read: GhRead, head: string, at: string | null): Promise<string | null> {
+    if (at !== null && this.none.get(workItemId) === at) return null;
+    const runs = await readHeadRuns(read, head);
+    if (!runs.ended && runs.approval === true) return runs.why;
+    if (at !== null && (runs.ended || runs.reason !== "unread")) this.none.set(workItemId, at);
+    return null;
+  }
+
+  /** Forgets what was found of the work item. */
+  drop(workItemId: number): void {
+    this.none.delete(workItemId);
+  }
 }
 
 /** A check GitHub did not list at a head, and the machine's clock at the first read that found it so. */

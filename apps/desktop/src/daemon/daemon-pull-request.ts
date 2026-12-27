@@ -63,9 +63,9 @@ import type { MergeHold } from "./release-hold";
 import { PullRequestFind, branchRefs, listOpen, lookedFor, pushedAs } from "./pull-request-find";
 import { askMerge } from "./merge-ask";
 import { PRESS_ASKS, WATCH_ASKS_AGAIN, asksAt, failedLine, mergeBecame, openAfter } from "./merge-end";
-import { UnlistedChecks, endedHere, hereReads, sentUncleared, severalOpen, standsStill } from "./merge-holds";
+import { Approvals, UnlistedChecks, endedHere, hereReads, sentUncleared, severalOpen, standsStill } from "./merge-holds";
 import { readQueue } from "./merge-queue";
-import { readApproval, readRunUnended, runUnended } from "./head-runs";
+import { readRunUnended, runUnended } from "./head-runs";
 import { readForMerge } from "./merge-reads";
 import { type MergeTurn, MergeTurns, mergeOrder, unreadSays } from "./merge-turns";
 import { clearedBody, followCleared } from "./pull-request-send";
@@ -181,6 +181,7 @@ export class PullRequestSubject {
   private readonly readFailures = new ReadFailures();
   // The check each work item's merge needs that GitHub did not list at a read.
   private readonly unlisted = new UnlistedChecks();
+  private readonly approvals = new Approvals();
   // The watch's reads under way: one turn of reads runs at a time.
   private turn: Promise<void> | undefined;
   private readonly store: PullRequestUses["store"];
@@ -719,8 +720,7 @@ export class PullRequestSubject {
     // What a hold of the merge leaves to store, a read of GitHub or of git that failed among them, with the holds `ended` before that.
     const heldBy = async ({ why, readFailed, unlisted, running, ...hold }: { why: string | null; readFailed?: true; unlisted?: string; running?: true } & Omit<Parameters<typeof withHold>[1], "why">, ended: Parameters<typeof failedAs>[2] = past): Promise<MergeRead> => {
       if (why === null) return judgedAs(read);
-      // A workflow that waits for an approval lists no check, or one that does not end, so the hold on such a check names the approval.
-      const approval = running === true || unlisted !== undefined ? await readApproval(ghRead, viewed.head) : null;
+      const approval = running === true || unlisted !== undefined ? await this.approvals.waits(item.id, ghRead, viewed.head, unlisted === undefined ? asksAt(viewed.head, viewed) : null) : null;
       if (approval !== null) return judgedAs(withHold(read, { why: approval, personHold: "check", heldForPerson: true }));
       const stood = stored?.url === read.url && stored.personHold === "check" && stored.head === viewed.head && stored.held?.startsWith(why) === true;
       const waits = unlisted === undefined ? false : await this.unlisted.waits(item.id, { head: viewed.head, check: unlisted, stood, now: Date.now(), restMs: this.options.prRestPollMs ?? PR_REST_POLL_MS, unended: () => runUnended(ghRead, viewed.head) });
@@ -981,5 +981,6 @@ export class PullRequestSubject {
     this.comments.drop(workItemId);
     this.readFailures.ended(workItemId);
     this.unlisted.drop(workItemId);
+    this.approvals.drop(workItemId);
   }
 }

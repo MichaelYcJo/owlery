@@ -185,7 +185,7 @@ it("lets a request for changes go that its author took back by an approval while
   await until(() => (w.stored(w.first.id).changesHold !== undefined ? true : undefined), "the hold for the changes requested");
   // The runs read no more, as with a token that may not read Actions, so the request keeps the line until it is taken back.
   w.gh.set("runs", "no JSON");
-  await w.reads(READS_FAILED + 2);
+  await w.reads(2);
   expect(w.stored(w.first.id)).toMatchObject({ changesHold: ["dana"], held: expect.stringContaining("the changes dana requested stand") as string });
   w.gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1], ["dana", "APPROVED", 3]));
   const { held, changesHold } = await w.unread(w.first.id);

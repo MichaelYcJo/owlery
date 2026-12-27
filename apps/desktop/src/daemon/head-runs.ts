@@ -116,9 +116,3 @@ export async function readHeadRuns(read: GhRead, head: string): Promise<HeadRuns
   }
   return headRunsOf(answer);
 }
-
-/** The sentence of a workflow run of `head` that GitHub starts only once a person approved it, or null where none is, or where the call says nothing. It lists no check, or one that does not end, so a merge that waits for a check asks for it. */
-export async function readApproval(read: GhRead, head: string): Promise<string | null> {
-  const runs = await readHeadRuns(read, head);
-  return !runs.ended && runs.approval === true ? runs.why : null;
-}
