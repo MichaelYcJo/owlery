@@ -11,8 +11,6 @@ Issues #2021 and #2022: at the end of its answer, a role of the chain can leave 
 
 **More merges can wait for you.** A merge you gave Owlery waits for each act until you mark it taken, and now also for one that a failed stage or a pane left. A step that files an issue for a problem outside the work holds no merge, as before.
 
-**A failed inspection that left a step runs the broad gate again**, where Owlery runs that gate itself. The commit of the step changes the work item's record of decisions, and by a rule that stood before, the gate then runs again before the next inspection.
-
 **Some steps are still not kept.** Owlery does not see a step that a role wrote in a list, in a quotation, in a folded part or in a block that never closes. The text of a session that failed or was stopped before it finished counts as a draft, and no step is taken from it. A build that a pane's session makes itself leaves its acts in the work item's closing memo, `gaps.md`. Where two runs that both finished ask for one act in two wordings, both steps stand, and neither says so. A step that an earlier build lost stays lost.
 
 **An earlier build of Owlery stops on one commit of this one.** Where a failed build left steps and no question, an earlier build that takes the same phase up says that a commit of the phase changed a record the build does not write. An update of that Owlery ends the stop. Until the running Owlery has restarted on this build, its older background part loses these steps as before.
