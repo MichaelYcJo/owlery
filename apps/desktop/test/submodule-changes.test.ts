@@ -7,7 +7,7 @@
 // (`src/daemon/file-reads.ts`). Each case runs git in temporary repositories,
 // and the submodule's configuration names programs none of the reads may run.
 import { execFileSync } from "node:child_process";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { standingOf } from "../src/daemon/chain/standing";
@@ -17,7 +17,7 @@ import { readFolder, readWorktreeFile } from "../src/daemon/file-reads";
 import { gateOwed } from "../src/daemon/stage-records";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { BRANCH, commandOn } from "./chain-command-run";
-import { commitInspection } from "./chain-roles";
+import { clean, commitInspection, givenRound } from "./chain-roles";
 import { DIRECTORY, NAME } from "./chain-work-item";
 import { cleanups } from "./chain-command-cases";
 import { git, temporaryRepository } from "./repositories";
@@ -123,11 +123,11 @@ describe("the chain", () => {
     adds(lib, library(cleanups), "in");
     adds(on.repo, lib, SUB, "--name", "the library's");
     initializes(on.repo);
-    const refusal = async () => /remove it first\.(.*)\n$/u.exec((await on.run(["start"])).err)?.[1];
+    const refusal = async () => /remove it first\.(.*)\n$/su.exec((await on.run(["start"])).err)?.[1];
     return { ...on, refusal, runs: (command: string) => execFileSync("/bin/sh", ["-c", command], { cwd: on.repo }) };
   };
   const COMMAND = "git config 'submodule.the library'\\''s.ignore' untracked";
-  const PASSES = ` Or run \`${COMMAND}\`, and the chain passes over each file git does not track in sub, your own among them, in every work item of the repository.`;
+  const PASSES = ` Or run \`${COMMAND}\`, and the chain passes over each file git does not track in sub, your own among them, in every work item of the repository.\nThat \`git config\` command is the person's to decide. Do not run it on your own: tell the person what it does, and run it only on their word in this run.`;
 
   it.each([
     ["sub/build/x.o", " It stands in the submodule sub: commit it there."],
@@ -159,6 +159,21 @@ describe("the chain", () => {
     expect(await refusal()).toBe(` It is a folder in the submodule sub, and a commit there holds none of its files: move them out.${PASSES}`);
     runs(COMMAND);
     expect(await said(["start"])).toMatchObject({ step: "start", declared: true });
+  });
+
+  it("tells a pane's session after the refusal of a round and of a broad gate over a new file that the command is the person's to decide, as after that of a start", async () => {
+    const on = await commandOn(cleanups);
+    adds(on.repo, library(cleanups), SUB, "--name", "the library's");
+    await on.said(["start"]);
+    const answer = on.answer("round-1.md", clean(givenRound(readFileSync((await on.said(["owed"])).prompt ?? "", "utf8"))));
+    const refused = async (args: string[], opens: string) => {
+      put(on.repo, "sub/x.o");
+      expect(await on.run(args)).toEqual({ code: 1, out: "", err: `${opens}: the worktree holds a change no commit holds outside the work item's directory, at sub/x.o. It stands in the submodule sub: commit it there.${PASSES}\n` });
+      rmSync(join(on.repo, "sub/x.o"));
+    };
+    await refused(["round", answer], "Review round 1 failed");
+    await on.said(["round", answer]);
+    await refused(["gate"], "The broad gate did not run");
   });
 
   it("runs no broad gate on a worktree whose submodule holds a changed file, and names the file (C1)", async () => {

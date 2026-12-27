@@ -211,8 +211,11 @@ export const shellWord = (text: string): string => (/^[\w./@:+-]+$/u.test(text) 
 /** What ends a refusal over a file git does not track in the submodule at `path`, which git names `name`: the command that has the chain pass over such files, and what else it then passes over (`submodule-loose.ts#insideSays`). */
 export const passOverSays = (name: string, path: string): string => ` Or run \`git config ${shellWord(`submodule.${name}.ignore`)} untracked\`, and the chain passes over each file git does not track in ${path}, your own among them, in every work item of the repository.`;
 
-/** A sentence without what `passOverSays` adds, for an agent: which files the chain passes over in every work item is the person's to say. */
-export const withoutPassOver = (says: string): string => says.replace(/\.? Or run `git config '?submodule\..*? in every work item of the repository\.?/su, "");
+/** A sentence without what `passOverSays` adds, for a role of the daemon's chain: which files the chain passes over in every work item is the person's to say. A path and a submodule's name stand in the sentence as a person or a build wrote them, and can hold these words, so the last command and the last end count. */
+export const withoutPassOver = (says: string): string => says.replace(/^(.*[^.])\.? Or run `git config '?submodule\..* untracked`, and the chain passes over each file git does not track in .* in every work item of the repository\.?/su, "$1");
+
+/** A refusal as the chain command prints it to a pane's session, an agent that does what a refusal names: whole, since the person at the pane needs the command, and with a line after it that says whose the command is where it holds the one of `passOverSays`. */
+export const passOverAsked = (says: string): string => (withoutPassOver(says) === says ? says : `${says}\nThat \`git config\` command is the person's to decide. Do not run it on your own: tell the person what it does, and run it only on their word in this run.`);
 
 /** The command that puts `path` back as the branch's last commit holds it, wherever the worktree stands, and whatever tag bears the branch's name. */
 const restores = (branch: string, path: string): string => `\`git restore --source=${shellWord(`refs/heads/${branch}`)} --staged --worktree -- ${shellWord(path)}\``;

@@ -2,15 +2,15 @@
 // The clause that names the copy of what was written in a merge taken back
 // after a stage was stored as failed (`src/daemon/chain/taken-back.ts`, #1875's
 // H2): the stored chain with it on its newest stage, where that stage can carry
-// it, and the failure without it, or for an agent also without the command that
-// is the person's to run. The readers that take the failure without it
+// it, and the failure without it, and for an agent also without the command that
+// is the person's to run, which a pane's session is told is theirs. The readers that take the failure without it
 // stand in `chain-restart.test.ts`, `chain-start-refusal.test.ts` and
 // `chain.test.ts`, the window's, which shows it whole, in
 // `view-approval-line.test.ts`, and the daemon that writes it in
 // `daemon-merge-pass-left.test.ts`.
 import { describe, expect, it } from "vitest";
 import { failureAlone, failureForAgent, withCopyNamed } from "../src/daemon/chain/taken-back";
-import { passOverSays } from "../src/daemon/chain/says";
+import { passOverAsked, passOverSays, stoppedSays } from "../src/daemon/chain/says";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 
 const FAILURE = "the usage limit of Work was reached, and it resets at 14:30";
@@ -37,14 +37,6 @@ describe("the clause that names a copy on a stage stored as failed (#1875)", () 
     expect([own(names), own(`${names}, and a later copy, at \`a.txt\`, in \`/r/taken-back/7/12\``), own(""), `${own(names)}${FAILED}`, NAMED, null].map(failureForAgent)).toEqual([own(""), own(""), own(""), own(""), FAILURE, null]);
   });
 
-  it("leaves an agent no command that has the chain pass over files, of a submodule of any name, and keeps where the file stands and what follows (C1 of #2066)", () => {
-    const over = (more: string): string => `the worktree holds a change no commit holds, at sub/x.o. It stands in the submodule sub: commit it there${more}`;
-    for (const name of ["sub", "the library's"]) {
-      const says = over(`.${passOverSays(name, "sub")}`);
-      expect([says, says.replace(/\.$/u, ""), `${says.replace(/\.$/u, "")}${FAILED}`, `${says.replace(/\.$/u, "")}; the rest`].map(failureForAgent)).toEqual([over(""), over(""), over(""), over("; the rest")]);
-    }
-  });
-
   it("is written on no chain where no copy stands, where the newest stage is another kind's, did not fail or was there before the pass, and where none is", () => {
     const back = { failed: null, copies: [copy(1)] };
     const before = stage();
@@ -57,5 +49,27 @@ describe("the clause that names a copy on a stage stored as failed (#1875)", () 
       withCopyNamed(null, "origin/main", back),
       withCopyNamed(undefined, "origin/main", back),
     ]).toEqual([null, null, null, null, null, null, null]);
+  });
+});
+
+describe("the command that has the chain pass over a submodule's files (#2066)", () => {
+  /** What the names of a sentence can hold: the words the cut looks for, in a file's name, a submodule's and its path. */
+  const LAST = " in every work item of the repository";
+  const COMMAND = "a Or run `git config submodule.sub.ignore untracked`";
+  const NAMES = [["sub", "sub", "x.o"], ["the library's", "sub", "x.o"], ["sub", "sub", "a\nb"], ["sub", "sub", `${COMMAND},${LAST}`], ["sub", "sub", "a Or run `git config submodule.b"], [`lib${LAST}`, `lib${LAST}`, "x.o"], [`a name${LAST}`, "sub", "x.o"]] as const;
+  /** The sentence over a file and over a folder of a submodule, with `more` in the place of what ends it. */
+  const over = (path: string, file: string, more: string): string[] => [`at ${path}/${file}. It stands in the submodule ${path}: commit it there${more}`, `at ${path}/${file}/. It is a folder in the submodule ${path}, and a commit there holds none of its files: move them out${more}`];
+
+  it.each(NAMES)("is cut from a failure an agent is handed, which keeps where the file stands and what follows, for the submodule %j at %j and the file %j (C1 of #2066)", (name, path, file) => {
+    const ends = `.${passOverSays(name, path)}`;
+    for (const [more, kept] of [[ends, ""], [ends.replace(/\.$/u, ""), ""], [`${ends.replace(/\.$/u, "")}${FAILED}`, ""], [`${ends.replace(/\.$/u, "")}; the rest`, "; the rest"]] as const) expect(over(path, file, more).map(failureForAgent)).toEqual(over(path, file, kept));
+  });
+
+  it("is told a pane's session as the person's to decide after a stage's refusal, and no line follows a refusal without it", () => {
+    const asked = "\nThat `git config` command is the person's to decide. Do not run it on your own: tell the person what it does, and run it only on their word in this run.";
+    for (const kind of ["fix-pass", "inspection", "round"] as const) {
+      const [held, bare] = [`.${passOverSays("sub", "sub")}`, ""].map((more) => stoppedSays(kind, 1, over("sub", "x.o", more)[0] ?? ""));
+      expect([held, bare].map((says) => passOverAsked(says ?? ""))).toEqual([`${held ?? ""}${asked}`, bare]);
+    }
   });
 });
