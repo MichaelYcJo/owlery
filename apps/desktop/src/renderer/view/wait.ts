@@ -11,7 +11,7 @@
 // this folder, it draws nothing.
 import { type Chain, type WaitedIssue, WAITS_FOR_WORK } from "../../shared/protocol-chain";
 import type { WorkItem } from "../../shared/protocol-work-item";
-import { chainOf } from "../../shared/work-item-reads";
+import { chainOf, endingMerge } from "../../shared/work-item-reads";
 
 /** The words of the place's buttons and of the dialog's main button. */
 export const START_WITHOUT = "Start without…";
@@ -58,13 +58,15 @@ function overList(says: string): string {
  * request's hold (`Chain.waits` `request`) or on the work its build is built
  * after (`prerequisites`), with that wait's list (`Chain.waitsFor`), which the
  * sentence then does not repeat (`overList`). Null for
- * every other chain, for a work item with none, and for a wait for other work
+ * every other chain, for a work item with none, for one whose pull request
+ * merged, which leaves nothing to wait for and nothing to stop
+ * (`work-item-reads.ts#endingMerge`), and for a wait for other work
  * with no list, as a daemon of an earlier build sends it: the view then shows
  * the chain's sentence under the inspection's words (`facts.ts#chainSays`).
  */
 export function waitPlace(workItem: WorkItem): WaitPlace | null {
   const chain = chainOf(workItem);
-  if (chain?.state !== "rested") return null;
+  if (chain?.state !== "rested" || endingMerge(workItem) !== null) return null;
   if (chain.waits === "request") return { says: chain.says, issues: [] };
   return chain.waits === "prerequisites" && chain.waitsFor !== undefined ? { says: overList(chain.says), issues: chain.waitsFor } : null;
 }

@@ -6,7 +6,7 @@
 // queue, of a request, of what changes no state, and of the lists the
 // daemon fills.
 import { describe, expect, it } from "vitest";
-import { commentsHolding, lineState, withLineStates } from "../src/shared/line-state";
+import { commentsHolding, lineState, lineStateOf, withLineStates } from "../src/shared/line-state";
 import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/protocol-chain";
 import type { Decision, LeftStep, Question } from "../src/shared/protocol-decisions";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
@@ -212,6 +212,57 @@ describe("lineState", () => {
   it("reads a work item as a daemon of an earlier build sends it, with no questions, chain, pull request or request", () => {
     const { questions: _questions, chain: _chain, pullRequest: _pullRequest, ...earlier } = LOGIN;
     expect(lineState(earlier as WorkItem, [earlier as WorkItem], [working], KINDS)).toEqual(state("working", "pane", NOW - 40 * MINUTE));
+  });
+});
+
+describe("the line of a work item whose pull request merged (#2074)", () => {
+  /** The work item with its pull request merged, and what the case gives it. */
+  const merged = (fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, pullRequest: pullRequest("merged", "failed"), ...fields });
+  const resting = (waits: Chain["waits"]): Chain => ({ ...chain("rested", [ENDED]), ...(waits === undefined ? {} : { waits }) });
+  const DONE = state("finished", "merged");
+  const line = (workItem: WorkItem, beside: WorkItem[] = [], ...sessions: SessionInfo[]): LineState => lineState(workItem, [workItem, ...beside], sessions, KINDS);
+
+  it.each<[string, WorkItem, WorkItem[]?]>([
+    ["its chain stopped before the merge", merged({ chain: chain("stopped", [ENDED]) })],
+    ["a person stopped its chain", merged({ chain: { ...chain("stopped"), stoppedByPerson: true } })],
+    ["its chain stopped and its inspection lapsed after the merge", merged({ chain: chain("stopped", [ENDED]), inspection: LAPSED })],
+    ["its chain rests on its account's usage limit", merged({ chain: { ...resting("usage"), resumesAt: NOW + 60 * MINUTE } })],
+    ["its build waits for work that nothing on this machine moves", merged({ chain: onWork([7, true]) })],
+    ["its build waits for a work item here", merged({ chain: onWork([7, false]) })],
+    ["its chain rests on its request, which waits for another work item's answer", merged({ request: 7, questions: [ANSWERED], chain: resting("request") }), [{ ...SEARCH, request: 7, questions: [BATCH] }]],
+    ["its request waits for another work item's answer and no chain ran for it", merged({ request: 7, questions: [ANSWERED] }), [{ ...SEARCH, request: 7, questions: [BATCH] }]],
+    ["its request waits for another work item to be framed", merged({ request: 7, questions: [ANSWERED], chain: resting("request") }), [FRAMING]],
+  ])("is finished by the merge where %s, and keeps the row of that wait while the pull request is open, is closed or was never opened (S1, S2, S5)", (_says, workItem, beside) => {
+    expect(line(workItem, beside)).toEqual(DONE);
+    const apart = [pullRequest("open"), pullRequest("closed"), null].map((each) => line({ ...workItem, inspection: null, pullRequest: each }, beside));
+    expect(apart.map(({ why }) => why)).toEqual(Array(3).fill(apart[2]?.why));
+    expect(["stopped", "usage", "prerequisites", "request", "framing"]).toContain(apart[2]?.why);
+  });
+
+  it("waits for the person on a question of its own, since that question was read and not since the stop: one that parks it, and one of its batch once its request is ready (S3)", () => {
+    const stopped = chain("stopped", [], NOW - 30 * MINUTE);
+    expect(line(merged({ chain: stopped, questions: [QUESTION] }))).toEqual(state("waiting", "question", NOW - 12 * MINUTE));
+    const asking = merged({ chain: stopped, request: 7, questions: [BATCH] });
+    expect(line(asking, [ANSWERING])).toEqual(state("waiting", "batch", NOW - 20 * MINUTE));
+    // Nobody can answer it while the request is not ready.
+    expect(line(asking, [FRAMING])).toEqual(DONE);
+  });
+
+  it("keeps the row of a chain that still runs, of a pane that waits or works and of one that is at work by an agent its session left (#2076), and is finished by the merge once each has ended (S4)", () => {
+    const running = merged({ chain: chain("running", [STAGE]) });
+    expect(line(running)).toEqual(state("working", "stage", NOW - 5 * MINUTE));
+    expect(line(merged({ chain: chain("running", [ENDED]) }))).toEqual(state("working", "between"));
+    const stopped = merged({ chain: chain("stopped", [ENDED]) });
+    expect(line(stopped, [], waiting)).toEqual(state("waiting", "pane", NOW - 3 * MINUTE));
+    expect(line(stopped, [], working)).toEqual(state("working", "pane", NOW - 40 * MINUTE));
+    expect(line(stopped, [], { ...finished, agentWorks: true })).toEqual(state("working", "pane"));
+    expect([line(stopped), line(stopped, [], finished), line(merged({ chain: resting(undefined) }))]).toEqual([DONE, DONE, DONE]);
+  });
+
+  it("reads the same for an archived one, and for one with no state of the daemon's, as an earlier build sends it (S8)", () => {
+    const stopped = merged({ chain: chain("stopped", [ENDED]), archivedAt: NOW });
+    expect(line(stopped)).toEqual(DONE);
+    expect(lineStateOf(merged({ chain: chain("stopped", [ENDED]) }), [], [], KINDS)).toEqual(DONE);
   });
 });
 

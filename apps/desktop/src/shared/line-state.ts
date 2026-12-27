@@ -6,12 +6,12 @@
 // terminal prints. Like every module of this folder, it draws nothing.
 import { openInBatch, requestBatch } from "./batch";
 import { paneAtWork } from "./pane-at-work";
-import type { TakenWork } from "./protocol-chain";
+import type { Chain, TakenWork } from "./protocol-chain";
 import type { Question } from "./protocol-decisions";
 import type { CommentEvent, PullRequest } from "./protocol-github";
 import type { PaneKindInfo, SessionInfo } from "./protocol-sessions";
 import type { LineIs, LineState, LineWhy, WorkItem } from "./protocol-work-item";
-import { chainOf, mergedWorkItem, parkedWith, pullRequestOf, questionsOf, runningStage } from "./work-item-reads";
+import { chainOf, endingMerge, mergedWorkItem, parkedWith, pullRequestOf, questionsOf, runningStage } from "./work-item-reads";
 
 /** The work item's panes whose process runs, the most recent first. */
 function livePanes(workItem: WorkItem, sessions: readonly SessionInfo[]): SessionInfo[] {
@@ -71,11 +71,11 @@ export function batchWait(workItem: WorkItem, workItems: readonly WorkItem[]): B
  * where its chain stopped: the earliest of the times the daemon first read
  * each question it is parked with (`parked`), each open question of its
  * own batch where its request is ready (`waits`), and the time its chain
- * stopped at, all of them the daemon's clock. Null where none of them gives
- * a time.
+ * stopped at, all of them the daemon's clock. `chain` is the chain the line
+ * reads, none where a merge ended its stop (`endingMerge`). Null where none of
+ * them gives a time.
  */
-function waitedSince(workItem: WorkItem, parked: readonly Question[] | null, waits: BatchWait | null): number | null {
-  const chain = chainOf(workItem);
+function waitedSince(workItem: WorkItem, chain: Chain | null | undefined, parked: readonly Question[] | null, waits: BatchWait | null): number | null {
   const asked = [...(parked ?? []), ...(waits?.ready ? openInBatch(questionsOf(workItem)) : [])];
   const times = [...asked.flatMap(({ since }) => (since === null ? [] : [since])), ...(chain?.state === "stopped" ? [chain.since] : [])];
   return times.length > 0 ? Math.min(...times) : null;
@@ -123,17 +123,17 @@ export function commentsHolding(pullRequest: PullRequest): CommentEvent[] {
  *
  *  1. `waiting`, `question`: the record holds a question that parks the work item and has no answer (`parkedWith`);
  *  2. `waiting`, `batch`: its request is ready and a question of its own batch stands open;
- *  3. `waiting`, `request`: its request is ready and only other work items' questions stand open;
- *  4. `waiting`, `stopped`: its chain stopped;
+ *  3. `waiting`, `request`: its request is ready and only other work items' questions stand open, unless a merge ended that wait;
+ *  4. `waiting`, `stopped`: its chain stopped, unless a merge ended that stop;
  *  5. `waiting`, `took`: its branch took another work item's unmerged commit and its pull request has not merged (`tookUnmerged`);
  *  6. `waiting`, `pane`: its newest live pane of a kind that reports state waits (`lineSession`);
- *  7. `waiting`, `prerequisites`: its chain rests on the work its build is built after (`Chain.waits` `prerequisites`), and nothing on this machine ends the wait for an issue of it (`WaitedIssue.person`);
+ *  7. `waiting`, `prerequisites`: its chain rests on the work its build is built after (`Chain.waits` `prerequisites`), and nothing on this machine ends the wait for an issue of it (`WaitedIssue.person`), unless a merge ended the wait;
  *  8. `working`, `stage`: its chain runs and its newest stage works, a stage whose session waits for the machine among them (`runningStage`);
  *  9. `working`, `between`: its chain runs and no stage works;
- * 10. `working`, `usage`: its chain rests on its account's usage limit (`Chain.waits` `usage`), which starts it again by itself, so nothing waits for the person;
- * 11. `working`, `prerequisites`: its chain rests on the work its build is built after, and row 7 does not hold, a chain that holds no list of the issues among them;
+ * 10. `working`, `usage`: its chain rests on its account's usage limit (`Chain.waits` `usage`), which starts it again by itself, so nothing waits for the person, unless a merge ended the wait;
+ * 11. `working`, `prerequisites`: its chain rests on the work its build is built after, and row 7 does not hold, a chain that holds no list of the issues among them, unless a merge ended the wait;
  * 12. `working`, `pane-stage`: a pane's session runs a stage of its chain through the chain command (`WorkItem.paneStage`);
- * 13. `working`, `framing`: its request is not ready, since a work item of it holds no batch yet;
+ * 13. `working`, `framing`: its request is not ready, since a work item of it holds no batch yet, unless a merge ended that wait;
  * 14. `working`, `pane`: that pane is at work: its session works, or an agent the session started has not ended (`pane-at-work.ts#paneAtWork`);
  * 15. `lapsed`, `lapsed`: the inspection its head holds lapsed and its pull request has not merged;
  * 16. `waiting`, `wrote`: its pull request is open and holds a person's writing that asks something and that the person has neither handed to the crafter nor set aside (`commentsHolding`);
@@ -149,9 +149,14 @@ export function commentsHolding(pullRequest: PullRequest): CommentEvent[] {
  * 26. `finished`, `pane`: that pane's session finished its turn, and row 14 does not hold;
  * 27. null, null: none of these, a line asleep.
  *
+ * A merge ended what the chain and the request waited for once the work
+ * item's pull request merged and its chain does not run (`endingMerge`). Rows
+ * 3, 4, 7, 10, 11 and 13 then give nothing, and a question of its own (rows 1
+ * and 2), a pane (rows 6, 12 and 14) or the merge (row 20) gives the line.
+ *
  * `since` is, for rows 1, 2 and 4, the earliest of the times the daemon
  * first read each open question of row 1 or 2 and the time a stopped chain
- * stopped (`waitedSince`); for row 8 the stage's start; for rows 7, 10 and
+ * stopped where row 4 could still hold (`waitedSince`); for row 8 the stage's start; for rows 7, 10 and
  * 11 the time the chain took its rest (`Chain.since`); for row 16 the
  * earliest of the times the daemon first read each event that holds the line
  * (`CommentEvent.since`); for rows 6, 9, 12, 13, 14, 25 and 26 the time of
@@ -165,11 +170,14 @@ export function lineState(workItem: WorkItem, workItems: readonly WorkItem[], se
   const paneSince = pane?.stateSince ?? null;
   const at = (is: LineIs | null, why: LineWhy | null, since: number | null): LineState => ({ is, why, since });
   const parked = parkedWith(workItem);
-  const waits = batchWait(workItem, workItems);
-  const chain = chainOf(workItem);
-  if (parked) return at("waiting", "question", waitedSince(workItem, parked, waits));
-  if (waits?.ready) return waits.open > 0 ? at("waiting", "batch", waitedSince(workItem, parked, waits)) : at("waiting", "request", null);
-  if (chain?.state === "stopped") return at("waiting", "stopped", waitedSince(workItem, parked, waits));
+  const ended = endingMerge(workItem) !== null;
+  const chain = ended ? null : chainOf(workItem);
+  const request = batchWait(workItem, workItems);
+  // A question of its own batch that the person can answer now is all a merge leaves of the request's wait.
+  const waits = ended && request?.open === 0 ? null : request;
+  if (parked) return at("waiting", "question", waitedSince(workItem, chain, parked, waits));
+  if (waits?.ready) return waits.open > 0 ? at("waiting", "batch", waitedSince(workItem, chain, parked, waits)) : at("waiting", "request", null);
+  if (chain?.state === "stopped") return at("waiting", "stopped", waitedSince(workItem, chain, parked, waits));
   if (tookUnmerged(workItem)) return at("waiting", "took", null);
   if (pane?.state === "waiting") return at("waiting", "pane", paneSince);
   const onWork = chain?.state === "rested" && chain.waits === "prerequisites" ? chain : null;
