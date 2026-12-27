@@ -205,13 +205,17 @@ describe("the settler's judgment of a release's settle", () => {
     expect(w.opened(branch)).toHaveLength(1);
   });
 
-  it("hands the settler the work of the release alone on a branch an earlier release was shipped from and that never took the default branch back, and none of what that release kept (#1744's S1)", async () => {
+  it.each(["stands in the clone too", "stands on the remote alone", "stands on another commit in the clone"])("hands the settler the work of the release alone on a branch an earlier release was shipped from and that never took the default branch back, and none of what that release kept, where that release's tag %s, and moves no tag of the clone (#1744's S1)", async (where) => {
     const w = await settling();
     // The release before this one kept `2-b` and left `1-a`, each with a design, and its merge commit on `main` holds the tag.
     tipWith(w, { ...DESIGNED, [`${T}/2-b/frame/design.md`]: "# Design\n" });
     git(w.repo, "switch", "--quiet", BRANCH);
     ship(w.repo, "merge", BRANCH, "main", "v0.7.0");
     git(w.repo, "push", "--quiet", "origin", "main", "v0.7.0");
+    const [tagged, first] = [git(w.repo, "rev-parse", "refs/tags/v0.7.0"), git(w.repo, "rev-parse", BRANCH)];
+    // As where a person or another machine tagged the release, and where a person's own tag has its name.
+    if (where !== "stands in the clone too") git(w.repo, "tag", "--delete", "v0.7.0");
+    if (where === "stands on another commit in the clone") git(w.repo, "tag", "v0.7.0", BRANCH);
     const tip = tipWith(w, { [`${T}/3-c/routing.md`]: routing("feat/c"), [`${T}/3-c/frame/design.md`]: "# Design\n" });
     const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n" });
     const run = await w.start({ roleAdapter: adapter });
@@ -220,6 +224,7 @@ describe("the settler's judgment of a release's settle", () => {
     const prompt = adapter.starts[0]?.prompt ?? "";
     expect(prompt).toContain(`- The tip of that branch, which your worktree holds: \`${tip}\`.`);
     expect(prompt.match(/^- `agentory\/threads\/[^`]+`/gmu)).toEqual([`- \`${T}/3-c\``]);
+    expect(git(w.repo, "rev-parse", "refs/tags/v0.7.0")).toBe(where === "stands on another commit in the clone" ? first : tagged);
   });
 
   it("judges a tip whose every directory the close keeps where a memo of the form before this one stands, reads the close again once the judgment ended, and the removal at the judgment's commit takes the directory whose memo the settler rewrote (A1, A5)", async () => {

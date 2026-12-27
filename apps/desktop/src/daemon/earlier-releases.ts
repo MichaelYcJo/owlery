@@ -12,12 +12,14 @@
 // the tag's own tree is what says which directories shipped. So the trees of
 // both are read.
 //
-// It reads git's objects alone and writes nothing.
+// It reads git's objects alone and writes nothing, so a tag that stands on
+// the remote alone is none here. The close of a release fetches those before
+// it reads (`daemon-release-close.ts`), and the settle command does not.
 import { spawnSync } from "node:child_process";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** The names of the release tags, as `git tag --list` matches them. */
-const RELEASE_TAGS = "v[0-9]*";
+export const RELEASE_TAGS = "v[0-9]*";
 
 /** The earlier releases of a commit. */
 export interface EarlierReleases {
