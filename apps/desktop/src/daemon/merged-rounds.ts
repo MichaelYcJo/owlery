@@ -18,7 +18,7 @@
 // part under review alone (`chain/part-bounds.ts`), so the chain also asks how
 // many of each an earlier part had (`earlierRound`, `earlierUndecided`). The
 // check has no ceiling and asks neither. Both read the base at the commit a
-// standing names (`Standing.baseHead`), and not at the shared commit.
+// standing names (`Standing.partHead`), and not at the shared commit.
 import { join } from "node:path";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import type { Standing } from "./chain/step";
@@ -85,18 +85,18 @@ export function mergedRounds(worktree: string, head: string, base: string | null
 /**
  * The number of the last round an earlier part of the work item ran: the
  * highest of the round records of the standing that the base's commit
- * (`Standing.baseHead`) holds at the same path with the same target commit,
- * and 0 where it holds none of them or the base names no commit. It throws
+ * (`Standing.partHead`) holds at the same path with the same target commit,
+ * and 0 where it holds none of them or no base names a commit. It throws
  * git's words where git cannot read that commit, so a failed read is no
  * record the base lacks.
  */
-export async function earlierRound(worktree: string, { baseHead, directory, rounds }: Pick<Standing, "baseHead" | "directory" | "rounds">): Promise<number> {
-  if (baseHead === null || rounds.length === 0) return 0;
+export async function earlierRound(worktree: string, { partHead, directory, rounds }: Pick<Standing, "partHead" | "directory" | "rounds">): Promise<number> {
+  if (partHead === null || rounds.length === 0) return 0;
   const folder = join(directory, ROUNDS_FOLDER);
-  const held = new Set(await filesAt(worktree, baseHead, folder));
+  const held = new Set(await filesAt(worktree, partHead, folder));
   for (const { round, target } of rounds.toReversed()) {
     const path = join(folder, roundFile(round));
-    if (held.has(path) && readRoundRecord((await fileReadAt(worktree, baseHead, path)) ?? "").target?.commit === target.commit) return round;
+    if (held.has(path) && readRoundRecord((await fileReadAt(worktree, partHead, path)) ?? "").target?.commit === target.commit) return round;
   }
   return 0;
 }
@@ -106,11 +106,11 @@ export async function earlierRound(worktree: string, { baseHead, directory, roun
  * of the work item was given: those among the verdicts the inspection opens
  * with that the base's commit holds in the same places, each with the same
  * target and the same word. 0 where the inspection holds no `undecided` or
- * the base names no commit. It throws git's words as `earlierRound` does.
+ * no base names a commit. It throws git's words as `earlierRound` does.
  */
-export async function earlierUndecided(worktree: string, { baseHead, directory, verdicts }: Pick<Standing, "baseHead" | "directory" | "verdicts">): Promise<number> {
-  if (baseHead === null || !verdicts.some(({ is }) => is === "undecided")) return 0;
-  const held = readInspection((await fileReadAt(worktree, baseHead, join(directory, INSPECTION_FILE))) ?? "").verdicts;
+export async function earlierUndecided(worktree: string, { partHead, directory, verdicts }: Pick<Standing, "partHead" | "directory" | "verdicts">): Promise<number> {
+  if (partHead === null || !verdicts.some(({ is }) => is === "undecided")) return 0;
+  const held = readInspection((await fileReadAt(worktree, partHead, join(directory, INSPECTION_FILE))) ?? "").verdicts;
   const own = verdicts.findIndex(({ target, is }, at) => held[at]?.target !== target || held[at].is !== is);
   return verdicts.slice(0, own < 0 ? verdicts.length : own).filter(({ is }) => is === "undecided").length;
 }

@@ -16,13 +16,13 @@ export interface RoundBounds {
 }
 
 /** The bounds of the rounds of the part whose standing is given, where a chain's ceiling of rounds is `ceiling` (`step.ts#ROUNDS_CEILING`, or the option that replaces it). It throws git's words where git cannot read what the base holds. */
-export async function roundBounds(worktree: string, standing: Pick<Standing, "baseHead" | "directory" | "rounds">, ceiling: number): Promise<RoundBounds> {
+export async function roundBounds(worktree: string, standing: Pick<Standing, "partHead" | "directory" | "rounds">, ceiling: number): Promise<RoundBounds> {
   const earlier = await earlierRound(worktree, standing);
   return { earlier, ceiling: earlier + ceiling };
 }
 
 /** How many `undecided` verdicts the inspection of the part whose standing is given may hold before the part's ceiling of rulings is past, an earlier part's among them, where a chain's ceiling of rulings is `ceiling` (`step.ts#UNDECIDED_CEILING`, or the option that replaces it). It throws git's words where git cannot read what the base holds. */
-export async function rulingsCeiling(worktree: string, standing: Pick<Standing, "baseHead" | "directory" | "verdicts">, ceiling: number): Promise<number> {
+export async function rulingsCeiling(worktree: string, standing: Pick<Standing, "partHead" | "directory" | "verdicts">, ceiling: number): Promise<number> {
   return (await earlierUndecided(worktree, standing)) + ceiling;
 }
 

@@ -278,6 +278,35 @@ describe("a later part of a work item merged in parts, through the chain command
     expect(await on.said(["owed"])).toEqual({ step: "ceiling", round: 11, ceiling: 10, open: [1] });
   });
 
+  it("counts the part's own rounds and `undecided` verdicts where the branch round 1 names is gone and a base the work item stores holds the part before it, and every one where none of the stored bases does or names a commit (H5 of #2010)", async () => {
+    const made = await unmerged.copy(cleanups);
+    const { repo } = made;
+    const asks = (number: number): string => runSection({ heading: `## Run ${String(number)}`, target: `${head(repo)} against main` }, "undecided question: Is it read so?");
+    const [first, forked] = [asks(1), head(repo, "main")];
+    commit(repo, { [`${DIRECTORY}/inspection.md`]: inspectionRecord("1-x", [first]) });
+    merged(repo, "a squash");
+    laterPart(repo);
+    round(repo, 3, head(repo), [], []);
+    commit(repo, { [`${DIRECTORY}/inspection.md`]: inspectionRecord("1-x", [first, asks(2)]) });
+    git(repo, "branch", "--quiet", "--move", "main", "next");
+    const under = async (stored: (string | null)[]): Promise<unknown> => {
+      const standing = await standingOf(repo, join(repo, DIRECTORY), head(repo), "next", "head", stored);
+      expect([standing.base, standing.baseHead]).toEqual(["main", null]);
+      return [await roundBounds(repo, standing, ROUNDS_CEILING), await rulingsCeiling(repo, standing, 2)];
+    };
+    const own = [{ earlier: 2, ceiling: 2 + ROUNDS_CEILING }, 3];
+    expect(await under(["next", null])).toEqual(own);
+    expect(await under(["gone", head(repo, "next")])).toEqual(own);
+    const whole = [{ earlier: 0, ceiling: ROUNDS_CEILING }, 2];
+    expect(await under([forked])).toEqual(whole);
+    expect(await under(["gone", null])).toEqual(whole);
+    // The chain command, whose base is `next`, hands the fix pass of the part's fourth round, the record's sixth.
+    const { on } = await chain(made);
+    for (const number of [4, 5]) round(repo, number, head(repo), [], []);
+    commit(repo, { [roundPath(6)]: roundRecord("# Review round 6: 1-x", `${head(repo)} against main`, [1]) });
+    expect(await on.said(["owed"], { OWLERY_BASE: "next" })).toMatchObject({ step: "fix-pass", round: 6, open: [1] });
+  });
+
   /** What the chain reads of the part's records at the head, against `main`. */
   const standingAt = (repo: string): Promise<Standing> => standingOf(repo, join(repo, DIRECTORY), head(repo), "main", "head");
 
@@ -292,8 +321,8 @@ describe("a later part of a work item merged in parts, through the chain command
       round(part.repo, 3, head(part.repo), [], []);
       const standing = await standingAt(part.repo);
       expect(await roundBounds(part.repo, standing, ROUNDS_CEILING), how).toEqual({ earlier: 2, ceiling: 2 + ROUNDS_CEILING });
-      expect(await earlierRound(part.repo, { ...standing, baseHead: null }), how).toBe(0);
-      await expect(earlierRound(part.repo, { ...standing, baseHead: "f".repeat(40) }), how).rejects.toThrow();
+      expect(await earlierRound(part.repo, { ...standing, partHead: null }), how).toBe(0);
+      await expect(earlierRound(part.repo, { ...standing, partHead: "f".repeat(40) }), how).rejects.toThrow();
     }
     // The base holds another record under round 2's name, so round 1 is the last the two share.
     merged(repo, "a squash");
@@ -320,8 +349,8 @@ describe("a later part of a work item merged in parts, through the chain command
     const standing = await standingAt(repo);
     expect(standing.verdicts.filter(({ is }) => is === "undecided")).toHaveLength(3);
     expect(await rulingsCeiling(repo, standing, 2)).toBe(3);
-    expect(await earlierUndecided(repo, { ...standing, baseHead: null })).toBe(0);
-    await expect(earlierUndecided(repo, { ...standing, baseHead: "f".repeat(40) })).rejects.toThrow();
+    expect(await earlierUndecided(repo, { ...standing, partHead: null })).toBe(0);
+    await expect(earlierUndecided(repo, { ...standing, partHead: "f".repeat(40) })).rejects.toThrow();
     // Nor does one that reads the same tree otherwise in the first place, though its second verdict asks.
     commit(repo, { [path]: inspectionRecord("1-x", [run(1, "cleared"), run(2, "undecided question: Is it read so?")]) });
     expect(await earlierUndecided(repo, await standingAt(repo))).toBe(0);
