@@ -16,8 +16,8 @@
 // in the view with a sign in the place of what a person cannot see, and lets
 // the pick of it go (#2044), and a press answered after the person moved to the
 // other work item's view says nothing there. A third work item, which has no
-// pull request, shows none of the first one's (#2053). A check that failed at the head opens its
-// row with a box, and "Hand to the crafter" hands it as a batch of its own
+// pull request, shows none of the first one's (#2053). A check that failed at
+// the head opens its row with a box, and "Hand to the crafter" hands it as a batch of its own
 // once the batch before it is closed (#72 W1). Before the writing, the check
 // `inspection` fails at the cleared head, so the view's foot says it under the
 // daemon's answer with the title of the posted run (#1387), and so do the

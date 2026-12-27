@@ -180,10 +180,12 @@ function pickedChecks(facts: CommentsFacts, picks: Picks): CheckPick[] {
  * pick is let go where the row shows another text than the one it was made
  * on, and where the lists no longer hold what it names or it was handed
  * since. A pick made while the row showed no text takes the text the row
- * shows now, and one whose row shows none now stays.
+ * shows now, and one whose row shows none now stays. No pick stands where
+ * the part shows nothing (`commentsFacts` gives null).
  */
-export function picksStanding(facts: CommentsFacts, picks: Picks): { picks: Map<string, string | null>; edited: string[] } {
+export function picksStanding(facts: CommentsFacts | null, picks: Picks): { picks: Map<string, string | null>; edited: string[] } {
   const standing = new Map<string, string | null>();
+  if (facts === null) return { picks: standing, edited: [] };
   const edited = new Set<string>();
   for (const { key, given, author } of pickedRows(facts, picks)) {
     const on = picks.get(key) ?? null;

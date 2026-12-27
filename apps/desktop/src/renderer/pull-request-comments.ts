@@ -221,15 +221,14 @@ export function showPullRequestComments(workItem: WorkItem): void {
   }
   const facts = commentsFacts(workItem, read?.key === key ? read : null, Date.now());
   shown = facts;
+  const standing = picksStanding(facts, picked);
+  picked = standing.picks;
   if (facts === null) {
     element.hidden = true;
     element.replaceChildren();
     drawn = undefined;
-    picked.clear();
     return;
   }
-  const standing = picksStanding(facts, picked);
-  picked = standing.picks;
   if (standing.edited.length > 0) {
     edited = editedSays(standing.edited);
     // A refusal of the hand of the text before the edit asks for what this sentence asks for.

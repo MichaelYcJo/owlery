@@ -130,10 +130,11 @@ describe("the picks that stand on the rows", () => {
     expect(picksStanding(facts, new Map([["line:2", null]]))).toEqual({ picks: picksOf("line:2"), edited: [] });
   });
 
-  it("lets go a pick of an event handed since or no longer held, and of a check handed since or no longer failed, with no word of an edit", () => {
+  it("lets go a pick of an event handed since or no longer held, and of a check handed since or no longer failed, and every pick where the part shows nothing, with no word of an edit", () => {
     const failedChecks: FailedCheck[] = [{ name: "build", link: null, head: pullRequest.head, since: NOW, output: "kept" }, { name: "lint", link: null, head: pullRequest.head, since: NOW, output: "none", taken: 2 }];
     const both = commentsFacts({ ...LOGIN, pullRequest: { ...pullRequest, comments: ALL, failedChecks } }, TEXTS, NOW)!;
     expect(picksStanding(both, picksOf("line:5", "review:99", "check:build", "check:lint", "check:gone"))).toEqual({ picks: new Map([["check:build", null]]), edited: [] });
+    expect(picksStanding(commentsFacts(LOGIN, TEXTS, NOW), picksOf("review:1", "check:build"))).toEqual({ picks: new Map(), edited: [] });
   });
 });
 
