@@ -143,8 +143,10 @@ describe("what counts as an agent at work", () => {
     // One that asks the person has not ended, whatever was told before, and what it asks shows the pane at work (#2076, S7).
     const asks = after(started("a1"), ended("a1"), { hook_event_name: "PermissionRequest", agent_id: "a1", tool_name: "Bash" });
     expect(asks.works(PANE)).toBe(true);
-    tell(asks, [ended("a1")]);
-    expect(asks.works(PANE)).toBe(false);
+    // Dropped with the turn it ran in, it comes back at its next call as any agent does.
+    asks.interrupted(PANE);
+    tell(asks, [calls("a1")]);
+    expect(asks.works(PANE)).toBe(true);
     // The session's own calls name no agent.
     expect(after({ hook_event_name: "PreToolUse", tool_name: "Bash" }, { hook_event_name: "PostToolUse", tool_name: "Bash", tool_response: "text" }).works(PANE)).toBe(false);
   });

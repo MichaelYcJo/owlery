@@ -374,7 +374,7 @@ export function notificationFor(
 ): { title: string; body: string } | null {
   const tells = tellsOf(session);
   if (tells === null || inFront) return null;
-  const asksAnew = tells === "waiting" && session.alive && (session.stateSince ?? 0) > (previous?.stateSince ?? 0);
+  const asksAnew = tells === "waiting" && (session.stateSince ?? 0) > (previous?.stateSince ?? 0);
   if (previous && ((tellsOf(previous) === tells && !asksAnew) || (!session.alive && previous.state === session.state))) return null;
   const workItem = workItems.find((item) => item.id === session.workItemId);
   if (workItem?.muted || archived.some((item) => item.id === session.workItemId)) return null;
