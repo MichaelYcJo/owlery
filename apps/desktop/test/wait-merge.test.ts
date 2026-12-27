@@ -40,18 +40,20 @@ it("waits for the person while a step they have not taken holds the merge the bu
   const lines = () => [w.first.id, build.id].map((id) => c.workItem(id)?.state?.is);
   const waited = () => c.workItem(build.id)?.chain?.waitsFor;
 
-  // The daemon's first read of the pull request finds the step left, and the first work item's own line stays as it is.
-  await c.until(() => (c.workItem(w.first.id)?.pullRequest?.heldForPerson === true && waited() !== undefined ? true : undefined));
+  // The daemon's first reads of the branch and of the pull request find the inspection and the step left, and the first work item's own line stays as it is.
+  await c.until(() => (lines()[0] === "cleared" && c.workItem(w.first.id)?.pullRequest?.heldForPerson === true && waited() !== undefined ? true : undefined));
   expect([lines(), waited()]).toMatchObject([["cleared", "waiting"], [{ issue: 7, workItems: [w.first.id], person: true }]]);
   // The daemon reads GitHub again once the branch moves, and would find a head Owlery did not send, so that read is held from here to the merge: the lists alone say that the step is taken and what the routing gives.
   expect(await c.asked({ type: "readLists", requestId: 3 })).toMatchObject({ type: "done" });
   w.gh.set("view-held-1");
+  const { worktree } = w.first;
+  const sent = head(worktree);
   expect(await c.asked({ type: "markStepTaken", requestId: 1, workItemId: w.first.id, stepId: 1 })).toMatchObject({ type: "done" });
   await c.until(() => (lines()[1] === "working" ? true : undefined));
   expect([lines(), waited()?.map(({ person }) => person)]).toEqual([["cleared", "working"], [undefined]]);
 
-  // The routing at the head takes the merge back from Owlery, and gives it again, each cleared by an inspection of its own.
-  const { worktree } = w.first;
+  // The routing at the head takes the merge back from Owlery, and gives it again, each cleared by an inspection of its own, once Owlery's own commit of the step stands.
+  await c.until(() => ((c.workItem(w.first.id)?.branchHead ?? sent) !== sent ? true : undefined));
   const committedIn = (file: string, change: (text: string) => string): void => {
     writeFileSync(join(w.at.folder, file), change(readFileSync(join(w.at.folder, file), "utf8")));
     git(worktree, "commit", "--quiet", "-m", `docs: change ${file}`, "--", relative(worktree, join(w.at.folder, file)));
