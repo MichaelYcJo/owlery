@@ -59,9 +59,9 @@ const SKIPPED: Reached = { state: "skipped", note: "Skipped", label: "Skipped", 
  * the branch's own that change more than its records (`WorkItem.buildCommits`),
  * and a round, a gate's run, a verdict or a merged pull request is known. Its
  * words are the count of those commits, and "Built" where it has none to tell.
- * While the plan a named crafter builds to has a phase left
- * (`WorkItem.buildOwed`) and no pull request merged, the place has started and
- * not finished. It is not read (`NOT_READ`) where git could not say whether a
+ * A place that has started has not finished while the plan a named crafter
+ * builds to has a phase left (`WorkItem.buildOwed`) and no pull request
+ * merged. It is not read (`NOT_READ`) where git could not say whether a
  * build stands, or could not count the commits where the count decides. A
  * branch the daemon has not read carries no `built`: the place then says
  * "Built" where one of the four above is known, and is not read otherwise. A
