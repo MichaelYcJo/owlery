@@ -73,8 +73,9 @@ describe("the control that opens a work item's pull request in the built app", (
     writeFileSync(join(stopped.worktree, "agentory", "config.json"), JSON.stringify({ "Broad gate": "true" }));
     stoppedAt = commitInspection(stopped.worktree, { workItem: "4-stopped-work", branch: stopped.branch, base: cutAt });
     stoppedWorktree = stopped.worktree;
-    // The fifth is on the person's direct route, with nothing built and no pull request.
-    const direct = { ...workItem(5, "Direct work", "owlery/direct-work"), route: { route: "direct", destination: null, answeredAt: 1 } };
+    // The fifth is on the person's direct route, with nothing built and no pull request. Its chain stopped before it declared the work item, and the person changed the route to direct after that, so #66's control offers a start that the daemon refuses there.
+    const undeclared: Chain = { state: "stopped", says: "The work item could not be declared: the commit was refused.", since: Date.now() - 20 * 60_000, stages: [] };
+    const direct = { ...workItem(5, "Direct work", "owlery/direct-work"), route: { route: "direct", destination: null, answeredAt: 1 }, chain: undeclared };
     directWorktree = direct.worktree;
     const failedAt = Date.now() - 10 * 60_000;
     const chain: Chain = { state: "stopped", says: "The pull request stage failed: git push to origin failed: refused.", since: failedAt, stages: [{ kind: "pull-request", round: 1, state: "failed", failure: "git push to origin failed: refused", startedAt: failedAt - 5_000, endedAt: failedAt, headlessId: null, refusals: 0, gate: null }] };
@@ -138,7 +139,7 @@ describe("the control that opens a work item's pull request in the built app", (
     expect(gh.calls().length - calls).toBe(0);
   });
 
-  it("says on the direct route, with no button, that it takes no inspection and that nothing is built, and after a commit of the branch how the pull request opens; and the daemon refuses an earlier window's press with the sentence that stands then, with nothing pushed (#2064, S12, S13 and S19)", async () => {
+  it("says on the direct route, with no button, the start of its stopped chain among them, that it takes no inspection and that nothing is built, and after a commit of the branch how the pull request opens; and the daemon refuses an earlier window's press with the sentence that stands then, with nothing pushed (#2064, S12, S13 and S19)", async () => {
     const lead = "The work item's route takes no inspection, so Owlery opens no pull request on it.";
     const before = `${lead} Nothing is built on the branch, so there is nothing to open one for.`;
     const after = `${lead} The pane's agent or you open it with \`gh\` or on GitHub, and Owlery shows it here once it is open. The check \`inspection\` does not judge it.`;
