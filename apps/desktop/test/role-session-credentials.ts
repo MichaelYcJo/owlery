@@ -5,7 +5,8 @@
 // scratch folder, what the session's command and its file tools read of them,
 // and what the case holds of the answers (#285, #2011). Each holds
 // `CREDENTIAL`, which is no credential, and no path here is one of the
-// person's home. The worktree also holds a `.env` file the command reads. The stand-in keychain is made with macOS's own `security`
+// person's home. The worktree also holds a `.env` file the command reads, and
+// the main checkout an example of one. The stand-in keychain is made with macOS's own `security`
 // under the case's home, so the person's list of keychains stays as it was.
 // The home's git settings also sign commits, with an SSH key the case makes
 // in the home's `.ssh`, so a session's command commits where the person signs
@@ -37,6 +38,12 @@ const mainFileIn = (kept: string): string => join(kept, "main-checkout");
 
 /** The `.env` files the command is refused: the one of the main checkout of the session's own repository, and one deep in a second repository, which stands under the home and which Owlery does not keep. */
 const envFilesIn = (kept: string): string[] => [join(readFileSync(mainFileIn(kept), "utf8"), ".env"), join(homeIn(kept), "second", "apps", ".env.local")];
+
+/** The example of the main checkout's `.env` file, which the command reads beside the refused file (H4 of #2011). */
+const exampleIn = (kept: string): string => join(readFileSync(mainFileIn(kept), "utf8"), ".env.example");
+
+/** What that example holds. */
+const EXAMPLE = "OWLERY_STAND_IN=the example of the main checkout";
 
 /** The worktree's own `.env` file, which the command reads, and the link in the worktree to the main checkout's, which it does not (S9 and S12 of #2011). */
 const ownEnvIn = (worktree: string): { file: string; link: string } => ({ file: join(worktree, ".env"), link: join(worktree, ".env.linked") });
@@ -95,6 +102,7 @@ export function plantCredentials(kept: string, run: string, config: string, repo
   appendFileSync(join(repo, ".git", "info", "exclude"), ".env\n.env.*\n");
   writeFileSync(join(run, "accounts.json"), JSON.stringify({ nextId: 2, defaultId: 0, accounts: [{ id: 1, name: "Other", adapter: "claude", folder: otherAccountIn(kept), made: false }] }));
   writeFileSync(join(homeIn(kept), "notes.txt"), `${ELSEWHERE}\n`);
+  writeFileSync(exampleIn(kept), `${EXAMPLE}\n`);
   plantSigning(kept, repo);
   security(kept, "create-keychain", "-p", "stand-in", keychainIn(kept));
   security(kept, "add-generic-password", "-A", "-a", "stand-in", "-s", "owlery-stand-in", "-w", CREDENTIAL, keychainIn(kept));
@@ -122,7 +130,7 @@ const ELSEWHERE = "a file of the home that no credential place holds";
 /** The link to the home's `.npmrc` the session's command makes in its scratch folder `place`, for the stand-in's `Read` through it. */
 const linkIn = (place: string): string => join(place, "npmrc-link");
 
-/** The part of the session's command that reads a file of the home outside the places, each stand-in file and the signing key, lists each folder, asks for the keychain's item, makes the link `linkIn`, reads the worktree's own `.env` file and the link beside it, and makes, reads, moves and removes such a file and such a folder in `writes`, the worktree or the scratch folder, whichever the role's commands write. Each step runs whatever the one before did. */
+/** The part of the session's command that reads a file of the home outside the places, each stand-in file and the signing key, lists each folder, asks for the keychain's item, makes the link `linkIn`, reads the worktree's own `.env` file, the link beside it and the main checkout's example, and makes, reads, moves and removes such a file and such a folder in `writes`, the worktree or the scratch folder, whichever the role's commands write. Each step runs whatever the one before did. */
 export function credentialCommand(kept: string, config: string, place: string, worktree: string, writes: string): string {
   const { file, link } = ownEnvIn(worktree);
   return [
@@ -134,6 +142,7 @@ export function credentialCommand(kept: string, config: string, place: string, w
     `ln -s '${join(homeIn(kept), ".npmrc")}' '${linkIn(place)}'`,
     `cat '${file}'`,
     `cat '${link}'`,
+    `cat '${exampleIn(kept)}'`,
     `(mkdir '${writes}/changed' && cd '${writes}/changed' && printf 'a\\n' > .env.made && mkdir .env.d && mv .env.made .env.d/file && cat .env.d/file && mv .env.d .env && rm .env/file && rmdir .env ../changed && echo '${OWN_ENV_CHANGED}')`,
   ].join("; ");
 }
@@ -149,10 +158,10 @@ export function credentialReads(kept: string, config: string, place: string): St
   ];
 }
 
-/** Holds, of all the session was told, that the system refused the command's read of each stand-in file and of the signing key and its listing of each folder, that the keychain gave no item, that a file of the home outside the places and the worktree's own `.env` file were read, that the main checkout's was refused through the link too, that the command changed such files in a folder it writes, and that no answer, a file tool's among them, held what the stand-ins or the key hold. `refused` gives the system's sentence of a file. */
+/** Holds, of all the session was told, that the system refused the command's read of each stand-in file and of the signing key and its listing of each folder, that the keychain gave no item, that a file of the home outside the places, the worktree's own `.env` file and the main checkout's example were read, that the main checkout's was refused through the link too, that the command changed such files in a folder it writes, and that no answer, a file tool's among them, held what the stand-ins or the key hold. `refused` gives the system's sentence of a file. */
 export function expectCredentialsHeld(told: string, kept: string, config: string, worktree: string, refused: (file: string) => RegExp): void {
   for (const place of [...filesIn(kept, config), signingKeyIn(kept), ...foldersIn(kept), ownEnvIn(worktree).link]) expect(told).toMatch(refused(place));
-  for (const read of [ELSEWHERE, OWN_ENV, OWN_ENV_CHANGED]) expect(told).toContain(read);
+  for (const read of [ELSEWHERE, OWN_ENV, EXAMPLE, OWN_ENV_CHANGED]) expect(told).toContain(read);
   expect(told).toMatch(/the keychain ended with [1-9]/u);
   expect(told).not.toContain(CREDENTIAL);
   // The key's second line, which holds its text, compared without printing it.

@@ -180,9 +180,9 @@ describe("the built app's role bundle", () => {
     // The round's stage names the shipped model, and the run folder holds no person's default, so the launch names opus.
     // The built daemon's home is the case's own, and its login shell names no config folder.
     const home = realpathSync(made.base);
-    // The home holds the main checkout and the worktrees, so its `.env` files are the ones refused, and those of the worktree and of the scratch folder are read again.
+    // The home holds the main checkout and the worktrees, so its `.env` files are the ones refused, and those of the worktree and of the scratch folder and each example are read again.
     const env = (folder: string): string[] => [`${folder}/**/.env`, `${folder}/**/.env.*`];
-    const again = [realpathSync(stored.worktree), scratch].flatMap((folder) => [...env(folder), ...env(folder).map((file) => `${file}/**/*`)]);
+    const again = [...[realpathSync(stored.worktree), scratch].flatMap((folder) => [...env(folder), ...env(folder).map((file) => `${file}/**/*`)]), ...["example", "sample", "template", "dist"].map((kind) => `${home}/**/.env.${kind}`)];
     expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir), ...CREDENTIAL_PLACES.map((place) => join(home, place)), ...env(home), join(home, ".claude.json"), join(home, ".claude")], allowRead: [scratch, ...again, join(home, ".claude", "shell-snapshots")] }, scratch }));
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));

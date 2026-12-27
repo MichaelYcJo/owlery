@@ -426,7 +426,7 @@ export class RoleSessionsSubject {
    * repository's main checkout, in Owlery's folder of worktrees or in a work
    * item's worktree, as the daemon keeps them when the session starts, but
    * of the session's scratch folder, the `.env` files of its worktree and
-   * scratch folder (`credential-places.ts#envReads`), its
+   * scratch folder and each example of one (`credential-places.ts#envReads`), its
    * worktree and git folder (`own`) where such a place holds them, and
    * what the adapter gives back for its agent's own start of each command
    * (`RoleAdapter.start`). The run folder's `daemon.json` names

@@ -243,7 +243,7 @@ describe("the Claude adapter's role launch", () => {
     expect(filesystem.allowRead).toEqual([...ownReads(folder).allowRead, join(folder, "of-the-shell", "shell-snapshots"), join(folder, "account", "shell-snapshots")]);
   });
 
-  it("refuses a role's commands the sign-in file of Codex in the folder that `CODEX_HOME` names where a real zsh's profile alone sets it, and starts without that place where no profile does (S3 of #2011)", async () => {
+  it("refuses a role's commands the sign-in files of Codex in the folder that `CODEX_HOME` names where a real zsh's profile alone sets it, and starts without that place where no profile does (S3 of #2011)", async () => {
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
     script(folder, "claude", `exec '${join(folder, "cli")}' "$@"`);
     const zsh = { ...env, SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" };
@@ -254,7 +254,7 @@ describe("the Claude adapter's role launch", () => {
     expect(readsOf(folder).denyRead).toEqual(ownReads(folder).denyRead);
     writeFileSync(join(folder, ".zshrc"), `PATH='${folder}':$PATH\nunset HISTFILE\nexport CODEX_HOME='${join(folder, "codex")}'\n`);
     await run(claudeAdapter(zsh, options), folder, PROOFER);
-    expect(readsOf(folder).denyRead).toEqual([join(folder, "codex", "auth.json"), ...ownReads(folder).denyRead]);
+    expect(readsOf(folder).denyRead).toEqual([join(folder, "codex", "auth.json"), join(folder, "codex", ".credentials.json"), ...ownReads(folder).denyRead]);
   });
 
   it("refuses a role's commands what each name of the login shell gives beside the places the launch was given, a place both give once and none for a history kept nowhere, and gives back the worktree such a place holds (S4, S5 and S7 of #2011)", async () => {
@@ -265,7 +265,7 @@ describe("the Claude adapter's role launch", () => {
     const own = [join(folder, "keys", "w"), join(folder, "repo", ".git")];
     await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir }), folder, PROOFER, { commands: { write: [folder], refuse: [], unread: given, again: [], own } });
     const { denyRead, allowRead } = readsOf(folder);
-    expect(denyRead).toEqual([...given, join(folder, "keys"), join(folder, "k"), join(folder, "shell", "auth.json"), ...ownReads(folder).denyRead]);
+    expect(denyRead).toEqual([...given, join(folder, "keys"), join(folder, "k"), join(folder, "shell", "auth.json"), join(folder, "shell", ".credentials.json"), ...ownReads(folder).denyRead]);
     expect(allowRead).toEqual([...ownReads(folder).allowRead, own[0]]);
   });
 

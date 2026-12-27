@@ -253,10 +253,11 @@ describe("headless sessions", () => {
     expect(worktree).not.toBe(workItem.worktree);
     const common = realpathSync(join(repo, ".git"));
     const home = join(realpathSync(roots), "home");
-    // The `.env` files under the home, in the folder of worktrees and in the main checkout are refused, and those of the worktree and of the session's scratch folder read again (S9 of #2011).
+    // The `.env` files under the home, in the folder of worktrees and in the main checkout are refused, and those of the worktree and of the session's scratch folder and each example read again (S9 of #2011).
     const env = (folder: string): string[] => [`${folder}/**/.env`, `${folder}/**/.env.*`];
-    const unread = [realpathSync(runDir), ...CREDENTIAL_PLACES.map((place) => (place === ".aws" ? join(realpathSync(roots), "aws") : join(home, place))), ...[home, join(realpathSync(roots), "roots"), realpathSync(repo)].flatMap(env)];
-    const again = (...scratch: string[]): string[] => [worktree, ...scratch].flatMap((folder) => [...env(folder), ...env(folder).map((file) => `${file}/**/*`)]);
+    const kept = [home, join(realpathSync(roots), "roots"), realpathSync(repo)];
+    const unread = [realpathSync(runDir), ...CREDENTIAL_PLACES.map((place) => (place === ".aws" ? join(realpathSync(roots), "aws") : join(home, place))), ...kept.flatMap(env)];
+    const again = (...scratch: string[]): string[] => [...[worktree, ...scratch].flatMap((folder) => [...env(folder), ...env(folder).map((file) => `${file}/**/*`)]), ...kept.flatMap((folder) => ["example", "sample", "template", "dist"].map((kind) => `${folder}/**/.env.${kind}`))];
     const own = [worktree, common];
     // Which places a crafter is refused is `role-grants.test.ts`'s; here, that they are those of this worktree, of its own git directory and of the repository's git folder.
     const directory = realpathSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-dir").trim());
@@ -306,7 +307,7 @@ describe("headless sessions", () => {
     expect(placesOf(adapter)).toEqual(CREDENTIAL_PLACES.map((place) => join(homeFolder, place)));
   });
 
-  it("names what a name of the daemon's environment moves among what a session's commands read nothing of: Codex's sign-in file in the folder `CODEX_HOME` names, and the history `HISTFILE` names (H1 of #285, S4 of #2011)", async () => {
+  it("names what a name of the daemon's environment moves among what a session's commands read nothing of: Codex's sign-in files in the folder `CODEX_HOME` names, and the history `HISTFILE` names (H1 of #285, S4 of #2011)", async () => {
     const adapter = fakeAdapter();
     const codex = join(realpathSync(tmpdir()), "owlery-codex-that-does-not-stand");
     vi.stubEnv("CODEX_HOME", codex);
@@ -314,7 +315,7 @@ describe("headless sessions", () => {
     const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.state === "finished");
-    expect(placesOf(adapter).slice(CREDENTIAL_PLACES.length)).toEqual([join(codex, "history"), join(codex, "auth.json")]);
+    expect(placesOf(adapter).slice(CREDENTIAL_PLACES.length)).toEqual([join(codex, "history"), join(codex, "auth.json"), join(codex, ".credentials.json")]);
   });
 
   it("refuses the `.env` files of each work item's worktree the daemon keeps where it stands under neither the home, a main checkout nor today's folder of worktrees, and of each repository's main checkout, and gives back the session's own (S9 of #2011)", async () => {

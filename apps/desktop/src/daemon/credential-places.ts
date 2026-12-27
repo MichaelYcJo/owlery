@@ -35,26 +35,40 @@ export const CREDENTIAL_PLACES: readonly string[] = [
   ".vault-token",
   ".terraform.d/credentials.tfrc.json",
   ".terraformrc",
+  // The login of AWS or Google Cloud as boto kept it, which the AWS CLI and gsutil still read.
+  ".boto",
   // The logins that reference leaves readable, because everyday commands reach a host with them. A role session's command reaches no host but the loopback, so they serve it only for a server on this machine, and a step that needs one is left to the person.
   ".kube",
   ".docker/config.json",
+  // Docker's keys to a host it reaches over TLS, and the older login file, which Podman still reads.
+  ".docker/key.pem",
+  ".docker/contexts/tls",
+  ".dockercfg",
   ".npmrc",
   ".config/gh",
   ".netrc",
+  // The other name Python's requests, and so pip, takes for it.
+  "_netrc",
   ".git-credentials",
   ".config/git/credentials",
   // The person's keychain files.
   "Library/Keychains",
-  // The sign-in of Codex, which a person runs in a pane and which has no adapter. The file alone, so the rest of the folder stays readable.
+  // The sign-in of Codex, which a person runs in a pane and which has no adapter, and those of its MCP servers. The files alone, so the rest of the folder stays readable.
   ".codex/auth.json",
-  // The logins of the package registries of Python, Cargo, Maven, Yarn from version 2 on, RubyGems and Composer.
+  ".codex/.credentials.json",
+  // The logins of the package registries of Python, Cargo, Maven, Yarn from version 2 on, pnpm, RubyGems and Composer. RubyGems takes the second of its two where the first does not stand. Poetry's `auth.toml` and pnpm's `config.yaml` can hold one too and are left out: each tool runs nothing where its file is refused.
   ".pypirc",
+  ".local/share/uv/credentials",
   ".cargo/credentials.toml",
   ".cargo/credentials",
   ".m2/settings.xml",
   ".m2/settings-security.xml",
+  ".m2/settings-security4.xml",
   ".yarnrc.yml",
+  "Library/Preferences/pnpm/auth.ini",
+  "Library/Preferences/pnpm/rc",
   ".gem/credentials",
+  ".local/share/gem/credentials",
   ".composer/auth.json",
   ".config/composer/auth.json",
   // The logins of GitLab's CLI, which on macOS keeps them in the second folder where the first holds no file (its configuration reference, read 2026-12-27), of a container registry as Podman keeps it, and of PostgreSQL's servers.
@@ -62,6 +76,8 @@ export const CREDENTIAL_PLACES: readonly string[] = [
   "Library/Application Support/glab-cli",
   ".config/containers/auth.json",
   ".pgpass",
+  ".pg_service.conf",
+  ".postgresql/postgresql.key",
   // The shells' histories, which hold each token or password a person typed on a command line.
   ".zsh_history",
   ".zsh_sessions",
@@ -73,30 +89,50 @@ export const CREDENTIAL_PLACES: readonly string[] = [
 /**
  * The names of an environment by which a person moves such a place, and what
  * each gives for its value: the path the value is (`itself`), each path of
- * the value, parted as `PATH` is (`each`), or the paths named here under it.
+ * the value, parted as `PATH` is (`each`), the file of the home that the
+ * value names (`home`), or the paths named here under it.
  */
-export const CREDENTIAL_NAMES: Readonly<Record<string, "itself" | "each" | readonly string[]>> = {
+export const CREDENTIAL_NAMES: Readonly<Record<string, "itself" | "each" | "home" | readonly string[]>> = {
   GNUPGHOME: "itself",
   AWS_SHARED_CREDENTIALS_FILE: "itself",
   AWS_CONFIG_FILE: "itself",
+  AWS_CREDENTIAL_FILE: "itself",
+  AWS_WEB_IDENTITY_TOKEN_FILE: "itself",
+  AWS_LOGIN_CACHE_DIRECTORY: "itself",
+  AWS_CLI_HISTORY_FILE: "itself",
+  BOTO_CONFIG: "itself",
   AZURE_CONFIG_DIR: "itself",
   CLOUDSDK_CONFIG: "itself",
+  CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: "itself",
+  CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: "itself",
+  GOOGLE_APPLICATION_CREDENTIALS: "itself",
   NPM_CONFIG_USERCONFIG: "itself",
   npm_config_userconfig: "itself",
+  PNPM_CONFIG_NPMRC_AUTH_FILE: "itself",
+  pnpm_config_npmrc_auth_file: "itself",
   GH_CONFIG_DIR: "itself",
   GLAB_CONFIG_DIR: "itself",
   REGISTRY_AUTH_FILE: "itself",
   NETRC: "itself",
   TF_CLI_CONFIG_FILE: "itself",
+  TERRAFORM_CONFIG: "itself",
+  UV_CREDENTIALS_DIR: "itself",
   PGPASSFILE: "itself",
+  PGSERVICEFILE: "itself",
+  PGSSLKEY: "itself",
   HISTFILE: "itself",
   KUBECONFIG: "each",
-  CODEX_HOME: ["auth.json"],
-  DOCKER_CONFIG: ["config.json"],
+  YARN_RC_FILENAME: "home",
+  // macOS's own setup of zsh keeps both in the folder this names, and gives `HISTFILE` for the first alone.
+  ZDOTDIR: [".zsh_history", ".zsh_sessions"],
+  CODEX_HOME: ["auth.json", ".credentials.json"],
+  DOCKER_CONFIG: ["config.json", "key.pem", "contexts/tls"],
+  DOCKER_CERT_PATH: ["key.pem"],
   CARGO_HOME: ["credentials.toml", "credentials"],
   COMPOSER_HOME: ["auth.json"],
-  XDG_CONFIG_HOME: ["gh", "git/credentials", "glab-cli", "composer/auth.json", "containers/auth.json"],
-  XDG_DATA_HOME: ["fish/fish_history"],
+  PNPM_CONFIG_HOME: ["auth.ini"],
+  XDG_CONFIG_HOME: ["gh", "git/credentials", "glab-cli", "composer/auth.json", "containers/auth.json", "pnpm/auth.ini", "pnpm/rc"],
+  XDG_DATA_HOME: ["fish/fish_history", "gem/credentials", "uv/credentials"],
 };
 
 /** The person's home as a session has it: the folder `HOME` of `env` names, and where it names none, the system's own for the user. `homedir` of `node:os` gives an empty text for an empty `HOME`, so the system's is read by the user. */
@@ -137,12 +173,14 @@ function placesOf(paths: readonly string[], home: string): string[] {
   return paths.map((path) => realPlace(path, home)).filter((place) => !holds("/dev", place) && !holds(place, whole));
 }
 
-/** The places the names of `CREDENTIAL_NAMES` give for their values in `env`, the daemon's environment or what the person's login shell holds. A path that is not absolute gives none. */
+/** The places the names of `CREDENTIAL_NAMES` give for their values in `env`, the daemon's environment or what the person's login shell holds. A leading `~/`, which no shell expanded, is read as the home, and any other path that is not absolute gives none. */
 export function movedPlaces(home: string, env: NodeJS.ProcessEnv): string[] {
+  const whole = (path: string): string => (path.startsWith("~/") ? join(home, path.slice(2)) : path);
   const given = Object.entries(CREDENTIAL_NAMES).flatMap(([name, gives]) => {
     const value = env[name] ?? "";
-    if (gives === "itself") return [value];
-    return gives === "each" ? value.split(delimiter) : gives.map((path) => join(value, path));
+    if (gives === "home") return [join(home, value)];
+    if (gives === "itself") return [whole(value)];
+    return gives === "each" ? value.split(delimiter).map(whole) : gives.map((path) => join(whole(value), path));
   });
   return placesOf(given.filter((path) => isAbsolute(path)), home);
 }
@@ -177,7 +215,9 @@ export interface OwnFolders {
  * it holds refused, so a second one names that. A folder of `kept` that
  * another of them or the home holds is not named. Where the worktree or the
  * git folder itself stands in a folder so named, it is read again whole, as
- * no command of the session would run otherwise.
+ * no command of the session would run otherwise. The names that by convention
+ * hold no value, as `.env.example`, are read again wherever they are refused,
+ * since a copy of a package or a checkout that holds one would fail.
  */
 export function envReads(home: string, kept: readonly string[], own: OwnFolders): { unread: string[]; again: string[] } {
   const all = [...new Set([realPlace(home, home), ...kept.map((folder) => realPlace(folder))])];
@@ -189,6 +229,7 @@ export function envReads(home: string, kept: readonly string[], own: OwnFolders)
     again: [
       ...[own.worktree, ...(own.scratch === null ? [] : [own.scratch])].flatMap((folder) => [...files(folder), ...files(folder).map((file) => join(file, "**", "*"))]),
       ...[own.worktree, own.gitFolder].filter(inside),
+      ...folders.flatMap((folder) => ["example", "sample", "template", "dist"].map((kind) => join(folder, "**", `.env.${kind}`))),
     ],
   };
 }

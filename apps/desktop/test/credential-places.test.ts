@@ -20,18 +20,21 @@ afterEach(() => {
 });
 
 /** The places every role's launch refuses the reads of, whatever its adapter, in the design's order (H1 of #285, then H1 of #2011). */
-const PLACES = [".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".okta", ".vault-token", ".terraform.d/credentials.tfrc.json", ".terraformrc", ".kube", ".docker/config.json", ".npmrc", ".config/gh", ".netrc", ".git-credentials", ".config/git/credentials", "Library/Keychains", ".codex/auth.json", ".pypirc", ".cargo/credentials.toml", ".cargo/credentials", ".m2/settings.xml", ".m2/settings-security.xml", ".yarnrc.yml", ".gem/credentials", ".composer/auth.json", ".config/composer/auth.json", ".config/glab-cli", "Library/Application Support/glab-cli", ".config/containers/auth.json", ".pgpass", ".zsh_history", ".zsh_sessions", ".bash_history", ".bash_sessions", ".local/share/fish/fish_history"];
+const PLACES = [".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".okta", ".vault-token", ".terraform.d/credentials.tfrc.json", ".terraformrc", ".boto", ".kube", ".docker/config.json", ".docker/key.pem", ".docker/contexts/tls", ".dockercfg", ".npmrc", ".config/gh", ".netrc", "_netrc", ".git-credentials", ".config/git/credentials", "Library/Keychains", ".codex/auth.json", ".codex/.credentials.json", ".pypirc", ".local/share/uv/credentials", ".cargo/credentials.toml", ".cargo/credentials", ".m2/settings.xml", ".m2/settings-security.xml", ".m2/settings-security4.xml", ".yarnrc.yml", "Library/Preferences/pnpm/auth.ini", "Library/Preferences/pnpm/rc", ".gem/credentials", ".local/share/gem/credentials", ".composer/auth.json", ".config/composer/auth.json", ".config/glab-cli", "Library/Application Support/glab-cli", ".config/containers/auth.json", ".pgpass", ".pg_service.conf", ".postgresql/postgresql.key", ".zsh_history", ".zsh_sessions", ".bash_history", ".bash_sessions", ".local/share/fish/fish_history"];
 
 /** The names that move a place, each with the places it gives for the value `/v`, `KUBECONFIG` for `/v:/w` (H2 of #2011). */
 const NAMES: Record<string, string[]> = {
-  ...Object.fromEntries(["GNUPGHOME", "AWS_SHARED_CREDENTIALS_FILE", "AWS_CONFIG_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG", "NPM_CONFIG_USERCONFIG", "npm_config_userconfig", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR", "REGISTRY_AUTH_FILE", "NETRC", "TF_CLI_CONFIG_FILE", "PGPASSFILE", "HISTFILE"].map((name) => [name, ["/v"]])),
+  ...Object.fromEntries(["GNUPGHOME", "AWS_SHARED_CREDENTIALS_FILE", "AWS_CONFIG_FILE", "AWS_CREDENTIAL_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_LOGIN_CACHE_DIRECTORY", "AWS_CLI_HISTORY_FILE", "BOTO_CONFIG", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG", "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE", "GOOGLE_APPLICATION_CREDENTIALS", "NPM_CONFIG_USERCONFIG", "npm_config_userconfig", "PNPM_CONFIG_NPMRC_AUTH_FILE", "pnpm_config_npmrc_auth_file", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR", "REGISTRY_AUTH_FILE", "NETRC", "TF_CLI_CONFIG_FILE", "TERRAFORM_CONFIG", "UV_CREDENTIALS_DIR", "PGPASSFILE", "PGSERVICEFILE", "PGSSLKEY", "HISTFILE"].map((name) => [name, ["/v"]])),
   KUBECONFIG: ["/v", "/w"],
-  CODEX_HOME: ["/v/auth.json"],
-  DOCKER_CONFIG: ["/v/config.json"],
+  ZDOTDIR: ["/v/.zsh_history", "/v/.zsh_sessions"],
+  CODEX_HOME: ["/v/auth.json", "/v/.credentials.json"],
+  DOCKER_CONFIG: ["/v/config.json", "/v/key.pem", "/v/contexts/tls"],
+  DOCKER_CERT_PATH: ["/v/key.pem"],
   CARGO_HOME: ["/v/credentials.toml", "/v/credentials"],
   COMPOSER_HOME: ["/v/auth.json"],
-  XDG_CONFIG_HOME: ["/v/gh", "/v/git/credentials", "/v/glab-cli", "/v/composer/auth.json", "/v/containers/auth.json"],
-  XDG_DATA_HOME: ["/v/fish/fish_history"],
+  PNPM_CONFIG_HOME: ["/v/auth.ini"],
+  XDG_CONFIG_HOME: ["/v/gh", "/v/git/credentials", "/v/glab-cli", "/v/composer/auth.json", "/v/containers/auth.json", "/v/pnpm/auth.ini", "/v/pnpm/rc"],
+  XDG_DATA_HOME: ["/v/fish/fish_history", "/v/gem/credentials", "/v/uv/credentials"],
 };
 
 /** A home of the case's own, reached through a link, so its path is not its real one: the path through the link, and the real one. */
@@ -71,11 +74,26 @@ describe("the places where a person's credentials stand", () => {
     expect(credentialPlaces(home, { CODEX_HOME: join(home, ".codex"), GNUPGHOME: join(elsewhere, "v"), KUBECONFIG: join(elsewhere, "via") })).toEqual([...own, join(elsewhere, "v")]);
   });
 
+  it("names the file of the home that `YARN_RC_FILENAME` names, and nothing where it names none", () => {
+    const { home, real } = homes();
+    expect(movedPlaces(home, { YARN_RC_FILENAME: ".yarnrc.mine.yml" })).toEqual([join(real, ".yarnrc.mine.yml")]);
+    for (const value of [undefined, ""]) expect(movedPlaces(home, { YARN_RC_FILENAME: value }), String(value)).toEqual([]);
+  });
+
+  it("reads the `~/` a value opens with, which no shell expanded, as the home (S5 of #2011)", () => {
+    const { home, real } = homes();
+    const elsewhere = temporaryFolder();
+    expect(movedPlaces(home, { HISTFILE: "~/kept/history" })).toEqual([join(real, "kept/history")]);
+    expect(movedPlaces(home, { CARGO_HOME: "~/cargo" })).toEqual([join(real, "cargo/credentials.toml"), join(real, "cargo/credentials")]);
+    expect(movedPlaces(home, { KUBECONFIG: `~/kube:${join(elsewhere, "k")}:~other/kube` })).toEqual([join(real, "kube"), join(elsewhere, "k")]);
+    expect(movedPlaces(home, { HISTFILE: "~/" })).toEqual([]);
+  });
+
   it("names nothing for a value that is empty, is no absolute path, is `/dev` or leads under it, or whose place is the home or a folder above it, and names the value's other paths (S5 of #2011)", () => {
     const { home, real } = homes();
     const elsewhere = temporaryFolder();
     symlinkSync("/dev/null", join(elsewhere, "none"));
-    const none = { empty: "", relative: "codex", tilde: "~/codex", device: "/dev", null: "/dev/null", link: join(elsewhere, "none"), home, above: dirname(real), top: "/" };
+    const none = { empty: "", relative: "codex", tilde: "~other/codex", device: "/dev", null: "/dev/null", link: join(elsewhere, "none"), home, above: dirname(real), top: "/" };
     for (const [case_, value] of Object.entries(none)) expect(movedPlaces(home, { HISTFILE: value }), case_).toEqual([]);
     for (const value of ["", "codex", "/dev/null"]) expect(movedPlaces(home, { CODEX_HOME: value }), value).toEqual([]);
     expect(movedPlaces(home, { KUBECONFIG: `:/dev/null:config:${join(elsewhere, "k")}` })).toEqual([join(elsewhere, "k")]);
@@ -118,11 +136,11 @@ describe("the places where a person's credentials stand", () => {
   });
 
   it("stands whole in the rule of both editions of `docs/architecture.md`, with each name that moves a place, what the name gives under its folder and Claude Code's own places (H1 of #285, H1 and H2 of #2011)", () => {
-    expect(Object.keys(CREDENTIAL_NAMES).sort()).toEqual(Object.keys(NAMES).sort());
+    expect(Object.keys(CREDENTIAL_NAMES).sort()).toEqual([...Object.keys(NAMES), "YARN_RC_FILENAME"].sort());
     const under = Object.values(NAMES).flatMap((gives) => gives.flatMap((place) => (place.startsWith("/v/") ? [place.slice("/v/".length)] : [])));
     for (const [file, opening] of [["docs/architecture.md", "**A role session's commands run in the operating system's sandbox"], ["docs/architecture.ko.md", "**역할 세션의 명령은 운영체제의 샌드박스 안에서 돌고"]] as const) {
       const rule = readFileSync(ownPath(file, __filename), "utf8").split("\n").find((line) => line.startsWith(opening)) ?? "";
-      expect([...CREDENTIAL_PLACES, ...Object.keys(NAMES), ...under, ".claude.json", ".claude", "shell-snapshots"].filter((place) => !rule.includes(`\`${place}\``)), file).toEqual([]);
+      expect([...CREDENTIAL_PLACES, ...Object.keys(CREDENTIAL_NAMES), ...under, ".claude.json", ".claude", "shell-snapshots"].filter((place) => !rule.includes(`\`${place}\``)), file).toEqual([]);
     }
   });
 
@@ -142,8 +160,10 @@ describe("the `.env` files a session's commands read", () => {
   /** What refuses the `.env` files of a folder, and what reads them again, in the sandbox's patterns (H4 of #2011). */
   const refused = (folder: string): string[] => [`${folder}/**/.env`, `${folder}/**/.env.*`];
   const again = (folder: string): string[] => [...refused(folder), `${folder}/**/.env/**/*`, `${folder}/**/.env.*/**/*`];
+  /** The files of a refused folder that by their names hold no value. */
+  const examples = (folder: string): string[] => ["example", "sample", "template", "dist"].map((kind) => `${folder}/**/.env.${kind}`);
 
-  it("refuses those under the home and in each folder Owlery keeps outside it, each folder by its real path and once, whether or not it stands, and reads again those of the session's worktree and scratch folder (S9 of #2011)", () => {
+  it("refuses those under the home and in each folder Owlery keeps outside it, each folder by its real path and once, whether or not it stands, and reads again those of the session's worktree and scratch folder, and each example of one in a refused folder (S9 of #2011)", () => {
     const { home, real } = homes();
     const elsewhere = temporaryFolder();
     for (const folder of ["repo", "trees/repo/one"]) mkdirSync(join(elsewhere, folder), { recursive: true });
@@ -151,11 +171,9 @@ describe("the `.env` files a session's commands read", () => {
     // The main checkout under the home, a worktree under Owlery's folder of worktrees and a second name of a folder add nothing.
     const kept = [join(elsewhere, "trees"), join(home, "repo"), join(elsewhere, "via"), join(elsewhere, "repo"), join(elsewhere, "trees/repo/one"), join(elsewhere, "gone/two")];
     const own = { worktree: join(elsewhere, "trees/repo/one"), gitFolder: join(elsewhere, "repo/.git"), scratch: "/run/scratch/1-a" };
-    expect(envReads(home, kept, own)).toEqual({
-      unread: [real, join(elsewhere, "trees"), join(elsewhere, "repo"), join(elsewhere, "gone/two")].flatMap(refused),
-      again: [...again(own.worktree), ...again("/run/scratch/1-a")],
-    });
-    expect(envReads(home, [], { ...own, scratch: null })).toEqual({ unread: refused(real), again: again(own.worktree) });
+    const folders = [real, join(elsewhere, "trees"), join(elsewhere, "repo"), join(elsewhere, "gone/two")];
+    expect(envReads(home, kept, own)).toEqual({ unread: folders.flatMap(refused), again: [...again(own.worktree), ...again("/run/scratch/1-a"), ...folders.flatMap(examples)] });
+    expect(envReads(home, [], { ...own, scratch: null })).toEqual({ unread: refused(real), again: [...again(own.worktree), ...examples(real)] });
     // A folder beside the home by its spelling alone stands outside it.
     expect(envReads(home, [`${real}-2`], own).unread).toEqual([...refused(real), ...refused(`${real}-2`)]);
   });
@@ -164,19 +182,19 @@ describe("the `.env` files a session's commands read", () => {
     const { home, real } = homes();
     const repo = join(temporaryFolder(), "repo");
     const inside = { worktree: join(repo, ".worktrees/one"), gitFolder: join(repo, ".git"), scratch: null };
-    expect(envReads(home, [join(repo, ".worktrees"), repo, inside.worktree], inside)).toEqual({ unread: [...refused(real), ...refused(repo)], again: again(inside.worktree) });
+    expect(envReads(home, [join(repo, ".worktrees"), repo, inside.worktree], inside)).toEqual({ unread: [...refused(real), ...refused(repo)], again: [...again(inside.worktree), ...examples(real), ...examples(repo)] });
     const underHome = { worktree: join(real, ".owlery/worktrees/one"), gitFolder: join(real, ".git"), scratch: null };
-    expect(envReads(home, [home, underHome.worktree], underHome)).toEqual({ unread: refused(real), again: again(underHome.worktree) });
-    expect(envReads(home, [repo], { ...inside, worktree: repo })).toEqual({ unread: [...refused(real), ...refused(repo)], again: again(repo) });
+    expect(envReads(home, [home, underHome.worktree], underHome)).toEqual({ unread: refused(real), again: [...again(underHome.worktree), ...examples(real)] });
+    expect(envReads(home, [repo], { ...inside, worktree: repo })).toEqual({ unread: [...refused(real), ...refused(repo)], again: [...again(repo), ...examples(real), ...examples(repo)] });
   });
 
   it("reads again the whole worktree and the whole git folder where a folder named as a `.env` file is holds them, and not where the folder Owlery keeps itself is so named", () => {
     const { home, real } = homes();
     const own = { worktree: join(real, ".env.d/trees/one"), gitFolder: join(real, "dev/.env/repo/.git"), scratch: null };
-    expect(envReads(home, [], own).again).toEqual([...again(own.worktree), own.worktree, own.gitFolder]);
+    expect(envReads(home, [], own).again).toEqual([...again(own.worktree), own.worktree, own.gitFolder, ...examples(real)]);
     const kept = join(temporaryFolder(), ".env.d");
     const inKept = { worktree: join(kept, "one"), gitFolder: join(kept, ".envrc/.git"), scratch: null };
-    expect(envReads(home, [kept], inKept).again).toEqual(again(inKept.worktree));
+    expect(envReads(home, [kept], inKept).again).toEqual([...again(inKept.worktree), ...examples(real), ...examples(kept)]);
   });
 });
 
