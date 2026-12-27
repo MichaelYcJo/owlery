@@ -262,6 +262,7 @@ describe("withLineStates", () => {
     expect([behind([waits("draft", "pending")], [], given), behind([waits("draft", "failed")], [], given)]).toEqual([GOES_ON, GOES_ON]);
     // One the person's read ends, which carries no such mark, leaves it at work.
     expect(behind([{ ...held, pullRequest: { ...pullRequest("open"), personHold: "read" } }], [], given)).toEqual(GOES_ON);
+    expect(behind([{ ...held, pullRequest: { ...pullRequest("open"), personHold: "read" } }])).toEqual(GOES_ON);
     // A work item the list no longer holds moves nothing.
     expect(withLineStates([{ ...SEARCH, chain: { ...onWork(), waitsFor: [{ issue: 7, says: "", workItems: [77] }] } }], [], KINDS)[0]?.state).toEqual(state("waiting", "prerequisites", NOW - 4 * MINUTE));
   });
