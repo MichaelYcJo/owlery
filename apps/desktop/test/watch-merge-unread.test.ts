@@ -28,14 +28,14 @@ import { commitAll, write } from "./chain-work-item";
 import { noticeStandIn } from "./notice-stand-in";
 import { branchOf, git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { pause, until } from "./waits";
+import { STATE_MS, pause, until } from "./waits";
 import { BASE, cleanups, failingGit, reviewsOf, watching } from "./watch-merge-cases";
 
 const SAYS = "For an hour Owlery could not read what the merge needs";
 /** What a case waits for a hand that must not come: several gatherings. */
 const NO_HAND = 600;
-/** The limit of a case, which waits for the thirteen reads of an hour, each under a bound of its own. The longest took 48.8 s slowed with `OWLERY_TEST_SLOW=1` on the owner's Mac on 2026-12-28, and past 60 s beside three files; the limit is about twice that. */
-const HOUR = { timeout: 120_000 };
+/** The limit of a case, past the bounds of the waits the longest case takes in turn (`docs/testing.md` *Waits*), so a wait that hangs ends at its own bound and names itself: the reads of four hours of failures and three more, and at most twelve waits beside them, a start and a connection among those. */
+const HOUR = { timeout: (4 * READS_FAILED + 3 + 12) * STATE_MS };
 
 /** The daemon on the two cleared work items, whose flags the case sets in the stand-in, with a read of each every 30 ms, each of them a rest wait after the last, and a stand-in for the program that shows the daemon's notices. */
 async function reading(...flags: string[]) {
