@@ -35,6 +35,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
   let made: ReturnType<typeof temporaryRepository>;
   let bare: ReturnType<typeof temporaryRepository>;
   let filled: ReturnType<typeof temporaryRepository>;
+  let nested: ReturnType<typeof temporaryRepository>;
   let found: WorkItem;
   let other: WorkItem;
   let socket: WebSocket | undefined;
@@ -124,6 +125,8 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     made = temporaryRepository();
     bare = temporaryRepository("bare");
     filled = temporaryRepository("filled");
+    nested = temporaryRepository("nested");
+    mkdirSync(join(nested.repo, "inner"));
     mkdirSync(join(made.repo, "agentory"));
     writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
     writeFileSync(join(made.repo, "two.txt"), TWO("line 2", "line 38"));
@@ -177,6 +180,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     made?.remove();
     bare?.remove();
     filled?.remove();
+    nested?.remove();
   }, STOP_MS);
 
   it("opens the finding's file at the finding's lines at the release, whichever of the finding's answers, all of them or a refusal of one arrive during the press, and draws and says nothing of them after (#1971, S1 and S2)", async () => {
@@ -593,6 +597,24 @@ describe("a press in the window while the daemon's answers arrive, in the built 
 
     await pressAsListed(bare.repo, async () => expect(await value(DIALOG)).toBe(false));
     await app.until(DIALOG, "the dialog of the records place over the clicked file");
+    await app.click("#records-cancel");
+  });
+
+  it("opens the dialog of the records place for a repository registered by a folder inside it, where the lists that hold it came before the press that kept the registration's answer ended (#2072, S7)", async () => {
+    await keep("done");
+    await app.click("#new-work-item");
+    await app.until(`document.getElementById("work-item-dialog").open`, "the form");
+    await app.click("#work-item-register-only");
+    await value(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(join(nested.repo, "inner"))}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await app.click("#work-item-create");
+    await keptBack(1);
+    await app.until(`JSON.parse(window.__late.lists).repositories.some((each) => each.folder === ${JSON.stringify(nested.repo)})`, "the lists that hold the repository, taken by the window");
+    const held = await app.press("#work-item-repo");
+    await hand("done");
+    await value(FRAMES_PAST);
+    expect(await value(`[document.getElementById("work-item-dialog").open, document.getElementById("records-dialog").open]`)).toEqual([true, false]);
+    await held.release();
+    await app.until(`!document.getElementById("work-item-dialog").open && document.getElementById("records-dialog").open`, "the dialog of the records place in the form's place, after the release");
     await app.click("#records-cancel");
   });
 
