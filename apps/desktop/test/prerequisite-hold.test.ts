@@ -141,7 +141,7 @@ describe("the hold with what GitHub gives of an issue (#2017)", () => {
     expect(said({ is: "unheld", by: { pullRequest: null, commit: MERGE } })).toBe(`${waits} #34 was closed on GitHub by the commit 0123456, which \`origin/main\` does not hold yet.`);
     expect(said({ is: "unheld", by: { pullRequest: 40, commit: null } })).toBe(`${waits} #34's pull request #40 merged, and GitHub names no commit of that merge.`);
     // GitHub closes an issue from another repository too, whose number is no pull request of this one (round 1 of #2017).
-    const elsewhere = (named: string) => `${waits} #34 was closed on GitHub by the ${named} of another repository, \`owner/other\`, so nothing says that its work is in \`origin/main\`.`;
+    const elsewhere = (named: string) => `${waits} #34 was closed on GitHub by the ${named} of another repository, \`owner/other\`, and \`origin/main\` does not hold it.`;
     expect(said({ is: "unheld", by: { pullRequest: 40, commit: MERGE, of: "owner/other" } })).toBe(elsewhere("pull request #40"));
     expect(said({ is: "unheld", by: { pullRequest: null, commit: MERGE, of: "owner/other" } })).toBe(elsewhere("commit 0123456"));
     expect(said({ is: "closed" })).toBe(`${waits} ${none}, and #34 is closed on GitHub without a merged pull request or a commit that closed it.`);
