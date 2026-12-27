@@ -37,7 +37,7 @@ const OPEN = ["question: 2", "asks: May the run push the branch to `origin`?", "
 const DECIDED = ["decision: 1 scope", "decided: No push.", "grounds: None asked.", "state: decided"];
 /** The row of that question as a directory of a branch's own work holds it, which no press ends, and as every other does. */
 const OPEN_OWN = { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?" };
-const OPEN_ROW = { ...OPEN_OWN, ends: { row: { is: "question", id: 2 }, does: ["answer"], asks: "May the run push the branch to `origin`?", options: [], default: null } };
+const OPEN_ROW = { ...OPEN_OWN, ends: { row: { is: "question", id: 2 }, does: ["answer", "carry"], asks: "May the run push the branch to `origin`?", options: [], default: null } };
 const REVERSED_ROW = { line: 10, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 };
 
 /** The `routing.md` of a work item on a branch. */
@@ -255,7 +255,7 @@ describe("the plan of a settle", () => {
     // Lines that end in a carriage return are read as the same lines without it.
     write(repo, `${T}/8-c/gaps.md`, memo(...CLOSED_ROW).replaceAll("\n", "\r\n"));
     commitAll(repo, "docs: the release's records");
-    const open = { line: null, why: "row 1 of gaps.md is open at line 13; item: The run on GitHub's runner.; answerer: the orchestrator, at the checks", ends: { row: { is: "memo", id: 1 }, does: ["answer"], asks: "The run on GitHub's runner." } };
+    const open = { line: null, why: "row 1 of gaps.md is open at line 13; item: The run on GitHub's runner.; answerer: the orchestrator, at the checks", ends: { row: { is: "memo", id: 1 }, does: ["answer", "carry"], asks: "The run on GitHub's runner." } };
     const link = `${T}/4-g/gaps.md is a link, and the settle reads a closing memo only where one stands`;
     const old = { line: null, why: "gaps.md is in the closing memo's form before this one, whose table's head `| Item | Who must answer |` stands at line 5: each row is rewritten as an `aicd` block of the closing memo's form" + MENDED("gaps.md") };
     const noBlock = { line: null, why: "gaps.md holds no row block and no `unverified: none` block of the closing memo's form" + MENDED("gaps.md") };

@@ -33,10 +33,10 @@ const REVERSED = [
 ];
 const OPEN = ["question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open"];
 /** The row an open question of the records below gives. */
-const OPEN_ROW = { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?", ends: { row: { is: "question", id: 2 }, does: ["answer"], asks: "May the run push the branch to `origin`?", options: [], default: null } };
+const OPEN_ROW = { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?", ends: { row: { is: "question", id: 2 }, does: ["answer", "carry"], asks: "May the run push the branch to `origin`?", options: [], default: null } };
 /** A stage's question, which holds no state: a ruling of the orchestrator that names its id is the mark. */
 const ASKED = ["ask: 1", "asks: Which store holds the drafts?", "grounds: The frame names none.", "by: crafter", "at: fix-pass 1"];
-const ASKED_ROW = { line: 3, why: "question 1, which a stage asked, has no ruling; asks: Which store holds the drafts?", ends: { row: { is: "ask", id: 1 }, does: ["answer"], asks: "Which store holds the drafts?", options: [], default: null } };
+const ASKED_ROW = { line: 3, why: "question 1, which a stage asked, has no ruling; asks: Which store holds the drafts?", ends: { row: { is: "ask", id: 1 }, does: ["answer", "carry"], asks: "Which store holds the drafts?", options: [], default: null } };
 /** The orchestrator's ruling on it, a decision in the state given. */
 const ruledBy = (...state: string[]): string[] => ["decision: 2 chosen", "decided: The kept file.", "grounds: On question 1: It is there.", "by: orchestrator", ...state];
 
@@ -250,7 +250,7 @@ describe("the directories a settle keeps", () => {
     write(repo, "agentory/threads/2-b/decisions.md", record(["batch: none", 'grounds: The person chose the route in the "New work item" form, and the route runs no design stage.']));
     write(repo, "agentory/threads/3-c/decisions.md", record([...asked, "state: answered", "answer: Inspection only"]));
     const reading = readSettle(repo);
-    expect([reading.kept, reading.notices]).toEqual([[{ directory: "agentory/threads/1-a", rows: [{ line: 3, why: "question 1 is open; asks: Which route does this work item take?", ends: { row: { is: "question", id: 1 }, does: ["answer"], asks: "Which route does this work item take?", options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" } }] }], []]);
+    expect([reading.kept, reading.notices]).toEqual([[{ directory: "agentory/threads/1-a", rows: [{ line: 3, why: "question 1 is open; asks: Which route does this work item take?", ends: { row: { is: "question", id: 1 }, does: ["answer", "carry"], asks: "Which route does this work item take?", options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" } }] }], []]);
   });
 
   it("keeps no directory whose decisions are decided, applied or carried and whose questions are answered, nor one without a record", () => {
