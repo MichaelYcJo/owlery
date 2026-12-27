@@ -288,6 +288,8 @@ describe("a later part of a work item merged in parts, through the chain command
     laterPart(repo);
     round(repo, 3, head(repo), [], []);
     commit(repo, { [`${DIRECTORY}/inspection.md`]: inspectionRecord("1-x", [first, asks(2)]) });
+    // While the branch round 1 names stands, it is the one read, whatever the work item stores.
+    expect(await roundBounds(repo, await standingOf(repo, join(repo, DIRECTORY), head(repo), "main", "head", [forked]), ROUNDS_CEILING)).toEqual({ earlier: 2, ceiling: 2 + ROUNDS_CEILING });
     git(repo, "branch", "--quiet", "--move", "main", "next");
     const under = async (stored: (string | null)[]): Promise<unknown> => {
       const standing = await standingOf(repo, join(repo, DIRECTORY), head(repo), "next", "head", stored);
