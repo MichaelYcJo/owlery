@@ -103,6 +103,14 @@ export type AgentsTold = { is: "started" | "ended" | "goes-on" | "asks" | "outli
 const CLAUDE_CODE_AGENTS = ["subagent", "workflow"];
 const CLAUDE_CODE_STAYS = "teammate";
 
+/** The tools a session starts an agent of its own through: `Agent`, which an earlier Claude Code names `Task`, and a skill, which can run in an agent. A call of each can ask the person first. */
+const CLAUDE_CODE_STARTS = ["Agent", "Task", "Skill"];
+
+/** Whether a call of the tool can be what starts an agent, so that the start of one answers an ask to use it. */
+export function startsAgent(tool: string | null): boolean {
+  return tool !== null && CLAUDE_CODE_STARTS.includes(tool);
+}
+
 /** The hook of an agent's own that shows it goes on. The end of a tool call shows none: it can close a call that began before the person cut the turn. */
 const CLAUDE_CODE_GOES_ON = "PreToolUse";
 

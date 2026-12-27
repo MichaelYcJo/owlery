@@ -1,8 +1,9 @@
 // layer: logic
 // The state a pane shows beside the agents its session started
 // (`src/daemon/pane-state.ts`): each hook event of the session's own moves
-// it, and one of an agent moves it only while that agent asks the person
-// (S6, S7 and S8 of #2076). The events of a real session stand in
+// it, and one of an agent moves it only while that agent asks the person or
+// where its start answers the session's own ask (S6, S7 and S8 of #2076).
+// The events of a real session stand in
 // `fixtures/claude-background-agents.json`. An agent's ask stands in no
 // recording and is written here in the form Claude Code's hooks reference
 // gives. What each event of the session's own leaves stands in
@@ -10,16 +11,22 @@
 // `daemon-pane-agents.test.ts` and `daemon-panes-agent-state.test.ts`.
 import { describe, expect, it } from "vitest";
 import { agentsTold } from "../src/daemon/agent-events";
+import { PaneAgents } from "../src/daemon/pane-agents";
 import { PaneState, type StateNow } from "../src/daemon/pane-state";
 import { type HookInput, atTurnEnd } from "./background-agents";
 
-/** A pane's state that was told each event given, one a tick of the clock, from 1. */
+/** A pane's state that was told each event given, one a tick of the clock, from 1, beside the set of its session's agents. */
 function told(...events: HookInput[]): { pane: PaneState; tell: (...more: HookInput[]) => StateNow; moved: () => boolean } {
-  const pane = new PaneState();
+  const [pane, agents] = [new PaneState(), new PaneAgents()];
   let now = 0;
   let moved = false;
   const tell = (...more: HookInput[]): StateNow => {
-    for (const event of more) moved = pane.takes(event.hook_event_name, event, agentsTold(event.hook_event_name, event), ++now);
+    for (const event of more) {
+      const said = agentsTold(event.hook_event_name, event);
+      const held = said?.is === "ended" && agents.holds(1, said.agent);
+      if (said !== undefined) agents.told(1, said);
+      moved = pane.takes(event.hook_event_name, event, said, held, ++now);
+    }
     return pane.shown;
   };
   tell(...events);
@@ -62,6 +69,30 @@ describe("an event of an agent the session started", () => {
     expect(at.tell(after[next]!)).toMatchObject({ state: "working", stateText: null });
   });
 
+  it.each(["Agent", "Task", "Skill"])("answers by its start the session's own ask to use %s, so the session works from then on, through the calls of the agent (S6)", (tool) => {
+    const at = told(PROMPT, { hook_event_name: "PermissionRequest", tool_name: tool }, NOTIFIED);
+    expect(at.pane.shown).toEqual(asking(2, tool));
+    const works: StateNow = { state: "working", stateSince: 4, stateText: null, stateTool: null, stateQuestions: null };
+    expect(at.tell(by("a1", "SubagentStart"))).toEqual(works);
+    expect([at.moved(), at.pane.turnRuns]).toEqual([true, true]);
+    expect(at.tell(by("a1", "PreToolUse", { tool_name: "Read" }), by("a1", "PostToolUse", { tool_name: "Read" }))).toEqual(works);
+  });
+
+  it("answers by its start no other wait of the session's: its ask to use another tool, its question, its interruption and its API error stand through the start and the calls of an agent (S6)", () => {
+    const starts = [by("a2", "SubagentStart"), by("a2", "PreToolUse", { tool_name: "Read" }), by("a2", "PostToolUse", { tool_name: "Read" })];
+    const waits = [{ hook_event_name: "PermissionRequest", tool_name: "Bash" }, { hook_event_name: "PreToolUse", ...QUESTION }, { hook_event_name: "StopFailure", last_assistant_message: "API Error" }];
+    for (const event of waits) {
+      const at = told(PROMPT, event);
+      const waiting = at.pane.shown;
+      expect(waiting.state, event.hook_event_name).toBe("waiting");
+      expect(at.tell(...starts), event.hook_event_name).toBe(waiting);
+    }
+    const cut = told(PROMPT);
+    cut.pane.interrupted(9);
+    const waiting = cut.pane.shown;
+    expect(cut.tell(...starts)).toBe(waiting);
+  });
+
   it("is read as the session's own where the CLI names no agent in it, so the state follows the last event of anyone", () => {
     const unnamed = ({ agent_id: _, ...event }: HookInput): HookInput => event;
     expect(left("a1").tell(unnamed(by("a1", "PreToolUse", { tool_name: "Bash" }))).state).toBe("working");
@@ -95,8 +126,46 @@ describe("an agent that asks the person", () => {
     expect(at.tell(by("a1", "PostToolUse", QUESTION))).toEqual(FINISHED);
   });
 
-  it("takes a notification with no ask beside it as the session's own", () => {
-    expect(left("a1").tell(NOTIFIED)).toMatchObject({ state: "waiting", stateSince: 4, stateText: NOTIFIED.message });
+  /** The pane's wait at a notification that came with no ask beside it, at the tick given. */
+  const notified = (stateSince: number) => ({ state: "waiting", stateSince, stateText: NOTIFIED.message, stateTool: null });
+  /** How a notification comes after the ask it tells of has ended here: the events up to it, and what the session's own events left. */
+  const LATE: [string, () => ReturnType<typeof told>, Partial<StateNow>][] = [
+    ["an agent left behind asks twice at once and the end of the first call ends its ask", () => told(PROMPT, by("a1", "SubagentStart"), stop("a1"), asks("a1"), asks("a1", "WebFetch"), by("a1", "PostToolUse")), FINISHED],
+    ["the same, while the session's own turn runs", () => told(PROMPT, by("a1", "SubagentStart"), asks("a1"), asks("a1", "WebFetch"), by("a1", "PostToolUse")), { state: "working", stateSince: 1 }],
+    ["the person answers the one ask before its notification arrives", () => told(PROMPT, by("a1", "SubagentStart"), stop("a1"), asks("a1"), by("a1", "PostToolUse")), FINISHED],
+    ["an agent of a workflow asks and the turn's end lists the workflow alone", () => told(PROMPT, by("a1", "PreToolUse"), by("a1", "PermissionRequest", { tool_name: "Bash" }), stop("workflow")), { state: "finished", stateSince: 4 }],
+  ];
+
+  it.each(LATE)("makes the pane wait at its notification only until an agent's next event, and leaves what the session's own events left, where %s (S7)", (_how, late, own) => {
+    for (const event of [by("a1", "PreToolUse", { tool_name: "Read" }), by("a1", "PostToolUse", { tool_name: "WebFetch" }), by("a1", "PostToolUseFailure"), by("a2", "SubagentStart"), by("a1", "StopFailure")]) {
+      const at = late();
+      const turnRan = at.pane.turnRuns;
+      expect(at.tell(NOTIFIED)).toMatchObject({ state: "waiting", stateText: NOTIFIED.message, stateTool: null });
+      // The turn of the session's own goes on, so its log is still followed.
+      expect(at.pane.turnRuns).toBe(turnRan);
+      expect(at.tell(event), event.hook_event_name).toMatchObject(own);
+    }
+  });
+
+  it("makes the pane wait at a notification with no ask beside it, from the first of two, through the end of an agent of the CLI's own, until the end of an agent that counts as at work, the session's next event or an interruption (S6 and S7)", () => {
+    const at = left("a1");
+    expect(at.tell(NOTIFIED, { ...NOTIFIED, message: "Claude is waiting for your input" })).toMatchObject(notified(4));
+    expect(at.tell(by("a9", "SubagentStop"))).toMatchObject(notified(4));
+    expect(at.moved()).toBe(false);
+    expect(at.tell(by("a1", "SubagentStop"))).toEqual(FINISHED);
+    const own = told(PROMPT, NOTIFIED);
+    expect(own.pane.shown).toMatchObject(notified(2));
+    expect(own.tell({ hook_event_name: "PostToolUse", tool_name: "Bash" })).toMatchObject({ state: "working", stateSince: 1 });
+    own.tell(NOTIFIED);
+    own.pane.interrupted(9);
+    expect(own.pane.shown).toMatchObject({ state: "waiting", stateSince: 9 });
+    expect(own.tell(PROMPT)).toMatchObject({ state: "working" });
+  });
+
+  it("keeps the session's own ask through its notification and through each event of an agent, until the session's next event (S6)", () => {
+    const at = told(PROMPT, { hook_event_name: "PermissionRequest", tool_name: "Write" });
+    expect(at.tell(NOTIFIED, by("a1", "PreToolUse", { tool_name: "Read" }), by("a1", "PostToolUse", { tool_name: "Read" }))).toEqual(asking(2, "Write"));
+    expect(at.tell({ hook_event_name: "PostToolUse", tool_name: "Write" })).toMatchObject({ state: "working", stateSince: 6 });
   });
 
   it("keeps what the session's own events leave meanwhile for when it goes on, and says that the session's turn runs beside it (S7)", () => {

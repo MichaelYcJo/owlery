@@ -62,6 +62,16 @@ const SILENT_START_MS = 10_000;
  */
 export const END_WAIT_MS = 3000;
 
+/**
+ * How long an agent that ended while no turn of its session ran still counts
+ * as at work, for the turn the session begins by itself on the agent's
+ * report. Claude Code 2.1.358 told each of four such ends up to a second
+ * before that turn's prompt (2026-12-28), and 2.1.341 after it
+ * (`test/fixtures/claude-background-agents.json`). No event says that a
+ * session takes no report, so this bound ends the wait then.
+ */
+const REPORT_WAIT_MS = 5000;
+
 export interface PaneCommand {
   command: string;
   args: string[];
@@ -97,6 +107,7 @@ export interface PanesOptions {
   setupCommandFor?: (command: string, id: number, ports: WorkItemPorts | null) => PaneCommand;
   now?: () => number;
   silentStartMs?: number;
+  reportWaitMs?: number;
   sessionLogWaitMs?: number;
   endWaitMs?: number;
 }
@@ -152,6 +163,8 @@ export interface Session {
   output: OutputBuffer;
   /** The wait for the first event of a pane whose kind reports state. That event, the pane's end and the daemon's close each cancel it. */
   silentStart: NodeJS.Timeout | undefined;
+  /** The agents of the session that ended while no turn of its own ran, each with the wait for the session's turn on its report. They count as at work until the session's next event or the end of the wait. The pane's end, its close and the daemon's close cancel each wait. */
+  reports: Map<string, NodeJS.Timeout>;
   /** The watch of the session log the latest event of a session whose turn runs named, where the pane's agent writes an interruption no hook tells. The end of the turn, a wait of the session's own for the person, the pane's end, its close and the daemon's close each end it. */
   log: SessionLogWatch | undefined;
   /** Whether the daemon's log has said that the pane's session log is not read: it says so once a pane. */
@@ -177,6 +190,13 @@ export interface Session {
   restored: boolean;
   /** Where a resume of the pane came from and the daemon's clock at its start, until the pane's first hook event, which the daemon's log line reads (`daemon-resume.ts#ResumeSubject.firstEvent`). */
   resumed: { from: ResumedFrom; at: number } | undefined;
+}
+
+/** Cancels what a pane waits for of its agent's events: the first one, and the turn on each report. The agents of those reports stay as they are, since the caller drops the pane or its process has ended. */
+export function endEventWaits(session: Session): void {
+  clearTimeout(session.silentStart);
+  for (const wait of session.reports.values()) clearTimeout(wait);
+  session.reports.clear();
 }
 
 /** The form of a conversation's id, which alone is put on a command line. */
@@ -368,18 +388,48 @@ export class PanesSubject {
     // An agent's event that comes after the pane's process ended tells of nothing that still runs.
     if (!own && !info.alive) return undefined;
     const worked = this.paneAgents.paneWorks(info);
+    const turnRan = session.state.turnRuns;
     const told = info.alive ? agentsTold(hookName, payload) : undefined;
+    const heldEnd = told?.is === "ended" && this.paneAgents.holds(info.id, told.agent);
+    // The session's own event is the turn on the reports of the agents that ended, or says that none came first.
+    if (own && event) for (const agent of [...session.reports.keys()]) this.reportEnds(session, agent);
+    if (told?.is === "started" || told?.is === "asks") this.dropReport(session, told.agent);
     // The state is told together with the agents, so a turn that ends beside an agent of its own is at no moment a pane where nothing works.
-    if (told !== undefined) this.paneAgents.told(info.id, told);
+    if (told?.is === "ended" && heldEnd && !turnRan) this.awaitReport(session, told.agent);
+    else if (told !== undefined) this.paneAgents.told(info.id, told);
     const held = event && this.turnBound(session, event);
-    const moved = session.state.takes(hookName, payload, told, this.now());
-    if (own && event) {
+    const moved = session.state.takes(hookName, payload, told, heldEnd, this.now());
+    // An agent's event begins the session's turn again where it answers the session's own ask to start that agent.
+    if ((own && event) || turnRan !== session.state.turnRuns) {
       if (session.state.turnRuns) this.followLog(session, payload.transcript_path);
       else this.endLog(session);
     }
     if (moved) this.show(session);
     else if (worked !== this.paneAgents.paneWorks(info)) this.broadcastInbox();
     return held;
+  }
+
+  /** Has an agent that ended beside a session with no turn of its own count as at work until the session's next event, for `REPORT_WAIT_MS` at most, and tells every client where the pane then works no more. */
+  private awaitReport(session: Session, agent: string): void {
+    this.dropReport(session, agent);
+    const wait = setTimeout(() => {
+      this.reportEnds(session, agent);
+      if (!this.paneAgents.paneWorks(session.info)) this.broadcastInbox();
+      this.resume.note(session);
+    }, this.options.reportWaitMs ?? REPORT_WAIT_MS);
+    session.reports.set(agent, wait);
+  }
+
+  /** Ends an agent whose report the session took, or takes no more. */
+  private reportEnds(session: Session, agent: string): void {
+    this.dropReport(session, agent);
+    this.paneAgents.told(session.info.id, { is: "ended", agent });
+  }
+
+  /** Cancels the wait for the turn on an agent's report. */
+  private dropReport(session: Session, agent: string): void {
+    clearTimeout(session.reports.get(agent));
+    session.reports.delete(agent);
   }
 
   /** Writes what a pane's state shows now into what the lists carry of the pane, and tells every client. */
@@ -516,6 +566,7 @@ export class PanesSubject {
       terminal: null,
       output: new OutputBuffer(this.machine.outputLimit()),
       silentStart: undefined,
+      reports: new Map(),
       log: undefined,
       logUnread: false,
       state: new PaneState(),
@@ -546,7 +597,7 @@ export class PanesSubject {
   closePane(session: Session): void {
     // Off the lists first, so the process's end is told to nobody as a session's.
     this.sessions.delete(session.info.id);
-    clearTimeout(session.silentStart);
+    endEventWaits(session);
     this.endLog(session);
     session.ended = true;
     if (session.info.alive) session.terminal?.kill();
@@ -637,6 +688,7 @@ export class PanesSubject {
       terminal: this.spawnPane(launch, cwd, size, signsIn === null),
       output: new OutputBuffer(this.machine.outputLimit()),
       silentStart: undefined,
+      reports: new Map(),
       log: undefined,
       logUnread: false,
       state: new PaneState(),
@@ -699,7 +751,7 @@ export class PanesSubject {
       this.statusLines.ended(id);
       // A change of the account waits on this exit, unless the pane's close, an archive or a removal ended the pane meanwhile: then the exit is the pane's end.
       if (session.replacing && !session.ended) {
-        clearTimeout(session.silentStart);
+        endEventWaits(session);
         this.endLog(session);
         exited();
         return;
@@ -719,7 +771,7 @@ export class PanesSubject {
         else void this.accountsSubject.endAdd(signsIn, session);
       }
       exited();
-      clearTimeout(session.silentStart);
+      endEventWaits(session);
       this.endLog(session);
       session.resumed = undefined;
       // A closed pane is on no list, and its end is no client's news. Its record takes the end's time, unless the daemon is closing: the next daemon then reads the pane as one whose daemon ended first.

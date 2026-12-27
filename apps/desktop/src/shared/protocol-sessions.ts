@@ -83,7 +83,7 @@ export interface SessionInfo {
   colour?: TabColour | null;
   /** What a pane whose process ended offers, for a kind that declares `resumes` and whose agent's hook events named the pane's conversation. Absent where the pane offers nothing: its process runs, its kind resumes nothing, no conversation of it is known, or its work item is being deleted or its repository is being removed, unless the work item is archived or being archived. A daemon of an earlier build sends no such field. The pane's conversation itself stays in the daemon. */
   resume?: PaneResume | null;
-  /** Whether an agent that the pane's session started has not ended (`daemon/pane-agents.ts#PaneAgents.works`), while the pane's process runs: the session's own turn can have ended beside it, so `pane-at-work.ts#paneAtWork` reads it beside `state`. Absent where none works, for a kind that reports no state, and from a daemon of an earlier build, which a client reads as none. */
+  /** Whether an agent that the pane's session started has not ended (`daemon/pane-agents.ts#PaneAgents.works`), while the pane's process runs: the session's own turn can have ended beside it, so `pane-at-work.ts#paneAtWork` reads it beside `state`. An agent that ended while no turn of the session ran counts until the session's next event, for some seconds at most. Absent where none works, for a kind that reports no state, and from a daemon of an earlier build, which a client reads as none. */
   agentWorks?: true;
 }
 

@@ -157,7 +157,8 @@ describe("a terminal pane's basics in the built app", () => {
 
   it("marks the tab of a pane beside whose finished session an agent it started works, and asks before a close of it that the agent ends, from the lists as they stand: where the agent ends while the dialog is open or while the button is held on the \"×\", and where one starts while it is held there (S5 and S9 of #2076)", async () => {
     const STARTS = { hook_event_name: "SubagentStart", agent_id: "a1", agent_type: "general-purpose" };
-    const ENDS = { hook_event_name: "SubagentStop", agent_id: "a1", agent_type: "general-purpose" };
+    /** The agent's end and that of the session's turn on its report, from which on nothing works. */
+    const ENDS = [{ hook_event_name: "SubagentStop", agent_id: "a1", agent_type: "general-purpose" }, { hook_event_name: "Stop", background_tasks: [] }];
     const TAB = `document.querySelector("#tabs .tab:nth-child(2)")`;
     const CLOSE = "#tabs .tab:nth-child(2) .close";
     /** What the second tab shows and says: whether it carries the working mark, its tooltip and its name to a screen reader. */
@@ -184,7 +185,7 @@ describe("a terminal pane's basics in the built app", () => {
     await app.click(CLOSE);
     await app.until(DIALOG_OPEN, "the dialog that asks before the close");
     expect(await app.evaluate<string>(SENTENCE)).toBe(WORKS);
-    tell(pane, ENDS);
+    tell(pane, ...ENDS);
     await app.until(`${SENTENCE} === ${JSON.stringify(ENDED)}`, "the dialog saying that the pane is no longer at work");
     expect(await app.evaluate(SAYS)).toEqual([false, null, null]);
     expect(await app.evaluate<number>(WORDS_TOP)).toBe(wordsTop);
@@ -194,11 +195,11 @@ describe("a terminal pane's basics in the built app", () => {
     // The page notes the last lists it read, which it draws once the press has ended.
     await app.evaluate(LATE);
     const listed = `JSON.parse(window.__late.lists ?? '{"sessions":[]}').sessions.find((session) => session.id === ${String(pane)})`;
-    /** Presses the tab's "×", tells the daemon `event` while the button is held, lets go once the page has read the lists it moved to, and gives the tab as it stood until then. */
-    const closeWhile = async (event: Record<string, unknown>, works: boolean): Promise<unknown> => {
+    /** Presses the tab's "×", tells the daemon the events while the button is held, lets go once the page has read the lists it moved to, and gives the tab as it stood until then. */
+    const closeWhile = async (events: Record<string, unknown>[], works: boolean): Promise<unknown> => {
       await app.evaluate("void (window.__late.lists = null)");
       const press = await app.press(CLOSE);
-      tell(pane, event);
+      tell(pane, ...events);
       await app.until(`(${listed}) !== undefined && ((${listed}).agentWorks === true) === ${String(works)}`, `the page's lists with ${works ? "the" : "no"} agent at work`);
       await app.evaluate(FRAMES_PAST);
       const stood = await app.evaluate(SAYS);
@@ -207,7 +208,7 @@ describe("a terminal pane's basics in the built app", () => {
       return [stood, await app.evaluate<string>(SENTENCE)];
     };
     // An agent starts under the press, on a tab that carried no mark.
-    expect(await closeWhile(STARTS, true)).toEqual([[false, null, null], WORKS]);
+    expect(await closeWhile([STARTS], true)).toEqual([[false, null, null], WORKS]);
     await app.click("#close-pane-cancel");
     await app.until(`!(${DIALOG_OPEN}) && ${TAB}.querySelector(".state-icon.working") !== null`, "the dialog closed and the mark drawn");
     // The agent ends under the press, on a tab that still carried the mark.

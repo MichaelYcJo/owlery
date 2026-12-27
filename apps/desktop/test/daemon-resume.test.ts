@@ -187,6 +187,47 @@ describe("a Claude Code pane after its daemon", () => {
     expect((await until(c, pane.id, (session) => !session.alive && session.resume?.can === true)).resume).toEqual({ can: true, cut: false });
   });
 
+  it("records the pane of an agent that ended with nothing under way once the session took no report in time, and offers it without a cut at its end (S2 and S12 of #2076)", async () => {
+    const at = place();
+    const staying = stayingShell();
+    const { d, c } = await resuming(at, staying.shell, { reportWaitMs: 50 });
+    const { pane } = await claudePane(c, at.made, 1);
+    await staying.launches(pane.id, 1);
+    leavesAgent(d, pane.id);
+    d.agentEvent(pane.id, "SubagentStop", { session_id: CONVERSATION, agent_id: "a1" });
+    expect(recordsIn(at.runDir)).toEqual([expect.objectContaining({ working: true })]);
+    await until(c, pane.id, (session) => session.state === "finished" && session.agentWorks === undefined);
+    // The record is written in the same turn of the event loop as the lists.
+    expect(recordsIn(at.runDir)).toEqual([expect.objectContaining({ working: false, endedAt: null })]);
+    process.kill(staying.pidOf(pane.id), "SIGTERM");
+    expect((await until(c, pane.id, (session) => !session.alive && session.resume?.can === true)).resume).toEqual({ can: true, cut: false });
+  });
+
+  it("ends the wait for an agent's report with the pane's process and with its close, so the wait reaches neither the agents of the process a resume starts nor the record a close took out (S2 of #2076)", async () => {
+    const at = place();
+    const staying = stayingShell();
+    const reportWaitMs = 1000;
+    const { d, c } = await resuming(at, staying.shell, { reportWaitMs });
+    const { pane } = await claudePane(c, at.made, 1);
+    await staying.launches(pane.id, 1);
+    const ends = (): void => void d.agentEvent(pane.id, "SubagentStop", { session_id: CONVERSATION, agent_id: "a1" });
+    leavesAgent(d, pane.id);
+    ends();
+    process.kill(staying.pidOf(pane.id), "SIGTERM");
+    await until(c, pane.id, (session) => !session.alive && session.resume?.can === true);
+    c.send({ type: "resume", requestId: 3, id: pane.id });
+    expect(await answer(c, 3)).toEqual({ type: "done", requestId: 3 });
+    // The new process's session leaves an agent of the same id.
+    leavesAgent(d, pane.id);
+    await pause(reportWaitMs, "a wait of the ended process's would have ended the agent of the new one");
+    expect(d.stopCounts().agentsWorking).toBe(1);
+    ends();
+    c.send({ type: "close", id: pane.id });
+    await c.until(() => (c.messages.findLast((m) => m.type === "inbox")?.sessions.every((session) => session.id !== pane.id) ? true : undefined));
+    await pause(reportWaitMs, "a wait of the closed pane's would have written its record again");
+    expect(recordsIn(at.runDir)).toEqual([]);
+  });
+
   it("offers after its daemon a pane beside whose finished session an agent worked as one whose work was cut, and still does once its tab was named (S12 of #2076)", async () => {
     const at = place();
     const staying = stayingShell();

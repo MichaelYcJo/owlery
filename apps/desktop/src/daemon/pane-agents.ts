@@ -15,8 +15,10 @@
 // which neither an interrupted turn nor one an API error ended gives,
 // at an interruption of the turn it ran in, where the session begins anew
 // and at the end of the pane's process, and an agent dropped too early comes
-// back at its next tool call or where it asks the person. What such an agent
-// does to the state the pane shows stands in `pane-state.ts`.
+// back at its next tool call or where it asks the person. The end of an agent
+// beside a session whose turn has ended is told here once the session took its
+// report or took none in time (`daemon-panes.ts#PanesSubject.keepState`). What
+// such an agent does to the state the pane shows stands in `pane-state.ts`.
 import { paneAtWork } from "../shared/pane-at-work";
 import type { SessionInfo } from "../shared/protocol-sessions";
 import type { AgentsTold } from "./agent-events";
@@ -77,6 +79,11 @@ export class PaneAgents {
   /** Drops everything of a pane, at the end of its process. */
   forget(paneId: number): void {
     this.panes.delete(paneId);
+  }
+
+  /** Whether this agent of the pane's session counts as at work. */
+  holds(paneId: number, agent: string): boolean {
+    return this.panes.get(paneId)?.working.has(agent) ?? false;
   }
 
   /** Whether an agent that the pane's session started has not ended. */

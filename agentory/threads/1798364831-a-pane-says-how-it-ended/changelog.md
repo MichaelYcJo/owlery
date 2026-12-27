@@ -2,7 +2,7 @@
 
 Issue #2076: a Claude Code session can end its turn and leave an agent it started working in the background. Its work item could then read as finished while that agent still worked, and closing the pane could end the agent without a question.
 
-- **A pane is at work while its session works or an agent the session started has not ended.** Its work item's line then says "Working", unless something else of the work item waits for you. The notification "Finished" waits until the agent has ended.
+- **A pane is at work while its session works or an agent the session started has not ended.** Its work item's line then says "Working", unless something else of the work item waits for you. The notification "Finished" waits until the agent has ended and the session has finished the turn it starts on the agent's report. Where the session starts no such turn, the pane stays at work for 5 seconds after the agent's end, and the notification comes then.
 - **An agent that asks you makes its pane wait for you.** Where an agent the session started asks for a permission, or asks a question, the pane says what the agent asks. It goes back to what its session does at the agent's next step.
 - **The tab of a pane at work carries the working mark.** The tab's tooltip and its item in "More tabs" say "Working" too. The mark makes the tab wider while it stands, so the tabs after it move aside as it comes and goes.
 - **Closing a pane at work asks first, also where only an agent works.** The dialog then says "An agent that Claude Code started is still working. Closing the pane ends that agent." If the work ends while the dialog is open, the dialog says so.
@@ -11,8 +11,8 @@ Issue #2076: a Claude Code session can end its turn and leave an agent it starte
 
 What you can still meet:
 
-- After you allow what an agent asked, the pane goes on waiting for you until the allowed tool has ended. Where you allowed the session to start an agent, the pane can go on saying that it asks to use `Agent` until that agent is done.
-- An agent that asks while another of its own calls still runs can read as at work before you answered, once that other call ends.
+- After you allow what an agent or the session asked, the pane goes on waiting for you until the allowed tool has ended. Where you allowed the session to start an agent, the wait ends as that agent starts.
+- An agent that asks while another of its own calls still runs can read as at work before you answered, once that other call ends. It waits for you again if Claude Code sends its own notification of the ask, until the session's or an agent's next step.
 - Where a turn was interrupted or ended in an API error, and nothing told Owlery that an agent had ended, the pane reads as at work until its session finishes a later turn.
 - Where an agent that a workflow runs asks you, the pane stops waiting for you once the session's turn ends, unless Claude Code sends its own notification of the ask.
 - Where an agent asks while its session works too, the dialogs name the agent alone.
