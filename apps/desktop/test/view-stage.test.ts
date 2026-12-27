@@ -6,10 +6,15 @@ import { EARLIER_MACHINE, KINDS, MACHINE, MARKED_TABS, plain, session, SHELL_TAB
 
 describe("tabSays", () => {
   it("names a tab with its colour's word after its label, as its tooltip and a screen reader say it, and by its label alone where it has no colour", () => {
-    expect(tabSays("Shell 2", "blue")).toBe("Shell 2, Blue");
-    expect(tabSays("build", "green")).toBe("build, Green");
-    expect(tabSays("Claude Code", "pink")).toBe("Claude Code, Pink");
-    expect(tabSays("Shell 2", null)).toBe("Shell 2");
+    expect(tabSays("Shell 2", "blue", false)).toBe("Shell 2, Blue");
+    expect(tabSays("build", "green", false)).toBe("build, Green");
+    expect(tabSays("Claude Code", "pink", false)).toBe("Claude Code, Pink");
+    expect(tabSays("Shell 2", null, false)).toBe("Shell 2");
+  });
+
+  it("says that a pane is at work before its colour's word (S5 of #2076)", () => {
+    expect(tabSays("Claude Code", null, true)).toBe("Claude Code, Working");
+    expect(tabSays("build", "green", true)).toBe("build, Working, Green");
   });
 });
 

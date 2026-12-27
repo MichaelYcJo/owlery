@@ -12,7 +12,7 @@ import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { workflowReader } from "./workflow-choice";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import type { MachineReader } from "./machine";
-import type { PaneCommand, PaneStart, Session } from "./daemon-panes";
+import { endEventWaits, type PaneCommand, type PaneStart, type Session } from "./daemon-panes";
 import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RecordRead } from "./daemon-record";
 import { COMMIT_CLOSE_WAIT_MS } from "./daemon-word";
@@ -106,6 +106,8 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   listsWaitMs?: number;
   /** How long a pane of a kind that reports state may send no event after its start before it is listed as waiting; 10 seconds when absent. */
   silentStartMs?: number;
+  /** How long an agent that ended while no turn of its pane's session ran counts as at work, for the turn the session begins on its report; `REPORT_WAIT_MS` of `daemon-panes.ts` when absent. */
+  reportWaitMs?: number;
   /** How long the watch of a working pane's session log waits for a log that does not stand yet; `SESSION_LOG_WAIT_MS` of `session-log.ts` when absent. */
   sessionLogWaitMs?: number;
   /** How long the daemon waits for the processes of the panes it ended to exit, and for the headless runs it stopped to end, before it refuses what ended them where a pane's has not, and before it enters a stopped run in the ledger with what its stream reported; 3 seconds when absent. */
@@ -415,7 +417,7 @@ export class Daemon {
     // The snapshots under way are waited for, and a pane's end after this point writes none.
     const snapshotsWritten = this.parts.turns.close();
     for (const session of this.sessions.values()) {
-      clearTimeout(session.silentStart);
+      endEventWaits(session);
       this.parts.panes.endLog(session);
       if (session.info.alive) session.terminal?.kill();
     }

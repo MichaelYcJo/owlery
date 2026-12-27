@@ -111,7 +111,7 @@ export interface DaemonParts {
   expectedSpend: ExpectedSpendSubject;
   /** The line comments: a work item's pending comments, kept in `line-comments.json` of the run folder, and the send that commits them as one batch. */
   comments: LineCommentStore;
-  /** The agents each pane's session started that have not ended, and whether a pane works, which every reader of whether an agent works asks. */
+  /** The agents each pane's session started that have not ended, and whether a pane works, which every reader of the daemon of whether an agent works asks. */
   paneAgents: PaneAgents;
   /** The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake. */
   machine: MachineSubject;
