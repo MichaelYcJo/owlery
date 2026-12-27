@@ -99,7 +99,7 @@ git grep -nE "The hold on the usage limit|The wait of a chain|사용 한도의 �
 | `docs/product.md` and `docs/product.ko.md`, the same sections, "A work item whose branch took another work item's unmerged commits", and its Korean edition | stands: it gives the order of two rows, and a merge ends that wait there already |
 | `docs/design.md`, *Components and their states*, and `docs/design.ko.md`, *부분과 그 상태*, the rows "The hold on the usage limit" and "The wait of a chain" | rewritten |
 | `docs/design.md`, *Components and their states*, and `docs/design.ko.md`, *부분과 그 상태*, the row "A line of the inbox" | stands: it gives the order of the second row's texts, and the line's row picks among them |
-| `docs/design.ko.md`, *부분과 그 상태*, the row of the inspection's place | stands: its rule reads the merge already |
+| `docs/design.ko.md`, *부분과 그 상태*, the row of the inspection's place | rewritten, with its English twin: the chain's sentence stands nowhere at the foot once the pull request merged while the chain rests on one of the two waits |
 | `apps/desktop/src/shared/line-state.ts`, the rows 3, 4, 7, 10, 11 and 13 of the rule, "`since` is, for rows 1, 2 and 4", and "where its chain stopped: the earliest of the times" | rewritten |
 | `apps/desktop/src/shared/line-state.ts`, "A work item whose chain stopped before its batch names a request", and `apps/desktop/src/shared/batch.ts`, "The request's work items that are not archived" | stands: they say which request a work item is in |
 | `apps/desktop/src/shared/notices.ts`, "The notifications for the chains that stopped since the lists" | rewritten |
