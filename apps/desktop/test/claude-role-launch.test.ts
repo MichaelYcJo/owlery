@@ -17,7 +17,7 @@ import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemo
 import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
 import { recordReading } from "./recorded-times";
-import { until } from "./waits";
+import { STATE_MS, until } from "./waits";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -55,6 +55,12 @@ describe("the Claude adapter's role launch", () => {
 
   /** The reads a launch adds for Claude Code's own places where the home is `folder`, the shell names no config folder and the session is given no account: `.claude.json` and `.claude` of the home, less its shell snapshots. */
   const ownReads = (folder: string) => ({ denyRead: [join(folder, ".claude.json"), join(folder, ".claude")], allowRead: [join(folder, ".claude", "shell-snapshots")] });
+
+  /** The reads the last launch of a folder's script CLI refused and gave back. */
+  const readsOf = (folder: string): { denyRead: string[]; allowRead: string[] } => {
+    const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+    return (JSON.parse(args[args.indexOf("--settings") + 1]!) as { sandbox: { filesystem: { denyRead: string[]; allowRead: string[] } } }).sandbox.filesystem;
+  };
 
   /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch`, `accountDir`, `model` and `stage` where it is given them. */
   async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: NonNullable<RoleStart["commands"]>; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage; budgetUsd?: number; resume?: RoleStart["resume"] } = {}): Promise<{ events: RoleEvent[] }> {
@@ -230,10 +236,35 @@ describe("the Claude adapter's role launch", () => {
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
     const shell = script(folder, "shell-that-names", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${join(folder, "cli")}' '/usr/bin:/bin' '${join(folder, "of-the-shell")}'`);
     await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir }), folder, PROOFER, { accountDir: join(folder, "account") });
-    const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
-    const { filesystem } = (JSON.parse(args[args.indexOf("--settings") + 1]!) as { sandbox: { filesystem: { denyRead: string[]; allowRead: string[] } } }).sandbox;
+    const filesystem = readsOf(folder);
     expect(filesystem.denyRead).toEqual([...ownReads(folder).denyRead, join(folder, "of-the-shell"), join(folder, "account")]);
     expect(filesystem.allowRead).toEqual([...ownReads(folder).allowRead, join(folder, "of-the-shell", "shell-snapshots"), join(folder, "account", "shell-snapshots")]);
+  });
+
+  it("refuses a role's commands the sign-in file of Codex in the folder that `CODEX_HOME` names where a real zsh's profile alone sets it, and starts without that place where no profile does (S3 of #2011)", async () => {
+    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
+    script(folder, "claude", `exec '${join(folder, "cli")}' "$@"`);
+    const zsh = { ...env, SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" };
+    writeFileSync(join(folder, ".zshrc"), `PATH='${folder}':$PATH\nunset HISTFILE\n`);
+    // The bound of the shell's answer is the suite's own for a state, since a real shell starts slower on a loaded machine.
+    const options = { bundleDir, rulesDir, lookupTimeoutMs: STATE_MS };
+    await run(claudeAdapter(zsh, options), folder, PROOFER);
+    expect(readsOf(folder).denyRead).toEqual(ownReads(folder).denyRead);
+    writeFileSync(join(folder, ".zshrc"), `PATH='${folder}':$PATH\nunset HISTFILE\nexport CODEX_HOME='${join(folder, "codex")}'\n`);
+    await run(claudeAdapter(zsh, options), folder, PROOFER);
+    expect(readsOf(folder).denyRead).toEqual([join(folder, "codex", "auth.json"), ...ownReads(folder).denyRead]);
+  });
+
+  it("refuses a role's commands what each name of the login shell gives beside the places the launch was given, a place both give once and none for a history kept nowhere, and gives back the worktree such a place holds (S4, S5 and S7 of #2011)", async () => {
+    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
+    const names = { CODEX_HOME: join(folder, "shell"), KUBECONFIG: `${join(folder, "both")}:${join(folder, "k")}`, GNUPGHOME: join(folder, "keys"), HISTFILE: "/dev/null" };
+    const shell = script(folder, "shell-with-names", [`printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=\\n' '${join(folder, "cli")}' '/usr/bin:/bin'`, ...Object.entries(names).map(([name, value]) => `echo '__owlery_env_${name}=${value}'`)].join("\n"));
+    const given = [join(folder, "daemon", "auth.json"), join(folder, "both")];
+    const own = [join(folder, "keys", "w"), join(folder, "repo", ".git")];
+    await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir }), folder, PROOFER, { commands: { write: [folder], refuse: [], unread: given, own } });
+    const { denyRead, allowRead } = readsOf(folder);
+    expect(denyRead).toEqual([...given, join(folder, "keys"), join(folder, "k"), join(folder, "shell", "auth.json"), ...ownReads(folder).denyRead]);
+    expect(allowRead).toEqual([...ownReads(folder).allowRead, own[0]]);
   });
 
   it("reports a role session's request for a tool its launch did not give it as a call of another kind that names no path, whatever the tool does, and a request for a tool of the launch as before", async () => {

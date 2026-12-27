@@ -18,7 +18,7 @@ import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
 import { commandReads } from "./claude-login-places";
-import { homeOf } from "../credential-places";
+import { CREDENTIAL_NAMES, homeOf, movedPlaces } from "../credential-places";
 import { signingOff } from "../role-signing";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { usageLess } from "../usage-sums";
@@ -209,8 +209,18 @@ export function promptLine(prompt: string): string {
 /** The line that opens a session's input, before the prompt: the handshake of a host that answers the session's control requests. */
 export const INITIALIZE_LINE = `${JSON.stringify({ type: "control_request", request_id: "owlery-initialize", request: { subtype: "initialize" } })}\n`;
 
-/** What the lookup has the shell print: the CLI's path, the shell's PATH and the config folder the shell names, each on a marked line of its own, the last empty where the shell names none. */
-export const LOOKUP_SCRIPT = `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' "$(command -v claude)" "$PATH" "\${${CONFIG_DIR_VARIABLE}:-}"`;
+/**
+ * What the lookup has the shell print: the CLI's path, the shell's PATH, the
+ * config folder the shell names, and the value of each name that moves a
+ * place of the person's credentials (`../credential-places.ts#CREDENTIAL_NAMES`),
+ * each on a marked line of its own, the config folder's and a name's empty
+ * where the shell holds none. A name counts whether or not the shell exports
+ * it, as zsh keeps `HISTFILE`.
+ */
+export const LOOKUP_SCRIPT = [
+  `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' "$(command -v claude)" "$PATH" "\${${CONFIG_DIR_VARIABLE}:-}"`,
+  `printf '__owlery_env_%s=%s\\n' ${Object.keys(CREDENTIAL_NAMES).map((name) => `${name} "\${${name}:-}"`).join(" ")}`,
+].join("; ");
 
 /**
  * The command that finds the CLI: the user's interactive login shell, as a
@@ -223,14 +233,15 @@ export function lookupCommand(env: NodeJS.ProcessEnv): { command: string; args: 
   return { command: env.SHELL || "/bin/zsh", args: ["-l", "-i", "-c", LOOKUP_SCRIPT] };
 }
 
-/** Reads the marked lines out of what the shell printed, the config folder null where the shell named none; nothing where it named no file as the CLI. */
-export function parseLookup(printed: string): { cli: string; path: string; configDir: string | null } | undefined {
+/** Reads the marked lines out of what the shell printed, the config folder null where the shell named none, and in `names` each name of `CREDENTIAL_NAMES` with its value, without those whose line is empty or missing; nothing where it named no file as the CLI. */
+export function parseLookup(printed: string): { cli: string; path: string; configDir: string | null; names: Record<string, string> } | undefined {
   const marked = (name: string): string | undefined => new RegExp(`^__owlery_${name}=(.*)$`, "m").exec(printed)?.[1];
   const cli = marked("cli");
   const path = marked("path");
   // An alias or a shell function is answered by its name, which is no file to launch.
   if (!cli?.startsWith("/") || !path) return undefined;
-  return { cli, path, configDir: marked("config") || null };
+  const names = Object.fromEntries(Object.keys(CREDENTIAL_NAMES).map((name) => [name, marked(`env_${name}`) ?? ""]).filter(([, value]) => value !== "")) as Record<string, string>;
+  return { cli, path, configDir: marked("config") || null, names };
 }
 
 /**
@@ -632,8 +643,8 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * bundle's folder beside what `commands` refuses. They read no file of the
    * folders `commands` names unread, but of the scratch folder and of what
    * `start` gives back once it knows the session's config folder, where it
-   * also adds Claude Code's own places to the refused ones
-   * (`claude-login-places.ts#commandReads`).
+   * also adds to the refused ones the places the login shell moves and Claude
+   * Code's own (`claude-login-places.ts#commandReads`).
    */
   const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"], resume: string | undefined): RoleLaunch & { rules: string | null } => {
     if (!commands) throw new Error("the Claude adapter launches a role only with the places its commands may write, and was given none");
@@ -660,11 +671,12 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       // The daemon launches a role's session or a refresh. A session that is neither would hold Claude Code's default tools with no grant to answer its calls, so none is launched.
       if (!role && refresh !== true) throw new Error("the Claude adapter launches a role or a refresh of an account's usage, and was given neither");
       const made = role ? launchOf(role, commands, scratch, model, stage, budgetUsd, resume?.conversation) : "refresh";
-      const { cli, path, configDir } = await located();
+      const { cli, path, configDir, names } = await located();
       // The account's folder, and under System default the folder the login shell names, as a pane of the work item would run under it.
       const folder = accountDir ?? configDir;
-      // A role's commands are refused Claude Code's own places too, its login's among them, which no caller names.
-      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads(made.sandbox, homeOf(env), [configDir, folder], commands?.own ?? []) } };
+      // A role's commands are refused the places the login shell moves a login to, which the daemon's environment need not hold, and Claude Code's own, its login's among them; no caller names either.
+      const home = homeOf(env);
+      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
       const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, path, folder), ...(launch === "refresh" ? {} : signingOff()) }, stdio: ["pipe", "pipe", "pipe"], detached: true });

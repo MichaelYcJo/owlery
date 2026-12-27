@@ -1,16 +1,16 @@
 // layer: logic
 // The places a role session's commands are refused every read in
 // (`src/daemon/credential-places.ts`, and Claude Code's own in
-// `src/daemon/adapters/claude-login-places.ts`): the list, how a place is
-// named where it is a link and where it does not stand, and what a launch
-// gives back inside one. Each case makes a home of its own under a temporary
+// `src/daemon/adapters/claude-login-places.ts`): the list, the names that move
+// a place, how a place is named where it is a link and where it does not
+// stand, and what a launch gives back inside one. Each case makes a home of its own under a temporary
 // folder with stand-ins that hold no credential, and opens no real home.
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commandReads } from "../src/daemon/adapters/claude-login-places";
-import { CREDENTIAL_PLACES, credentialPlaces, heldIn, homeOf } from "../src/daemon/credential-places";
+import { CREDENTIAL_NAMES, CREDENTIAL_PLACES, credentialPlaces, heldIn, homeOf, movedPlaces } from "../src/daemon/credential-places";
 import { cleanups, temporaryFolder } from "./claude-adapter-cases";
 import { ownPath } from "./own-repository";
 
@@ -18,8 +18,20 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-/** The places every role's launch refuses the reads of, whatever its adapter, in the design's order (H1 of #285). */
-const PLACES = [".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".okta", ".vault-token", ".terraform.d/credentials.tfrc.json", ".terraformrc", ".kube", ".docker/config.json", ".npmrc", ".config/gh", ".netrc", ".git-credentials", ".config/git/credentials", "Library/Keychains", ".codex/auth.json"];
+/** The places every role's launch refuses the reads of, whatever its adapter, in the design's order (H1 of #285, then H1 of #2011). */
+const PLACES = [".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".okta", ".vault-token", ".terraform.d/credentials.tfrc.json", ".terraformrc", ".kube", ".docker/config.json", ".npmrc", ".config/gh", ".netrc", ".git-credentials", ".config/git/credentials", "Library/Keychains", ".codex/auth.json", ".pypirc", ".cargo/credentials.toml", ".cargo/credentials", ".m2/settings.xml", ".m2/settings-security.xml", ".yarnrc.yml", ".gem/credentials", ".composer/auth.json", ".config/composer/auth.json", ".config/glab-cli", ".config/containers/auth.json", ".pgpass", ".zsh_history", ".zsh_sessions", ".bash_history", ".bash_sessions", ".local/share/fish/fish_history"];
+
+/** The names that move a place, each with the places it gives for the value `/v`, `KUBECONFIG` for `/v:/w` (H2 of #2011). */
+const NAMES: Record<string, string[]> = {
+  ...Object.fromEntries(["GNUPGHOME", "AWS_SHARED_CREDENTIALS_FILE", "AWS_CONFIG_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG", "NPM_CONFIG_USERCONFIG", "npm_config_userconfig", "GH_CONFIG_DIR", "NETRC", "TF_CLI_CONFIG_FILE", "PGPASSFILE", "HISTFILE"].map((name) => [name, ["/v"]])),
+  KUBECONFIG: ["/v", "/w"],
+  CODEX_HOME: ["/v/auth.json"],
+  DOCKER_CONFIG: ["/v/config.json"],
+  CARGO_HOME: ["/v/credentials.toml", "/v/credentials"],
+  COMPOSER_HOME: ["/v/auth.json"],
+  XDG_CONFIG_HOME: ["/v/gh", "/v/git/credentials", "/v/glab-cli", "/v/composer/auth.json", "/v/containers/auth.json"],
+  XDG_DATA_HOME: ["/v/fish/fish_history"],
+};
 
 /** A home of the case's own, reached through a link, so its path is not its real one: the path through the link, and the real one. */
 function homes(): { home: string; real: string } {
@@ -37,21 +49,43 @@ function standInFile(path: string): void {
 }
 
 describe("the places where a person's credentials stand", () => {
-  it("names each place under the home's real path, one that stands and one that does not alike (C1 and C3 of #285)", () => {
+  it("names each place under the home's real path, one that stands and one that does not alike (C1 and C3 of #285, S2 of #2011)", () => {
     const { home, real } = homes();
     standInFile(join(real, ".npmrc"));
     mkdirSync(join(real, ".ssh"));
     expect(credentialPlaces(home, {})).toEqual(PLACES.map((place) => join(real, place)));
   });
 
-  it("names Codex's sign-in file in the folder `CODEX_HOME` names beside the home's, by its real path, and nothing where the name is empty or no absolute path (H1 of #285)", () => {
+  it("names what each name that moves a place gives for its value beside the home's, by its real path, and a place two names or a name and the list give once (H1 of #285, S4 of #2011)", () => {
     const { home, real } = homes();
     const elsewhere = temporaryFolder();
-    mkdirSync(join(elsewhere, "codex"));
-    symlinkSync(join(elsewhere, "codex"), join(elsewhere, "via"));
+    for (const folder of ["v", "w"]) mkdirSync(join(elsewhere, folder));
+    symlinkSync(join(elsewhere, "v"), join(elsewhere, "via"));
     const own = PLACES.map((place) => join(real, place));
-    expect(credentialPlaces(home, { CODEX_HOME: join(elsewhere, "via") })).toEqual([...own, join(elsewhere, "codex/auth.json")]);
-    for (const named of ["", "codex"]) expect(credentialPlaces(home, { CODEX_HOME: named }), named).toEqual(own);
+    for (const [name, gives] of Object.entries(NAMES)) {
+      const value = name === "KUBECONFIG" ? `${join(elsewhere, "via")}:${join(elsewhere, "w")}` : join(elsewhere, "via");
+      expect(movedPlaces(home, { [name]: value }), name).toEqual(gives.map((place) => join(elsewhere, place)));
+      expect(credentialPlaces(home, { [name]: value }), name).toEqual([...own, ...gives.map((place) => join(elsewhere, place))]);
+    }
+    expect(credentialPlaces(home, { CODEX_HOME: join(home, ".codex"), GNUPGHOME: join(elsewhere, "v"), KUBECONFIG: join(elsewhere, "via") })).toEqual([...own, join(elsewhere, "v")]);
+  });
+
+  it("names nothing for a value that is empty, is no absolute path, is `/dev` or leads under it, or whose place is the home or a folder above it, and names the value's other paths (S5 of #2011)", () => {
+    const { home, real } = homes();
+    const elsewhere = temporaryFolder();
+    symlinkSync("/dev/null", join(elsewhere, "none"));
+    const none = { empty: "", relative: "codex", tilde: "~/codex", device: "/dev", null: "/dev/null", link: join(elsewhere, "none"), home, above: dirname(real), top: "/" };
+    for (const [case_, value] of Object.entries(none)) expect(movedPlaces(home, { HISTFILE: value }), case_).toEqual([]);
+    for (const value of ["", "codex", "/dev/null"]) expect(movedPlaces(home, { CODEX_HOME: value }), value).toEqual([]);
+    expect(movedPlaces(home, { KUBECONFIG: `:/dev/null:config:${join(elsewhere, "k")}` })).toEqual([join(elsewhere, "k")]);
+    // A name beside the home by its spelling alone is no folder above it.
+    expect(movedPlaces(home, { HISTFILE: real.slice(0, -1) })).toEqual([real.slice(0, -1)]);
+  });
+
+  it("leaves out a place of the list that is a link to `/dev/null`, as the history of a person who keeps none, and names the others", () => {
+    const { home, real } = homes();
+    symlinkSync("/dev/null", join(real, ".zsh_history"));
+    expect(credentialPlaces(home, {})).toEqual(PLACES.filter((place) => place !== ".zsh_history").map((place) => join(real, place)));
   });
 
   it("names a place that is a link where it leads, and a link whose target does not stand by its own path (C2 of #285)", () => {
@@ -82,10 +116,12 @@ describe("the places where a person's credentials stand", () => {
     expect(commandReads({ denyRead: [], allowRead: [] }, missing, [], []).denyRead).toEqual([join(missing, ".claude.json"), join(missing, ".claude")]);
   });
 
-  it("stands whole in the rule of both editions of `docs/architecture.md`, with Claude Code's own places beside it (H1 of #285)", () => {
+  it("stands whole in the rule of both editions of `docs/architecture.md`, with each name that moves a place, what the name gives under its folder and Claude Code's own places (H1 of #285, H1 and H2 of #2011)", () => {
+    expect(Object.keys(CREDENTIAL_NAMES).sort()).toEqual(Object.keys(NAMES).sort());
+    const under = Object.values(NAMES).flatMap((gives) => gives.flatMap((place) => (place.startsWith("/v/") ? [place.slice("/v/".length)] : [])));
     for (const [file, opening] of [["docs/architecture.md", "**A role session's commands run in the operating system's sandbox"], ["docs/architecture.ko.md", "**역할 세션의 명령은 운영체제의 샌드박스 안에서 돌고"]] as const) {
       const rule = readFileSync(ownPath(file, __filename), "utf8").split("\n").find((line) => line.startsWith(opening)) ?? "";
-      expect([...CREDENTIAL_PLACES, ".claude.json", ".claude", "shell-snapshots"].filter((place) => !rule.includes(`\`${place}\``)), file).toEqual([]);
+      expect([...CREDENTIAL_PLACES, ...Object.keys(NAMES), ...under, ".claude.json", ".claude", "shell-snapshots"].filter((place) => !rule.includes(`\`${place}\``)), file).toEqual([]);
     }
   });
 
@@ -97,6 +133,7 @@ describe("the places where a person's credentials stand", () => {
 
   it("gives back a folder that a place holds or is, and none beside a place or around one (C4 of #285)", () => {
     expect(heldIn(["/h/.ssh", "/h/.aws"], ["/h/.ssh/repo", "/h/.aws", "/h/.ssh-keys", "/h", "/w"])).toEqual(["/h/.ssh/repo", "/h/.aws"]);
+    expect(heldIn(["/"], ["/h"])).toEqual(["/h"]);
   });
 });
 
@@ -134,5 +171,9 @@ describe("Claude Code's own places", () => {
     expect(reads.allowRead).toEqual([join(real, ".claude/shell-snapshots"), worktree, gitFolder]);
     expect(reads.denyRead).toEqual([...PLACES, ".claude.json", ".claude"].map((place) => join(real, place)));
     expect(commandReads({ denyRead: credentialPlaces(home, {}), allowRead: [] }, home, [], ["/w/tree", "/w/repo/.git"]).allowRead).toEqual([join(real, ".claude/shell-snapshots")]);
+    // A place a name gives holds them the same way, and one inside the worktree stays refused (S7 of #2011).
+    const moved = commandReads({ denyRead: movedPlaces(home, { GNUPGHOME: join(real, "keys"), NETRC: join(real, "keys/w/.netrc") }), allowRead: [] }, home, [], [join(real, "keys/w"), gitFolder]);
+    expect(moved.allowRead).toEqual([join(real, ".claude/shell-snapshots"), join(real, "keys/w")]);
+    expect(moved.denyRead.slice(0, 2)).toEqual([join(real, "keys"), join(real, "keys/w/.netrc")]);
   });
 });

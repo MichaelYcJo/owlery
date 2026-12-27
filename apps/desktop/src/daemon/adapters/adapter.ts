@@ -87,11 +87,12 @@ export interface RoleAdapter {
    * the operating system's sandbox, which lets them write in the `write`
    * folders and never in the `refuse` ones, refuses them the adapter's own
    * folders as well, and refuses them every read in the `unread` places,
-   * and in those where the adapter's agent keeps the person's login, which
-   * the adapter adds, but in `scratch`, in an `own` folder that such a place
-   * holds, and in what its agent itself has each command read
-   * first, such as Claude Code's snapshot of the person's shell setup in
-   * the session's config folder; one that cannot, or that is given a role
+   * in those where the adapter's agent keeps the person's login and in those
+   * where the person's login shell moves one
+   * (`../credential-places.ts#movedPlaces`), which the adapter adds, but in
+   * `scratch`, in an `own` folder that such a place holds, and in what its
+   * agent itself has each command read first, such as Claude Code's snapshot
+   * of the person's shell setup in the session's config folder; one that cannot, or that is given a role
    * with no `commands`, starts no session. `scratch`, which the daemon gives
    * where the role's commands write in a scratch folder of the session's
    * own, is that folder, which the session's file tools reach as well.

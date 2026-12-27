@@ -13,7 +13,7 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { CREDENTIAL_PLACES } from "../src/daemon/credential-places";
+import { CREDENTIAL_NAMES, CREDENTIAL_PLACES } from "../src/daemon/credential-places";
 import { commandPlaces } from "../src/daemon/role-grants";
 import type { ServerMessage } from "../src/shared/protocol";
 import { ROLE_STAGES, pairKey } from "../src/shared/protocol-roles";
@@ -25,9 +25,9 @@ import { BUNDLE, told, withWorkItem, withFramedWorkItem, watched } from "./daemo
 import { pause, until } from "./waits";
 
 describe("headless sessions", () => {
-  // The daemon reads this name of its own environment, so the machine's is kept out of every case.
+  // The daemon reads these names of its own environment, so the machine's are kept out of every case.
   beforeEach(() => {
-    vi.stubEnv("CODEX_HOME", undefined);
+    for (const name of Object.keys(CREDENTIAL_NAMES)) vi.stubEnv(name, undefined);
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -300,14 +300,15 @@ describe("headless sessions", () => {
     expect(adapter.starts[0]?.commands?.unread).toEqual(CREDENTIAL_PLACES.map((place) => join(homeFolder, place)));
   });
 
-  it("names Codex's sign-in file in the folder `CODEX_HOME` of the daemon's environment names among what a session's commands read nothing of (H1 of #285)", async () => {
+  it("names what a name of the daemon's environment moves among what a session's commands read nothing of: Codex's sign-in file in the folder `CODEX_HOME` names, and the history `HISTFILE` names (H1 of #285, S4 of #2011)", async () => {
     const adapter = fakeAdapter();
     const codex = join(realpathSync(tmpdir()), "owlery-codex-that-does-not-stand");
     vi.stubEnv("CODEX_HOME", codex);
+    vi.stubEnv("HISTFILE", join(codex, "history"));
     const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: adapter });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     await c.message("headless", (m) => m.headless.state === "finished");
-    expect(adapter.starts[0]?.commands?.unread.slice(CREDENTIAL_PLACES.length)).toEqual([join(codex, "auth.json")]);
+    expect(adapter.starts[0]?.commands?.unread.slice(CREDENTIAL_PLACES.length)).toEqual([join(codex, "history"), join(codex, "auth.json")]);
   });
 
   it("names the folder of each account the daemon keeps among what a session's commands read nothing of, by its real path, the session's own account's and another's alike (H1 of #285)", async () => {

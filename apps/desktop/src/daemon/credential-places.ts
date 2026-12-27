@@ -5,15 +5,19 @@
 // commits. The list names no file or folder that is an agent's own where that
 // agent has an adapter, which only the adapter can name, as
 // `adapters/claude-login-places.ts` does for Claude Code, and no folder of an
-// account, which the roles' subject adds from the store. It is a sample of
-// where a login can stand, and a login kept anywhere else stays readable to a
-// command. The roles' subject gives the places to each launch beside the run
-// folder (`daemon-role-sessions.ts#RoleSessionsSubject.commandsOf`). Nothing
-// here opens a file or lists a folder: a place is only resolved to its real
-// path.
+// account, which the roles' subject adds from the store. Beside the list stand
+// the names by which a person moves such a place, read from the daemon's
+// environment and from the person's login shell. Both are a sample of where a
+// login can stand, and a login kept anywhere else stays readable to a command.
+// The roles' subject gives the list and what the daemon's environment moves to
+// each launch beside the run folder
+// (`daemon-role-sessions.ts#RoleSessionsSubject.commandsOf`), and the adapter
+// adds what the login shell moves (`adapters/claude.ts#claudeAdapter`).
+// Nothing here opens a file or lists a folder: a place is only resolved to its
+// real path.
 import { realpathSync } from "node:fs";
 import { userInfo } from "node:os";
-import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, sep } from "node:path";
 
 /** The places, each a path under the person's home, whether or not it stands there. */
 export const CREDENTIAL_PLACES: readonly string[] = [
@@ -39,7 +43,54 @@ export const CREDENTIAL_PLACES: readonly string[] = [
   "Library/Keychains",
   // The sign-in of Codex, which a person runs in a pane and which has no adapter. The file alone, so the rest of the folder stays readable.
   ".codex/auth.json",
+  // The logins of the package registries of Python, Cargo, Maven, Yarn from version 2 on, RubyGems and Composer.
+  ".pypirc",
+  ".cargo/credentials.toml",
+  ".cargo/credentials",
+  ".m2/settings.xml",
+  ".m2/settings-security.xml",
+  ".yarnrc.yml",
+  ".gem/credentials",
+  ".composer/auth.json",
+  ".config/composer/auth.json",
+  // The logins of GitLab's CLI, of a container registry as Podman keeps it, and of PostgreSQL's servers.
+  ".config/glab-cli",
+  ".config/containers/auth.json",
+  ".pgpass",
+  // The shells' histories, which hold each token or password a person typed on a command line.
+  ".zsh_history",
+  ".zsh_sessions",
+  ".bash_history",
+  ".bash_sessions",
+  ".local/share/fish/fish_history",
 ];
+
+/**
+ * The names of an environment by which a person moves such a place, and what
+ * each gives for its value: the path the value is (`itself`), each path of
+ * the value, parted as `PATH` is (`each`), or the paths named here under it.
+ */
+export const CREDENTIAL_NAMES: Readonly<Record<string, "itself" | "each" | readonly string[]>> = {
+  GNUPGHOME: "itself",
+  AWS_SHARED_CREDENTIALS_FILE: "itself",
+  AWS_CONFIG_FILE: "itself",
+  AZURE_CONFIG_DIR: "itself",
+  CLOUDSDK_CONFIG: "itself",
+  NPM_CONFIG_USERCONFIG: "itself",
+  npm_config_userconfig: "itself",
+  GH_CONFIG_DIR: "itself",
+  NETRC: "itself",
+  TF_CLI_CONFIG_FILE: "itself",
+  PGPASSFILE: "itself",
+  HISTFILE: "itself",
+  KUBECONFIG: "each",
+  CODEX_HOME: ["auth.json"],
+  DOCKER_CONFIG: ["config.json"],
+  CARGO_HOME: ["credentials.toml", "credentials"],
+  COMPOSER_HOME: ["auth.json"],
+  XDG_CONFIG_HOME: ["gh", "git/credentials", "glab-cli", "composer/auth.json", "containers/auth.json"],
+  XDG_DATA_HOME: ["fish/fish_history"],
+};
 
 /** The person's home as a session has it: the folder `HOME` of `env` names, and where it names none, the system's own for the user. `homedir` of `node:os` gives an empty text for an empty `HOME`, so the system's is read by the user. */
 export function homeOf(env: NodeJS.ProcessEnv): string {
@@ -63,13 +114,38 @@ export function realPlace(path: string, top?: string): string {
   }
 }
 
-/** The places of `CREDENTIAL_PLACES` under `home`, and Codex's sign-in file in the folder `CODEX_HOME` of `env` names where it names one by an absolute path, each as `realPlace` names it. */
+/** Whether `place` is `path` or a folder above it, each a real path. */
+function holds(place: string, path: string): boolean {
+  return path === place || path.startsWith(place === sep ? sep : `${place}${sep}`);
+}
+
+/**
+ * `paths` as places to refuse, each once and as `realPlace` names it, without
+ * those whose refusal would stop a session's commands: a device, as the
+ * history of a person who keeps none is, through a link to `/dev/null` or
+ * `HISTFILE=/dev/null`, and the home or a folder above it.
+ */
+function placesOf(paths: readonly string[], home: string): string[] {
+  const whole = realPlace(home, home);
+  return [...new Set(paths.map((path) => realPlace(path, home)))].filter((place) => !holds("/dev", place) && !holds(place, whole));
+}
+
+/** The places the names of `CREDENTIAL_NAMES` give for their values in `env`, the daemon's environment or what the person's login shell holds. A path that is not absolute gives none. */
+export function movedPlaces(home: string, env: NodeJS.ProcessEnv): string[] {
+  const given = Object.entries(CREDENTIAL_NAMES).flatMap(([name, gives]) => {
+    const value = env[name] ?? "";
+    if (gives === "itself") return [value];
+    return gives === "each" ? value.split(delimiter) : gives.map((path) => join(value, path));
+  });
+  return placesOf(given.filter((path) => isAbsolute(path)), home);
+}
+
+/** The places of `CREDENTIAL_PLACES` under `home`, and those the names of `env` move, each once. */
 export function credentialPlaces(home: string, env: NodeJS.ProcessEnv): string[] {
-  const codex = env.CODEX_HOME ?? "";
-  return [...CREDENTIAL_PLACES.map((place) => realPlace(join(home, place), home)), ...(isAbsolute(codex) ? [realPlace(join(codex, "auth.json"))] : [])];
+  return [...new Set([...placesOf(CREDENTIAL_PLACES.map((place) => join(home, place)), home), ...movedPlaces(home, env)])];
 }
 
 /** Those of `folders` that one of `places` holds or is, each path a real one: a launch that refuses the reads in `places` gives these back. */
 export function heldIn(places: readonly string[], folders: readonly string[]): string[] {
-  return folders.filter((folder) => places.some((place) => folder === place || folder.startsWith(`${place}${sep}`)));
+  return folders.filter((folder) => places.some((place) => holds(place, folder)));
 }
