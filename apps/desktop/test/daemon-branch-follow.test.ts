@@ -10,7 +10,7 @@
 // records take the name in `renamed-routing.test.ts`, and each reason a look
 // keeps in `branch-follow.test.ts`.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -23,6 +23,7 @@ import { client as chainClient, stageWorld, standing as chainStanding } from "./
 import { answerTo } from "./daemon-archive-cases";
 import { cleanups, client, daemon, logged, NONE_RUNNING, PROOFER, silent, storedWorlds, watchedGit, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { newest, QUICK, WHO } from "./daemon-word-cases";
+import { at } from "./hanging-hook";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -228,6 +229,25 @@ describe("a branch a person renames outside Owlery", () => {
     git(a.worktree, "branch", "-m", NEW);
     await storedName(runDir, a.id, NEW);
     expect(looks()).toBeGreaterThan(2);
+  });
+
+  it("is not looked for while a rename in the window is under way, whose own name the work item then has with one commit of the row (Scope item 2)", async () => {
+    const { a, c, made, runDir, subjects } = await standing();
+    const { looks, reads, more } = watchedLooks(made.base);
+    // Git took the old name away and waits for this hook, so each read finds the branch gone until the case lets it end.
+    const [holds, reached] = [join(made.base, "holds"), join(made.base, "reached")];
+    writeFileSync(holds, "");
+    cleanups.push(() => rmSync(holds, { force: true }));
+    standIn(join(made.repo, ".git", "hooks", "reference-transaction"), `refs=$(cat)\nif ${at("committed", `refs/heads/${OLD}`)}; then : > '${reached}'; while [ -e '${holds}' ]; do sleep 0.02; done; fi\nexit 0`);
+    const renamed = answerTo(c, { type: "renameWorkItem", id: a.id, title: "Second name", branch: true });
+    await until(() => (existsSync(reached) ? true : undefined), "git without the old name");
+    await more(reads, 4);
+    expect([looks(), inStore(runDir, a.id).branch]).toEqual([0, OLD]);
+    rmSync(holds);
+    expect(await renamed).toMatchObject({ type: "done" });
+    await until(() => (subjects(NEW).includes(RENAMED_ROUTING_SUBJECT) ? true : undefined), "the commit of the row", { read: () => subjects(NEW) });
+    await more(reads, 3);
+    expect([inStore(runDir, a.id).branch, subjects(NEW).filter((subject) => subject === RENAMED_ROUTING_SUBJECT).length]).toEqual([NEW, 1]);
   });
 
   it("is looked for again once the work item was archived and restored, though two looks before found no rename (S12)", async () => {
