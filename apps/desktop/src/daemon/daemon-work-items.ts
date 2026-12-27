@@ -94,6 +94,8 @@ export interface BranchReading {
   buildCommits: number | null;
   /** Whether `head` holds a build, as `WorkItem.built` carries it. */
   built: boolean | null;
+  /** Whether `head` holds a frame, as `WorkItem.recorded` carries it, or null where git could not say. */
+  framed: boolean | null;
   /** Whether a crafter's build is owed at `head`, as `WorkItem.buildOwed` carries it. */
   buildOwed: boolean;
   /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
@@ -663,8 +665,8 @@ export class WorkItemsSubject {
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(read?.rootless === true ? { noRecords: true as const } : {}),
       ...record,
-      // The offer of a start and the inspector's place read this verdict, and the start judges by the head, so a verdict that stands in the worktree alone is not sent. An archived work item's branch is not read again, and its archive's records give it.
-      recorded: item.archivedAt === null ? { ...record.recorded, verdict: read?.verdict ?? null } : record.recorded,
+      // The offer of a start and the inspector's place read this verdict, and the start judges by the head, so a verdict that stands in the worktree alone is not sent. The chain owes the frame until the head holds it, so the head's reading of the frame stands before the worktree's, which says it only until the branch is read and where git could not say. An archived work item's branch is not read again, and its archive's records give both.
+      recorded: item.archivedAt === null ? { ...record.recorded, framed: read?.framed ?? record.recorded.framed, verdict: read?.verdict ?? null } : record.recorded,
       decisions,
       pullRequest: holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }),
       ...(late === null ? {} : { lateReversals: late }),

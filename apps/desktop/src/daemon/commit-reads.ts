@@ -814,7 +814,7 @@ export async function blobAt(worktree: string, commit: string, path: string): Pr
   }
 }
 
-/** The files a commit holds directly in a folder, each by its path from the worktree's top, in git's order. None where the commit holds no such folder. It throws git's words where the commit is none. */
-export async function filesAt(worktree: string, commit: string, folder: string): Promise<string[]> {
-  return nulPaths(await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", `${folder.replace(/\/+$/u, "")}/`], BRANCH_OUTPUT_BYTES));
+/** The files a commit holds directly in a folder, and what it holds at each path of `beside`, each by its path from the worktree's top, in git's order. None where the commit holds none of them. It throws git's words where the commit is none. */
+export async function filesAt(worktree: string, commit: string, folder: string, ...beside: string[]): Promise<string[]> {
+  return nulPaths(await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", `${folder.replace(/\/+$/u, "")}/`, ...beside], BRANCH_OUTPUT_BYTES));
 }

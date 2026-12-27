@@ -19,12 +19,14 @@ import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { reviewedSays, unplannedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
+import { ISSUE_FILE } from "../src/daemon/issue-record";
 import { NO_RECORDS, inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { builds, clean, crafterRouting, fixes, framedFiles, framedForBuild, givenInspection, givenRound, judges, noted, planOf, roles, roundRecord } from "./chain-roles";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
+import { issueText } from "./daemon-archive-cases";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
@@ -380,7 +382,9 @@ describe("the press of the control that starts the chain", () => {
     await offered(holding({}));
     write(a.worktree, `${DIRECTORY}/frame/design.md`, design);
     write(a.worktree, `${DIRECTORY}/frame/plan.md`, plan);
-    const uncommitted = inspectionOffer(await c.until(() => (c.workItem(a.id)?.recorded?.framed === true ? c.workItem(a.id) : undefined)));
+    // The issue is read of the worktree at each pass, so lists that carry it come from a read made once the frame stood there.
+    write(a.worktree, `${DIRECTORY}/${ISSUE_FILE}`, issueText(7));
+    const uncommitted = inspectionOffer(await c.until(() => (c.workItem(a.id)?.issue?.number === 7 ? c.workItem(a.id) : undefined)));
     const pressed = await press(c, 1, a.id);
     const designAlone = await offered(holding({ "frame/design.md": design }));
     const planAlone = await offered(holding({ "frame/plan.md": plan }));
