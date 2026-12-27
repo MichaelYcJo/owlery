@@ -16,6 +16,13 @@ answerer: before the preflight: the orchestrator, by the plugin's skills/impleme
 state: open
 ```
 
+```aicd
+unverified: 3
+item: #2044's promise on the real path, for what phase 2 gives the person: the signs in the view's comments and under "Show output" of a failed check of a pull request on GitHub, and a hand of both from the view that writes the texts the person picked
+answerer: before the preflight: the orchestrator, by the plugin's skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, in the same run as row 2, which the *Verified by* cell of phase 2 states with its stages and its bound
+state: open
+```
+
 ## Not done
 
 The five cases `frame/design.md` *Cases left out* defers, each with its home there:
@@ -26,7 +33,12 @@ The five cases `frame/design.md` *Cases left out* defers, each with its home the
 - The path of the file a comment stands on is given as git holds it, an unseen character of the file's own name with it. Its home is #2006.
 - An agent of a pane that reads GitHub by itself reads the text as GitHub gives it. Nothing is owed: no hand-over of Owlery gives that text.
 
-Left by this phase beside them:
+Left by phase 1 beside them:
 
 - Two failed checks whose names differ only inside a run of unseen characters with the same first character and the same length are shown one name, so where a batch hands both, the prompt gives the first one's failure for each. The signs of H1 name a run by its first character and its length, and no name of a check is known to differ so.
 - A character that is needed outside the letters and emoji H1 names is signed: the selector that picks a variant of a Han character in a Japanese name, a mark of direction in Arabic or Hebrew, and a zero-width space after a digit or a full stop. The word stays readable beside the sign, and keeping them would keep a run a person cannot see.
+
+Left by phase 2 beside them:
+
+- The name of a failed check stands as GitHub gives it outside the view's pull request section: in the line of the inbox and its preview, in the notification, in the words of the way back and in the daemon's refusal that names a check. Nothing is handed over from any of them, and the row the check is picked on shows the signs.
+- A title of an issue stands as GitHub gives it in the lists the person picks one from, as `frame/design.md` *What the daemon could do beyond the issue* names it.
