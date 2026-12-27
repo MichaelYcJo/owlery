@@ -121,7 +121,7 @@ git grep -n -E "children as they stood|after the app and the daemon were asked|S
 ## Removes
 
 - nothing
-  why: the work adds one job and takes out no check. The suite's other runs each hold a tree this job does not read: a work item's head, and the release merged together.
+  why: phase 1 changes how the tests stop the built app and takes out no check. Phase 2, a pull request of its own, adds one job and takes out no check: the suite's other runs each hold a tree that job does not read, a work item's head and the release merged together.
 
 ## What the daemon could do beyond the issue
 

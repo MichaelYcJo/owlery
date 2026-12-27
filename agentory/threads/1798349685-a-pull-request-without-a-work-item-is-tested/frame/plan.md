@@ -6,7 +6,7 @@
 |---|---|---|
 | The harness ends the app first, while its daemon still serves the window, and ends every daemon of the app's run folder once the main process is gone | An app that never ends holds the daemon's end back until the app is killed | chosen: only a running app starts a daemon (`frame/grounding.md` F1), so once it is gone the daemons of the folder are a set that no longer grows. The kill bounds the wait |
 | A daemon is found by its run folder, whether or not it has written `daemon.json` | One search more at each stop | chosen: a daemon writes that file last in its start, so a stop right after a start finds none and waits 30 s to kill it (`frame/grounding.md` F3) |
-| `STOP_MS` keeps its value | A stop that waits out the app and then a daemon has less time for each | chosen: each hook of the built-app files gives itself that time, and the stops that waited out 30 s end sooner |
+| `STOP_MS` keeps its value | A stop that waits out the app and then a daemon has less time for each | chosen: each hook of the built-app files that stops the app gives itself at least that time, the hooks of `heavy-decision-view.test.ts`, `kept-findings-view.test.ts` and `merge-left-view.test.ts` since round 1, and the stops that waited out 30 s end sooner |
 | One removal, through `apps/desktop/test/remove-folder.ts` | A writer nobody knows of still fails a file | chosen: the failure then names what wrote, which no sighting of #1318 could (`frame/grounding.md` F4) |
 | The order stands in `apps/desktop/test/built-app.ts` and in no module of its own | The file grows | chosen: the file answers for the app's start and stop, and the work rewrites units it holds |
 | One macOS job runs what the broad gate's course takes for the change | A change that moves the version runs the built-app files, about 25 minutes (`frame/grounding.md` F10) | chosen: the gate already says which files read a change, what the harness is and how a failed file runs again, so `check` and the gate cannot come to differ. One job leaves four of the five macOS jobs to other pull requests |
@@ -41,7 +41,8 @@ No other issue of the milestone meets this work. #2064 speaks of the direct rout
 
 ## Operational impact
 
-- A pull request into `release/next` that no work item names, such as a release's settle, waits for one macOS runner and, where it moves the version, for about 25 minutes of tests. `CLAUDE.md` has the merging party read every check, so the release's close takes that much longer.
+- Phase 1 (#1318) changes the tests' harness alone, and nothing of how a pull request is checked or a release is closed.
+- Once phase 2 (#1651) has merged, a pull request into `release/next` that no work item names, such as a release's settle, waits for one macOS runner and, where it moves the version, for about 25 minutes of tests. `CLAUDE.md` has the merging party read every check, so the release's close takes that much longer.
 - No setting on GitHub changes and no workflow is dispatched. `check` is not among the checks GitHub requires for a release branch, before this work or after it (`frame/grounding.md` F13).
 - No migration, no dependency and no environment variable. This work does not carry the release's version move: the settle does.
 

@@ -8,7 +8,7 @@ What the issues left open and the tree answered:
 - Whether the stop waits for what writes or removes the folder in a way a late write cannot fail: `frame/plan.md`, the rows on the order and on the one removal.
 - What writes there: `frame/grounding.md` F1 to F4.
 
-No question is open. The two rows of `frame/design.md` *Cases left out* wait for the orchestrator's decision.
+No question is open.
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|---|
