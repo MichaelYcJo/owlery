@@ -300,8 +300,9 @@ export function takeAdoptionPlan(requestId: number, answer: Answered<AdoptionPla
   return true;
 }
 
-/** Takes the daemon's refusal of a request of the dialog's that reads or asks GitHub: the repository, a listing, a plan, a search, a count, or the mark's read or setting. It answers whether the request was the dialog's. */
+/** Takes the daemon's refusal of a request of the dialog's that reads or asks GitHub: the repository, a listing, a plan, a search, a count, or the mark's read or setting. It answers whether the dialog took it. A closed dialog takes none, also before the event of its close came, so the status line says the refusal. */
 export function takeAdoptionsRefusal(requestId: number, said: string): boolean {
+  if (!adoptionsDialogElement.open) return false;
   const refusal = { error: said };
   return takeAdoptions(requestId, refusal) || takeSourceListing(requestId, refusal) || takeAdoptionPlan(requestId, refusal) || takeSharedFound(requestId, refusal) || takeSourceUsers(requestId, refusal) || takePublishMark(requestId, refusal);
 }

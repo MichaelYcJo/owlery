@@ -9,6 +9,8 @@
 // background, on one repository of real git on the Owl Chain, with a records
 // root, one stored work item and a draft release that the stand-in of
 // ./github-stand-in.ts answers as GitHub. No case reaches GitHub.
+// The last cases hold what a press's hold owes beside the click: a sign-in's
+// first words, and a refusal whose dialog closed since.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -135,7 +137,7 @@ describe("a press in a dialog while the daemon's answer to it arrives, in the bu
     const repositories = [{ id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - HOUR, groups: [], workItems: [stored] }];
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: made.root },
-      { gh: gh.gh[0], writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories })) },
+      { gh: gh.gh[0], inspectMain: true, writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories })) },
     );
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await app.evaluate(LATE);
@@ -305,5 +307,84 @@ describe("a press in a dialog while the daemon's answer to it arrives, in the bu
     await value(`document.getElementById("work-item-kind").style.display = ""`);
     await keep();
     await closed(DIALOGS.form);
+  });
+
+  it("writes what a sign-in's pane printed during a press once the press ended (#2072, S11)", async () => {
+    await countAnew();
+    // No sign-in starts: the case answers the request itself, as the daemon would.
+    await value(`window.__late.swallow = ["addAccount"]`);
+    await app.click("#accounts-button");
+    await app.until(open("accounts-dialog"), "the Accounts dialog");
+    await app.click("#accounts-add");
+    await app.until(`window.__late.sent.some(({ type }) => type === "addAccount")`, "the request of an account");
+    const held = await app.press("#accounts-close");
+    await value(`(() => {
+      const { requestId } = window.__late.sent.findLast(({ type }) => type === "addAccount");
+      const session = { id: 990_001, kind: "claude", alive: true, workItemId: null, signsIn: 990_001, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null };
+      window.__late.hand(JSON.stringify({ type: "started", requestId, session }));
+      window.__late.hand(JSON.stringify({ type: "output", id: 990_001, data: "Open this link to sign in" }));
+    })()`);
+    await held.release();
+    await app.until(`!${open("accounts-dialog")}`, "the dialog closed by the press");
+    await app.click("#accounts-button");
+    await app.until(`document.querySelector("#accounts-terminal .xterm-rows")?.textContent.includes("Open this link to sign in")`, "the pane's first words in the terminal");
+    await app.click("#accounts-close");
+  });
+
+  it("says in the status line what the daemon refused of a press whose dialog closed since, whether the refusal comes before the event of the close or after it (#2072)", async () => {
+    const press = (selector: string): string => `document.querySelector(${JSON.stringify(selector)}).click()`;
+    const handTo = (type: string, answer: object): string => `window.__late.hand(JSON.stringify({ ...${JSON.stringify(answer)}, requestId: window.__late.sent.findLast((message) => message.type === ${JSON.stringify(type)}).requestId }))`;
+    // Each dialog up to its press: no request of a press goes to the daemon, and the case refuses it in the daemon's place.
+    const cases = [
+      {
+        id: "publish-draft-dialog",
+        cancel: "#publish-draft-cancel",
+        asks: "publishDraftRelease",
+        send: async () => {
+          await DIALOGS.publish.open();
+          await app.until(DIALOGS.publish.drawn, "the note in the dialog");
+          await app.click("#publish-draft-submit");
+        },
+      },
+      {
+        id: "adoptions-dialog",
+        cancel: "#adoptions-close",
+        asks: "setMark",
+        send: async () => {
+          await DIALOGS.adoptions.open();
+          await app.until(DIALOGS.adoptions.drawn, "the repository's files in the dialog");
+          await value(handTo("readMark", { type: "publishMark", id: 1, mark: { repository: NAME, topic: "a-topic", marked: false } }));
+          await app.click("#adoptions-mark-offer");
+          await app.click("#adoptions-mark-submit");
+        },
+      },
+      {
+        id: "app-settings-dialog",
+        cancel: "#app-settings-cancel",
+        asks: "setBudgets",
+        send: async () => {
+          await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
+          await app.until(`${open("app-settings-dialog")} && document.querySelector("#app-settings-budget-rows input")`, "the Settings dialog with its budgets");
+          await value(`(() => { const field = document.querySelector("#app-settings-budget-rows input"); field.value = "123456"; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+          await app.click("#app-settings-submit");
+        },
+      },
+    ];
+    await value(`window.__late.swallow = ["readMark", ...${JSON.stringify(cases.map(({ asks }) => asks))}]`);
+    for (const { id, cancel, asks, send } of cases) {
+      for (const order of ["before", "after"]) {
+        const said = `The daemon refused ${asks}, ${order} the event of the close.`;
+        const refuse = handTo(asks, { type: "error", message: said });
+        await countAnew();
+        await send();
+        await app.until(`window.__late.sent.some(({ type }) => type === ${JSON.stringify(asks)})`, `the request ${asks} of the page`);
+        if (order === "before") await value(`${press(cancel)}; ${refuse}`);
+        else {
+          await value(`new Promise((resolve) => { document.getElementById(${JSON.stringify(id)}).addEventListener("close", () => resolve(null), { once: true }); ${press(cancel)}; })`);
+          await value(refuse);
+        }
+        expect(await value(`[${open(id)}, ${text("status")}]`)).toEqual([false, said]);
+      }
+    }
   });
 });
