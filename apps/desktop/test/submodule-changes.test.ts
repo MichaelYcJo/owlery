@@ -170,7 +170,7 @@ describe("the chain", () => {
     const owed = () => gateOwed(place, standing, { named: "main", commit: main, reads: "main", branch: "main" }, BROAD_GATE);
     expect(await owed()).toMatchObject({ command: "true" });
     put(repo, "sub/a.txt", "changed\n");
-    await expect(owed()).rejects.toThrow("the worktree holds a change no commit holds outside the work item's directory, at sub/a.txt. It stands in the submodule sub: commit it there, or take the change back.");
+    await expect(owed()).rejects.toThrow(new Error("the worktree holds a change no commit holds outside the work item's directory, at sub/a.txt. It stands in the submodule sub: commit it there, or take the change back"));
   });
 });
 
