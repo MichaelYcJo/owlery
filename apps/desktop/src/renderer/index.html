@@ -261,6 +261,7 @@
       /* The setup's section: how its command ended, the command a run again carries, the paths it copied, and each it could not with why. */
       .detail .setup h3 .quiet, .detail .kept h3 .quiet { margin-left: auto; }
       .setup-says { padding: var(--space-3) 0; font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
+      .setup-says.kept-nothing { padding-top: 0; white-space: pre-wrap; user-select: text; }
       .setup-command { padding-bottom: var(--space-3); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .copied { display: flex; align-items: center; gap: var(--space-5); min-height: var(--detail-line); }
       /* A path the setup could not copy stands whole, and under it the error it was given, whole, in the fixed-width face and the failure's colour, as a failed session's error output stands under its error. */
@@ -860,7 +861,7 @@
       #pull-request-list .check-state { flex: none; font-size: var(--size-caption); color: var(--ink-muted); }
       #pull-request-list .check-says, #pull-request-list .output-note { flex-basis: 100%; padding: 0 var(--space-2); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
       #pull-request-list .check-output { flex-basis: 100%; box-sizing: border-box; padding: 0 var(--space-2) var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      /* What others wrote on the pull request, under the checks' rows: a row for each event, the people's first and the bots' under their label, each with its box, its author, what it is, its place as a button in the fixed-width face, its age, its text whole and selectable, and what the person did with it beside the link to GitHub; then "Hand to the crafter", which hands the picked failed checks too, "Set aside" where an event stands, and the refusal. */
+      /* What others wrote on the pull request, under the checks' rows: a row for each event, the people's first and the bots' under their label, each with its box, its author, what it is, its place as a button in the fixed-width face, its age, its text whole and selectable, and what the person did with it beside the link to GitHub; then "Hand to the crafter", which hands the picked failed checks too, "Set aside" where an event stands, what the last hand did, that a picked comment was edited, and the refusal. */
       #pull-request-comments { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0 0; }
       #pull-request-comments[hidden] { display: none; }
       #pull-request-comments ul { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -879,8 +880,8 @@
       #pull-request-comments .comments-says { padding: 0 var(--space-2); overflow-wrap: anywhere; user-select: text; }
       #pull-request-comments .comments-refused { padding: 0 var(--space-2); color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-comments .comments-refused:empty { display: none; }
-      #pull-request-comments .comments-handed { padding: 0 var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
-      #pull-request-comments .comments-handed:empty { display: none; }
+      #pull-request-comments .comments-handed, #pull-request-comments .comments-edited { padding: 0 var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-comments .comments-handed:empty, #pull-request-comments .comments-edited:empty { display: none; }
       #pull-request-more { padding: var(--space-2) var(--space-2) 0; }
       #pull-request-failure, #pull-request-rewrite-failure { padding: var(--space-3) var(--space-2) 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }
@@ -973,6 +974,8 @@
       #settings-ready-command + .field-hint { margin-top: 0; }
       #rename-plan { min-height: 1.4em; margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-faint); overflow-wrap: anywhere; }
       #rename-error, dialog .refusal { min-height: 1.4em; margin-bottom: var(--space-4); color: var(--state-failed); overflow-wrap: anywhere; }
+      /* What the daemon said of a Save it carried out, in the refusal's place: the colour of what waits on the person, and each line of the person's patterns on a line of its own, its spaces as they wrote them. */
+      dialog .refusal.carried-out { color: var(--state-waiting); white-space: pre-wrap; user-select: text; }
       /* What a dialog says before it asks, and the things it names: each on a line, a long one cut at the dialog's edge. */
       dialog .says { margin-bottom: var(--space-5); color: var(--ink-muted); }
       /* The delete dialog's first sentence says what the delete does or would lose, so it is the dialog's lead, in the ink of what is read, and not a note. */

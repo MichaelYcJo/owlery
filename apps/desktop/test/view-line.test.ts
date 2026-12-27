@@ -349,12 +349,13 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
   const cleared: Inspection = { state: "cleared", commit: AT, why: null };
   const on = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, pullRequest: pullRequest("failed"), ...fields });
 
-  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again, with the release the merge waits for where it waits for one", () => {
+  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit or on the work its build is built after, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again, with the release the merge waits for where it waits for one", () => {
     const rows: [WorkItem, string, string, string][] = [
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [STAGE]) }), "working", "stage", "Check records came back (and 1 more) · Proofer, round 2"],
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }), "working", "stage", "Check records came back (and 1 more) · Between stages"],
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("stopped", [STAGE], "The pass of batch 1 failed.") }), "waiting", "chain", "Check records came back (and 1 more) · The pass of batch 1 failed."],
       [on({ inspection: lapsed, cameBack: back(null), chain: { ...chain("rested", [STAGE], "Fix pass of round 1 ended at the usage limit of Work."), waits: "usage", resumesAt: NOW + MINUTE } }), "working", "chain", "Check records came back (and 1 more) · Fix pass of round 1 ended at the usage limit of Work."],
+      [on({ inspection: lapsed, cameBack: back(null), chain: { ...chain("rested", [STAGE]), waits: "prerequisites", waitsFor: [{ issue: 7, says: "", person: true }] } }), "waiting", "chain", "Check records came back (and 1 more) · Build waits for #7"],
       [on({ inspection: lapsed, cameBack: back(null, false) }), "lapsed", "inspection", "Check records came back · Inspection lapsed, the batch waits for its pass"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), "working", "pull-request", "Check records came back (and 1 more) · Checks running on the new head"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("passed") }), "cleared", "inspection", "Check records came back (and 1 more) · Cleared again"],
@@ -758,9 +759,9 @@ describe("a work item's pull request", () => {
     expect([some, every, PASSED].map(said)).toEqual(["Checks passed, 2 skipped", "Checks skipped", "Checks passed"]);
     expect([some, every, PASSED].map((workItem) => pullRequestFacts(workItem)?.checks)).toEqual(["Checks passed, 2 skipped", "Checks skipped", "Checks passed"]);
     expect(pullRequestFacts(some)?.rows).toEqual([
-      { name: "unit", mark: "no-agent", words: "Skipped", link: "https://github.com/owner/project/runs/unit" },
-      { name: "app", mark: "no-agent", words: "Skipped", link: "https://github.com/owner/project/runs/app" },
-      { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link },
+      { name: "unit", check: "unit", mark: "no-agent", words: "Skipped", link: "https://github.com/owner/project/runs/unit" },
+      { name: "app", check: "app", mark: "no-agent", words: "Skipped", link: "https://github.com/owner/project/runs/app" },
+      { name: "inspection", check: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link },
     ]);
     // A skipped check beside a running or a failed one leaves the words of that result.
     expect(said(with_({ checks: "pending", list: [{ name: "build", state: "pending", link: null }, skipped("unit")], listCount: 2 }))).toBe("Checks running");
@@ -792,8 +793,8 @@ describe("a work item's pull request", () => {
       expect(pullRequestFacts(workItem)?.checks, words).toBe(words);
     }
     expect(pullRequestFacts(with_({ checks: "passed", list: [neutral("inspection"), INSPECTION_PASSED], listCount: 2 }))?.rows).toEqual([
-      { name: "inspection", mark: "no-agent", words: "Neutral", link: "https://github.com/owner/project/runs/inspection" },
-      { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link },
+      { name: "inspection", check: "inspection", mark: "no-agent", words: "Neutral", link: "https://github.com/owner/project/runs/inspection" },
+      { name: "inspection", check: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link },
     ]);
     // A neutral check beside a running or a failed one leaves the words of that result.
     expect(said(with_({ checks: "pending", list: [{ name: "build", state: "pending", link: null }, neutral("inspection")], listCount: 2 }))).toBe("Checks running");
@@ -801,9 +802,9 @@ describe("a work item's pull request", () => {
   });
 
   it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, why Owlery held a merge it was delegated, and why the last read failed", () => {
-    const passed = { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link };
+    const passed = { name: "inspection", check: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link };
     expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", held: "", failure: "", rewriteFailure: "" });
-    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", held: "", failure: "", rewriteFailure: "" });
+    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", check: "inspection", mark: "working", words: "Running", link: null }], foot: "", held: "", failure: "", rewriteFailure: "" });
     // The checks in the order the daemon keeps them, the failed ones first.
     expect(pullRequestFacts(FAILED)).toMatchObject({ checks: "2 checks failed", rows: [{ name: "build", mark: "failed", words: "Failed", link: BUILD_FAILED.link }, { name: "lint", mark: "failed", words: "Failed", link: null }, passed] });
     expect(pullRequestFacts(with_({ checks: "failed", list: [BUILD_FAILED, INSPECTION_PASSED], listCount: 2 }))?.checks).toBe("1 check failed");

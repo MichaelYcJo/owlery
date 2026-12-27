@@ -18,14 +18,16 @@
 // messages the daemon receives from the page. A second case presses a work
 // item's line of the sidebar and holds the button while the window takes an
 // `inbox`, which the second client asks for by pinning another work item,
-// and then releases at the same point. The last
+// and then releases at the same point. Another gives the page a refusal of the
+// sheet's records and of one record under a line, and then moves the cleared
+// work item's worktree away and back. The last
 // commits the lapsed work item's way back, a batch that hands a failed check
 // and a comment, the fix, the pass that closes the batch, round 2, the gate's
 // run and a second run that clears, and reads the earlier inspection on its
 // sheet with what came back on that way back. Round 1's entry keeps how far
 // the account's weekly window rose while it ran, and the other entries keep
 // none, so the sheet shows the limit used on that line alone.
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
@@ -376,6 +378,59 @@ describe("the inspection sheet in the built app", () => {
       }
     }
     await app.evaluate(`delete window.heldRecords`);
+  });
+
+  it("asks again for its records, and for a record shown under a line, that were refused as the worktree is gone, once the lists say that the folder went and is back, with no press (#1225)", async () => {
+    const gone = `The worktree ${cleared.worktree} is gone, so Owlery cannot read the records of its stages.`;
+    // The daemon refuses these reads only until it found the records on the branch, so the page gives the refusal to the first reads of the type the case names, as many as it names.
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { const message = JSON.parse(data); const refused = window.refusedReads; if (message.type !== refused?.type) return send.call(this, data); refused.asked += 1; if (refused.asked > refused.first) return send.call(this, data); setTimeout(() => { this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "error", requestId: message.requestId, message: ${JSON.stringify(gone)} }) })); refused.given += 1; }); }; })()`);
+    const refuses = (type: string, first: number): Promise<unknown> => app.evaluate(`window.refusedReads = ${JSON.stringify({ type, first, asked: 0, given: 0 })}`);
+    /** Moves the worktree away or back, and waits until a list to this case's client told so. */
+    const moves = async (which: "away" | "back"): Promise<void> => {
+      const [from, to] = which === "away" ? [cleared.worktree, `${cleared.worktree}-away`] : [`${cleared.worktree}-away`, cleared.worktree];
+      const told = new Promise<void>((resolve) => {
+        const listen = (event: MessageEvent): void => {
+          const message = JSON.parse(String(event.data)) as ServerMessage;
+          if (message.type !== "inbox" || (message.workItems.find(({ id }) => id === cleared.id)?.handHeld === null) !== (which === "back")) return;
+          socket?.removeEventListener("message", listen);
+          resolve();
+        };
+        socket?.addEventListener("message", listen);
+      });
+      renameSync(from, to);
+      socket?.send(JSON.stringify({ type: "readLists", requestId: 6 }));
+      await told;
+    };
+    const line = `document.querySelector('#back .round .stage[data-line="round 1"]')`;
+    await openView(plain);
+    await refuses("readBackRecords", 1);
+    await openView(cleared);
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#back .back-waits")?.textContent === ${JSON.stringify(gone)}`, "the refusal in the sheet's place");
+    await moves("away");
+    await moves("back");
+    await app.until(`${line}?.querySelector(".show")`, "the sheet once the folder is back");
+
+    await refuses("readRecordFile", 2);
+    await app.click('#back .round .stage[data-line="round 1"] .show');
+    await app.until(`${line}?.querySelector(".record-refused")?.textContent === ${JSON.stringify(gone)}`, "the refusal under round 1's line");
+    await moves("away");
+    await app.until(`window.refusedReads.given === 2`, "the record refused again, as the folder is gone");
+    // The second refusal waits for the next change.
+    expect(await app.evaluate(`window.refusedReads.asked`)).toBe(2);
+    await moves("back");
+    await app.until(`${line}?.querySelector(".record-text") && !${line}.querySelector(".record-refused")`, "round 1's record once the folder is back");
+    // A record read while nothing held the work item stands in the page as the folder goes and comes back, and a selection in it with it.
+    await app.click('#back .round .stage[data-line="round 1"] .show');
+    await app.until(`${line}.querySelector(".show").textContent === "Show the record"`, "round 1's record hidden");
+    await app.click('#back .round .stage[data-line="round 1"] .show');
+    await app.until(`${line}.querySelector(".record-text")`, "round 1's record shown again");
+    await app.evaluate(`window.recordStood = ${line}.querySelector(".record-text")`);
+    await moves("away");
+    await moves("back");
+    expect(await app.evaluate(`window.recordStood.isConnected`)).toBe(true);
+    await app.click('#back .round .stage[data-line="round 1"] .show');
+    await openView(plain);
   });
 
   it("holds the sheet within its box at the window's least width in every theme and appearance, with a full model id, a limit used of two windows, a stage stopped with the daemon, a time of hours and minutes, a time under a minute, a converted cost, one that is a guess, no cost reported, counts in the millions and a line of an older entry, each stage's line in the six columns under their words, and wraps a model only after a hyphen, a time only between its hours and its minutes and an amount never (#1408), with the words of the guess in the muted ink after the word of the converted cost, how much of the sum is one and the sentence that says what a guess is (S4 of #141)", async () => {

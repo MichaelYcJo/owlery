@@ -11,7 +11,7 @@
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffSide, DiffSource, TurnInfo } from "../shared/protocol-diff";
-import { type DiffPlace, fileAtCommit, sourceFile, sourceFileRead, sourceFiles, standing } from "./diff-reads";
+import { type DiffPlace, fileAtCommit, sourceFile, sourceFileRead, sourceFiles, standing, whileStanding } from "./diff-reads";
 import { folderNamed, pathNamed, sideNamed, sourceNamed } from "./diff-request";
 import { readFolder, readWorktreeFile } from "./file-reads";
 import type { Held, RepositoryStore } from "./repositories";
@@ -27,6 +27,8 @@ export interface DiffsUses {
   isClosed: () => boolean;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Has the lists tell every client that the work item's folder is gone, and answers whether they say so (`diff-reads.ts#whileStanding`). */
+  tellGone: (held: Held) => boolean;
 }
 
 /** What a read is given of a work item. */
@@ -44,17 +46,21 @@ export class DiffsSubject {
   private readonly turns: DiffsUses["turns"];
   private readonly isClosed: DiffsUses["isClosed"];
   private readonly send: DiffsUses["send"];
+  private readonly tellGone: DiffsUses["tellGone"];
 
   constructor(uses: DiffsUses) {
     this.store = uses.store;
     this.turns = uses.turns;
     this.isClosed = uses.isClosed;
     this.send = uses.send;
+    this.tellGone = uses.tellGone;
   }
 
   /**
    * Answers a client's request with what `read` gives it of the work item the
    * request names, or with an `error` whose sentence is what the read threw.
+   * A read whose worktree went under it, or was gone, is refused once the
+   * lists say so, or made again (`diff-reads.ts#whileStanding`, #1225).
    * A request that arrives after the daemon's close reads nothing, and an
    * answer read after it is not sent.
    */
@@ -64,7 +70,7 @@ export class DiffsSubject {
       try {
         const held = this.store.workItem(workItemId);
         if (!held) throw new Error(`no work item ${String(workItemId)}`);
-        const message = await read(held);
+        const message = await whileStanding(held.item.worktree, () => read(held), () => this.tellGone(held));
         if (!this.isClosed()) this.send(socket, message);
       } catch (error) {
         if (!this.isClosed()) this.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) });

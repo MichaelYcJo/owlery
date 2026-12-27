@@ -11,7 +11,9 @@
 // reads the step through this module's exports. On the daemon's turn
 // socket `owed` tells the stage it handed, or that the stage ended where it
 // handed none, and the four that commit a role's answer tell that the stage
-// ended once the record is committed. What each reads of where it runs is
+// ended once the record is committed. The steps an answer leaves for the
+// person go into that commit through `chain-command-left.ts#recordingSteps`,
+// which each of the four runs in. What each reads of where it runs is
 // `chain-command-here.ts`'s, and the turn on the machine
 // `chain-command-own-ends.ts#inTurn`.
 import { mkdirSync, readFileSync } from "node:fs";
@@ -24,6 +26,7 @@ import { WITHHELD_REPAIR } from "./chain/added-sentences";
 import { type ChainBase, standingOf } from "./chain/standing";
 import { ChainStop, chainStoppedSays, gateAgainSays, gateNotRunSays, gateStoppedSays, runnerUnreadSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
 import { COMMENTS_FOLDER, ROUNDS_FOLDER, batchFile, roundFile } from "./chain/record-names";
+import { type RoundBounds, roundBounds } from "./chain/part-bounds";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
@@ -58,6 +61,7 @@ import { newestCommitOf, worktreeHead } from "./commit-reads";
 import { namedCheck, testRunnerAt } from "./test-runner";
 import { repositoryOf } from "./worktree-repository";
 import { type CommandContext, type Here, Refusal, USAGE, acceptedHere, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
+import { recordingSteps } from "./chain-command-left";
 import { inTurn } from "./chain-command-own-ends";
 import { paneRunEnd } from "./chain-command-run-end";
 
@@ -229,8 +233,8 @@ function personsWord(options: ReadonlyMap<string, string>): number | null {
   return Number(word);
 }
 
-/** The round the command stops at where it leaves a finding open. */
-const ceilingOf = (context: CommandContext): number => context.roundsCeiling ?? ROUNDS_CEILING;
+/** The bounds of the part of the work item under review, whose ceiling is the round the command stops at where it leaves a finding open. */
+const boundsHere = (context: CommandContext, { worktree }: Here, standing: Standing): Promise<RoundBounds> => roundBounds(worktree, standing, context.roundsCeiling ?? ROUNDS_CEILING);
 
 /**
  * Whether the ceiling of rounds stops the fix pass the records owe, by the
@@ -243,8 +247,8 @@ const ceilingOf = (context: CommandContext): number => context.roundsCeiling ?? 
  * word names another round is not, so a word given for one round's stop
  * passes no later one.
  */
-function ceilingStops(context: CommandContext, step: Extract<Step, { is: "fix-pass" }>, word: number | null): boolean {
-  return gateBefore(step, [], ceilingOf(context), { judged: true, first: word === step.round, settles: false }) === "ceiling";
+function ceilingStops({ earlier, ceiling }: RoundBounds, step: Extract<Step, { is: "fix-pass" }>, word: number | null): boolean {
+  return gateBefore(step, [], ceiling, { judged: true, first: word === step.round, settles: false, earlier }) === "ceiling";
 }
 
 /** The pane `OWLERY_PANE_ID` names, by its id in the daemon's lists, or null where it holds no whole number. */
@@ -356,7 +360,10 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     if (stops !== null) return none({ step: "memo", before: step.is, round: step.round, says: chainStoppedSays(stops) });
   }
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head, check: step.check });
-  if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
+  if (step.is === "fix-pass") {
+    const bounds = await boundsHere(context, at, standing);
+    if (ceilingStops(bounds, step, word)) return none({ step: "ceiling", round: step.round, ceiling: bounds.ceiling, open: step.open });
+  }
   // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
   await acceptedHere(at, base);
   const routed = (await routedHere(at)).get(ROLE_OF[step.is === "comments" ? "fix-pass" : step.is].stage) ?? null;
@@ -445,56 +452,63 @@ async function openHere(context: CommandContext, at: Here & { directory: string 
  * (`stages-before-build.ts#commitLeftRoute`), takes no file, and prints the
  * same of it. A file it was given then stays unread, and `says` opens with
  * `ANSWER_NOT_USED_SAYS`. Where none is left, it refuses a call that names no
- * file.
+ * file, and the steps the answer leaves go into the judgment's commit.
  */
 export async function route(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--base"]);
   const [file] = positional;
-  const at = declared(await here(context));
-  const base = await baseHere(context, at, options.get("--base"));
-  const standing = await standingHere(at, base);
-  const owed = await owedHere(context, at, standing);
-  const step = owes(owed.step, "route", "route");
-  try {
-    const { skeleton } = owed.workflow;
-    const left = await commitLeftRoute(placeOf(at), standing, skeleton);
-    let recorded = left;
-    if (recorded === null) {
-      const judged = routeJudgmentOf(answerOf(context, file, "route"), skeleton, await openHere(context, at, standing, owed.workflow));
-      recorded = { route: judged.route, asked: await recordRouteJudgment(placeOf(at), standing, skeleton, judged, context.now()) };
+  return recordingSteps(context, ROLE_OF.route.role, () => answerOf(context, file, "route"), async (handed) => {
+    const at = declared(await here(context));
+    const base = await baseHere(context, at, options.get("--base"));
+    const standing = await standingHere(at, base);
+    const owed = await owedHere(context, at, standing);
+    const step = owes(owed.step, "route", "route");
+    try {
+      const { skeleton } = owed.workflow;
+      if ((await leftRoute(placeOf(at), standing)) !== null) handed.passOver();
+      const left = await commitLeftRoute(placeOf(at), standing, skeleton);
+      let recorded = left;
+      if (recorded === null) {
+        const answer = handed.take();
+        const judged = routeJudgmentOf(answer.rest, skeleton, await openHere(context, at, standing, owed.workflow));
+        recorded = { route: judged.route, asked: await recordRouteJudgment(answer.at(placeOf(at), "route", 0), standing, skeleton, judged, context.now()) };
+      }
+      const unused = left !== null && file !== undefined ? `${ANSWER_NOT_USED_SAYS} ` : "";
+      const commit = await worktreeHead(at.worktree);
+      await tell(context, { is: "stage-ended", folder: at.worktree });
+      return { recorded: "route", route: recorded.route, commit, says: `${unused}${routeJudgedSays(recorded.route, step.built, recorded.asked, true)}` };
+    } catch (error) {
+      if (!(error instanceof ChainStop)) throw error;
+      throw new Refusal(stoppedSays("route", 0, error.message));
     }
-    const unused = left !== null && file !== undefined ? `${ANSWER_NOT_USED_SAYS} ` : "";
-    const commit = await worktreeHead(at.worktree);
-    await tell(context, { is: "stage-ended", folder: at.worktree });
-    return { recorded: "route", route: recorded.route, commit, says: `${unused}${routeJudgedSays(recorded.route, step.built, recorded.asked, true)}` };
-  } catch (error) {
-    if (!(error instanceof ChainStop)) throw error;
-    throw new Refusal(stoppedSays("route", 0, error.message));
-  }
+  });
 }
 
-/** Commits a proofer's answer as the round's record (`build-stages.ts#recordRound`), and once it is committed tells the daemon that the worktree's stage ended. A refused call commits and tells nothing. */
+/** Commits a proofer's answer as the round's record (`build-stages.ts#recordRound`), with the steps it leaves, and once it is committed tells the daemon that the worktree's stage ended. A refused call commits and tells nothing. */
 export async function round(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--base"]);
-  const answer = answerOf(context, positional[0], "round");
-  const at = declared(await here(context));
-  const base = await baseHere(context, at, options.get("--base"));
-  const standing = await standingHere(at, base);
-  const step = owes((await owedHere(context, at, standing)).step, "round", "round");
-  try {
-    const asks = await recordRound(placeOf(at), standing, step, answer);
-    const commit = await worktreeHead(at.worktree);
-    await tell(context, { is: "stage-ended", folder: at.worktree });
-    return { recorded: "round", round: step.round, commit, asks };
-  } catch (error) {
-    if (!(error instanceof ChainStop)) throw error;
-    throw new Refusal(stoppedSays("round", step.round, error.message));
-  }
+  return recordingSteps(context, ROLE_OF.round.role, () => answerOf(context, positional[0], "round"), async (handed) => {
+    const answer = handed.take();
+    const at = declared(await here(context));
+    const base = await baseHere(context, at, options.get("--base"));
+    const standing = await standingHere(at, base);
+    const step = owes((await owedHere(context, at, standing)).step, "round", "round");
+    try {
+      const asks = await recordRound(answer.at(placeOf(at), "round", step.round), standing, step, answer.rest);
+      const commit = await worktreeHead(at.worktree);
+      await tell(context, { is: "stage-ended", folder: at.worktree });
+      return { recorded: "round", round: step.round, commit, asks };
+    } catch (error) {
+      if (!(error instanceof ChainStop)) throw error;
+      throw new Refusal(stoppedSays("round", step.round, error.message));
+    }
+  });
 }
 
 /**
  * Commits the round record of a fix pass, with a close block placed for each
- * `closes:` block of the answer in the file the call names, and the pass's
+ * `closes:` block of the answer in the file the call names, the steps the
+ * answer leaves, and the pass's
  * session in the commit's trailer (`build-stages.ts#recordFixPass`). The file
  * holds the answer of the subagent that made the pass, or the blocks the
  * session wrote where it made the pass itself. Where the ceiling of rounds
@@ -506,26 +520,29 @@ export async function round(context: CommandContext, args: readonly string[]): P
  */
 export async function fixPass(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--by", PERSONS_WORD]);
-  const answer = answerOf(context, positional[0], "fix-pass");
-  const by = options.get("--by");
-  if (by === undefined || (by !== THE_SESSION && !isSessionId(by))) throw new Refusal(`\`fix-pass\` takes \`--by\` with the id of the subagent that made the pass, one word that holds no comma, or \`${THE_SESSION}\` where the session fixed it itself.`);
-  const word = personsWord(options);
-  const at = declared(await here(context));
-  const base = await baseHere(context, at, undefined);
-  const standing = await standingHere(at, base);
-  const step = owes((await owedHere(context, at, standing)).step, "fix-pass", "fix-pass");
-  if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
-  try {
-    const place = await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round)));
-    const committed = await fixPassCommitted(place, standing, step);
-    const { open } = await recordFixPass(place, standing, step, { committed, answer, builtBy: by });
-    const commit = await worktreeHead(at.worktree);
-    await tell(context, { is: "stage-ended", folder: at.worktree });
-    return { recorded: "fix-pass", round: step.round, commit, open };
-  } catch (error) {
-    if (!(error instanceof ChainStop)) throw error;
-    throw new Refusal(stoppedSays("fix-pass", step.round, error.message));
-  }
+  return recordingSteps(context, ROLE_OF["fix-pass"].role, () => answerOf(context, positional[0], "fix-pass"), async (handed) => {
+    const answer = handed.take();
+    const by = options.get("--by");
+    if (by === undefined || (by !== THE_SESSION && !isSessionId(by))) throw new Refusal(`\`fix-pass\` takes \`--by\` with the id of the subagent that made the pass, one word that holds no comma, or \`${THE_SESSION}\` where the session fixed it itself.`);
+    const word = personsWord(options);
+    const at = declared(await here(context));
+    const base = await baseHere(context, at, undefined);
+    const standing = await standingHere(at, base);
+    const step = owes((await owedHere(context, at, standing)).step, "fix-pass", "fix-pass");
+    const bounds = await boundsHere(context, at, standing);
+    if (ceilingStops(bounds, step, word)) throw new Refusal(ceilingRefusesSays(step.round, bounds.ceiling));
+    try {
+      const place = answer.at(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), "fix-pass", step.round);
+      const committed = await fixPassCommitted(place, standing, step);
+      const { open } = await recordFixPass(place, standing, step, { committed, answer: answer.rest, builtBy: by });
+      const commit = await worktreeHead(at.worktree);
+      await tell(context, { is: "stage-ended", folder: at.worktree });
+      return { recorded: "fix-pass", round: step.round, commit, open };
+    } catch (error) {
+      if (!(error instanceof ChainStop)) throw error;
+      throw new Refusal(stoppedSays("fix-pass", step.round, error.message));
+    }
+  });
 }
 
 /**
@@ -718,31 +735,33 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   return { run, failure: failure === null ? null : withLeftClause(failure, left), output: end.output, notes: noted, again, left, release: () => held?.release() };
 }
 
-/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), with the `target:` line `owed`'s prompt gave, also where the base gained commits since (`stage-records.ts#answeredTarget`), and once it is committed tells the daemon that the worktree's stage ended. Where the verdict is `withheld`, what it prints holds under `repair`, beside the inspector's reason in `says`, how far the repair goes (`chain/added-sentences.ts#WITHHELD_REPAIR`). It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
+/** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), with the steps it leaves and with the `target:` line `owed`'s prompt gave, also where the base gained commits since (`stage-records.ts#answeredTarget`), and once it is committed tells the daemon that the worktree's stage ended. Where the verdict is `withheld`, what it prints holds under `repair`, beside the inspector's reason in `says`, how far the repair goes (`chain/added-sentences.ts#WITHHELD_REPAIR`). It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
 export async function inspect(context: CommandContext, args: readonly string[]): Promise<object> {
   const { positional, options } = parsed(args, ["--inspected-by", "--model"]);
-  const answer = answerOf(context, positional[0], "inspect");
-  const inspectedBy = options.get("--inspected-by");
-  const model = options.get("--model");
-  if (inspectedBy === undefined || model === undefined) throw new Refusal(`\`inspect\` takes \`--inspected-by\` with the id of the inspector's subagent and \`--model\` with the model that inspected.\n${USAGE}`);
-  if (context.version === undefined) throw new Refusal("This build of the chain command holds no version of Owlery, and a verdict names the version of the rules it was inspected under.");
-  const at = declared(await here(context));
-  const base = await baseHere(context, at, undefined);
-  const standing = await standingHere(at, base);
-  const owedNow = await owedHere(context, at, standing);
-  const step = owes(owedNow.step, "inspection", "inspect");
-  await inspectorHere(at, base, owedNow.workflow);
-  await acceptedHere(at, base);
-  try {
-    const place = placeOf(at);
-    const target = await answeredTarget(place.worktree, standing, step, answer);
-    const verdict = await recordVerdict(place, standing, step, base, { answer, target, inspectedBy, model, version: context.version });
-    await tell(context, { is: "stage-ended", folder: at.worktree });
-    return { recorded: "inspection", run: step.run, verdict: verdict.is, says: verdict.says, ...(verdict.is === "withheld" ? { repair: WITHHELD_REPAIR } : {}), commit: step.commit };
-  } catch (error) {
-    if (!(error instanceof ChainStop)) throw error;
-    throw new Refusal(stoppedSays("inspection", step.round, error.message));
-  }
+  return recordingSteps(context, ROLE_OF.inspection.role, () => answerOf(context, positional[0], "inspect"), async (handed) => {
+    const answer = handed.take();
+    const inspectedBy = options.get("--inspected-by");
+    const model = options.get("--model");
+    if (inspectedBy === undefined || model === undefined) throw new Refusal(`\`inspect\` takes \`--inspected-by\` with the id of the inspector's subagent and \`--model\` with the model that inspected.\n${USAGE}`);
+    if (context.version === undefined) throw new Refusal("This build of the chain command holds no version of Owlery, and a verdict names the version of the rules it was inspected under.");
+    const at = declared(await here(context));
+    const base = await baseHere(context, at, undefined);
+    const standing = await standingHere(at, base);
+    const owedNow = await owedHere(context, at, standing);
+    const step = owes(owedNow.step, "inspection", "inspect");
+    await inspectorHere(at, base, owedNow.workflow);
+    await acceptedHere(at, base);
+    try {
+      const place = answer.at(placeOf(at), "inspection", step.round);
+      const target = await answeredTarget(place.worktree, standing, step, answer.rest);
+      const verdict = await recordVerdict(place, standing, step, base, { answer: answer.rest, target, inspectedBy, model, version: context.version });
+      await tell(context, { is: "stage-ended", folder: at.worktree });
+      return { recorded: "inspection", run: step.run, verdict: verdict.is, says: verdict.says, ...(verdict.is === "withheld" ? { repair: WITHHELD_REPAIR } : {}), commit: step.commit };
+    } catch (error) {
+      if (!(error instanceof ChainStop)) throw error;
+      throw new Refusal(stoppedSays("inspection", step.round, error.message));
+    }
+  });
 }
 
 /**

@@ -42,9 +42,9 @@ const open = (id: number, answerer: string): MemoRow => ({ id, item: "The run.",
 const closed = (id: number, closure: string): MemoRow => ({ id, item: "The run.", answerer: "before the inspection", state: "closed", closure, line: id * 10 });
 
 describe("the hold on a closing memo's rows", () => {
-  it("holds no open row whose `answerer:` opens with a kind whose coordinate the head holds (S1 of #1792)", async () => {
+  it("holds no open row whose `answerer:` opens with a kind whose coordinate the head holds, or with the kind of a later part, which names none (S1 of #1792, S23 of #2010)", async () => {
     const { at } = held();
-    const kinds = ["the broad gate", "a later act, phase 2: the settle", `the pull request checks, \`${WORKFLOW}\`: the job`, "the person: it starts an agent", "before the inspection"];
+    const kinds = ["the broad gate", "a later act, phase 2: the settle", "a later part: the farewell", `the pull request checks, \`${WORKFLOW}\`: the job`, "the person: it starts an agent", "before the inspection"];
     expect(await openRowsHeld(at, kinds.map((answerer, index) => open(index + 1, answerer)))).toEqual([]);
   });
 
@@ -127,7 +127,7 @@ describe("the hold on a closing memo's rows", () => {
 
   it("names each held row in the memo's order with the openings its line takes and what ends the stop, says what git said where the memo at the stage's start cannot be read, and stops on no row where none is held (S2 and S4 of #1792)", async () => {
     const { at } = held();
-    const answerers = 'an open row\'s `answerer:` line opens with one of "the broad gate", "a later act, phase <N>", "the pull request checks, `<path>`", "the person", "before the inspection"';
+    const answerers = 'an open row\'s `answerer:` line opens with one of "the broad gate", "a later act, phase <N>", "a later part", "the pull request checks, `<path>`", "the person", "before the inspection"';
     const closures = 'a closed row\'s `closure:` line opens with one of "ran `<command>` at `<commit>`", "recorded in `<path>`"';
     const says = `the closing memo ${MEMO} holds a row out of its form: `;
     const openWhy = "row 2 at line 20 is open, and its `answerer:` line opens with no kind of open row";
@@ -152,7 +152,7 @@ describe("the hold on a closing memo's rows", () => {
         "row 1 at line 5 is open, and its `answerer:` line opens with `before the inspection`, and no stage closed it; ",
         "row 3 at line 19 is open, and its `answerer:` line opens with no kind of open row; ",
         `row 4 at line 26 is open, and its \`answerer:\` line names phase 9, and frame/plan.md at the head ${commit.slice(0, 7)} holds no such phase. `,
-        "A row that stands open at the inspection opens its `answerer:` line with one of \"the broad gate\", \"a later act, phase <N>\", \"the pull request checks, `<path>`\", \"the person\", with a coordinate that resolves, ",
+        "A row that stands open at the inspection opens its `answerer:` line with one of \"the broad gate\", \"a later act, phase <N>\", \"a later part\", \"the pull request checks, `<path>`\", \"the person\", with a coordinate that resolves, ",
         "and any other row is closed by `state: closed` and a `closure:` line that opens with one of \"ran `<command>` at `<commit>`\", \"recorded in `<path>`\". ",
         "Commit the mended memo before the chain is started again, because this step reads the memo the head holds",
       ].join(""),

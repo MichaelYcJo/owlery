@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { type OpeningInput, answersOf, describedWith, heldRefusal, holderOf, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, plannedSays, releaseOrderSays, routingSays, standingRefusal, stoppedRefusal, takenDescription, versionMoveSays } from "../src/daemon/release-opening";
 import { INTEGRATION_BRANCH, type Release, isReleaseVersion, ofRelease, releaseMilestoneTitle, releaseTag } from "../src/shared/protocol-release";
 import { DEFAULT_BRANCH_PATTERN } from "../src/shared/protocol-route";
+import { SIGN_SAYS, seenText } from "../src/shared/unseen-text";
 
 /** The 2026-12-15 09:00 of the machine's own clock, the day the paragraph names. */
 const PRESS = new Date(2026, 11, 15, 9).getTime();
@@ -139,6 +140,17 @@ describe("what a release's work item is told", () => {
       "The release's issues, in the release's order: #919, #917, #147.",
       SOURCE,
     ]);
+  });
+
+  it("gives a taken milestone's title and description with a sign in the place of what a person cannot see, and says once what a sign stands for (#2044 S5)", () => {
+    const says = (more: Partial<typeof TAKEN>): string => releaseOrderSays({ ...RELEASE, milestone: { ...TAKEN, ...more }, order: "" });
+    const both = says({ title: "release\u200B: 0.8.0", description: "Track 1: #919.\u{E0072}\u{E0075}\r\nTrack 2: #147." });
+    expect(both).toContain('The release took the milestone "release⟨U+200B⟩: 0.8.0" (');
+    expect(both).toContain(`\n\`\`\`text\nTrack 1: #919.⟨U+E0072 and 1 more⟩\nTrack 2: #147.\n\`\`\`\n${SIGN_SAYS}\n`);
+    expect(seenText(both)).toBe(both);
+    expect(both.split(SIGN_SAYS)).toHaveLength(2);
+    for (const more of [{ title: "release\u200B: 0.8.0" }, { description: "Track 1\u200B" }]) expect(says(more), JSON.stringify(more)).toContain(SIGN_SAYS);
+    expect(says({ description: "`⟨U+200B⟩` stands there." })).not.toContain(SIGN_SAYS);
   });
 
   it("names no milestone the daemon made, whose description is the order the release keeps, nor a taken one with no description kept or a blank one, and reads as a release with no milestone yet does (#1250 A1, A4)", () => {

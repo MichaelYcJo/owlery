@@ -10,7 +10,7 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { GUESS_WORDS } from "../shared/guessed-cost";
 import { SHEET_COLUMNS, type Back, type EarlierPart, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
 import { keepKeyboard } from "./keyboard";
-import { byId, held, item, listOf, markPlace, opener, part, request, row, send, withCode } from "./shared";
+import { asksAgain, byId, held, type HoldAtAsk, holdAtAsk, item, listOf, markPlace, opener, part, request, row, send, withCode } from "./shared";
 import { BACK_READING, backKey, backShown, markedBy, noStageSays, placeShown, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts } from "./view/inspection";
 import type { InspectionShown } from "./view/inspection-words";
 import { type Role } from "./view/stages";
@@ -20,8 +20,8 @@ import { findingOpening } from "./view/diff";
 
 // What the back's place last drew, so a list that changes nothing of it draws nothing again and a selection in it stays.
 let backDrawn: string | undefined;
-// What the back asked the daemon while it is in front, and the answers: the work item, the key it was asked at (./view/inspection, `backKey`), each request, each answer, and the daemon's refusal of either. The answers are let go when a pane comes in front or the view is left.
-export let backAsked: { workItemId: number; key: string; recordsRequest: number; ledgerRequest: number; records: BackRecords | null; ledger: { entries: LedgerEntry[]; unread: number } | null; refusal: string | null } | undefined;
+// What the back asked the daemon while it is in front, and the answers: the work item, the key it was asked at (./view/inspection, `backKey`), what held the work item then, each request, each answer, and the daemon's refusal of either. The answers are let go when a pane comes in front or the view is left.
+export let backAsked: { workItemId: number; key: string; hold: HoldAtAsk; recordsRequest: number; ledgerRequest: number; records: BackRecords | null; ledger: { entries: LedgerEntry[]; unread: number } | null; refusal: string | null } | undefined;
 // The role whose place of the approval line the person pressed last in the view on screen: the sheet marks its stages and the right column lights its commits' marks. It is kept until another place is pressed, a pane comes in front or the view is left.
 export let picked: Role | null = null;
 // Whether the sheet scrolls to the first part it marks once both readings have answered: a press of a place sets it and that scroll clears it, so a later list keeps the person's scroll.
@@ -35,21 +35,24 @@ export const back = byId("back");
  * Draws the inspection sheet of the view's work item in the back's place
  * (./view/inspection, `backShown`; `backParts`), and asks the daemon for its
  * records and its ledger, both at once, where nothing was asked for this
- * work item yet or a later list gives another key. While a second ask waits,
- * the back drawn from the first answers stays, and a list that changes
- * nothing the back draws draws nothing again. The sheet marks the picked
- * role's stages, or says at its head that it holds none, and once both
+ * work item yet, a later list gives another key, or either was refused and
+ * what holds the work item has changed since (./shared, `asksAgain`), as it
+ * asks again for each record shown under a line that was refused. While a
+ * second ask waits, the back drawn from the first answers stays, and a list
+ * that changes nothing the back draws draws nothing again. The sheet marks the
+ * picked role's stages, or says at its head that it holds none, and once both
  * readings have answered after a press of a place it scrolls to the first
  * part it marks, once.
  */
 export function showBack(workItem: WorkItem): void {
   const key = backKey(workItem);
-  if (backAsked?.workItemId !== workItem.id || backAsked.key !== key) {
-    backAsked = { workItemId: workItem.id, key, recordsRequest: request(), ledgerRequest: request(), records: null, ledger: null, refusal: null };
+  if (backAsked?.workItemId !== workItem.id || backAsked.key !== key || asksAgain(workItem.id, backAsked.hold, backAsked.refusal !== null)) {
+    backAsked = { workItemId: workItem.id, key, hold: holdAtAsk(workItem.id), recordsRequest: request(), ledgerRequest: request(), records: null, ledger: null, refusal: null };
     dropRecords();
     send({ type: "readBackRecords", requestId: backAsked.recordsRequest, workItemId: workItem.id });
     send({ type: "readLedger", requestId: backAsked.ledgerRequest, workItemId: workItem.id });
   }
+  for (const [key, records] of recordsShown) for (const record of records) if (record.text === null && asksAgain(workItem.id, record.hold, record.refusal !== null)) askRecord(workItem.id, key, record);
   const shown = backShown(backAsked);
   if (shown === BACK_READING && back.dataset.workItem === String(workItem.id) && back.childElementCount > 0) return;
   const place = placeShown(workItem);
@@ -74,6 +77,15 @@ function dropRecords(): void {
   for (const requestId of recordAsks.keys()) recordAsks.set(requestId, null);
 }
 
+/** Asks the daemon for the text of a record shown under the line of the key `key`, in place of its request that waits. */
+function askRecord(workItemId: number, key: string, record: RecordShown): void {
+  for (const [requestId, asked] of recordAsks) if (asked?.key === key && asked.path === record.path) recordAsks.set(requestId, null);
+  const requestId = request();
+  recordAsks.set(requestId, { key, path: record.path });
+  record.hold = holdAtAsk(workItemId);
+  send({ type: "readRecordFile", requestId, workItemId, path: record.path });
+}
+
 /**
  * A press of a line's "Show the record": where the line's record is shown it
  * is hidden, and otherwise the daemon is asked for the text of each record
@@ -86,12 +98,9 @@ function showRecord(workItemId: number, line: StageLine): void {
     recordsShown.delete(key);
     for (const [requestId, asked] of recordAsks) if (asked?.key === key) recordAsks.set(requestId, null);
   } else {
-    recordsShown.set(key, line.record.map((path) => ({ path, text: null, cut: false, refusal: null })));
-    for (const path of line.record) {
-      const requestId = request();
-      recordAsks.set(requestId, { key, path });
-      send({ type: "readRecordFile", requestId, workItemId, path });
-    }
+    const records: RecordShown[] = line.record.map((path) => ({ path, hold: holdAtAsk(workItemId), text: null, cut: false, refusal: null }));
+    recordsShown.set(key, records);
+    for (const record of records) askRecord(workItemId, key, record);
   }
   const workItem = viewed();
   if (placeInFront !== "back" || workItem?.id !== workItemId) return;
@@ -105,7 +114,7 @@ export function takeRecordFile(requestId: number, answer: { text: string; cut: b
   recordAsks.delete(requestId);
   if (asked === undefined || asked === null) return true;
   const records = recordsShown.get(asked.key);
-  if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut })));
+  if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut, refusal: null })));
   const workItem = viewed();
   if (placeInFront === "back" && workItem !== undefined) showBack(workItem);
   return true;
@@ -173,9 +182,10 @@ export function setPicked(role: Role | null): void {
   picked = role;
 }
 
-/** A record's text as the sheet shows it under a stage's line: its path, and the text with whether the daemon cut it, or the daemon's refusal, or neither while the answer is awaited. */
+/** A record's text as the sheet shows it under a stage's line: its path, what held the work item as it was last asked for, and the text with whether the daemon cut it, or the daemon's refusal, or neither while the answer is awaited. */
 interface RecordShown {
   path: string;
+  hold: HoldAtAsk;
   text: string | null;
   cut: boolean;
   refusal: string | null;
