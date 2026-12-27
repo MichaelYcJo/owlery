@@ -50,7 +50,7 @@ import { handHeldWhy } from "./hand-git-act";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
 import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
-import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
+import { type StoredWork, readLoss, readLossToRemove, removeBranch, removeWorktree } from "./worktree-loss";
 import { closed } from "./worktree-git";
 import { type RenamePlan, planBranchMaking, planBranchRename } from "./worktrees";
 import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, settingStored, settingTaken } from "./work-item-setting";
@@ -413,7 +413,7 @@ export class WorkItemsSubject {
       try {
         const held = this.store.workItem(message.id);
         if (!held) throw new Error(`no work item ${String(message.id)}`);
-        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id), this.keptTexts(held.item.id)) });
+        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id), this.keptTexts(held.item.id), held.item.baseCommit) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -525,8 +525,10 @@ export class WorkItemsSubject {
    *   where the delete is refused after.
    * - It reads the loss once more and refuses in the same ways, so what a
    *   session wrote as it ended is not removed unread.
-   * - It has git remove the worktree, with `--force` only for a forced
-   *   delete, and then the branch where Owlery made it (`removedBranch`): a
+   * - It has git remove the worktree, with `--force` for a forced delete and
+   *   where a submodule of it was made ready, which git removes in no other way
+   *   (`worktree-loss.ts#LossRead`): the read before it then found nothing a
+   *   delete would lose. Git then removes the branch where Owlery made it (`removedBranch`): a
    *   work item with no branch removes none, and a branch Owlery did not
    *   make stays. Then it removes the store of an archive that removed the
    *   work item's folder, whose kept files and commits the loss named, which
@@ -555,16 +557,18 @@ export class WorkItemsSubject {
     const { worktree } = held.item;
     const branch = removedBranch(held.item);
     const stored = this.storedWorkOf(id);
-    const read = async (): Promise<boolean> => {
-      const checked = lossChecked(await readLoss(folder, branch, worktree, stored, this.keptTexts(id)), stamp, force);
+    const read = async (): Promise<{ unreachable: boolean; forced: boolean }> => {
+      const { loss, forced } = await readLossToRemove(folder, branch, worktree, stored, this.keptTexts(id), held.item.baseCommit);
+      const checked = lossChecked(loss, stamp, force);
       if ("refused" in checked) throw new Error(checked.refused);
-      return checked.unreachable;
+      return { unreachable: checked.unreachable, forced };
     };
     let said: string | null = null;
     await read();
     await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
-    if (!(await read())) {
-      await removeWorktree(folder, worktree, force);
+    const { unreachable, forced } = await read();
+    if (!unreachable) {
+      await removeWorktree(folder, worktree, force || forced);
       if (branch !== null) {
         said = await removeBranch(folder, branch, this.options.configLimitMs, { ended: this.ending.signal }).catch((error: unknown) => {
           this.saidAtClose(id, error instanceof Error ? error.message : String(error));
