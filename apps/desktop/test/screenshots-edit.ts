@@ -14,7 +14,7 @@ export type EditView = "file-edit" | "file-held" | "workflow-edit";
 const CONTENT = "#files .file-text .cm-content";
 const UNSAVED = "#place-tabs .tab.files .unsaved-mark";
 /** The sentence the daemon gives while a session of the work item works (`src/daemon/word-tries.ts`). */
-const WORKING = "A session of the work item is working.";
+const WORKING = "A session of the work item, or an agent it started, is working.";
 /** What the case types into the file, ASCII so the keys stand for what they type. */
 const TYPED = " Also in Korean.";
 /** The key that moves the caret to its line's end. */

@@ -692,7 +692,7 @@ export class WorkItemsSubject {
     return handHeldWhy(this.whyNoRun(item.id, folderStands), () => this.whatRuns(item));
   }
 
-  /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it, and a pane's stage or its worktree's broad gate. */
+  /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it or an agent it started, and a pane's stage or its worktree's broad gate. */
   whatRuns(item: Held["item"]): WhatRuns {
     return { chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) };
   }

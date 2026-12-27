@@ -47,7 +47,7 @@ export interface WaitWordUses {
   chains: ReadonlyMap<number, Promise<void>>;
   /** Why nothing starts in a work item now, or null where something can. */
   whyNoRun: WorkItemsSubject["whyNoRun"];
-  /** What runs in a work item: its chain, a working session of it, and a pane's stage or its worktree's gate. */
+  /** What runs in a work item: its chain, a working session of it or an agent it started, and a pane's stage or its worktree's gate. */
   whatRuns: WorkItemsSubject["whatRuns"];
   /** Runs an act in the worktree's turn, which a chain's start takes too, so no start begins between the word's last read and its commit. */
   inWorktree: WordSubject["inWorktree"];

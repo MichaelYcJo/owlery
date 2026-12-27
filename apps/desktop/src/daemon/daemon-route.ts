@@ -341,7 +341,7 @@ export class RouteSubject {
    * work item from the store, and what `route-change.ts#commitTurn` asks
    * where that decision asks for it: whether the daemon's close began, why
    * nothing runs in the work item (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), and what runs in it, its chain,
-   * a session of it that works (`daemon-work-items.ts#WorkItemsSubject.works`), and a pane's stage or a gate of the
+   * a session of it, or an agent it started, that works (`daemon-work-items.ts#WorkItemsSubject.works`), and a pane's stage or a gate of the
    * worktree (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`). Where no change is owed it forgets the failed
    * tries; where the decision leaves the change it does nothing; where the
    * pull request merged it drops the change uncommitted, and no chain starts,

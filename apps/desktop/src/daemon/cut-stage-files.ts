@@ -213,7 +213,7 @@ export class CutStageFilesSubject {
     const words = this.commitOf(item) !== null ? KEPT_WORDS : this.lostOwed(item) ? LOST_WORDS : CUT_WORDS;
     const told = (await this.uses.word.inFreeWorktree(item.worktree, async (): Promise<Told | { is: "runs" }> => {
       if (this.uses.chains.has(item.id)) return { is: "runs" };
-      const why = this.uses.workItems.whyNoRun(item.id) ?? (this.uses.workItems.works(item.id) ? "a session of the work item works" : this.uses.workItems.paneStageOf(item) !== null ? "a pane of the work item runs a stage" : null);
+      const why = this.uses.workItems.whyNoRun(item.id) ?? (this.uses.workItems.works(item.id) ? "a session of the work item, or an agent it started, works" : this.uses.workItems.paneStageOf(item) !== null ? "a pane of the work item runs a stage" : null);
       return why === null ? this.tells(item.id, noMergeSays) : { is: "cannot", why };
     }, true)) ?? { is: "cannot", why: "something is under way in the worktree, such as a commit" };
     if (told.is === "nothing") return null;

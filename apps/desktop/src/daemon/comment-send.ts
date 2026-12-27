@@ -25,8 +25,8 @@ export const NOTHING_PENDING = "The work item holds no pending comment to send."
 /** The sentence a send is refused with while the work item's chain runs or waits before a stage. */
 export const CHAIN_RUNS = "The work item's chain is running, or waits before a stage. Send the comments once it rests.";
 
-/** The sentence a send is refused with while a session of the work item works. */
-export const SESSION_WORKS = "A session of the work item is working. Send the comments once it has finished.";
+/** The sentence a send is refused with while a session of the work item, or an agent that a pane's session started, works. */
+export const SESSION_WORKS = "A session of the work item, or an agent it started, is working. Send the comments once that has ended.";
 
 /** The sentence a send is refused with for a work item that keeps no records. */
 export const NO_RECORDS = "The work item keeps no records in its worktree, so a batch of comments has nowhere to stand. Set up the records in the repository, and bring them onto this branch.";
@@ -70,7 +70,7 @@ export interface RunsReads {
  * Why a send is refused for what runs in the work item, read in this order,
  * or null where nothing that runs refuses it: an archive or a delete under
  * way or a removal of its repository, with its own sentence; the work item's
- * chain running or waiting before a stage; a session of it working; and a pane of it running a stage
+ * chain running or waiting before a stage; a session of it, or an agent such a session started, working; and a pane of it running a stage
  * of its chain, or its worktree's broad gate running or waiting for its turn.
  */
 export function runsSays(reads: RunsReads): string | null {

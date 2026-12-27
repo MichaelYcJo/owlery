@@ -404,15 +404,15 @@ export function framedSays(): string {
 
 /**
  * The sentence of a chain that keeps running and starts no stage while a
- * session of its work item works, or, given the worktree's setup command,
- * while that command runs and no session works (`daemon-chain-run.ts#ChainRunSubject.runChain`). The
+ * session of its work item, or an agent it started, works, or, given the worktree's setup command,
+ * while that command runs and neither works (`daemon-chain-run.ts#ChainRunSubject.runChain`). The
  * setup's sentence names the command, which a person who handed the work
  * over never saw run, says the wait has no end but the command's, and that
  * ending the command lets the chain go on.
  */
 export function paneWorksSays(setupCommand: string | null = null): string {
   if (setupCommand !== null) return `The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: ${setupCommand}`;
-  return "The chain waits for the work item's pane to finish before the next stage.";
+  return "The chain waits for a session of the work item, or an agent it started, to stop working before the next stage.";
 }
 
 /** The sentence of a chain that rests where the routing names a crafter and the branch's head holds no plan and no build. */

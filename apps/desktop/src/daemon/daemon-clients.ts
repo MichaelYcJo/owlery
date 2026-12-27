@@ -72,7 +72,7 @@ export interface ClientsUses {
   headless: ReadonlyMap<number, HeadlessSession>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, Promise<void>>;
-  /** The chains that wait for a session of their work item to stop working, each by the check that ends its wait. */
+  /** The chains that wait for a session of their work item, or an agent it started, to stop working, each by the check that ends its wait. */
   idleWaits: ReadonlySet<() => void>;
   /** The person's last look. */
   lastLook: LastLook;

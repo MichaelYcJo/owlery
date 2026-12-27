@@ -88,7 +88,7 @@ export interface ChainRunUses {
   chains: Map<number, Promise<void>>;
   /** The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as. */
   chainStaged: Set<number>;
-  /** The chains that wait for a session of their work item to stop working, or for its worktree's setup command to end, each by the check that ends its wait. */
+  /** The chains that wait for a session of their work item, or an agent it started, to stop working, or for its worktree's setup command to end, each by the check that ends its wait. */
   idleWaits: Set<() => void>;
   /** Settled once the daemon closes. */
   closes: Promise<void>;
@@ -323,7 +323,7 @@ export class ChainRunSubject {
    * (`daemon-merge-pass.ts#runMergePass`), whose record's commit owes the
    * verifying round, and a pass that made no merge stops the chain, or rests
    * it where a usage limit that names its reset time held or ended the pass, but where `runMergePass` finds the branch rewritten, or a copy no stage can name. Before each step, while a session of the
-   * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
+   * work item, or an agent it started, works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
    * wait is asked, starts nothing, and reads the records again once neither does
@@ -393,7 +393,7 @@ export class ChainRunSubject {
         if (opened.is === "stops") throw new ChainStop(opened.says);
         this.pullRequest.mergedMeanwhile.stopsMerged(workItemId);
         if (opened.is === "waits") {
-          // A session of the work item that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again. The line is said at each ask of the wait (`chain-turn.ts#waitSays`).
+          // A session of the work item, or an agent it started, that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again. The line is said at each ask of the wait (`chain-turn.ts#waitSays`).
           await this.sessionsIdle(workItemId, () => {
             const says = waitSays(workItemId, { workItem: (id) => this.store.workItem(id), works: (id) => this.workItems.works(id) });
             const chain = this.store.workItem(workItemId)?.item.chain;
