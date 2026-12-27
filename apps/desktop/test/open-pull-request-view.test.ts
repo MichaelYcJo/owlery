@@ -73,10 +73,14 @@ describe("the control that opens a work item's pull request in the built app", (
     writeFileSync(join(stopped.worktree, "agentory", "config.json"), JSON.stringify({ "Broad gate": "true" }));
     stoppedAt = commitInspection(stopped.worktree, { workItem: "4-stopped-work", branch: stopped.branch, base: cutAt });
     stoppedWorktree = stopped.worktree;
-    // The fifth is on the person's direct route, with nothing built and no pull request. Its chain stopped before it declared the work item, and the person changed the route to direct after that, so #66's control offers a start that the daemon refuses there.
+    // The fifth is on the person's direct route, with nothing built and no pull request. Its chain stopped before it declared the work item, and the person changed the route to direct after that, so #66's control offers a start that the daemon refuses there. It offers one only at a head with a place for records, so this work item's base, `records`, holds that place, which is then no build of the branch.
     const undeclared: Chain = { state: "stopped", says: "The work item could not be declared: the commit was refused.", since: Date.now() - 20 * 60_000, stages: [] };
-    const direct = { ...workItem(5, "Direct work", "owlery/direct-work"), route: { route: "direct", destination: null, answeredAt: 1 }, chain: undeclared };
+    const direct = { ...workItem(5, "Direct work", "owlery/direct-work"), route: { route: "direct", destination: null, answeredAt: 1 }, chain: undeclared, baseBranch: "records" };
     directWorktree = direct.worktree;
+    git(directWorktree, "add", "agentory");
+    git(directWorktree, "commit", "--quiet", "-m", "chore: add the place for work records");
+    git(directWorktree, "branch", "records");
+    direct.baseCommit = git(directWorktree, "rev-parse", "HEAD").trim();
     const failedAt = Date.now() - 10 * 60_000;
     const chain: Chain = { state: "stopped", says: "The pull request stage failed: git push to origin failed: refused.", since: failedAt, stages: [{ kind: "pull-request", round: 1, state: "failed", failure: "git push to origin failed: refused", startedAt: failedAt - 5_000, endedAt: failedAt, headlessId: null, refusals: 0, gate: null }] };
     const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60 * 60_000, groups: [], workItems: [cleared, hotfix, plain, { ...stopped, chain }, direct] };
