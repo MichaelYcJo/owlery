@@ -14,7 +14,7 @@ flowchart TD
     pane{"The session hears it from a review round, a fix pass or the pass over your line comments. Can only you answer it?"}
     session["The session decides it from the code and the documents"]
     stops{"Does the run stop for questions, or can no default be taken?"}
-    asked["The session asks you in the pane"]
+    asked["The session asks you in the pane, and the chain waits for your answer"]
     default["The session goes on by the question's default and writes the question into the work item's frame/questions.md"]
     act["The step stands in the work item's view, and in a pane the session tells you of it"]
     take["You take the step"]
