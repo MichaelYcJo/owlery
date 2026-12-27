@@ -21,7 +21,8 @@ closure: ran `claude -p --agent owlery:proofer` at `e9e313d95`: with the prompt,
 unverified: 3
 item: S20 on the real path: one orchestrator of the built bundle, started on the weighing prompt the daemon writes for a round with two open `should` findings, one that loses work and one that costs a convenience, answers `follow-up` for each with a `costs:` line the daemon's reader takes, `loses` on finding 1. Type the commands of `trail/phases/phase-6.md` *The run on the real path (S20)* in their order, at a commit that holds that record; the list after them says what shows the promise. Bound: 30 minutes from the build to the last command, in one shell, with one session on the model opus and no call of GitHub
 answerer: before the preflight: the orchestrator, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states: the run `frame/plan.md` gives phase 6 (S20)
-state: open
+state: closed
+closure: ran `claude -p --agent owlery:orchestrator --model opus` at `1e9941550`: 2026-12-27, one real session of the built orchestrator, 16 s. It answered follow-up for both findings, with loses on finding 1 and convenience on finding 2, and the daemon's reader took both, one as a step to file an issue and one as a row kept in the list
 ```
 
 ## Not done
