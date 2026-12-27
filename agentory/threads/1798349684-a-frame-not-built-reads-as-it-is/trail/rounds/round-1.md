@@ -70,6 +70,7 @@ night-watch-light-took.png
 ```aicd
 verdict: fixed cd22bc48e
 answer: `screenshots/` holds the view "took" in the dark and the light of Night watch, from a run at `6bab303cc`, which holds the fixed code. Both were opened: the crafter's place says "1 commit". The one path they show is the scene's own folder.
+location: `agentory/threads/1798349684-a-frame-not-built-reads-as-it-is/screenshots/night-watch-dark-took.png`, `agentory/threads/1798349684-a-frame-not-built-reads-as-it-is/screenshots/night-watch-light-took.png`
 ```
 
 ### 3. Three texts say that the chain reads no build once the base took the work, and it reads one after a squash; two say that no commit of the base counts

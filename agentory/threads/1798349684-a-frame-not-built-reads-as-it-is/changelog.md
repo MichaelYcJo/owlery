@@ -15,8 +15,8 @@ Issue #590. The approval line in a work item's view and preview could show a bui
 
 **What still reads otherwise**
 
-- The crafter's place can say "Not started" of finished work whose base took it by hand, where Owlery knows of no review round, passed gate, verdict or merged pull request. It does after a fast-forward, after a squash that the branch then merged back, and after a merge commit that a commit of the records then follows.
-- After a fast-forward between the branch and its base, a later commit of the records makes the place say "Not started" even where Owlery knows of one of these.
+- The crafter's place can say "Not started" of finished work whose base took it by hand, where Owlery knows of no review round, passed gate, verdict or merged pull request. It does after a fast-forward, unless the commits name the work item in an `AICD-Routing` trailer, and after a squash or a rebase that the branch then merged back.
+- Finished work that reads "Built" after a fast-forward between the branch and its base reads "Not started" once a commit of the records follows, whatever Owlery knows of it.
 - Once the base branch is deleted, what the branch merged from it counts as the work item's own.
 - A frame that nobody has committed still reads "Framed" on an archived work item. On any other it does until Owlery has read the branch, and where git fails at that read.
 
