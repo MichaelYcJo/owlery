@@ -19,6 +19,8 @@ export const SIGN_IN_SIZE = { cols: 80, rows: 12 };
 let asked: { requestId: number; accountId: number | null } | undefined;
 // The sign-in pane the dialog draws, once the daemon started it for this window, with the id it signs in and whether that id is an add's.
 let shown: { id: number; accountId: number; adding: boolean } | undefined;
+// The sign-in pane whose `started` arrived and is not taken yet, as during a press held in the window (./answers), with the output that came since: the terminal writes it once it draws the pane.
+let joined: { id: number; output: string[] } | undefined;
 // The dialog's terminal, made at the first sign-in this window starts.
 let term: Terminal | undefined;
 
@@ -31,7 +33,12 @@ export function askedSignIn(requestId: number, accountId: number | null): void {
   showSignIn();
 }
 
-/** Takes the daemon's `started` where it answers this window's sign-in request: the dialog's terminal is emptied and draws the new pane. It answers whether the answer was the sign-in's. */
+/** Keeps the output of the pane a `started` carries from now on, where it answers this window's sign-in request, until the dialog's terminal draws that pane (`takeSignInStarted`). */
+export function joinSignIn(requestId: number, id: number): void {
+  if (asked?.requestId === requestId) joined = { id, output: [] };
+}
+
+/** Takes the daemon's `started` where it answers this window's sign-in request: the dialog's terminal is emptied and draws the new pane, with the output that came before it. It answers whether the answer was the sign-in's. */
 export function takeSignInStarted(requestId: number, session: SessionInfo): boolean {
   if (asked?.requestId !== requestId) return false;
   const adding = asked.accountId === null;
@@ -45,6 +52,8 @@ export function takeSignInStarted(requestId: number, session: SessionInfo): bool
     });
   }
   term.reset();
+  if (joined?.id === session.id) for (const data of joined.output) term.write(data);
+  joined = undefined;
   showSignIn();
   term.focus();
   return true;
@@ -59,7 +68,8 @@ export function signInRefused(requestId: number): void {
 
 /** Writes what the sign-in pane printed into the dialog's terminal; the output of every other pane is no business of the dialog's. */
 export function writeSignIn(id: number, data: string): void {
-  if (shown?.id === id) term?.write(data);
+  if (joined?.id === id) joined.output.push(data);
+  else if (shown?.id === id) term?.write(data);
 }
 
 /**
