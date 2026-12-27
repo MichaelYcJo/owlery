@@ -11,12 +11,12 @@ import { describe, expect, it } from "vitest";
 import { NONE_RUNNING, cleanups } from "./daemon-run";
 import { lossOf, repository, withWorkItem } from "./daemon-work-items-cases";
 import { git } from "./repositories";
-import { SUB, adds, gitDirectory, initializes, library } from "./submodule-worktrees";
+import { SUB, adds, addsUnreached, gitDirectory, initializes, library } from "./submodule-worktrees";
 
 /** A daemon with a work item whose worktree holds the submodule `sub`, made ready and clean. */
-async function world() {
+async function world(add: (repo: string, from: string) => void = adds) {
   const made = repository();
-  adds(made.repo, library(cleanups));
+  add(made.repo, library(cleanups));
   const on = await withWorkItem(made, {}, null);
   const { worktree } = on.workItem;
   initializes(worktree);
@@ -33,6 +33,15 @@ describe("the delete of a work item whose worktree holds a submodule", () => {
     c.send({ type: "deleteWorkItem", requestId: 1, id: workItem.id, stamp: loss.stamp, force: false, running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 1);
     expect([existsSync(worktree), existsSync(at), readdirSync(dirname(worktree)), git(repo, "branch", "--list", "owlery/*")]).toEqual([false, false, [], ""]);
+  });
+
+  it("runs so too where the submodule stands at the commit the work item started with and no branch of the clone holds it", async () => {
+    const { c, worktree, workItem } = await world((repo, from) => { addsUnreached(repo, from, "a clone git made shallow"); });
+    const loss = await lossOf(c, workItem.id);
+    expect(loss).toMatchObject({ submodules: [SUB], commits: [] });
+    c.send({ type: "deleteWorkItem", requestId: 1, id: workItem.id, stamp: loss.stamp, force: false, running: NONE_RUNNING });
+    await c.message("done", (m) => m.requestId === 1);
+    expect(existsSync(worktree)).toBe(false);
   });
 
   it("is refused where a file inside the submodule changed since the person read the loss, and again unforced where the loss names that file, and removes nothing (D6)", async () => {

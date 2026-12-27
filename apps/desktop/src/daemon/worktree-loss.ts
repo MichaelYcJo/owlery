@@ -147,8 +147,12 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * (`taken-back-copies.ts#keptTexts`). They join the untracked files, which a
  * delete loses only by force: it removes the texts with the worktree, and
  * leaves every copy where it cannot read one of their folders.
+ *
+ * `baseCommit` is the commit the work item started at, or null where the
+ * caller names none. A submodule's commit it named already is no loss
+ * (`submodule-loss.ts#submodulesLost`).
  */
-export async function readLossToRemove(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null, copies: readonly string[] = []): Promise<LossRead> {
+export async function readLossToRemove(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null, copies: readonly string[] = [], baseCommit: string | null = null): Promise<LossRead> {
   const nothing = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, submodules: [], submoduleCount: 0, blocked: null };
   let listed: string;
   try {
@@ -178,7 +182,7 @@ export async function readLossToRemove(repo: string, branch: string | null, work
     others = listing.stdout;
     shut = unopened(listing.stderr);
   }
-  const inside = own === undefined ? NO_SUBMODULES : await submodulesLost(await gitDirectoryOf(repo, own.folder), existsSync(own.folder) ? own.folder : null, new Set(planted === null || "unread" in planted ? [] : planted.named.map(({ path }) => path)));
+  const inside = own === undefined ? NO_SUBMODULES : await submodulesLost(await gitDirectoryOf(repo, own.folder), existsSync(own.folder) ? own.folder : null, new Set(planted === null || "unread" in planted ? [] : planted.named.map(({ path }) => path)), baseCommit);
   const entries = status.split("\0").filter((entry) => entry.length > 3);
   const bundled = stored !== null && archived === null && stored.bundle ? [{ hash: stored.commit.slice(0, 7), subject: BUNDLED_ONLY }] : [];
   const commits = cut([...log.split("\n").filter((line) => line !== "").map((line) => { const [, hash = "", ...subject] = line.split("\x1f"); return { hash, subject: subject.join("\x1f") }; }), ...bundled, ...inside.commits]);

@@ -13,7 +13,7 @@ import { readLoss, readLossToRemove, removeWorktree } from "../src/daemon/worktr
 import { losesWork } from "../src/shared/protocol-work-item";
 import { branchedWorktree, git } from "./repositories";
 import { SETTINGS, type Setting, hide } from "./submodule-pointer-cases";
-import { SUB, adds, commits, gitDirectory, initializes, library, plants, put } from "./submodule-worktrees";
+import { SUB, UNREACHED, adds, addsUnreached, commits, gitDirectory, initializes, library, plants, put } from "./submodule-worktrees";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -21,15 +21,17 @@ afterEach(() => {
 });
 
 /** A work item's worktree of a repository that holds the submodule `sub`, which is made ready in it, clean, with the read of what a delete would lose. */
-async function world(options: { files?: Record<string, string>; add?: string[]; ready?: boolean; setting?: Setting } = {}) {
+async function world(options: { files?: Record<string, string>; add?: string[]; ready?: boolean; setting?: Setting; unreached?: (typeof UNREACHED)[number] } = {}) {
   const made = repository();
   const lib = library(cleanups, options.files);
-  adds(made.repo, lib, SUB, ...(options.add ?? []));
+  if (options.unreached === undefined) adds(made.repo, lib, SUB, ...(options.add ?? []));
+  else addsUnreached(made.repo, lib, options.unreached);
   if (options.setting !== undefined) hide(made.repo, options.setting);
   commits(made.repo, "the settings");
-  const { branch, worktree } = await branchedWorktree({ folder: made.repo, title: "Lose", root: made.root });
+  const { branch, worktree, baseCommit } = await branchedWorktree({ folder: made.repo, title: "Lose", root: made.root });
+  const at = (started: string | null) => [made.repo, branch, worktree, null, [], started] as const;
   if (options.ready !== false) initializes(worktree);
-  return { ...made, lib, branch, worktree, sub: join(worktree, SUB), read: () => readLoss(made.repo, branch, worktree), toRemove: () => readLossToRemove(made.repo, branch, worktree) };
+  return { ...made, lib, branch, worktree, sub: join(worktree, SUB), read: (started: string | null = baseCommit) => readLoss(...at(started)), toRemove: () => readLossToRemove(...at(baseCommit)) };
 }
 const short = (folder: string, commit: string): string => git(folder, "rev-parse", "--short", commit).trim();
 const LOST = { commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0 };
@@ -102,6 +104,27 @@ describe("the commits that go with a submodule (D2)", () => {
     git(sub, "-c", "protocol.file.allow=always", "fetch", "--quiet", lib, alone);
     git(sub, "checkout", "--quiet", "--detach", alone);
     expect((await read()).commits.map(({ subject }) => subject)).toEqual(["move the submodule", "sub: on no branch of the remote"]);
+  });
+
+  it.each(UNREACHED)("are none the work item started with, though no branch of the clone holds it, as %s leaves it, and are the one a person made on top of it alone, once the branch names that one too", async (unreached) => {
+    const { worktree, sub, read, toRemove } = await world({ unreached });
+    expect(git(sub, "branch", "--remotes", "--contains", "HEAD")).toBe("");
+    const clean = await toRemove();
+    expect(clean).toMatchObject({ forced: true, loss: { ...LOST, submodules: [SUB] } });
+    expect(losesWork(clean.loss)).toBe(false);
+    // Where the commit the work item started with is not known or not there, no commit is taken for a remote's.
+    for (const unknown of [null, "1".repeat(40)]) expect((await read(unknown)).commits.map(({ subject }) => subject)).toContain("sub: the pinned commit");
+    commit(sub, "made here");
+    commits(worktree, "move the submodule");
+    expect((await read()).commits.map(({ subject }) => subject)).toEqual(["move the submodule", "sub: made here"]);
+  });
+
+  it("are read where the clone lacks the commit the work item started with", async () => {
+    const { lib, worktree, sub, read } = await world({ ready: false, unreached: "a branch deleted in its repository since" });
+    rmSync(sub, { recursive: true });
+    git(worktree, "clone", "--quiet", `file://${lib}`, SUB);
+    commit(sub, "made here");
+    expect(await read()).toMatchObject({ commits: [{ subject: "sub: made here" }], uncommitted: [SUB] });
   });
 
   it("are read where the submodule was deinitialized, and where the worktree's folder was removed by hand (D3)", async () => {

@@ -405,7 +405,7 @@ export class WorkItemsSubject {
       try {
         const held = this.store.workItem(message.id);
         if (!held) throw new Error(`no work item ${String(message.id)}`);
-        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id), this.keptTexts(held.item.id)) });
+        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id), this.keptTexts(held.item.id), held.item.baseCommit) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -550,7 +550,7 @@ export class WorkItemsSubject {
     const branch = removedBranch(held.item);
     const stored = this.storedWorkOf(id);
     const read = async (): Promise<{ unreachable: boolean; forced: boolean }> => {
-      const { loss, forced } = await readLossToRemove(folder, branch, worktree, stored, this.keptTexts(id));
+      const { loss, forced } = await readLossToRemove(folder, branch, worktree, stored, this.keptTexts(id), held.item.baseCommit);
       const checked = lossChecked(loss, stamp, force);
       if ("refused" in checked) throw new Error(checked.refused);
       return { unreachable: checked.unreachable, forced };

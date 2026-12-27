@@ -40,6 +40,25 @@ export function adds(repo: string, from: string, path = SUB, ...options: string[
   commits(repo, `the submodule ${path}`);
 }
 
+/** The ways a submodule's commit comes to stand on no branch of a clone of its repository, though the repository gives it by its hash. */
+export const UNREACHED = ["a clone git made shallow", "a branch deleted in its repository since"] as const;
+
+/** Adds the repository `from` as the submodule `sub` of the checkout at `repo`, at a commit that a worktree's own clone of it holds on no branch, for one of `UNREACHED`. */
+export function addsUnreached(repo: string, from: string, how: (typeof UNREACHED)[number]): void {
+  git(from, "checkout", "--quiet", "-b", "pinned");
+  commits(from, "the pinned commit");
+  // A clone by a path takes no depth, and one by a URL does.
+  adds(repo, `file://${from}`);
+  if (how === "a clone git made shallow") {
+    git(repo, "config", "--file", ".gitmodules", `submodule.${SUB}.shallow`, "true");
+    commits(repo, "a shallow submodule");
+    commits(from, "a later commit of the same branch");
+  } else {
+    git(from, "checkout", "--quiet", "-");
+    git(from, "branch", "--quiet", "-D", "pinned");
+  }
+}
+
 /** Has git make every submodule of the worktree ready, those inside another among them, as a person's command does. */
 export const initializes = (worktree: string): string => git(worktree, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init", "--recursive");
 

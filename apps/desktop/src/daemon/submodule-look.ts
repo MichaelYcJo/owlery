@@ -229,6 +229,9 @@ interface Asks {
   skips: ReadonlySet<string>;
 }
 
+/** The commit each submodule of a commit's tree stands at, by its path, as `git ls-tree -r -z` lists the tree. */
+export const pointersIn = (listed: string): Map<string, string> => new Map(nul(listed).flatMap((entry): [string, string][] => { const [, commit, path] = /^160000 commit ([0-9a-f]+)\t(.*)$/su.exec(entry) ?? []; return commit === undefined || path === undefined ? [] : [[path, commit]]; }));
+
 /** The paths of the submodules a listing of an index by `git ls-files --stage -z` holds, in git's order. */
 const linksIn = (listed: string): string[] => [...new Set(nul(listed).flatMap((entry) => (entry.startsWith("160000 ") ? [entry.slice(entry.indexOf("\t") + 1)] : [])))];
 
@@ -416,12 +419,15 @@ export interface HeldCommit {
  * repository or an entry of its stash holds, and that no remote's branch and
  * no tag there holds, the newest first, with the path of each submodule its
  * index holds by its name. What git's maintenance fetched ahead of a fetch is
- * a remote's.
+ * a remote's. So is the commit `given`, with what stands before it, where the
+ * caller knows one the repository can hold from a remote alone: git fetches a
+ * submodule's commit by its hash where no branch of the clone reaches it.
  */
-export async function commitsHeld(place: SubmodulePlace): Promise<{ commits: HeldCommit[]; paths: Map<string, string> }> {
+export async function commitsHeld(place: SubmodulePlace, given: string | null = null): Promise<{ commits: HeldCommit[]; paths: Map<string, string> }> {
   return onRepository(place, async ({ run }) => {
     const stashed = (await run(["for-each-ref", "refs/stash"])).stdout === "" ? [] : (await run(["rev-list", "--walk-reflogs", "refs/stash", "--"])).stdout.split("\n").filter((line) => line !== "");
-    const { stdout } = await run(["rev-list", "--format=%x1f%h%x1f%s", "--exclude=refs/prefetch/*", "--all", ...new Set(stashed), "--not", "--remotes", "--tags", "--"]);
+    // Git reads its arguments in order, so `--ignore-missing` has it pass over a commit given that the repository lacks, and still fail at a ref that names such a one.
+    const { stdout } = await run(["rev-list", "--format=%x1f%h%x1f%s", "--exclude=refs/prefetch/*", "--all", ...new Set(stashed), "--not", "--remotes", "--tags", ...(given === null ? [] : ["--ignore-missing", given]), "--"]);
     const commits = stdout.split("\n").flatMap((line) => {
       if (!line.startsWith("\x1f")) return [];
       const [, hash = "", ...subject] = line.split("\x1f");

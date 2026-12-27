@@ -14,8 +14,8 @@
 // delete that would remove it needs the person's force.
 import { realpath } from "node:fs/promises";
 import { sep } from "node:path";
-import { type HeldCommit, type SubmodulePlace, commitsHeld, lookWhole, modulePlace, modulesOf, pathsByName, unreadSays, wordsOf } from "./submodule-look";
-import { git } from "./worktree-git";
+import { type HeldCommit, type SubmodulePlace, commitsHeld, lookWhole, modulePlace, modulesOf, pathsByName, pointersIn, unreadSays, wordsOf } from "./submodule-look";
+import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** What a removal of a worktree takes of its submodules. */
 export interface SubmodulesLost {
@@ -23,7 +23,7 @@ export interface SubmodulesLost {
   forced: boolean;
   /** The paths of the submodules whose repositories go, those inside another among them, in order. */
   submodules: string[];
-  /** The commits only those repositories hold, each subject after its submodule's path and a colon. */
+  /** The commits only those repositories hold, as `submodule-look.ts#commitsHeld` tells them, but for one the work item's base commit named there and what stands before it. Each subject stands after its submodule's path and a colon. */
   commits: HeldCommit[];
   /** The tracked files that changed inside the submodules, each by its path from the worktree's top, and then a sentence for each thing that was not read. */
   uncommitted: string[];
@@ -46,12 +46,23 @@ const namedIn = (directory: string): Promise<Map<string, string>> => pathsByName
  * What a removal of the worktree whose git directory is `directory` takes of
  * its submodules. `folder` is the worktree's folder, or null where it is
  * gone, and `skips` holds the paths of the submodules Owlery looks into no
- * further, which the caller names (`planted-gitlinks.ts#unlookedSays`). It
- * throws where git cannot read the worktree's own index.
+ * further, which the caller names (`planted-gitlinks.ts#unlookedSays`).
+ *
+ * `baseCommit` is the commit the work item started at, or null where none is
+ * known. The repositories that go were made for this worktree, so a commit
+ * its tree names at a submodule's path came into one from a remote, though no
+ * branch of the clone holds it, as in a shallow one. A pointer the branch
+ * took later says nothing of the kind: a person can have made that commit
+ * here. A submodule inside another is no path of that tree.
+ *
+ * It throws where git cannot read the worktree's own index.
  */
-export async function submodulesLost(directory: string, folder: string | null, skips: ReadonlySet<string>): Promise<SubmodulesLost> {
+export async function submodulesLost(directory: string, folder: string | null, skips: ReadonlySet<string>, baseCommit: string | null): Promise<SubmodulesLost> {
   const { looked, filled } = folder === null ? { looked: [], filled: [] } : await lookWhole(folder, skips);
   const unread = looked.flatMap((look) => look.unread);
+  // Read once, where the first repository goes. Where git cannot read the commit, each commit no remote's branch holds is named.
+  let started: Promise<ReadonlyMap<string, string>> | null = null;
+  const startedAt = (): Promise<ReadonlyMap<string, string>> => (started ??= baseCommit === null ? Promise.resolve(new Map()) : git(directory, ["--git-dir", directory, "ls-tree", "-r", "-z", baseCommit], BRANCH_OUTPUT_BYTES).then(pointersIn, () => new Map()));
   const roots = await Promise.all([directory, ...(folder === null ? [] : [folder])].map((root) => realpath(root)));
   const known = new Map(looked.flatMap(({ places }) => places).map((each) => [each.place.common, each]));
   // A submodule whose repository its folder did not lead to is said once, and not again for what stands in the git directory.
@@ -83,7 +94,7 @@ export async function submodulesLost(directory: string, folder: string | null, s
     const one: { path: string; commits: HeldCommit[] } = { path, commits: [] };
     taken.set(place.common, one);
     if (skips.has(path)) return;
-    const { commits, paths } = await commitsHeld(place).catch((error: unknown) => {
+    const { commits, paths } = await commitsHeld(place, (await startedAt()).get(path) ?? null).catch((error: unknown) => {
       unread.push(`Owlery did not read the commits of ${path}: ${wordsOf(error)}`);
       return { commits: [], paths: new Map<string, string>() };
     });
