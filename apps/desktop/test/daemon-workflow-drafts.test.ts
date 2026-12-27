@@ -102,7 +102,7 @@ describe("a reading under way when the daemon closes", () => {
     let closed = false;
     let reads = 0;
     const sent: ServerMessage[] = [];
-    const subject = new WorkflowDraftsSubject({}, { store: { workItem: () => ((reads += 1), undefined) }, isClosed: () => closed, send: (_socket, message) => sent.push(message) });
+    const subject = new WorkflowDraftsSubject({}, { store: { workItem: () => ((reads += 1), undefined) }, isClosed: () => closed, send: (_socket, message) => sent.push(message), tellGone: () => true });
     const ask = (requestId: number): void => subject.readWorkflowDraft({} as WebSocket, { type: "readWorkflowDraft", requestId, workItemId: 1, path: FILE, text: "{}" });
     ask(1);
     await subject.close();
