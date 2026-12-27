@@ -15,6 +15,7 @@
 // they decide.
 import { INTEGRATION_BRANCH, type OpenRelease, type Release, type ReleaseAnswers, isReleaseVersion, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, isRouteChoice, mergesInto } from "../shared/protocol-route";
+import { SIGN_SAYS, gainsSign, seenText } from "../shared/unseen-text";
 import { dayOf } from "./chain/routing";
 import { fenced } from "./issue-record";
 import { proposalRefusal, proposalSentences } from "./release-opening-proposal";
@@ -255,7 +256,9 @@ export function versionMoveSays(version: string): string {
  * keeps a description a person wrote on it that is not blank
  * (`takenDescription`), the paragraph names that milestone by its title and
  * address and quotes the description whole in a fence of its own, beside the
- * order, a blank order then reading as none given in the dialog, and the
+ * order, the title and the description as `shared/unseen-text.ts#seenText`
+ * gives them, with `SIGN_SAYS` after them where one gains a sign, a blank
+ * order then reading as none given in the dialog, and the
  * order's sentence closes the paragraph; a milestone the daemon made, whose
  * description is the order the release keeps, a taken one with no such
  * description, and a taken one whose description holds the release's order
@@ -272,7 +275,7 @@ export function releaseOrderSays(release: Pick<Release, "version" | "order" | "i
   const same = (text: string): string => text.replace(/\r\n?/gu, "\n").trim();
   // A taken description that holds the release's own order and nothing else is the text this opening wrote on a milestone it made before a step that then failed, which the next press took as standing (`daemon-releases.ts`, the `milestone` case), or a repeat of the dialog's order: it is named nowhere, as a made milestone's is.
   const written = milestone !== null && !milestone.made && milestone.description !== null && milestone.description.trim() !== "" && same(milestone.description) !== same(release.order) ? milestone.description : null;
-  const described = milestone === null || written === null ? [] : [`The release took the milestone "${milestone.title}" (${milestone.url}), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:`, fenced(written, "text").slice(0, -1)];
+  const described = milestone === null || written === null ? [] : [`The release took the milestone "${seenText(milestone.title)}" (${milestone.url}), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:`, fenced(seenText(written), "text").slice(0, -1), ...(gainsSign(milestone.title) || gainsSign(written) ? [SIGN_SAYS] : [])];
   const ordered = release.order.trim() !== "";
   const said = ordered
     ? [`This work item is one of release ${release.version}'s, and the person who opened the release gave it this order, quoted whole as the release keeps it:`, fenced(release.order, "text").slice(0, -1)]

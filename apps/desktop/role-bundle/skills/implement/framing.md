@@ -175,10 +175,11 @@ act and the person takes it for this work item, the cell names the act in
 place of that promise's run, and says that the act is the person's. It is no
 later act of the sentences below, even where the person takes it after the
 merge. The crafter gives the act as one `leaves:` block, and the step Owlery
-writes from it in `decisions.md` is the act's one record: no row of `gaps.md`
-holds the act, since the person marks the step taken and a row would stay
-open. In a pane, whose chain command writes no step from an answer, a row
-whose `answerer:` opens with `the person` holds the act. What the promise
+writes from it in `decisions.md`, through the chain command in a pane, is the
+act's one record: no row of `gaps.md` holds the act, since the person marks
+the step taken and a row would stay open. Only a build that a pane's session
+makes itself hands Owlery no answer, and there a row whose `answerer:` opens
+with `the person` holds the act. What the promise
 asks to be built is the build's, with its cases, as for any other promise.
 Where a promise asks for a run besides the act, such as a look at the
 deployed page on a phone, the sentences on a run give that run its party and

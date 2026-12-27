@@ -105,7 +105,7 @@ describe("the person's change of the route that no commit holds", () => {
     c.send({ type: "changeRoute", requestId: 2, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." });
     await c.message("done", (m) => m.requestId === 2);
     await c.until(() => (last()?.routeOwed?.waits === "session" ? true : undefined));
-    expect([last()?.route, last()?.routeOwed]).toEqual([{ route: "inspection", destination: "pull-request" }, { waits: "session", why: "a session of the work item is working" }]);
+    expect([last()?.route, last()?.routeOwed]).toEqual([{ route: "inspection", destination: "pull-request" }, { waits: "session", why: "a session of the work item, or an agent it started, is working" }]);
     expect(git(a.worktree, "show", `HEAD:agentory/threads/${name}/routing.md`)).toContain("| Review | through the review chain |\n");
     // The stored answer stands in for the routing's route, and the rows are still the routing's at the head.
     expect(last()?.roles).toEqual(HANDED_ROWS);

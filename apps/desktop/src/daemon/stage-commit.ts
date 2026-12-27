@@ -37,7 +37,7 @@ export interface Place {
   directory: string;
   bounds?: CommitBounds;
   /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person, those that keep what it met outside the work item among them, the questions it asked, the marks of each `.env` file and each file another program runs that differs after it, and the one of its unsigned commits (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
-  left?: RecordChange | null;
+  left?: LeftChange | null;
   /** What keeps the stage's commit until it stands (`stage-commit-kept.ts`): the daemon's chain gives one for a stage whose commit its next run can finish, and the chain command gives none. */
   keep?: CommitKeeper;
   /**
@@ -56,6 +56,9 @@ export interface MemoReads {
 
 /** A change of the text of a work item's record of decisions. */
 export type RecordChange = (text: string) => string;
+
+/** What a stage's answer and its run leave in the record of decisions, as a change of its text. `owed` says that the stage stays owed once the commit stands (`StageRecords.owed`), and each step then says so (`stage-outcome.ts#stageChange`). */
+export type LeftChange = (text: string, owed: boolean) => string;
 
 /**
  * Runs what writes or commits in a worktree in its turn. The daemon gives its
@@ -77,6 +80,8 @@ export interface StageRecords {
   cell?: { plan: string; phase: number };
   /** The change of the record of decisions the stage itself makes, before the place's `left`. */
   change?: RecordChange;
+  /** Whether the stage stays owed once the commit stands: a build that asked and wrote no phase record, and a fix pass that left a finding open. */
+  owed?: boolean;
   /** Runs once the texts and the record are written, before the commit. */
   written?: () => void;
   /** The sentence the stage fails or the chain stops with once the commit stands, which the kept commit names, or null or none where the chain goes on. */
@@ -180,7 +185,10 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     const corrected = stage.corrected === true ? (await uncommittedPaths(worktree)).filter(passWrites).map((path) => join(worktree, path)) : [];
     const trailers: [string, ...string[]] = [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])];
     const { change: changes, refused } = stage;
-    const change: RecordChange | null = changes === undefined && !left ? null : (text) => [changes, left].reduce((next, each) => each?.(next) ?? next, text);
+    const change: RecordChange | null = changes === undefined && !left ? null : (text) => {
+      const changed = changes?.(text) ?? text;
+      return left?.(changed, stage.owed === true) ?? changed;
+    };
     const whole = [...(stage.texts ?? []), ...(stage.cell === undefined ? [] : [closedPlan(stage.cell, await worktreeHead(worktree))])];
     const texts = (): (readonly [file: string, text: string])[] => [...whole, ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
     const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, cell: stage.cell, change, subject, trailers, stops: stage.stops ?? null }));

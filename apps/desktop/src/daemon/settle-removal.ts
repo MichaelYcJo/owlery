@@ -4,9 +4,10 @@
 // plan reads the commit the checkout stands at with `settle.ts#readCommit`,
 // the reading the close of a release reads a branch with, so the close reads
 // the settle's commit as settled. A directory stays where that reading keeps
-// it, for a row of its `decisions.md` or a reason its closing memo `gaps.md`
-// gives (`closing-memo.ts#memoKeeps`), an open row among them, where
-// either cannot be read, and where its `routing.md` declares
+// it, for a row of its `decisions.md`, a phase its `frame/plan.md` leaves open
+// once one Status cell is filled (`plan-parts.ts#planKeeps`) or a reason its
+// closing memo `gaps.md` gives (`closing-memo.ts#memoKeeps`), an open row
+// among them, where one of the three cannot be read, and where its `routing.md` declares
 // the branch the checkout stands on, which is that branch's own work; every
 // other one goes, one an earlier release left among them. The commit lands on
 // the checkout's branch, as the setup of the records place commits there
@@ -151,7 +152,8 @@ export interface SettleRemoval {
  * where `settle.ts#readCommit` cannot read it,
  * with the reader's reason, where its record holds a row that keeps it,
  * with each such row at its line in the words Owlery's settle command gives
- * it, and where its `gaps.md` keeps it as `closing-memo.ts#memoKeeps` reads
+ * it, where its plan names a part of the work item still to merge, with the
+ * row that names each open phase, and where its `gaps.md` keeps it as `closing-memo.ts#memoKeeps` reads
  * it, with each reason in its words: each open row with its id, line, item
  * and answerer, and a memo that does not read, is of the form before this
  * one or holds no block, with why; every other

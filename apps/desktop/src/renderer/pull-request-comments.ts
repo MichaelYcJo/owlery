@@ -9,35 +9,44 @@
 // failed check on that check's row (`checkPickBox`), a press of a comment's
 // place opens that place in the Changes tab (./diff-view, `openCommentPlace`),
 // "Hand to the crafter" sends the picked comments' and checks'
-// `handPullRequestComments` and says what the hand did as the Changes tab's
-// send says it (./view/line-comments, `sentSays`), and "Set aside" sends the
+// `handPullRequestComments`, each comment with the text it was picked on, and
+// says what the hand did as the Changes tab's send says it
+// (./view/line-comments, `sentSays`), and "Set aside" sends the
 // picked comments' `setAsidePullRequestComments`, and stands only where a
 // comment stands, since a failed check is not set aside; a press's answer
-// speaks only in the view of the work item it was pressed in. What each row
-// says is ./view/pull-request-comments. ./column draws the section and passes
-// the draw this module calls once an answer is held.
+// speaks only in the view of the work item it was pressed in. A pick of a
+// comment holds for the text it was made on, so a text edited since lets it
+// go and the part says so. What each row says and which picks stand are
+// ./view/pull-request-comments. ./column draws the section, has the part
+// drawn for every work item, one with no pull request among them, so nothing
+// of another work item's stays in it, and passes the draw this module calls
+// once an answer is held.
 import type { ServerMessage } from "../shared/protocol";
-import type { CommentEvent, FailedCheckRef } from "../shared/protocol-github";
+import type { CommentEvent } from "../shared/protocol-github";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { pullRequestOf } from "../shared/work-item-reads";
 import { openCommentPlace } from "./diff-view";
 import { keepKeyboard } from "./keyboard";
-import { byId, held, part, request, send } from "./shared";
+import { byId, part, request, send } from "./shared";
 import { sentSays } from "./view/line-comments";
-import { actsOf, type CheckPick, type CommentRow, type CommentTextsRead, commentsFacts, FROM_BOTS, HAND, pickedEvents, SET_ASIDE } from "./view/pull-request-comments";
+import { actsOf, type CheckPick, type CommentRow, type CommentsFacts, type CommentTextsRead, commentsFacts, editedSays, FROM_BOTS, HAND, handCarries, picksStanding, SET_ASIDE, setAsideTakes } from "./view/pull-request-comments";
 
 // The read of the texts the part waits on: its request, the work item and the key of the events it was asked at.
 let asked: { requestId: number; workItemId: number; key: string } | undefined;
 // What the window last read of the texts, or the daemon's refusal of the read, with the key of the events it was asked at.
 let read: (CommentTextsRead & { key: string }) | null = null;
-// The events and failed checks the person picked, by their key, and the work item they were picked on: a pick does not pass to another work item's view.
-const picked = new Set<string>();
+// The events and failed checks the person picked, by their key with the text a comment was picked on, and the work item they were picked on: a pick does not pass to another work item's view.
+let picked = new Map<string, string | null>();
 let pickedOn: number | undefined;
 // The press the part waits on, of "Set aside" or of "Hand to the crafter", one at a time, with the work item it was pressed on; what the last hand did, as the Changes tab's send says it; and the daemon's refusal of the last press. Each is nothing where none stands. A press's answer clears the picks and speaks only where the view still shows the work item it was pressed on, since a view of another work item has its own picks and says nothing of that press.
 let settingAside: { requestId: number; workItemId: number } | undefined;
 let handing: { requestId: number; workItemId: number } | undefined;
 let handed = "";
 let refused = "";
+// That a picked comment was edited and its pick let go, until the person picks again, presses a button or leaves the work item, or nothing.
+let edited = "";
+// The facts the rows are drawn from, or null where the part stands empty: the buttons and their presses judge the picks by what the window shows.
+let shown: CommentsFacts | null = null;
 // The key of the rows as they are drawn: they are drawn again only where it differs, so a selection in a text stays through every `inbox` that changes none of them.
 let drawn: string | undefined;
 // Draws the view's pull request section again, which ./column passes in.
@@ -55,49 +64,52 @@ export function initPullRequestComments(draw: () => void): void {
   redraw = draw;
 }
 
-/** The picks of the work item in view: where the view shows another work item than the one the picks were made on, they are let go, with what the last hand did and the last refusal. */
-function picksOn(workItemId: number): Set<string> {
+/** The picks of the work item in view: where the view shows another work item than the one the picks were made on, they are let go, with what the last hand did, the last refusal and the word of an edit. */
+function picksOn(workItemId: number): Map<string, string | null> {
   if (pickedOn !== workItemId) {
     picked.clear();
     pickedOn = workItemId;
     handed = "";
     refused = "";
+    edited = "";
   }
   return picked;
 }
 
-/** A box that picks or lets go one key, and sets the buttons under the rows pressable as the picks then stand. */
-function pickBox(workItemId: number, key: string, label: string, pickable: boolean): HTMLInputElement {
+/** A box that picks or lets go one key, a comment's with the text its row shows (`CommentRow.given`), and sets the buttons under the rows pressable as the picks then stand. */
+function pickBox(workItemId: number, key: string, given: string | null, label: string, pickable: boolean): HTMLInputElement {
   const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: picksOn(workItemId).has(key), disabled: !pickable });
   box.setAttribute("aria-label", label);
   box.addEventListener("change", () => {
-    if (box.checked) picked.add(key);
+    if (box.checked) picked.set(key, given);
     else picked.delete(key);
-    showActs(workItemId);
+    if (box.checked) edited = "";
+    showActs();
   });
   return box;
 }
 
-/** Lets every pick go, and unticks the failed checks' boxes, which ./column draws again only where their rows change, so a press's answer leaves no box ticked that names no pick. */
+/** Lets every pick go with the word of an edit, and unticks the failed checks' boxes, which ./column draws again only where their rows change, so a press's answer leaves no box ticked that names no pick. */
 function letPicksGo(): void {
   picked.clear();
+  edited = "";
   for (const box of document.querySelectorAll<HTMLInputElement>("#pull-request-list input.check-pick")) box.checked = false;
 }
 
 /** The box that picks a check that failed at the pull request's head, which ./column puts at the start of that check's row (`frame/design.md` W1 of #72): a press of "Hand to the crafter" hands it with the picked comments. */
 export function checkPickBox(workItemId: number, pick: CheckPick): HTMLInputElement {
-  const box = pickBox(workItemId, pick.key, `Pick the failed check ${pick.name}`, pick.pickable);
+  const box = pickBox(workItemId, pick.key, null, `Pick the failed check ${pick.name}`, pick.pickable);
   box.className = "check-pick";
   return box;
 }
 
-/** A row of the list: the box that picks the event, its author, what it is, its place as a button that opens it in the Changes tab, its age, its text whole, what the person did with it, and the link that opens it on GitHub. */
+/** A row of the list: the box that picks the event, its author, what it is, its place as a button that opens it in the Changes tab, its age, its text as the row's facts give it, what the person did with it, and the link that opens it on GitHub. */
 function rowItem(workItemId: number, row: CommentRow): HTMLLIElement {
   const item = document.createElement("li");
   item.className = "comment";
   item.dataset.event = row.key;
   const named = `${String(workItemId)} ${row.key}`;
-  const box = pickBox(workItemId, row.key, `Pick the writing of ${row.author}`, row.pickable);
+  const box = pickBox(workItemId, row.key, row.given, `Pick the writing of ${row.author}`, row.pickable);
   box.dataset.keyboard = `pick ${named}`;
   const head = document.createElement("div");
   head.className = "comment-head";
@@ -132,47 +144,40 @@ function rowItem(workItemId: number, row: CommentRow): HTMLLIElement {
   return item;
 }
 
-/** Sets "Hand to the crafter" pressable while a pick names an event or a failed check the person can pick, and "Set aside" while one names a comment, each while no press waits, and says under them what the last hand did and the last press's refusal. */
-function showActs(workItemId: number): void {
+/** Sets "Hand to the crafter" pressable while the picks make a hand (./view/pull-request-comments, `handCarries`), and "Set aside" while one names a comment (`setAsideTakes`), each while no press waits, and says under them what the last hand did, that a picked comment was edited and the last press's refusal. */
+function showActs(): void {
   const waits = settingAside !== undefined || handing !== undefined;
-  const picks = pickable(workItemId);
-  for (const button of element.querySelectorAll<HTMLButtonElement>("button.hand")) button.disabled = waits || picks.length === 0;
-  for (const button of element.querySelectorAll<HTMLButtonElement>("button.set-aside")) button.disabled = waits || !picks.some(isComment);
+  for (const button of element.querySelectorAll<HTMLButtonElement>("button.hand")) button.disabled = waits || shown === null || handCarries(shown, picked).length === 0;
+  for (const button of element.querySelectorAll<HTMLButtonElement>("button.set-aside")) button.disabled = waits || shown === null || setAsideTakes(shown, picked).length === 0;
   const did = element.querySelector(".comments-handed");
   if (did !== null) did.textContent = handed;
+  const changed = element.querySelector(".comments-edited");
+  if (changed !== null) changed.textContent = edited;
   const says = element.querySelector(".comments-refused");
   if (says !== null) says.textContent = refused;
 }
 
-/** The picked comments and failed checks of the work item, as the window's lists hold it, that the person can still pick (./view/pull-request-comments, `pickedEvents`). */
-function pickable(workItemId: number): (Pick<CommentEvent, "kind" | "id"> | FailedCheckRef)[] {
-  const workItem = held.workItems.find((item) => item.id === workItemId);
-  const facts = workItem === undefined ? null : commentsFacts(workItem, null, Date.now());
-  return facts === null ? [] : pickedEvents(facts, picked);
-}
-
-/** Whether a pick names a comment event, which a set aside takes, and not a failed check. */
-const isComment = (pick: Pick<CommentEvent, "kind" | "id"> | FailedCheckRef): pick is Pick<CommentEvent, "kind" | "id"> => pick.kind !== "check";
-
 /** Sets aside the picked comments of the work item, as a press of "Set aside" does: one press waits at a time. */
 function setAside(workItemId: number): void {
-  const events = pickable(workItemId).filter(isComment);
+  const events = shown === null ? [] : setAsideTakes(shown, picked);
   if (settingAside !== undefined || handing !== undefined || events.length === 0) return;
   settingAside = { requestId: request(), workItemId };
   handed = "";
   refused = "";
-  showActs(workItemId);
+  edited = "";
+  showActs();
   send({ type: "setAsidePullRequestComments", requestId: settingAside.requestId, workItemId, events });
 }
 
-/** Hands the picked comments and failed checks of the work item to the crafter as one batch, as a press of "Hand to the crafter" does: one press waits at a time. */
+/** Hands the picked comments, each with the text it was picked on, and the picked failed checks of the work item to the crafter as one batch, as a press of "Hand to the crafter" does: one press waits at a time. */
 function hand(workItemId: number): void {
-  const events = pickable(workItemId);
+  const events = shown === null ? [] : handCarries(shown, picked);
   if (settingAside !== undefined || handing !== undefined || events.length === 0) return;
   handing = { requestId: request(), workItemId };
   handed = "";
   refused = "";
-  showActs(workItemId);
+  edited = "";
+  showActs();
   send({ type: "handPullRequestComments", requestId: handing.requestId, workItemId, events });
 }
 
@@ -190,13 +195,16 @@ function actButton(workItemId: number, className: string, words: string, title: 
 
 /**
  * Draws the events of the work item's pull request under the checks' rows,
- * or hides the part where it holds neither an event nor a check that failed
- * at its head: the people's rows, then under "From bots" the bots' rows, the
+ * or hides and empties the part, and lets every pick go, where the work item
+ * has no pull request or it holds neither an event nor a check that failed at
+ * its head: the people's rows, then under "From bots" the bots' rows, the
  * sentence of the read of the texts, and "Hand to the crafter", with "Set
- * aside" where an event stands, and what the last hand did and the refusal of
- * the last press (./view/pull-request-comments, `actsOf`). Where failed
- * checks stand alone, the part holds that button alone with those two
- * sentences, and the checks' boxes stand on their rows (`checkPickBox`). It
+ * aside" where an event stands, and what the last hand did, that a picked
+ * comment was edited and the refusal of the last press
+ * (./view/pull-request-comments, `actsOf`). Where failed checks stand alone,
+ * the part holds that button alone with those sentences, and the checks'
+ * boxes stand on their rows (`checkPickBox`). The picks that no longer stand
+ * on the rows are let go before the draw (`picksStanding`). It
  * asks the daemon for the texts where an event stands, the window holds no
  * read of the events as the lists carry them, and no read of them waits. A
  * control of the part that has the keyboard has it again in the new drawing,
@@ -212,21 +220,29 @@ export function showPullRequestComments(workItem: WorkItem): void {
     send({ type: "readPullRequestComments", requestId: asked.requestId, workItemId: workItem.id });
   }
   const facts = commentsFacts(workItem, read?.key === key ? read : null, Date.now());
+  shown = facts;
+  const standing = picksStanding(facts, picked);
+  picked = standing.picks;
   if (facts === null) {
     element.hidden = true;
     element.replaceChildren();
     drawn = undefined;
     return;
   }
+  if (standing.edited.length > 0) {
+    edited = editedSays(standing.edited);
+    // A refusal of the hand of the text before the edit asks for what this sentence asks for.
+    refused = "";
+  }
   element.hidden = false;
   keepKeyboard(element, () => drawPart(workItem, facts));
 }
 
 /** Draws the rows and the buttons of `facts` where they changed, and sets the buttons as the picks and the press under way have them. */
-function drawPart(workItem: WorkItem, facts: NonNullable<ReturnType<typeof commentsFacts>>): void {
-  const shown = JSON.stringify(facts);
-  if (shown !== drawn) {
-    drawn = shown;
+function drawPart(workItem: WorkItem, facts: CommentsFacts): void {
+  const key = JSON.stringify(facts);
+  if (key !== drawn) {
+    drawn = key;
     const list = (rows: readonly CommentRow[], className: string): HTMLUListElement => {
       const made = document.createElement("ul");
       made.className = className;
@@ -242,10 +258,11 @@ function drawPart(workItem: WorkItem, facts: NonNullable<ReturnType<typeof comme
       ...(facts.says === "" ? [] : [part("comments-says", facts.says)]),
       acts,
       part("comments-handed", handed),
+      part("comments-edited", edited),
       part("comments-refused", refused),
     );
   }
-  showActs(workItem.id);
+  showActs();
 }
 
 /** Takes the daemon's `pullRequestComments`, and answers whether it answered the read the part waits on: the texts are held for the events it was asked at, and the section is drawn again. */

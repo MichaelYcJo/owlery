@@ -18,7 +18,7 @@ import type { WebSocket } from "ws";
 import type { OpenPullRequest, PullRequestOpened } from "../shared/protocol-open-pull-request";
 import type { ServerMessage } from "../shared/protocol";
 import { branchHead } from "./branch-since-base";
-import { recordedBase } from "./chain/standing";
+import { recordedRead } from "./chain/standing";
 import { commitNamed, fileReadAt } from "./commit-reads";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ReadsSubject } from "./daemon-reads";
@@ -202,7 +202,7 @@ export class OpenPullRequestSubject {
     try {
       // A login shell with no gh is refused here, with the sentence that names it.
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
-      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedBase(item.worktree, sends.directory, head) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
+      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedRead(item.worktree, sends.directory, head, [item.baseBranch]) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
     } catch (error) {
       if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
       throw new Error(sendFailedSays(error));

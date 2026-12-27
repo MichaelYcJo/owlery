@@ -4,7 +4,8 @@
 // it from what the daemon kept, with no second pass, before the round that
 // reads the merge; and a second refusal takes the record back, says why in the
 // record of decisions, and leaves the merge, which the round reads, with the
-// question of the pass, and its step unless the branch lost the merge. The pass
+// question and the step of the pass, which says that a later run may leave it
+// again where the branch lost the merge. The pass
 // itself stands in `daemon-merge-pass.test.ts`, and its world in
 // `merge-pass-world.ts`. The other stages stand in `chain-stage-cut.test.ts`,
 // `chain-frame-cut.test.ts`, `chain-build-cut.test.ts` and
@@ -87,7 +88,7 @@ describe("a merge record whose commit was cut or refused", () => {
     expect(recordedOnce(w)).toEqual(ONCE(w));
   });
 
-  it("is taken back at a second refusal, with the merge left on the branch, why in the record, and the step and the ruling on the question of the pass, and the round reads the merge with no second pass (S9, H4)", async () => {
+  it("is taken back at a second refusal, with the merge left on the branch, why in the record, and the step in its words and the ruling on the question of the pass, and the round reads the merge with no second pass (S9, H4)", async () => {
     const w = await conflicting();
     refuseOnce(w.a.worktree, SUBJECT);
     const c = await w.start();
@@ -98,13 +99,14 @@ describe("a merge record whose commit was cut or refused", () => {
     const chain = await ended(c);
     expect(chain.state).toBe("rested");
     expect(recordedOnce(w)).toEqual({ commits: [], steps: ["Publish the page."], decided: ["The merge of the base that a pass of round 1 made stands with no record, since the pass's answer was not committed.", "The frame answers question 1."], passes: 1, kept: false, loose: [] });
+    expect(w.at().steps.map(({ grounds }) => grounds)).toEqual(["A publication leaves the machine."]);
     expect(under(w.a.worktree, CUT_STAGE_SUBJECT).map((commit) => git(w.a.worktree, "rev-parse", `${commit}~1`).trim())).toEqual([merged]);
     expect(chain.stages[0]).toMatchObject({ kind: "fix-pass", state: "failed", failure: "Owlery took back the commit of its record, and the merge it made stays on the branch with no record. It was refused again: the hook refuses" });
     expect(chain.stages.slice(1, 3)).toMatchObject([{ kind: "ruling", round: 1 }, { kind: "round", round: 2 }]);
     expect(w.proofed.at(-1)).toContain(merged.slice(0, 7));
   });
 
-  it("is taken back with its step, and leaves its question in the record, where the branch was put back to before the merge, which the pass owes again (S7, H4, #2009, S5)", async () => {
+  it("is taken back, and leaves its question and its step in the record, which says that a later run may leave it again, where the branch was put back to before the merge, which the pass owes again (S7, H4, #2009, S5)", async () => {
     const w = await conflicting();
     refuseOnce(w.a.worktree, SUBJECT);
     const c = await w.start();
@@ -116,6 +118,6 @@ describe("a merge record whose commit was cut or refused", () => {
     await c.until(() => (under(w.a.worktree, CUT_STAGE_SUBJECT).length === 1 && c.workItem(w.a.id)?.chain?.state !== "running" ? true : undefined));
     const [said = ""] = under(w.a.worktree, CUT_STAGE_SUBJECT);
     const { decisions, steps, stageQuestions } = w.at(said);
-    expect([decisions.map(({ decided }) => decided), steps, stageQuestions.map(({ asks }) => asks)]).toEqual([["The fix pass of round 1 runs again whole, since its first answer was not committed."], [], ["Which greeting stands first?"]]);
+    expect([decisions.map(({ decided }) => decided), steps.map(({ does, grounds }) => [does, grounds]), stageQuestions.map(({ asks }) => asks)]).toEqual([["The fix pass of round 1 runs again whole, since its first answer was not committed."], [["Publish the page.", "A publication leaves the machine. The fix pass of round 1 did not finish in the run that left this step, and a later run may leave the same act again in other words."]], ["Which greeting stands first?"]]);
   });
 });
