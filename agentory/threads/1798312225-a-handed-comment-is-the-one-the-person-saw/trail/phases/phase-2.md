@@ -10,16 +10,16 @@
 
 **Gaps of the frame filled.**
 
-- A picked comment with no words leaves "Hand to the crafter" off, since the daemon refuses its hand. The frame names the texts that are not on the row, and this row says "No words." The proofer reads it at `apps/desktop/src/renderer/view/pull-request-comments.ts#handCarries`.
+- The frame did not say what a picked comment with no words does to "Hand to the crafter". This phase left the button off. The fix pass of round 1 turned it on in `4e5fcc178`, as S9 of `frame/design.md` now says, and the daemon's refusal of the press names the comment. The proofer reads it at `apps/desktop/src/renderer/view/pull-request-comments.ts#handCarries`.
 - A pick made while the row shows no text yet takes the text the row shows once it shows one, and a comment its author emptied counts as edited. The proofer reads both at `apps/desktop/src/renderer/view/pull-request-comments.ts#picksStanding`.
 - A pick of a comment or a check that was handed since, or that the lists no longer hold, is let go at the draw. A pick no longer comes back ticked when the same check fails again. The proofer reads it at the same function.
 - A shared workflow's file can hold a carriage return, which a page draws as the end of a line. A sign stands for one inside a line, since its second part would stand under no mark, and for one at a line's end only on a line that a change removes or adds, where it can be all that parts the two. A file whose lines all end in the two characters is shown with no sign for them. The proofer reads it at `apps/desktop/src/renderer/view/adoptions.ts#shownLines`.
 - The name of every check of the section stands signed, and not only a failed one's, since one function writes each row. The row keeps GitHub's own name beside it, by which the window asks for the output and finds the pick. The proofer reads it at `apps/desktop/src/renderer/view/facts.ts#pullRequestFacts`.
 
-**Two rows of `frame/design.md` *Rule changes* word a rule otherwise than the document now does**, and both rows stand as framed for the orchestrator.
+**Two rows of `frame/design.md` *Rule changes* worded a rule otherwise than this phase wrote it in the document**, and `1abe02971` rewrote both rows to say what the documents say.
 
-- The first row says that the window shows the person the same text before they hand it over. An issue's text is handed over from a list that shows the title alone, as *Cases left out* states, so `docs/architecture.md` says that the window shows a pull request's comments and failed checks with the same signs.
-- The last row says that a comment is picked again after its author edited it. `docs/design.md` says that its text was edited, for the reason S7's sentence gives.
+- The first row said that the window shows the person the same text before they hand it over. An issue's text is handed over from a list that shows the title alone, as *Cases left out* states, so `docs/architecture.md` says that the window shows a pull request's comments and failed checks with the same signs.
+- The last row said that a comment is picked again after its author edited it. `docs/design.md` says that its text was edited, for the reason S7's sentence gives.
 
 **Each further statement of R3 and R5 outside `docs/` that this phase rewrote.** All of them stand with the facts of the two searches of the frame.
 
@@ -113,7 +113,7 @@ agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (1683.1s)
 - `node scripts/test-in-electron.mjs` over the six test files of the phase that are no built-app file, with `test/unseen-text.test.ts`, `test/file-sizes.test.ts`, `test/citations.test.ts` and `test/screenshot-command.test.ts`: `Test Files  10 passed (10)`, `Tests  217 passed (217)`. The other files that read a path of the phase are the broad run's, as row 1 of `gaps.md` holds.
 - `OWLERY_BACKGROUND=1 pnpm run test:app`: `Test Files  80 passed | 13 skipped (93)`, `Tests  623 passed | 22 skipped (645)`.
 - `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-line-comments.test.ts test/pull-request-comments-view.test.ts`: `Tests  30 passed (30)`.
-- `pnpm --filter @owlery/desktop run screenshots`, from the repository's top, at `c0a28ad12`: exit 0. The two shots of the view `pull-request-comments` stand in `screenshots/`, and lee's review holds `⟨U+E0073 and 12 more⟩` in each. The view `batch`, which the cell names too, draws the questions of a request and no part this phase changed, so no shot of it is committed.
+- `pnpm --filter @owlery/desktop run screenshots`, from the repository's top, at `c0a28ad12`: exit 0. The two shots of the view `pull-request-comments` stand in `screenshots/`, and lee's review holds `⟨U+E0073 and 12 more⟩` in each. The view `batch`, which the cell named too until `1abe02971`, draws the questions of a request and no part this phase changed, so no shot of it is committed.
 - `pnpm run typecheck` and `node scripts/documents-check.mjs`, at `c0a28ad12`: exit 0.
 
 Cases that drive another program:
