@@ -62,7 +62,7 @@ import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import type { MergeHold } from "./release-hold";
-import { PullRequestFind, branchRefs, listOpen, lookedFor, pushedAs } from "./pull-request-find";
+import { PullRequestFind, branchRefs, earlierOf, listOpen, lookedFor, pushedAs } from "./pull-request-find";
 import { askMerge } from "./merge-ask";
 import { PRESS_ASKS, WATCH_ASKS_AGAIN, failedLine, mergeBecame, openAfter } from "./merge-end";
 import { readRunUnended } from "./head-runs";
@@ -343,7 +343,7 @@ export class PullRequestSubject {
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.pullRequestBodyFile(item.id);
       // The bases `daemon-chain-run.ts#ChainRunSubject.chainBase` reads in its order, less the head it takes where none stands, since the head names no check.
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, title, testRunner: await testRunnerAt(worktree, [await recordedRead(worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.unreadOf(item.id)) });
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, earlier: earlierOf(held, this.store.workItems()), title, testRunner: await testRunnerAt(worktree, [await recordedRead(worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.unreadOf(item.id)) });
       if (this.closed) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
       this.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
@@ -628,7 +628,7 @@ export class PullRequestSubject {
     const body = this.pullRequestBodyFile(item.id);
     try {
       // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`), or is one of two, as where a stage pushed the local name and failed before it wrote the upstream. Where git holds no name of it on a remote, the local name is the one left to ask by.
-      const [first = branch, ...others] = pushedAs(branch, await branchRefs(repository.folder, [{ branch, baseBranch: item.baseBranch, directory: placePath({ folder: item.worktree, directory }) }]), item.baseBranch);
+      const [first = branch, ...others] = pushedAs(branch, await branchRefs(repository.folder, [{ branch, baseBranch: item.baseBranch, directory: placePath({ folder: item.worktree, directory }), earlier: earlierOf({ repository, item }, this.store.workItems()) }]), item.baseBranch);
       const { listed, branch: remote } = await followCleared({ cli, worktree: item.worktree, branches: [first, ...others], url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedRead(item.worktree, directory, read.head, [item.baseBranch]), item.baseBranch, item.baseCommit])), this.unreadOf(item.id)) });
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }), heldForPerson: true };
     } catch (error) {

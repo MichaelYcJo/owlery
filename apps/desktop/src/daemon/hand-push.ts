@@ -12,6 +12,7 @@
 import { changesFrom } from "./branch-since-base";
 import { envSentSays, unsentPaths } from "./env-files";
 import { type GitHubCli, pushTarget, runProcess, writeUpstream } from "./github";
+import type { Earlier } from "./pull-request-find";
 import { UpstreamUnlisted, UpstreamUnread, pushName } from "./push-name";
 
 /** How much of what a refused push printed is kept, from its start. */
@@ -32,15 +33,16 @@ export interface Pushed {
   upToDate: boolean;
 }
 
-/** Where a work item's branch stands and what it started from, as the daemon keeps them. */
+/** Where a work item's branch stands, what it started from, and what tells the names it bore before, as the daemon keeps them. */
 export interface PushPlace {
   worktree: string;
   branch: string;
   baseCommit: string | null;
   baseBranch: string | null;
+  earlier: Earlier;
 }
 
-/** The bounds of one push: its environment, how long each process it starts may run, a signal that ends them, and the person's `gh` in the worktree, asked for only where the branch's upstream names another branch whose pull requests have to be listed, which throws the second half of a sentence where none stands. */
+/** The bounds of one push: its environment, how long each process it starts may run, a signal that ends them, and the person's `gh` in the worktree, asked for only where the branch has another name on the remote whose pull requests have to be listed, which throws the second half of a sentence where none stands. */
 export interface PushBounds {
   env: Record<string, string>;
   limitMs: number;
@@ -55,8 +57,8 @@ export interface PushBounds {
  * fails, and with the repository's own push hooks. `<name>` is the branch
  * the pull request stage pushes to (`push-name.ts#pushName`): the one the
  * branch's upstream names on the remote, where it holds the work item's
- * records and `gh` lists one open pull request of this repository on it, and
- * otherwise the branch's own name. The list runs under the push's bounds.
+ * records, or a name the branch bore before a rename in git, and `gh` lists
+ * one open pull request of this repository on it, and otherwise the branch's own name. The list runs under the push's bounds.
  * Once git pushed, it writes `<name>` on the remote as the branch's upstream,
  * where the repository's `config` does not name it yet
  * (`github.ts#writeUpstream`). It gives what was pushed, with `<name>` as
@@ -70,7 +72,7 @@ export interface PushBounds {
  * rules name, or a `.env` file the base's `Committed env files` does not
  * name, whether or not git ignores it (`env-files.ts#unsentPaths`), where no
  * remote can be chosen, where git cannot be read for the branch's refs, and
- * where the list of the pull requests of the branch the upstream names cannot
+ * where the list of the pull requests of a branch of another name cannot
  * be made. Where git refuses, it throws git's output as git printed it, its
  * error output before its standard output, up to `PUSH_OUTPUT_CHARS`; where
  * the bounds ended it, or it did not start, why. Where git pushed and the
@@ -112,13 +114,13 @@ export async function pushWorkItem(place: PushPlace, bounds: PushBounds): Promis
   return { remote, branch: name, commit, upToDate: /^Everything up-to-date$/mu.test(ended.err) };
 }
 
-/** The branch of the remote the push goes to (`push-name.ts#pushName`). It throws the sentence the push is refused with, with nothing pushed, where git cannot be read for the branch's refs or the pull requests of the branch the upstream names cannot be listed. */
+/** The branch of the remote the push goes to (`push-name.ts#pushName`). It throws the sentence the push is refused with, with nothing pushed, where git cannot be read for the branch's refs or the pull requests of a branch of another name cannot be listed. */
 async function nameOf(place: PushPlace, remote: string, cli: () => GitHubCli): Promise<string> {
   try {
-    return (await pushName({ worktree: place.worktree, branch: place.branch, baseBranch: place.baseBranch, cli })).name;
+    return (await pushName({ worktree: place.worktree, branch: place.branch, baseBranch: place.baseBranch, earlier: place.earlier, cli })).name;
   } catch (error) {
     if (error instanceof UpstreamUnread) throw new Error(`${NOT_PUSHED}: Owlery could not read the branch's upstream${error.line === null ? "" : `: ${error.line}`}.`);
-    if (error instanceof UpstreamUnlisted) throw new Error(`${NOT_PUSHED}: Owlery pushes to ${error.upstream} on ${remote}, the branch the upstream names, only where GitHub lists one open pull request of this repository on it, and it could not list them: ${error.message}.`);
+    if (error instanceof UpstreamUnlisted) throw new Error(`${NOT_PUSHED}: Owlery pushes to ${error.upstream} on ${remote}, the name the branch has there, only where GitHub lists one open pull request of this repository on it, and it could not list them: ${error.message}.`);
     throw error;
   }
 }

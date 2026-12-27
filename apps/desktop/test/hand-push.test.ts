@@ -16,6 +16,7 @@ import { routingText } from "../src/daemon/chain/routing";
 import { ENV_KEY } from "../src/daemon/env-files";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { PUSH_DOES, PUSH_OUTPUT_CHARS, pushWorkItem } from "../src/daemon/hand-push";
+import { type RefsItem, branchRefs, pushedAs, pushedTo } from "../src/daemon/pull-request-find";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ghStandIn } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
@@ -47,6 +48,9 @@ const BOUNDS = {
     throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${PUSH_DOES}; GitHub's CLI is at https://cli.github.com`);
   },
 };
+
+/** A work item made before every line of git's logs, in a repository with no other. */
+const OWN = { createdAt: 0, beside: [] };
 
 /** A work item's worktree in a clone `repo` of `origin`, on a branch of its own off `main` with one commit, which `.gitignore` holding `ignores`, by default naming `.env`, adds. */
 async function workItem(ignores = ".env\n"): Promise<{ base: string; origin: string; repo: string; worktree: string; branch: string; baseCommit: string }> {
@@ -80,7 +84,7 @@ async function pushedUnderAnotherName() {
   const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: worktree, limitMs: 20_000 };
   const bounds = { ...BOUNDS, github: () => cli };
   const upstream = (): string => `${git(worktree, "config", `branch.${branch}.remote`).trim()} ${git(worktree, "config", `branch.${branch}.merge`).trim()}`;
-  return { ...made, named, gh, bounds, upstream, place: { worktree, branch, baseCommit: made.baseCommit, baseBranch: "main" } };
+  return { ...made, named, gh, bounds, upstream, place: { worktree, branch, baseCommit: made.baseCommit, baseBranch: "main", earlier: OWN } };
 }
 
 /** A call of a stand-in for gh by its first four arguments, as `pr list --head <branch>`. */
@@ -107,7 +111,7 @@ describe("the person's own push of a work item's branch", () => {
   it("pushes the branch's tip to origin, then says the remote is up to date where it holds that tip already (row 11)", async () => {
     const { origin, worktree, branch, baseCommit } = await workItem();
     const tip = git(worktree, "rev-parse", "HEAD").trim();
-    const place = { worktree, branch, baseCommit, baseBranch: "main" };
+    const place = { worktree, branch, baseCommit, baseBranch: "main", earlier: OWN };
     expect(await pushWorkItem(place, BOUNDS)).toEqual({ remote: "origin", branch, commit: tip, upToDate: false });
     expect(remoteHead(origin, branch)).toBe(tip);
     // The pushed branch is the upstream from then on, as after the pull request stage's push (H1 of #1509).
@@ -121,7 +125,7 @@ describe("the person's own push of a work item's branch", () => {
     written(bin, { "owlery-push-probe": `#!/bin/sh\necho "prompt=$GIT_TERMINAL_PROMPT" > "${join(base, "probed")}"\n` });
     chmodSync(join(bin, "owlery-push-probe"), 0o755);
     hook(worktree, "pre-push", "owlery-push-probe");
-    await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, { ...BOUNDS, env: { ...BOUNDS.env, PATH: `${bin}:/usr/bin:/bin` } });
+    await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main", earlier: OWN }, { ...BOUNDS, env: { ...BOUNDS.env, PATH: `${bin}:/usr/bin:/bin` } });
     expect(readFileSync(join(base, "probed"), "utf8")).toBe("prompt=0\n");
   });
 
@@ -133,7 +137,7 @@ describe("the person's own push of a work item's branch", () => {
     git(other, "-c", "user.name=Another", "-c", "user.email=another@owlery.invalid", "commit", "--quiet", "--allow-empty", "-m", "first there");
     git(other, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
     const theirs = remoteHead(origin, branch);
-    const refusal = await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, BOUNDS).then(
+    const refusal = await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main", earlier: OWN }, BOUNDS).then(
       () => "",
       (error: Error) => error.message,
     );
@@ -152,7 +156,7 @@ describe("the person's own push of a work item's branch", () => {
     git(worktree, "commit", "--quiet", "-m", "a secret");
     git(worktree, "rm", "--quiet", "--cached", ".env");
     git(worktree, "commit", "--quiet", "-m", "the secret taken out again");
-    await expect(pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch commits `.env`, which the repository's ignore rules name, and Owlery sends no such file.");
+    await expect(pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main", earlier: OWN }, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch commits `.env`, which the repository's ignore rules name, and Owlery sends no such file.");
     expect(remoteHead(origin, branch)).toBe("");
   });
 
@@ -164,7 +168,7 @@ describe("the person's own push of a work item's branch", () => {
     written(worktree, { ".env": "SECRET=1\n" });
     git(worktree, "add", "--force", ".env");
     git(worktree, "commit", "--quiet", "-m", "a secret");
-    await expect(pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch commits `.env`, which the repository's ignore rules name, and Owlery sends no such file.");
+    await expect(pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main", earlier: OWN }, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch commits `.env`, which the repository's ignore rules name, and Owlery sends no such file.");
     expect(remoteHead(origin, branch)).toBe("");
   });
 
@@ -180,7 +184,7 @@ describe("the person's own push of a work item's branch", () => {
     written(worktree, { ".env": "SECRET=1\n" });
     git(worktree, "add", ".env");
     git(worktree, "commit", "--quiet", "-m", "a secret");
-    const place = { worktree, branch, baseCommit, baseBranch: "main" };
+    const place = { worktree, branch, baseCommit, baseBranch: "main", earlier: OWN };
     await expect(pushWorkItem(place, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch commits `.env`, and Owlery sends no `.env` file that `Committed env files` of `agentory/config.json` at the base branch does not name as one the repository commits on purpose.");
     expect(remoteHead(origin, branch)).toBe("");
     // The person rebuilds the branch without the secret's commit.
@@ -198,7 +202,7 @@ describe("the person's own push of a work item's branch", () => {
     git(worktree, "rm", "--quiet", ".env.local");
     git(worktree, "commit", "--quiet", "-m", "remove the local env");
     const tip = git(worktree, "rev-parse", "HEAD").trim();
-    expect((await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, BOUNDS)).commit).toBe(tip);
+    expect((await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main", earlier: OWN }, BOUNDS)).commit).toBe(tip);
     expect(remoteHead(origin, branch)).toBe(tip);
   });
 
@@ -210,13 +214,13 @@ describe("the person's own push of a work item's branch", () => {
     git(repo, "commit", "--quiet", "-m", "main holds a secret");
     git(worktree, "merge", "--quiet", "--no-edit", "main");
     const tip = git(worktree, "rev-parse", "HEAD").trim();
-    expect((await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, BOUNDS)).commit).toBe(tip);
+    expect((await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main", earlier: OWN }, BOUNDS)).commit).toBe(tip);
     expect(remoteHead(origin, branch)).toBe(tip);
   });
 
   it("ends a push past its bound and says so, keeps the start of a long refusal up to its bound, and says that a push ended before it started or by a signal did not push (rows 11 and 12)", async () => {
     const { base, origin, worktree, branch, baseCommit } = await workItem();
-    const place = { worktree, branch, baseCommit, baseBranch: "main" };
+    const place = { worktree, branch, baseCommit, baseBranch: "main", earlier: OWN };
     const holding = join(base, "holding");
     hook(worktree, "pre-push", `touch "${holding}"; sleep 30`);
     await expect(pushWorkItem(place, { ...BOUNDS, limitMs: 500 })).rejects.toThrow("Nothing was pushed: git push did not end in 0.5 seconds and was ended.");
@@ -242,12 +246,12 @@ describe("the person's own push of a work item's branch", () => {
 
   it("refuses a branch that is gone, a work item with no base commit recorded, and a clone with no remote, with nothing pushed", async () => {
     const { worktree, branch, baseCommit } = await workItem();
-    await expect(pushWorkItem({ worktree, branch: "gone", baseCommit, baseBranch: "main" }, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch gone is gone.");
-    await expect(pushWorkItem({ worktree, branch, baseCommit: null, baseBranch: "main" }, BOUNDS)).rejects.toThrow("Nothing was pushed: the work item has no base commit recorded, so Owlery cannot tell which commits the push sends.");
+    await expect(pushWorkItem({ worktree, branch: "gone", baseCommit, baseBranch: "main", earlier: OWN }, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch gone is gone.");
+    await expect(pushWorkItem({ worktree, branch, baseCommit: null, baseBranch: "main", earlier: OWN }, BOUNDS)).rejects.toThrow("Nothing was pushed: the work item has no base commit recorded, so Owlery cannot tell which commits the push sends.");
     const { repo, root } = repository();
     const alone = await branchedWorktree({ folder: repo, title: "No remote", root });
     git(alone.worktree, "commit", "--quiet", "--allow-empty", "-m", "alone");
-    await expect(pushWorkItem({ worktree: alone.worktree, branch: alone.branch, baseCommit: git(repo, "rev-parse", "main").trim(), baseBranch: "main" }, BOUNDS)).rejects.toThrow("Nothing was pushed: the clone has no remote to push the branch to.");
+    await expect(pushWorkItem({ worktree: alone.worktree, branch: alone.branch, baseCommit: git(repo, "rev-parse", "main").trim(), baseBranch: "main", earlier: OWN }, BOUNDS)).rejects.toThrow("Nothing was pushed: the clone has no remote to push the branch to.");
   });
 });
 
@@ -267,7 +271,7 @@ describe("the branch the person's push goes to, by the pull request stage's rule
     const cut = await workItem();
     git(cut.worktree, "branch", "--quiet", "--set-upstream-to=origin/main");
     const tip = git(cut.worktree, "rev-parse", "HEAD").trim();
-    expect(await pushWorkItem({ worktree: cut.worktree, branch: cut.branch, baseCommit: cut.baseCommit, baseBranch: "main" }, BOUNDS)).toEqual({ remote: "origin", branch: cut.branch, commit: tip, upToDate: false });
+    expect(await pushWorkItem({ worktree: cut.worktree, branch: cut.branch, baseCommit: cut.baseCommit, baseBranch: "main", earlier: OWN }, BOUNDS)).toEqual({ remote: "origin", branch: cut.branch, commit: tip, upToDate: false });
     expect(git(cut.worktree, "config", `branch.${cut.branch}.merge`).trim()).toBe(`refs/heads/${cut.branch}`);
 
     // The person pushed the branch under another name before the work item's records stood on it.
@@ -275,23 +279,23 @@ describe("the branch the person's push goes to, by the pull request stage's rule
     git(early.worktree, "push", "--quiet", "--set-upstream", "origin", `${early.branch}:person-named`);
     git(early.worktree, "commit", "--quiet", "--allow-empty", "-m", "later");
     const earlyTip = git(early.worktree, "rev-parse", "HEAD").trim();
-    expect((await pushWorkItem({ worktree: early.worktree, branch: early.branch, baseCommit: early.baseCommit, baseBranch: "main" }, BOUNDS)).branch).toBe(early.branch);
+    expect((await pushWorkItem({ worktree: early.worktree, branch: early.branch, baseCommit: early.baseCommit, baseBranch: "main", earlier: OWN }, BOUNDS)).branch).toBe(early.branch);
     expect(remoteHead(early.origin, early.branch)).toBe(earlyTip);
   });
 
   it("pushes nothing and leaves the upstream where gh cannot list the pull requests of the branch the upstream names: no gh on the login shell's PATH, a list gh fails, one past the push's bound and one the push's signal ends (S3, S7)", async () => {
     const missing = await pushedUnderAnotherName();
-    await expect(pushWorkItem(missing.place, BOUNDS)).rejects.toThrow(`Nothing was pushed: Owlery pushes to person-named on origin, the branch the upstream names, only where GitHub lists one open pull request of this repository on it, and it could not list them: no gh stands on the PATH of the login shell, so Owlery cannot ${PUSH_DOES}; GitHub's CLI is at https://cli.github.com.`);
+    await expect(pushWorkItem(missing.place, BOUNDS)).rejects.toThrow(`Nothing was pushed: Owlery pushes to person-named on origin, the name the branch has there, only where GitHub lists one open pull request of this repository on it, and it could not list them: no gh stands on the PATH of the login shell, so Owlery cannot ${PUSH_DOES}; GitHub's CLI is at https://cli.github.com.`);
     expect([remoteHead(missing.origin, missing.branch), remoteHead(missing.origin, "person-named"), missing.upstream()]).toEqual(["", missing.named, "origin refs/heads/person-named"]);
 
     const failing = await pushedUnderAnotherName();
     failing.gh.answer("list", { err: "To get started with GitHub CLI, please run:  gh auth login\nmore\n", exit: 4 });
-    await expect(pushWorkItem(failing.place, failing.bounds)).rejects.toThrow("Nothing was pushed: Owlery pushes to person-named on origin, the branch the upstream names, only where GitHub lists one open pull request of this repository on it, and it could not list them: gh pr list exited with code 4: To get started with GitHub CLI, please run:  gh auth login.");
+    await expect(pushWorkItem(failing.place, failing.bounds)).rejects.toThrow("Nothing was pushed: Owlery pushes to person-named on origin, the name the branch has there, only where GitHub lists one open pull request of this repository on it, and it could not list them: gh pr list exited with code 4: To get started with GitHub CLI, please run:  gh auth login.");
     expect([remoteHead(failing.origin, failing.branch), remoteHead(failing.origin, "person-named"), failing.upstream()]).toEqual(["", failing.named, "origin refs/heads/person-named"]);
 
     const held = await pushedUnderAnotherName();
     held.gh.answer("list", { held: true });
-    await expect(pushWorkItem(held.place, { ...held.bounds, limitMs: 500 })).rejects.toThrow("Nothing was pushed: Owlery pushes to person-named on origin, the branch the upstream names, only where GitHub lists one open pull request of this repository on it, and it could not list them: gh pr list did not end within 0.5 seconds and was stopped.");
+    await expect(pushWorkItem(held.place, { ...held.bounds, limitMs: 500 })).rejects.toThrow("Nothing was pushed: Owlery pushes to person-named on origin, the name the branch has there, only where GitHub lists one open pull request of this repository on it, and it could not list them: gh pr list did not end within 0.5 seconds and was stopped.");
     // One call takes a held answer, and the call the bound ended may have taken it, so the next call is given one of its own.
     held.gh.answer("list", { held: true });
     // The bound may have ended the first call before its count, which then names no call, so the push's list is the call after those counted now.
@@ -304,7 +308,7 @@ describe("the branch the person's push goes to, by the pull request stage's rule
     // Until the list waits for its release, the stand-in turns the signal into exit 143, so the case ends it only once it waits.
     await until(() => (held.gh.calls().length === list && held.gh.waits(list) ? true : undefined), "the push's list of the branch the upstream names, held and waiting for its release");
     ending.abort();
-    expect(await pushing).toBe("Nothing was pushed: Owlery pushes to person-named on origin, the branch the upstream names, only where GitHub lists one open pull request of this repository on it, and it could not list them: the signal SIGTERM ended gh pr list.");
+    expect(await pushing).toBe("Nothing was pushed: Owlery pushes to person-named on origin, the name the branch has there, only where GitHub lists one open pull request of this repository on it, and it could not list them: the signal SIGTERM ended gh pr list.");
     expect([remoteHead(held.origin, held.branch), remoteHead(held.origin, "person-named"), held.upstream()]).toEqual(["", held.named, "origin refs/heads/person-named"]);
   });
 
@@ -333,12 +337,117 @@ describe("the branch the person's push goes to, by the pull request stage's rule
     const tip = git(worktree, "rev-parse", "HEAD").trim();
     const lock = resolve(worktree, git(worktree, "rev-parse", "--git-common-dir").trim(), "config.lock");
     writeFileSync(lock, "");
-    const said = await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, BOUNDS).then(
+    const said = await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main", earlier: OWN }, BOUNDS).then(
       () => "",
       (error: Error) => error.message,
     );
     rmSync(lock);
     expect(said).toMatch(new RegExp(`^The commit ${tip.slice(0, 7)} was pushed to ${branch} on origin, and Owlery could not write that branch as the upstream of ${branch}: git config branch\\.${branch}\\.remote exited with code \\d+: error: could not lock config file .*config: File exists\\.$`, "u"));
     expect([remoteHead(origin, branch), git(worktree, "for-each-ref", "--format=%(upstream)", `refs/heads/${branch}`).trim()]).toEqual([tip, ""]);
+  });
+
+  describe("of a branch renamed in git after it was pushed (#1937)", () => {
+    const NEW = "renamed/by-hand";
+    const pull = (at: string) => ({ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: at, body: "", isCrossRepository: false });
+    /** A work item, with its records or none, pushed under its branch's name with an upstream or none, then renamed in git and committed on once more, with a stand-in for gh that lists one open pull request on the old name. */
+    async function renamed({ records = false, upstream = true } = {}) {
+      const made = await workItem();
+      const { base, worktree, branch: old } = made;
+      if (records) {
+        written(worktree, { "agentory/README.md": `${MARKER}\n`, "agentory/threads/1-pushed-by-hand/routing.md": routingText("1-pushed-by-hand", old, "2026-12-18") });
+        git(worktree, "add", "agentory");
+        git(worktree, "commit", "--quiet", "-m", "records");
+      }
+      git(worktree, "push", "--quiet", ...(upstream ? ["--set-upstream"] : []), "origin", old);
+      git(worktree, "branch", "-m", NEW);
+      if (records) written(worktree, { "agentory/threads/1-pushed-by-hand/routing.md": routingText("1-pushed-by-hand", NEW, "2026-12-18") });
+      git(worktree, "commit", "--quiet", "--allow-empty", "-am", "after the rename");
+      const gh = ghStandIn(ghCleanups, base);
+      gh.answer("list", { out: JSON.stringify([pull(made.baseCommit)]) });
+      const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: worktree, limitMs: 20_000 };
+      const place = { worktree, branch: NEW, baseCommit: made.baseCommit, baseBranch: "main" as string, earlier: OWN };
+      const directory = records ? "agentory/threads/1-pushed-by-hand" : null;
+      const names = async (over: Partial<RefsItem> = {}): Promise<[string[], string]> => {
+        const refs = await branchRefs(worktree, [{ branch: NEW, baseBranch: "main", directory, earlier: OWN, ...over }]);
+        const base = over.baseBranch ?? "main";
+        return [pushedAs(NEW, refs, base), pushedTo(NEW, refs, base)];
+      };
+      const onRemote = (): string[] => git(made.origin, "for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", "refs/heads").trim().split("\n").filter((line) => !line.startsWith("main "));
+      return { ...made, old, gh, place, names, onRemote, bounds: { ...BOUNDS, github: () => cli }, tip: () => git(worktree, "rev-parse", "HEAD").trim() };
+    }
+
+    it.each([[{ records: false, upstream: true }], [{ records: true, upstream: false }], [{ records: false, upstream: false }], [{ records: true, upstream: true }]])("goes on to the branch of the remote its pull request stands on, by the one name the look for a pull request reads too, with %o", async (how) => {
+      const of = await renamed(how);
+      expect(await of.names()).toEqual([[of.old], of.old]);
+      const tip = of.tip();
+      expect(await pushWorkItem(of.place, of.bounds)).toEqual({ remote: "origin", branch: of.old, commit: tip, upToDate: false });
+      expect(of.onRemote()).toEqual([`${of.old} ${tip}`]);
+      // The push wrote that branch as the upstream, and the next one reads it the same.
+      git(of.worktree, "commit", "--quiet", "--allow-empty", "-m", "once more");
+      expect([(await pushWorkItem(of.place, of.bounds)).branch, of.onRemote()]).toEqual([of.old, [`${of.old} ${of.tip()}`]]);
+    });
+
+    it("goes to the new name where no open pull request, or more than one, stands on the old one, and stays there", async () => {
+      for (const listed of [[], [pull("a"), pull("b")]]) {
+        const of = await renamed();
+        of.gh.answer("list", { out: JSON.stringify(listed) });
+        expect((await pushWorkItem(of.place, of.bounds)).branch).toBe(NEW);
+        expect(await of.names()).toEqual([[NEW], NEW]);
+      }
+      // A push of the new name by the person comes after the rename, whatever the upstream says.
+      const by = await renamed({ upstream: false });
+      git(by.worktree, "push", "--quiet", "origin", NEW);
+      expect(await by.names()).toEqual([[NEW], NEW]);
+    });
+
+    it("takes no earlier name that another local branch bears by now, that another work item stores, that is the base, or that the branch bore before the work item was made, and goes back past it to one it can take", async () => {
+      const of = await renamed({ upstream: false });
+      const none: [string[], string] = [[], NEW];
+      expect(await of.names({ earlier: { createdAt: 0, beside: ["another", of.old] } })).toEqual(none);
+      expect(await of.names({ earlier: { createdAt: Date.now() + 5000, beside: [] } })).toEqual(none);
+      for (const baseBranch of [of.old, `origin/${of.old}`]) expect(await of.names({ baseBranch })).toEqual(none);
+      git(of.repo, "branch", of.old, "main");
+      expect(await of.names()).toEqual(none);
+      git(of.repo, "branch", "-D", of.old);
+      git(of.worktree, "push", "--quiet", "origin", `${NEW}:refs/heads/between`);
+      git(of.worktree, "branch", "-m", "between");
+      git(of.worktree, "branch", "-m", NEW);
+      expect(await of.names()).toEqual([["between"], "between"]);
+      expect(await of.names({ earlier: { createdAt: 0, beside: ["between"] } })).toEqual([[of.old], of.old]);
+      git(of.repo, "fetch", "--quiet", "--prune", "origin");
+      git(of.origin, "branch", "-D", "between", of.old);
+      git(of.repo, "fetch", "--quiet", "--prune", "origin");
+      expect(await of.names()).toEqual(none);
+    });
+
+    it("takes no branch of the remote that another person pushed under the name, and goes on with the work item's own where another person committed on it", async () => {
+      const { base, origin, worktree, branch: old } = await workItem();
+      const theirs = join(base, "theirs");
+      git(base, "clone", "--quiet", origin, theirs);
+      const commit = (message: string) => git(theirs, "-c", "user.name=Another", "-c", "user.email=another@owlery.invalid", "commit", "--quiet", "--allow-empty", "-m", message);
+      commit("another person's work");
+      git(theirs, "push", "--quiet", "origin", `HEAD:refs/heads/${old}`);
+      git(worktree, "fetch", "--quiet", "origin");
+      git(worktree, "branch", "-m", NEW);
+      const read = async (): Promise<[string[], string]> => {
+        const refs = await branchRefs(worktree, [{ branch: NEW, baseBranch: "main", directory: null, earlier: OWN }]);
+        return [pushedAs(NEW, refs, "main"), pushedTo(NEW, refs, "main")];
+      };
+      expect(await read()).toEqual([[], NEW]);
+      // Once the branch holds that work, as one checked out from the remote does, the remote's branch is its own, though no push of this clone sent it.
+      git(worktree, "merge", "--quiet", "--no-edit", `origin/${old}`);
+      expect(await read()).toEqual([[old], old]);
+
+      const own = await renamed();
+      const beside = join(own.base, "beside");
+      git(own.base, "clone", "--quiet", "--branch", own.old, own.origin, beside);
+      git(beside, "-c", "user.name=Another", "-c", "user.email=another@owlery.invalid", "commit", "--quiet", "--allow-empty", "-m", "beside");
+      git(beside, "push", "--quiet", "origin", own.old);
+      git(own.worktree, "fetch", "--quiet", "origin");
+      expect(await own.names()).toEqual([[own.old], own.old]);
+      // Git refuses the push there in its own words, and no second branch opens.
+      await expect(pushWorkItem(own.place, own.bounds)).rejects.toThrow("[rejected]");
+      expect(own.onRemote().map((line) => line.split(" ")[0])).toEqual([own.old]);
+    });
   });
 });
