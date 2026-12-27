@@ -63,12 +63,12 @@ The person who hands another person's writing to the crafter follows a changed f
 
 | Rule | Document |
 |---|---|
-| The daemon gives an agent a text that another person wrote on GitHub with a sign in the place of what a person cannot see, and the window shows the person a pull request's comments and failed checks with the same signs before they hand them over | `docs/architecture.md`, *What each session loads*, and `docs/architecture.ko.md`, *세션마다 싣는 것* |
+| The daemon gives an agent a text that another person wrote on GitHub with a sign in the place of what a person cannot see, and the window shows the person the same text before they hand it over | `docs/architecture.md`, *What each session loads*, and `docs/architecture.ko.md`, *세션마다 싣는 것* |
 | `issue.md` holds the issue's title, body and comments as that rule writes them | `docs/aicd.md`, *A work item's directory*, and `docs/aicd.ko.md`, *작업의 디렉터리* |
 | A batch's section of a handed comment holds its words and GitHub's hunk, and one of a handed check its name, as that rule writes them | `docs/aicd.md`, *The record blocks*, and `docs/aicd.ko.md`, *기록의 블록* |
 | A work item carries its issue's texts as that rule writes them | `docs/product.md`, *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call*, and `docs/product.ko.md`, *바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널* |
 | A hand takes the comment's text the view showed when the person picked it, and a text edited since is read and picked again | `docs/product.md`, *File explorer and editor*, and `docs/product.ko.md`, *파일 탐색기와 편집기* |
-| A text another person wrote stands in the window with a sign in the place of what a person cannot see, in the comments on a pull request, the row and the output of a failed check, and the files of a shared workflow; a comment is picked again after its text was edited, and is handed only while its text stands on its row | `docs/design.md`, *Components and their states*, and `docs/design.ko.md`, *부분과 그 상태* |
+| A text another person wrote stands in the window with a sign in the place of what a person cannot see, in the comments on a pull request, a failed check's name and output, and the files of a shared workflow; a comment is picked again after its author edited it, and is handed only while its text stands on its row | `docs/design.md`, *Components and their states*, and `docs/design.ko.md`, *부분과 그 상태* |
 
 ## Statements of a rewritten fact
 
