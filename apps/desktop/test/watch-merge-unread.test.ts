@@ -34,6 +34,8 @@ import { BASE, cleanups, failingGit, reviewsOf, watching } from "./watch-merge-c
 const SAYS = "For an hour Owlery could not read what the merge needs";
 /** What a case waits for a hand that must not come: several gatherings. */
 const NO_HAND = 600;
+/** The limit of a case, which waits for the thirteen reads of an hour, each under a bound of its own. The longest took 48.8 s slowed with `OWLERY_TEST_SLOW=1` on the owner's Mac on 2026-12-28, and past 60 s beside three files; the limit is about twice that. */
+const HOUR = { timeout: 120_000 };
 
 /** The daemon on the two cleared work items, whose flags the case sets in the stand-in, with a read of each every 30 ms, each of them a rest wait after the last, and a stand-in for the program that shows the daemon's notices. */
 async function reading(...flags: string[]) {
@@ -72,7 +74,7 @@ async function reading(...flags: string[]) {
   return { ...w, stored, reads, told, leaves, restarted, unread };
 }
 
-it("tells of each work item whose reads failed for the hour once, keeps the hold over later failures and another daemon's start, takes it away at the read that comes through, and tells again after another hour (S21)", async () => {
+it("tells of each work item whose reads failed for the hour once, keeps the hold over later failures and another daemon's start, takes it away at the read that comes through, and tells again after another hour (S21)", HOUR, async () => {
   const w = await reading("running-1", "running-2");
   await w.c.until(() => ([w.first, w.second].every(({ id }) => w.c.workItem(id)?.pullRequest?.held?.startsWith("A check on") === true) ? true : undefined));
   await w.leaves();
@@ -115,7 +117,7 @@ it("tells of each work item whose reads failed for the hour once, keeps the hold
   expect(w.told().slice(2)).toEqual([notices[0]]);
 });
 
-it("makes the hour of a git that fails at the base's Test runner, with git's own words, and merges once git reads it, though the key's value there does not read, which means the local run (S21)", async () => {
+it("makes the hour of a git that fails at the base's Test runner, with git's own words, and merges once git reads it, though the key's value there does not read, which means the local run (S21)", HOUR, async () => {
   const w = await reading("running-1", "running-2");
   const { repo } = w.made;
   await until(() => (w.stored(w.first.id).held?.startsWith("A check on") === true ? true : undefined), "the first read of the merge");
@@ -155,7 +157,7 @@ const RECORDS: [string, "read" | "step", string, Ends][] = [
   }],
 ];
 
-it.each(RECORDS)("makes the hour of a merge the person ended the hold of, %s, while the reads fail, and tells of it once (S21)", async (_, hold, flag, { record, acts }) => {
+it.each(RECORDS)("makes the hour of a merge the person ended the hold of, %s, while the reads fail, and tells of it once (S21)", HOUR, async (_, hold, flag, { record, acts }) => {
   const w = await reading("running-1", "running-2");
   await until(() => (w.stored(w.first.id).held?.startsWith("A check on") === true ? true : undefined), "the first read of the merge");
   writeFileSync(join(workItemDirectory(w.first.worktree, branchOf(w.first))!, RECORD_FILE), record);
@@ -178,7 +180,7 @@ it.each(RECORDS)("makes the hour of a merge the person ended the hold of, %s, wh
   await until(() => (w.stored(w.first.id).personHold === undefined ? true : undefined), "the hour gone at the read that came through");
 });
 
-it("lets a request for changes go that its author took back by an approval while another read of the merge fails for good, and makes the hour in its place (S4, S21)", async () => {
+it("lets a request for changes go that its author took back by an approval while another read of the merge fails for good, and makes the hour in its place (S4, S21)", HOUR, async () => {
   const w = await reading("running-1", "running-2");
   w.gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
   w.gh.unset("running-1");
@@ -194,7 +196,7 @@ it("lets a request for changes go that its author took back by an approval while
   await until(() => (w.stored(w.first.id).state === "merged" ? true : undefined), "the merge once the runs read");
 });
 
-it("says after the hour that Owlery asked for a merge whose end no read has told, which GitHub made, and reads it as merged once a read comes through (S21)", async () => {
+it("says after the hour that Owlery asked for a merge whose end no read has told, which GitHub made, and reads it as merged once a read comes through (S21)", HOUR, async () => {
   const w = await reading("lost-1", "running-2");
   await until(() => (w.stored(w.first.id).held?.startsWith(`${UNKNOWN_SAYS}, since its read after the merge failed`) === true ? true : undefined), "the merge whose end no read told");
   const { held, heldForPerson } = await w.unread(w.first.id);
@@ -205,14 +207,16 @@ it("says after the hour that Owlery asked for a merge whose end no read has told
   expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toHaveLength(1);
 });
 
-it("leaves a draft's hold in its place through an hour of failed reads, and gives a work item with no cleared inspection the sentence with no hold the line waits on (S21)", async () => {
+it("leaves a draft's hold in its place through an hour of failed reads, and gives a work item with no cleared inspection the sentence with no hold the line waits on (S21)", HOUR, async () => {
   const w = await reading("draft-1", "running-2");
   await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.personHold === "draft" ? true : undefined));
   write(w.second.worktree, "feature.txt", "Hello again.\n");
   commitAll(w.second.worktree, "feat: greet again");
   await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held?.startsWith("No inspection is cleared") === true ? true : undefined));
   w.gh.set("repo-fails");
-  await until(() => (w.stored(w.second.id).held?.startsWith(SAYS) === true ? true : undefined), "the sentence of the second's hour");
+  const hour = () => w.stored(w.second.id).held?.startsWith(SAYS) === true;
+  await w.reads(READS_FAILED, hour);
+  await until(() => (hour() ? true : undefined), "the sentence of the second's hour");
   await w.reads(READS_FAILED);
   expect(w.stored(w.second.id)).toMatchObject({ heldForPerson: true });
   expect(w.stored(w.second.id)).not.toHaveProperty("personHold");
