@@ -72,11 +72,11 @@ function askRenamePlan(): void {
   showRenamePlan();
 }
 
-/** Takes the daemon's answer to a rename's plan, or its refusal, where it answers the dialog's latest plan. It answers whether the message was of such a plan at all. */
+/** Takes the daemon's answer to a rename's plan, or its refusal, where it answers the latest plan of the dialog while it is open. It answers whether the message was of such a plan at all. */
 export function takeRenamePlan(requestId: number, answered: RenamePlanned): boolean {
   const of = planAnswer(renamePlanRequest, renamePlansAsked, requestId);
   renamePlansAsked.delete(requestId);
-  if (of === "latest") {
+  if (of === "latest" && renameDialog.open) {
     renamePlan = answered;
     showRenamePlan();
   }
