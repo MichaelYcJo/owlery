@@ -23,6 +23,13 @@ answerer: the broad run: phase 3 ran the files of the layers logic, process, dae
 state: open
 ```
 
+```aicd
+unverified: 4
+item: the files that read phase 4's change and that its own run did not hold, those of the layer app among them
+answerer: the broad run: phase 4 ran the files it changed and those trail/phases/phase-4.md lists, of the layers logic, process, daemon and pty
+state: open
+```
+
 ## Not done
 
 - **A later part whose base names no commit the repository holds** has every round of its record counted, as at the base. `frame/design.md` *Cases left out* defers it with nothing owed: such a branch opens no pull request until its base reads, and the count is right again then.
@@ -32,3 +39,5 @@ state: open
 - **A finished work item whose plan leaves a phase's Status cell empty keeps its directory at every settle**, and no settle hands it to a settler, until somebody writes the cell. The row that keeps it says so (`frame/design.md` S9).
 - **Where git cannot read a plan or a memo that an earlier release shipped and that changed since, the close and the settle of the release stop with git's words**, for that one file. Whether the work item shipped whole turns on it, and an answer guessed there would leave its rule changes unjudged or judge them twice.
 - **A pipe that stands unescaped in a cell after the Status column makes an open phase read as closed**, since the Status cell of such a row is counted from the row's end. The bundle's template and the plugin's put that column last.
+- **A later part whose round 1 names its base by a commit counts the rounds from that commit.** A base's name with a character such as `+` or `#` is written so, and that commit is the one the first part started from. It holds none of the earlier part's records, so every round and every `undecided` verdict counts, as before phase 4. The chain's other readers of the base take the same commit there.
+- **A later part cut before the local base branch held the earlier part's merge** has the earlier rounds counted until that branch is brought up to it, since the chain reads the base in the repository on the machine.
