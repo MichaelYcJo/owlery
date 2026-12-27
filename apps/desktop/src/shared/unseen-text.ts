@@ -33,14 +33,17 @@ const KEYCAP = "[0-9#*]\\uFE0F\\u20E3";
 /** The flag of England, of Scotland or of Wales: the black flag, the tag characters of `gbeng`, `gbsct` or `gbwls`, and the tag that ends them. */
 const FLAG = "\\u{1F3F4}\\u{E0067}\\u{E0062}(?:\\u{E0065}\\u{E006E}\\u{E0067}|\\u{E0073}\\u{E0063}\\u{E0074}|\\u{E0077}\\u{E006C}\\u{E0073})\\u{E007F}";
 
-/** The scripts whose letters need no joiner, no non-joiner and no zero-width space after them. A letter that belongs to no script of its own, as the micro sign, is one of theirs here. */
+/** The scripts whose letters need no joiner, no non-joiner and no zero-width space beside them. A letter that belongs to no script of its own, as the micro sign, is one of theirs here. */
 const NEEDS_NONE = ["Latin", "Greek", "Cyrillic", "Han", "Hiragana", "Katakana", "Hangul", "Common", "Inherited"].map((script) => `\\p{Script_Extensions=${script}}`).join("");
 
 /** A letter of any other script with its marks, and one zero-width space, non-joiner or joiner alone after it: Persian, Hindi, Khmer and Thai are written with them. */
 const JOINED = `(?![${NEEDS_NONE}])\\p{L}(?:(?!${UNSEEN})\\p{M})*[\\u200B-\\u200D](?!${UNSEEN})`;
 
+/** The same one alone directly before a letter of such a script, after any character a person sees but a space: Persian writes an ending so after a Latin word, a digit, a guillemet or a code span, and Khmer and Thai part words so. An unseen character before it that no emoji keeps is of one run with it, which the second group of `SHOWN` takes whole. */
+const JOINS = `(?<=\\S)[\\u200B-\\u200D](?=(?![${NEEDS_NONE}])\\p{L})`;
+
 /** The parts of a text that keep their unseen characters, the first group, and each other run of unseen characters, the second. */
-const SHOWN = new RegExp(`(${FLAG}|${EMOJI}|${KEYCAP}|${JOINED})|((?:${UNSEEN})+)`, "gu");
+const SHOWN = new RegExp(`(${FLAG}|${EMOJI}|${KEYCAP}|${JOINED}|${JOINS})|((?:${UNSEEN})+)`, "gu");
 
 /** The sign that stands in the place of a run of characters a person cannot see: its first one's code point, as `⟨U+202E⟩`, and where the run holds more, how many, as `⟨U+E0072 and 12 more⟩`. */
 export function signOf(run: string): string {
@@ -56,7 +59,8 @@ const lineFed = (text: string): string => text.replace(/\r\n?/gu, "\n");
  * A text another person wrote as a person is shown it and an agent is given
  * it: each line end a line feed, and one sign (`signOf`) in the place of
  * each run of characters a person cannot see (`UNSEEN`), but for the ones an
- * emoji or a word is written with (`EMOJI`, `KEYCAP`, `FLAG`, `JOINED`).
+ * emoji or a word is written with (`EMOJI`, `KEYCAP`, `FLAG`, `JOINED`,
+ * `JOINS`).
  * Given its own result, it gives it back.
  */
 export function seenText(text: string): string {

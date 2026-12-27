@@ -23,7 +23,7 @@ describe("the text of another person as a person is shown it and an agent is giv
     expect(seenText("\u200B\r\n\u200B")).toBe("⟨U+200B⟩\n⟨U+200B⟩");
   });
 
-  it("keeps the text that needs such characters unchanged: joined emoji, a skin tone, a keycap, a heart, the flags of England, Scotland and Wales, Persian, Hindi, Khmer and Thai words, and Japanese with an ideographic space (S2)", () => {
+  it("keeps the text that needs such characters unchanged: joined emoji, a skin tone, a keycap, a heart, the flags of England, Scotland and Wales, Persian, Hindi, Khmer and Thai words, also after a word or a sign of another script, and Japanese with an ideographic space (S2)", () => {
     const kept: Record<string, string> = {
       "a family": "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}",
       "a skin tone": "\u{1F44D}\u{1F3FD} \u{1F9D1}\u{1F3FD}\u200D\u{1F4BB}",
@@ -39,19 +39,27 @@ describe("the text of another person as a person is shown it and an agent is giv
       Hindi: "\u0915\u094D\u200D\u0937 \u0915\u094D\u200C\u0937",
       Khmer: "\u1797\u17B6\u179F\u17B6\u200B\u1781\u17D2\u1798\u17C2\u179A",
       Thai: "\u0E20\u0E32\u0E29\u0E32\u200B\u0E44\u0E17\u0E22",
+      "a Persian ending after a Latin word, a digit, a guillemet, a code span and an emoji": ["API", "7", "\u06F5", "\u00BB", "`foo`", "\u2764\uFE0F", `\u{1F3F4}${tagged("gbeng")}\u{E007F}`].map((before) => `${before}\u200C\u0647\u0627`).join(" "),
+      "Khmer after a digit and a full stop": "\u17E5\u200B\u1781\u17C2\u17D4\u200B\u1781",
+      "Thai after a Latin word": "GitHub\u200B\u0E44\u0E14\u0E49",
       Japanese: "\u65E5\u672C\u8A9E\u3000\u30C6\u30B9\u30C8",
       Korean: "\uD55C\uAE00 \uD14D\uC2A4\uD2B8",
     };
     for (const [name, text] of Object.entries(kept)) expect(seenText(text), name).toBe(text);
   });
 
-  it("signs each such character where it writes no emoji and no word: a second one beside a kept one, one after a letter of a script that needs none or of no script, and a flag's tags that spell another region", () => {
+  it("signs each such character where it writes no emoji and no word: a second one beside a kept one, one with no letter beside it of a script that needs it, one between a space and such a letter, and a flag's tags that spell another region", () => {
     const signed: Record<string, [string, string]> = {
       "a second selector": ["\u2764\uFE0F\uFE0E", "\u2764\uFE0F⟨U+FE0E⟩"],
       "a joiner with no pictograph after it": ["\u{1F468}\u200Da", "\u{1F468}⟨U+200D⟩a"],
       "two joiners between pictographs": ["\u{1F468}\u200D\u200D\u{1F469}", "\u{1F468}⟨U+200D and 1 more⟩\u{1F469}"],
       "a selector after a digit alone": ["1\uFE0F", "1⟨U+FE0F⟩"],
       "two non-joiners after a Persian letter": ["\u06CC\u200C\u200C\u062E", "\u06CC⟨U+200C and 1 more⟩\u062E"],
+      "two non-joiners between a Latin word and a Persian letter": ["API\u200C\u200C\u0647", "API⟨U+200C and 1 more⟩\u0647"],
+      "a mark of direction and a non-joiner before a Persian letter": ["API\u202E\u200C\u0647", "API⟨U+202E and 1 more⟩\u0647"],
+      "a non-joiner between a space and a Persian letter": ["a \u200C\u0647", "a ⟨U+200C⟩\u0647"],
+      "a non-joiner that opens a text": ["\u200C\u0647", "⟨U+200C⟩\u0647"],
+      "a non-joiner between two Latin letters": ["a\u200Cb", "a⟨U+200C⟩b"],
       "a selector after a Persian letter": ["\u06CC\uFE0F", "\u06CC⟨U+FE0F⟩"],
       "a mark with no glyph between a letter and a joiner": ["\u06CC\u034F\u200C", "\u06CC⟨U+034F and 1 more⟩"],
       ...Object.fromEntries(["a", "\u03B1", "\u0436", "\u65E5", "\u3042", "\u30C6", "\uD55C", "\u00B5", "\u{1D400}", "5", "."].map((before) => [`a zero-width space after ${before}`, [`${before}\u200B`, `${before}⟨U+200B⟩`]])),
