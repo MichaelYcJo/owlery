@@ -272,9 +272,9 @@ const STOP_SHARES: StopShares = { app: APP_END_MS - DAEMON_END_MS, daemon: DAEMO
  * still runs starts a daemon in place of one that ended, so the daemons
  * listed while it ran could miss one, and one the stop does not wait for
  * writes into the folder as the stop removes it (issue #1318). The helpers
- * end with the main process and are waited for. A main process that has
- * ended already is not signalled, since its id may be another's by then. It
- * answers with the processes it killed.
+ * end with the main process and are waited for. A main process whose end
+ * this process has read is not signalled, since its id may be another's by
+ * then. It answers with the processes it killed.
  */
 function* ending(app: ChildProcess, userData: string, shares: StopShares): Generator<StopWait, number[], number[]> {
   const by = Date.now() + shares.app + shares.daemon;
@@ -738,7 +738,7 @@ export class BuiltApp {
    * call, or nothing where the folder holds no such file: before the daemon
    * wrote it, and after a daemon that stopped removed it. The file is read
    * at each call and no id is kept, so after a restart of the daemon this is
-   * the new daemon's id, and `stop` never signals the id of one that ended.
+   * the new daemon's id. `stop` does not read it (`outliving`).
    */
   daemonPid(): number | undefined {
     try {
@@ -767,8 +767,9 @@ export class BuiltApp {
    * the app's helpers, which end with the main process. It answers with the
    * process ids of the app, its daemons and its helpers that did not end
    * within their share of `APP_END_MS`, which it killed. It fails where a
-   * file came into the folder during the removal, naming it. A second call
-   * answers what the first did.
+   * file came into the folder during the removal, naming each path that did
+   * not stand before it (`remove-folder.ts`). A second call answers what the
+   * first did.
    */
   stop(): Promise<number[]> {
     this.stopped ??= this.end();

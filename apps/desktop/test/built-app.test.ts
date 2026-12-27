@@ -29,7 +29,7 @@ describe.each([
 
   /** How long the daemon's stand-in takes to end once it is asked. */
   const DAEMON_TAKES_MS = 500;
-  // Each notes its id once it stands. The app asked to end starts a daemon, waits until that one stands, and ends, unless it is told to stay; it starts its helper as it starts.
+  // Each notes its id once it stands. The app asked to end starts a daemon, waits until that one stands, and ends. One told to stay does not end, and starts its helper as it starts.
   const NOTE = `const { appendFileSync, readFileSync } = require("node:fs"); const { spawn } = require("node:child_process"); const note = (line) => appendFileSync(process.env.NOTES, line + "\\n"); const stays = process.env.STAYS === "1"; setInterval(() => {}, 1000);`;
   const APP = `${NOTE}
     process.on("SIGTERM", () => {

@@ -15,7 +15,7 @@ import { BuiltApp, STOP_MS } from "./built-app";
 import { removeFolder } from "./remove-folder";
 import { STATE_MS } from "./waits";
 
-/** What the start's last step does in place of slowing the page, where a case has it fail. */
+/** What the start does in place of slowing the page, where a case has it fail. */
 const slowing = vi.hoisted(() => ({ fails: undefined as (() => Promise<never>) | undefined }));
 vi.mock("./slowed-page", async (original) => {
   const real = await original<typeof import("./slowed-page")>();
