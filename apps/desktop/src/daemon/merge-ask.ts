@@ -10,7 +10,8 @@
 // a start that brings a branch up to its base waits for the worktree's turn
 // while it holds that one. So this act asks for a worktree's turn only while
 // it holds a base's, never waits for it, and nothing that holds a worktree's
-// turn may ask for a base's. It holds the turn for two calls of `gh`, each
+// turn may ask for a base's. It holds the turn for three calls of `gh`, or two
+// for a rebase, which has no message to read (`merge-message.ts`), each
 // ended at `GitHubCli.limitMs`, and one read of git, ended at the limit of
 // every git of the daemon's (`bounded-git.ts`). It stores nothing and says
 // nothing to a person: each caller does that with the end it is given.
@@ -19,6 +20,7 @@ import { branchHead } from "./branch-since-base";
 import type { MergeMethod } from "./chain/pull-request";
 import type { WordSubject } from "./daemon-word";
 import { type GitHubCli, ghCall, mergePullRequest } from "./github";
+import { readMergeMessage } from "./merge-message";
 
 /** The merge as its caller judged it, and what the act reads of the daemon once GitHub and git have answered. */
 export interface MergeAsked<W> {
@@ -39,12 +41,13 @@ export interface MergeAsked<W> {
   inTheWay: () => W | null;
 }
 
-/** How the act ended: GitHub merged the pull request; something is under way or waits in the worktree, and nothing was read; something is in the way; the branch's head is another than the one judged, or null where git gives none; the base is another, or was not read, which `unread` says; or the call of `gh pr merge` did not end well. Only the first and the last asked GitHub to merge. */
-export type MergeEnd<W> = { is: "merged" } | { is: "busy" } | { is: "in-the-way"; by: W } | { is: "moved"; head: string | null } | { is: "base"; why: string; unread?: true } | { is: "refused"; error: unknown };
+/** How the act ended: GitHub merged the pull request; something is under way or waits in the worktree, and nothing was read; something is in the way; the branch's head is another than the one judged, or null where git gives none; the base is another; the base or the message GitHub would write was not read; or the call of `gh pr merge` did not end well. Only the first and the last asked GitHub to merge. */
+export type MergeEnd<W> = { is: "merged" } | { is: "busy" } | { is: "in-the-way"; by: W } | { is: "moved"; head: string | null } | { is: "base"; why: string } | { is: "unread"; why: string } | { is: "refused"; error: unknown };
 
-/** Looks at the pull request's base, the branch's head and the work item once more and merges where all stand as judged, in the worktree's turn where it is free, as the module states. */
+/** Reads what the merge hands to GitHub as its message, looks at the pull request's base, the branch's head and the work item once more and merges where all stand as judged, in the worktree's turn where it is free, as the module states. */
 export async function askMerge<W>({ inFreeWorktree, worktree, folder, branch, cli, url, base, head, method, inTheWay }: MergeAsked<W>): Promise<MergeEnd<W>> {
   const act = async (): Promise<MergeEnd<W>> => {
+    const message = await readMergeMessage((group, call, args) => ghCall(cli, group, call, args), url, method);
     // `--match-head-commit` pins the head on GitHub and nothing pins the base, so the base is the last read of GitHub before the merge.
     const again = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), url, base);
     // A commit Owlery did not make, such as a pane's session's, takes no turn, so the head is read as late as it can be.
@@ -53,9 +56,10 @@ export async function askMerge<W>({ inFreeWorktree, worktree, folder, branch, cl
     const by = inTheWay();
     if (by !== null) return { is: "in-the-way", by };
     if (now !== head) return { is: "moved", head: now };
-    if (!again.stands) return { is: "base", why: again.why, ...(again.unread === undefined ? {} : { unread: again.unread }) };
+    if (!again.stands) return { is: again.unread === true ? "unread" : "base", why: again.why };
+    if (message.is === "unread") return message;
     try {
-      await mergePullRequest(cli, url, method, head);
+      await mergePullRequest(cli, url, method, head, message.message);
     } catch (error) {
       return { is: "refused", error };
     }

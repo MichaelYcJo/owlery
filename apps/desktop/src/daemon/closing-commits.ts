@@ -8,7 +8,7 @@
 // the messages with one git, and gives Markdown whose every quoted word
 // stands in a code span, where GitHub reads none.
 import { asCode } from "../shared/code-span";
-import { type Closing, closingsOf } from "./quiet-text";
+import { type Closing, closingsOf, issueName } from "./quiet-text";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** A commit by its id, and what its message closes, one entry for each issue. */
@@ -50,7 +50,7 @@ export async function closingCommits(run: (args: string[]) => Promise<string>, {
     // The first words of a message for each issue it names.
     const issues = new Map<string, Closing>();
     for (const closing of closingsOf(fields[at + 1] ?? "", repository)) {
-      const issue = `${closing.repository.toLowerCase()}#${String(closing.number)}`;
+      const issue = issueName(closing);
       if (!issues.has(issue)) issues.set(issue, closing);
     }
     if (issues.size > 0) found.push({ commit: fields[at] ?? "", closings: [...issues.values()] });

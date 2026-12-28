@@ -16,6 +16,7 @@ import { clean, roles } from "./chain-roles";
 import { NO_REVIEWS, NO_WRITING, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, VERSION, head } from "./chain-work-item";
 import { writeRelease } from "./held-release";
+import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
 import { git, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -131,7 +132,11 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
  * the comparison that gives it holds while `compare-held` stands until
  * `compare-released` does, and reads that count after the hold;
  * and the reviews read of a pull request (`src/daemon/merge-reviews.ts`)
- * gives what `reviews` holds, or no review (`chain-run.ts#NO_REVIEWS`).
+ * gives what `reviews` holds, or no review (`chain-run.ts#NO_REVIEWS`); and
+ * the read of a merge's message (`src/daemon/merge-message.ts`) gives what
+ * `message` holds, or one that closes no issue (`merge-message-answer.ts#messageAnswer`),
+ * or fails once where `message-fails` stands. The body a `pr merge` is given
+ * on its standard input is kept as `merge-body`.
  * The comments read of a pull request (`src/daemon/pull-request-comments.ts`),
  * told from the read of the draft releases by its query's text, answers that
  * nothing was written (`chain-run.ts#NO_WRITING`) and is noted nowhere, as
@@ -167,14 +172,14 @@ function mergeGh(base: string) {
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
       '    l="[{\\"__typename\\":\\"CheckRun\\",\\"name\\":\\"inspection\\",$r,\\"detailsUrl\\":null,\\"workflowName\\":\\"inspection\\"}]"; [ ! -e "$d/checks-$n" ] || l=$(cat "$d/checks-$n")',
       `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":%s}\\n' "$n" "$3" "$s" "$dr" "$(cat "$d/head-$n" 2>/dev/null || git rev-parse HEAD)" "$b" "$l" ;;`,
-      '  "pr merge") n=${3##*/}',
+      '  "pr merge") n=${3##*/}; case "$*" in *"--body-file -") cat > "$d/merge-body" ;; esac',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
       '    if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/took-$n" ] || exit 0',
       '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls"; if [ -e "$d/cut-$n" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
       '  "pr list") case "$*" in *"--head "*"--state open"*) if [ -e "$d/list-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/list" ]; then cat "$d/list"; else echo "[]"; fi ;; *) echo "[]" ;; esac ;;',
       '  "pr edit") ;;',
-      `  "api graphql") case "$*" in *"query MergeQueue("*) if [ -e "$d/queue-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/queue" ]; then cat "$d/queue"; else echo '${QUEUE.holds}'; fi ;; *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
+      `  "api graphql") case "$*" in *"query MergeQueue("*) if [ -e "$d/queue-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/queue" ]; then cat "$d/queue"; else echo '${QUEUE.holds}'; fi ;; *"query MergeMessage("*) if [ -e "$d/message-fails" ]; then rm -f "$d/message-fails"; echo "HTTP 502" >&2; exit 1; elif [ -e "$d/message" ]; then cat "$d/message"; else echo '${messageAnswer()}'; fi ;; *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["squash"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs" ]; then cat "$d/runs"; else echo \'{"total_count":0,"workflow_runs":[]}\'; fi ;;',
@@ -186,7 +191,7 @@ function mergeGh(base: string) {
     ].join("\n"),
   );
   const calls = (): string[] => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []);
-  return { gh: [gh] as [string], calls, set: (name: string, text = ""): void => writeFileSync(join(folder, name), text), unset: (name: string): void => rmSync(join(folder, name), { force: true }) };
+  return { gh: [gh] as [string], calls, mergeBody: (): string => readFileSync(join(folder, "merge-body"), "utf8"), set: (name: string, text = ""): void => writeFileSync(join(folder, name), text), unset: (name: string): void => rmSync(join(folder, name), { force: true }) };
 }
 
 /**
