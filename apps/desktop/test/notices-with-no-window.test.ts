@@ -123,8 +123,8 @@ describe("the window's first lists from a daemon that names what happened and wh
 
   it("raises each notice the daemon hands it, and the end of a way back a merge left to the person and a release that stopped only where the daemon does not name it as told; opens the release's dialog at a click; and raises none for a release of the repository whose dialog is in front", async () => {
     folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-notices-window-")));
-    // The live pane of no work item has the load keep a daemon of another build.
-    const lists = (why: "checks" | "cleared", releases = [6, 7].map((id) => stops(id, why === "checks" ? null : HEAD))) => ({ releases, sessions: [{ id: 1, kind: "shell", alive: true, workItemId: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null }], repositories: [PROJECT], workItems: [back(1, why), back(2, why), left(3, why), left(4, why)], archived: [] });
+    // The live pane of no work item has the load keep a daemon of another build. Release 5 stopped before the window came, which its first lists show.
+    const lists = (why: "checks" | "cleared", releases = [stops(5, HEAD), ...[6, 7].map((id) => stops(id, why === "checks" ? null : HEAD))]) => ({ releases, sessions: [{ id: 1, kind: "shell", alive: true, workItemId: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null }], repositories: [PROJECT], workItems: [back(1, why), back(2, why), left(3, why), left(4, why)], archived: [] });
     const notices = [{ title: "Way back 1", body: "Needs you", opens: "work-item/1" }, { title: "Owlery", body: "4 things happened", opens: "window" }];
     const ready = { type: "ready", ...lists("checks"), paneKinds: KINDS, headless: [], lastLook: null, agentNotice: null, notices, wayBacksTold: [{ workItemId: 1, commit: HEAD }], mergesLeftTold: [{ workItemId: 3, refusal: JSON.stringify([pullOf(3), HEAD, "call", REFUSED]) }], releaseStopsTold: [{ releaseId: 6, stop: JSON.stringify(["settle", HEAD]) }] };
     const script = join(folder, "daemon.cjs");
@@ -141,7 +141,7 @@ describe("the window's first lists from a daemon that names what happened and wh
        server.on("connection", (socket) => socket.on("message", (raw) => {
          if (JSON.parse(String(raw)).type === "hello") socket.send(${JSON.stringify(JSON.stringify(ready))});
        }));
-       const next = [["cleared", ${JSON.stringify(JSON.stringify({ type: "inbox", ...lists("cleared") }))}], ["again", ${JSON.stringify(JSON.stringify({ type: "inbox", ...lists("cleared", [stops(6, NEXT), stops(7, HEAD)]) }))}]];
+       const next = [["cleared", ${JSON.stringify(JSON.stringify({ type: "inbox", ...lists("cleared") }))}], ["again", ${JSON.stringify(JSON.stringify({ type: "inbox", ...lists("cleared", [stops(5, HEAD), stops(6, NEXT), stops(7, HEAD)]) }))}]];
        const sends = setInterval(() => {
          if (!existsSync(join(dir, next[0][0]))) return;
          const [, lists] = next.shift();
