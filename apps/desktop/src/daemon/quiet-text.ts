@@ -500,6 +500,7 @@ export function quietTitle(title: string): string {
  * - A formula between `$$` and `$$` that may name an issue or a person once
  *   its markup is taken out opens with `MARK`, so it is drawn as its text.
  * - In the label of a footnote, `LABEL_MARK` stands in the place of `MARK`.
+ *   Brackets that open with a `^` and have no note take `MARK` before it too.
  * - As a link's target or in a tag, the address of an issue names `REDIRECT`
  *   in the place of `github.com`, and with any other host the first digit of
  *   its number is percent-encoded. It leads where it led.
