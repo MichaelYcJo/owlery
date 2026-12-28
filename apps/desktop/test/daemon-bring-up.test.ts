@@ -605,7 +605,11 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     rmSync(loose);
     await c.until(() => (now()?.personHold === undefined ? true : undefined));
     expect([head(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([at, null]);
+    // Another one before the reads come through again is the same hold, told already, and the start that goes through ends it.
+    writeFileSync(loose, "another note\n");
     gh.answer("compare", { out: JSON.stringify({ behind_by: 1 }) });
+    await c.until(() => (now()?.personHold === "start" && now()?.held?.includes(LAST_READ_FAILED) === false ? true : undefined));
+    rmSync(loose);
     // The stage's rewrite of the body waits, so GitHub's answers name the merged head before the stage reads the pull request back.
     await c.until(() => (gh.calls().some(([group, call], index) => group === "pr" && call === "edit" && gh.waits(index + 1)) ? true : undefined));
     const merged = head(a.worktree);

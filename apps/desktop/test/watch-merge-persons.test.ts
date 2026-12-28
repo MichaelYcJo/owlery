@@ -122,9 +122,12 @@ describe("a body whose marker lines the person doubled (H1's body)", () => {
     w.gh.unset("running-1");
     const refused = { held: bodyRefusedSays, personHold: "body", heldForPerson: true, why: "merge" };
     expect(await readAgain(w, 1)).toEqual(refused);
-    expect(w.c.workItem(w.first.id)?.pullRequest?.rewriteFailure).toContain(`the body of pull request #1 holds 2 \`${SECTION_OPEN}\` lines, and Owlery replaces one inspection section`);
+    const why = () => w.c.workItem(w.first.id)?.pullRequest?.rewriteFailure;
+    const doubled = expect.stringContaining(`the body of pull request #1 holds 2 \`${SECTION_OPEN}\` lines, and Owlery replaces one inspection section`) as string;
+    expect(why()).toEqual(doubled);
     w.gh.set("list-fails");
     expect(await readAgain(w, 2)).toEqual(refused);
+    expect(why()).toEqual(doubled);
     expect(merges(w)).toEqual([]);
     w.gh.unset("list-fails");
     w.gh.set("list", JSON.stringify([listed(w, 1, section)]));
