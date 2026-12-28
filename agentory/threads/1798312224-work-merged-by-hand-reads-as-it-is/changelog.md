@@ -11,6 +11,7 @@ Issue #2013, its first part. Two sentences about work a person merged on GitHub 
 **What it still does not find.** The build then keeps waiting. "Start without…" in the waiting work item's view starts it.
 
 - A pull request from a branch you pushed under another name, where nothing in the clone gives that name any more.
+- A pull request from a branch you pushed under its own name, where the branch's upstream still names another branch that is gone and your clone keeps no other sign of the push.
 - A pull request older than the 100 newest merged ones of the repository.
 - A merge of which your clone holds nothing, once the branch is gone from it. After a fetch that brings the base with the merge, Owlery can tell a squash or a merge commit at its next look, and a rebase only where its last commit changes the work item's records.
 - Any merge while another pull request with the branch's name is open and your clone keeps no sign that the branch was pushed. Owlery cannot tell whose the open one is, so it takes neither.
@@ -25,14 +26,15 @@ A release's close that finds no merge says the same as before.
 
 - **The line says "Merged, 2 commits since"** where the branch holds commits that the merged pull request does not. This holds whoever merged it.
 - **The view says what to do with them**: "Pull request #12 merged. It does not hold 2 commits of the branch, which a new work item takes on." The work item stays finished, and "Archive" stands beside the sentence as before.
-- **Merge commits, commits that change the work item's records alone and commits the base holds are not counted.** Bringing the base into the branch after the merge changes no number.
+- **Merge commits, commits that change the work item's records alone and commits the base holds are not counted.** The base is the work item's base branch, and the branch the pull request merged into, on the remote of that repository. A branch of the same name on another remote, such as one you deploy from, does not stand for it. Bringing the base into the branch after the merge changes no number.
 - **Where your clone does not hold the commit that merged, the view says that Owlery cannot tell.** This happens where GitHub updated the branch right before the merge and the branch holds commits that Owlery did not push. The line then says "Merged". Once a fetch brings that commit, the count follows. A fetch no longer brings it where the branch is deleted on GitHub.
 
 **What to know.**
 
 - A second pull request from the same branch is not followed. After it merges by a squash, the line goes on counting its commits, since the first pull request does not hold them (#2145).
 - A commit that merged and that you then amended or rebased on the branch can count again.
-- Where the base branch is gone from your clone and its remotes, commits the branch took from it can count as the branch's own.
+- Where no remote of your clone names the pull request's repository by its address on github.com, as with a host alias of your SSH configuration or on GitHub Enterprise, every remote's branch of the base's name stands for the base. Commits you pushed to one of them are then not counted.
+- Where your clone holds no copy of the base, or one older than what the branch took from elsewhere, such as from your fork, commits the branch took from it can count as the branch's own.
 - Where the work item's base is a branch of your clone and not a remote's, a fetch alone does not lower the count. It is read again once your base or the work item's branch moves, or once Owlery's background part has restarted.
 - An archived work item says "Merged" alone, and so does one from before Owlery recorded the commit a work item starts from.
 
