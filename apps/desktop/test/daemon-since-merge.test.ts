@@ -72,7 +72,11 @@ describe("the commits past the merge in the lists", () => {
     expect(await readNow(c)).not.toHaveProperty("sinceMerge");
     commitFile(copy.worktree, "two.txt");
     expect(await readNow(c)).toMatchObject({ sinceMerge: { commits: 1 } });
-    // A settle takes the directory off the base, and the branch with it.
+    // Beside its own directory, another work item's records are none of its own.
+    git(copy.worktree, "add", withDirectory({ worktree: copy.worktree, branch: "another-branch" }, "2-another"));
+    git(copy.worktree, "commit", "--quiet", "-m", "docs: route another work item");
+    expect(await readNow(c)).toMatchObject({ sinceMerge: { commits: 2 } });
+    // A settle takes the directory off the base, and the branch with it. Nothing tells its records from another's then.
     git(copy.worktree, "rm", "-r", "--quiet", directory);
     git(copy.worktree, "commit", "--quiet", "-m", "chore: settle");
     expect(await readNow(c)).toMatchObject({ sinceMerge: { commits: 1 } });
