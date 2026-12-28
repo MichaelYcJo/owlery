@@ -396,7 +396,8 @@ export class ReadsSubject {
       const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected, lost ? held.built : this.builtOf(item, repo, baseCommit, held.head, distance !== null, place), lost ? { buildCommits: held.buildCommits, buildTaken: held.buildTaken } : this.buildCommitsOf(item, repo, baseCommit, held.head, { count, ...stands }, place)]) : null;
       const sinceMerge = held === undefined ? null : await sinceMergeAt(held.head);
       const since = sinceMerge?.commits !== held?.sinceMerge?.commits;
-      return take(held === undefined ? undefined : { ...held, ...(based === null ? {} : { changes: based[0], prefix: based[1], built: based[3], ...based[4], ...based[2] }), sinceMerge }) && (change.distance || change.head.kind === "count" || since);
+      // What nothing read again stays the reading itself.
+      return take(held === undefined || (based === null && sinceMerge === held.sinceMerge) ? held : { ...held, ...(based === null ? {} : { changes: based[0], prefix: based[1], built: based[3], ...based[4], ...based[2] }), sinceMerge }) && (change.distance || change.head.kind === "count" || since);
     }
     // A branch that is gone takes what was read of it with it, and where the look finds the name a rename gave it, the read after that brings each back.
     if (change.head.kind === "gone") return take(undefined);
