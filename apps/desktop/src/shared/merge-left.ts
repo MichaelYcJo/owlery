@@ -38,9 +38,9 @@ interface Told {
  * line, as where the branch's head alone holds what holds it. For a check the
  * merge needs it is the sentence too, which names the check or the workflow
  * and says how it stands. For an hour of failed reads it is the hour, by its
- * first failed read. For a change of the route whose commit was refused it is
- * the route the person chose, and not the reason, since a hook's words can
- * hold a time or a count that each try gives anew.
+ * first failed read. For a commit that was refused it is which commit that is,
+ * by what it holds first, and not the reason, since a hook's words can hold a
+ * time or a count that each try gives anew.
  */
 const HOLDS: Readonly<Record<PersonHold, Told>> = {
   call: { says: "GitHub did not merge the pull request", standing: false, apart: (_, held) => (held === null ? null : heldBefore(held)) },
@@ -58,7 +58,7 @@ const HOLDS: Readonly<Record<PersonHold, Told>> = {
   several: { says: "The branch has more than one open pull request", standing: true },
   check: { says: "A check the merge needs waits for you", standing: false, apart: (_, held) => (held === null ? null : heldBefore(held)) },
   queue: { says: "GitHub's merge queue let the pull request go", standing: false },
-  route: { says: "Your change of the route was not committed", standing: true, apart: ({ route }) => route?.route ?? null },
+  commit: { says: "A commit the merge waits for was refused", standing: true, apart: ({ pullRequest }) => pullRequest?.refusedCommit ?? null },
   unread: { says: "For an hour Owlery could not read what the merge needs", standing: true, apart: ({ pullRequest }) => pullRequest?.unreadSince ?? null },
 };
 
@@ -130,7 +130,10 @@ export function tellsApart({ decisions, steps, unread }: Pick<WorkItem, "decisio
  *
  * `told` is the last hold found for each work item, by its id, which the
  * caller keeps across the lists: the call notes each it finds, a muted work
- * item's, the one in front's and one `before` holds among them.
+ * item's, the one in front's and one `before` holds among them. The daemon
+ * keeps it across its own starts too (`daemon/daemon-notices.ts`), so
+ * whatever a hold is judged by, one that a daemon loses at its start and
+ * finds again is known by the same key.
  */
 export function mergeLeftNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], inFront: number | undefined, told: Map<number, string>): { workItemId: number; title: string; body: string }[] {
   return workItems.flatMap((workItem) => {

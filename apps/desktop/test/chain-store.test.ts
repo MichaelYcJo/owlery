@@ -151,6 +151,11 @@ describe("a chain as the store reads it", () => {
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [] })).toBeNull();
     // Owlery makes the commit of a reversal, which costs an inspection as any other of the record does.
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 2 })).toEqual({ held: 'Owlery holds the merge until a commit holds your reversal of 2 heavy decisions. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.' });
+    // A step marked taken is no step the person has not taken: only the commit of the mark is waited for.
+    expect(recordHoldOf({ heavy: 0, steps: 1, marked: 1, refused: [] })).toEqual({ held: 'Owlery holds the merge until a commit holds your mark of 1 step as taken. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.' });
+    const both = recordHoldOf({ heavy: 0, steps: 3, marked: 2, reversed: 1, refused: [] });
+    expect(both).toMatchObject({ personHold: "step", heldForPerson: true });
+    expect(both?.held).toBe(`${heavyUnreadSays({ heavy: 0, steps: 1 })} Owlery holds the merge until a commit holds your reversal of 1 heavy decision and your mark of 2 steps as taken. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.`);
     expect(heavyUnreadSays({ heavy: 0, steps: 2 })).toBe("Owlery holds the merge, since you have not taken 2 steps of the work item. Owlery does not wait for a step that files an issue, nor for a kept finding.");
     expect(ignoredSentSays(".env")).toBe("The branch commits .env, which the repository's ignore rules ignore, and Owlery sends no such file.");
   });

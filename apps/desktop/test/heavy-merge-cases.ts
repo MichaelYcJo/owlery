@@ -126,7 +126,7 @@ function follows(w: World, c: Window, commits: boolean): void {
     git(w.first.worktree, "commit", "--quiet", "-m", "docs: the record as the hold asks for it");
   }
   if (held?.startsWith(UNREAD_1)) w.read(c);
-  if (held?.includes("Owlery makes that commit itself")) rmSync(hookOf(w.at.folder));
+  if (held?.includes("which was not made")) rmSync(hookOf(w.at.folder));
   if (held === heavyUnreadSays({ heavy: 0, steps: 1 })) c.send({ type: "markStepTaken", requestId: 99, workItemId: w.first.id, stepId: 1 });
 }
 
@@ -150,10 +150,11 @@ export function walked(rows: Walk[]): void {
     const met: (string | null | undefined)[] = [];
     // A hold that leads back to itself, or on to one its words name nothing of, makes the list longer than the row's.
     while (met.length <= holds.length && w.merges().length === 0 && !Object.values(ENDS).includes(w.hold(c).held ?? "")) {
-      const said = w.hold(c).held;
+      // The words of a commit Owlery owes ask nothing of the person until a try of it was refused.
+      const said = await c.until(() => (w.hold(c).held?.includes("Owlery makes that commit itself") === true ? undefined : { held: w.hold(c).held })).then(({ held: now }) => now);
       met.push(spelt({ held: said }).held);
-      // A step left alone is the person's to take (#2016, H1), and a commit Owlery owes alone names no hold of the person's.
-      expect(w.hold(c).personHold).toBe(said?.startsWith(UNREAD_1) ? "read" : said?.includes("the branch's last commit") ? "record" : said === heavyUnreadSays({ heavy: 0, steps: 1 }) ? "step" : undefined);
+      // A step left alone is the person's to take, and so is what refused a commit Owlery owes (#2016, H1).
+      expect(w.hold(c).personHold).toBe(said?.startsWith(UNREAD_1) ? "read" : said?.includes("the branch's last commit") ? "record" : said === heavyUnreadSays({ heavy: 0, steps: 1 }) ? "step" : said?.includes("which was not made") ? "commit" : undefined);
       follows(w, c, commits === true);
       await c.until(() => (w.merges().length > 0 || w.hold(c).held !== said ? true : undefined));
       // The lists say at once what the worktree shows, and what the head holds beside it from the next judgment on.

@@ -119,7 +119,7 @@ describe("the hold on an unread heavy decision as the lists carry it (H5, S22)",
     const filing = { ...step, id: 3, does: "File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", by: "owlery" };
     const findings = ["File an issue for a finding outside this work: A line is lost.", "Kept in the list, a finding outside this work: A list is slow."].map((does, at) => ({ ...step, id: 4 + at, does }));
     // One read of two, a step besides, those that hold a finding, which hold nothing, a step marked taken that no commit holds yet, and what the head alone holds.
-    expect(holdShown({ ...RECORDED, recordHold: { marked: 1, apart: "The head's." } }, of({ decisions: [heavy(1, { read: true }), heavy(2, { read: false })], steps: [step, { ...step, id: 2, state: "taken" }, filing, ...findings] }))).toEqual({ ...PULL, personHold: "read", held: `${heavyUnreadSays({ heavy: 1, steps: 2 })} The head's.` });
+    expect(holdShown({ ...RECORDED, recordHold: { marked: 1, apart: "The head's." } }, of({ decisions: [heavy(1, { read: true }), heavy(2, { read: false })], steps: [step, { ...step, id: 2, state: "taken" }, filing, ...findings] }))).toEqual({ ...PULL, personHold: "read", held: `${heavyUnreadSays({ heavy: 1, steps: 1 })} ${recordHoldOf({ heavy: 0, steps: 1, marked: 1, refused: [] })!.held} The head's.` });
     expect(holdShown({ ...RECORDED, recordHold: { apart: "The head's." } }, of())).toEqual({ ...PULL, personHold: "record", held: "The head's." });
     const reversed = holdShown({ ...RECORDED, recordHold: { reversed: 1 } }, of());
     expect([reversed?.held, reversed?.personHold]).toEqual([recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 1 })!.held, undefined]);

@@ -221,7 +221,7 @@ export const passOverAsked = (says: string): string => (withoutPassOver(says) ==
 const restores = (branch: string, path: string): string => `\`git restore --source=${shellWord(`refs/heads/${branch}`)} --staged --worktree -- ${shellWord(path)}\``;
 
 /** What a commit of the record costs (`left-steps.ts`): the inspection lapses, and the person starts the next. */
-const COMMIT_LAPSES = 'That commit lapses the inspection, so press "New inspection" after it.';
+export const COMMIT_LAPSES = 'That commit lapses the inspection, so press "New inspection" after it.';
 
 /** A work item's record as its branch's head holds it beside the worktree's: where it stands, and what the worktree's file is now, `gone` where it is missing or empty, `unread` where Owlery does not read it or a line of it, and otherwise `read`. */
 export interface HeadBeside {
@@ -273,17 +273,26 @@ export function recordUnplacedSays({ branch, directory, lost, others }: { branch
   return `Owlery holds the merge, since it cannot tell which decisions are this work item's. In the worktree only ${directory}, the folder the branch's last commit holds, may name the branch ${branch} in its routing.md. ${ends.join(" ")} Owlery then judges the merge by the decisions that stand there.`;
 }
 
-/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and which hold of the person's it is (`PersonHold`): their read before the record's mending, that before a step they have not marked taken, which carries `heldForPerson` too, and none where only a commit Owlery owes holds it. Null where nothing of it holds the merge. */
-export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record" | "step">; heldForPerson?: true } | null {
+/** The person's words a merge waits for the commit of, as a sentence names them inside, or null where there is none. */
+export function waitingWords({ reversed = 0, marked = 0 }: Pick<RecordHold, "reversed" | "marked">): string | null {
+  const words = [...(reversed === 0 ? [] : [`your reversal of ${String(reversed)} heavy decision${reversed === 1 ? "" : "s"}`]), ...(marked === 0 ? [] : [`your mark of ${String(marked)} step${marked === 1 ? "" : "s"} as taken`])];
+  return words.length === 0 ? null : words.join(" and ");
+}
+
+/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal or a mark of a step no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and which hold of the person's it is (`PersonHold`): their read before the record's mending, that before a step they have not marked taken, which carries `heldForPerson` too, and none where only a commit Owlery owes holds it. Null where nothing of it holds the merge. */
+export function recordHoldOf({ refused, reversed, marked = 0, apart, heavy, steps: counted }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record" | "step">; heldForPerson?: true } | null {
   const [first, ...more] = refused;
+  // A step the person marked taken is no step they have not taken.
+  const steps = counted - marked;
+  const words = waitingWords({ reversed, marked });
   const says = [
-    ...(left.heavy > 0 || left.steps > 0 ? [heavyUnreadSays(left)] : []),
-    ...(reversed === 0 ? [] : [`Owlery holds the merge until a commit holds your reversal of ${String(reversed)} heavy decision${reversed === 1 ? "" : "s"}. Owlery makes that commit itself. ${COMMIT_LAPSES}`]),
+    ...(heavy > 0 || steps > 0 ? [heavyUnreadSays({ heavy, steps })] : []),
+    ...(words === null ? [] : [`Owlery holds the merge until a commit holds ${words}. Owlery makes that commit itself. ${COMMIT_LAPSES}`]),
     ...(first === undefined ? [] : [recordRefusedSays([first, ...more])]),
     ...(apart === undefined ? [] : [apart]),
   ];
   if (says.length === 0) return null;
-  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : left.steps > (left.marked ?? 0) ? { personHold: "step" as const, heldForPerson: true as const } : {}) };
+  return { held: says.join(" "), ...(heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : steps > 0 ? { personHold: "step" as const, heldForPerson: true as const } : {}) };
 }
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */

@@ -263,6 +263,19 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps the hold of its merge a work item was told of last, writes the store where it is another, and refuses one that is no text (#2016, S3)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir);
+    const { item } = store.addWorkItem(PLACE);
+    let writes = 0;
+    store.onWrite(() => (writes += 1));
+    for (const [id, hold] of [[item.id, "one"], [item.id, "one"], [item.id, "two"], [99, "one"]] as const) store.toldMerge(id, hold);
+    expect(writes).toBe(2);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.mergeTold).toBe("two");
+    writeFileSync(join(dir, "repositories.json"), readFileSync(join(dir, "repositories.json"), "utf8").replace('"mergeTold":"two"', '"mergeTold":2'));
+    expect(new RepositoryStore(dir).repositories()).toEqual([]);
+  });
+
   it("reads a setup that was running when the daemon stopped as failed, and says why, keeps one that ended as it ended, and names the pane of neither", () => {
     const dir = runDir();
     const running: WorktreeSetup = { ...SETUP, state: "running", exitCode: null, endedAt: null };

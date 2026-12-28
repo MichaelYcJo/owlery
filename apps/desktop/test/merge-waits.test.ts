@@ -3,11 +3,11 @@
 // itself (`src/daemon/merge-waits.ts`, *Scope* item 2 of #2016, #996): what
 // holds it first, what the lists say in place of the stored sentence, and the
 // sentences of a branch, of records and of a routing that are not where Owlery
-// reads them, and of a change of the route whose commit was refused. The lists
+// reads them, and of a commit Owlery owes that was refused. The lists
 // a daemon sends, and a branch and a directory git itself moved, stand in
 // `watch-merge-waits.test.ts`.
 import { describe, expect, it } from "vitest";
-import { CHAIN_WAIT_SAYS, NEXT_READ_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, headUnplacedSays, mergeWait, routeRefusedSays, routedElsewhereSays, waitShown } from "../src/daemon/merge-waits";
+import { CHAIN_WAIT_SAYS, NEXT_READ_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, commitRefusedSays, headUnplacedSays, mergeWait, routeCommit, routedElsewhereSays, waitShown, wordsRefused } from "../src/daemon/merge-waits";
 import type { PullRequest } from "../src/shared/protocol-github";
 
 const HEAD = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
@@ -16,7 +16,7 @@ type Item = Parameters<typeof waitShown>[1];
 const ITEM: Item = { id: 1, archivedAt: null, route: { destination: "merge" }, pullRequest: { state: "open" }, chain: { state: "stopped" }, routeChange: null };
 const RUNS: Item = { ...ITEM, chain: { state: "running" } };
 /** A try of the change's commit that failed, as the lists carry it. */
-const REFUSED = { waits: "retry", why: "pre-commit exited with code 1" } as const;
+const REFUSED = routeCommit("whole", "pre-commit exited with code 1");
 const CHANGED: Item = { ...ITEM, routeChange: { grounds: "It is small.", at: 1 } };
 
 describe("what a merge given to Owlery waits for", () => {
@@ -38,7 +38,7 @@ describe("the pull request as the lists carry it while its merge waits (S6, S7)"
   it("says the wait in place of the stored sentence and leaves the person's hold out, while the chain runs or the route's change waits, and keeps every other field", () => {
     const { personHold: _, ...rest } = DRAFT;
     expect(waitShown(DRAFT, RUNS, null)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
-    for (const owed of [null, { waits: "session", why: "a session of the work item is working" } as const]) expect(waitShown(DRAFT, CHANGED, owed)).toEqual({ ...rest, held: ROUTE_WAIT_SAYS });
+    expect(waitShown(DRAFT, CHANGED, null)).toEqual({ ...rest, held: ROUTE_WAIT_SAYS });
     expect(waitShown({ ...DRAFT, personHold: "unread", unreadSince: 5 }, RUNS, null)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
     expect(waitShown(DRAFT, { ...RUNS, routeChange: CHANGED.routeChange }, REFUSED)?.held).toBe(CHAIN_WAIT_SAYS);
   });
@@ -46,10 +46,34 @@ describe("the pull request as the lists carry it while its merge waits (S6, S7)"
   it("is the person's, with the reason, where the last try of the route's commit was refused, in place of the stored hold and of its hour, and once no change waits is the stored one again", () => {
     const { personHold: _, heldForPerson: __, ...rest } = DRAFT;
     const says = "Owlery's merge of the pull request waits for the commit of your change of the work item's route, which was not made: pre-commit exited with code 1. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands, or merge the pull request on GitHub yourself.";
-    expect(routeRefusedSays(REFUSED.why)).toBe(says);
-    expect(routeRefusedSays(`${REFUSED.why}.`)).toBe(says);
-    for (const shown of [DRAFT, { ...DRAFT, personHold: "unread", unreadSince: 5 } as const, { ...rest, held: "A check runs." }]) expect(waitShown(shown, CHANGED, REFUSED)).toEqual({ ...rest, held: says, personHold: "route", heldForPerson: true });
+    expect(commitRefusedSays(REFUSED)).toBe(says);
+    expect(commitRefusedSays({ ...REFUSED, why: `${REFUSED.why}.` })).toBe(says);
+    for (const shown of [DRAFT, { ...DRAFT, personHold: "unread", unreadSince: 5 } as const, { ...rest, held: "A check runs." }]) expect(waitShown(shown, CHANGED, REFUSED)).toEqual({ ...rest, held: says, personHold: "commit", refusedCommit: "route whole", heldForPerson: true });
     expect(waitShown(DRAFT, ITEM, null)).toBe(DRAFT);
+  });
+
+  it("is the person's too where a commit of their words or of the branch's new name was refused, in place of a hold that ends by itself, and never of one the person ends, or while the chain runs", () => {
+    const { personHold: _, heldForPerson: __, ...rest } = DRAFT;
+    const refused = wordsRefused("a hook says no", "owlery/new", { reversed: [], taken: [] }, undefined);
+    const says = "Owlery's merge of the pull request waits for the commit of the branch's new name owlery/new in its routing.md, which was not made: a hook says no. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands, or merge the pull request on GitHub yourself.";
+    expect(waitShown({ ...rest, held: "No inspection is cleared." }, ITEM, refused)).toEqual({ ...rest, held: says, personHold: "commit", refusedCommit: "branch owlery/new", heldForPerson: true });
+    expect(waitShown(DRAFT, ITEM, refused)).toBe(DRAFT);
+    expect(waitShown({ ...rest, held: "No inspection is cleared." }, RUNS, refused)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
+  });
+
+  it("names the refused commit by the branch's new name, or by the reversals and marks that the merge was counted to wait for and that still wait, and names none for a word the merge does not wait for", () => {
+    const of = (renamed: string | null, words: { reversed: number[]; taken: number[] }, counted?: { reversed?: number; marked?: number }) => {
+      const refused = wordsRefused("no", renamed, words, counted);
+      return refused === null ? null : [refused.of, refused.what];
+    };
+    const both = { reversed: [4, 6], taken: [2] };
+    expect(of("owlery/new", both, { marked: 1 })).toEqual(["branch owlery/new", "the branch's new name owlery/new in its routing.md"]);
+    expect(of(null, both, { reversed: 2, marked: 1 })).toEqual(["decision 4", "your reversal of 2 heavy decisions and your mark of 1 step as taken"]);
+    // The word is what the merge would go out without, so its sentence offers no merge on GitHub, and says what its commit costs.
+    expect(commitRefusedSays(wordsRefused("no", null, both, { marked: 1 })!)).toBe('Owlery\'s merge of the pull request waits for the commit of your mark of 1 step as taken, which was not made: no. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands. That commit lapses the inspection, so press "New inspection" after it.');
+    expect(of(null, both, { marked: 2 })).toEqual(["step 2", "your mark of 2 steps as taken"]);
+    // An answer, or a decision the merge does not wait for, is a word that holds nothing, and a count of an older read holds nothing once a commit holds the words.
+    expect([of(null, both), of(null, { reversed: [], taken: [] }, { reversed: 1, marked: 1 }), of(null, { reversed: [], taken: [2] }, { reversed: 1, marked: 1 })]).toEqual([null, null, ["step 2", "your mark of 1 step as taken"]]);
   });
 
   it("is the stored hold where the folder or the branch is gone, since no commit of the change is tried there, but for the chain's wait", () => {

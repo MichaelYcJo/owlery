@@ -33,6 +33,7 @@ import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld }
 import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, folderGoneSays, noCommitSays, parkAnswered, parkGiven } from "./word-taken";
 import { nameOwed, nameRefusedSays, nameTurn, owedCount, wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 import { writeFrameAnswers } from "./frame-answers";
+import { type RefusedCommit, wordsRefused } from "./merge-waits";
 
 /** How long the daemon's close waits for the acts under way in the worktrees' turns and for each repository's change under way before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
@@ -563,10 +564,16 @@ export class WordSubject {
     return this.names.get(workItemId)?.owed === true;
   }
 
-  /** Whether the `routing.md` HEAD holds names another branch than the work item's, as after a rename, and Owlery makes the commit of the name itself: no try of it was refused. */
+  /** Whether the `routing.md` HEAD holds names another branch than the work item's, as after a rename, whose commit Owlery makes itself. Where git refuses that commit, the lists say so (`refusedOf`). */
   async nameWaits(held: Held): Promise<boolean> {
     await this.readOwed(held, false);
-    return this.owesName(held.item.id) && this.wordTries.get(held.item.id) === undefined;
+    return this.owesName(held.item.id);
+  }
+
+  /** The commit of what the work item owes where its last try was refused and the merge waits for it (`merge-waits.ts#wordsRefused`), and null otherwise. */
+  refusedOf(item: Held["item"]): RefusedCommit | null {
+    const owed = this.wordOwedOf(item);
+    return owed?.waits === "retry" ? wordsRefused(owed.why, this.owesName(item.id) ? item.branch : null, this.owed.get(item.id)?.words ?? NO_WORDS, item.pullRequest?.recordHold) : null;
   }
 
   /** Whether the work item owes a commit: of a word of the person's, or of its branch's new name. */

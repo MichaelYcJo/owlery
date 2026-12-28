@@ -7,7 +7,8 @@
 // (`notifier.ts`), or in the `ready` of a window that connects first. While a
 // window is connected it compares too and tells nobody, so the lists it holds
 // are the ones the window was sent last when that window leaves, and it knows
-// which ends of a way back and which merges left to the person were told.
+// which ends of a way back and which merges left to the person were told. The
+// latter stand in the store, so a daemon that starts again knows them too.
 import { keptLists, type Notice, noticesBetween, type NoticeLists, opensText, readOpens } from "../shared/notices";
 import type { PaneKindInfo } from "../shared/protocol-sessions";
 import type { ServerMessage } from "../shared/protocol";
@@ -44,6 +45,10 @@ export interface NoticesUses {
   run: typeof runNotifier;
   /** Writes one line to the daemon's log. */
   log: (line: string) => void;
+  /** The hold of its merge each work item of the store was last told of, by its id, as the daemon before this one left it (`repositories.ts#StoredWorkItem.mergeTold`). */
+  mergesTold: () => Iterable<readonly [number, string]>;
+  /** Keeps in the store the hold of its merge a work item was told of (`repositories.ts#RepositoryStore.toldMerge`). */
+  keepTold: (workItemId: number, hold: string) => void;
 }
 
 /** A gathered notice, with the work items it tells of, by their ids. */
@@ -102,15 +107,17 @@ export class NoticesSubject {
   private closed = false;
   /** The cleared commit of the last way back's end found for each work item, by its id, whether a window told it or the daemon. */
   private readonly endsTold = new Map<number, string>();
-  /** The last merge left to the person found for each work item, by its id, whether a window told it or the daemon. */
-  private readonly mergesLeftTold = new Map<number, string>();
+  /** The last merge left to the person found for each work item, by its id, whether a window told it or the daemon, this one or one before it. */
+  private readonly mergesLeftTold: Map<number, string>;
   private gathered: Gathered[] = [];
   private timer: NodeJS.Timeout | undefined;
   /** When the next notices may go at the soonest, on the process's own clock, which a change of the system's does not move. */
   private nextAt = 0;
   private readonly runs = new Set<NotifierRun>();
 
-  constructor(private readonly options: NoticesOptions, private readonly uses: NoticesUses) {}
+  constructor(private readonly options: NoticesOptions, private readonly uses: NoticesUses) {
+    this.mergesLeftTold = new Map(uses.mergesTold());
+  }
 
   /** Takes the end of the first whole read of git and of the pull requests since the daemon's start. From then on a change with no window connected is told. */
   begins(): void {
@@ -124,6 +131,7 @@ export class NoticesSubject {
     this.last = keptLists(lists);
     const ids = new Set([...lists.workItems, ...lists.archived].map(({ id }) => id));
     for (const told of [this.endsTold, this.mergesLeftTold]) for (const id of told.keys()) if (!ids.has(id)) told.delete(id);
+    for (const [id, hold] of this.mergesLeftTold) this.uses.keepTold(id, hold);
     if (found.length === 0 || !this.begun || this.closed || this.uses.windowStands()) return;
     this.gathered.push(...found.map((notice) => ({ ...notice, of: workItemsOf(notice, lists) })));
     this.timer ??= setTimeout(() => this.handOn(), Math.max(this.options.noticeGatherMs ?? GATHER_MS, this.nextAt - performance.now()));

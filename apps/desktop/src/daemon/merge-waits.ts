@@ -5,12 +5,13 @@
 // of these stands (`daemon-pull-request.ts#PullRequestSubject.mergeRead`), and the lists say the first
 // two in place of the sentence the watch stored (`waitShown`), since the watch
 // reads no pull request while the chain runs and either can begin between two
-// reads. The sentences of a merge the read cannot judge stand here too, since
+// reads. A commit that Owlery owes the work item, and that git refuses, is
+// said here as the person's hold, whichever commit it is (`RefusedCommit`). The sentences of a merge the read cannot judge stand here too, since
 // the branch, its records or the route the person chose are not where Owlery
 // reads them.
-import type { PullRequest } from "../shared/protocol-github";
-import type { WordOwed } from "../shared/protocol-work-item";
+import type { PullRequest, RecordHold } from "../shared/protocol-github";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
+import { COMMIT_LAPSES, waitingWords } from "./chain/says";
 import { type WatchedItem, mergeChosen } from "./pull-request-watch";
 import { THREADS } from "./record-at-commit";
 
@@ -53,9 +54,35 @@ export const CHAIN_WAIT_SAYS = "Owlery's merge of the pull request waits for the
 /** The sentence the lists carry while the person's change of the route waits for its commit and no try of that commit has failed, or a session holds it, which ends by itself. */
 export const ROUTE_WAIT_SAYS = "Owlery's merge of the pull request waits for the commit of your change of the work item's route. Owlery makes that commit itself, and then judges the merge.";
 
-/** The sentence the lists carry where the last try of that commit was refused, `why` being git's or Owlery's reason as the lists carry it (`WorkItem.routeOwed`), and what ends that. */
-export function routeRefusedSays(why: string): string {
-  return `Owlery's merge of the pull request waits for the commit of your change of the work item's route, which was not made: ${why.replace(/\.+$/u, "")}. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands, or merge the pull request on GitHub yourself.`;
+/** A commit that Owlery owes the work item, that the merge waits for, and whose last try was refused: `of` tells it from another such commit and holds nothing that differs at each try, `what` names it inside a sentence, `why` is git's or Owlery's reason as the lists carry it (`WordOwed.why`), and `lapses` stands where the head holds a cleared inspection that the commit takes from it, as one of the person's words does, which the merge waits for only then. */
+export interface RefusedCommit {
+  of: string;
+  what: string;
+  why: string;
+  lapses?: true;
+}
+
+/** The refused commit of the person's change of the route to `route`. */
+export const routeCommit = (route: string, why: string): RefusedCommit => ({ of: `route ${route}`, what: "your change of the work item's route", why });
+
+/**
+ * The refused commit of what `daemon-word.ts` commits, or null where the merge
+ * waits for nothing of it: of the branch's new name, `renamed`, without which
+ * the head holds no inspection of the work item; or of the person's words that
+ * the last read of the merge counted as waiting for a commit (`counted`) and
+ * that wait for one still (`words`), by the first of them. The merge waits for no
+ * commit of an answer to a question.
+ */
+export function wordsRefused(why: string, renamed: string | null, words: { reversed: readonly number[]; taken: readonly number[] }, counted: RecordHold | undefined): RefusedCommit | null {
+  if (renamed !== null) return { of: `branch ${renamed}`, what: `the branch's new name ${renamed} in its routing.md`, why };
+  const [reversed, marked] = [words.reversed.length === 0 ? 0 : (counted?.reversed ?? 0), words.taken.length === 0 ? 0 : (counted?.marked ?? 0)];
+  const what = waitingWords({ reversed, marked });
+  return what === null ? null : { of: reversed > 0 ? `decision ${String(words.reversed[0])}` : `step ${String(words.taken[0])}`, what, why, lapses: true };
+}
+
+/** The sentence the lists carry of such a commit, and what ends that. It offers no merge on GitHub in place of a word of the person's, which that merge would go out without. */
+export function commitRefusedSays({ what, why, lapses }: Omit<RefusedCommit, "of">): string {
+  return `Owlery's merge of the pull request waits for the commit of ${what}, which was not made: ${why.replace(/\.+$/u, "")}. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands${lapses === true ? `. ${COMMIT_LAPSES}` : ", or merge the pull request on GitHub yourself."}`;
 }
 
 /** The sentence the lists carry where the store holds none, as between the chain's pull request stage and the read after it, or once the person ended the hold on the work item's record. */
@@ -67,21 +94,25 @@ export const NEXT_READ_SAYS = "Owlery judges the merge of the pull request at it
  * merge of an open one and the work item's chain runs, or the change of its
  * route waits for its commit, it says that wait in `held` in place of the
  * stored sentence, and leaves `personHold` out, since the wait ends by itself
- * and the read after it judges the merge anew. The store keeps both. Two
- * states of such a change do not end by themselves. Where the worktree's
- * folder or the branch is gone, no commit is tried, and the stored hold that
- * says so stands. Where the last try was refused (`routeOwed`), the hold is
- * the person's, `route`, with the reason. Where the
- * store holds no sentence and no failed read either, it says that the next
- * read judges the merge.
+ * and the read after it judges the merge anew. The store keeps both. Where
+ * the last try of a commit the merge waits for was refused, `refused`, the
+ * hold is the person's, `commit`, with the reason, and a hold of the person's
+ * that the store holds goes before it: any, where a commit of their words or
+ * of the branch's new name was refused, since the merge was judged beside
+ * that, and under a change of the route `folder` and `branch` alone, where no
+ * commit is tried, since that change takes the place of what the rest was
+ * judged by. Where the store holds no sentence and no failed read either, it
+ * says that the next read judges the merge.
  */
-export function waitShown(shown: PullRequest | null, item: WatchedItem & { chain: { state: string } | null; routeChange: unknown }, routeOwed: WordOwed | null): PullRequest | null {
+export function waitShown(shown: PullRequest | null, item: WatchedItem & { chain: { state: string } | null; routeChange: unknown }, refused: RefusedCommit | null): PullRequest | null {
   if (shown?.state !== "open" || item.archivedAt !== null || !mergeChosen(item)) return shown;
   // The stored state turns with the lists that carry it, as the daemon's own set of the chains that run does not.
   const wait = mergeWait({ chainRuns: item.chain?.state === "running", routeChange: item.routeChange !== null, whyNoRun: null });
-  if (wait === "route" && (shown.personHold === "folder" || shown.personHold === "branch")) return shown;
-  if (wait === null) return shown.held == null && shown.failure === null && shown.rewriteFailure === undefined ? { ...shown, held: NEXT_READ_SAYS } : shown;
-  const { personHold: _, unreadSince: __, ...rest } = shown;
-  if (wait === "route" && routeOwed?.waits === "retry") return { ...rest, held: routeRefusedSays(routeOwed.why), personHold: "route", heldForPerson: true };
-  return { ...rest, held: wait === "chain" ? CHAIN_WAIT_SAYS : ROUTE_WAIT_SAYS };
+  const { personHold, unreadSince: _, ...rest } = shown;
+  if (wait === "chain") return { ...rest, held: CHAIN_WAIT_SAYS };
+  const before = wait === "route" ? personHold === "folder" || personHold === "branch" : personHold !== undefined;
+  if (before) return shown;
+  if (refused !== null) return { ...rest, held: commitRefusedSays(refused), personHold: "commit", refusedCommit: refused.of, heldForPerson: true };
+  if (wait === "route") return { ...rest, held: ROUTE_WAIT_SAYS };
+  return shown.held == null && shown.failure === null && shown.rewriteFailure === undefined ? { ...shown, held: NEXT_READ_SAYS } : shown;
 }

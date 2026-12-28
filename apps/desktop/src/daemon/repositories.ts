@@ -49,6 +49,8 @@ export interface StoredWorkItem {
   route: StoredRoute | null;
   /** The person's change of the route in the work item's view that no commit of its `routing.md` holds yet, with the grounds the person gave and the daemon's clock at the change, which `RepositoryStore#routeWritten` clears once a commit holds it; null where none waits, and in every store an earlier build wrote. */
   routeChange: RouteChange | null;
+  /** The hold of its merge the person was told of last, as `shared/merge-left.ts#mergeLeftNotifications` knows it again, whether the daemon or a window told it (`RepositoryStore#toldMerge`); absent where none was, and in a store an earlier build wrote. */
+  mergeTold?: string;
   /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. A work item that holds none takes one of its own where the daemon reads an open question of the batch in its record (`daemon-record.ts#RecordSubject`). It changes too where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or at the next daemon's start where its daemon ended during the stage (the constructor of `daemon-chain-start.ts#ChainStartSubject`). It changes at no other write. */
   request: number | null;
   /** The ports it holds (`worktree-ports.ts`): the block its creation chose, the daemon's start chose where it held none, or its restore chose where an archive removed its folder, kept until it leaves the store or an archive removes its folder (`daemon-archive.ts`); null where every block was held or had a port in use when the daemon chose, and while an archive's store holds its folder's work. */
@@ -175,6 +177,7 @@ function isStoredWorkItem(value: unknown): value is WrittenWorkItem {
     (value.route === undefined || value.route === null || isStoredRoute(value.route)) &&
     (value.request === undefined || value.request === null || isRequestId(value.request)) &&
     (value.routeChange === undefined || value.routeChange === null || isRouteChange(value.routeChange)) &&
+    (value.mergeTold === undefined || typeof value.mergeTold === "string") &&
     (value.ports === undefined || value.ports === null || isPorts(value.ports))
   );
 }
@@ -295,7 +298,7 @@ const FILE_FIELDS: Names<Stored> = { nextWorkItemId: true, nextRepositoryId: tru
 const REPOSITORY_FIELDS: Names<StoredRepository> & { paneChain: Gone } = { id: true, folder: true, name: true, icon: true, defaultBase: true, hidden: true, addedAt: true, groups: true, workItems: true, accountId: true, personMerges: true, hotfixPullRequests: true, hotfixMerges: true, settlesReleases: true, setupApproved: true, setupOwn: true, paneChain: "gone" };
 const SETUP_OWN_FIELDS: Known<StoredPersonSetup> = { command: true, patterns: true };
 const GROUP_FIELDS: Names<Group> = { id: true, name: true };
-const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, ports: true };
+const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, mergeTold: true, ports: true };
 /** The fields this build knows of each inner value, a value the store replaces whole. */
 const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, failedCopies: { path: true, why: true }, command: true, paneId: true, state: true, exitCode: true, failure: true, startedAt: true, endedAt: true, takenReady: true, unapproved: true, idleKeepOuts: true };
 const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged: Gone } } = {
@@ -329,6 +332,7 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
   releaseHold: true,
   personHold: true,
   unreadSince: true,
+  refusedCommit: true,
   heldForPerson: true,
   recordHold: { marked: true, reversed: true, apart: true },
   mergeState: { mergeable: true, status: true },
@@ -469,7 +473,7 @@ export class RepositoryStore {
         hidden,
         addedAt,
         groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at, ...(routeChange.refused === undefined ? {} : { refused: routeChange.refused }) } : null, ports: ports ? { first: ports.first, count: ports.count } : null })),
+        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, mergeTold, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at, ...(routeChange.refused === undefined ? {} : { refused: routeChange.refused }) } : null, ...(mergeTold === undefined ? {} : { mergeTold }), ports: ports ? { first: ports.first, count: ports.count } : null })),
         accountId: accountId ?? null,
         personMerges: personMerges ? [...personMerges] : null,
         ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
@@ -631,6 +635,14 @@ export class RepositoryStore {
     if (item?.routeChange?.at !== at || item.routeChange.refused === why) return;
     // Another object, since a value the file held is written back as it was (`unknown-fields.ts#UnknownFields.keepValue`).
     item.routeChange = { ...item.routeChange, refused: why };
+    this.write();
+  }
+
+  /** Keeps which hold of the work item's merge the person was told of last (`StoredWorkItem.mergeTold`), so a daemon that starts again knows it, and writes the store where it is another than before. */
+  toldMerge(id: number, hold: string): void {
+    const item = this.workItem(id)?.item;
+    if (item === undefined || item.mergeTold === hold) return;
+    item.mergeTold = hold;
     this.write();
   }
 
