@@ -12,6 +12,7 @@
 import { INSPECTION_CHECK, type PullRequest } from "../shared/protocol-github";
 import { type Release, releaseTag } from "../shared/protocol-release";
 import type { MergeMethod, MergeReads } from "./chain/pull-request";
+import { closingIssues } from "./closing-issues";
 import { joinedWithAnd } from "./daemon-text";
 import { changesStandSays } from "./merge-reviews";
 import { quietText } from "./quiet-text";
@@ -106,65 +107,6 @@ export function pullRequestTitle(version: string): string {
 }
 
 /**
- * A description with each fenced code block and each code span taken out:
- * a block runs from a line that opens with three or more backticks or tildes,
- * indented three spaces at most, to a line of the same character at least as
- * long with nothing after it, or to the text's end; a span runs from a run of
- * backticks that no backslash precedes to the next run of the same length in
- * the same block, as GitHub reads a span inside one block: a block ends at a
- * blank line, at a line a fence left, before a line indented three spaces at
- * most that opens a list item, a heading, a thematic break or a setext
- * heading's underline of three marks or more, before the first line of a
- * block quote, and after a heading. A backtick that opens no span is a mark
- * of the text. Each part taken out leaves a space, so the words on its two
- * sides stay apart.
- */
-export function outsideCode(description: string): string {
-  // A line that opens a block of its own (CommonMark): a list item, an ATX heading, and a thematic break or a setext heading's underline. A block quote opens at its first `>` line.
-  const opensBlock = /^ {0,3}(?:[-+*](?:[ \t]|$)|[0-9]{1,9}[.)](?:[ \t]|$)|#{1,6}(?:[ \t]|$)|(?:[-*_=][ \t]*){3,}$)/u;
-  const heading = /^ {0,3}#{1,6}(?:[ \t]|$)/u;
-  const quote = /^ {0,3}>/u;
-  const kept: string[] = [];
-  let fence: string | null = null;
-  for (const line of description.split("\n")) {
-    const run = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
-    if (fence === null) {
-      // A line that opens a block ends the block before it, so a blank line stands before it here, and after a heading, which is one line long. A fence's line opens none of these.
-      if (opensBlock.test(line) || (quote.test(line) && !quote.test(kept.at(-1) ?? ""))) kept.push("");
-      kept.push(run === undefined ? line : " ");
-      if (heading.test(line)) kept.push("");
-      if (run !== undefined) fence = run;
-    } else if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && line.trim() === run) fence = null;
-  }
-  return kept
-    .join("\n")
-    .split(/\n[ \t]*\n/u)
-    .map((block) => block.replace(/(?<![`\\])(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu, " "))
-    .join("\n\n");
-}
-
-/**
- * The issues a description closes, ascending and once each, as GitHub reads
- * a closing keyword (`frame/design.md` G7): `close`, `closes`, `closed`,
- * `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, in any case,
- * not part of a longer word, followed by a colon or a space and then `#<number>`
- * or `<owner>/<repository>#<number>` where that names `repository`, as
- * `<owner>/<repository>`, whatever its case, outside a fenced code block and
- * a code span (`outsideCode`), where GitHub reads no keyword. It reads no
- * other Markdown, so a keyword in an indented code block or an HTML comment
- * counts here.
- */
-export function closingIssues(description: string, repository: string): number[] {
-  const own = repository.toLowerCase();
-  const found = new Set<number>();
-  for (const match of outsideCode(description).matchAll(/(?<![\p{L}\p{N}_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?::[ \t]*|[ \t]+)(?:([\p{L}\p{N}_.-]+\/[\p{L}\p{N}_.-]+))?#([1-9][0-9]*)(?![\p{L}\p{N}_])/giu)) {
-    const [, named, number] = match as unknown as [string, string | undefined, string];
-    if (named === undefined || named.toLowerCase() === own) found.add(Number(number));
-  }
-  return [...found].sort((a, b) => a - b);
-}
-
-/**
  * A text as a code span of Markdown: fenced by one more backtick than the
  * longest run of backticks it holds, with a space inside each fence where it
  * begins or ends with a backtick, so GitHub reads no keyword and no reference
@@ -189,7 +131,7 @@ export function codeSpan(text: string): string {
  * merged, the title as a code span (`codeSpan`), so a title that holds a
  * closing keyword before a reference closes no issue, and, where there is
  * one, the heading `## Issues it closes` and a line `Closes #<number>` for
- * each issue those pull requests' descriptions close (`closingIssues`). The
+ * each issue those pull requests' descriptions close (`closing-issues.ts#closingIssues`). The
  * heading of the list stands only where a pull request is given.
  */
 export function pullRequestBody(release: Pick<Release, "version" | "branch" | "defaultBranch">, repository: string, merged: readonly Pick<MergedPullRequest, "number" | "title" | "body">[], number: string | null = null): string {

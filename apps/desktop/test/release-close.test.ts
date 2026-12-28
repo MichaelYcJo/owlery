@@ -2,11 +2,12 @@
 // The decisions of a release's close that read no git, no `gh` and no store
 // (`src/daemon/release-close.ts`, #1107, `frame/design.md` A1 to A4, H3 and
 // H4): whether a close is owed and what holds it, the version files among it
-// (#1698's `frame/design.md` H5, C1 and C2), the keywords that close an
-// issue, the release's pull request and its tag.
+// (#1698's `frame/design.md` H5, C1 and C2), the release's pull request and its
+// tag.
 import { describe, expect, it } from "vitest";
 import type { MergeReads } from "../src/daemon/chain/pull-request";
-import { type CloseFacts, type ClosePullRequest, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, closingIssues, codeSpan, pullRequestBody, releaseTagOf } from "../src/daemon/release-close";
+import { closingIssues } from "../src/daemon/closing-issues";
+import { type CloseFacts, type ClosePullRequest, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, codeSpan, pullRequestBody, releaseTagOf } from "../src/daemon/release-close";
 import { NUMBER_SAYS } from "../src/daemon/release-number";
 import { type VersionOwed, stopsSays } from "../src/daemon/version-files";
 
@@ -86,62 +87,6 @@ describe("whether a release's close is owed", () => {
     // The settle's directories are said first, since its sentence names what the settle removes.
     expect(closeOwed({ ...SETTLED, version: MOVES, unsettled: [{ directory: "agentory/threads/1-a", why: null }] })).toEqual(closeOwed({ ...SETTLED, unsettled: [{ directory: "agentory/threads/1-a", why: null }] }));
     expect(closeOwed({ ...SETTLED, version: { is: "none" } })).toEqual({ owed: true });
-  });
-});
-
-describe("the issues a description closes", () => {
-  it("reads each keyword GitHub names, in any case and with a colon, before #<number>, and each issue once, ascending", () => {
-    const text = ["Close #1", "closes #2", "CLOSED #3", "Fix #4", "fixes: #5", "Fixed #6", "RESOLVE #7", "Resolves #8", "resolved:  #9", "Closes #2", "closes #1"].join("\n");
-    expect(closingIssues(text, "owner/project")).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(closingIssues("Closes #30\nFixes #4\ncloses #200", "owner/project")).toEqual([4, 30, 200]);
-  });
-
-  it("reads an issue of another repository as none, and one of this repository named in full, whatever its case", () => {
-    expect(closingIssues("Closes other/place#5, closes Owner/Project#6, fixes owner/project#7 and resolves owner/project-two#8", "owner/project")).toEqual([6, 7]);
-  });
-
-  it("reads no keyword inside a code span or a fenced code block, as GitHub reads none there, and reads one after either", () => {
-    const quoted = "The pull request carries `Closes #73` where each item is met, and ``fixes `#74` `` too.";
-    expect(closingIssues(quoted, "owner/project")).toEqual([]);
-    const fenced = ["Before.", "```text", "Closes #75", "~~~", "fixes #76", "````", "Closes #77", "~~~", "fixes #78", "~~~~", "Resolves #79"].join("\n");
-    expect(closingIssues(fenced, "owner/project")).toEqual([77, 79]);
-    expect(closingIssues("```\nCloses #80", "owner/project")).toEqual([]);
-    expect(closingIssues(["````", "```", "Closes #83", "````", "Fixes #84"].join("\n"), "owner/project")).toEqual([84]);
-    expect(closingIssues(["```", "```js", "Closes #85", "```", "```closes #86", "```"].join("\n"), "owner/project")).toEqual([]);
-    expect(closingIssues("``closes #88 `x``", "owner/project")).toEqual([]);
-    expect(closingIssues("`a`closes #81 and `b`\nFixes #82", "owner/project")).toEqual([81, 82]);
-    expect(closingIssues("The `long\nCloses #89` span of one paragraph.", "owner/project")).toEqual([]);
-    expect(closingIssues("A `span`, then Closes\n\n#90 across a paragraph's end.", "owner/project")).toEqual([]);
-  });
-
-  it("reads a keyword after a backtick that opens no code span: one no run of its length closes in its own block, or one after a backslash, as GitHub reads a span inside one block (round 1's finding 2)", () => {
-    expect(closingIssues("Press the ` key to open it.\n\nCloses #5\n\nThe `config` file.", "owner/project")).toEqual([5]);
-    expect(closingIssues("A literal \\` mark.\n\nFixes #6 and the `x` path.", "owner/project")).toEqual([6]);
-    expect(closingIssues("A literal \\` mark, then Fixes #8 and the `x` path.", "owner/project")).toEqual([8]);
-    expect(closingIssues("Press ` here.\n```\ncode\n```\nCloses #7 and `x`.", "owner/project")).toEqual([7]);
-  });
-
-  it.each([
-    { block: "a list item after a list item", description: "- Press the ` key\n- Closes #5\n- The `config` file.", closes: [5] },
-    { block: "the line after a heading", description: "## The ` key\nCloses #6 and the `x` path.", closes: [6] },
-    { block: "a list item after a paragraph", description: "A ` mark in a paragraph\n- Fixes #7 and the `x` path.", closes: [7] },
-    { block: "an ordered list item", description: "A ` mark\n1. Fixes #8 and the `x` path.", closes: [8] },
-    { block: "a heading after a paragraph", description: "A ` mark\n## Fixes #14 and the `x` path.", closes: [14] },
-    { block: "the line after a thematic break", description: "A ` mark\n***\nFixes #9 and the `x` path.", closes: [9] },
-    { block: "the line after a setext heading's underline", description: "A ` mark\n===\nFixes #10 and the `x` path.", closes: [10] },
-    { block: "a block quote's first line", description: "A ` mark\n> Fixes #11 and the `x` path.", closes: [11] },
-  ])("reads a keyword in $block after a backtick that opens no code span in the block before it, which that line ends with no blank line, as GitHub reads a span inside one block (round 2's finding 1)", ({ description, closes }) => {
-    expect(closingIssues(description, "owner/project")).toEqual(closes);
-  });
-
-  it("reads no keyword inside a code span that runs across the lines of one block quote, whose later lines open no block of their own", () => {
-    expect(closingIssues("> The `long\n> Closes #13` span of one quote.", "owner/project")).toEqual([]);
-  });
-
-  it("reads no keyword that is part of a longer word, none without a number after it, and the first reference alone of a list", () => {
-    expect(closingIssues("The prefix #3, disclose #4 and closes the gap, then enclosed #5, fixes #", "owner/project")).toEqual([]);
-    expect(closingIssues("Part of #10. Closes #11, #12", "owner/project")).toEqual([11]);
-    expect(closingIssues("Closes #0 and fixes #7a", "owner/project")).toEqual([]);
   });
 });
 

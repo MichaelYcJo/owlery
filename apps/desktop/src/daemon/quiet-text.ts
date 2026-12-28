@@ -11,6 +11,11 @@
 // text is possible, and a stretch that is not certain is written in: at worst
 // a person sees the span, and no issue closes.
 //
+// `closing-issues.ts` reads what a description closes from the same places
+// (`placesOf`) and takes a doubt the other way: it counts what is certainly
+// prose alone. So a doubt has a place of its own, `UNSURE`, which each of the
+// two reads as it needs.
+//
 // The CommonMark parser of the package `commonmark` says which lines are a
 // paragraph, a fence, lines indented as code or HTML. It gives no place of
 // what stands inside a line, so `scan` reads a paragraph's code spans, tags
@@ -35,16 +40,18 @@ const REDIRECT = "redirect.github.com";
 /** The longest run of list and quote marks and indentation in front of a line whose text is read for code: the parser's time grows with the depth of its lists times its lines. */
 const MARKS = 100;
 
-/** What a character of the text stands in, as far as a reference beside it is concerned. */
-const PROSE = 0;
+/** What a character of the text stands in, as far as a reference beside it is concerned. This one is certain prose, where GitHub reads a reference. */
+export const PROSE = 0;
 /** Certain code, or an image's words, where GitHub reads nothing. */
 const KEPT = 1;
 /** A link's target or a tag, where only the address of an issue is live. */
-const TARGET = 2;
+export const TARGET = 2;
 /** The same where it may as well be prose. */
 const UNSURE_TARGET = 3;
 /** An address between `<` and `>`. */
 const AUTOLINK = 4;
+/** Prose, code or nothing GitHub draws, by the reading: a code span over a line's end, a comment, what `scan` is not certain of. */
+const UNSURE = 5;
 
 /** An escape or an entity of Markdown that stands for one character. */
 const ESCAPED = /\\([!-/:-@[-`{-~])|&(?:#([0-9]{1,7})|#x([0-9a-f]{1,6})|(num|commat|sol|colon|period|lowbar));/giu;
@@ -60,6 +67,21 @@ const NAMED: Readonly<Record<string, string>> = { num: "#", commat: "@", sol: "/
  */
 const SIGN = /(?<scheme>(?:https?|ftp):)(?=\/\/)|(?<www>w)(?=ww\.)|\/\/(?<host>[^/@#]+)(?=\/)|(?<address>\/(?:issues|pull|discussions)\/)(?=[0-9])|#(?=[0-9])|(?<![a-z0-9])(?:GH-(?=[0-9])|@(?=[a-z0-9]))/giu;
 
+const REPOSITORY = "[\\p{L}\\p{N}_.-]+/[\\p{L}\\p{N}_.-]+";
+/** An issue's number. GitHub has none that begins with a zero. */
+const NUMBER = "[1-9][0-9]{0,9}";
+/**
+ * A closing word, a colon or blanks, and the reference GitHub reads after it:
+ * `#12` or `owner/name#12`, whose repository is `named`, `GH-12`, or an
+ * issue's address on `github.com`, whose repository is `of` and which may be a
+ * link's target behind `link`, the link's words in their brackets. No end of a
+ * line stands inside one.
+ */
+export const CLOSING = new RegExp(
+  `(?<![\\p{L}\\p{N}_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?::[ \\t]*|[ \\t]+)(?:(?:(?<named>${REPOSITORY})?#|GH-)(?<number>${NUMBER})(?![\\p{L}\\p{N}_])|(?<link>\\[[^[\\]\\n]*\\]\\()?https://github\\.com/(?<of>${REPOSITORY})/issues/(?<issue>${NUMBER})(?![\\p{L}\\p{N}_/?#-]))`,
+  "giu",
+);
+
 /** What `scan` stops at: an escape, a run of backticks, what opens a tag, a bracket, an address, a cell's or a line's end. */
 const STOP = /\\[^\n]|`+|<|!?\[|\]|:\/\/|www\.|\||\n/giu;
 /** The rest of a bare address, as GitHub's renderer takes it. */
@@ -68,7 +90,8 @@ const LINK_TARGET = /\]\(\s*(?:<(?:[^<>\n\\]|\\.)*>|(?:[^\s()<\\]|\\.)(?:[^\s()\
 const ANGLED = /<[a-z][a-z0-9.+-]{1,31}:[^<>\s]*>/iuy;
 const TAG = "<(?:[a-z][a-z0-9-]*(?:\\s+[a-z_:][\\w.:-]*(?:\\s*=\\s*(?:[^\\s\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*\\s*/?|/[a-z][a-z0-9-]*\\s*)>";
 const TAG_HERE = new RegExp(TAG, "iuy");
-const TAGS = new RegExp(TAG, "giu");
+/** What a block of HTML is read for: its tags, and what opens a comment. */
+const HTML = new RegExp(`<!--|${TAG}`, "giu");
 /** A line that says what the words between brackets link to. One with a `^` is a footnote. */
 const DEFINITION = /^\[(?!\^)(?=[^\]]*[^\s\]])(?:[^[\]\\]|\\.)+\]:[ \t]*(?:<[^<>]*>|[^\s<]\S*)(?:[ \t]+(?:"[^"\\]*"|'[^'\\]*'|\([^()\\]*\)))?[ \t]*$/u;
 /** The line under a table's head. */
@@ -121,23 +144,35 @@ function here(pattern: RegExp, text: string, from: number): string | null {
   return pattern.exec(text)?.[0] ?? null;
 }
 
+/** What one reading of a text gathers: the place of each character, the stretches that are in doubt whatever stands in them, and each tag and comment, by where it stands. */
+interface Reading {
+  places: Uint8Array;
+  doubts: { from: number; to: number }[];
+  tags: { from: number; tag: string; to: number }[];
+}
+
 /**
  * Writes into `places` what each character of one paragraph or heading, the
  * text from `from` to `to`, stands in. `sure` is false where nothing in it is
  * certain. A code span, a tag or a target that crosses the end of a line, or
  * of a cell where the paragraph may be a table, is not certain, and nor is any
  * code below it, since another reading ends it there and pairs the backticks
- * that follow another way.
+ * that follow another way. The prose below it is certain where the paragraph
+ * can be no table, since a line's end alone parts no code span.
  */
-function scan(text: string, from: number, to: number, places: Uint8Array, sure: boolean): void {
+function scan(text: string, from: number, to: number, { places, doubts, tags }: Reading, sure: boolean): void {
   const own = text.slice(from, to);
   const table = DELIMITERS.test(own);
   const defines = text.includes("]:");
   const lineEnd = ahead(own, "\n");
   const tagEnd = ahead(own, ">");
+  const commentEnd = ahead(own, "-->");
   // A bar behind a backslash ends no cell.
   const crosses = (start: number, end: number): boolean => (table ? /\n|(?<!\\)\|/u : /\n/u).test(own.slice(start, end));
   const paint = (start: number, end: number, place: number): void => void places.fill(place, from + start, from + end);
+  const doubt = (start: number, end: number): void => void doubts.push({ from: from + start, to: from + end });
+  // A footnote nothing points to is not drawn.
+  if (!sure || FOOTNOTE.test(own)) doubt(0, own.length);
   let at = 0;
   // The definitions a paragraph opens with.
   while (at < own.length) {
@@ -145,6 +180,7 @@ function scan(text: string, from: number, to: number, places: Uint8Array, sure: 
     const marks = containerOf(line).length;
     if (!DEFINITION.test(line.slice(marks).trimEnd())) break;
     paint(at + line.indexOf("]:", marks) + 2, at + line.length, sure ? TARGET : UNSURE_TARGET);
+    doubt(at, at + line.length);
     at += line.length + 1;
   }
   // Where each run of backticks stands, by its length, the first at the end of its list.
@@ -172,25 +208,39 @@ function scan(text: string, from: number, to: number, places: Uint8Array, sure: 
       const end = same.at(-1);
       if (end === undefined) continue;
       at = end + stop.length;
-      if (crosses(start, end)) sure = false;
-      else if (sure && own[start - 1] !== "$") paint(start, at, KEPT);
+      if (!crosses(start, end) && sure && own[start - 1] !== "$") {
+        paint(start, at, KEPT);
+        continue;
+      }
+      const crossed = crosses(start, end);
+      if (crossed) sure = false;
+      doubt(start, crossed && table ? own.length : at);
     } else if (stop === "\n" || stop === "|") {
       if (stop === "|" && !table) continue;
       brackets = [];
       holding = 0;
       // A row that opens HTML ends the table, and the backticks below it are text.
-      if (stop === "\n" && table && /^[ \t>]*</u.test(own.slice(at, at + MARKS))) sure = false;
+      if (stop === "\n" && table && /^[ \t>]*</u.test(own.slice(at, at + MARKS))) {
+        sure = false;
+        doubt(at, own.length);
+      }
     } else if (stop === "<") {
       const angled = here(ANGLED, own, start);
       const tag = angled ?? here(TAG_HERE, own, start);
       if (tag === null) {
+        const comment = own.startsWith("<!--", start) && commentEnd(start + 4) < own.length;
         // A comment, a declaration, or a tag whose end is on a line below, behind a quote's mark.
-        if (/^<[!?]/u.test(own.slice(start, start + 2)) || (/^<\/?[a-z]/iu.test(own.slice(start, start + 3)) && lineEnd(start) < tagEnd(start))) sure = false;
+        if (!/^<[!?]/u.test(own.slice(start, start + 2)) && !(/^<\/?[a-z]/iu.test(own.slice(start, start + 3)) && lineEnd(start) < tagEnd(start))) continue;
+        sure = false;
+        if (comment) at = commentEnd(start + 4) + 3;
+        doubt(start, comment && !(table && crosses(start, at)) ? at : own.length);
         continue;
       }
       at = start + tag.length;
       const crossed = crosses(start, at);
       if (crossed) sure = false;
+      if (crossed && table) doubt(start, own.length);
+      if (angled === null) tags.push({ from: from + start, tag, to: from + at });
       paint(start, at, angled !== null && !crossed ? AUTOLINK : sure ? TARGET : UNSURE_TARGET);
     } else if (stop.endsWith("[")) brackets.push({ from: start, image: stop.startsWith("!") });
     else if (stop === "]") {
@@ -200,6 +250,8 @@ function scan(text: string, from: number, to: number, places: Uint8Array, sure: 
       const target = here(LINK_TARGET, own, start);
       // No link holds another, so the brackets around one open none.
       if (bracket?.image !== true && (defines || own[at] === "(")) holding = brackets.length;
+      // GitHub reads no reference in a link's words.
+      if (bracket !== undefined && (defines || own[at] === "(")) doubt(bracket.from + 1, start);
       if (target === null) continue;
       at = start + target.length;
       const links = open && sure && !crosses(start, at);
@@ -207,7 +259,10 @@ function scan(text: string, from: number, to: number, places: Uint8Array, sure: 
       if (links && bracket.image) paint(bracket.from, start, KEPT);
     } else if (!stop.startsWith("\\") && start >= addressed) {
       const address = here(BARE, own, at) ?? "";
-      if (address.includes("`")) sure = false;
+      if (address.includes("`")) {
+        sure = false;
+        doubt(start, own.length);
+      }
       addressed = at + address.length;
     }
   }
@@ -219,25 +274,79 @@ function isCode(node: Node): boolean {
   return last - first > (node.literal ?? "").split("\n").length - 1 && (node.info ?? "").trim().split(/\s/u, 1)[0]?.toLowerCase() !== "math";
 }
 
-/** What each character of a text stands in. */
-function placesOf(text: string): Uint8Array {
-  const places = new Uint8Array(text.length + 1);
-  const starts = [0, ...[...text.matchAll(/\r\n|\r|\n/gu)].map((end) => end.index + end[0].length)];
-  if (starts.some((start) => containerOf(text.slice(start, start + MARKS + 1)).length > MARKS)) {
-    scan(text, 0, text.length, places, false);
-    return places;
+/** The stretches of a text that stand in a `<code>` or a `<pre>` of its HTML, where GitHub reads no reference, each to the tag that ends it, or to the text's end. A tag inside a comment is none. */
+function inCode(tags: Reading["tags"], end: number): Reading["doubts"] {
+  const found: Reading["doubts"] = [];
+  const open = new Map<string, { from: number; depth: number }>();
+  let commented = 0;
+  for (const { from, tag, to } of tags) {
+    if (from < commented) continue;
+    if (tag.startsWith("<!")) commented = to;
+    const [, closes, name = ""] = /^<(\/?)(code|pre)(?=[\s/>])/iu.exec(tag) ?? [];
+    if (closes === undefined) continue;
+    const element = open.get(name.toLowerCase());
+    if (closes === "") open.set(name.toLowerCase(), { from: element?.from ?? from, depth: (element?.depth ?? 0) + 1 });
+    else if (element !== undefined && element.depth > 1) element.depth -= 1;
+    else if (element !== undefined) {
+      found.push({ from: element.from, to: from });
+      open.delete(name.toLowerCase());
+    }
   }
-  const parser = new Parser();
-  parser.inlineParser = { parse: () => undefined, parseReference: () => 0 };
-  const walker = parser.parse(text).walker();
-  for (let event = walker.next(); event !== null; event = walker.next()) {
-    const { node } = event;
-    if (!event.entering) continue;
-    const from = starts[node.sourcepos[0][0] - 1] ?? 0;
-    const to = starts[node.sourcepos[1][0]] ?? text.length;
-    if (node.type === "paragraph" || node.type === "heading") scan(text, from, to, places, true);
-    else if (node.type === "html_block") for (const { index, 0: tag } of text.slice(from, to).matchAll(TAGS)) places.fill(TARGET, from + index, from + index + tag.length);
-    else if (node.type === "code_block" && (node._isFenced ? isCode(node) : !FOOTNOTE.test(text))) places.fill(KEPT, from, to);
+  return [...found, ...[...open.values()].map(({ from }) => ({ from, to: end }))];
+}
+
+/**
+ * What each character of a text stands in, in time that grows with the text's
+ * length: `PROSE` and `KEPT` where the text has no other reading, and
+ * `UNSURE` for what may be either.
+ */
+export function placesOf(text: string): Uint8Array {
+  const reading: Reading = { places: new Uint8Array(text.length + 1), doubts: [], tags: [] };
+  const { places, doubts, tags } = reading;
+  const starts = [0, ...[...text.matchAll(/\r\n|\r|\n/gu)].map((end) => end.index + end[0].length)];
+  if (starts.some((start) => containerOf(text.slice(start, start + MARKS + 1)).length > MARKS)) scan(text, 0, text.length, reading, false);
+  else {
+    const commentEnd = ahead(text, "-->");
+    const parser = new Parser();
+    parser.inlineParser = { parse: () => undefined, parseReference: () => 0 };
+    const walker = parser.parse(text).walker();
+    for (let event = walker.next(); event !== null; event = walker.next()) {
+      const { node } = event;
+      if (!event.entering) continue;
+      const from = starts[node.sourcepos[0][0] - 1] ?? 0;
+      const to = starts[node.sourcepos[1][0]] ?? text.length;
+      if (node.type === "paragraph" || node.type === "heading") scan(text, from, to, reading, true);
+      else if (node.type === "html_block") {
+        // A script, `<pre>` and what opens with `<?` or `<!`, but for a comment.
+        if ([1, 3, 4, 5].includes(node._htmlBlockType ?? 0)) doubts.push({ from, to });
+        for (const { index, 0: tag } of text.slice(from, to).matchAll(HTML)) {
+          const start = from + index;
+          if (tag === "<!--") {
+            // The HTML ends at an empty line, and the comment does not.
+            const end = Math.min(commentEnd(start + 4) + 3, text.length);
+            doubts.push({ from: start, to: end });
+            tags.push({ from: start, tag, to: end });
+          } else {
+            places.fill(TARGET, start, start + tag.length);
+            tags.push({ from: start, tag, to: start + tag.length });
+          }
+        }
+      } else if (node.type === "code_block") {
+        if (node._isFenced ? isCode(node) : !FOOTNOTE.test(text)) places.fill(KEPT, from, to);
+        else doubts.push({ from, to });
+      }
+    }
+  }
+  // How many of the doubts open and end at each character, so that many that overlap cost no more than one.
+  const turns = new Int32Array(text.length + 1);
+  for (const { from, to } of [...doubts, ...inCode(tags, text.length)]) {
+    turns[from] = (turns[from] ?? 0) + 1;
+    turns[to] = (turns[to] ?? 0) - 1;
+  }
+  let depth = 0;
+  for (const [index, turn] of turns.entries()) {
+    depth += turn;
+    if (depth > 0 && places[index] === PROSE) places[index] = UNSURE;
   }
   return places;
 }
