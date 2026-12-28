@@ -51,12 +51,21 @@ answerer: the broad run: the files run in their place stand in the close blocks 
 state: open
 ```
 
+```aicd
+unverified: 8
+item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 4
+answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-4.md
+state: open
+```
+
 ## Not done
 
 - **An open pull request whose head never held a cleared inspection, with nothing at work.** Its line reads finished, with the sentence that no inspection is cleared at the head. A pane or a chain still ends it. `frame/design.md` *Cases left out* gives the route that takes no inspection to #2064.
 - **A release's close that has opened no pull request yet.** Its sentence stands in the dialog "Open a release" as before. No merge of the release has stopped there, and each work item says its own hold, so nothing is owed.
 - **A hold that begins after the daemon ended.** The daemon that starts again tells nobody of what its first whole read finds, as with every notification, and the line waits. Where that read fails and a later one finds the hold, it is told. #2049 holds the daemon's life where work waits.
-- **A hold that ended and comes back is told once, across the daemon's starts too.** The store keeps the last hold a work item was told of. So a draft marked ready and made a draft again brings the line back with no second notification, unless the person was told of another hold between the two. Before this pass a daemon that started again could tell of it once more.
+- **A hold that ended and comes back is told once, across the daemon's starts too.** The store keeps the last hold found of a work item. So a draft marked ready and made a draft again brings the line back with no second notification, unless another hold was found between the two. Before this pass a daemon that started again could tell of it once more.
+- **A hold can be kept as told that nobody was told of.** The store takes a hold as it is found. One found with no window connected before the daemon's first whole read ended, or whose notice still waited to go when the daemon closed, raises no notification in a later daemon either. The line waits throughout. It is finding 3 of round 4, and phase 5 takes it (#2016).
+- **A refused commit of the branch's new name, or of a change of the route, offers the merge on GitHub while a reversal or a mark of the person's is in no commit.** The sentence under the pull request names the name or the route alone, and a merge on GitHub would go out without that word. The work item's view says beside it where the commit of that word failed. For the name it is finding 2 of round 4, and phase 5 takes both (#2016).
 - **Why a commit of a mark, a reversal or the branch's new name was refused is kept in memory.** A daemon that starts says that the commit waits, and calls the person once its own first try is refused. A change of the route keeps its reason in the store.
 - **A body that Owlery cannot rewrite for an hour tells nobody.** The pull request says why in its own field, as before. H7 counts the reads that judge a merge, and a rewrite that fails is no such read.
 - **A stage of the chain that git fails to read can still read as a lapsed inspection.** Git's failure at `inspection.md` itself now fails the read of the merge. A name of a commit that git does not resolve while the record's other files are read still gives a lapsed inspection for that read, as before this work, and the next read puts it right.
