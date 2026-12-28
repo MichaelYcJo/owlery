@@ -49,9 +49,11 @@ describe("the step a question nothing ruled on owes", () => {
     expect([owed(text).length, owed(first)]).toEqual([11, [1, 4, 5, 6, 7, 8, 9, 10]]);
   });
 
-  it("ends the question once the person took it, and not while it is left", () => {
+  it("ends the question once the person took it, and not while it is left, and another's step in its place ends nothing", () => {
     const told = withUnruledSteps(ASKED, MERGED);
     expect([told, withStepTaken(told, 2)].map((text) => unruledQuestions(readDecisionRecord(text)).length)).toEqual([1, 0]);
+    const another = withStepTaken(withStep(ASKED, { does: STEP, how: "Read it.", grounds: stageRulingGrounds(1, "It asks."), by: "crafter" }), 2);
+    expect(unruledQuestions(readDecisionRecord(another)).length).toBe(1);
   });
 
   it("gives the question's options and default, and says what decides it now and what ends the step, by where the work item stands", () => {
