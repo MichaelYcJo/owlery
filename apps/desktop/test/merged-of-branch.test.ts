@@ -356,6 +356,8 @@ describe("the look's question among a repository's newest merged pull requests (
     on.view([on.routed, on.at], B);
     expect(await on.ask(), "the commits alone").toBe(url(5));
     // The merge commit of a rebase is the last commit alone, which changes no record here.
+    // How the person has `-m` show a merge changes no reading.
+    git(on.repo, "config", "log.diffMerges", "off");
     on.view([A], on.merge);
     expect(await on.ask(), "the merge commit alone").toBe(by === "rebase" ? null : url(5));
     on.view([A], B);
