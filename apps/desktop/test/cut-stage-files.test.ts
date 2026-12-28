@@ -346,6 +346,10 @@ describe("telling what a cut stage left (#2031)", () => {
       if (away) write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "Ship it all.", grounds: "It says so.", by: "orchestrator" }));
       expect(await on.merge()).toContain(`and could not now: ${WHY}.`);
       expect([head(on.repo), on.decided(), readKept(on.runDir, 1).is]).toEqual([at, [away ? "Ship it all." : "Ship it."], "kept"]);
+      // Owlery's own text put back into the worktree is no such text, and a merge has it committed.
+      if (away) continue;
+      write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "The person's.", grounds: "A word.", by: "person" }));
+      expect([await on.merge(), readDecisionRecord(git(on.repo, "show", `HEAD:${DECISIONS}`)).decisions.map(({ decided }) => decided)]).toEqual([expect.stringMatching(/^Owlery recorded what a stage whose commit still waits/u), ["The person's."]]);
     }
   });
 

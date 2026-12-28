@@ -226,6 +226,15 @@ describe("a worktree that holds a record as the session committed it when the ke
     expect([on.recorded().decisions.map(({ decided }) => decided), git(on.repo, "show", `HEAD:${ROUTING}`), entryAt(on.repo, "HEAD", INSPECTION), status(on.repo)]).toEqual([["Start from main.", ENV.decided], "# Routing\n", null, []]);
   });
 
+  it("gets the stage's own text of a record the stage writes, which the stage wrote over a change of the person's that the head is not given", async () => {
+    const [before, after] = [OPEN, CLOSED].map((text) => `${text}\nA note of the person's.\n`) as [string, string];
+    const on = forged();
+    writeKept(on.runDir, 1, { ...on.kept, texts: on.kept.texts.map((text) => (text.path === ROUND ? { ...text, before, after } : text)) });
+    git(on.repo, "checkout", "--quiet", "HEAD", "--", ROUND);
+    expect(await on.finish()).toBe(true);
+    expect([git(on.repo, "show", `HEAD:${ROUND}`), entryAt(on.repo, "HEAD", INSPECTION), status(on.repo)]).toEqual([after, null, []]);
+  });
+
   it("keeps a change the person made since in the one it stands in", async () => {
     const on = back();
     write(on.repo, INSPECTION, "Verdict: cleared\nBy the person.\n");
