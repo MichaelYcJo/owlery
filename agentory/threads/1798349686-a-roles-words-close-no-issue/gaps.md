@@ -7,7 +7,7 @@ unverified: 1
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 1's change
 answerer: the broad run: phase 1 ran the test files its record names, and the typecheck of the desktop app
 state: closed
-closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those the gate record of #2151 names as skipped whole, which measurement and other hosts' runs take
+closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ```aicd
@@ -15,7 +15,7 @@ unverified: 2
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 2's change
 answerer: the broad run: phase 2 ran the test files its record names, and the typecheck of the desktop app
 state: closed
-closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those the gate record of #2151 names as skipped whole, which measurement and other hosts' runs take
+closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ```aicd
@@ -23,7 +23,7 @@ unverified: 3
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 4's change
 answerer: the broad run: phase 4 ran the test files its record names, and the typecheck of the desktop app
 state: closed
-closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those the gate record of #2151 names as skipped whole, which measurement and other hosts' runs take
+closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ```aicd
