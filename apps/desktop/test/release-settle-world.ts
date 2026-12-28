@@ -80,7 +80,9 @@ export function write(repo: string, path: string, text: string): void {
  * commit alone, no workflow run, how many commits of a base the head lacks on
  * the remote, and the reviews of a pull request from `reviews`, or none; and
  * `pr merge`, which fails with the words `refuse-<number>` holds where it
- * stands, takes the merge and makes none where `accept-<number>` stands, as
+ * stands, takes the merge while the pull request is closed under it where
+ * `closes-<number>` stands, takes the merge and makes none where
+ * `accept-<number>` stands, as
  * GitHub does where it queues a merge, whose queue then has the pull request
  * until `let-go` stands, refuses a head that is not the tip of the pull request's branch,
  * and otherwise makes the merge commit on the remote's base as GitHub's merge
@@ -164,7 +166,7 @@ export function settleGh(folder: string, remote: string): void {
       '    */compare/*) p=${2#*/compare/}; printf \'{"behind_by":%s}\\n\' "$(git -C "$R" rev-list --count "${p##*...}..refs/heads/${p%...*}")" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
-      '  merge) n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/accept-$n" ] || exit 0',
+      '  merge) n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; if [ -e "$d/closes-$n" ]; then touch "$d/closed-$n"; exit 0; fi; [ ! -e "$d/accept-$n" ] || exit 0',
       '    h=$(cat "$d/branch-$n"); b=$(cat "$d/base-$n" 2>/dev/null || echo main); tip=$(git -C "$R" rev-parse "refs/heads/$h"); bt=$(git -C "$R" rev-parse "refs/heads/$b")',
       '    if [ "$6" != "$tip" ]; then echo "GraphQL: Head branch was modified. Review and try the merge again." >&2; exit 1; fi',
       '    m=$(git -C "$R" commit-tree "$tip^{tree}" -p "$bt" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref "refs/heads/$b" "$m" && echo "$m" > "$d/merged-$n" || exit 1',

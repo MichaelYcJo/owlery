@@ -88,7 +88,8 @@ function environment(): Record<string, string> {
  * baseRefName`, as the name `base-again-<number>` holds where it stands, or
  * failing with the words `base-again-fails-<number>` holds; the repository's
  * methods, the rules on
- * a base that allow a merge commit alone, no workflow run, how many
+ * a base that allow a merge commit alone, the workflow runs of a head from
+ * `runs`, or none, how many
  * commits of `main` the head lacks on the remote with the tip of `main`
  * there, and the reviews of a pull
  * request from `reviews`, or none; and `pr merge`, which
@@ -141,7 +142,7 @@ function closeGh(base: string, remote: string) {
       '  "api "*) case "$2" in',
       `    graphql) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;;`,
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
-      '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '    */actions/runs\\?*) cat "$d/runs" 2>/dev/null || echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
       '    */compare/*) printf \'{"behind_by":%s,"base_commit":{"sha":"%s"}}\\n\' "$(git -C "$R" rev-list --count "${2##*...}..refs/heads/main")" "$(git -C "$R" rev-parse refs/heads/main)" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
@@ -431,6 +432,11 @@ describe("the daemon's close of a release", () => {
     await w.release("0.8.0", (release) => release.close?.says === says && release.close.heldForPerson === true);
     const stop = await w.release("0.8.0", (release) => release.close?.stops !== undefined);
     expect(stop.close).toMatchObject({ says, heldForPerson: true, stops: { is: "check", at: w.remoteAt("refs/heads/release/v0.8.0") } });
+    // A run of the head that waits for the person's approval on GitHub is the same stop, with its own sentence.
+    w.gh.set("runs", JSON.stringify({ total_count: 1, workflow_runs: [{ id: 1, workflow_id: 1, name: "inspection", event: "pull_request", status: "completed", conclusion: "action_required", run_attempt: 1, created_at: "2026-12-16T08:00:00Z" }] }));
+    const approval = await w.release("0.8.0", (release) => release.close?.says?.includes("GitHub waits for an approval of it") === true);
+    expect(approval.close).toMatchObject({ heldForPerson: true, stops: stop.close?.stops });
+    w.gh.drop("runs");
     w.gh.drop("unlisted-80");
     expect((await w.release("0.8.0", (release) => release.state === "closed")).close).not.toHaveProperty("stops");
   });

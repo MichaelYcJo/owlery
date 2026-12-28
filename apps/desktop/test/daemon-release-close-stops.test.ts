@@ -28,6 +28,9 @@ type Run = Awaited<ReturnType<World["start"]>>;
 /** The limit of a case that waits for hours of failed reads, past the bounds of the waits it takes in turn (`docs/testing.md` *Waits*): the reads of three hours, and at most ten waits beside them. */
 const HOUR = { timeout: (3 * READS_FAILED + 10) * STATE_MS };
 
+/** The waits between two reads of the close, and between two failed ones that are counted, cut to moments, since each case waits for several reads. */
+const OFTEN = { releaseCloseMs: 30, prRestPollMs: 30 };
+
 afterEach(() => vi.unstubAllEnvs());
 
 /** Waits until the newest lists carry a close as `where` takes it, and gives it. */
@@ -50,6 +53,8 @@ const kinds = (run: Run): string[] =>
     .flatMap((m) => (m.type === "ready" || m.type === "inbox" ? (m.releases ?? []) : []))
     .map(({ close: at }) => at?.stops?.is ?? "none")
     .filter((is, index, all) => is !== all[index - 1]);
+/** Where the stops the lists have carried stood, once each. */
+const places = (run: Run): string[] => [...new Set(run.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? (m.releases ?? []) : [])).flatMap(({ close: at }) => at?.stops?.at ?? []))];
 /** Waits until the close was read `count` times more. */
 const readsMore = async (w: World, run: Run, count: number): Promise<void> => {
   for (let read = 1; read <= count; read += 1) {
@@ -62,20 +67,24 @@ describe("a close that stopped for the person", () => {
   it("carries the stop of the settle at the tip whose version files wait for the person, one of its own at each such tip, and none once a change into the branch mended them, and closes (S12, S14)", async () => {
     const w = await settling({ release: OWLERY });
     const first = versionTip(w, "1.0.0");
-    const run = await w.start();
+    const run = await w.start(OFTEN);
     expect(await stopped(run, "settle")).toMatchObject({ heldForPerson: true, stops: { is: "settle", at: first }, says: expect.stringContaining("not older than the release's number") as string });
     const second = versionTip(w, "1.0.1");
     expect(await close(run, ({ stops }) => stops?.at === second)).toMatchObject({ stops: { is: "settle", at: second } });
-    versionTip(w, "0.8.0");
+    // The next tip owes the close, so a call that fails after that leaves no stop of the settle behind.
+    w.set("fail-create", "HTTP 502\n");
+    versionTip(w, "0.8.0", true);
+    const failed = await close(run, ({ says }) => says?.includes("gh pr create exited with code 1: HTTP 502") === true);
+    expect([failed.stops, failed.heldForPerson]).toEqual([undefined, undefined]);
     await closed(run);
     expect(kinds(run)).toEqual(["none", "settle", "none"]);
   });
 
-  it("carries the stop of the tag at the merge commit where the remote holds the release's tag on another commit, through a read of the remote's tags that fails, and none once the person took the tag away, and closes (S12, S13, S14)", async () => {
+  it("carries the stop of the tag at the merge commit where the remote holds the release's tag on another commit, through a read of the remote's tags that fails, and through the clone's own copy of that tag, and none once the person took both away, and closes (S12, S13, S14)", async () => {
     const w = await settling({ release: OWLERY });
     git(w.repo, "push", "--quiet", "origin", "main:refs/tags/v0.8.0");
     const { fail, answers } = refusingGit(w);
-    const run = await w.start();
+    const run = await w.start(OFTEN);
     const stop = await stopped(run, "tag");
     expect(stop).toMatchObject({ heldForPerson: true, stops: { is: "tag", at: w.remoteAt("main") }, mergeCommit: w.remoteAt("main"), tagged: false });
     fail("ls-remote");
@@ -83,36 +92,63 @@ describe("a close that stopped for the person", () => {
     expect(failed.stops).toEqual(stop.stops);
     answers();
     git(w.repo, "push", "--quiet", "origin", ":refs/tags/v0.8.0");
+    // The close fetched the remote's tag into the clone before it merged, so the clone's own holds it next, at the same place.
+    expect((await close(run, ({ says }) => says?.includes("stands in the clone at") === true)).stops).toEqual(stop.stops);
+    git(w.repo, "tag", "--delete", "v0.8.0");
     await closed(run);
     expect(kinds(run)).toEqual(["none", "tag", "none"]);
   });
 
-  it("carries the stop of a review that requests changes, then the one of a merge GitHub refused, at the head of the settle's pull request and then of the release's, and none between (S12, S14)", async () => {
+  it("carries the stop of a review that requests changes, then the one of a merge GitHub refused, at the head of the settle's pull request and then of the release's, and none at a read that failed after Owlery owed the merge or found it made by the person (S12, S13, S14)", async () => {
     const w = await settling({ release: OWLERY });
     w.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
     w.set("refuse-91", "GraphQL: Pull Request is not mergeable\n");
     w.set("refuse-92", "GraphQL: Pull Request is not mergeable\n");
-    const run = await w.start();
+    const { fail, answers } = refusingGit(w);
+    const run = await w.start(OFTEN);
+    /** Has dana approve while the read of the base just before the merge fails, and has that read answer once the close said so with no stop. */
+    const failsPastTheReview = async (number: number): Promise<void> => {
+      w.set(`base-again-fails-${String(number)}`, "HTTP 502\n");
+      w.set("reviews", reviewsOf(["dana", "APPROVED", 2]));
+      const failed = await close(run, ({ says }) => says?.startsWith("Owlery could not read the pull request's base again") === true);
+      expect([failed.stops, failed.heldForPerson]).toEqual([undefined, undefined]);
+      w.drop(`base-again-fails-${String(number)}`);
+    };
     expect(await stopped(run, "changes")).toMatchObject({ heldForPerson: true, stops: { is: "changes", at: w.remoteAt(w.settle) } });
-    w.set("reviews", reviewsOf(["dana", "APPROVED", 2]));
+    await failsPastTheReview(91);
     expect(await stopped(run, "merge")).toMatchObject({ heldForPerson: true, stops: { is: "merge", at: w.remoteAt(w.settle) }, says: expect.stringContaining("not mergeable") as string });
     w.drop("refuse-91");
     const release = await close(run, ({ stops }) => stops?.is === "merge" && stops.at === w.remoteAt(BRANCH));
     expect(release.pullRequest?.number).toBe(92);
-    w.drop("refuse-92");
+    w.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
+    expect((await stopped(run, "changes")).stops?.at).toBe(w.remoteAt(BRANCH));
+    await failsPastTheReview(92);
+    const refused = await stopped(run, "merge");
+    fail("ls-remote");
+    expect((await close(run, ({ says }) => says?.startsWith("Owlery could not read the close") === true)).stops).toEqual(refused.stops);
+    // The person merges the pull request by hand while git still fails at the remote's tags.
+    const head = w.remoteAt(BRANCH);
+    const merge = git(w.remote, "commit-tree", `${head}^{tree}`, "-p", w.remoteAt("main"), "-p", head, "-m", "Merge pull request #92").trim();
+    git(w.remote, "update-ref", "refs/heads/main", merge);
+    w.set("merged-92", merge);
+    expect((await close(run, ({ mergeCommit, stops }) => mergeCommit === merge && stops === undefined)).says).toContain("git ls-remote exited with code 128");
+    answers();
     await closed(run);
   });
 
   it("carries the stop of a pull request the person closed, the settle's at the tip and the release's at its head, and none once it is open again (S12, S14)", async () => {
     const w = await settling({ release: OWLERY });
-    w.set("closed-91", "");
-    const run = await w.start();
-    // The list of the settle's pull request reads it open until GitHub lists it closed, and both reads are one stop.
-    expect(await stopped(run, "held")).toMatchObject({ heldForPerson: true, stops: { is: "held", at: w.tip }, says: settleSays.closed(91) });
+    w.set("closes-91", "");
+    const run = await w.start(OFTEN);
+    // Three reads find the settle's pull request closed, each with its own words or its own way: the one after Owlery's call, the view while the list still reads it open, and the list. All are one stop.
+    await stopped(run, "held");
+    expect(await close(run, ({ says }) => says === settleSays.closed(91))).toMatchObject({ heldForPerson: true, stops: { is: "held", at: w.tip } });
     w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 91, url: "https://github.com/owner/project/pull/91", state: "CLOSED" }]));
     w.closePull(91, false);
     await readsMore(w, run, 2);
     expect(run.latest()?.close).toMatchObject({ stops: { is: "held", at: w.tip }, says: settleSays.closed(91) });
+    expect(places(run)).toEqual([w.tip]);
+    w.drop("closes-91");
     w.set("closed-92", "");
     w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 91, url: "https://github.com/owner/project/pull/91", state: "OPEN" }]));
     w.drop("closed-91");
@@ -126,7 +162,7 @@ describe("a close that did not stop for the person", () => {
   it("carries no stop while a check runs, and keeps the one that stands through a read that failed for less than the hour (S13)", async () => {
     const w = await settling({ release: OWLERY });
     w.set("pending-91", "");
-    const run = await w.start();
+    const run = await w.start(OFTEN);
     await close(run, ({ says }) => says?.startsWith("A check on the head of the settle's pull request #91 still runs") === true);
     w.set("fail-pulls", "HTTP 502\n");
     await close(run, ({ says }) => says?.startsWith("Owlery could not read") === true);
@@ -143,20 +179,18 @@ describe("a close that did not stop for the person", () => {
   it("carries no stop where the person kept the release's merge, though the settle's pull request was closed (S12)", async () => {
     const w = await settling({ release: RELEASE });
     w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 91, url: "https://github.com/owner/project/pull/91", state: "CLOSED" }]));
-    const run = await w.start();
+    const run = await w.start(OFTEN);
     expect(await close(run, ({ says }) => says === settleSays.closed(91))).toMatchObject({ heldForPerson: true });
     expect(kinds(run)).toEqual(["none"]);
   });
 });
 
 describe("a close no read could judge for an hour", () => {
-  const FAST = { releaseCloseMs: 30, prRestPollMs: 30 };
-
   it("carries the stop `unread` with the failed read's own sentence once the reads failed for the hour, keeps it over later failures and another daemon's start, and none from the read that comes through on (S22)", HOUR, async () => {
     const w = await settling({ release: OWLERY });
     w.set("pending-91", "");
     const { fail, answers, refused } = refusingGit(w);
-    const run = await w.start(FAST);
+    const run = await w.start(OFTEN);
     await close(run, ({ says }) => says?.startsWith("A check on") === true);
     const from = Date.now();
     fail("fetch");
@@ -167,7 +201,7 @@ describe("a close no read could judge for an hour", () => {
     expect(Number(hour.stops?.at)).toBeGreaterThanOrEqual(from);
     expect(refused()).toBeGreaterThanOrEqual(READS_FAILED);
     await run.d.close();
-    const again = await w.start(FAST);
+    const again = await w.start(OFTEN);
     await readsMore(w, again, READS_FAILED + 2);
     expect(again.latest()?.close).toMatchObject({ heldForPerson: true, stops: hour.stops });
     answers();
@@ -181,7 +215,7 @@ describe("a close no read could judge for an hour", () => {
     const w = await settling({ release: OWLERY, open: true });
     const { fail } = refusingGit(w);
     fail("fetch");
-    const run = await w.start(FAST);
+    const run = await w.start(OFTEN);
     await readsMore(w, run, READS_FAILED + 3);
     expect(run.latest()?.close?.says).toMatch(/^Owlery could not read/u);
     expect(kinds(run)).toEqual(["none"]);
