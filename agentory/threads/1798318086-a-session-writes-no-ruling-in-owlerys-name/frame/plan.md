@@ -49,7 +49,13 @@ Read on 2026-12-28, each work item on its branch. Phase 1 waits for nothing: wha
 
 ## Operational impact
 
-No migration, no new variable and no new dependency. A daemon of an earlier build that starts over a file this build kept in the run folder tells what it told before the work, and this build says so where it finds a kept file with no text of the records (`frame/design.md`, S7). A branch on which an earlier build left a build's commit of a record now starts its phase again (`frame/design.md` *Cases left out*). The work carries no version move.
+No migration, no new variable and no new dependency. The work goes out as two pull requests (*Judgments of the run*), and this section says what holds once the first, phases 1 and 2, has merged.
+
+- **A stage that the end of the daemon cut gives nothing back until phase 4**, as before the work: what its session left in a record, or committed, stands. Until phase 3, a commit Owlery makes for the person can take a change of `routing.md` or of the frame's `questions.md` that somebody else left there, as before too.
+- **The kept commit of a stage, in the run folder, can name the records that commit gives back.** A daemon of an earlier build that finishes such a commit reads no such name and gives nothing back, and this build finishes a commit that an earlier build kept as that build would have.
+- **A branch on which an earlier build left a build's commit of a record now starts its phase again** (`frame/design.md` *Cases left out*).
+
+The work carries no version move.
 
 ## Judgments of the run
 
