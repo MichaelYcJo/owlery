@@ -1,6 +1,7 @@
 // The builder of the pull request: the watch and the merge Owlery makes, with
 // the bring-up of a branch to its base that a merge held on the tip asks,
-// what a cut stage left, which each merge tells first,
+// what a cut stage left, which each merge Owlery asks tells first, and the
+// questions nothing ruled on before a merge, which are told once it is made,
 // with the listing of the order of the merges into the base it adds to the
 // pull request's hold, each release's close, which merges through the watch's turns, with
 // the number a release takes at its close where the options turn it on, the
@@ -9,6 +10,7 @@
 // order of construction.
 import type { Wiring } from "./daemon-parts";
 import { CutStageFilesSubject } from "./cut-stage-files";
+import { UnruledQuestionsSubject } from "./unruled-questions";
 import { BringUpSubject } from "./daemon-bring-up";
 import { MergeLeavesSubject } from "./daemon-merge-leaves";
 import { handsMergeAt } from "./daemon-merge-pass";
@@ -41,6 +43,7 @@ export function wirePullRequest(root: Wiring): void {
     restMs: options.prRestPollMs,
   });
   parts.cutStageFiles = new CutStageFilesSubject(options, { store: parts.store, chains: root.chains, workItems: parts.workItems, word: parts.word, record: parts.record, commitBounds: root.commitBounds, isClosed: root.isClosed, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.unruled = new UnruledQuestionsSubject(options, { store: parts.store, branches: root.branches, cutFiles: parts.cutStageFiles, word: parts.word, isClosed: root.isClosed, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
     ledger: parts.ledger,

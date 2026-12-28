@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { branchOwedSays, decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, routeOwedSays, stepLines, STEPS_HEAD, TAKEN_AFTER_MERGE_SAYS, takenAfterMergeSays, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
 import { inboxGroups, inboxLine, inboxSummary, workItemEntries } from "../src/renderer/view/line";
 import { matchWorkItems } from "../src/renderer/view/lists";
-import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
+import { FILES_OUTSIDE_OPENS, UNRULED_OPENS } from "../src/shared/finding-step";
 import type { Look } from "../src/shared/protocol";
 import type { Decision, LeftStep } from "../src/shared/protocol-decisions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -84,6 +84,17 @@ describe("the decisions made without asking", () => {
     expect(TAKEN_AFTER_MERGE_SAYS).toBe("The work item has merged, and no settle reads a mark made here. A step that still keeps a directory is marked taken in \"Settle the records…\" of the repository's menu, which reads the commit the main checkout stands at.");
     expect([says("open"), says("merged", false)]).toEqual([["", "", ""], ["", "", ""]]);
     expect(takenAfterMergeSays({ ...LOGIN, steps }, 1, true)).toBe("");
+  });
+
+  it("says of the step over a question nothing ruled on, once the work item merged and while the step is left, where that question is answered for a settle and what an answer there does here, and counts the step on the line (#2013, S17)", () => {
+    const asked = step(1, { does: `${UNRULED_OPENS}Which store holds the drafts?`, by: "owlery" });
+    const merged = { ...LOGIN, pullRequest: { state: "merged" } as WorkItem["pullRequest"] };
+    const says = (steps: LeftStep[], settles = true): string => takenAfterMergeSays({ ...merged, steps }, 1, settles);
+    expect(says([asked])).toBe("No settle reads a mark made here. Where the question still keeps a directory, answer it in \"Settle the records…\" of the repository's menu: an answer there marks this step taken too, where the worktree still stands on its branch with no merge or rebase under way.");
+    expect([says([{ ...asked, state: "taken" }]), says([{ ...asked, by: "crafter" }]), says([asked], false), takenAfterMergeSays({ ...LOGIN, steps: [asked] }, 1, true)]).toEqual(["", "", "", ""]);
+    // No settle asks the question of an inspector, so the view names none.
+    expect(says([{ ...asked, grounds: "On the inspector's question of run 1: the inspector asked it." }])).toBe("");
+    expect(decisionMark({ ...merged, steps: [asked] }, null)?.text).toBe("1 step for you");
   });
 
   it("leaves a line's state and its group as its panes give them, whatever was decided for the work item", () => {
