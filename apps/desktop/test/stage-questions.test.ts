@@ -3,7 +3,8 @@
 // record writes and reads one (`src/daemon/decision-record-text.ts`), how
 // those of a stage's answer are added
 // (`src/daemon/chain/stage-questions.ts`), which of them have their ruling
-// (`src/daemon/chain/stage-rulings.ts`), and what the
+// (`src/daemon/chain/stage-rulings.ts`), the person's answer at a settle
+// among the rulings, and what the
 // readers of the person's own questions make of a stage's. Each case hands a
 // function a record's text built with the record's writers; none starts a
 // process or reads a file.
@@ -11,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
 import { questionsOfStage, withStageQuestions } from "../src/daemon/chain/stage-questions";
 import { stageRulingGrounds, unruledQuestions } from "../src/daemon/chain/stage-rulings";
-import { type NewStageQuestion, holdsWords, owedWords, readDecisionRecord, withApplied, withDecision, withQuestion, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, holdsWords, owedWords, readDecisionRecord, withApplied, withAnswer, withAnsweredQuestion, withDecision, withQuestion, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { recordSent } from "../src/daemon/records-sent";
 import { askBlock } from "./chain-roles";
 import { HEAD, RECORD, ROUTE, block, openerOf } from "./record-texts";
@@ -107,6 +108,16 @@ describe("the questions of a work item's stages that have no ruling", () => {
     expect(unruled(reversed)).toEqual([]);
     expect(unruled(withApplied(reversed, 2, "abc1234"))).toEqual([]);
     expect(unruled(withStepTaken(step(ASKED, grounds), 2))).toEqual([]);
+  });
+
+  it("hold none a person answered in a question whose grounds open with its id, and keep it while that question stands open, and where the opening stands later or names another id (#2023, S10, H4)", () => {
+    const answered = (grounds: string): string => withAnsweredQuestion(ASKED, { asks: "Rename the file?", grounds }, "Rename it.");
+    expect(unruled(answered(stageRulingGrounds(1, "The crafter asked it.")))).toEqual([]);
+    const asked = withQuestion(ASKED, { asks: "Rename the file?", grounds: stageRulingGrounds(1, "The crafter asked it.") });
+    expect(unruled(asked)).toEqual([1]);
+    expect(unruled(withAnswer(asked, 2, "Rename it."))).toEqual([]);
+    expect(unruled(answered(`The crafter asked it. ${stageRulingGrounds(1, "")}`))).toEqual([1]);
+    expect(unruled(answered(stageRulingGrounds(12, "The crafter asked it.")))).toEqual([1]);
   });
 
   it("are none in a record an earlier build wrote, whose rulings hold no opening (Q14)", () => {

@@ -23,7 +23,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LET_GO_SAYS } from "../src/daemon/merge-end";
 import type { MergeTurns } from "../src/daemon/merge-turns";
-import { settleBranch, settleSays } from "../src/daemon/release-settle";
+import { endsRowsSays, settleBranch, settleSays } from "../src/daemon/release-settle";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { stopsSays } from "../src/daemon/version-files";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
@@ -48,7 +48,7 @@ function ownWork(repo: string): void {
 }
 
 /** The settle's sentence of `1-a` once it declares the release's branch, where the close waits for it. */
-const KEEPS_OWN = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), which the close of the release waits for, so it starts no settle: mend or remove it by hand.`;
+const KEEPS_OWN = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work; the directory goes at a settle read on another branch, once ${BRANCH} has merged into that one and no other row keeps the directory), which the close of the release waits for, so it starts no settle: mend or remove it by hand.`;
 
 /** Marks the world's own work item archived in the run folder's store. */
 function archiveWork(w: Awaited<ReturnType<typeof settling>>): void {
@@ -89,7 +89,8 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(git(w.remote, "diff", "--name-status", "--no-renames", w.tip, commit).trim()).toBe(`D\t${T}/1-a/routing.md`);
     expect(clone()).toEqual(before);
     expect(w.opened(w.settle)).toEqual([expect.stringMatching(new RegExp(`^pr create --head ${w.settle} --title ${SETTLE_TITLE} --body-file \\S+ --base release/next$`, "u"))]);
-    expect(w.body(w.settle)).toMatch(new RegExp(`^Owlery opened this pull request to settle release 0\\.8\\.0: [^\\n]*\\n[\\s\\S]*\\n## Directories it removes\\n\\n- \`${T}/1-a\`\\n\\n## Directories it keeps\\n\\n- \`${T}/2-b\`\\n  - Line 3 of \`decisions\\.md\`: \`\`question 2 is open; asks: May the run push the branch to \`origin\`\\?\`\`$`, "u"));
+    expect(w.body(w.settle)).toMatch(new RegExp(`^Owlery opened this pull request to settle release 0\\.8\\.0: [^\\n]*\\n[\\s\\S]*\\n## Directories it removes\\n\\n- \`${T}/1-a\`\\n\\n## Directories it keeps\\n\\n- \`${T}/2-b\`\\n  - Line 3 of \`decisions\\.md\`: \`\`question 2 is open; asks: May the run push the branch to \`origin\`\\?\`\`\\n\\n[^\\n]*$`, "u"));
+    expect(w.body(w.settle)?.endsWith(`\n\n${endsRowsSays("release/next")}`)).toBe(true);
     // Three more reads, each of which finds the settle's pull request open, push nothing and open nothing.
     const reads = w.reads();
     await first.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
@@ -227,7 +228,7 @@ describe("the settle the daemon starts in a release's close", () => {
     w.set("branch-92", BRANCH);
     ownWork(w.repo);
     const run = await w.start();
-    const keeps = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), so it starts no settle: mend or remove it by hand before you merge the release's pull request. The release's pull request #92 waits for your merge into \`main\`, then for the tag \`v0.8.0\` on its merge commit.`;
+    const keeps = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work; the directory goes at a settle read on another branch, once ${BRANCH} has merged into that one and no other row keeps the directory), so it starts no settle: mend or remove it by hand before you merge the release's pull request. The release's pull request #92 waits for your merge into \`main\`, then for the tag \`v0.8.0\` on its merge commit.`;
     const said = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(said.close?.says).toBe(keeps);
     expect(said.state).toBe("closing");

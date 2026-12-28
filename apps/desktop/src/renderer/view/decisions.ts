@@ -2,7 +2,7 @@
 // person, and a word or a route of the person's that no commit holds yet, as
 // a line, the preview and a view say them. Like every module of this
 // folder, it draws nothing.
-import { isKeptFinding } from "../../shared/finding-step";
+import { filesIssue, isKeptFinding } from "../../shared/finding-step";
 import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
 import { madeButSays, type WorkItem } from "../../shared/protocol-work-item";
@@ -98,6 +98,15 @@ export function stepLines(workItem: WorkItem): StepLine[] {
 /** The line of one step. */
 export function stepLine({ id, does, how, grounds, state }: LeftStep): StepLine {
   return { id, does, how, grounds: `Grounds: ${grounds}`, taken: state === "taken" };
+}
+
+/** What a view says under a step that files an issue and is left, once its work item merged (issue #2023): "Mark taken" there writes in the work item's worktree, which no settle reads. The sentence says which commit the settle's dialog reads, and not that the dialog holds the step: the main checkout can stand behind the merge, or the step can have ended there already. */
+export const TAKEN_AFTER_MERGE_SAYS = "The work item has merged, and no settle reads a mark made here. A step that still keeps a directory is marked taken in \"Settle the records…\" of the repository's menu, which reads the commit the main checkout stands at.";
+
+/** The sentence a view says by the press of that step, or empty. `settles` is whether the repository's menu holds "Settle the records…" (./settle, `offersSettle`). */
+export function takenAfterMergeSays(workItem: WorkItem, stepId: number, settles: boolean): string {
+  const files = stepsOf(workItem).some((step) => step.id === stepId && step.state === "left" && filesIssue(step));
+  return settles && files && mergedWorkItem(workItem) ? TAKEN_AFTER_MERGE_SAYS : "";
 }
 
 /** The head the preview and a work item's view list the decisions under. */
