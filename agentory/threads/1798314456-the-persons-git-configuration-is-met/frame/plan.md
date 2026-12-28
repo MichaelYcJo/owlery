@@ -52,11 +52,11 @@ Read on 2026-12-27 in the items' worktrees, where the frames stood uncommitted. 
 
 ## Operational impact
 
-No migration, no new dependency and no new environment variable. A person whose git signs commits, and whose key Owlery cannot use, meets a settle that stops where it went on unsigned before. A pull request already open whose branch moved a source file into its records inside a merge owes a round at the check, once its repository's workflow runs the check of the release that carries this.
+No migration, no new dependency and no new environment variable. The first pull request, which holds phase 1, leaves the signatures of a release's settle and of its tag as they were. With phase 2, which the second pull request brings for `#2065`, a person whose git signs commits, and whose key Owlery cannot use, meets a settle that stops where it went on unsigned before. From the first pull request on, a pull request already open whose branch moved a source file into its records inside a merge after its last review round owes a round at the check, once its repository's workflow runs the check of the release that carries this.
 
 ## Judgments of the run
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-27 | What did the reading of the frame against the issues propose? Proposals 2, agree 0, agree with a change 2, reject 0: a moved file is named by both of its paths, which the framer put into the rule and into the pull request check's reading too; and a tag whose signature fails says the whole of git's words, with the settle's waits and a stop value of its own | the framer's hand-back, `frame/grounding.md` F13 and F14, and the runs of git it names there | `skills/implement/frame-reading.md`, *The frame is read against the issue at the spawn* |
-| 2026-12-28 | The work merges as two pull requests, cut after phase 1. The first closes `#583` and refers to `#2065`, and the second, phase 2, closes `#2065` | The two phases share no code. Phase 1 changes 30 files of the daemon, which every open work item meets, and is finished, while phase 2 waits for the close's stop values of #2016 | `CLAUDE.md` *Work items across sessions and machines*, the bullet on a unit of work |
+| 2026-12-28 | The work merges as two pull requests, cut after phase 1. The first closes `#583` and refers to `#2065`, and the second, phase 2, closes `#2065` | The two phases share no code. Phase 1 changes files across the daemon, which the release's other work items change too, and is finished, while phase 2 waits for the close's stop values of #2016 | `CLAUDE.md` *Work items across sessions and machines*, the bullet on a unit of work |
