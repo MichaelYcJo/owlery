@@ -15,10 +15,12 @@ import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { WordSubject } from "../src/daemon/daemon-word";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { askedNoneSays } from "../src/daemon/merge-waits";
+import { READS_AGAIN } from "../src/daemon/pull-request-watch";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { DRAFT_SAYS } from "../src/shared/merge-offer";
 import { onOwlChain } from "./chain-delegated";
 import { head, write } from "./chain-work-item";
+import { messageAnswer } from "./merge-message-answer";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { CASE_MS, pause } from "./waits";
@@ -174,6 +176,44 @@ describe("what the daemon holds of a merge, judged again as the last thing befor
     w.gh.set("base-again-released");
     expect(await answer).toEqual({ type: "error", requestId: 1, message: DRAFT_SAYS });
     expect(merges(w, w.first)).toEqual([]);
+  });
+});
+
+describe("the message of the merge (#2063)", () => {
+  /** A squash whose message is the pull request's body, which closes issue 7 and quotes a closing word in code. */
+  const BODY = "Closes #7\n\n- `2ece0ca` says `fixes #12`.";
+  const QUOTED = messageAnswer({ description: BODY, subject: "feat: greet (#1)", body: BODY });
+  const SENT = "Closes #7\n\n- `2ece0ca` says `fixes `#12``.";
+  const UNREAD = "Owlery could not read the message GitHub would write into the merge's commit, so it does not merge the pull request: gh api graphql exited with code 1: HTTP 502.";
+  /** The call of the merge at the head, with the message above. */
+  const told = (w: World): string => `pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)} --subject feat: greet (#1) --body-file -`;
+  const mergeCalls = (w: World): string[] => w.callsIn(w.first).filter((call) => call.startsWith("pr merge "));
+
+  it("carries, at the watch's merge and at a person's press, one that closes no issue the description does not close, at the head they judged (S10, S12)", async () => {
+    const watched = await looking("running-1", "running-2");
+    watched.gh.set("message", QUOTED);
+    watched.gh.unset("running-1");
+    watched.c.send({ type: "readLists", requestId: 1 });
+    await watched.c.until(() => (watched.c.workItem(watched.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect([mergeCalls(watched), watched.gh.mergeBody()]).toEqual([[told(watched)], SENT]);
+
+    const pressed = await looking("running-1", "running-2");
+    pressed.gh.set("message", QUOTED);
+    expect(await pressed.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: pressed.first.id })).toMatchObject({ type: "pullRequestMerged" });
+    expect([mergeCalls(pressed), pressed.gh.mergeBody()]).toEqual([[told(pressed)], SENT]);
+  });
+
+  it("holds the merge where GitHub does not give it: the watch says why and merges at its next read, and a press answers with the sentence (S11)", async () => {
+    const w = await looking("running-1", "running-2", "message-fails");
+    expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toEqual({ type: "error", requestId: 1, message: UNREAD });
+    w.gh.set("message-fails");
+    w.gh.unset("running-1");
+    w.c.send({ type: "readLists", requestId: 2 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === `${UNREAD} ${READS_AGAIN}` ? true : undefined));
+    expect(mergeCalls(w)).toEqual([]);
+    w.c.send({ type: "readLists", requestId: 3 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(mergeCalls(w)).toHaveLength(1);
   });
 });
 

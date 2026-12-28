@@ -32,6 +32,7 @@ import { READS_AGAIN } from "../src/daemon/pull-request-watch";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { NOW, head } from "./chain-work-item";
 import { HELD, closeOf, heldRelease, latestRelease } from "./held-release";
+import { messageArgs } from "./merge-message-answer";
 import { git } from "./repositories";
 import { pause } from "./waits";
 import { BASE, baseAgain, reviewsOf, urlOf, watching } from "./watch-merge-cases";
@@ -46,7 +47,7 @@ const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArg
 const lacks = (count: number): string => `The pull request's head lacks ${String(count)} ${count === 1 ? "commit" : "commits"} of ${BASE}, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them. ${localBaseSays(BASE)}`;
 
 describe("the watch's merge of a delegated pull request", () => {
-  it("merges with a squash where the base's rules allow it alone, against the person's default of merge, after it read the reviews, the rules, the runs of the head and the base's tip, and holds the next work item into that base, which lacks the commit the merge made (A1, A9)", async () => {
+  it("merges with a squash where the base's rules allow it alone, against the person's default of merge, after it read the reviews, the rules, the runs of the head and the base's tip, and then the merge's message, and holds the next work item into that base, which lacks the commit the merge made (A1, A9)", async () => {
     const w = await watching();
     const one = head(w.first.worktree);
     const two = head(w.second.worktree);
@@ -54,7 +55,7 @@ describe("the watch's merge of a delegated pull request", () => {
     // Nobody but the person moves a base of the clone (#2017, round 2).
     expect(w.c.workItem(w.second.id)?.pullRequest?.heldForPerson).toBe(true);
     const calls = w.callsIn(w.first);
-    expect([calls.slice(0, 2), calls.slice(2, 6).sort(), calls.slice(6)]).toEqual([[`pr view ${urlOf(1)} --json ${VIEW_FIELDS}`, REPO_VIEW], [reviewsCall(1), RULES_PATH, runsPath(one), comparePath(one)].sort(), [baseAgain(1), `pr merge ${urlOf(1)} --squash --match-head-commit ${one}`, `pr view ${urlOf(1)} --json ${VIEW_FIELDS}`]]);
+    expect([calls.slice(0, 2), calls.slice(2, 6).sort(), calls.slice(6)]).toEqual([[`pr view ${urlOf(1)} --json ${VIEW_FIELDS}`, REPO_VIEW], [reviewsCall(1), RULES_PATH, runsPath(one), comparePath(one)].sort(), [messageArgs(1, "SQUASH").join(" "), baseAgain(1), `pr merge ${urlOf(1)} --squash --match-head-commit ${one}`, `pr view ${urlOf(1)} --json ${VIEW_FIELDS}`]]);
     expect(w.callsIn(w.second).filter((call) => call.startsWith("pr merge"))).toEqual([]);
     expect(w.callsIn(w.second)).toContain(comparePath(two));
     // GitHub reads the first pull request merged once its merge went through.

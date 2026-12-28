@@ -10,7 +10,7 @@
 // of 982 public commits, whose `issue-keyword` marks them, on the same day.
 import { Parser } from "commonmark";
 import { describe, expect, it } from "vitest";
-import { closingsOf, quietText, quietTitle } from "../src/daemon/quiet-text";
+import { closingsOf, quietMessage, quietText, quietTitle } from "../src/daemon/quiet-text";
 
 const M = "<b></b>";
 const ISSUE = "https://github.com/octocat/Hello-World/issues/12";
@@ -172,6 +172,19 @@ describe("the closing words of a commit's message (#2063, H4)", () => {
     const [closing] = closingsOf(message, "owner/project");
     expect(closing).toMatchObject({ reference: "other/place#12" });
     expect(message.slice(closing?.at)).toBe("other/place#12.");
+  });
+});
+
+describe("a merge's message (#2063, S10)", () => {
+  it.each([
+    ["each form of a reference after a closing word, one between backticks with it among them", "fixes #1, `closes gh-2`, Resolved: other/place#3\nand closes\nhttps://github.com/a/b/pull/4#x.", "fixes `#1`, `closes `gh-2``, Resolved: `other/place#3`\nand closes\n`https://github.com/a/b/pull/4#x`."],
+    ["a reference with no closing word before it, and a mention", "feat: greet (#12)\n\nPart of #1, as @name asked", "feat: greet (#12)\n\nPart of #1, as @name asked"],
+    ["a kept issue, however its repository is cased and however it is named", "fixes #7, closes Owner/Project#7, resolves https://github.com/owner/PROJECT/issues/7", "fixes #7, closes Owner/Project#7, resolves https://github.com/owner/PROJECT/issues/7"],
+    ["another repository's issue of a kept one's number", "fixes other/place#7 and fixes #7", "fixes `other/place#7` and fixes #7"],
+  ])("closes no issue but the kept ones, and gives itself back: %s", (_form, message, sent) => {
+    const kept = new Set(["owner/project#7"]);
+    expect(quietMessage(message, "owner/project", kept)).toBe(sent);
+    expect(quietMessage(sent, "owner/project", kept)).toBe(sent);
   });
 });
 

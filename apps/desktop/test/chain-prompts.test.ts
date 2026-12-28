@@ -314,6 +314,7 @@ describe("a stage's prompt", () => {
       "chore: record the person's change of the work item's route",
       "chore: record that the person starts the build without work it waits for",
       "chore: record why a cut stage runs again",
+      "chore: record the questions nothing ruled on before the merge",
       commentsSubject(3),
       commentsPassSubject(3),
       failurePassSubject(12),
