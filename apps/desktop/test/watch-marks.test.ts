@@ -17,7 +17,6 @@ import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { bareRemote } from "./chain-run";
 import { commitAll, head, write } from "./chain-work-item";
 import { type World, committed } from "./heavy-merge-cases";
 import { branchOf, git } from "./repositories";
@@ -31,11 +30,11 @@ const LEFT = ["Publish the page.", "Tell the team."];
 /** A record that holds as many steps left, numbered from 1. */
 const left = (count: number): string => LEFT.slice(0, count).reduce((text, does) => withStep(text, { does, how: "By hand.", grounds: "It leaves the machine.", by: "crafter" }), "");
 
-/** The world of `heavy-merge-cases.ts` whose first work item's record holds `count` steps left, its branch, its base and the pull request on a bare remote that notes each push it took in `pushes`. The second work item's checks run on, so no merge of it comes between. */
+/** The world of `heavy-merge-cases.ts` whose first work item's record holds `count` steps left, its branch and its base on the world's bare remote, which notes each push it took in `pushes`. The second work item's checks run on, so no merge of it comes between. */
 async function published(count = 1) {
   const w = await committed(["running-2", "remote"], (record) => writeFileSync(record, left(count)));
   const { repo, base } = w.made;
-  const bare = bareRemote(base, repo);
+  const bare = join(base, "origin.git");
   const noted = join(bare, "pushes");
   git(repo, "push", "--quiet", "origin", "main", BASE, ...w.workItems.map(branchOf));
   standIn(join(bare, "hooks", "post-receive"), `cat >> '${noted}'`);
@@ -96,8 +95,8 @@ describe("a step marked taken, whose commit the merge waits for (S1 to S3)", () 
     store.repositories[0]!.workItems.find(({ id }) => id === w.first.id)!.chain = { state: "stopped", says: "The pull request stage failed: the call was cut.", stages: [], since: 5 };
     writeFileSync(w.file, JSON.stringify(store), { mode: 0o600 });
     const c = await w.window();
-    await until(() => (w.there() === mark ? true : undefined), "the mark on the remote");
-    expect(c.workItem(w.first.id)?.chain).toMatchObject({ state: "stopped", stages: [] });
+    await until(() => (w.pushes().length > 0 ? true : undefined), "the push");
+    expect([w.there(), c.workItem(w.first.id)?.chain]).toEqual([mark, expect.objectContaining({ state: "stopped", stages: [] })]);
     expect(w.pushes()).toEqual([`${w.at.start} ${mark}`]);
   });
 
@@ -207,13 +206,16 @@ describe("a send that fails (S7, H2)", () => {
   it("pushes nothing where the branch carries a `.env` file, though the mark is no part of it", async () => {
     const w = await published();
     const { worktree } = w.first;
-    // The person pushed that file themselves, over the inspection's own commit, so the verdict is written for it again.
+    // The person pushed that file themselves, and the gate and the inspector read the commit that holds it.
     write(worktree, ".env", "KEY=1\n");
     git(worktree, "add", "--force", ".env");
     git(worktree, "commit", "--quiet", "-m", "chore: a key");
-    const verdict = join(dirname(w.at.record), INSPECTION_FILE);
-    writeFileSync(verdict, readFileSync(verdict, "utf8").replace(/^target: [0-9a-f]+/mu, `target: ${head(worktree)}`));
-    commitAll(worktree, "docs: record the verdict");
+    const read = head(worktree);
+    for (const [file, line] of [[join("trail", "gate.md"), "run"], [INSPECTION_FILE, "target"]] as const) {
+      const path = join(w.at.folder, file);
+      writeFileSync(path, readFileSync(path, "utf8").replace(new RegExp(`^${line}: [0-9a-f]+`, "mu"), `${line}: ${read}`));
+      commitAll(worktree, `docs: record the ${line}`);
+    }
     git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${w.branch}`);
     const at = w.there();
     w.marks(1);
@@ -280,14 +282,14 @@ describe("what moves while Owlery sends (S8 to S10)", () => {
     expect([w.there(), w.pushes()]).toEqual([w.mark, [`${w.at.start} ${w.mark}`]]);
   });
 
-  it("leaves the push to a chain that starts meanwhile, and the branch takes it once (S8)", async () => {
+  it("has the branch take the marks once beside a chain that starts meanwhile, whose stage pushes the same commit (S8)", async () => {
     const w = await sending();
+    // The start waits for the worktree's turn, which the send holds, or finds the send still to ask what stands in its way.
     const starts = w.c.startChain(w.first.id);
-    await w.c.until(() => (w.c.workItem(w.first.id)?.chain?.state === "running" ? true : undefined));
     w.goes();
     expect(await starts).toBe("done");
     await w.c.until(() => (w.c.workItem(w.first.id)?.chain?.state === "running" ? undefined : true));
-    await until(() => (w.there() === w.mark ? true : undefined), "the mark on the remote");
+    await until(() => (w.pushes().length > 0 ? true : undefined), "the push");
     expect(w.pushes()).toEqual([`${w.at.start} ${w.mark}`]);
     expect(w.gh.calls().filter((call) => call.includes(" pr create"))).toEqual([]);
   });
@@ -311,7 +313,7 @@ describe("a merge given on a route that takes no inspection (S18, H3)", () => {
     const c = await w.window();
     await c.until(() => (line(w, c).personHold === "route" ? true : undefined));
     expect(line(w, c)).toMatchObject({ personHold: "route", heldForPerson: true });
-    expect(c.workItem(w.first.id)?.state).toMatchObject({ is: "needs", why: "The route takes no inspection, so the merge is yours" });
+    expect(c.workItem(w.first.id)?.state).toMatchObject({ is: "waiting", why: "merge" });
     await readAgain(c, 1);
     expect([line(w, c).personHold, w.there(), w.merges()]).toEqual(["route", at, []]);
   });

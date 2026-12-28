@@ -194,7 +194,7 @@ export class PullRequestFollow {
    * once `mergeOwed` answered that nothing the daemon judges itself holds the
    * merge, in the worktree's turn where that turn is free, and gives the pull
    * request as GitHub gives it after that, the head as the commit sent with
-   * the body. What the push carries and what it refuses is
+   * the body, and no longer with `marksUnsent`. What the push carries and what it refuses is
    * `pull-request-send.ts#sendMarks`'s. A send that failed says why in `held`
    * and is tried again only once `prRestPollMs` has passed. The first failure
    * calls nobody; a second at the same commit makes the hold the person's,
@@ -215,11 +215,12 @@ export class PullRequestFollow {
       if (end === null || end.is === "in-the-way") return before?.persons === true ? held(before) : { by: end === null ? "busy" : end.by };
       this.sends.drop(item.id);
       // What GitHub gives of the pull request now, its checks among it. Where that read fails, the next one gives it.
+      const { marksUnsent: _marks, ...sent } = read;
       const { inspected: _, ...after } = (await viewPullRequest(cli, read.url, () => Promise.resolve(testRunner)).catch(() => undefined)) ?? { inspected: false };
-      if (end.is === "sent") return { sent: true, read: { ...read, ...after, pushed: head } };
+      if (end.is === "sent") return { sent: true, read: { ...sent, ...after, pushed: head } };
       const says = rewriteFailureSays(head, { failed: end.error });
       this.follows.set(item.id, { head, at: Date.now(), says, sent: true });
-      return { sent: true, read: { ...withHold(read, { why: bodyUnwrittenSays }), ...after, rewriteFailure: says } };
+      return { sent: true, read: { ...withHold(sent, { why: bodyUnwrittenSays }), ...after, rewriteFailure: says } };
     } catch (error) {
       console.error(`the marks up to ${head.slice(0, 7)} were not sent to pull request #${String(read.number)}: ${error instanceof Error ? error.message : String(error)}`);
       return held(this.sends.failed(item.id, head, failedLine(error), Date.now(), before));
