@@ -6,7 +6,8 @@
 unverified: 1
 item: Phase 1 on the real path, the issue's first state: a built daemon with the person's gh stores the pull request, merged on GitHub, of an archived work item that a build waits for and of whose branch the clone holds no trace, and the wait ends
 answerer: before the preflight: the orchestrator, who takes the run as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states; it reads GitHub only, and its bound is 15 minutes
-state: open
+state: closed
+closure: ran `node real-path.mjs` at `4e45da7eb2d3518350b7c72137d6644e194e9b10`: exit 0. The built daemon, with the machine's `gh` that a wrapper let read alone, stored #2135 of this repository as the merged pull request of an archived work item whose branch the clone does not hold, five minutes after its start, and the wait of the build that named it ended
 ```
 
 ```aicd
