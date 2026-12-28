@@ -17,6 +17,7 @@ import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import type { PullRequest } from "../src/shared/protocol-github";
+import type { RouteChoice } from "../src/shared/protocol-route";
 import { commitAll, head, write } from "./chain-work-item";
 import { onOwlChain } from "./daemon-route-commit-cases";
 import { type World, committed } from "./heavy-merge-cases";
@@ -274,22 +275,24 @@ describe("a send that fails (S7, H2)", () => {
 
 describe("what moves while Owlery sends (S8 to S10)", () => {
   /** A daemon over a mark not sent, whose send waits at its list of the branch's pull requests until `goes`. */
-  async function sending() {
+  async function sending(options: Partial<DaemonOptions> = {}) {
     const w = await published();
     w.gh.set("list-held");
     const mark = w.marks(1);
-    const c = await w.window();
+    const c = await w.window(options);
     const lists = (): number => w.gh.calls().filter((call) => call.includes(" pr list ") && call.includes("--state open")).length;
     await until(() => (lists() > 0 ? true : undefined), "the send's list of the open pull requests");
     return { ...w, mark, c, goes: () => w.gh.set("list-released") };
   }
 
-  it("pushes nothing over the same commit the person pushed meanwhile, and writes the body for it (S8)", async () => {
-    const w = await sending();
+  it("pushes nothing over the same commit the person pushed meanwhile, writes the body for it, and merges at a read that comes as soon as one after a push (S8)", async () => {
+    // Only a read that sent has the next one come after the short wait here: the head is the one sent and its checks passed.
+    const w = await sending({ prPollMs: 200 });
     git(w.first.worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${w.branch}`);
     w.goes();
     await until(() => w.gh.holds(`body-${String(w.first.id)}`) ?? undefined, "the body");
     await w.c.until(() => (pull(w, w.c).head === w.mark ? true : undefined));
+    await merged(w, w.c);
     expect(w.pushes()).toEqual([`${w.at.start} ${w.mark}`]);
     expect(said(w, w.c)).toEqual([]);
   });
@@ -320,12 +323,15 @@ describe("what moves while Owlery sends (S8 to S10)", () => {
     expect([w.pushes(), w.gh.calls().filter((call) => call.includes(" pr create"))]).toEqual([[], []]);
   });
 
-  it("pushes nothing once the person took the merge back, whose change of the route waits for its commit", async () => {
+  it.each<[string, RouteChoice]>([
+    ["took the merge back", { route: "inspection", destination: "pull-request" }],
+    ["changed the route and left Owlery the merge", { route: "whole", destination: "merge" }],
+  ])("pushes nothing once the person %s, whose change of the route waits for its commit", async (_name, route) => {
     const w = await sending();
     onOwlChain(w.made, []);
     git(w.made.repo, "update-ref", "refs/remotes/origin/main", "main");
     git(w.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
-    expect(await w.c.asked({ type: "changeRoute", requestId: 5, workItemId: w.first.id, route: { route: "inspection", destination: "pull-request" }, grounds: "I merge it." })).toEqual({ type: "done", requestId: 5 });
+    expect(await w.c.asked({ type: "changeRoute", requestId: 5, workItemId: w.first.id, route, grounds: "I read it again." })).toEqual({ type: "done", requestId: 5 });
     w.goes();
     await until(() => (head(w.first.worktree) === w.mark ? undefined : true), "the commit of the change");
     await readAgain(w.c, 1);
