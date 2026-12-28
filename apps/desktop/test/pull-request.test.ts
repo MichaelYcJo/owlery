@@ -79,10 +79,16 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
   it("merges by the pull request's address with the method and the head it is given, which GitHub refuses where the head moved, and gives what gh said where it refused", async () => {
     const made = repository();
     const merged = calling(made, "");
-    await mergePullRequest(merged.cli, "https://github.com/owner/project/pull/3", "squash", "c".repeat(40));
+    await mergePullRequest(merged.cli, "https://github.com/owner/project/pull/3", "squash", "c".repeat(40), null);
     expect(merged.args()).toEqual(["pr", "merge", "https://github.com/owner/project/pull/3", "--squash", "--match-head-commit", "c".repeat(40)]);
+    // With a message, the subject is an argument and the body the call's standard input (#2063, S10, S12).
+    const told = calling(made, "");
+    standIn(told.cli.gh[0], `printf '%s\\n' "$@" > '${join(made.base, "args")}'\ncat > '${join(made.base, "input")}'`);
+    await mergePullRequest(told.cli, "https://github.com/owner/project/pull/3", "squash", "c".repeat(40), { subject: "feat: greet (#3)", body: "fixes `#12`\n\nThe end." });
+    expect(told.args()).toEqual(["pr", "merge", "https://github.com/owner/project/pull/3", "--squash", "--match-head-commit", "c".repeat(40), "--subject", "feat: greet (#3)", "--body-file", "-"]);
+    expect(readFileSync(join(made.base, "input"), "utf8")).toBe("fixes `#12`\n\nThe end.");
     const refused = calling(made, "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)", 1);
-    expect(await refusal(mergePullRequest(refused.cli, "https://github.com/owner/project/pull/3", "rebase", "d".repeat(40)))).toBe("gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)");
+    expect(await refusal(mergePullRequest(refused.cli, "https://github.com/owner/project/pull/3", "rebase", "d".repeat(40), null))).toBe("gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)");
     expect(refused.args()).toEqual(["pr", "merge", "https://github.com/owner/project/pull/3", "--rebase", "--match-head-commit", "d".repeat(40)]);
   });
 

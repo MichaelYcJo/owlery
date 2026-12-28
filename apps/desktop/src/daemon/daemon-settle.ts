@@ -12,8 +12,10 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { CommitBounds } from "./bounded-git";
 import type { QueueChange } from "./change-queue";
 import { endKeptRow } from "./kept-row-act";
+import { rowEndNamed } from "./kept-row-ends";
 import type { RepositoryStore } from "./repositories";
 import { planSettle, settleRecords } from "./settle-removal";
+import type { UnruledQuestionsSubject } from "./unruled-questions";
 
 /** The state of the daemon the settle reads, and the acts of other subjects it calls, each by name. */
 export interface SettleUses {
@@ -25,6 +27,8 @@ export interface SettleUses {
   queueChange: QueueChange;
   /** The bounds of every commit the daemon makes: its limit, and the signal its close fires. */
   commitBounds: () => CommitBounds;
+  /** Writes the person's answer of a stage's question into the work item's own record too (`unruled-questions.ts#UnruledQuestionsSubject.ended`). */
+  askEnded: UnruledQuestionsSubject["ended"];
 }
 
 /** The handlers of a repository's settle. */
@@ -68,6 +72,9 @@ export class SettleSubject {
         if (typeof directory !== "string" || typeof branch !== "string" || typeof commit !== "string") throw new Error("a press on a kept directory's row carries the directory, and the branch and the commit of the plan the person read");
         await endKeptRow(folder, { directory, branch, commit, row: message.row, answer }, this.uses.commitBounds());
         this.uses.send(socket, { type: "done", requestId: message.requestId });
+        // The queue does not wait for the worktree's turn, whose commit may take minutes.
+        const ended = rowEndNamed(message.row, answer);
+        if (ended.is === "ask") void this.uses.askEnded(message.id, directory, { ...ended, is: "ask" });
       } catch (error) {
         this.uses.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }

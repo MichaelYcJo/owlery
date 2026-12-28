@@ -167,7 +167,7 @@ export class MergePullRequestSubject {
    * ended. It refuses where the act asked no merge: where something is under
    * way in the worktree, where the work item is one of those above by then, or one whose pull request, as the store holds it by then, the offer refuses, where the store holds another route
    * than `route`, the one it held when the press came, where the branch's head moved, and, with that read's sentence, where
-   * the base is not the one it read or the read fails. A change of the route
+   * the base is not the one it read, or that read or the one of the merge's message (`merge-message.ts`) fails. A change of the route
    * stored before the press stands in no way, though its commit was refused:
    * the press is the person's newer word. A press that asks no merge or that
    * GitHub refuses leaves the hold the watch stored, and whether that hold is
@@ -257,7 +257,7 @@ export class MergePullRequestSubject {
       if (end.is === "busy") throw new Refused(`Something is under way in the worktree of work item ${String(item.id)}, such as a commit, so Owlery does not merge ${pull} now. Press Merge again once it has ended.`);
       if (end.is === "in-the-way") throw new Refused(end.by);
       if (end.is === "moved") throw new Refused(end.head === null ? `The branch ${branch} is gone, so Owlery does not merge ${pull}.` : `The branch's head moved from ${short(head)} to ${short(end.head)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again to have Owlery judge the new head.`);
-      if (end.is === "base") throw new Refused(end.why);
+      if (end.is === "base" || end.is === "unread") throw new Refused(end.why);
       if (end.is === "refused") {
         if (this.closing.signal.aborted) throw new Refused("The daemon closed before GitHub answered the merge.");
         throw new Refused(`GitHub did not merge ${pull}: ${(end.error instanceof Error ? end.error.message : String(end.error)).replace(/\.+$/u, "")}.`);

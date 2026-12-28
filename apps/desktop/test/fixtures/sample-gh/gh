@@ -72,7 +72,9 @@
 # but the first, of the default branch and the merge methods. The merge of
 # number 17 is delegated too, and nothing holds it back: its reviews are none,
 # and the rules on `main` require the check `unit`, which no pull request
-# lists, so the daemon asks for that merge, which this refuses as GitHub does,
+# lists, so the daemon reads the message GitHub would write into the merge's
+# commit (`api graphql` whose query is named `MergeMessage`), which closes no
+# issue, and asks for that merge, which this refuses as GitHub does,
 # and reads the pull request open after it. For the dialog
 # "Open a release" it answers the read of the
 # repository's milestones, open or all, with one open milestone, whose issues
@@ -224,6 +226,10 @@ case "$1 $2" in
       *"query MergeReviews("*)
         # The reviews read of the delegated merge: lee's review that requests changes stands on the pull request, as the comments read gives it while `sample-gh.comments` stands.
         printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"databaseId":401,"state":"CHANGES_REQUESTED","submittedAt":"2026-12-15T09:20:00Z","author":{"login":"lee"}}]}}}}}\n'
+        exit 0
+        ;;
+      *"query MergeMessage("*)
+        printf '{"data":{"repository":{"pullRequest":{"body":"What the work does.","viewerMergeHeadlineText":"feat: the work (#17)","viewerMergeBodyText":""}}}}\n'
         exit 0
         ;;
       *"query IssueDone("*)
