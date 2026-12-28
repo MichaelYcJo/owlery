@@ -11,7 +11,7 @@ Part of issue #2063. The pull request Owlery opens for a work item carries what 
 
 What to know:
 
-- **A merge Owlery makes can still close an issue by its message.** GitHub can write the messages of the branch's commits into the message of a squash, and Owlery leaves that message to GitHub, as it does when you merge on GitHub's page. A second pull request for the same issue changes it for the merges Owlery makes. Until then, read the commits the body names.
+- **A merge Owlery makes can still close an issue by its message.** GitHub can write the messages of the branch's commits into the message of a squash. Where your repository is set so, it writes the pull request's body into the message of a squash or a merge, and there a closing word in code, such as `` `fixes #12` ``, closes the issue too. Owlery leaves that message to GitHub, as it does when you merge on GitHub's page. A second pull request for the same issue changes it for the merges Owlery makes. Until then, read the commits the body names, and what the body holds in code where your repository writes it into the message.
 - A pull request that is already open keeps its title. In its body, only the sections Owlery rewrites change, at the next rewrite. Its decisions, steps and changelog can still close an issue and notify a person, so read them before you merge.
 - What a pane's session writes itself into a pull request, its title among it, acts as it did.
 - In some code you can see the mark `<b></b>` inside a reference. It stands where Owlery cannot be sure that GitHub reads code, such as a fence that never closes, a code span that runs over a line's end, or a formula written in code.
