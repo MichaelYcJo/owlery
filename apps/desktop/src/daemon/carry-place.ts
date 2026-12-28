@@ -1,9 +1,10 @@
-// Where a carry of a reversed decision is made (issue #1842): the folder its
+// Where a carry to an issue is made (issue #1842): the folder its
 // record is read and committed in, the branch that folder must stand on, the
 // trailer of the commit, what holds the carry there, and the turn it waits
 // for. A message that names no work item is carried in its repository's main
 // checkout, in the queue of that checkout's changes, on whichever branch it
-// stands, with the settle's trailer (issue #139). A message that names one is
+// stands, with the settle's trailer (issue #139), and so is each carry of a row
+// that is no decision (issue #2023). A message that names one is
 // carried in that work item's worktree, for a reversal the merged commit does
 // not hold: no settle reads the branch such a reversal is committed on.
 //
@@ -15,7 +16,7 @@
 // `decision-carry-checkout.ts` reads the checkout and commits, and
 // `daemon-carry.ts` keeps the order of the carries and their answers.
 import { basename } from "node:path";
-import type { Carry } from "../shared/protocol-carry";
+import type { CarryOf } from "../shared/protocol-carry";
 import { ROUTING_TRAILER } from "./chain/record-names";
 import type { QueueChange } from "./change-queue";
 import type { RecordSubject } from "./daemon-record";
@@ -71,8 +72,9 @@ export class CarryPlaces {
 
   /**
    * The place of a carry. For a work item's worktree it throws one sentence,
-   * with no `gh` called, for the first of these that holds: the message names
-   * no work item of the repository; the work item has no branch; its stored
+   * with no `gh` called, for the first of these that holds: the message carries
+   * a row and no decision, since the settle that row keeps a directory at reads
+   * the main checkout; it names no work item of the repository; the work item has no branch; its stored
    * pull request does not read merged; nothing runs in it, as where it is
    * archived or its folder is gone; the directory is not its own, where the
    * reason is the branch the worktree stands on where that is another one;
@@ -80,10 +82,11 @@ export class CarryPlaces {
    * that one. A decision that is late no more, or never was reversed, is
    * `decision-carry-checkout.ts`'s to refuse.
    */
-  async of({ id, workItemId }: PlaceNamed, { directory, decision }: Pick<Carry, "directory" | "decision">): Promise<CarryPlace> {
+  async of({ id, workItemId }: PlaceNamed, { directory, decision }: { directory: string } & CarryOf): Promise<CarryPlace> {
     const repository = this.uses.store.repository(id);
     if (!repository) throw new Error(`no repository ${String(id)}`);
     if (workItemId === undefined) return { folder: repository.folder, worktree: null };
+    if (decision === undefined) throw new Error("A row that keeps a directory is carried in the repository's main checkout, so its carry names no work item.");
     const held = typeof workItemId === "number" ? this.uses.store.workItem(workItemId) : undefined;
     if (held?.repository.id !== id) throw new Error(`The repository ${String(id)} holds no work item ${String(workItemId)}.`);
     const { item } = held;

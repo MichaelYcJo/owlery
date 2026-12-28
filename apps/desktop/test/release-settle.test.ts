@@ -284,6 +284,14 @@ describe("the settle's pull request's body", () => {
     );
   });
 
+  it("says under the directories it keeps where the press of a row stands, on the release's branch, for a row a press ends or a reversed decision's, and says nothing of it where no press ends a row (#2023, S8)", () => {
+    const release = { version: "0.12.0", branch: "release/v0.12.0" };
+    const kept = (row: SettleKept["rows"][number]): string => settleBody(release, [], [{ directory: "agentory/threads/3-y", rows: [{ line: 3, why: "question 2 is open; asks: May the run push?" }, row] }]);
+    const says = "With `release/v0.12.0` checked out in the repository's main checkout and level with the remote, \"Settle the records…\" of its menu in Owlery shows a press beside each row above that still keeps its directory and that a person can end there. Each such press makes one commit in that checkout, which Owlery does not push. A directory goes at the settle after those commits have reached the branch and no row keeps it, and is kept until then.";
+    for (const row of [{ line: 9, why: "step 1", ends: { row: { is: "step" as const, id: 1 }, does: ["take" as const] } }, { line: 9, why: "decision 1 is reversed", decision: 1 }]) expect(kept(row).split("\n").slice(-3)).toEqual([expect.stringContaining(row.why), "", says]);
+    expect(kept({ line: null, why: "row 1 of gaps.md is open" })).not.toContain("Settle the records");
+  });
+
   it("holds no heading of the directories it keeps where it keeps none", () => {
     expect(settleBody({ version: "0.12.0", branch: "release/v0.12.0" }, ["agentory/threads/1-x"], [])).not.toContain("## Directories it keeps");
   });

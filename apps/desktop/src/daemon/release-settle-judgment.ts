@@ -209,7 +209,7 @@ export function judgedBody(given: { release: { version: string; branch: string }
     "",
   ];
   const left = given.left.length === 0 ? [] : ["## Paths the session changed that this pull request does not hold", "", ...given.left.map((path) => `- ${codeSpan(path)}`)];
-  const directories = settleLists(given.release.version, given.moves ?? [], given.removes, given.keeps);
+  const directories = settleLists(given.release, given.moves ?? [], given.removes, given.keeps);
   const tail = [...left, ...(left.length > 0 && directories.length > 0 ? [""] : []), ...directories];
   if (given.account === null) return [...head, NO_ACCOUNT_SAYS, ...(tail.length === 0 ? [] : ["", ...tail])].join("\n");
   const account = given.account.replace(/\r\n|\r/gu, "\n").trimEnd();

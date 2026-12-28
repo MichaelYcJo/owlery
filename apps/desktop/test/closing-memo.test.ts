@@ -5,7 +5,7 @@
 // no block, what the readers refuse, and the reasons each reading gives the
 // settle to keep the work item's directory.
 import { describe, expect, it } from "vitest";
-import { memoKeeps, readClosingMemo } from "../src/daemon/closing-memo";
+import { memoKeeps, readClosingMemo, withMemoRowClosed } from "../src/daemon/closing-memo";
 import { COMMENT_LINE, UNCLOSED, UNSURE } from "../src/daemon/record-blocks";
 
 const F = "```";
@@ -129,5 +129,21 @@ describe("the reader of a closing memo", () => {
       expect(reading, shape).toEqual({ is: "no block" });
       expect(memoKeeps(reading), shape).toEqual([noBlock]);
     }
+  });
+});
+
+describe("the close of a closing memo's row by a person", () => {
+  const TEXT = memo("## Not verified", "", ...OPEN, "", ...CLOSED);
+
+  it("writes the row `closed` with its closure and changes no other line, in a memo whose lines end with a carriage return and a line feed among them (#2023, H4)", () => {
+    const closed = TEXT.replace("state: open", "state: closed\nclosure: the person, at a settle: Given up.");
+    expect(withMemoRowClosed(TEXT, 1, "the person, at a settle: Given up.")).toBe(closed);
+    expect(withMemoRowClosed(TEXT.replaceAll("\n", "\r\n"), 1, "the person, at a settle: Given up.")).toBe(closed.replaceAll("\n", "\r\n"));
+  });
+
+  it("throws for a row that is closed, one the memo does not hold, and a memo that does not read as rows (#2023)", () => {
+    expect(() => withMemoRowClosed(TEXT, 2, "seen")).toThrow("the memo holds no open row 2");
+    expect(() => withMemoRowClosed(TEXT, 3, "seen")).toThrow("the memo holds no open row 3");
+    expect(() => withMemoRowClosed(memo(...OPEN, "", ...block("unverified: 4", "item: The run.", "state: open")), 1, "seen")).toThrow("the memo holds no open row 1");
   });
 });
