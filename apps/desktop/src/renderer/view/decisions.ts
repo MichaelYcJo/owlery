@@ -40,8 +40,8 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
  * steps left, since a merge made by hand waits for none of them; `text`
  * and `title` are empty where there is no count and no such words. No
  * step and no decision changes the line's state or its group by itself: a
- * merge the person delegated that waits for the read of a heavy one does
- * (`PullRequest.personHold`).
+ * merge the person delegated that waits for the read of a heavy one, or for a
+ * step left for them, does (`PullRequest.personHold`).
  */
 export function decisionMark(workItem: WorkItem, look: Look | null): { text: string; title: string } {
   const owed = wordOwedMark(workItem);

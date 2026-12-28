@@ -19,7 +19,7 @@ import { LOSS_CHANGED_SAYS, UNFORCED_SAYS } from "../src/daemon/archive-delete";
 import { limitHoldsSays } from "../src/daemon/base-bring-up";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { mergeBase } from "../src/daemon/take-base";
-import { BASE, STORED_BASE, baseMoved } from "./bring-up-world";
+import { BASE, STORED_BASE, TIP, baseMoved } from "./bring-up-world";
 import type { client } from "./chain-run";
 import { type Cleanups, NOW, head } from "./chain-work-item";
 import { conflictingWork, handedCleared, machine, mergeUnderWay, mergesPrompt, resolves } from "./merge-pass-world";
@@ -263,7 +263,7 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     expect(await c.startChain(w.a.id)).toBe(YOURS);
     expect(stands()).toEqual(["The person's resolution\n", true, stopped]);
     baseMoved(w.made, w.remote, { "shared.txt": "The base's line\n" });
-    await reads(c, w.a.id, 1, YOURS);
+    await reads(c, w.a.id, 1, `${TIP} ${YOURS}`);
     expect(stands()).toEqual(["The person's resolution\n", true, stopped]);
   });
 
@@ -286,7 +286,7 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     const rested = await c.chain(w.a.id, "rested");
     rmSync(lockOf(w.a.worktree));
     baseMoved(w.made, w.remote, { "feature.txt": git(w.a.worktree, "show", "HEAD:feature.txt") });
-    await reads(c, w.a.id, 1, WAITS);
+    await reads(c, w.a.id, 1, `${TIP} ${WAITS}`);
     expect([mergeUnderWay(w.a.worktree), c.workItem(w.a.id)?.chain]).toEqual([true, rested]);
   });
 });

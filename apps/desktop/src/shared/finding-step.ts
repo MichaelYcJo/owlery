@@ -49,3 +49,8 @@ export function isKeptFinding(step: Pick<LeftStep, "does">): boolean {
 export function isFindingStep(step: Pick<LeftStep, "does" | "by">): boolean {
   return filesIssue(step) || isKeptFinding(step);
 }
+
+/** Whether a step is one that a merge the person delegated waits for: left, and none that holds a finding (`isFindingStep`). */
+export function holdingStep(step: Pick<LeftStep, "does" | "by" | "state">): boolean {
+  return step.state === "left" && !isFindingStep(step);
+}

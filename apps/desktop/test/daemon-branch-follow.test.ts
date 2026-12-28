@@ -296,7 +296,7 @@ describe("a branch a person renames outside Owlery", () => {
     const pullRequest = () => inStore(stood.runDir, a.id).pullRequest;
     const newestOf = (): string => git(a.worktree, "log", "-1", "--format=%s", NEW).trim();
     // Neither the head whose routing names the old branch nor the commit of the row after it holds an inspection of the renamed branch, so the hold names what is owed there and no branch that is gone.
-    expect(await until(() => pullRequest()?.held ?? undefined, "what holds the merge", { read: pullRequest })).toBe("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
+    expect(await until(() => pullRequest()?.held ?? undefined, "what holds the merge", { read: pullRequest })).toBe("No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.");
     await until(() => (newestOf() === RENAMED_ROUTING_SUBJECT ? true : undefined), "the commit of the row", { read: newestOf });
     expect(stood.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
   });

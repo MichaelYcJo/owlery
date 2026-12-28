@@ -4,7 +4,7 @@
 // and the count that refuses a body which leaves one of them without its
 // link. `github.ts` puts the section into the bodies it composes and
 // rewrites, and the pull request stage
-// (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`) and the chain
+// (`daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`) and the chain
 // command's `body` (`chain-command-stages.ts#body`) count the body before they
 // send or write it. `docs/design.md` *A pull request that changes the window
 // carries its screenshots* states the rule.

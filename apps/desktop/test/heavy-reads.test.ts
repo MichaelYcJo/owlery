@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { heavyUnreadSays, recordHoldOf, recordRefusedSays } from "../src/daemon/chain/says";
+import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import { HEAVY_READS_FILE, HeavyReads, holdShown } from "../src/daemon/heavy-reads";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -96,6 +97,13 @@ describe("the hold on an unread heavy decision as the lists carry it (H5, S22)",
   const RECORDED: PullRequest = { ...PULL, personHold: "read", held: "An old sentence.", recordHold: {} };
   const of = (more: Partial<Parameters<typeof holdShown>[1]> = {}): Parameters<typeof holdShown>[1] => ({ decisions: [], steps: [], unread: [], ...more });
 
+  it("says after the hold as the store has it now what the last read that failed said, and says nothing of it once the hold is over (#2016, S9)", () => {
+    const failed = `${LAST_READ_FAILED}git failed.`;
+    const kept: PullRequest = { ...RECORDED, held: `An old sentence.${failed}` };
+    expect(holdShown(kept, of({ decisions: [heavy(1, { read: false })] }))).toEqual({ ...PULL, personHold: "read", held: `${heavyUnreadSays({ heavy: 1, steps: 0 })}${failed}` });
+    expect(holdShown(kept, of())).toEqual(PULL);
+  });
+
   it("carries the hold and its sentence while one stands unread, and neither once each is read or no longer stands as made", () => {
     expect(holdShown(RECORDED, of({ decisions: [heavy(1, { read: true }), heavy(2, { read: false })] }))).toEqual({ ...PULL, personHold: "read", held: heavyUnreadSays({ heavy: 1, steps: 0 }) });
     for (const decisions of [[heavy(1, { read: true })], [heavy(1, { read: false, state: "reversed" })], []]) expect(holdShown(RECORDED, of({ decisions }))).toEqual(PULL);
@@ -111,13 +119,15 @@ describe("the hold on an unread heavy decision as the lists carry it (H5, S22)",
     const filing = { ...step, id: 3, does: "File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", by: "owlery" };
     const findings = ["File an issue for a finding outside this work: A line is lost.", "Kept in the list, a finding outside this work: A list is slow."].map((does, at) => ({ ...step, id: 4 + at, does }));
     // One read of two, a step besides, those that hold a finding, which hold nothing, a step marked taken that no commit holds yet, and what the head alone holds.
-    expect(holdShown({ ...RECORDED, recordHold: { marked: 1, apart: "The head's." } }, of({ decisions: [heavy(1, { read: true }), heavy(2, { read: false })], steps: [step, { ...step, id: 2, state: "taken" }, filing, ...findings] }))).toEqual({ ...PULL, personHold: "read", held: `${heavyUnreadSays({ heavy: 1, steps: 2 })} The head's.`, heldForPerson: true });
+    expect(holdShown({ ...RECORDED, recordHold: { marked: 1, apart: "The head's." } }, of({ decisions: [heavy(1, { read: true }), heavy(2, { read: false })], steps: [step, { ...step, id: 2, state: "taken" }, filing, ...findings] }))).toEqual({ ...PULL, personHold: "read", held: `${heavyUnreadSays({ heavy: 1, steps: 1 })} ${recordHoldOf({ heavy: 0, steps: 1, marked: 1, refused: [] })!.held} The head's.` });
     expect(holdShown({ ...RECORDED, recordHold: { apart: "The head's." } }, of())).toEqual({ ...PULL, personHold: "record", held: "The head's." });
     const reversed = holdShown({ ...RECORDED, recordHold: { reversed: 1 } }, of());
     expect([reversed?.held, reversed?.personHold]).toEqual([recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 1 })!.held, undefined]);
     // A step left is the person's to take, and the next list drops the mark once they marked it taken, though no commit holds the mark yet (#2017, round 2).
     const waits = { ...RECORDED, heldForPerson: true as const, recordHold: {} };
-    expect([holdShown(waits, of({ steps: [step] })), holdShown(waits, of({ steps: [{ ...step, state: "taken" }] })), holdShown({ ...waits, recordHold: { marked: 1 } }, of())].map((shown) => shown?.heldForPerson)).toEqual([true, undefined, undefined]);
+    expect([holdShown(waits, of({ steps: [step] })), holdShown(waits, of({ steps: [{ ...step, state: "taken" }] })), holdShown({ ...waits, recordHold: { marked: 1 } }, of())].map((shown) => [shown?.personHold, shown?.heldForPerson])).toEqual([["step", true], [undefined, undefined], [undefined, undefined]]);
+    // The person's read and the record's mending come before the step, and a step that holds a finding holds nothing (#2016, H1).
+    expect([of({ steps: [step], decisions: [heavy(1, { read: false })] }), of({ steps: [step], unread: [{ line: 3, why: "No line." }] }), of({ steps: [filing, ...findings] })].map((record) => holdShown(waits, record)?.personHold)).toEqual(["read", "record", undefined]);
   });
 
   it("carries every other hold as it stands", () => {

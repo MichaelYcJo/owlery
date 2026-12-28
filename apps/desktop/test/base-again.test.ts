@@ -35,7 +35,7 @@ describe("whether the base the merge judged still stands (H1)", () => {
 
   it("gives no reading, and holds, where the answer holds no base that is a text of one character or more", () => {
     for (const answer of [undefined, null, "release/x", [], [{ baseRefName: "release/x" }], {}, { baseRefName: "" }, { baseRefName: null }, { baseRefName: 3 }, { baseRefName: ["release/x"] }]) {
-      expect(baseAgainOf("release/x", answer), JSON.stringify(answer)).toEqual({ stands: false, why: unread("release/x", "gh pr view printed no base Owlery reads") });
+      expect(baseAgainOf("release/x", answer), JSON.stringify(answer)).toEqual({ stands: false, unread: true, why: unread("release/x", "gh pr view printed no base Owlery reads") });
     }
   });
 });
@@ -49,7 +49,7 @@ describe("the read of the base through the person's gh (H1)", () => {
   });
 
   it("holds the merge, with gh's own words in the sentence, where the call fails or prints no JSON", async () => {
-    expect(await readBaseAgain(view(new Error("gh pr view exited with code 1: HTTP 502.")), URL, "release/x")).toEqual({ stands: false, why: unread("release/x", "gh pr view exited with code 1: HTTP 502") });
-    expect(await readBaseAgain(view("<html>"), URL, "release/x")).toEqual({ stands: false, why: unread("release/x", "gh pr view printed no base Owlery reads") });
+    expect(await readBaseAgain(view(new Error("gh pr view exited with code 1: HTTP 502.")), URL, "release/x")).toEqual({ stands: false, unread: true, why: unread("release/x", "gh pr view exited with code 1: HTTP 502") });
+    expect(await readBaseAgain(view("<html>"), URL, "release/x")).toEqual({ stands: false, unread: true, why: unread("release/x", "gh pr view printed no base Owlery reads") });
   });
 });

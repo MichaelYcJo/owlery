@@ -1,0 +1,103 @@
+# Closing memo: 1798312220-a-stopped-merge-says-why
+
+## Not verified
+
+```aicd
+unverified: 1
+item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 1
+answerer: the broad run: the files run in their place stand in trail/phases/phase-1.md
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
+```
+
+```aicd
+unverified: 2
+item: The branch's own reads of an open pull request of this repository into its default branch, judged as a merge the person chose into another base; none was open, so the run took one into release/next with main as the chosen base
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path
+state: closed
+closure: ran `zsh run.sh` at `72f6412cc5b41f71d55d586276bc7d1d54611a0c`: exit 0. The branch's own reads, by the machine's `gh`, took #2091 of this repository, which goes into its default branch `main` and has merged, with its state set to open for the judgment, and an open pull request of the repository of `gh` into its default branch, as GitHub gives it. Each, judged as a merge the person chose into `release/next`, answered `into` and asked no merge
+```
+
+```aicd
+unverified: 3
+item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 2
+answerer: the broad run: the files run in their place stand in trail/phases/phase-2.md
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
+```
+
+```aicd
+unverified: 4
+item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 3
+answerer: the broad run: the files run in their place stand in trail/phases/phase-3.md
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
+```
+
+```aicd
+unverified: 5
+item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 1
+answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-1.md
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
+```
+
+```aicd
+unverified: 6
+item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 2
+answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-2.md
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
+```
+
+```aicd
+unverified: 7
+item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 3
+answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-3.md
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
+```
+
+```aicd
+unverified: 8
+item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 4
+answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-4.md
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
+```
+
+```aicd
+unverified: 9
+item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix after the withheld inspection
+answerer: the broad run: the files that name the merge, the bring-up, a hold, the watch or a merge pass were run in their place
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
+```
+
+## Not done
+
+- **An open pull request whose head never held a cleared inspection, with nothing at work.** Its line reads finished, with the sentence that no inspection is cleared at the head. A pane or a chain still ends it. `frame/design.md` *Cases left out* gives the route that takes no inspection to #2064.
+- **A release's close that has opened no pull request yet.** Its sentence stands in the dialog "Open a release" as before. No merge of the release has stopped there, and each work item says its own hold, so nothing is owed.
+- **A hold that begins after the daemon ended.** The daemon that starts again tells nobody of what its first whole read finds, as with every notification, and the line waits. Where that read fails and a later one finds the hold, it is told. #2049 holds the daemon's life where work waits.
+- **A hold that ended and comes back is told once, across the daemon's starts too.** The store keeps the last hold found of a work item. So a draft marked ready and made a draft again brings the line back with no second notification, unless another hold was found between the two. Before this pass a daemon that started again could tell of it once more.
+- **A hold can be kept as told that nobody was told of.** The store takes a hold as it is found. One found with no window connected before the daemon's first whole read ended, or whose notice still waited to go when the daemon closed, raises no notification in a later daemon either. The line waits throughout. It is finding 3 of round 4, and phase 5 takes it (#2016).
+- **A refused commit of the branch's new name, or of a change of the route, offers the merge on GitHub while a reversal or a mark of the person's is in no commit.** The sentence under the pull request names the name or the route alone, and a merge on GitHub would go out without that word. The work item's view says beside it where the commit of that word failed. For the name it is finding 2 of round 4, and phase 5 takes both (#2016).
+- **Why a commit of a mark, a reversal or the branch's new name was refused is kept in memory.** A daemon that starts says that the commit waits, and calls the person once its own first try is refused. A change of the route keeps its reason in the store.
+- **A body whose write fails for another reason than one the person ends tells nobody, also for an hour.** Such a write is one GitHub or git did not take. The pull request says why in its own field, as before. H7 counts the reads that judge a merge, and a rewrite that fails is no such read. A body that Owlery refuses for its marker lines or its links is the person's, `body` of H1.
+- **A bring-up that only the person can let start calls them at a later read, not at the first.** The line stays "Cleared" until a read at least five minutes after the first finds the start still refused, and the pull request says why meanwhile. The time of that first read is kept in memory, so a daemon that starts again counts anew where the hold did not stand yet.
+- **A refusal that ends and another that comes before a chain of the work item ran are one hold.** The person is told once, whatever the second one's reason, and the line waits for both. A person who merged the base by hand between the two is not told of the second. A body refused for a second, different fault is one hold in the same way.
+- **A stage or an agent that a pane's session left keeps the merge of the base waiting with nobody told.** The line reads "Working", since nothing tells such a one from a stage at work. For an agent of an older pane beside a newer one the line reads the newer pane, and can say "Cleared" (`apps/desktop/src/shared/line-state.ts#lineSession`). The pull request names the agent then. Closing the pane ends it.
+- **A stage of the chain that git fails to read can still read as a lapsed inspection.** Git's failure at `inspection.md` itself now fails the read of the merge. A name of a commit that git does not resolve while the record's other files are read still gives a lapsed inspection for that read, as before this work, and the next read puts it right.
+- **A workflow run that waits for a reviewer of its environment calls nobody.** GitHub gives it the status `waiting`, as it does a run that waits out a timer. `frame/design.md` *Cases left out* defers it to #2006.
+- **A run that comes to wait for an approval while the listed checks stand unchanged is read late.** While a check runs, Owlery asks GitHub for the runs of the head only where the checks changed since an answer that held no such run, since the pull request is then read every half minute. The next change of a check shows the run.
+- **No run that waits for an approval was read from GitHub itself.** This repository has none, so the cases give `action_required` with a stand-in for GitHub's CLI.
+- **A check that asks the person for an act on GitHub, such as a sign-off, reads as a failed check, as before this work.** GitHub gives it the conclusion `action_required`, and does not say what it asks.
+- **A commit refused for another reason is not told again.** The notification comes once for the route the person chose, or for the mark, the reversal or the name, since a hook's words can differ at each try though the reason does not. The pull request and the line say the newest reason.
+- **Some holds the person ends on GitHub or in Owlery's settings stand while `gh` itself fails.** `draft`, `several`, `body`, `check`, `queue`, `call`, `method` and a request for changes end on GitHub alone. `into` by the branches the person merges needs the default branch, and `base` and a base the clone alone holds need the head's comparison. The first read that comes through ends each. Until then the line can name one that is over, with the failure after it.
+- **A merge queue that takes a pull request back and lets it go again at the same commit is told once.** The line waits again with no second notification, since the daemon tells a hold `queue` once for each head.
+- **A work item whose branch was renamed owes an inspection again.** Owlery follows the name and commits it into `routing.md`, and the inspection was cleared before that commit. Until that commit stands the pull request says that no inspection is cleared, and after it that its head is not the branch's head.
+- **An hour of failed reads after GitHub took a merge can say nothing of it.** Where another read failed first, its sentence stands in place of the one that GitHub took the merge, so the hour no longer knows of that call.
+- **A person's own push can put the line under "Needs you" for one read.** Where GitHub still names the older commit at that read, and Owlery did not send the new one, the hold is `head`. The next read ends it.
+- **A draft marked ready and read within seconds can meet the draft's own check.** Its `inspection` concluded neutral, so the merge waits for the person as `check` until GitHub lists the new run. The next read ends it.
+- **A merge of a release that GitHub took is known in memory alone.** A daemon that starts again asks for it once more. Phase 4 can judge it, as it stores what a close stopped for.
+- **A daemon that ends right after a failed read of a merge GitHub took can ask that merge a second time.** What it took is read back from the stored sentence, and a read that failed for another reason can stand in that place.

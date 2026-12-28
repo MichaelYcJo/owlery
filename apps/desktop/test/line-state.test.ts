@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { commentsHolding, lineState, lineStateOf, withLineStates } from "../src/shared/line-state";
 import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/protocol-chain";
 import type { Decision, LeftStep, Question } from "../src/shared/protocol-decisions";
-import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, PersonHold, PullRequest } from "../src/shared/protocol-github";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { LineState, LineWhy, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, MINUTE, NOW, SEARCH, session } from "./view-fixtures";
@@ -224,6 +224,7 @@ describe("the line of a work item whose pull request merged (#2074)", () => {
 
   it.each<[string, WorkItem, WorkItem[]?]>([
     ["its chain stopped before the merge", merged({ chain: chain("stopped", [ENDED]) })],
+    ["its chain stopped and a hold of the person's stood on the merge as it landed (#2016)", merged({ chain: chain("stopped", [ENDED]), pullRequest: { ...pullRequest("merged"), personHold: "queue", heldForPerson: true } })],
     ["a person stopped its chain", merged({ chain: { ...chain("stopped"), stoppedByPerson: true } })],
     ["its chain stopped and its inspection lapsed after the merge", merged({ chain: chain("stopped", [ENDED]), inspection: LAPSED })],
     ["its chain rests on its account's usage limit", merged({ chain: { ...resting("usage"), resumesAt: NOW + 60 * MINUTE } })],
@@ -319,6 +320,13 @@ describe("withLineStates", () => {
     // Nor does it move one that only the person lets go, whether the record holds it or GitHub does, or one whose pull request closed with no merge.
     const held = { ...opened, inspection: CLEARED, pullRequest: { ...pullRequest("open"), held: "Owlery holds the merge.", heldForPerson: true as const } };
     expect([behind([held], [], given), behind([{ ...held, pullRequest: { ...pullRequest("open"), heldForPerson: true as const } }], [], given), behind([{ ...opened, pullRequest: pullRequest("closed") }], [], given), lineState(held, [held], [], KINDS).is]).toEqual([PERSONS, PERSONS, PERSONS, "cleared"]);
+    // Such a hold that the work item's own line waits on too leaves the build with the person as well, and beside a check that runs or failed the build reads as it does without the hold (#2016).
+    const waits = (personHold: PersonHold, checks: "passed" | "pending" | "failed" = "passed"): WorkItem => ({ ...held, pullRequest: { ...pullRequest("open", checks), personHold, heldForPerson: true } });
+    for (const hold of ["step", "into", "draft", "local", "method", "folder"] as const) expect([behind([waits(hold)], [], given), lineState(waits(hold), [], [], KINDS)], hold).toEqual([PERSONS, state("waiting", "merge")]);
+    expect([behind([waits("draft", "pending")], [], given), behind([waits("draft", "failed")], [], given)]).toEqual([GOES_ON, GOES_ON]);
+    // One the person's read ends, which carries no such mark, leaves it at work.
+    expect(behind([{ ...held, pullRequest: { ...pullRequest("open"), personHold: "read" } }], [], given)).toEqual(GOES_ON);
+    expect(behind([{ ...held, pullRequest: { ...pullRequest("open"), personHold: "read" } }])).toEqual(GOES_ON);
     // A work item the list no longer holds moves nothing.
     expect(withLineStates([{ ...SEARCH, chain: { ...onWork(), waitsFor: [{ issue: 7, says: "", workItems: [77] }] } }], [], KINDS)[0]?.state).toEqual(state("waiting", "prerequisites", NOW - 4 * MINUTE));
   });

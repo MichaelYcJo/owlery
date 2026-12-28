@@ -40,7 +40,7 @@ async function held(checksLimitMs?: number) {
     stores.push(read.held);
     stored.set(id, { ...stored.get(id)!, pullRequest: read });
   };
-  const bringUp = new BringUpSubject({ fetches: new BaseFetches(), start: () => Promise.reject(new Error("no chain starts")), workItem: (id) => stored.get(id), hands: () => Promise.resolve(false), listing: () => Promise.resolve(null), storeHeld, checksLimitMs });
+  const bringUp = new BringUpSubject({ fetches: new BaseFetches(), start: () => Promise.reject(new Error("no chain starts")), refused: () => Promise.resolve(null), workItem: (id) => stored.get(id), hands: () => Promise.resolve(false), listing: () => Promise.resolve(null), storeHeld, checksLimitMs });
   /** The end of the work item's pull request stage: it takes the turn where it is free, and asks for it otherwise. */
   const stage = (id: number, merge = "Owlery"): Promise<void> => bringUp.onStage({ repository: { folder: made.repo }, item: { id, baseBranch: STORED_BASE } }, { ...ROUTING, merge });
   /** The hold the holder's pull request carries after a read whose own hold is "Held.". */
@@ -118,7 +118,7 @@ describe("a work item whose merge's end no read has said (#1641 M6)", () => {
     }
     expect(says()).toBe("Held.");
     await bringUp.onRead(HOLDER, passes, ended);
-    expect(await over()).toBe("no chain starts");
+    expect(await over()).toBe("Tip. no chain starts");
   });
 
   it("takes no turn another work item holds, and has the bring-up of a third start nothing while the end is not read, whoever holds the turn", async () => {
@@ -127,7 +127,7 @@ describe("a work item whose merge's end no read has said (#1641 M6)", () => {
     expect(await over()).toContain("after the work item ahead of it, Work 1.");
     await bringUp.onRead(HOLDER, passes, ended);
     expect(await over("Not read.")).toBe("Tip. Not read.");
-    expect(await over()).toBe("no chain starts");
+    expect(await over()).toBe("Tip. no chain starts");
     await stage(HOLDER);
   });
 });
