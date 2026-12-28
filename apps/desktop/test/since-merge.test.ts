@@ -50,7 +50,7 @@ const pushed = world(async () => {
 async function stood() {
   const copy = await pushed.copy(cleanups);
   const { origin, repo, worktree, branch, baseCommit, head } = copy;
-  const pull: Pick<PullRequest, "url" | "head" | "pushed" | "mergeCommit" | "base"> = { url: "https://github.com/owner/project/pull/7", head, pushed: head, base: "main" };
+  const pull: Pick<PullRequest, "url" | "head" | "pushed" | "mergeCommit" | "base"> = { url: "https://github.com/Owner/project/pull/7", head, pushed: head, base: "main" };
   /** GitHub's merge of the branch as `origin` holds it, by a squash, a merge commit or a rebase, and the commit it merged as. */
   const merges = (method: "squash" | "merge" | "rebase"): void => {
     pull.head = commitOf(origin, branch);
