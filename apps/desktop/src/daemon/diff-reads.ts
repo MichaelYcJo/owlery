@@ -52,8 +52,8 @@ export interface DiffBounds {
 /** A hash a client may name a commit by: four hex digits to the 64 of a SHA-256 name. A name is checked against it before git sees it, so no name reaches git as an option or as a revision of another form; a name of hex digits alone that git reads as a branch's or a tag's is refused after git reads it (`commitOf`). */
 export const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
 
-/** What the options common to every diff the reads run say: no colour, no external program, no text conversion, no renames, and a submodule as its pointer alone, since under `diff.submodule=diff` git runs a `git diff` inside the submodule, which writes the submodule's index. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them, and so does the read again of an index act (`index-acts.ts`). */
-export const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--submodule=short"];
+/** What the options common to every diff the reads run say, beside those every such git is given (`git-past-settings.ts`): no renames, and a submodule as its pointer alone, since under `diff.submodule=diff` git runs a `git diff` inside the submodule, which writes the submodule's index. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them, and so does the read again of an index act (`index-acts.ts`). */
+export const DIFF_OPTIONS = ["--no-renames", "--submodule=short"];
 
 /** A source read to its sides, and the revisions `git diff` is given for it: two commits or trees, the index against a commit, or the worktree against the index, an unmerged path against our side. */
 interface Range {
@@ -401,8 +401,8 @@ export async function sourceFileRead(place: DiffPlace, source: DiffSource, path:
 
 /** What one path holds between a source's revisions, as `sourceFile` states it, its diffs run in `env` (`onRange`). */
 async function bodyOf(worktree: string, range: Range, path: string, bounds: DiffBounds, env?: NodeJS.ProcessEnv): Promise<DiffFileBody> {
-  // Three lines of context and the prefixes `diff-text.ts` reads, whatever the repository's configuration sets for them.
-  const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...range.revisions, "--", path], DIFF_FILE_BYTES, env);
+  // Three lines of context, whatever git's configuration sets for them.
+  const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", ...range.revisions, "--", path], DIFF_FILE_BYTES, env);
   if (printed === null) {
     const counts = rawEntries((await gitBounded(worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--", path], bounds.output ?? BRANCH_OUTPUT_BYTES, env)) ?? "").find((entry) => entry.path === path);
     return counts === undefined ? { kind: "gone" } : { kind: "too-large", added: counts.added, removed: counts.removed };

@@ -10,6 +10,7 @@
 // caller's signal, and says whether git was ended.
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
+import { pastSettings } from "./git-past-settings";
 import { commandAt, namingPointers } from "./submodule-pointers";
 
 /** How long, in milliseconds, one git of the daemon's may run where its caller names no other limit. A checkout of a large repository, and a hook that prepares a worktree, take minutes. */
@@ -115,12 +116,13 @@ interface Over {
  * the SIGKILL was sent, since a process that left git's group, such as one in
  * a session of its own, can hold the pipe open past both signals. A git that
  * is not ended is over when the pipe closes, which is when all it printed
- * has arrived. `done` is called once. Git is given the option on submodules
- * that `submodule-pointers.ts` states for its command beside `args`.
+ * has arrived. `done` is called once. Git is given what
+ * `git-past-settings.ts` and `submodule-pointers.ts` state for its command
+ * beside `args`.
  */
 function start(args: readonly string[], options: Start, done: (over: Over) => void): void {
   const { input, ended } = options;
-  const child = spawn("git", namingPointers(args), { cwd: options.cwd, detached: true, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.env === undefined ? {} : { env: options.env }) }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
+  const child = spawn("git", pastSettings(namingPointers(args)), { cwd: options.cwd, detached: true, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.env === undefined ? {} : { env: options.env }) }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
   // A git that exits before it read all of its input closes the pipe, and its exit code says why.
   child.stdin?.on("error", () => undefined);
   child.stdin?.end(input);

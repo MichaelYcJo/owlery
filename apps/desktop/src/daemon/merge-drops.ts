@@ -54,8 +54,8 @@ export interface Drops {
 /** What one run of git gave: what it printed, or why it failed, as `merge-resolution.ts` says it. */
 type Ran = { printed: string } | { why: string };
 
-/** Each diff's flags that hold a repository's own configuration off the hunks: git's default algorithm, no context fused between hunks, no text conversion, no external diff, no colour and paths from the top. */
-const PINNED_DIFF = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--no-renames", "--diff-algorithm=myers", "--inter-hunk-context=0"];
+/** Each diff's flags beside those every such git is given (`git-past-settings.ts`): git's default algorithm whatever a repository's own configuration names, and no renames. */
+const PINNED_DIFF = ["--no-renames", "--diff-algorithm=myers"];
 
 /** A commit's id as git prints it: forty hexadecimal digits, or sixty-four in a repository of SHA-256. */
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
@@ -67,14 +67,14 @@ const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
 const refused = (why: string): Drops => ({ merged: null, runs: [], notRead: [], why });
 
 /**
- * Runs git with `args` in `top` under `RESOLUTION_ENV`, with a signature's
- * check held off and pathspecs read as literal paths, and gives what it
- * printed where it exited with a code `codes` holds, else the first line it
- * wrote to its error output, or that it exited with its code.
+ * Runs git with `args` in `top` under `RESOLUTION_ENV`, with pathspecs read
+ * as literal paths, and gives what it printed where it exited with a code
+ * `codes` holds, else the first line it wrote to its error output, or that it
+ * exited with its code.
  */
 function run(top: string, args: readonly string[], codes: readonly number[] = [0]): Promise<Ran> {
   return new Promise((done) => {
-    execGit(["-c", "log.showSignature=false", "--literal-pathspecs", ...args], { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...RESOLUTION_ENV } }, (error, stdout, stderr) => {
+    execGit(["--literal-pathspecs", ...args], { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...RESOLUTION_ENV } }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof error.code === "number" ? error.code : null;
       if (code !== null && codes.includes(code)) return done({ printed: stdout });
       const first = (stderr.trim().split("\n")[0] ?? "").trim();
@@ -216,8 +216,8 @@ async function commitDrops(top: string, merge: string): Promise<Drops> {
   // Why the order cannot read the commit's resolution, which this reading cannot read either.
   const resolution = await mergeResolution(top, merge);
   if (resolution.why !== null) return refused(resolution.why);
-  // The resolution's paths with no rename paired, and a submodule's pointer listed whatever the settings say (`submodule-pointers.ts`), as the listing of a merge under way gives them: rename detection names only the path a moved file went to, and the path it left holds the merged side's lines.
-  const listed = await run(top, ["show", "--remerge-diff", "--no-renames", "--format=", "--name-only", "-z", merge]);
+  // The resolution's paths with no rename paired (`git-past-settings.ts`), and a submodule's pointer listed whatever the settings say (`submodule-pointers.ts`), as the listing of a merge under way gives them: rename detection names only the path a moved file went to, and the path it left holds the merged side's lines.
+  const listed = await run(top, ["show", "--remerge-diff", "--format=", "--name-only", "-z", merge]);
   if ("why" in listed) return refused(listed.why);
   const parents = await run(top, ["rev-parse", `${merge}^1`, `${merge}^2`, `${merge}^{commit}`]);
   if ("why" in parents) return refused(parents.why);
@@ -245,7 +245,7 @@ async function underWayDrops(top: string, from: string, gitPath: string, head: s
   if ("why" in own) return refused(own.why);
   const tree = fields(own.printed)[0] ?? "";
   // With no rename paired and a submodule's pointer listed, as the listing of the commit made from it gives them.
-  const differs = await run(top, ["diff", "--cached", "--name-only", "-z", "--no-relative", "--no-renames", tree]);
+  const differs = await run(top, ["diff", "--cached", "--name-only", "-z", tree]);
   if ("why" in differs) return refused(differs.why);
   return readPaths(top, shared, merged, fields(differs.printed), ["--cached", merged]);
 }

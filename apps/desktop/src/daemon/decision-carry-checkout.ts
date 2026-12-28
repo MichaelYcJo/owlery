@@ -96,7 +96,7 @@ function change(folder: string, path: string, decision: number, home: string): {
 
 /** Why that decision, as the commit holds it, cannot be carried in the checkout, or null. */
 async function whyNot(folder: string, path: string, decision: DecisionBlock): Promise<string | null> {
-  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", literal(path)]);
+  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", literal(path)]);
   if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
   const why = whyNotThis(path, status.stdout !== "", decision);
   if (why !== null) return why;

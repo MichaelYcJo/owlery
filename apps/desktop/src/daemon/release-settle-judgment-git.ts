@@ -91,7 +91,7 @@ async function designsAt(folder: string, commit: string, threads: string): Promi
  */
 async function mergeOrder(folder: string, commit: string, threads: string, earlier: readonly string[], continued: ReadonlySet<string>): Promise<Map<string, number>> {
   // Each commit prints its id, and then each path it changed after the change's letter, all of them ended by a NUL.
-  const printed = await gitOut(folder, ["log", "--reverse", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-status", "--format=%H", "-z", commit, ...earlier.map((held) => `^${held}`), "--", `${threads}/`]);
+  const printed = await gitOut(folder, ["log", "--reverse", "--first-parent", "--diff-merges=first-parent", "--name-status", "--format=%H", "-z", commit, ...earlier.map((held) => `^${held}`), "--", `${threads}/`]);
   const order = new Map<string, number>();
   let place = -1;
   let change = "";

@@ -448,7 +448,7 @@ describe("the pending line comments over the daemon's socket", () => {
     await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
     const before = head(a.worktree);
     // The start's count of the commits the branch holds after its base, one of its checks and none of the send's reads.
-    const checks = heldGit(cleanups, made.base, '[ "$1" = rev-list ] && [ "$2" = --count ]');
+    const checks = heldGit(cleanups, made.base, 'case "$*" in "rev-list --encoding=UTF-8 --count "*) true ;; *) false ;; esac');
     const starting = c.startChain(a.id);
     await c.until(() => (checks.waiting() ? true : undefined));
     const start = d["wordCommits"].get(a.worktree);

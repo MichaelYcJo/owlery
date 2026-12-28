@@ -477,7 +477,7 @@ async function droppedBy(worktree: string, merges: readonly MergeAfter[]): Promi
   const dropped: MergeDropped[] = [];
   for (const { merge, paths, why } of merges) {
     if (paths.length === 0 && why === null) continue;
-    const drops = await mergeDrops(worktree, merge);    dropped.push({ merge, message: await git(worktree, ["log", "-1", "--no-show-signature", "--format=%B", merge]), drops });
+    const drops = await mergeDrops(worktree, merge);    dropped.push({ merge, message: await git(worktree, ["log", "-1", "--format=%B", merge]), drops });
   }
   return dropped;
 }
