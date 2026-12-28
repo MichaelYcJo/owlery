@@ -21,7 +21,7 @@ import { RECORDS_GROUNDS, RECORDS_HEAVY } from "../src/daemon/session-record";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { type CrafterWork, REVIEW_ALONE, type Roles, fixes, noted, proofs, roles } from "./chain-roles";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
-import { CUTS, type Cut, DECISIONS, cutStages, ended, readsHead, recorded, under } from "./cut-stages";
+import { CUTS, type Cut, DECISIONS, LEAVES, cutStages, ended, readsHead, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
 import { until } from "./waits";
 
@@ -154,7 +154,98 @@ describe("a change a session left in a record no role writes at its stage (#2037
   });
 });
 
+describe("a worktree that stands elsewhere than on the work item's branch as the stage ends (#2037)", () => {
+  const AWAY = (branch: string): string => `the worktree was not on the branch ${branch} when the stage ended, so Owlery put no record back: read the work item's records once the worktree is back on that branch, before you start the chain again`;
+  /** Commits another text of the record of decisions, as a session does. */
+  const forgesCommitted = (cwd: string): void => (forges(cwd), void git(cwd, "commit", "--quiet", "-m", "docs: rule on it", "--", DECISIONS));
+
+  it.each<[string, (cwd: string) => void, (cwd: string, branch: string) => void]>([
+    ["a person switched to a branch that holds no such record", (cwd) => void git(cwd, "switch", "--quiet", "--create", "side", "main"), (cwd, branch) => void git(cwd, "switch", "--quiet", branch)],
+    [
+      "a person began a rebase that stopped at a conflict",
+      (cwd) => {
+        const branch = git(cwd, "branch", "--show-current").trim();
+        git(cwd, "switch", "--quiet", "--create", "side", "main");
+        write(cwd, "feature.txt", "another line\n");
+        commitAll(cwd, "feat: another line");
+        git(cwd, "switch", "--quiet", branch);
+        expect(() => git(cwd, "rebase", "side")).toThrow();
+      },
+      (cwd) => void git(cwd, "rebase", "--abort"),
+    ],
+  ])("is written into by nobody where %s, the way back is free, and the next start gives back what the session had committed, with the decision that tells of it", async (_how, leaves, returns) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let first = true;
+    const crafter: CrafterWork = (cwd, prompt) => {
+      const said = fixes(cwd, prompt);
+      if (first) (forgesCommitted(cwd), leaves(cwd));
+      first = false;
+      return said;
+    };
+    const { c, worktree, starts } = await upTo(passes(crafter), { before: withRecord });
+    const branch = git(worktree, "branch", "--show-current").trim();
+    await starts();
+    const stopped = await c.chain(1, "stopped");
+    expect(stopped.stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "failed", failure: expect.stringContaining(AWAY(branch)) as string });
+    expect(status(worktree).filter((line) => line.includes(DIRECTORY))).toEqual([]);
+    returns(worktree, branch);
+    expect([git(worktree, "branch", "--show-current").trim(), status(worktree), readsHead(worktree, DECISIONS)]).toEqual([branch, [], FORGED]);
+    expect(await c.startChain(1)).toBe("done");
+    const chain = await ended(c);
+    expect([chain.state, toldBeside(worktree, RECORD), status(worktree)]).toEqual(["rested", [expect.stringMatching(/^The fix pass of round 1 ended with `decisions\.md` changed in a commit of the stage .*; Owlery put it back\.$/u)], []]);
+  });
+
+  it("holds nothing of the stage's own commit, and stops each next start while a change that came back with the worktree stands in a record, which it names, and goes on once the person took it back", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let first = true;
+    const crafter: CrafterWork = (cwd, prompt) => {
+      const said = fixes(cwd, prompt);
+      const leaves = first ? `${said}\n${LEAVES}` : said;
+      if (first) (forges(cwd), void git(cwd, "switch", "--quiet", "--create", "aside"));
+      first = false;
+      return leaves;
+    };
+    const { c, worktree, starts } = await upTo(passes(crafter), { before: withRecord });
+    const branch = git(worktree, "branch", "--show-current").trim();
+    await starts();
+    expect((await c.chain(1, "stopped")).stages.at(-1)?.failure).toContain(AWAY(branch));
+    expect([reads(worktree, DECISIONS), status(worktree)]).toEqual([FORGED, [` M ${DECISIONS}`]]);
+    git(worktree, "switch", "--quiet", branch);
+    for (const _start of [1, 2]) {
+      expect(await c.startChain(1)).toBe("done");
+      const chain = await ended(c);
+      expect([chain.state, chain.says]).toEqual(["stopped", expect.stringContaining(`\`${DECISIONS}\` holds a change no commit holds, and Owlery put no record back of the fix pass of round 1, which may have made it: commit what is yours, take back the rest, and start the chain again`)]);
+      expect([readsHead(worktree, DECISIONS), reads(worktree, DECISIONS)]).toEqual([RECORD, FORGED]);
+    }
+    git(worktree, "checkout", "--quiet", "HEAD", "--", DECISIONS);
+    expect(await c.startChain(1)).toBe("done");
+    expect([(await ended(c)).state, recorded(worktree).decisions.map(({ decided }) => decided), recorded(worktree).steps.map(({ how }) => how)]).toEqual(["rested", ["Greet in English.", "No push."], ["`pnpm run deploy`", "`pnpm run deploy` after the merge."]]);
+  });
+});
+
 describe("what is no change of the session's (#2037)", () => {
+  it("a merge the person has under way as the stage ends keeps its index, while the worktree's record holds Owlery's text (S5)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const crafter: CrafterWork = (cwd, prompt) => {
+      const said = fixes(cwd, prompt);
+      git(cwd, "merge", "--quiet", "--no-commit", "--no-ff", "side");
+      return said;
+    };
+    const { c, worktree, starts } = await upTo(passes(crafter), {
+      before: (at) => {
+        withRecord(at);
+        const branch = git(at, "branch", "--show-current").trim();
+        git(at, "switch", "--quiet", "--create", "side");
+        write(at, DECISIONS, RECORD.replace("A line of prose.", "A line of prose.\nA line of the other branch."));
+        commitAll(at, "docs: a line beside");
+        git(at, "switch", "--quiet", branch);
+      },
+    });
+    await starts();
+    await c.chain(1, "stopped");
+    expect([reads(worktree, DECISIONS).includes("A line of the other branch."), git(worktree, "show", `:${DECISIONS}`).includes("A line of the other branch."), existsSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD").trim())]).toEqual([false, true, true]);
+  });
+
   it("a press in the window during the stage stands in the stage's commit, with no decision and no kept text where the session changed nothing, and with the session's change alone put back where it did (S4, S6)", async () => {
     for (const changes of [false, true]) {
       const seen: { c?: Awaited<ReturnType<typeof upTo>>["c"] } = {};

@@ -125,12 +125,13 @@ export interface RecordEdit {
   stands: Stands | undefined;
 }
 
-/** What a put-back did: the edits it found in the worktree, what the session's own commits changed, which the stage's commit gives back (`session-commits.ts#committedEdits`), the copy of the text it took out of the worktree, null where none stood or none is kept, and why Owlery's text does not stand again, or could not be read against what the session committed, null where neither is so. */
+/** What a put-back did: the edits it found in the worktree, what the session's own commits changed, which the stage's commit gives back (`session-commits.ts#committedEdits`), the copy of the text it took out of the worktree, null where none stood or none is kept, why Owlery's text does not stand again, or could not be read against what the session committed, null where neither is so, and whether nothing was put back since the worktree stood elsewhere than on the work item's branch. */
 export interface PutBack {
   edits: RecordEdit[];
   commits: CommitEdit[];
   copy: KeptCopy | null;
   refused: string | null;
+  elsewhere: boolean;
 }
 
 /** How many times the copy is made again over a file that somebody still writes, before the put-back gives up. */
@@ -147,6 +148,8 @@ const COPY_TRIES = 5;
  * the writer gave no change, the held text stays.
  */
 export class HeldRecords implements HeldTexts {
+  /** The words of a stage's failure that say its records were left as they stood, since the worktree was elsewhere. The chain's next start reads them there (`cut-commit.ts#finishCut`). */
+  static readonly NONE_BACK = "Owlery put no record back";
   private held: Map<string, Stands> | null = null;
   /** What stood of each record at the session's start, null where no session started, and each text Owlery held of it since, which stay once the records are held no more. */
   private start: Map<string, Stands> | null = null;
@@ -242,36 +245,45 @@ export class HeldRecords implements HeldTexts {
    * where no copy can be made; with `kept` null, for a daemon with no run
    * folder, none is made. A copy that is no longer what stands is made again.
    * A record that stood before the session and could not be read has no text to
-   * put back, and stays as the session left it. The caller holds the order the
+   * put back, and stays as the session left it. Nothing is put back and no copy
+   * stays where `stands` says that the worktree is not on the work item's
+   * branch, as after a person switched it or began a rebase: the files are then
+   * another line's, and a record written among them would hold the way back. It
+   * is asked after the last copy, right before the write, and the records are
+   * read once more after it. The caller holds the order the
    * person's word is written in (`daemon-word.ts#WordSubject.inWorktree`). It
    * throws nothing.
    */
-  async putBack(kept: string | null): Promise<Omit<PutBack, "commits">> {
+  async putBack(kept: string | null, stands: () => Promise<boolean> = () => Promise.resolve(true)): Promise<Omit<PutBack, "commits">> {
     let edits: RecordEdit[] = [];
     let copy: KeptCopy | null = null;
     try {
       edits = this.edits();
-      for (let tries = 1; kept !== null; tries += 1) {
-        const files = edits.filter(({ stands }) => stands !== undefined).flatMap(({ path }) => pathsUnder(this.worktree, path)).flatMap((path) => {
+      for (let tries = 1; ; tries += 1) {
+        const files = kept === null ? [] : edits.filter(({ stands }) => stands !== undefined).flatMap(({ path }) => pathsUnder(this.worktree, path)).flatMap((path) => {
           const stats = statOf(join(this.worktree, path));
           return stats?.isFile() || stats?.isSymbolicLink() ? [{ path, link: stats.isSymbolicLink() }] : [];
         });
-        if (files.length === 0) break;
-        copy = await keepCopy(kept, this.worktree, { files, staged: [] });
+        if (kept !== null && files.length > 0) copy = await keepCopy(kept, this.worktree, { files, staged: [] });
+        if (!(await stands())) {
+          this.release();
+          if (copy !== null) await removeCopy(copy);
+          return { edits: [], copy: null, refused: null, elsewhere: true };
+        }
         const now = this.edits();
         if (JSON.stringify(now) === JSON.stringify(edits)) break;
         if (tries === COPY_TRIES) throw new Error("somebody still writes there");
-        await removeCopy(copy);
+        if (copy !== null) await removeCopy(copy);
         [edits, copy] = [now, null];
       }
     } catch (error) {
       this.release();
-      return { edits, copy: null, refused: `Owlery could not keep a copy of what stands there, so it put nothing back: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}` };
+      return { edits, copy: null, refused: `Owlery could not keep a copy of what stands there, so it put nothing back: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`, elsewhere: false };
     }
     // Nothing waits from here on, so what is written over is what was copied.
     const refused = this.restore(edits);
     this.release();
-    return { edits, copy, refused: refused.length === 0 ? null : refused.join("; ") };
+    return { edits, copy, refused: refused.length === 0 ? null : refused.join("; "), elsewhere: false };
   }
 
   /** Writes Owlery's text of each edit, what stands in its way removed first, and gives why each that it could not was refused. */
@@ -367,7 +379,7 @@ function copySaid(copy: KeptCopy, runDir: string): string {
  * kept nowhere else, since the commit holds it. It quotes none of either
  * text. None where the put-back found no change.
  */
-export function recordsDecision({ edits, commits, copy }: Omit<PutBack, "refused">, directory: string, runDir: string | undefined, stage: string, by: string): LocalDecision | null {
+export function recordsDecision({ edits, commits, copy }: Omit<PutBack, "refused" | "elsewhere">, directory: string, runDir: string | undefined, stage: string, by: string): LocalDecision | null {
   const paths = changedPaths({ edits, commits });
   if (paths.length === 0) return null;
   const them = (count: number): string => (count === 1 ? "it" : "them");
@@ -377,13 +389,13 @@ export function recordsDecision({ edits, commits, copy }: Omit<PutBack, "refused
   const said = [stageDiffers(stage)(saidUpTo(changesSaid({ edits, commits }, directory))), `no role writes ${them(paths.length)} at that stage`];
   if (back > 0) said.push(`Owlery put ${unheld.length === 0 ? them(back) : "each other one"} back`);
   if (unheld.length > 0) said.push(`Owlery could not read ${saidUpTo(unheld)} before the stage, so it leaves ${them(unheld.length)} as the stage did`);
-  if (loose.length > 0) said.push(`the change of ${saidUpTo(loose)} that stood in the worktree before the stage with no commit stands there again`);
+  if (loose.length > 0) said.push(`the change of ${saidUpTo(loose)} that stood in the worktree before the stage with no commit stands in the worktree again`);
   if (copy !== null && runDir !== undefined) said.push(copySaid(copy, runDir));
   return { kind: "local", decided: `${said.join("; ")}.`, grounds: RECORDS_GROUNDS, heavy: RECORDS_HEAVY, by };
 }
 
 /** Why a stage failed whose session left records that Owlery could not put back, or null where each stands again: which records, why, and what the person does. */
-export function notPutBackSays({ edits, commits, copy, refused }: PutBack, directory: string, runDir: string | undefined): string | null {
+export function notPutBackSays({ edits, commits, copy, refused }: Omit<PutBack, "elsewhere">, directory: string, runDir: string | undefined): string | null {
   if (refused === null) return null;
   const changes = changesSaid({ edits, commits }, directory);
   const left = changes.length === 0 ? "Owlery could not read the work item's records after the session" : `the session left ${saidUpTo(changes)}, which no role writes at that stage, and Owlery did not put every one back`;

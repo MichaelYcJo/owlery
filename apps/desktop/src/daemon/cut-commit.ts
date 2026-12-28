@@ -20,7 +20,7 @@ import { basename, join, relative } from "node:path";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import { COMMENTS_FOLDER, CUT_STAGE_SUBJECT, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, MERGES_FOLDER, REFUSALS_FILE, ROUTING_TRAILER, STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT, frameFoot } from "./chain/record-names";
 import { signedGrounds } from "./chain/answer-steps";
-import { ChainStop, StageStopped, commitAgainSays, firstRefusal, stageName, stoppedSays } from "./chain/says";
+import { ChainStop, StageStopped, commitAgainSays, firstRefusal, listedWords, stageName, stoppedSays } from "./chain/says";
 import { withStageQuestions } from "./chain/stage-questions";
 import { inFolder } from "./chain/step";
 import { withStageReplaced } from "./chain/store";
@@ -37,11 +37,12 @@ import { readFailureRecord } from "./gate-failure-record";
 import { readInspection } from "./inspection-records";
 import { readMergeRecord } from "./merge-record";
 import { PhasesUnread, readPhases, withClosed } from "./plan-record";
-import { writeRecordFile } from "./record-writer";
+import { removeRecordFile, writeRecordFile } from "./record-writer";
 import type { Held } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readRoundRecord } from "./round-record";
 import { dropRunFiles } from "./run-files-kept";
+import { HeldRecords, stageRecords } from "./session-record";
 import { type GivenBack, entryText, isFileEntry, stillOwed } from "./given-back";
 import { type InTurn, type Place, firstWords } from "./stage-commit";
 import { KEPT_KINDS, type KeptCommit, type KeptStage, dropKeptCommit, isStage, markRefused, readKept, writeKept } from "./stage-commit-kept";
@@ -106,6 +107,11 @@ interface Unfinished {
  * and the log says so.
  *
  * It throws a `ChainStop` with the kept commit left for the next start where
+ * the newest stage ended while the worktree was elsewhere than on the work
+ * item's branch, so nothing of its session was put back
+ * (`daemon-chain-stage.ts#ChainStageSubject.putsBack`), and a record no role
+ * writes at that stage holds a change no commit holds, also where no commit is
+ * kept; where
  * the worktree can take no commit now, where the daemon closed meanwhile,
  * where the stage's record does not read as a hook or a person left it
  * (`landed`), where a build's plan holds a person's change that no commit
@@ -114,6 +120,14 @@ interface Unfinished {
  */
 export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   const { item } = held;
+  const last = item.chain?.stages.at(-1);
+  const records = last === undefined ? null : workItemDirectory(item.worktree, chainBranch(item));
+  // The worktree was elsewhere when that stage ended, so what its session left in a record came back with the worktree, and no read tells it from the person's word, which the next commit of the record would take it for.
+  if (last !== undefined && records !== null && last.state === "failed" && last.failure?.includes(HeldRecords.NONE_BACK) === true && (await whyNoCommit(item.worktree, chainBranch(item))) === null) {
+    const read = new HeldRecords(item.worktree, stageRecords(item.worktree, records, last.kind, last.round));
+    const loose = (await uncommittedPaths(item.worktree)).filter((path) => read.isRecord(path)).sort();
+    if (loose.length > 0) throw new ChainStop(`${listedWords(loose.map(pathSaid))} ${loose.length === 1 ? "holds a change" : "hold changes"} no commit holds, and ${HeldRecords.NONE_BACK} of ${stageName(last.kind, last.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase())}, which may have made ${loose.length === 1 ? "it" : "them"}: commit what is yours, take back the rest, and start the chain again`);
+  }
   if (readKept(acts.runDir, item.id).is === "none") return false;
   // A merge asked before the chain ran may write the commit's blocks into the record in its turn and give them other ids (`cut-stage-files.ts`), so what is kept is read once that turn ended.
   await acts.turnOf(item)(() => Promise.resolve());
@@ -138,6 +152,18 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   // The finishing and the take-back are one act of the worktree's turn, so no word of the person's is committed between them.
   const ended = await acts.turnOf(item)(async (): Promise<{ is: "stands" } | { is: "said"; merges: boolean } | (Unfinished & { merges: boolean; copies?: KeptCopy[] })> => {
     const place = acts.placeOf(item, directory);
+    // A worktree that holds a record as the session's commit left it, as one that was on another branch when the stage ended or that the person put back to the head, gets the entry the head is given back, so what follows writes the stage's blocks into Owlery's text. The texts of the stage itself are written over whichever stands.
+    if ((kept.back ?? []).length > 0 && (await whyNoCommit(place.worktree, place.branch)) === null) {
+      const loose = new Set(await uncommittedPaths(place.worktree));
+      const owed = (await stillOwed(place.worktree, kept.back ?? [])).filter(({ path }) => !loose.has(path) && kept.texts.every((text) => text.path !== path)).map(({ path, entry }) => ({ file: join(place.worktree, path), entry }));
+      try {
+        for (const { file, entry } of owed) if (entry === null || lstatSync(file, { throwIfNoEntry: false })?.isFile() === false) removeRecordFile(place.worktree, file);
+        for (const { file, entry } of owed) if (entry !== null && isFileEntry(entry)) writeRecordFile(place.worktree, file, await entryText(place.worktree, entry));
+      } catch (error) {
+        throw new ChainStop(`the worktree holds a record as ${stageName(kind, round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase())} committed it, and Owlery could not put it back there: ${firstWords(error)}`);
+      }
+      if (owed.length > 0) acts.readsRecord(held);
+    }
     const merges = await tookMerge(item.worktree, kept);
     if (await saysAgain(place, kept)) {
       // An earlier build's decision holds none of the stage's questions.

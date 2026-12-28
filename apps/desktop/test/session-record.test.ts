@@ -159,6 +159,33 @@ describe("the put-back of a session's change (S1, S8, S10, S13, S16)", () => {
     expect([readFileSync(join(copy!.folder, "files", ITEM, "decisions.md"), "utf8"), reads("decisions.md"), readdirSync(kept)]).toEqual(["second\n", RECORD, ["1"]]);
   });
 
+  it("writes nothing and keeps no copy where the worktree left the work item's branch while the copy was made, which it asks after the copy, and reads the records once more after the answer (#2037)", async () => {
+    const left = held();
+    left.records.hold();
+    left.write("decisions.md", "first\n");
+    rmSync(left.at("routing.md"));
+    const kept = takenBackFolder(left.runDir, 7)!;
+    let copies: string[] = [];
+    const away = await left.records.putBack(kept, () => {
+      copies = readdirSync(kept);
+      return Promise.resolve(false);
+    });
+    expect([away, copies, readdirSync(kept)]).toEqual([{ edits: [], copy: null, refused: null, elsewhere: true }, ["1"], []]);
+    expect([left.reads("decisions.md"), existsSync(left.at("routing.md"))]).toEqual(["first\n", false]);
+
+    const moves = held();
+    moves.records.hold();
+    moves.write("decisions.md", "first\n");
+    let asked = 0;
+    // The files of another branch stand once the first answer is on its way, and the second says so.
+    const { elsewhere } = await moves.records.putBack(takenBackFolder(moves.runDir, 7), () => {
+      asked += 1;
+      if (asked === 1) moves.write("decisions.md", "of another branch\n");
+      return Promise.resolve(asked === 1);
+    });
+    expect([elsewhere, asked, moves.reads("decisions.md")]).toEqual([true, 2, "of another branch\n"]);
+  });
+
   it("tells of a record that could not be read before the session and leaves it, since Owlery holds no text of it", async () => {
     const { at, base, worktree, reads, write, records, putBack } = held();
     rmSync(at("decisions.md"));

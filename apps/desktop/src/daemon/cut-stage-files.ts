@@ -29,7 +29,7 @@ import { isRecordSubject } from "./chain/record-names";
 import { inFolder } from "./chain/step";
 import { cutStage } from "./chain-restart";
 import { ChainStop, type DiffersSays, ENV_HEAVY, cutDiffers, cutNamed, envDecided, listedWords, stageDiffers, stageName } from "./chain/says";
-import { lineCommits, worktreeHead } from "./commit-reads";
+import { lineCommits, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import type { RecordSubject } from "./daemon-record";
@@ -44,6 +44,7 @@ import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
 import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
+import { HeldRecords } from "./session-record";
 import { UNSIGNED_DECIDED, unsignedDecision } from "./role-signing";
 import { type GivenBack, stillOwed, treeChanges } from "./given-back";
 import { commitRecords, firstWords } from "./stage-commit";
@@ -355,6 +356,9 @@ export class CutStageFilesSubject {
     } catch (error) {
       return { is: "cannot", why: firstWords(error) };
     }
+    // The commit made here takes the record of decisions as the worktree holds it. After a stage whose session changed a record while Owlery put none back, or whose commit of one the worktree holds again, that is the session's text, which the chain's next start sees to (`cut-commit.ts#finishCut`).
+    const mine = relative(worktree, record).split("\\").join("/");
+    if (commit !== null && (item.chain?.stages.at(-1)?.failure?.includes(HeldRecords.NONE_BACK) === true || (back.some(({ path }) => path === mine) && !(await uncommittedPaths(worktree)).includes(mine)))) return { is: "cannot", why: "the worktree may hold what that stage's session wrote into the work item's records, which the chain's next start looks at first" };
     if (back.length > 0 || owed.length > 0 || (commit !== null && kept.is !== "none") || !holds(written)) {
       try {
         // A record that holds them already, as after a daemon that ended before it let go of the kept read, is written no second time, and the commit then holds what no commit does.

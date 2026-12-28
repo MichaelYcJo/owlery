@@ -24,6 +24,7 @@ import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { keepsStood, standsBefore } from "../src/daemon/planted-gitlinks-kept";
 import { RUN_HEAVY, readRunFiles } from "../src/daemon/run-files";
 import { type KeptReads, dropRunFiles, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
+import { HeldRecords } from "../src/daemon/session-record";
 import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
@@ -327,6 +328,25 @@ describe("telling what a cut stage left (#2031)", () => {
     writeKept(on.runDir, 1, { ...kept, head: at, back: [{ path, entry: null, left: { mode, blob } }] } as unknown as KeptCommit);
     expect(await on.merge()).toMatch(/^Owlery recorded what a stage whose commit still waits/u);
     expect([git(on.repo, "ls-tree", "HEAD", "--", path), status(on.repo), await on.merge()]).toEqual(["", [], null]);
+  });
+
+  it("writes and commits nothing before a merge, and says why it waits, where the worktree may hold the session's text of a record: after a stage whose records Owlery left as they stood, and where the record of decisions stands as the session committed it (#2037)", async () => {
+    const WHY = "the worktree may hold what that stage's session wrote into the work item's records, which the chain's next start looks at first";
+    const entry = (repo: string): { mode: string; blob: string } => {
+      const [mode = "", , blob = ""] = git(repo, "ls-tree", "HEAD", "--", DECISIONS).trim().split(/\s/u);
+      return { mode, blob };
+    };
+    for (const away of [false, true]) {
+      const on = await cut(() => undefined);
+      write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "Ship it.", grounds: "It says so.", by: "orchestrator" }));
+      const at = commitAll(on.repo, "feat: build the part");
+      dropRunFiles(on.runDir, 1);
+      on.item.chain = { ...on.item.chain, stages: [{ ...CUT, runFiles: [], ...(away ? { failure: `it failed, so ${HeldRecords.NONE_BACK}: read them` } : {}) }] } as Chain;
+      writeKept(on.runDir, 1, { stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [DECISIONS], cell: null, blocks: [], applied: [], subject: COMMIT[0], trailers: ["A: b"], refused: null, then: { asks: null, stops: null }, back: [{ path: DECISIONS, entry: null, left: entry(on.repo) }] } as unknown as KeptCommit);
+      if (away) write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "Ship it all.", grounds: "It says so.", by: "orchestrator" }));
+      expect(await on.merge()).toContain(`and could not now: ${WHY}.`);
+      expect([head(on.repo), on.decided(), readKept(on.runDir, 1).is]).toEqual([at, [away ? "Ship it all." : "Ship it."], "kept"]);
+    }
   });
 
   it("tells that the stage's commits are unsigned where git's settings sign, up to the head its session left, or up to the branch's where none was kept, and commits the words an ended daemon left written (#2008)", async () => {

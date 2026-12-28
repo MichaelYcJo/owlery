@@ -199,6 +199,47 @@ describe("a kept commit that gives back what the stage's session committed of a 
   });
 });
 
+describe("a worktree that holds a record as the session committed it when the kept commit is finished (#2037)", () => {
+  const ROUTING = `${DIRECTORY}/routing.md`;
+  const PHASE = `${DIRECTORY}/trail/phases/phase-1.md`;
+  /** That pass whose session committed a decision of its own, a folder in place of the routing, a record it made and, with `trail`, a file in place of the folder of the phases' records, on a worktree that came back to the branch with nothing loose. */
+  function back(change: Partial<KeptCommit> = {}, trail = false): On {
+    const on = cut(change, { "routing.md": "# Routing\n", "trail/phases/phase-1.md": "# Phase 1\n" });
+    git(on.repo, "checkout", "--quiet", "HEAD", "--", ".");
+    git(on.repo, "clean", "--quiet", "-fd");
+    write(on.repo, DECISIONS, withDecision(STOOD, { kind: "chosen", decided: "Ship it.", grounds: "It says so.", by: "orchestrator" }));
+    rmSync(join(on.repo, ROUTING));
+    write(on.repo, `${ROUTING}/x.md`, "forged\n");
+    write(on.repo, INSPECTION, "Verdict: cleared\n");
+    if (trail) rmSync(join(on.repo, `${DIRECTORY}/trail/phases`), { recursive: true });
+    if (trail) write(on.repo, `${DIRECTORY}/trail/phases`, "forged\n");
+    const at = commitAll(on.repo, "feat: answer the round");
+    const paths = [DECISIONS, ROUTING, `${ROUTING}/x.md`, INSPECTION, ...(trail ? [PHASE] : [])];
+    const left = (path: string) => (path === ROUTING ? null : entryAt(on.repo, at, path));
+    writeKept(on.runDir, 1, { ...on.kept, head: at, texts: [], paths: [DECISIONS], subject: FAILED_STAGE_SUBJECT, back: paths.map((path) => ({ path, entry: entryAt(on.repo, on.from, path), left: left(path) })) });
+    return { ...on, from: at };
+  }
+
+  it("gets Owlery's text of each, a folder in a record's place removed, and the commit holds the stage's blocks and nothing of the session's", async () => {
+    const on = back();
+    expect(await on.finish()).toBe(true);
+    expect([on.recorded().decisions.map(({ decided }) => decided), git(on.repo, "show", `HEAD:${ROUTING}`), entryAt(on.repo, "HEAD", INSPECTION), status(on.repo)]).toEqual([["Start from main.", ENV.decided], "# Routing\n", null, []]);
+  });
+
+  it("keeps a change the person made since in the one it stands in", async () => {
+    const on = back();
+    write(on.repo, INSPECTION, "Verdict: cleared\nBy the person.\n");
+    expect(await on.finish()).toBe(true);
+    expect([on.text(INSPECTION), entryAt(on.repo, "HEAD", INSPECTION), git(on.repo, "show", `HEAD:${ROUTING}`)]).toEqual(["Verdict: cleared\nBy the person.\n", null, "# Routing\n"]);
+  });
+
+  it("stops the chain with why, and keeps the commit, where one cannot be put back in the worktree", async () => {
+    const on = back({}, true);
+    await expect(on.finish()).rejects.toThrow(/^the worktree holds a record as the fix pass of round 1 committed it, and Owlery could not put it back there: /u);
+    expect([readKept(on.runDir, 1).is, head(on.repo)]).toEqual(["kept", on.from]);
+  });
+});
+
 describe("a kept commit at the chain's next start", () => {
   it("is read once a merge's act that held the worktree's turn ended, which wrote its blocks under other ids, so none of them stands twice (#2031)", async () => {
     const on = cut();
