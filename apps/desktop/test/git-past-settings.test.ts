@@ -50,7 +50,7 @@ import { mergeSides } from "../src/daemon/merge-sides";
 import { composeNote } from "../src/daemon/release-note";
 import { releaseGit } from "../src/daemon/release-close-github";
 import { readJudgmentTip } from "../src/daemon/release-settle-judgment-git";
-import { branchBecame, holds, namesBefore } from "../src/daemon/renamed-branch";
+import { branchBecame, holds, namesBefore, pushedWhile } from "../src/daemon/renamed-branch";
 import { UNSIGNED_DECIDED, unsignedDecision } from "../src/daemon/role-signing";
 import { brought, mergesAfter, roundChanges } from "../src/daemon/round-commits";
 import { readSettle } from "../src/daemon/settle";
@@ -180,6 +180,17 @@ async function renamesHalf(repo: string, at: string): Promise<string | null> {
   }
 }
 
+/** Has the log of a remote's branch tell of a push of `at`, as git logs one, and gives the commit the daemon reads there. It leaves no such branch. The branch's name is outside ASCII, so git's log of it prints otherwise in another encoding. */
+async function readsPush(repo: string, at: string): Promise<string | null> {
+  const ref = "refs/remotes/origin/보낸-가지";
+  git(repo, "update-ref", "--create-reflog", "-m", "update by push", ref, at);
+  try {
+    return await pushedWhile(repo, ref, { name: "보낸-가지", from: 0, until: Infinity });
+  } finally {
+    git(repo, "update-ref", "-d", ref);
+  }
+}
+
 /** The daemon's readers of the repository, each by its name with what it is asked. */
 const readings = (w: Signed): Record<string, () => unknown> => {
   const { repo, root, first, moves, gained, merge, head } = w;
@@ -244,6 +255,7 @@ const readings = (w: Signed): Record<string, () => unknown> => {
     // The prompt of round 1 quotes the message of a merge that dropped lines or whose resolution changed a path.
     roundStage: async () => roundStage({ worktree: repo, branch: "work", directory: join(repo, DIRECTORY) }, await standingOf(repo, join(repo, DIRECTORY), head, "main", "head"), { is: "round", round: 1, target: head, from: null }, { named: "main", commit: null, reads: "main", branch: "main" }),
     renameBranch: () => renamesHalf(repo, head),
+    pushedWhile: () => readsPush(repo, head),
   };
 };
 
@@ -343,6 +355,7 @@ describe("a reading of a repository", () => {
     // The prompt quotes the merge's message from its first line, and the rename is told from the line git logged of it, which holds the new name.
     expect((before.roundStage as { shown: string }).shown).toMatch(/^[>\s`-]*chore: merge main, and move a file$/mu);
     expect(before.renameBranch).toContain("The branch is now 옮긴-가지, but git did not say that it moved the branch's settings");
+    expect(before.pushedWhile).toBe(w.head);
     // A5: a list holds both paths of a moved file, and the text of a round or an inspection shows one move.
     const round = before.roundChanges as { paths: string[]; text: string };
     expect(round.paths).toEqual(expect.arrayContaining(["src/moved.ts", MOVED, "src/kept.ts", "lib/kept.ts"]));
