@@ -71,6 +71,8 @@ afterEach(async () => {
 const OWN = "2-item";
 const DIRECTORY = `agentory/threads/${OWN}`;
 const OLD = "agentory/threads/1-old";
+/** The directory `main` moved a record into. */
+const CARRIED = "agentory/threads/0-carried";
 /** Where the branch moves a source file to. */
 const MOVED = `${DIRECTORY}/moved.ts`;
 
@@ -97,9 +99,10 @@ function commits(repo: string, ...paragraphs: string[]): string {
  * changes a file with a text conversion, takes a commit of another work
  * item, moves a source file into its own directory, and merges `main` with a
  * commit that moves another file itself; the last commit of it is not
- * signed. `main` gains the squash of #9.
- * The tag `noted`, which is no release's, stands on the first commit, and `origin/main` names a remote that is
- * not there.
+ * signed. `main` gains the squash of #9, which moves a record of the first
+ * commit to where records stand. The tag `noted`, which is no release's,
+ * stands on the first commit, and `origin/main` names a remote that is not
+ * there.
  */
 const signed = world(() => {
   const { base, repo } = temporaryRepository();
@@ -108,6 +111,7 @@ const signed = world(() => {
   git(repo, "config", "gpg.ssh.allowedSignersFile", join(base, "allowed"));
   write(repo, "agentory/README.md", `${MARKER}\n`);
   write(repo, `${OLD}/routing.md`, "# Routing: 1-old\n");
+  write(repo, "records/routing.md", "# Routing: 0-carried\n\nA record that stood elsewhere before.\n");
   write(repo, `${OLD}/changelog.md`, "# Changelog: 날짜를 보인다\n\nThe dates show.\n");
   write(repo, ".gitattributes", "*.words diff=words\n");
   write(repo, "notes.words", "first\nsecond\n");
@@ -133,6 +137,8 @@ const signed = world(() => {
 
   git(repo, "checkout", "--quiet", "main");
   write(repo, "README.md", "a repository that moved on\n");
+  mkdirSync(join(repo, CARRIED));
+  git(repo, "mv", "records/routing.md", `${CARRIED}/routing.md`);
   const gained = commits(repo, "docs: 기준이 움직인다 (#9)");
   git(repo, "update-ref", "refs/remotes/origin/main", gained);
   git(repo, "remote", "add", "origin", join(base, "gone"));
@@ -305,7 +311,7 @@ describe("a reading of a repository", () => {
     const own = (given: unknown): Record<string, unknown> => given as Record<string, unknown>;
     expect(before.takenWork).toEqual({ at: w.taken, commit: w.taken, workItem: "3-other" });
     expect(before.pullRequestTitle).toBe("feat: 시간대를 읽는다");
-    expect(own(before.readSettle).release).toMatchObject([{ id: "1-old", pullRequest: 7 }, { id: OWN, pullRequest: null }]);
+    expect(own(before.readSettle).release).toMatchObject([{ id: "0-carried", pullRequest: 9 }, { id: "1-old", pullRequest: 7 }, { id: OWN, pullRequest: null }]);
     expect(own(before.composeNote).note).toBe("#7\n## 날짜를 보인다\n\nThe dates show.");
     expect((before.lineSubjects as { subject: string }[]).map(({ subject }) => subject)).toEqual(["chore: the person's own", "chore: merge main, and move a file", "refactor: 파일을 옮긴다", "feat: another's work", "feat: 시간대를 읽는다"]);
     expect(before.trailerValues).toEqual([OWN, "3-other"]);
