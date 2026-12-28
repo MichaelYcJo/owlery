@@ -127,22 +127,23 @@ const heldOf = async (worktree: string, commits: readonly string[]): Promise<str
  * whose head is `head`, or null where none is. One is where it is this
  * repository's, not a fork's; where it merged into `base`, since a merge into
  * another branch did not bring the work into the base, or where `base` is
- * null; where it did not merge before the work item was
- * made (`made`), since a work item made on the branch of an earlier part that
- * merged by a squash or a rebase starts from before that part, so its branch
- * holds that part's commits past the start and not the merge; where the head
- * holds a commit of it that `start` does not hold; where the head does
- * not hold its merge commit, since a branch that does goes on from the merge,
- * as the next part of a work merged in parts; and, where `directory` is given
- * for a pull request of a pruned upstream's name (`PrunedName`), where one of
- * those commits the head holds and `start` does not holds that directory's
- * `routing.md`, since the upstream can also be a shared branch the work item's
- * branch was cut from, whose commits hold none of its records. With a
- * `directory` of null no record is asked for. A commit the clone does not hold is one the head does not
- * hold. With no `start`, or one the clone does not hold, each commit of a
- * pull request that the head holds counts. GitHub's clock gives the merge and
- * the Mac's `made`, so a merge within their difference of the work item's
- * making can fall on the wrong side. It throws git's words where git fails.
+ * null; where it did not merge before the work item was made (`made`), since
+ * a work item made on the branch of an earlier part that merged by a squash
+ * or a rebase starts from before that part, so its branch holds that part's
+ * commits past the start and not the merge; where the head holds a commit of
+ * it that `start` does not hold; where the head does not hold its merge
+ * commit, since a branch that does goes on from the merge, as the next part
+ * of a work merged in parts; and, where `directory` is given for a pull
+ * request of a pruned upstream's name (`PrunedName`), where one of those
+ * commits the head holds and `start` does not holds that directory's
+ * `routing.md`, since the upstream can also be a shared branch the work
+ * item's branch was cut from, whose commits hold none of its records. With a
+ * `directory` of null no record is asked for. A commit the clone does not
+ * hold is one the head does not hold. With no `start`, or one the clone does
+ * not hold, each commit of a pull request that the head holds counts.
+ * GitHub's clock gives the merge and the Mac's `made`, so a merge within
+ * their difference of the work item's making can fall on the wrong side. It
+ * throws git's words where git fails.
  */
 export async function ownMerged(listed: readonly ListedMerged[], { worktree, head, start, made, base }: Pick<MergedAsk, "worktree" | "head" | "start" | "made" | "base">, directory: string | null): Promise<ListedMerged | null> {
   const own = listed.filter(({ fromFork, mergedAt, base: into }) => !fromFork && mergedAt >= made && (base === null || into === base));
@@ -167,16 +168,17 @@ async function recorded(worktree: string, commits: readonly string[], directory:
 
 /**
  * Whether a merged pull request of the branch's name brought the work item's
- * own records into the base, which tells its merge from that of a later branch
- * of the same name once the clone holds the branch no more (#2013): whether its
- * merge commit, against its first parent, or one of its commits that is no
- * merge changes a path in the directory given from the repository's top. That
- * the directory stands in a commit tells nothing, since every later branch cut
- * from the base holds it too, and a merge among the commits, of which git lists
- * no path here, can bring the base's in. A squash leaves the change in the merge commit, and the commits of
- * a branch that is gone stand in the clone until git collects them. A commit
- * the clone does not hold counts for nothing, and neither does one with no
- * parent there, as the oldest of a shallow clone, whose change git gives as its
+ * own records into the base, which tells its merge from that of a later
+ * branch of the same name once the clone holds the branch no more (#2013):
+ * whether its merge commit, against its first parent, or one of its commits
+ * that is no merge changes a path in the directory given from the
+ * repository's top. That the directory stands in a commit tells nothing,
+ * since every later branch cut from the base holds it too, and a merge among
+ * the commits, of which git lists no path here, can bring the base's in. A
+ * squash leaves the change in the merge commit, and the commits of a branch
+ * that is gone stand in the clone until git collects them. A commit the clone
+ * does not hold counts for nothing, and neither does one with no parent
+ * there, as the oldest of a shallow clone, whose change git gives as its
  * whole tree. It throws git's words where git fails.
  */
 async function leftRecords(worktree: string, { commits, mergeCommit }: Pick<ListedMerged, "commits" | "mergeCommit">, directory: string): Promise<boolean> {
@@ -216,27 +218,27 @@ export interface LookedBranch extends Pick<MergedAsk, "names" | "pruned" | "star
 /**
  * The look's question for the work items of one repository (#1943), whose
  * folder `cli` calls `gh` and this calls git in: it lists the repository's
- * newest merged pull requests with one `gh pr list`, and gives what tells, for
- * one work item's branch, the address of the listed one that is the branch's
- * own merged work, or null where none is. That reads each listed one that is
- * the repository's own, bears one of the branch's names, did not merge before
- * the work item was made and merged into its base, by its address with its
- * commits, until one passes `ownMerged` against the branch's head in the
- * clone; one a look read is not read again for another work item of it. The
- * base is the one GitHub names (`github.ts#pushTarget`), or the stored name
- * where the clone's remotes do not tell which one is pushed to. Where the
- * clone holds the branch no more, as after a person deleted it, the head is
- * that of the remote-tracking branch of its name on the remote pushed to.
- * Another person can have pushed a branch of that name since, so each pull
- * request then counts only by the work item's `routing.md` in its commits, as
- * one of a pruned upstream's name does. Where the clone holds no such
- * remote-tracking branch either, as after a fetch that prunes, or its remotes do
- * not tell which one is pushed to, no head is left to judge by, and each counts by the change it made of the work item's own
- * directory (`leftRecords`). Nothing is read of a branch the clone holds no
- * more where the work item's directory is not known.
- * The list throws, with the second half of a sentence, where it fails or does
- * not read; what it gives throws so where a read does, and git's words where
- * git fails.
+ * newest merged pull requests with one `gh pr list`, and gives what tells,
+ * for one work item's branch, the address of the listed one that is the
+ * branch's own merged work, or null where none is. That reads each listed one
+ * that is the repository's own, bears one of the branch's names, did not
+ * merge before the work item was made and merged into its base, by its
+ * address with its commits, until one passes `ownMerged` against the branch's
+ * head in the clone; one a look read is not read again for another work item
+ * of it. The base is the one GitHub names (`github.ts#pushTarget`), or the
+ * stored name where the clone's remotes do not tell which one is pushed to.
+ * Where the clone holds the branch no more, as after a person deleted it, the
+ * head is that of the remote-tracking branch of its name on the remote pushed
+ * to. Another person can have pushed a branch of that name since, so each
+ * pull request then counts only by the work item's `routing.md` in its
+ * commits, as one of a pruned upstream's name does. Where the clone holds no
+ * such remote-tracking branch either, as after a fetch that prunes, or its
+ * remotes do not tell which one is pushed to, no head is left to judge by,
+ * and each counts by the change it made of the work item's own directory
+ * (`leftRecords`). Nothing is read of a branch the clone holds no more where
+ * the work item's directory is not known. The list throws, with the second
+ * half of a sentence, where it fails or does not read; what it gives throws
+ * so where a read does, and git's words where git fails.
  */
 export async function mergedInRepository(cli: GitHubCli): Promise<(ask: LookedBranch) => Promise<string | null>> {
   const listed = newestMerged(await ghCall(cli, "pr", "list", NEWEST_MERGED_ARGS));
