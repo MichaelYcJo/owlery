@@ -129,7 +129,7 @@ async function settleTreeAt(reach: SettleReach, commit: string, shape: JudgmentS
  */
 async function settleOf(reach: SettleReach, git: ReleaseGit, commit: string, tip: string, shape: JudgmentShape): Promise<{ judged: string | null } | null> {
   const judgment = async (candidate: string): Promise<boolean> => {
-    const paths = (await git(["diff", "--name-only", "--no-renames", "-z", tip, candidate])).split("\0").filter((path) => path !== "");
+    const paths = (await git(["diff", "--name-only", "-z", tip, candidate])).split("\0").filter((path) => path !== "");
     return paths.length > 0 && shape.takes(paths);
   };
   const parents = await parentsOf(git, commit);

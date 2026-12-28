@@ -19,6 +19,7 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type DecisionRecord, readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
+import { commandAt } from "../src/daemon/submodule-pointers";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
@@ -151,8 +152,8 @@ export async function approveSetup(c: Awaited<ReturnType<typeof client>>, comman
 /**
  * Puts a `git` before the real one on the path the daemon runs git from: it
  * notes its arguments, waits `seconds`, and runs the real one. `calls` counts
- * the runs whose first argument is the command, and `noted` gives each run's
- * arguments, joined by spaces. The cases' own git goes through it too, until
+ * the runs of the command, whatever options of git's own stand before its
+ * name, and `noted` gives each run's arguments, joined by spaces. The cases' own git goes through it too, until
  * `stop`.
  */
 export function watchedGit(base: string, seconds = 0): { calls: (command: string) => number; noted: () => string[]; stop: () => void } {
@@ -168,7 +169,7 @@ export function watchedGit(base: string, seconds = 0): { calls: (command: string
   cleanups.push(stop);
   const lines = (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : []);
   return {
-    calls: (command) => lines().filter((line) => line.split(" ")[0] === command).length,
+    calls: (command) => lines().map((line) => line.split(" ")).filter((words) => words[commandAt(words)] === command).length,
     noted: lines,
     stop,
   };

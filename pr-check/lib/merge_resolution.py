@@ -51,12 +51,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gitcmd
 
 # The command that prints each path where a merge commit differs from git's
-# own merge of its parents, with the merge after it. The flag keeps a moved
-# submodule pointer in the listing.
+# own merge of its parents, with the merge after it. `--ignore-submodules=none`
+# keeps a moved submodule pointer in the listing, and `--no-renames` has a file
+# the resolution moved be both of its paths, whatever `diff.renames` says.
 COMMAND = (
     "show",
     "--remerge-diff",
     "--ignore-submodules=none",
+    "--no-renames",
     "--format=",
     "--name-only",
 )

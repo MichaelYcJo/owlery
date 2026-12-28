@@ -497,7 +497,7 @@ describe("the watch's merge of a pull request the person delegated", () => {
     stood.gh.answer("repo", { held: true });
     await c.until(() => (stood.gh.calls().some((_, index) => stood.gh.heldBy(index + 1) !== null) ? true : undefined));
     // The chain the commit starts again is held at the count of its branch's commits, which only the start's check reads, so the change is cleared and no chain runs.
-    const restart = heldGit(cleanups, stood.made.base, '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$3" in *..refs/heads/*) true ;; *) false ;; esac');
+    const restart = heldGit(cleanups, stood.made.base, 'case "$*" in "rev-list --encoding=UTF-8 --count "*..refs/heads/*) true ;; *) false ;; esac');
     writeFileSync(go, "");
     await c.until(() => (restart.waiting() ? true : undefined));
     const moved = head(a.worktree);

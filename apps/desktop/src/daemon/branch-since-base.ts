@@ -201,7 +201,7 @@ export async function branchCommits(repo: string, baseCommit: string, head: stri
   try {
     // Each commit opens with a NUL, so a commit's first line is told from the counts under it, and from whatever git prints before a commit.
     // A merge is compared with its first parent, the branch before it: git's log prints no counts for a merge otherwise. The option is git 2.31's.
-    log = await git(repo, ["log", "--no-renames", "--numstat", "--diff-merges=first-parent", `--max-count=${COMMITS_LISTED}`, "--format=%x00%h%x1f%ct%x1f%s", `${baseCommit}..${head}`, "--"], BRANCH_OUTPUT_BYTES);
+    log = await git(repo, ["log", "--numstat", "--diff-merges=first-parent", `--max-count=${COMMITS_LISTED}`, "--format=%x00%h%x1f%ct%x1f%s", `${baseCommit}..${head}`, "--"], BRANCH_OUTPUT_BYTES);
   } catch {
     return null;
   }
@@ -321,7 +321,7 @@ export async function branchChanges(repo: string, from: string, head: string): P
   let diff: string;
   try {
     // NUL ends each file, so a path is as it is on disk, with no quoting.
-    diff = await git(repo, ["diff", "--no-renames", "--numstat", "-z", from, head, "--"], BRANCH_OUTPUT_BYTES);
+    diff = await git(repo, ["diff", "--numstat", "-z", from, head, "--"], BRANCH_OUTPUT_BYTES);
   } catch {
     return null;
   }
