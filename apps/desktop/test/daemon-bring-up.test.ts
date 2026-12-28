@@ -46,6 +46,7 @@ import { handsMergeAt } from "../src/daemon/daemon-merge-pass";
 import { type TakenBase, mergeBase } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
 import { PR_REST_POLL_MS } from "../src/daemon/github";
+import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, GATE_INPUT, STORED_BASE, TIP, baseMoved, broughtCleared, routingOf, turnGh, urlOf } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
@@ -596,7 +597,15 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     await c.message("ready");
     const { pullRequest, state, chain } = c.workItem(a.id)!;
     expect([pullRequest?.held, pullRequest?.personHold, state, chain ?? null]).toEqual([`${TIP} The worktree holds a change no commit holds, at loose.txt. A round reads a committed tree: commit the change or remove it first.`, "start", { is: "waiting", why: "merge", since: null }, null]);
+    // While GitHub does not answer, the hold stands, and it goes once the file did, though no read says so and no chain starts yet.
+    gh.answer("compare", { exit: 1, err: "HTTP 502" });
+    const now = () => c.workItem(a.id)?.pullRequest;
+    await c.until(() => (now()?.held?.includes(LAST_READ_FAILED) === true ? true : undefined));
+    expect(now()?.personHold).toBe("start");
     rmSync(loose);
+    await c.until(() => (now()?.personHold === undefined ? true : undefined));
+    expect([head(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([at, null]);
+    gh.answer("compare", { out: JSON.stringify({ behind_by: 1 }) });
     // The stage's rewrite of the body waits, so GitHub's answers name the merged head before the stage reads the pull request back.
     await c.until(() => (gh.calls().some(([group, call], index) => group === "pr" && call === "edit" && gh.waits(index + 1)) ? true : undefined));
     const merged = head(a.worktree);

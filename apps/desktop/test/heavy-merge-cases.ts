@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { expect, it } from "vitest";
-import { type HeadBeside, bodyUnwrittenSays, headApartSays, headUnreadSays, heavyUnreadSays, recordRefusedSays, recordUnplacedSays } from "../src/daemon/chain/says";
+import { type HeadBeside, bodyRefusedSays, headApartSays, headUnreadSays, heavyUnreadSays, recordRefusedSays, recordUnplacedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
@@ -105,8 +105,8 @@ export const refusedIn = (text: string): string => {
   return recordRefusedSays([...refusals, ...notices] as unknown as [Unread]);
 };
 
-/** What holds the merge once the record does no more: the inspection a commit of the record lapsed, and the body of the pull request, still to be written, after a commit that leaves the inspection standing. */
-const ENDS = { lapsed: "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.", kept: bodyUnwrittenSays };
+/** What holds the merge once the record does no more: the inspection a commit of the record lapsed, and the body of the pull request, still to be written, after a commit that leaves the inspection standing, where Owlery refuses to write, since the stand-in for `gh` lists no open pull request of the branch. */
+const ENDS = { lapsed: "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.", kept: bodyRefusedSays };
 export const hookOf = (folder: string): string => resolve(folder, git(folder, "rev-parse", "--git-path", "hooks/pre-commit").trim());
 /** Does once what the hold's words say, in their order, as a person does who reads nothing else. `commits` takes the second way where the words give two. */
 function follows(w: World, c: Window, commits: boolean): void {
