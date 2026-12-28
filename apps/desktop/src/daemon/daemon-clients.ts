@@ -46,7 +46,7 @@ import type { HoldAwake } from "./keep-awake";
 import type { HeavyReads } from "./heavy-reads";
 import type { LastLook } from "./last-look";
 import type { RepositoryStore } from "./repositories";
-import { type IdleCause, stayOwes, type Wait } from "./stay";
+import { type IdleCause, LAST_READS, stayOwes, type Wait } from "./stay";
 import type { StopCounts } from "./stop-record";
 
 /** The options of the daemon the clients' connection reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -143,6 +143,8 @@ export class ClientsSubject {
   idleTimer: NodeJS.Timeout | undefined;
   // When the daemon was last at work, on the clock of `now`: the last `checkIdle`, which each subject calls as what kept the daemon ends.
   private workedAt = 0;
+  // The last reads made since the stay's limit passed: how many in a row, and when the last of them ended, on the clock of `now`.
+  private lastRead = { made: 0, at: 0 };
   // Whether a wait stood when it was last asked while the exit is arranged, so the end of the last one is seen once (`waitsChanged`).
   private waited = false;
   // What the adapter last said a person should know of its agent, or null where it said nothing or has not answered yet.
@@ -559,7 +561,7 @@ export class ClientsSubject {
     this.idleTimer = timer;
   }
 
-  /** Begins the idle wait anew once the last wait for what goes on elsewhere has ended, so the daemon ends an idle wait after it. Each send of the lists asks this. A wait whose end changed nothing the lists carry, as a read that finds no check for a head just sent, is found gone at the end of the idle wait that runs. */
+  /** Begins the idle wait anew once the last wait for what goes on elsewhere has ended, so the daemon ends an idle wait after it. Each send of the lists asks this. The watch has the lists sent also where a read ended a wait and changed nothing they carry (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`). */
   private waitsChanged(): void {
     if (this.idleTimer === undefined || this.closed) return;
     const waits = this.waitsElsewhere().length > 0;
@@ -571,7 +573,8 @@ export class ClientsSubject {
    * What an idle wait that has passed gives (`stay.ts#stayOwes`): another one
    * while a wait stands, or the end of the acts where they alone stand
    * (`actsEnd`); once waits alone have kept the daemon for
-   * `STAY_LIMIT_MS`, the last read of each (`readsLast`); and otherwise the daemon's exit.
+   * `STAY_LIMIT_MS`, the last read of each (`readsLast`), and another idle wait
+   * and another such read where it left one unsettled; and otherwise the daemon's exit.
    * The reads of GitHub under way end before the exit, since one can find
    * work, and what stands then is judged once more. That is so once for an
    * exit (`readsEnded`), since the watch reads again and again.
@@ -583,7 +586,7 @@ export class ClientsSubject {
    */
   private async idled(timer: NodeJS.Timeout, readAgain = false, readsEnded = false): Promise<void> {
     if (this.busy()) return this.checkIdle();
-    const owed = stayOwes({ waits: this.waits(), since: this.workedAt, now: this.now(), readAgain });
+    const owed = stayOwes({ waits: this.waits(), since: this.workedAt, now: this.now(), readAgain, lastReads: this.lastRead.made });
     if (owed === "stays") return this.waitsElsewhere().length > 0 ? this.arrangeExit() : this.actsEnd(timer);
     if (owed === "reads") {
       await this.readsLast();
@@ -618,9 +621,23 @@ export class ClientsSubject {
     return ended ? this.arrangeExit() : this.idled(timer);
   }
 
-  /** The last read of each wait at the limit: the pull requests first, since what a build waits for can be one of them, and then the builds. It waits no longer than one git of the daemon's may run: a build is read behind the changes of its repository, and one that never ends would otherwise keep the daemon for good. */
+  /**
+   * The last read of each wait at the limit: the pull requests first, since
+   * what a build waits for can be one of them, and then the builds. It waits
+   * no longer than one git of the daemon's may run: a build is read behind the
+   * changes of its repository, and one that never ends would otherwise keep
+   * the daemon for good, so a read that did not end by then is the last one.
+   * The reads are counted by the system's clock, which goes on while the Mac
+   * sleeps: where two idle waits or more passed since the read before, the Mac
+   * slept between the two, or this is another stay, and the count begins
+   * again. A closed laptop wakes for some seconds at a time, often with no
+   * network, and those wakes would otherwise use up the reads before the
+   * person opens it.
+   */
   private async readsLast(): Promise<void> {
-    await within(this.readPullRequestsNow().then(() => this.prerequisites.readAll()), gitLimitMs());
+    const made = this.now() - this.lastRead.at < 2 * (this.options.idleExitMs ?? 60_000) ? this.lastRead.made : 0;
+    const ended = await within(this.readPullRequestsNow().then(() => this.prerequisites.readAll()), gitLimitMs());
+    this.lastRead = { made: ended ? made + 1 : LAST_READS, at: this.now() };
   }
 
   /** The clock of the daemon's options. */

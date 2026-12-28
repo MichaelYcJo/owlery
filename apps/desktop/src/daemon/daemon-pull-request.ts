@@ -81,7 +81,7 @@ import { rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
 import { fileAt, holdsCommit, worktreeHead } from "./commit-reads";
-import { WatchWaits } from "./watch-waits";
+import { WatchWaits, checksRun } from "./watch-waits";
 
 /** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
 const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
@@ -492,7 +492,8 @@ export class PullRequestSubject {
    * (`daemon-check-output.ts#CheckOutputSubject.settleFailures`), and notes the outputs owed for the turn's end, and
    * the comments read where the `updatedAt` its call gave owes one
    * (`daemon-pull-request-comments.ts#commentsDue`). The
-   * next read is due after `prPollMs` while the checks are pending,
+   * next read is due after `prPollMs` while a check runs, also beside one that
+   * failed, once more after the last one ended (`watch-waits.ts#WatchWaits.soon`), while
    * GitHub's head is not the pushed commit or no read has said what became of
    * a merge Owlery asked, and after `prRestPollMs`
    * otherwise (`waitAfter`). Where the call fails or its answer does not read, the stored
@@ -513,7 +514,7 @@ export class PullRequestSubject {
    * item that left the watch while `gh` was
    * asked, or whose pull request a stage, the press that opens a pull request
    * or the press of "Merge" stored meanwhile, keeps what it holds. It answers whether the stored pull request changed in more than
-   * the time of its read. `turn` is the turn of its base the work item took as
+   * the time of its read, or the read ended what the daemon waited for. `turn` is the turn of its base the work item took as
    * the watch's turn started, which the merge takes (`mergeRead`).
    */
   private async readPullRequest(held: Held, turn: MergeTurn | undefined): Promise<boolean> {
@@ -544,7 +545,7 @@ export class PullRequestSubject {
       read = await this.followHead(held, read, cli);
       if (owesMerge(item, this.watchReads)) read = await this.mergeRead(held, read, viewed, runner, cli, turn);
       ({ read, owed } = this.outputs.judgeFailures(item.id, before.failedChecks, read));
-      wait = this.waitAfter(item.id, read.checks === "pending" || read.head !== read.pushed);
+      wait = this.waitAfter(item.id, this.waits.soon(item.id, before, read) || read.head !== read.pushed);
     } catch (error) {
       read = { ...before, failure: failedLine(error) };
       wait = this.waitAfter(item.id, false);
@@ -559,10 +560,10 @@ export class PullRequestSubject {
     if (current == null || unread(current) !== unread(before)) return false;
     read = withComments(withFailures(read, failuresKept(read.failedChecks ?? [], current.failedChecks)), current.comments ?? []);
     this.store.setWorkItem(item.id, { pullRequest: read });
-    this.waits.read(item.id, read);
+    const ended = this.waits.read(item.id, before, read);
     this.outputs.settleFailures(item.id, read.failedChecks ?? [], owed);
     if (updatedAt !== undefined) this.comments.readStored(item.id, read, ghFolder(held), updatedAt);
-    return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
+    return ended || JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
   }
 
   /** How long the watch waits before it reads the work item's pull request again: the shorter wait where the read gave a reason to (`soon`), and while no read has said what became of a merge Owlery asked, and the rest wait otherwise. */
@@ -890,7 +891,7 @@ export class PullRequestSubject {
    * not stand losing its text, and owes the comments read of it where
    * `commentsDue` owes one. The watch then
    * follows it, and its next read is
-   * due after `prPollMs` while its checks are pending or GitHub's head is not
+   * due after `prPollMs` while a check of it runs or GitHub's head is not
    * the commit pushed, and after `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
    * is stored. A work item that left the look while `gh` was asked
    * (`pull-request-find.ts#lookedFor`), as one archived meanwhile, one whose chain
@@ -917,7 +918,7 @@ export class PullRequestSubject {
     }
     const current = this.store.workItem(item.id)?.item;
     if (this.closed || current === undefined || !lookedFor(current, this.watchReads.chainRuns)) return false;
-    const wait = this.waitAfter(item.id, found.checks === "pending" || found.head !== found.pushed);
+    const wait = this.waitAfter(item.id, checksRun(found) || found.head !== found.pushed);
     // A hello or a `readLists` that came while gh was asked made every followed pull request due, so this one stays due.
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
     // A closed pull request the person reopened on GitHub is listed at its own address and is the same pull request, so its events stand with their `since`, their output and their `taken`, as the stage and the press carry them (`storeRead`).

@@ -83,7 +83,7 @@ function holding(...ids: number[]) {
   const recordsRead = new Map<number, RecordRead>();
   const store = { repositories: () => [], repository: (id: number) => [1, 11].map(repositoryOf).find((repository) => repository.id === id), workItems: () => all, workItem: (id: number) => all.find((held) => held.item.id === id), onWrite: (listener: () => void) => (written = listener) } as unknown as PrerequisitesUses["store"];
   const changes = new ChangeQueue({ store: () => store, repositoryOf: () => Promise.reject(new Error("the hold names no folder")), isClosed: () => false });
-  const gh = standIn(join(base, "gh"), `echo '${OPEN_ISSUE}'`);
+  const gh = standIn(join(base, "gh"), `[ -e '${join(base, "offline")}' ] && exit 1; echo '${OPEN_ISSUE}'`);
   const subject = new PrerequisitesSubject(
     {},
     {
@@ -162,6 +162,22 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     expect(started).toEqual([]);
     await subject.readAll();
     expect(started).toEqual([2, 4]);
+  });
+
+  it("says a build that waits as unsettled where GitHub gave no answer of the issue at the last read, or did not answer the last read of the pull request it waits for, and as settled again once each answered (#2049, S12)", async () => {
+    const { base, item, set, subject, settled } = holding(2);
+    await settled();
+    const [settledWait, unsettled] = [{ is: "build", workItemId: 2 }, { is: "build", workItemId: 2, unsettled: true }];
+    writeFileSync(join(base, "offline"), "");
+    await subject.readAll();
+    expect(subject.waits()).toEqual([unsettled]);
+    rmSync(join(base, "offline"));
+    await subject.readAll();
+    expect(subject.waits()).toEqual([settledWait]);
+    set(1, { pullRequest: { ...item(1).pullRequest, failure: "GitHub did not answer" } as PullRequest });
+    expect(subject.waits()).toEqual([unsettled]);
+    set(1, { pullRequest: { ...item(1).pullRequest, failure: null } as PullRequest });
+    expect(subject.waits()).toEqual([settledWait]);
   });
 
   it("marks the issue it waits for as the person's where that one stands on a ring of plans through a work item the block does not name, also for a work item whose records name no issue (#2017, H1)", async () => {

@@ -1,32 +1,64 @@
 // What the watch of the pull requests (`daemon-pull-request.ts`) waits for,
 // each wait of which keeps the daemon for a time (`stay.ts`): a followed pull
-// request whose checks run, as the watch last read it, and one whose head
-// Owlery sent with no read of the watch answered since. GitHub lists the
-// checks a push starts some seconds after it, so what the sending itself read
-// says nothing of them yet. It lives in memory alone: a daemon's start reads
-// each followed pull request at once.
+// request of which a check runs, as the watch last read it; one whose head
+// Owlery sent with no read of the watch answered since; and one the last read
+// that answered found with nothing running where a check ran before, whose
+// head Owlery had just sent or whose head another one took the place of.
+// GitHub lists the checks a push starts some seconds after it, and a job that
+// needs another once that one has ended, so what such a read found can be
+// short of the next check, and one more read says whether it was. It lives in
+// memory alone: a daemon's start reads each followed pull request at once.
 import type { PullRequest } from "../shared/protocol-github";
 import type { Wait } from "./stay";
+
+/** Whether a check of the pull request runs or waits to: `checks` reads `failed` as soon as one check failed, whatever the others do, so the checks it lists are read too. */
+export function checksRun({ checks, list }: Pick<PullRequest, "checks" | "list">): boolean {
+  return checks === "pending" || list.some(({ state }) => state === "pending");
+}
+
+/** What a wait is read from of a stored pull request. */
+type Read = Pick<PullRequest, "checks" | "list" | "head" | "failure">;
 
 export class WatchWaits {
   // The work items, by their ids, whose head was sent with no read of the watch answered since.
   private readonly sentUnread = new Set<number>();
+  // The work items, by their ids, whose last answered read owes one more (`ended`).
+  private readonly readOnce = new Set<number>();
 
   /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store holds them when it is asked. */
-  constructor(private readonly followed: () => readonly { item: { id: number; pullRequest: Pick<PullRequest, "checks"> | null } }[]) {}
+  constructor(private readonly followed: () => readonly { item: { id: number; pullRequest: Read | null } }[]) {}
 
   /** The chain's stage or a person's press sent the work item's head to its pull request, which is stored. */
   sent(workItemId: number): void {
     this.sentUnread.add(workItemId);
   }
 
-  /** A read of the watch was stored: where GitHub answered it, what it found is what stands from then on, and where not, the wait stands as it was. */
-  read(workItemId: number, { failure }: Pick<PullRequest, "failure">): void {
-    if (failure === null) this.sentUnread.delete(workItemId);
+  /** Whether an answered read owes one more before its word stands: it found nothing running, and `before`, the pull request it began from, had a check running, its head was just sent, or it stood at another head. */
+  private ended(workItemId: number, before: Read, read: Read): boolean {
+    return !checksRun(read) && (checksRun(before) || this.sentUnread.has(workItemId) || before.head !== read.head);
   }
 
-  /** The waits that stand now. */
+  /** Whether the watch reads the work item's pull request again soon after a read GitHub answered: a check of it runs, or the read owes one more. */
+  soon(workItemId: number, before: Read, read: Read): boolean {
+    return checksRun(read) || this.ended(workItemId, before, read);
+  }
+
+  /** A read of the watch that began from `before` was stored: where GitHub answered it, what it found is what stands from then on, and where not, the wait stands as it was. It answers whether it ended the wait, which the stored pull request does not show where nothing ran before the read either. */
+  read(workItemId: number, before: Read, read: Read): boolean {
+    if (read.failure !== null) return false;
+    const stood = checksRun(before) || this.sentUnread.has(workItemId) || this.readOnce.has(workItemId);
+    if (this.ended(workItemId, before, read)) this.readOnce.add(workItemId);
+    else this.readOnce.delete(workItemId);
+    this.sentUnread.delete(workItemId);
+    return stood && !checksRun(read) && !this.readOnce.has(workItemId);
+  }
+
+  /** The waits that stand now, each unsettled where its last read was not answered or nothing runs, so that it stands for a read that is owed. */
   waits(): Wait[] {
-    return this.followed().flatMap(({ item }) => (item.pullRequest?.checks === "pending" || this.sentUnread.has(item.id) ? [{ is: "checks" as const, workItemId: item.id }] : []));
+    return this.followed().flatMap(({ item: { id, pullRequest } }) => {
+      const runs = pullRequest !== null && checksRun(pullRequest);
+      if (!runs && !this.sentUnread.has(id) && !this.readOnce.has(id)) return [];
+      return [{ is: "checks" as const, workItemId: id, ...(runs && pullRequest.failure === null ? {} : { unsettled: true as const }) }];
+    });
   }
 }

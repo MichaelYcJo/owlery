@@ -6,11 +6,14 @@
 // it, from what that subject last read. Nothing of the stay is stored: a
 // daemon that starts counts its own.
 
-/** A wait that keeps a daemon that is not at work: a followed pull request whose checks run, or whose head Owlery sent with no read of the watch answered since (`checks`), or a build that waits for the work it is built after (`build`), each with its work item's id; or an act under way (`act`, `acts.ts#Acts.changing`), once however many are. */
-export type Wait = { is: "checks" | "build"; workItemId: number } | { is: "act" };
+/** A wait that keeps a daemon that is not at work: a followed pull request of which a check runs, or whose next read says whether one does (`checks`, `watch-waits.ts`), or a build that waits for the work it is built after (`build`), each with its work item's id, and `unsettled` where its last read did not say whether it still stands, as one GitHub did not answer; or an act under way (`act`, `acts.ts#Acts.changing`), once however many are. */
+export type Wait = { is: "checks" | "build"; workItemId: number; unsettled?: true } | { is: "act" };
 
 /** How long waits alone keep the daemon, in milliseconds, from the moment it was last at work: six hours, the tree's own bound on checks that do not end (`base-bring-up.ts#CHECKS_LIMIT_MS`), and as long as GitHub lets a job of a runner it hosts run. */
 export const STAY_LIMIT_MS = 6 * 60 * 60_000;
+
+/** How many times each wait is read once the limit has passed, at most, an idle wait apart, where a read leaves one unsettled: a Mac that wakes past the limit can have no network for some time. A Mac that slept between two of them begins them again (`daemon-clients.ts#ClientsSubject.lastRead`), so they are this many while it is awake on end. */
+export const LAST_READS = 6;
 
 /** Why a daemon that is not at work ends by itself: nothing was left to wait for, or waits kept it for as long as they may. */
 export type IdleCause = "idle" | "wait limit";
@@ -23,8 +26,10 @@ export interface StayReads {
   since: number;
   /** The clock now. It is the system's, which goes on while the Mac sleeps. */
   now: number;
-  /** Whether each wait was read again since the limit passed. */
+  /** Whether each wait was read again just now, since the limit passed. */
   readAgain: boolean;
+  /** How many such reads were made in a row, that one among them. */
+  lastReads: number;
 }
 
 /**
@@ -32,10 +37,13 @@ export interface StayReads {
  * end where nothing is waited for, or where a wait still stands after the
  * last read; another idle wait while a wait stands within the limit; and,
  * once the limit has passed, that last read of each wait first, since a Mac
- * that slept past the limit has read none of what ended meanwhile.
+ * that slept past the limit has read none of what ended meanwhile. Where that
+ * read left a wait unsettled, it is not the last one: another idle wait and
+ * another read follow, `LAST_READS` reads at most.
  */
-export function stayOwes({ waits, since, now, readAgain }: StayReads): { ends: IdleCause } | "stays" | "reads" {
+export function stayOwes({ waits, since, now, readAgain, lastReads }: StayReads): { ends: IdleCause } | "stays" | "reads" {
   if (waits.length === 0) return { ends: "idle" };
   if (now - since < STAY_LIMIT_MS) return "stays";
-  return readAgain ? { ends: "wait limit" } : "reads";
+  if (!readAgain) return "reads";
+  return lastReads < LAST_READS && waits.some((wait) => wait.is !== "act" && wait.unsettled === true) ? "stays" : { ends: "wait limit" };
 }

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CASE_MS } from "../scripts/state-bound.mjs";
 import type { DaemonOptions } from "../src/daemon/daemon";
-import { STAY_LIMIT_MS } from "../src/daemon/stay";
+import { LAST_READS, STAY_LIMIT_MS } from "../src/daemon/stay";
 import type { IdleCause } from "../src/daemon/stay";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { client, stageWorld, standing } from "./chain-run";
@@ -100,6 +100,34 @@ describe("a daemon with no client and nothing it is at work on (#2049)", () => {
     expect(s.program.said()).toEqual([[FAILED]]);
   });
 
+  it("stays while a check still runs beside one that failed, reads it as soon as one that runs alone, and tells the second that fails (S1)", async () => {
+    const s = await stood(openWork, { prRestPollMs: NO_READ }, [["lint", "FAILURE"], ["build", null]]);
+    expect(s.stored()?.checks).toBe("failed");
+    await s.leaves(s.c);
+    await s.readsOn();
+    // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it.
+    await pause(NO_EXIT, "no exit while a check runs");
+    expect(s.exits).toEqual([]);
+    s.lists([["lint", "FAILURE"], ["build", "FAILURE"]]);
+    await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect([s.exits, s.program.said()]).toEqual([["idle"], [[FAILED]]]);
+  });
+
+  it("reads the checks once more soon after the last of them ended, and stays for one GitHub lists only then, as a job that needs another (S1)", async () => {
+    const s = await stood(openWork, { prPollMs: 1_000, prRestPollMs: NO_READ });
+    await s.leaves(s.c);
+    s.lists([["unit", "SUCCESS"]]);
+    await until(() => (s.stored()?.checks === "passed" ? true : undefined), "the read that finds the only check ended");
+    s.lists([["unit", "SUCCESS"], ["build", null]]);
+    await until(() => (s.stored()?.checks === "pending" ? true : undefined), "the one more read, which finds the next check");
+    expect(s.exits).toEqual([]);
+    s.lists([["unit", "SUCCESS"], ["build", "FAILURE"]]);
+    await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect(s.exits).toEqual(["idle"]);
+    // The read between the two checks tells the chain finished, as it does with a window open.
+    expect(s.program.said().flat()).toContainEqual(FAILED);
+  });
+
   it("waits an idle wait after the last check ended before it ends", async () => {
     const idleExitMs = 1_500;
     const s = await stood(openWork, { idleExitMs });
@@ -111,7 +139,7 @@ describe("a daemon with no client and nothing it is at work on (#2049)", () => {
     expect(Date.now() - changed).toBeGreaterThanOrEqual(leastSpan(idleExitMs));
   });
 
-  it.each(["the chain's stage", "a person's press"] as const)("stays after %s sent a head to the pull request, until a read of it finds no check (S2)", async (by) => {
+  it.each(["the chain's stage", "a person's press"] as const)("stays after %s sent a head to the pull request, until two reads of it find no check (S2)", async (by) => {
     const s = await stood(clearedWork, { prPollMs: NO_READ, prRestPollMs: NO_READ }, []);
     if (by === "the chain's stage") {
       expect(await s.c.startChain(1)).toBe("done");
@@ -126,6 +154,7 @@ describe("a daemon with no client and nothing it is at work on (#2049)", () => {
     const later = await client(s, cleanups);
     await later.message("ready");
     await s.readAgain(later);
+    await s.readAgain(later, 2);
     await s.leaves(later);
     await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
     expect(s.exits).toEqual(["idle"]);
@@ -185,8 +214,36 @@ describe("a daemon with no client and nothing it is at work on (#2049)", () => {
     s.clock.now += 2 * STAY_LIMIT_MS;
     await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
     expect(s.exits).toEqual(["idle"]);
-    expect(s.views()).toBe(before + 1);
+    // The read that found the check ended, and the one more it owes.
+    expect(s.views()).toBe(before + 2);
     expect(s.program.said()).toEqual([[FAILED]]);
+  });
+
+  it("reads again where GitHub does not answer the last read, as a Mac that wakes before its network is back, and tells the check that failed once GitHub answers (S12)", async () => {
+    const s = await stood(openWork, { prPollMs: NO_READ, prRestPollMs: NO_READ });
+    await s.leaves(s.c);
+    s.gh.answer("view", { err: "error connecting to api.github.com", exit: 1 });
+    const before = s.views();
+    s.clock.now += 2 * STAY_LIMIT_MS;
+    await until(() => (s.views() >= before + 2 ? true : undefined), "two reads GitHub did not answer");
+    expect(s.exits).toEqual([]);
+    s.lists([["build", "FAILURE"]]);
+    await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect([s.exits, s.program.said()]).toEqual([["idle"], [[FAILED]]]);
+  });
+
+  it("ends at the limit once GitHub answered none of the last reads, and begins to count them again where the Mac slept between two (S10, S12)", async () => {
+    const s = await stood(openWork, { prPollMs: NO_READ, prRestPollMs: NO_READ, idleExitMs: 500 });
+    await s.leaves(s.c);
+    s.gh.answer("view", { err: "error connecting to api.github.com", exit: 1 });
+    const before = s.views();
+    s.clock.now += STAY_LIMIT_MS;
+    await until(() => (s.d["parts"].clientsSubject["lastRead"].made === 2 ? true : undefined), "the end of the second read GitHub did not answer");
+    // The clock moves within the idle wait before the third.
+    s.clock.now += 3_600_000;
+    await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect(s.exits).toEqual(["wait limit"]);
+    expect(s.views() - before).toBe(2 + LAST_READS);
   });
 
   it("leaves the last read to a client that says hello meanwhile, and asks for no exit once it is closed (S11, S15)", async () => {
