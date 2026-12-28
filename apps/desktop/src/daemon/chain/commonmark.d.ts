@@ -1,8 +1,9 @@
-// What `answer-blocks.ts` uses of the package `commonmark`, which ships no
-// types. The members under an underscore, `blocks`, `blockStarts`, `lineNumber`
-// and `inlineParser` are the package's own and not its documented interface, so
-// `package.json` pins its version whole, and the cases of
-// `test/answer-blocks.test.ts` hold what the module takes from them.
+// What `answer-blocks.ts` and `../quiet-text.ts` use of the package
+// `commonmark`, which ships no types. The members under an underscore,
+// `blocks`, `blockStarts`, `lineNumber` and `inlineParser` are the package's
+// own and not its documented interface, so `package.json` pins its version
+// whole, and the cases of `test/answer-blocks.test.ts` and
+// `test/quiet-text.test.ts` hold what the two modules take from them.
 declare module "commonmark" {
   export interface Node {
     type: string;

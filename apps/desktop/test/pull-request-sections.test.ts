@@ -5,7 +5,8 @@
 // replaced in a body a person may have edited. The body composed from the
 // records a head commit holds stands in `pull-request.test.ts`.
 import { describe, expect, it } from "vitest";
-import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, SECTION_CLOSE, SECTION_OPEN, backSection, inspectionSection, withBackSection, withInspectionSection } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type BodyRecords, SECTION_CLOSE, SECTION_OPEN, backSection, inspectionSection, pullRequestBody, withBackSection, withInspectionSection } from "../src/daemon/github";
+import { quietText } from "../src/daemon/quiet-text";
 import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
 import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { composeBack } from "../src/shared/inspection-sheet";
@@ -191,5 +192,56 @@ describe("the inspection section and the back's section of a body a person may h
     expect(refused([SECTION_OPEN, "x"].join("\n"))).toBe(`the body holds no \`${SECTION_CLOSE}\` line after its \`${SECTION_OPEN}\` line, so Owlery cannot tell where its inspection section ends`);
     expect(refused([SECTION_CLOSE, "x", SECTION_OPEN].join("\n"))).toBe(`the body holds no \`${SECTION_CLOSE}\` line after its \`${SECTION_OPEN}\` line, so Owlery cannot tell where its inspection section ends`);
     expect(refused(["x", SECTION_CLOSE].join("\n"))).toBe(`the body holds no \`${SECTION_CLOSE}\` line after its \`${SECTION_OPEN}\` line, so Owlery cannot tell where its inspection section ends`);
+  });
+});
+
+describe("a role's words in a pull request's body", () => {
+  /** Each thing GitHub acts on, in one line a role may write. */
+  const SET = "It fixes #12, closes a/b#12, resolves GH-12 and fixes https://github.com/a/b/issues/12, a [text](https://github.com/a/b/issues/12), #13, @name, @team/docs, &num;12 and &commat;name";
+  const words = (part: string): string => `${part}: ${SET}`;
+  const finding: BackFinding = { ...FIXED, says: words("finding"), places: [{ path: "src/@name/a`b.ts", lines: "12" }] };
+  const back = composeBack({ ...RECORDS, rounds: [{ ...RECORDS.rounds[0]!, findings: [finding] }] }, ENTRIES, 0);
+  const records: BodyRecords = {
+    directory: DIRECTORY,
+    block: ["```iadd", ...BLOCK, "```"],
+    changelog: `- ${words("changelog")}\n`,
+    gate: null,
+    decisions: [{ decided: words("decided"), grounds: words("decided's grounds"), state: "decided" }],
+    heavy: [{ id: 1, decided: words("heavy"), heavy: words("weight"), grounds: words("heavy's grounds"), waits: true }],
+    steps: [{ does: words("does"), how: words("how"), grounds: words("step's grounds") }],
+    shots: null,
+    testRunner: null,
+  };
+
+  it("stand quieted in every part that carries them, one for each text a role wrote, and nothing in the whole body is left to quiet (#2063, S1)", () => {
+    const body = pullRequestBody(records, back);
+    const parts = ["heavy", "weight", "heavy's grounds", "does", "how", "step's grounds", "finding", "changelog", "decided", "decided's grounds"];
+    for (const part of parts) expect(body, part).toContain(quietText(words(part)));
+    expect(body.split("It fixes #<span></span>12")).toHaveLength(parts.length + 1);
+    expect(quietText(body)).toBe(body);
+    // Each finding's place stands in code whatever it holds, and Owlery's sections stand as they are without a role's words.
+    expect(body).toContain(". ``src/@name/a`b.ts:12``. must. Fixed in `bbbbbbb`.");
+    expect(body).toContain(`\n\n${SECTION}\n\n${BACK_OPEN}\n`);
+  });
+
+  it("are read with the lines beside them, so a backtick one line leaves open makes no code span of the next one's prose (S4)", () => {
+    const listed = pullRequestBody({ ...records, decisions: [{ decided: "Keep the ` as it is.", grounds: "The ` stands there: `fixes #12`.", state: "decided" }] }, back);
+    expect(listed).toContain("  Grounds: The ` stands there: `fixes #<span></span>12`.\n");
+  });
+
+  it("are quieted in the sheet of a rewritten body, and every line outside Owlery's sections stands byte for byte, a person's Closes line among them (S6)", () => {
+    const above = "Closes #12\n\nThanks to @name, who wrote `#13`.\n\n";
+    const below = "\n\n## Notes\n\nFixes https://github.com/a/b/issues/14\n";
+    const rewritten = withBackSection(`${above}${SECTION}\n\n${BACK_OPEN}\nold\n${BACK_CLOSE}${below}`, back, DIRECTORY);
+    expect(rewritten).toBe(`${above}${SECTION}\n\n${backSection(back, DIRECTORY)}${below}`);
+    expect(rewritten).toContain(quietText(words("finding")));
+  });
+
+  it("are counted as they are sent, so a changelog that fits as it was written and not once it is quieted gives way to the line that names its record (S7)", () => {
+    const changelog = "- It fixes #12\n".repeat(20);
+    const plain: BodyRecords = { ...records, changelog: null, decisions: [], heavy: [], steps: [] };
+    const room = pullRequestBody({ ...plain, changelog: changelog.replaceAll("#", "") }, back).length + 20;
+    expect(pullRequestBody({ ...plain, changelog }, back, room)).toContain(`## What changed\n\n\`${DIRECTORY}/changelog.md\` holds this part.`);
+    expect(pullRequestBody({ ...plain, changelog: changelog.replaceAll("#", "+") }, back, room)).toContain("- It fixes +12");
   });
 });

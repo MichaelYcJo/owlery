@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { MergeReads } from "../src/daemon/chain/pull-request";
 import { type CloseFacts, type ClosePullRequest, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, closingIssues, codeSpan, pullRequestBody, releaseTagOf } from "../src/daemon/release-close";
+import { NUMBER_SAYS } from "../src/daemon/release-number";
 import { type VersionOwed, stopsSays } from "../src/daemon/version-files";
 
 const merged = (issue: number): CloseWorkItem => ({ issue, branch: `feat/${String(issue)}-work`, archived: false, pullRequest: { number: issue + 1000, state: "merged" } });
@@ -188,6 +189,14 @@ describe("the release's pull request and its tag", () => {
       `Owlery opened this pull request to close release 0.8.0, merging \`release/v0.8.0\` into \`main\`.\n\n${number}\n\n## Pull requests of the release\n\n- #1 \`docs: a note\``,
     );
     expect(pullRequestBody(release, "owner/project", [], null)).toBe(pullRequestBody(release, "owner/project", []));
+  });
+
+  it("quiets the paragraph of a number kept because the session failed, whose error stands in it as it was printed, and leaves the lines that close its issues (#2063, S8)", () => {
+    const error = "it fixes #12 and a/b#12 for @name, see https://github.com/a/b/issues/12";
+    const says = NUMBER_SAYS.sessionEnded({ error, stopped: null }, true, "0.8.0");
+    const body = pullRequestBody(release, "owner/project", prs, says);
+    expect(body).toContain("The orchestrator's session failed, so the release keeps its planned number 0.8.0: it fixes #<span></span>12 and a/b#<span></span>12 for @<span></span>name, see https:<span></span>//github.com/a/b/issues/<span></span>12.\n");
+    expect(closingIssues(body, "owner/project")).toEqual([135, 917]);
   });
 
   it("names the tag v<version> and gives it the message Release <version> (H4)", () => {

@@ -1,0 +1,308 @@
+// What GitHub acts on in a text Owlery sends it, and how a role's text is
+// written so that GitHub acts on none of it (issue #2063's `frame/design.md`
+// H1): a reference to an issue, a pull request or a discussion, which a
+// closing word before it closes and which writes a link back into the thing
+// it names, and a mention, which notifies.
+//
+// The text stays Markdown and reads as its writer wrote it. An empty
+// `<span></span>` parts the sign from what follows it, so GitHub's renderer
+// links neither. In code the span would be read, so nothing is written there.
+// Whether a stretch is code is certain only where no other reading of the
+// text is possible, and a stretch that is not certain is written in: at worst
+// a person sees the span, and no issue closes.
+//
+// The CommonMark parser of the package `commonmark` says which lines are a
+// paragraph, a fence, lines indented as code or HTML. It gives no place of
+// what stands inside a line, so `scan` reads a paragraph's code spans, tags
+// and link targets. It holds one as certain where GitHub's renderer, whose
+// Markdown is another, reads the same. The two part in these places, each run
+// against the renderer on 2026-12-28:
+//
+// - a cell of a table ends a code span, and a table's row can open HTML,
+// - an address standing bare takes a backtick into it,
+// - a backtick after `$`, and a fence of the language `math`, hold a formula,
+//   whose references are live, and
+// - a footnote holds what is indented under it.
+//
+// It reads no file, so a test and the daemon read alike.
+import { type Node, Parser } from "commonmark";
+import { containerOf } from "./markdown-walk";
+
+/** What parts a sign from what follows it. GitHub draws it as nothing. */
+const MARK = "<span></span>";
+/** The host GitHub names for an address that writes no link back and closes nothing. */
+const REDIRECT = "redirect.github.com";
+/** The longest run of list and quote marks and indentation in front of a line whose text is read for code: the parser's time grows with the depth of its lists times its lines. */
+const MARKS = 100;
+
+/** What a character of the text stands in, as far as a reference beside it is concerned. */
+const PROSE = 0;
+/** Certain code, or an image's words, where GitHub reads nothing. */
+const KEPT = 1;
+/** A link's target or a tag, where only the address of an issue is live. */
+const TARGET = 2;
+/** The same where it may as well be prose. */
+const UNSURE_TARGET = 3;
+/** An address between `<` and `>`. */
+const AUTOLINK = 4;
+
+/** An escape or an entity of Markdown that stands for one character. */
+const ESCAPED = /\\([!-/:-@[-`{-~])|&(?:#([0-9]{1,7})|#x([0-9a-f]{1,6})|(num|commat|sol|colon|period|lowbar));/giu;
+const NAMED: Readonly<Record<string, string>> = { num: "#", commat: "@", sol: "/", colon: ":", period: ".", lowbar: "_" };
+
+/**
+ * What GitHub may act on, in a stretch that holds no blank: the scheme or the
+ * `www.` that makes the stretch a link, the host of an address, and the four
+ * signs before what they name: `/issues/`, `/pull/` or `/discussions/` and `#`
+ * and `GH-` before a digit, and `@` before a letter or a digit. GitHub reads
+ * no `GH-` and no `@` after a letter or a digit of ASCII. After `_` it reads
+ * one where the `_` is an emphasis, so it counts here.
+ */
+const SIGN = /(?<scheme>(?:https?|ftp):)(?=\/\/)|(?<www>w)(?=ww\.)|\/\/(?<host>[^/@#]+)(?=\/)|(?<address>\/(?:issues|pull|discussions)\/)(?=[0-9])|#(?=[0-9])|(?<![a-z0-9])(?:GH-(?=[0-9])|@(?=[a-z0-9]))/giu;
+
+/** What `scan` stops at: an escape, a run of backticks, what opens a tag, a bracket, an address, a cell's or a line's end. */
+const STOP = /\\[^\n]|`+|<|!?\[|\]|:\/\/|www\.|\||\n/giu;
+/** The rest of a bare address, as GitHub's renderer takes it. */
+const BARE = /[^\s<]*/uy;
+const LINK_TARGET = /\]\(\s*(?:<(?:[^<>\n\\]|\\.)*>|(?:[^\s()<\\]|\\.)(?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.)*\))*)?(?:\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?\s*\)/uy;
+const ANGLED = /<[a-z][a-z0-9.+-]{1,31}:[^<>\s]*>/iuy;
+const TAG = "<(?:[a-z][a-z0-9-]*(?:\\s+[a-z_:][\\w.:-]*(?:\\s*=\\s*(?:[^\\s\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*\\s*/?|/[a-z][a-z0-9-]*\\s*)>";
+const TAG_HERE = new RegExp(TAG, "iuy");
+const TAGS = new RegExp(TAG, "giu");
+/** A line that says what the words between brackets link to. One with a `^` is a footnote. */
+const DEFINITION = /^\[(?!\^)(?=[^\]]*[^\s\]])(?:[^[\]\\]|\\.)+\]:[ \t]*(?:<[^<>]*>|[^\s<]\S*)(?:[ \t]+(?:"[^"\\]*"|'[^'\\]*'|\([^()\\]*\)))?[ \t]*$/u;
+/** The line under a table's head. */
+const DELIMITERS = /^(?=[^\n]*[|:])[ \t>]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/mu;
+const FOOTNOTE = /^[ \t>]*\[\^[^\]\n]+\]:/mu;
+
+/** The text as a reader of Markdown reads its characters outside code, an escape or an entity as what it stands for, with the place in the text of each. */
+function read(text: string): { characters: string; at: number[] } {
+  const parts: string[] = [];
+  const at: number[] = [];
+  let from = 0;
+  const upTo = (to: number): void => {
+    parts.push(text.slice(from, to));
+    for (let place = from; place < to; place += 1) at.push(place);
+  };
+  for (const found of text.matchAll(ESCAPED)) {
+    const [whole, escaped, decimal, hexadecimal, named = ""] = found;
+    const code = decimal !== undefined ? Number.parseInt(decimal, 10) : Number.parseInt(hexadecimal ?? "", 16);
+    const character = escaped ?? NAMED[named] ?? (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : undefined);
+    if (character === undefined) continue;
+    upTo(found.index);
+    parts.push(character);
+    for (let unit = 0; unit < character.length; unit += 1) at.push(found.index);
+    from = found.index + whole.length;
+  }
+  upTo(text.length);
+  at.push(text.length);
+  return { characters: parts.join(""), at };
+}
+
+/** An open bracket of a line: where it stands, and whether it opens an image. */
+interface Bracket {
+  from: number;
+  image: boolean;
+}
+
+/** The index of the next `mark` in the text at `from` or below, or the text's length, for calls whose `from` never falls. */
+function ahead(text: string, mark: string): (from: number) => number {
+  let found = -1;
+  return (from) => {
+    if (found < from) found = text.indexOf(mark, from);
+    if (found === -1) found = text.length;
+    return found;
+  };
+}
+
+/** What `pattern`, which is sticky, matches of the text at `from`, or null. */
+function here(pattern: RegExp, text: string, from: number): string | null {
+  pattern.lastIndex = from;
+  return pattern.exec(text)?.[0] ?? null;
+}
+
+/**
+ * Writes into `places` what each character of one paragraph or heading, the
+ * text from `from` to `to`, stands in. `sure` is false where nothing in it is
+ * certain. A code span, a tag or a target that crosses the end of a line, or
+ * of a cell where the paragraph may be a table, is not certain, and nor is any
+ * code below it, since another reading ends it there and pairs the backticks
+ * that follow another way.
+ */
+function scan(text: string, from: number, to: number, places: Uint8Array, sure: boolean): void {
+  const own = text.slice(from, to);
+  const table = DELIMITERS.test(own);
+  const defines = text.includes("]:");
+  const lineEnd = ahead(own, "\n");
+  const tagEnd = ahead(own, ">");
+  // A bar behind a backslash ends no cell.
+  const crosses = (start: number, end: number): boolean => (table ? /\n|(?<!\\)\|/u : /\n/u).test(own.slice(start, end));
+  const paint = (start: number, end: number, place: number): void => void places.fill(place, from + start, from + end);
+  let at = 0;
+  // The definitions a paragraph opens with.
+  while (at < own.length) {
+    const line = own.slice(at, lineEnd(at));
+    const marks = containerOf(line).length;
+    if (!DEFINITION.test(line.slice(marks).trimEnd())) break;
+    paint(at + line.indexOf("]:", marks) + 2, at + line.length, sure ? TARGET : UNSURE_TARGET);
+    at += line.length + 1;
+  }
+  // Where each run of backticks stands, by its length, the first at the end of its list.
+  const runs = new Map<number, number[]>();
+  for (const { index, 0: run } of [...own.matchAll(/`+/gu)].reverse()) {
+    const same = runs.get(run.length);
+    if (same === undefined) runs.set(run.length, [index]);
+    else same.push(index);
+  }
+  let brackets: Bracket[] = [];
+  // How many of the open brackets, from the first, hold a link already, so that none but an image's opens another.
+  let holding = 0;
+  // How far the bare addresses read so far reach.
+  let addressed = 0;
+  for (;;) {
+    STOP.lastIndex = at;
+    const found = STOP.exec(own);
+    if (found === null) return;
+    const [stop] = found;
+    const start = found.index;
+    at = start + stop.length;
+    if (stop.startsWith("`")) {
+      const same = runs.get(stop.length) ?? [];
+      while ((same.at(-1) ?? own.length) < at) same.pop();
+      const end = same.at(-1);
+      if (end === undefined) continue;
+      at = end + stop.length;
+      if (crosses(start, end)) sure = false;
+      else if (sure && own[start - 1] !== "$") paint(start, at, KEPT);
+    } else if (stop === "\n" || stop === "|") {
+      if (stop === "|" && !table) continue;
+      brackets = [];
+      holding = 0;
+      // A row that opens HTML ends the table, and the backticks below it are text.
+      if (stop === "\n" && table && /^[ \t>]*</u.test(own.slice(at, at + MARKS))) sure = false;
+    } else if (stop === "<") {
+      const angled = here(ANGLED, own, start);
+      const tag = angled ?? here(TAG_HERE, own, start);
+      if (tag === null) {
+        // A comment, a declaration, or a tag whose end is on a line below, behind a quote's mark.
+        if (/^<[!?]/u.test(own.slice(start, start + 2)) || (/^<\/?[a-z]/iu.test(own.slice(start, start + 3)) && lineEnd(start) < tagEnd(start))) sure = false;
+        continue;
+      }
+      at = start + tag.length;
+      const crossed = crosses(start, at);
+      if (crossed) sure = false;
+      paint(start, at, angled !== null && !crossed ? AUTOLINK : sure ? TARGET : UNSURE_TARGET);
+    } else if (stop.endsWith("[")) brackets.push({ from: start, image: stop.startsWith("!") });
+    else if (stop === "]") {
+      const bracket = brackets.pop();
+      const open = bracket !== undefined && (bracket.image || brackets.length >= holding);
+      holding = Math.min(holding, brackets.length);
+      const target = here(LINK_TARGET, own, start);
+      // No link holds another, so the brackets around one open none.
+      if (bracket?.image !== true && (defines || own[at] === "(")) holding = brackets.length;
+      if (target === null) continue;
+      at = start + target.length;
+      const links = open && sure && !crosses(start, at);
+      paint(start + 1, at, links ? TARGET : UNSURE_TARGET);
+      if (links && bracket.image) paint(bracket.from, start, KEPT);
+    } else if (!stop.startsWith("\\") && start >= addressed) {
+      const address = here(BARE, own, at) ?? "";
+      if (address.includes("`")) sure = false;
+      addressed = at + address.length;
+    }
+  }
+}
+
+/** Whether a fence holds its lines as code whatever stands below the text: it closes, and it is no formula. */
+function isCode(node: Node): boolean {
+  const [[first], [last]] = node.sourcepos;
+  return last - first > (node.literal ?? "").split("\n").length - 1 && (node.info ?? "").trim().split(/\s/u, 1)[0]?.toLowerCase() !== "math";
+}
+
+/** What each character of a text stands in. */
+function placesOf(text: string): Uint8Array {
+  const places = new Uint8Array(text.length + 1);
+  const starts = [0, ...[...text.matchAll(/\r\n|\r|\n/gu)].map((end) => end.index + end[0].length)];
+  if (starts.some((start) => containerOf(text.slice(start, start + MARKS + 1)).length > MARKS)) {
+    scan(text, 0, text.length, places, false);
+    return places;
+  }
+  const parser = new Parser();
+  parser.inlineParser = { parse: () => undefined, parseReference: () => 0 };
+  const walker = parser.parse(text).walker();
+  for (let event = walker.next(); event !== null; event = walker.next()) {
+    const { node } = event;
+    if (!event.entering) continue;
+    const from = starts[node.sourcepos[0][0] - 1] ?? 0;
+    const to = starts[node.sourcepos[1][0]] ?? text.length;
+    if (node.type === "paragraph" || node.type === "heading") scan(text, from, to, places, true);
+    else if (node.type === "html_block") for (const { index, 0: tag } of text.slice(from, to).matchAll(TAGS)) places.fill(TARGET, from + index, from + index + tag.length);
+    else if (node.type === "code_block" && (node._isFenced ? isCode(node) : !FOOTNOTE.test(text))) places.fill(KEPT, from, to);
+  }
+  return places;
+}
+
+/**
+ * A role's text in Markdown, written so that nothing in it closes, refers to
+ * or notifies anything on GitHub, and so that it reads as before.
+ *
+ * - In prose, `MARK` stands after the `#`, the `GH-` or the `@`, and before
+ *   the number of an issue's address. The scheme of the address around it is
+ *   parted too, or its first part would stay a link to another page. So the
+ *   address is a link no more, and one between `<` and `>` loses those two.
+ * - As a link's target or in a tag, the address of an issue names `REDIRECT`
+ *   in the place of `github.com`, and with any other host the first digit of
+ *   its number is percent-encoded. It leads where it led.
+ * - Certain code, an image's words and every other target and tag stay byte
+ *   for byte.
+ *
+ * Given its own result, it gives it back.
+ */
+export function quietText(text: string): string {
+  const { characters, at } = read(text);
+  const places = placesOf(text);
+  const edits = new Map<number, { to: number; by: string }>();
+  const place = (index: number): number => at[index] ?? text.length;
+  for (const stretch of characters.matchAll(/[^\s<>]+/gu)) {
+    /** The places after each scheme that is not parted yet, and the host of the address read last. */
+    let schemes: number[] = [];
+    let host: { from: number; to: number; name: string } | null = null;
+    /** The signs an address between `<` and `>` holds, which are live once it is a link no more. */
+    const held: number[] = [];
+    let parts = false;
+    for (const { index, 0: sign, groups = {} } of stretch[0].matchAll(SIGN)) {
+      const from = place(stretch.index + index);
+      const after = stretch.index + index + sign.length;
+      const stands = places[from];
+      if (groups.scheme !== undefined || groups.www !== undefined) {
+        if (stands === AUTOLINK) held.push(place(after));
+        else if (stands !== KEPT && stands !== TARGET) schemes.push(place(after));
+      } else if (groups.host !== undefined) host = { from: place(after - groups.host.length), to: place(after), name: groups.host.toLowerCase() };
+      else if (stands === KEPT || (groups.address !== undefined && host?.name === REDIRECT)) continue;
+      else if (groups.address !== undefined && (stands === TARGET || stands === UNSURE_TARGET)) {
+        if (host !== null && /^(?:www\.)?github\.com$/u.test(host.name)) edits.set(host.from, { to: host.to, by: REDIRECT });
+        else edits.set(place(after), { to: place(after + 1), by: `%3${characters.charAt(after)}` });
+      } else if (stands === AUTOLINK) {
+        held.push(place(after));
+        parts ||= groups.address !== undefined;
+      } else if (stands !== TARGET) {
+        for (const each of [...schemes, place(after)]) edits.set(each, { to: each, by: MARK });
+        schemes = [];
+      }
+    }
+    if (!parts) continue;
+    const open = text.lastIndexOf("<", held[0]);
+    const close = text.indexOf(">", held[0]);
+    // The address read as prose, where each of these would be a mark of Markdown.
+    for (const { index } of text.slice(open, close).matchAll(/[*_`~[\]\\&]/gu)) edits.set(open + index, { to: open + index, by: "\\" });
+    for (const each of [open, close]) edits.set(each, { to: each + 1, by: "" });
+    for (const each of held) edits.set(each, { to: each, by: MARK });
+  }
+  let quiet = "";
+  let from = 0;
+  for (const [start, { to, by }] of [...edits].sort(([one], [other]) => one - other)) {
+    quiet += text.slice(from, start) + by;
+    from = to;
+  }
+  return quiet + text.slice(from);
+}
