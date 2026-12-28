@@ -142,7 +142,7 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
       mergePassSays(base),
       null,
       false,
-      handed.paths,
+      { paths: handed.paths, drafts: begun.drafts },
     );
   } catch (error) {
     if (judged || uses.left()) throw error;
