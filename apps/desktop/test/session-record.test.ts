@@ -144,24 +144,36 @@ describe("the put-back of a session's change (S1, S8, S10, S13, S16)", () => {
   });
 
   it("copies again what somebody wrote while the copy was made, so the text it writes over is the text it kept", async () => {
-    const { reads, write, records, putBack } = held();
+    const { reads, runDir, write, records, putBack } = held();
     records.hold();
-    write("routing.md", "first\n");
+    write("decisions.md", "first\n");
+    // The copy goes by the order of the paths, so these are still to be copied once the first stands in it.
+    for (let file = 0; file < 200; file += 1) write(`trail/${String(file)}.md`, "beside it\n");
     const back = putBack();
-    write("routing.md", "second\n");
+    const kept = takenBackFolder(runDir, 7)!;
+    const copied = (): boolean => existsSync(kept) && readdirSync(kept).some((copy) => existsSync(join(kept, copy, "files", ITEM, "trail")));
+    while (!copied()) await new Promise((resolve) => setImmediate(resolve));
+    expect(readdirSync(kept)).toEqual([expect.stringMatching(/^part-/u)]);
+    write("decisions.md", "second\n");
     const { copy } = await back;
-    expect([readFileSync(join(copy!.folder, "files", ITEM, "routing.md"), "utf8"), reads("routing.md")]).toEqual(["second\n", ROUTING]);
+    expect([readFileSync(join(copy!.folder, "files", ITEM, "decisions.md"), "utf8"), reads("decisions.md"), readdirSync(kept)]).toEqual(["second\n", RECORD, ["1"]]);
   });
 
   it("tells of a record that could not be read before the session and leaves it, since Owlery holds no text of it", async () => {
-    const { at, base, reads, write, records, putBack } = held();
+    const { at, base, worktree, reads, write, records, putBack } = held();
     rmSync(at("decisions.md"));
     symlinkSync(join(base, "nowhere.md"), at("decisions.md"));
     records.hold();
     expect(records.differ()).toBe(false);
+    // Found unchanged, the records are held no more, so nothing is an edit until they are held again.
+    rmSync(at("decisions.md"));
+    expect(records.differ()).toBe(false);
+    symlinkSync(join(base, "nowhere.md"), at("decisions.md"));
     records.hold();
     rmSync(at("decisions.md"));
-    write("decisions.md", RECORD);
+    // A press on what the session put there makes it no text of Owlery's.
+    write("decisions.md", withStep(RECORD, { does: "Its own.", how: "By hand.", grounds: "None.", by: "crafter" }));
+    writeRecordFile(worktree, at("decisions.md"), RECORD, () => RECORD);
     expect((await putBack()).decided).toContain("; no role writes it at that stage; Owlery could not read `decisions.md` before the stage, so it leaves it as the stage did; what stood there is kept");
     expect(reads("decisions.md")).toBe(RECORD);
   });
@@ -176,6 +188,16 @@ describe("the put-back of a session's change (S1, S8, S10, S13, S16)", () => {
     expect([reads("routing.md"), reads("decisions.md")]).toEqual([ROUTING, "forged\n"]);
     expect(refused).toBe(`Owlery writes no record at ${ITEM}/decisions.md: a link stands at ${ITEM}/decisions.md.${String(process.pid)}, which the write goes through`);
     expect(fails).toBe(`the session left \`decisions.md\` changed in the worktree (decision 1 removed, step 2 removed and text outside every block) and \`routing.md\` changed in the worktree, which no role writes at that stage, and Owlery did not put every one back: ${refused!}; what stood there is kept in Owlery's run folder, at \`taken-back/7/1/files\`, each file at its path from the worktree's top. Owlery committed nothing of the stage. Put the records right before you start the chain again, since the chain then takes them as they stand`);
+  });
+
+  it("removes nothing through a link in the place of the folder above a record, which it says", async () => {
+    const { base, at, records, putBack } = held();
+    records.hold();
+    mkdirSync(join(base, "beside"));
+    writeFileSync(join(base, "beside", "design.md"), "somebody's\n");
+    symlinkSync(join(base, "beside"), at("frame"));
+    expect((await putBack()).refused).toBe(`Owlery removes nothing at ${ITEM}/frame/design.md: ${ITEM}/frame is a link, and each folder above a record is a folder of the worktree itself`);
+    expect(readFileSync(join(base, "beside", "design.md"), "utf8")).toBe("somebody's\n");
   });
 
   it("puts nothing back where no copy can be made, and says why", async () => {
