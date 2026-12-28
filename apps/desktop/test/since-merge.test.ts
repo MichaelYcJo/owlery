@@ -106,6 +106,22 @@ describe("how far a merged work item's branch goes past what merged", () => {
     for (const base of ["origin/main", "main", "gone", null]) expect([base, await count(base)]).toEqual([base, 1]);
   });
 
+  it("takes the base from the stored base where the pull request names none, and what merged from its merge commit where neither is known", async () => {
+    const { origin, worktree, pull, merges, count, fetch } = await stood();
+    code(origin, "others-before");
+    merges("squash");
+    fetch();
+    git(worktree, "merge", "--quiet", "--no-edit", "origin/main");
+    delete pull.base;
+    expect(await count(null)).toBe(0);
+    code(origin, "others-after");
+    fetch();
+    git(worktree, "merge", "--quiet", "--no-edit", "origin/main");
+    expect(await count("origin/main")).toBe(0);
+    // Nothing tells the base's later commit from the branch's own then.
+    expect(await count(null)).toBe(1);
+  });
+
   it("counts none where the base holds the branch again, as after a second merge commit of it", async () => {
     const { origin, worktree, branch, merges, count, fetch } = await stood();
     merges("merge");
@@ -261,6 +277,10 @@ describe("the daemon's reading of it", () => {
     await read.read(held, { ...ask, directory: null }, kept);
     await read.read(held, failing, kept);
     expect(said).toHaveBeenCalledTimes(2);
+    // A work item the daemon let go of holds no word of an earlier failure.
+    read.drop(1);
+    await read.read(held, failing, kept);
+    expect(said).toHaveBeenCalledTimes(3);
   });
 
   it("gives nothing for a pull request that did not merge, a count of none and an archived work item (S9, S10)", async () => {
