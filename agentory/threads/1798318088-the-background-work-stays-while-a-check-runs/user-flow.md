@@ -4,15 +4,16 @@
 flowchart TD
     quit["You quit Owlery. No agent works any more"]
     left{"What still goes on?"}
-    none["Nothing. The background process ends after a minute"]
+    none["Nothing Owlery knows of. After a minute the background process looks once more at each pull request it follows, for a push you made just before"]
     check["A check runs on a pull request Owlery follows, also beside one that failed. The background process stays"]
     build["A build waits for other work. The background process stays"]
     act["Something you pressed, or a change Owlery makes, is under way. The background process stays"]
+    over["The background process ends"]
     failed["The check fails, and a notification says so"]
     passed["The last check passes. A notification can say that the work has finished"]
     starts["The other work merges, and the build starts"]
     done["It is finished, or it failed at its own limit"]
-    ends["A minute after nothing goes on any more, the background process ends"]
+    ends["A minute after nothing goes on any more, the background process looks once more in the same way, and ends where it finds nothing"]
     limit["Six hours pass. The background process looks once more, again each minute where GitHub does not answer, six times at most, and ends with no notification"]
     completely["You choose Quit Owlery Completely… in place of a plain Quit, and confirm. What Owlery was in the middle of can be stopped before it is done, and the background process ends"]
     open["You open Owlery again"]
@@ -29,6 +30,8 @@ flowchart TD
     left -- "a check" --> check
     left -- "a build that waits" --> build
     left -- "something under way" --> act
+    none -- "a check of that push runs" --> check
+    none -- "nothing, or GitHub does not answer" --> over
     check -- "it fails" --> failed
     check -- "it passes" --> passed
     build -- "the other work merges" --> starts
@@ -40,8 +43,9 @@ flowchart TD
     check -- "it still runs" --> limit
     build -- "it still waits" --> limit
     act -- "it has no end" --> limit
-    none --> open
-    ends --> open
+    over --> open
+    ends -- "a check of a push runs" --> check
+    ends -- "nothing, or GitHub does not answer" --> open
     limit --> open
     check -- "you open Owlery meanwhile" --> open
     build -- "you open Owlery meanwhile" --> open
