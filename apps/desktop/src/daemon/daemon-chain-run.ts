@@ -603,11 +603,11 @@ export class ChainRunSubject {
    * carries and whose version's move it names where the work item's issue makes it. Once the session has ended, the daemon reads the three files of the
    * frame and commits them (`stages-before-build.ts#recordFrame`), and where
    * one check does not hold it commits nothing and the stage fails with a
-   * sentence that says which, the files left as the next stage's draft.
+   * sentence that says which, the files left as the draft of the next stage, whose prompt names that sentence.
    */
   private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
     const place = this.placeOf(item, directory);
-    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item));
+    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item), failedPass(item.chain?.stages ?? [], 0, "frame"));
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
     await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left, keep) => recordFrame({ ...place, left, keep }, standing, refused, this.turnOf(item), null, skeleton, item.request !== null));
   }
@@ -888,11 +888,11 @@ export class ChainRunSubject {
    * (`stages-before-build.ts#recordFrame`) only where the design holds the
    * `Reframed` line of that round under its mark, and where a check does not
    * hold it commits nothing and the stage fails with a sentence that says
-   * which, the files left as the next reframe's draft.
+   * which, the files left as the draft of the next reframe, whose prompt names that sentence.
    */
   private async runReframe({ item }: Held, directory: string, standing: Standing, fold: Fold): Promise<void> {
     const place = this.placeOf(item, directory);
-    const prompt = await reframeStage(place, standing, fold);
+    const prompt = await reframeStage(place, standing, fold, failedPass(item.chain?.stages ?? [], fold.round, "frame"));
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
     await this.runStage(item.id, "frame", fold.round, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left, keep) => recordFrame({ ...place, left, keep }, standing, refused, this.turnOf(item), fold.round, skeleton, item.request !== null));
   }

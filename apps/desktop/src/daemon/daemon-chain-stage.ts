@@ -200,7 +200,8 @@ export class ChainStageSubject {
    * record of decisions the stage's commit carries (`stage-commit.ts#Place.left`),
    * or null where none is owed: a step `left` for each action that leaves
    * the machine its answer prepared, by the
-   * role, one for each finding it met outside its work item
+   * role, one for each finding it met outside its work item and one for each
+   * block of it that Owlery did not read and that may ask or leave something
    * (`chain/answer-steps.ts#answerStepsOf`), by the role too, each question a build, a round or a fix pass asked
    * (`chain/stage-questions.ts#questionsOfStage`), and, for a role whose grant writes, up to three decisions of the kind `local`,
    * each by `owlery`: one with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where a

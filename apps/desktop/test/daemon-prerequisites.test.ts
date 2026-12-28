@@ -328,7 +328,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(git(worktree, "log", "--merges", "--format=%P").trim().split(" ")[1]).toBe(merge);
   });
 
-  it("writes the second's sentence again when the first rests at the end of a route that opens no pull request, rests it again at a person's start with no build, stops it at a block the reader refuses at the next daemon's start, and builds at the next start once a commit names none (P5, P10, P11, P12)", async () => {
+  it("writes the second's sentence again when the first rests at the end of a route that opens no pull request, rests it again at a person's start with no build, stops it at a block the reader refuses at the next daemon's start and at one it passes by at a person's start, each with what the person does, and builds at the next start once a commit names none (P5, P10, P11, P12, #2059 S11)", async () => {
     const { adapter, started } = noted(framesAfterFirst());
     const { c, handMany, restart } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "stop", [FIRST.number, SECOND.number]);
@@ -342,10 +342,19 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([kinds(again), crafters()]).toEqual([["frame"], 1]);
     const worktree = c().workItem(second)?.worktree ?? "";
     const plan = readFileSync(join(worktree, SECOND_DIRECTORY, "frame/plan.md"), "utf8");
+    const MENDS = ". Correct the plan there, commit it on the work item's branch and start the chain again.";
     // The turn of the hold at the next daemon's start reads the block a commit left unreadable, and the run it starts stops before the build.
     const next = await restart(() => commitPlan(worktree, plan.replace("build-after: #7", "build-after: #7 #7")));
     const stopped = await next.chain(second, "stopped");
-    expect([stopped.says.startsWith(`The chain stopped: ${SECOND_DIRECTORY}/frame/plan.md does not name the work its build waits for: line `), kinds(stopped), crafters()]).toEqual([true, ["frame"], 1]);
+    expect([stopped.says.startsWith(`The chain stopped: ${SECOND_DIRECTORY}/frame/plan.md does not name the work its build waits for: line `), stopped.says.endsWith(MENDS), kinds(stopped), crafters()]).toEqual([true, true, ["frame"], 1]);
+    // The block stands in an item of a list now, where the build of an earlier Owlery started without the work it names.
+    const listed = plan.replace(/```iadd\nbuild-after: #7\n```/u, "- It waits:\n\n  ```aicd\n  build-after: #7\n  ```");
+    commitPlan(worktree, listed);
+    expect(await next.startChain(second)).toBe("done");
+    const line = listed.split("\n").indexOf("  ```aicd") + 1;
+    await next.until(() => (next.workItem(second)?.chain?.says.includes(`line ${String(line)}: the block that names it stands where Owlery does not read it, `) === true ? true : undefined));
+    const passed = await next.chain(second, "stopped");
+    expect([passed.says.endsWith(MENDS), kinds(passed), crafters()]).toEqual([true, ["frame"], 1]);
     commitPlan(worktree, plan.replace("build-after: #7", "build-after: none"));
     expect(await next.startChain(second)).toBe("done");
     await next.until(() => (kinds(next.workItem(second)?.chain).includes("build") ? true : undefined));

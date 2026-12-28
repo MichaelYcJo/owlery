@@ -8,6 +8,7 @@
 // stages hand findings over is `chain-met-findings.test.ts`'s.
 import { describe, expect, it } from "vitest";
 import { asksOf, leftStepsOf, roundRecordOf } from "../src/daemon/chain/answers";
+import { FORMS } from "../src/daemon/chain/answer-forms";
 import { metFindingsOf } from "../src/daemon/chain/met-findings";
 import { readDecisionRecord, withStep } from "../src/daemon/decision-record-text";
 import { sectionOf } from "../src/daemon/inspection-records";
@@ -104,6 +105,10 @@ describe("what a stage met outside its work item", () => {
     for (const lines of [INSIDE.with(0, "met:"), INSIDE.slice(1)]) expect(only(`\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`).does).toBe(`${FILES}one Owlery could not read.`);
   });
 
+  it("holds 2,000 characters of the lines of a block it could not read, with the count of them all", () => {
+    expect(only(`\`\`\`aicd\nmet: ${"a".repeat(3000)}\n\`\`\`\n`).how).toBe(`Owlery could not read the block that hands it over. Its lines: met: ${"a".repeat(1995)} (cut here, of 3005 characters)`);
+  });
+
   it.each<[string, string]>([
     ["under a line of HTML, where a record's reader places no fence", `<details>\n\n${LOSES}`],
     ["in a list item", `- One more:\n\n  ${LOSES.trimEnd().replaceAll("\n", "\n  ")}\n`],
@@ -128,12 +133,26 @@ describe("what a stage met outside its work item", () => {
     for (const answer of ["", "The build is done.", "no end\r\nhere", quoted, `<!--\n${LOSES}-->\n`, `${others.join("\n")}\n${RECORD}`]) expect(metFindingsOf(answer, "crafter")).toEqual({ steps: [], rest: answer });
   });
 
+  it("makes no step of a form Owlery's texts show, repeated as it stands, and takes its lines out as a finding's, so a record it stands in reads", () => {
+    const lines = FORMS.find(([first]) => first?.startsWith("met: ")) ?? [];
+    const form = `\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`;
+    const blank = "\n".repeat(form.split("\n").length - 1);
+    expect(metFindingsOf(`${form}\n${RECORD}`, "proofer")).toEqual({ steps: [], rest: `${blank}\n${RECORD}` });
+    const inside = `${RECORD}\n${form}`;
+    expect(roundRecordOf(metFindingsOf(inside, "proofer").rest, { round: 1, workItem: NAME, target: TARGET, earlier: [] })).toBe(`${RECORD}\n${blank}`);
+    // One line an agent wrote makes it a finding, and so do marks it left around its own words.
+    expect(only(form.replace("<one of the words below>", "loses")).does).toBe(`${FILES}<what happens, and to whom>`);
+    expect(only(metBlock("<The archive loses a line.>", "<loses>")).does).toBe(`${FILES}<The archive loses a line.>`);
+  });
+
   it("gives each finding of an answer in its order, and leaves the answer's other blocks to be read as they are without them", () => {
     const [ask, leaves] = [askBlock({ asks: "Which store?", grounds: "The frame names none." }), leavesBlock("Publish the page.", "`make`", "It leaves the machine.")];
     // The first never closes, and the question under it is asked all the same.
     const { steps, rest } = metFindingsOf(`Done.\n\n${LOSES.replace(/```\n$/u, "")}\n${ask}\n${metBlock("The banner stays.", "convenience")}\n${leaves}`, "crafter");
     expect(steps.map(({ does }) => does)).toEqual([`${FILES}The archive loses the last lines of a pane.`, `${KEPT}The banner stays.`]);
-    expect(rest).toBe(`Done.\n\n\n${ask}\n\n${leaves}`);
+    // Each line of a block is an empty one, so every other line keeps its number (#2059 S8).
+    const blank = (block: string): string => "\n".repeat(block.split("\n").length - 1);
+    expect(rest).toBe(`Done.\n\n${blank(LOSES.replace(/```\n$/u, ""))}\n${ask}\n${blank(LOSES)}\n${leaves}`);
     expect([asksOf(rest).length, leftStepsOf(rest).steps.length]).toEqual([1, 1]);
   });
 
