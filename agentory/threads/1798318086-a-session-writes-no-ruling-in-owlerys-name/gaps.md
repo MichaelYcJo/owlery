@@ -25,6 +25,13 @@ answerer: a later act, phase 4: the orchestrator's run on the real path for the 
 state: open
 ```
 
+```aicd
+unverified: 4
+item: The whole suite at the head of the repair after the inspection, over the press that opens the pull request and the rewrite of its body, and the test files that read them and that the repair did not run among them
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 The first pull request holds phases 1 and 2, and phases 3 and 4 come in release 0.23.0 (`frame/plan.md` *Judgments of the run*). What is left out of the first:
@@ -41,3 +48,8 @@ The first pull request holds phases 1 and 2, and phases 3 and 4 come in release 
 - **A person who commits a record before the chain's next start, with no stop before it, is not told that the session had committed a change of it too.** The stage's failure says to read the records first, and the stop names such a record only where a change of it stands with no commit.
 - **A session in a pane is held back by none of these states.** It commits by its own hand (`frame/design.md` *Scope*, what is out), and so does the person in the Changes tab.
 - **A repository's hook that runs `git add` can take a person's loose change of `routing.md` into Owlery's commit.** The decision and the documents no longer say that the change stands without a commit. Owlery runs the repository's hooks and does not read what they stage.
+
+Cases that drive another program, of the repair after the inspection, which writes no close block:
+
+- `apps/desktop/test/pull-request-left.test.ts`, the presses: each press is asked of the daemon and its answer waited for, so the reads after it stand on a press that has ended, and the next press on the answer before it.
+- `apps/desktop/test/pull-request-left.test.ts`, the rewrite of the body: the reads stand on the lists that carry the sentence, shown reached by the wait in `watched`, and on the answer to the read asked for next. The last case waits for the sentence that takes the stored one's place.
