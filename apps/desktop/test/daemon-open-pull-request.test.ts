@@ -504,11 +504,11 @@ describe("a person's press that opens a work item's pull request", () => {
     return { stood, worktree, first, opened, carries, clear, twoReads, edits };
   }
 
-  it("has the watch rewrite the body of a pull request the press opened once the person pushes a later cleared head, with that head's inspection section, which names the check the base names in `Test runner` by then, and no push of its own, as the stage rewrites one the chain opened; and leave it at a head that holds no cleared inspection, at a cleared head GitHub does not carry and while the branch has a second open pull request (*Done when* 11, round 2's finding 3)", async () => {
+  it("has the watch rewrite the body of a pull request the press opened once the person pushes a later cleared head, with that head's inspection section, which names the check the base names in `Test runner` by then, with the commit by hand whose message closes an issue (#2063, S13), and no push of its own, as the stage rewrites one the chain opened; and leave it at a head that holds no cleared inspection, at a cleared head GitHub does not carry and while the branch has a second open pull request (*Done when* 11, round 2's finding 3)", async () => {
     const { stood, worktree, first, opened, carries, clear, twoReads, edits } = await pressedForTheWatch();
     // A commit by hand lapses the inspection, and the person pushes it: the body stays.
     write(worktree, "feature.txt", "A greeting, by hand.\n");
-    const byHand = commitAll(worktree, "fix: greet by hand");
+    const byHand = commitAll(worktree, "fix: greet by hand\n\nFixes #12");
     await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "lapsed" && stood.c.workItem(1)?.commits?.[0]?.hash === byHand.slice(0, 7) ? true : undefined));
     git(worktree, "push", "--quiet", "origin", `${byHand}:refs/heads/owlery/cleared-work`);
     carries(byHand, opened);
@@ -541,6 +541,8 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(edited).toContain(`target: ${reviewed} against main`);
     expect([opened.includes(testRunnerBodySays("suite")), edited.includes(testRunnerBodySays("suite"))]).toEqual([false, true]);
     expect(edited).not.toContain(`target: ${firstTarget} against main`);
+    expect(edited).toContain(`\n\n- \`${byHand.slice(0, 7)}\` says \`Fixes #12\`.\n\n`);
+    expect(opened).not.toMatch(/ says `|did not read the messages/u);
     // The daemon pushed nothing after the press: the remote holds the head the person pushed.
     expect(branchesOf(stood.remote)).toEqual([`owlery/cleared-work ${cleared}`]);
     expect(stood.gh.calls().filter((call) => call[1] === "create")).toHaveLength(1);
