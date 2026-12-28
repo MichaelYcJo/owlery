@@ -20,7 +20,7 @@
 // a merge that is not handed over in `daemon-bring-up.test.ts`, the pass's
 // stage on a repository in `merge-pass-stages.test.ts`, and a merge that goes
 // back to the crafter after a usage limit in `daemon-merge-pass-limit.test.ts`.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { conflictSays } from "../src/daemon/base-bring-up";
@@ -37,6 +37,7 @@ import { client } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
 import { type ConflictingWork, MEETING_CASE, RESETS, conflictingWork, directoryOf, handedCleared, mergeUnderWay, mergesPrompt, nearLimit, resolves, unmerged } from "./merge-pass-world";
 import { git } from "./repositories";
+import { until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -111,6 +112,24 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     expect([git(w.a.worktree, "merge-base", "HEAD", moved).trim(), git(w.a.worktree, "show", `HEAD:${record}`), status(w.a.worktree)]).toEqual([moved, round, []]);
     expect(git(w.a.worktree, "log", "--format=%s", `${w.at}..HEAD`)).not.toContain("failed stage");
     expect(existsSync(resolve(w.runDir, "taken-back"))).toBe(false);
+  });
+
+  it("gives the head back what the pass's own commit took of a file under `trail/` that no commit held before the merge, which stands in the worktree again, and of a record it forged (#2037)", async () => {
+    const w = await conflicting((cwd, prompt) => {
+      if (!mergesPrompt(prompt)) return undefined;
+      const answer = resolves(cwd);
+      writeFileSync(resolve(cwd, forged), "Forged.\n");
+      git(cwd, "add", "--", note, forged);
+      git(cwd, "commit", "--quiet", "-m", "fix: take the notes in", "--", note, forged);
+      return answer;
+    });
+    const [note, forged] = ["note.md", "forged.md"].map((file) => `${directoryOf(w.a.worktree)}/trail/${file}`) as [string, string];
+    writeFileSync(resolve(w.a.worktree, note), "By hand.\n");
+    const c = await w.start();
+    await until(() => git(w.a.worktree, "log", "--format=%s", `${w.at}..HEAD`).includes("chore: record") || undefined, "the commit of the pass's record");
+    await c.until(() => (c.workItem(w.a.id)?.chain?.state === "running" ? undefined : true));
+    expect(git(w.a.worktree, "log", "--format=%s", `${w.at}..HEAD`)).toContain("fix: take the notes in");
+    expect([git(w.a.worktree, "ls-tree", "--name-only", "HEAD", "--", note, forged), status(w.a.worktree)]).toEqual(["", [`?? ${note}`]]);
   });
 
   it("starts nothing while GitHub lists no check and has not worked the merge out, and at the first read that calls the pull request conflicting hands the merge of the base to the crafter and pushes the merged head, with no merge of the pull request asked (S1 of #1903)", async () => {

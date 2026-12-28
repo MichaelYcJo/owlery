@@ -128,7 +128,9 @@ describe("the questions of a stage that failed (#2009)", () => {
 
   it("stand in the worktree's record where a hook refuses their commit, with the stage's own sentence and a line of the log, and in the next commit of the record; a build's next start is refused over that file until the person commits it (S6)", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    for (const cut of [passes(inTurn(leavesLoose(fixes), fixes)), buildsWith(inTurn(leavesLoose(builds), builds))]) {
+    // The build's code stands from its first session, so the next one adds to it.
+    const more: CrafterWork = (cwd) => (write(cwd, "src/more.ts", "export {};\n"), void commitAll(cwd, "feat: add to part 1"));
+    for (const cut of [passes(inTurn(leavesLoose(fixes), fixes)), buildsWith(inTurn(leavesLoose(builds), more))]) {
       const { c, runDir, worktree, starts } = await upTo(cut);
       refuseOnce(worktree, STAGE_QUESTIONS_SUBJECT);
       await starts();
@@ -146,7 +148,8 @@ describe("the questions of a stage that failed (#2009)", () => {
         commitAll(worktree, "docs: keep the question");
         expect(await c.startChain(1)).toBe("done");
       } else from += 1;
-      expect((await next(c, from))[0]).toBe("ruling finished");
+      // The person's commit of the record refuses no later build of the phase (#2037).
+      expect((await next(c, from)).slice(0, 2)).toEqual(["ruling finished", `${cut.is} finished`]);
       expect([asked(worktree), ruled(worktree), status(worktree)]).toEqual([[STORE], ["1"], []]);
     }
   });
