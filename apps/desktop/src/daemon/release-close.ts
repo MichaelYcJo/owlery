@@ -35,7 +35,7 @@ export interface OpenPullRequest {
   title: string;
 }
 
-/** What a close is owed from: the release's branch, the release's number, the work items of the release (`../shared/release-members.ts#membersOf`), the pull requests open into that branch, both without what the release's hold keeps back (`release-hold.ts#heldBack`, #1739's H2), the directories its tip holds that the close waits for (`settle.ts#readSettledAt`), each with why no settle removes it or null where a settle does (`daemon-release-close.ts#withOwnWork`), whether the repository's setting has the daemon start the settle of its releases, that tip, and what the version files owe there against the number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H5). */
+/** What a close is owed from: the release's branch, the release's number, the work items of the release (`../shared/release-members.ts#membersOf`), the pull requests open into that branch, both without what the release's hold keeps back (`release-hold.ts#heldBack`, #1739's H2), the directories its tip holds that the close waits for (`settle.ts#readSettledAt`), each with why no settle removes it or null where a settle does (`daemon-release-close.ts#withOwnWork`), whether the repository's setting has the daemon start the settle of its releases, that tip, and what the version files owe there against the number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H5); and `begun`, whether the close has begun, so a pull request of its own may stand open, and nothing its hold keeps back goes on in its place (`daemon-release-close.ts#openClose`). */
 export interface CloseFacts {
   branch: string;
   number: string;
@@ -45,6 +45,7 @@ export interface CloseFacts {
   settles: boolean;
   tip: string;
   version: VersionOwed;
+  begun: boolean;
 }
 
 /** What the version files owe at a commit where it holds the close: a move owed, or a refusal of the key or of a file. */
@@ -89,16 +90,22 @@ function holding({ pullRequest }: CloseWorkItem): string {
  * directory it removes, or a move of the version files. A read of the version
  * files that git failed is a later read's to end. What stands for the settle or
  * the version and is the person's is the stop `settle` at the tip (H3 of
- * #2016), and the work and the open pull requests are none, since no merge of
- * the release stopped there and each says its own hold.
+ * #2016). Once the close has begun (`begun`), an open pull request and a release
+ * with no work item left are the stop `held`, since no line of a work item says
+ * either: the first at the number of the pull request opened first, so one that
+ * comes beside it is no other stop, and the second at the tip. Before that they
+ * are none, since no merge of the release stopped there, and the work is none
+ * throughout, since each work item says its own hold.
  */
-export function closeOwed({ branch, number, workItems, openPullRequests, unsettled, settles, tip, version }: CloseFacts): CloseOwed {
-  const waits = (says: string, ends: WaitEnds): CloseOwed => ({ owed: false, ...closeWait(says, ends, tip) });
+export function closeOwed({ branch, number, workItems, openPullRequests, unsettled, settles, tip, version, begun }: CloseFacts): CloseOwed {
+  const waits = (says: string, ends: WaitEnds, at = tip): CloseOwed => ({ owed: false, ...closeWait(says, ends, at) });
   const live = workItems.filter((item) => !item.archived);
-  if (live.length === 0) return waits("No work item of this release is left that is not archived, so there is nothing to close.", "person");
+  if (live.length === 0) return waits("No work item of this release is left that is not archived, so there is nothing to close.", begun ? "held" : "person");
   const waiting = live.filter((item) => item.pullRequest?.state !== "merged");
   if (waiting.length > 0) return waits(`Waits for the work to merge: ${joinedWithAnd(waiting.map((item) => `${named(item)} ${holding(item)}`))}.`, "person");
-  if (openPullRequests.length > 0) return waits(`Waits for the pull requests open into \`${branch}\` to merge or close: ${joinedWithAnd(openPullRequests.map(({ number, title }) => `#${String(number)} (${title})`))}.`, "person");
+  // One that a work item stores merged was merged after the list was read, so a later read finds it gone, and no person is called for it.
+  const others = openPullRequests.filter(({ number: open }) => live.every(({ pullRequest }) => pullRequest?.number !== open)).map(({ number: open }) => open);
+  if (openPullRequests.length > 0) return waits(`Waits for the pull requests open into \`${branch}\` to merge or close: ${joinedWithAnd(openPullRequests.map(({ number, title }) => `#${String(number)} (${title})`))}.`, begun && others.length > 0 ? "held" : "person", `#${String(Math.min(...others))}`);
   if (unsettled.length > 0) return waits(closeSays.settleWaits(unsettled, branch, settles), settles && unsettled.some(({ why }) => why === null) ? "itself" : "settle");
   if (versionHolds(version)) return waits(closeSays.versionWaits(version, number, branch), settles && version.is === "moves" ? "itself" : versionEnds(version));
   return { owed: true };

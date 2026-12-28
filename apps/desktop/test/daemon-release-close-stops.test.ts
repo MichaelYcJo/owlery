@@ -6,7 +6,8 @@
 // a stop for the settle and one for the tag, whose reasons stand in git alone,
 // one of the merge, one of a review and one of a pull request the person
 // closed, each at the commit it stopped at and gone once a read finds its
-// reason gone; none for a check that runs, a settler at work or a merge the
+// reason gone; once the close has begun, one of no work item left and one of a
+// pull request open into the branch, at its number; none for a check that runs, a settler at work or a merge the
 // person kept; and the hour of reads that failed. The stand-in for the
 // person's `gh` is `release-settle-world.ts`'s, so nothing reaches GitHub. The
 // stop of a check GitHub does not list stands in `daemon-release-close.test.ts`,
@@ -19,7 +20,7 @@ import { READS_FAILED } from "../src/daemon/read-failures";
 import { closeSays } from "../src/daemon/release-close";
 import { settleSays } from "../src/daemon/release-settle";
 import type { ListedRelease, ReleaseClose } from "../src/shared/protocol-release";
-import { BRANCH, OWLERY, RELEASE, named, refusingGit, reviewsOf, settling, versionTip } from "./release-settle-world";
+import { BRANCH, OWLERY, RELEASE, named, openInto, refusingGit, reviewsOf, settling, versionTip } from "./release-settle-world";
 import { git } from "./repositories";
 import { STATE_MS } from "./waits";
 
@@ -156,6 +157,73 @@ describe("a close that stopped for the person", () => {
     expect(await close(run, ({ says }) => says === closeSays.closed(92))).toMatchObject({ heldForPerson: true, stops: { is: "held", at: w.remoteAt(BRANCH) } });
     w.drop("closed-92");
     await closed(run);
+  });
+});
+
+describe("a close that has begun and waits for what no line of a work item says", () => {
+  it("carries one stop at the tip while the release's last work item is archived, over the read that lifts the release's hold and those after it, and none once that work item is back (S12, S14)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("pending-91", "");
+    const run = await w.start(OFTEN);
+    await close(run, ({ says }) => says?.startsWith("A check on the head of the settle's pull request #91 still runs") === true);
+    run.c.send({ type: "archiveWorkItem", requestId: 5, id: 1, running: { panes: [], headless: [] } });
+    await run.c.message("done", ({ requestId }) => requestId === 5);
+    expect(await stopped(run, "held")).toMatchObject({ heldForPerson: true, stops: { is: "held", at: w.tip }, says: expect.stringMatching(/^No work item of this release is left/u) as string });
+    await close(run, ({ holdsSince }) => holdsSince === null);
+    await readsMore(w, run, 2);
+    run.c.send({ type: "restoreWorkItem", requestId: 6, id: 1 });
+    await run.c.message("done", ({ requestId }) => requestId === 6);
+    await close(run, ({ says }) => says?.startsWith("A check on") === true);
+    expect(kinds(run)).toEqual(["none", "held", "none"]);
+    w.drop("pending-91");
+    await closed(run);
+  });
+
+  it("carries none for a pull request open into the branch before the close has begun, and once the release's own is open the stop at that pull request's number, which stays while a second one stands beside it, moves to the second once the first is closed, and goes with it (S12, S14)", async () => {
+    const w = await settling({ release: OWLERY });
+    openInto(w, 77);
+    w.set("pending-92", "");
+    const run = await w.start(OFTEN);
+    await close(run, ({ says }) => says?.includes("#77 (feat: work 77)") === true);
+    await readsMore(w, run, 2);
+    openInto(w);
+    await close(run, ({ says }, { state }) => state === "closing" && says?.includes("#92 still runs") === true);
+    expect(kinds(run)).toEqual(["none"]);
+    openInto(w, 77);
+    expect(await stopped(run, "held")).toMatchObject({ heldForPerson: true, stops: { is: "held", at: "#77" }, says: expect.stringContaining("#77 (feat: work 77)") as string });
+    openInto(w, 77, 78);
+    expect((await close(run, ({ says }) => says?.includes("#78") === true)).stops?.at).toBe("#77");
+    openInto(w, 78);
+    await close(run, ({ stops }) => stops?.at === "#78");
+    openInto(w);
+    w.drop("pending-92");
+    await closed(run);
+    expect([kinds(run), places(run)]).toEqual([["none", "held", "none"], ["#77", "#78"]]);
+  });
+
+  it("carries the stop at the number of the settle's pull request that a commit on the branch left behind, and none once the person closed it, and closes (S12, S14)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("pending-91", "");
+    const run = await w.start(OFTEN);
+    await close(run, ({ says }) => says?.startsWith("A check on the head of the settle's pull request #91 still runs") === true);
+    versionTip(w, "0.7.1");
+    expect(await stopped(run, "held")).toMatchObject({ heldForPerson: true, stops: { is: "held", at: "#91" }, says: expect.stringMatching(/^Waits for the pull requests open into .+ #91 /u) as string });
+    w.closePull(91, false);
+    await closed(run);
+    expect([kinds(run), places(run)]).toEqual([["none", "held", "none"], ["#91"]]);
+  });
+
+  it("carries none for a pull request open into the branch once the person stopped the close by closing the settle's (S13)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("pending-91", "");
+    const run = await w.start(OFTEN);
+    await close(run, ({ says }) => says?.startsWith("A check on the head of the settle's pull request #91 still runs") === true);
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 91, url: "https://github.com/owner/project/pull/91", state: "CLOSED" }]));
+    w.closePull(91, false);
+    await close(run, ({ liftedBy, stops }) => liftedBy === "settle" && stops?.at === w.tip);
+    openInto(w, 77);
+    expect((await close(run, ({ says }) => says?.includes("#77 (feat: work 77)") === true)).stops).toBeUndefined();
+    expect(places(run)).toEqual([w.tip]);
   });
 });
 

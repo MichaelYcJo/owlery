@@ -19,7 +19,7 @@ const HEAD = "abc1234def";
 const AT_TIP = { heldForPerson: true, stops: { is: "settle", at: TIP } };
 
 const merged = (issue: number): CloseWorkItem => ({ issue, branch: `feat/${String(issue)}-work`, archived: false, pullRequest: { number: issue + 1000, state: "merged" } });
-const SETTLED: CloseFacts = { branch: "release/v0.9.0", number: "0.9.0", workItems: [merged(919), merged(147)], openPullRequests: [], unsettled: [], settles: false, tip: TIP, version: { is: "holds" } };
+const SETTLED: CloseFacts = { branch: "release/v0.9.0", number: "0.9.0", workItems: [merged(919), merged(147)], openPullRequests: [], unsettled: [], settles: false, tip: TIP, version: { is: "holds" }, begun: false };
 /** What the version files owe where `VERSION` and `app/package.json` name the marker `0.8.1-next`, older than the number `0.9.0`. */
 const MOVES: VersionOwed = { is: "moves", moves: ["VERSION", "app/package.json"].map((path) => ({ path, version: "0.8.1-next", mode: "100644", text: "0.9.0\n" })) };
 /** What the version files owe where `VERSION` names a version that is not older than the number. */
@@ -100,7 +100,19 @@ describe("whether a release's close is owed", () => {
 describe("which stop of the person's the judgments of a close name (H3 of #2016)", () => {
   const FAILED: VersionOwed = { is: "refused", says: "git could not read `VERSION`.", readFailed: true };
 
-  it("names no stop where the close waits for work to merge, for an open pull request into the branch, or for a settle Owlery starts, and counts a read of the version files that git failed as a read that failed (S13)", () => {
+  it("names the stop `held` once the close has begun, at the number of the pull request opened first of those open into the branch, and at the tip where no work item is left that is not archived, and none for work still to merge or for a work item's pull request that merged after the list was read (S12)", () => {
+    const open = [{ number: 41, title: "docs: a note" }, { number: 40, title: "chore: a bump" }];
+    const begun = (more: Partial<CloseFacts>) => closeOwed({ ...SETTLED, begun: true, ...more });
+    expect([begun({ openPullRequests: open }), begun({ workItems: [] })]).toMatchObject([{ heldForPerson: true, stops: { is: "held", at: "#40" } }, { heldForPerson: true, stops: { is: "held", at: TIP } }]);
+    // The second lists a work item's pull request open that the store has read merged since.
+    for (const waits of [begun({ workItems: [{ ...merged(7), pullRequest: null }], openPullRequests: open }), begun({ openPullRequests: [{ number: 1919, title: "feat: work" }] })]) {
+      expect(waits).toMatchObject({ owed: false, heldForPerson: true });
+      expect(waits).not.toHaveProperty("stops");
+    }
+    expect(begun({ openPullRequests: [{ number: 1919, title: "feat: work" }, { number: 1920, title: "docs: a note" }] })).toMatchObject({ stops: { at: "#1920" } });
+  });
+
+  it("names no stop where the close waits for work to merge, or, before it has begun, for an open pull request into the branch or with no work item left, or for a settle Owlery starts, and counts a read of the version files that git failed as a read that failed (S13)", () => {
     const waits: Partial<CloseFacts>[] = [{ workItems: [] }, { workItems: [{ ...merged(7), pullRequest: null }] }, { openPullRequests: [{ number: 12, title: "docs: a note" }] }, { unsettled: [{ directory: "agentory/threads/1-a", why: null }], settles: true }, { version: MOVES, settles: true }];
     for (const more of waits) {
       const owed = closeOwed({ ...SETTLED, ...more });

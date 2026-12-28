@@ -62,7 +62,7 @@ describe("the words and the stored form of a stop", () => {
       held: "The pull request waits for you",
       settle: "The settle waits for you",
       tag: "The release's tag waits for you",
-      unread: "For an hour Owlery could not read the release's close",
+      unread: "For an hour Owlery could not go on with the release's close",
     });
   });
 

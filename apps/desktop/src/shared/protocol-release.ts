@@ -60,14 +60,16 @@ export interface OpeningStop {
  * requests changes (`changes`); a check or a workflow failed or judged nothing,
  * or a check the merge needs stays unlisted (`check`); the release's pull
  * request, or its settle's, is not one Owlery merges as it stands, such as a
- * draft or one closed without a merge (`held`); the records or the version
+ * draft or one closed without a merge, or, once the close has begun, another
+ * pull request is open into the release's branch or no work item of the release
+ * is left that is not archived (`held`); the records or the version
  * files wait for something no settle of Owlery's brings (`settle`); the
  * release's tag stands on another commit (`tag`); or the reads of the close
  * have failed for an hour (`unread`). Its words are `release-stops.ts`'s.
  */
 export type ReleaseStopKind = "merge" | "changes" | "check" | "held" | "settle" | "tag" | "unread";
 
-/** A stop of a release's close: its kind, and `at`, which tells it from another of the kind, whatever the close's sentence says at a later read: the head of the pull request, the tip a settle was judged at, the merge commit a tag belongs on, or, for `unread`, the time of the first failed read counted, in milliseconds. */
+/** A stop of a release's close: its kind, and `at`, which tells it from another of the kind, whatever the close's sentence says at a later read: the head of the pull request, the tip a settle was judged at, the merge commit a tag belongs on, the number of another pull request open into the branch, or, for `unread`, the time of the first failed read counted, in milliseconds. */
 export interface ReleaseStop {
   is: ReleaseStopKind;
   at: string;

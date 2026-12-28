@@ -88,10 +88,17 @@ answerer: the broad run: the files run in their place stand in trail/phases/phas
 state: open
 ```
 
+```aicd
+unverified: 12
+item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 8
+answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-8.md
+state: open
+```
+
 ## Not done
 
 - **An open pull request whose head never held a cleared inspection, with nothing at work.** Its line reads finished, with the sentence that no inspection is cleared at the head. A pane or a chain still ends it. `frame/design.md` *Cases left out* gives the route that takes no inspection to #2064.
-- **A release's close that has opened no pull request yet.** Its sentence stands in the dialog "Open a release" as before. No merge of the release has stopped there, and each work item says its own hold, so nothing is owed.
+- **A release's close that has not begun, or that the person stopped by closing the settle's pull request.** Its sentence stands in the dialog "Open a release" as before, also where another person's pull request into the branch holds it. No merge of the release has stopped there, so nothing is owed.
 - **A hold that begins after the daemon ended.** The daemon that starts again tells nobody of what its first whole read finds, as with every notification, and the line waits. Where that read fails and a later one finds the hold, it is told. #2049 holds the daemon's life where work waits.
 - **A hold that ended and comes back is told once, across the daemon's starts too.** The store keeps the last hold found of a work item. So a draft marked ready and made a draft again brings the line back with no second notification, unless another hold was found between the two. Before this pass a daemon that started again could tell of it once more.
 - **A hold of the pull request can be kept as told that nobody was told of.** One found with no window connected before the daemon's first whole read ended, or whose notice still waited to go when the daemon closed, stands in the store with the pull request. The first lists of the next daemon hold it, so it is told by none, and the line waits throughout. A hold that a daemon finds by its own tries, such as a refused commit, is told by the next one since phase 5.
@@ -116,7 +123,9 @@ state: open
 - **A daemon that ends right after a failed read of a merge GitHub took can ask that merge a second time.** What it took is read back from the stored sentence, and a read that failed for another reason can stand in that place.
 - **A release's stop can outlive its reason while the close's reads fail.** A read that failed takes a stop away only by what it learnt before it failed. So a tag the person took away, or a pull request they opened again, stays the stop until a read gets that far. The sentence beside it is the failed read's.
 - **The hour of a release's failed reads takes about 72 minutes.** The close is read every two minutes, and a failed read counts five minutes after the last counted one at the earliest, so one is counted every six minutes.
-- **An hour of refused writes of the close reads as `unread` too.** A settle's branch that the remote refuses, or a pull request GitHub does not take, ends the read with a call that failed, and the close cannot tell it from a read that failed. The sentence in the dialog gives the refusal's own words.
+- **An hour of refused writes of the close reads as `unread` too.** A settle's branch that the remote refuses, or a pull request GitHub does not take, ends the read with a call that failed, and the close cannot tell it from a read that failed. The notification says that Owlery could not go on with the close, and the sentence in the dialog gives the refusal's own words.
+- **A release can tell of a pull request that ends by itself.** Once the close has begun, two such pull requests into the branch read as another person's. One is merged by the person between the close's list of the pull requests and its fetch of the branch, some seconds of each read. The other is of a work item whose merge the person gave Owlery, opened outside Owlery's chain, until the watch finds it, which it looks for at most once every five minutes. The notification is false for that read, and the row names the pull request. Both were read in the code, and no run met them.
+- **A second pull request beside one the person was told of is not told of itself.** The stop stands at the number of the one opened first, and moves to the next once that one is gone. The release's row names each.
 - **A release's pull request in conflict with its default branch stops as `check` where GitHub starts no workflow for it.** The check `inspection` then stays unlisted, and the close names that before it compares the branches. This was read in the code, and no run met it.
 - **A release's stop that stands in a daemon's first lists is told by no notification.** A stop found with no window before the daemon's first whole read ended, or whose notice still waited to go when the daemon closed, is such a one for the next daemon, since the store keeps the stop with the close. The release's row in the dialog says it. It is the limit of a hold of the pull request above.
 - **Which stops of a release were told is kept in memory.** A stop that goes away and comes back at the same place, with a start of the daemon between the two, is told once more. A stop that stands over the start is not.

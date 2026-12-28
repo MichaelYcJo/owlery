@@ -21,7 +21,7 @@ Issues #996 and #2016: a work item's merge you gave Owlery could stand still for
   - for an hour Owlery could not read what the merge needs
 - **You are told of a reason once, and not at each read or each start of Owlery.** At a new commit you are told again of a reason that still holds, except where it does not turn on the commit: a draft, a base Owlery does not merge into, a step left for you, a second open pull request, a branch Owlery cannot bring up to its base, a body it cannot write into, a worktree or a branch that is gone, a commit that was refused, or an hour of failed reads. A refused commit is told again only for another one, such as of another route you chose, whatever refused it. As with other notifications, none comes for a work item you muted or whose view you have in front.
 - **A step you marked as taken is no longer counted as one you have not taken.** The pull request says that the merge waits for the commit of your mark, which Owlery makes.
-- **No sentence sends you to GitHub to merge while a word of yours is in no commit.** Where Owlery could not commit the branch's new name or your change of the route, and your reversal of a decision or your mark of a step waits too, the pull request no longer offers the merge on GitHub, which would go out without it.
+- **A refused commit no longer sends you to GitHub to merge while a word of yours waits too.** Where Owlery could not commit the branch's new name or your change of the route, and your reversal of a decision or your mark of a step waits as well, the pull request does not offer the merge on GitHub, which would go out without it. Another reason the pull request gives, such as a merge queue that let it go or an hour of failed reads, can still offer that merge.
 - **Wherever Owlery does not make a merge you gave it, the pull request says why.** It says so too while the chain runs, while your change of the route waits for its commit, and where a read failed. After an hour of failed reads that followed a merge Owlery asked for, it says that Owlery does not know whether GitHub made that merge, or that the last read found the pull request still open. Where GitHub had taken the merge and something other than the pull request could not be read, it says only that Owlery could not read what the merge needs.
 - **Owlery reads whether GitHub's merge queue still has a pull request.** Once the queue let it go, put it back or merge it on GitHub. Owlery asks again by itself only once the head or the checks change.
 - **A bot's review that requests changes is told once** where it holds a merge you gave Owlery. A person's review was told before.
@@ -41,17 +41,20 @@ Issues #996 and #2016: a work item's merge you gave Owlery could stand still for
 - **A release whose merge you gave Owlery tells you when its close waits for you.** Once the work of the release has merged, one notification names the release and its repository and says what stopped it:
   - GitHub did not merge the pull request, or its merge queue let it go
   - a review requests changes
-  - a check stops the merge: it failed, ended without judging, or is not listed by GitHub
-  - the pull request waits for you, as where it is a draft or was closed without a merge
+  - a check stops the merge, as where it failed, ended without judging or is not listed by GitHub, or where a workflow waits for an approval
+  - the pull request waits for you, as where it is a draft or was closed without a merge, or where, once Owlery has begun the close, another pull request is open into the release's branch or you archived the last work item of the release
   - the settle waits for you, as where a version file cannot be moved
   - the release's tag waits for you, as where a tag of its name stands on another commit
-  - for an hour Owlery could not read the release's close
-- **You are told of a stop once, with a window open or without one.** You are told again of another reason, of the same one at another commit, or of another hour of failed reads. None comes while the dialog "Open a release" of that repository is open in the window you have in front.
+  - for an hour Owlery could not go on with the release's close, since each try ended at a read or a write that failed
+- **You are told of a stop once, with a window open or without one.** You are told again of another reason, of the same one at another commit or over another pull request, or of another such hour. None comes while the dialog "Open a release" of that repository is open in the window you have in front.
 - **A click on the notification opens the dialog "Open a release" of the release's repository**, whose row says in full what the close waits for.
 
 **What to know:**
 
 - A release you kept the merge of tells nothing, as before. Its row says what it waits for.
 - While work of the release is still to merge, nothing is told of its close. Each work item says its own hold.
+- Before Owlery has begun the close, or once you stopped it by closing the settle's pull request, a pull request open into the release's branch tells nothing. The release's row names it.
+- Once the close has begun, a notification can name a wait that ends by itself: over a pull request you merge just as Owlery reads the branch, or over one opened outside Owlery for a work item whose merge you gave it, until Owlery finds that pull request.
+- A stop that ended and comes back at the same commit is told once more where Owlery's background part started again in between.
 - A stop that Owlery found right after its background part started, with no window open, or right before that part was stopped, can come with no notification. The release's row says it.
 - Where another dialog is open in the window, the click brings the window forward and opens nothing over that dialog.

@@ -8,7 +8,7 @@
 import type { ListedRelease, ReleaseClose, ReleaseStop, ReleaseStopKind } from "./protocol-release";
 import type { Repository } from "./protocol-repository";
 
-/** What a person is told of each stop. The tag's holds for whatever keeps Owlery from tagging the merge until the person acts. */
+/** What a person is told of each stop. The tag's holds for whatever keeps Owlery from tagging the merge until the person acts, and those of the failed reads for a read of the close that ended at a write git or GitHub refused too. */
 export const RELEASE_STOPS: Readonly<Record<ReleaseStopKind, string>> = {
   merge: "GitHub did not merge the pull request",
   changes: "A review requests changes",
@@ -16,7 +16,7 @@ export const RELEASE_STOPS: Readonly<Record<ReleaseStopKind, string>> = {
   held: "The pull request waits for you",
   settle: "The settle waits for you",
   tag: "The release's tag waits for you",
-  unread: "For an hour Owlery could not read the release's close",
+  unread: "For an hour Owlery could not go on with the release's close",
 };
 
 /** The stop a stored close names, or none where it is of no form this build knows, as one of a later build. */
