@@ -211,6 +211,40 @@ describe("what a session's commits changed of the records (#2037)", () => {
   });
 });
 
+describe("what a session's commit can put at a record's path, or in place of a folder above it", () => {
+  type At = ReturnType<typeof held>;
+  const gone = (on: At, path: string): string => (rmSync(join(on.repo, ITEM, path), { recursive: true, force: true }), join(on.repo, ITEM, path));
+  const linked = (on: At, path: string): void => symlinkSync("elsewhere", gone(on, path));
+  const planted = (on: At, path: string): void => {
+    const at = gone(on, path);
+    git(on.repo, "init", "--quiet", at);
+    git(at, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--quiet", "--allow-empty", "-m", "planted");
+  };
+  it.each<[string, string, (on: At) => void]>([
+    ["a folder at the record's path", "routing.md", (on) => (gone(on, "routing.md"), on.write("routing.md/x.md", "forged\n"))],
+    ["a folder of folders at the record's path", "routing.md", (on) => (gone(on, "routing.md"), on.write("routing.md/deep/x.md", "forged\n"))],
+    ["a folder where no record stood", "inspection.md", (on) => on.write("inspection.md/x.md", "forged\n")],
+    ["a link at the record's path", "routing.md", (on) => linked(on, "routing.md")],
+    ["a repository at the record's path", "routing.md", (on) => planted(on, "routing.md")],
+    ["a repository where no record stood", "inspection.md", (on) => planted(on, "inspection.md")],
+    ["a file in place of a folder above the record", "trail/rounds/round-1.md", (on) => void writeFileSync(gone(on, "trail"), "forged\n")],
+    ["a link in place of a folder above the record", "trail/rounds/round-1.md", (on) => linked(on, "trail/rounds")],
+    ["a repository in place of a folder above the record", "trail/rounds/round-1.md", (on) => planted(on, "trail")],
+  ])("leaves %s, which the next commit gives back whole", async (_what, record, puts) => {
+    const on = held();
+    const entries = (): string => git(on.repo, "ls-tree", "-r", "HEAD", "--", ITEM);
+    const before = entries();
+    puts(on);
+    on.commit();
+    expect(entries()).not.toBe(before);
+    const gives = (await committedEdits(on.repo, ITEM, on.records, on.from, commitOf(on.repo, "HEAD"))).map((edit) => edit.gives);
+    const owed = await stillOwed(on.repo, gives);
+    expect([owed, owed.some(({ path }) => path.startsWith(`${ITEM}/${record}`))]).toEqual([gives, true]);
+    await commitPaths(on.repo, "main", [], "chore: record the pass", [TRAILER], {}, owed);
+    expect([entries(), await stillOwed(on.repo, gives), git(on.repo, "diff", "--cached", "--name-only")]).toEqual([before, [], ""]);
+  });
+});
+
 describe("a commit that gives records back", () => {
   it("leaves the head, the worktree and the index as they stood where a hook refuses it, and holds what the hook reads of it", async () => {
     const on = held();

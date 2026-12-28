@@ -73,18 +73,26 @@ export async function entryText(worktree: string, entry: TreeEntry): Promise<str
   return git(worktree, ["cat-file", "blob", entry.blob], BRANCH_OUTPUT_BYTES);
 }
 
-/** Those of the records whose entry at the worktree's head is still the one the session's commit left: a later commit, a person's or Owlery's, that changed one settled it. It asks git nothing where none is given. */
-export async function stillOwed(worktree: string, gives: readonly GivenBack[]): Promise<GivenBack[]> {
+/**
+ * Those of the records whose entry at the head is still the one the session's
+ * commit left: a later commit, a person's or Owlery's, that changed one settled
+ * it. `head` names the commit, the worktree's `HEAD` where none is given, or
+ * the work item's branch where the worktree may stand on another. A folder in a
+ * record's place is no entry of the record, as `treeChanges` reads it, so the
+ * head then holds none there; a link and a repository are entries of their own.
+ * It asks git nothing where no record is given.
+ */
+export async function stillOwed(worktree: string, gives: readonly GivenBack[], head = "HEAD"): Promise<GivenBack[]> {
   if (gives.length === 0) return [];
-  const printed = await git(worktree, ["ls-tree", "-z", "HEAD", "--", ...gives.map(({ path }) => path)], BRANCH_OUTPUT_BYTES);
-  const head = new Map(
-    printed.split("\0").filter((line) => line !== "").map((line): [string, TreeEntry] => {
+  const printed = await git(worktree, ["ls-tree", "-z", head, "--", ...gives.map(({ path }) => path)], BRANCH_OUTPUT_BYTES);
+  const entries = new Map(
+    printed.split("\0").filter((line) => line !== "").flatMap((line): [string, TreeEntry][] => {
       const [entry = "", path = ""] = [line.slice(0, line.indexOf("\t")), line.slice(line.indexOf("\t") + 1)];
-      const [mode = "", , blob = ""] = entry.split(" ");
-      return [path, { mode, blob }];
+      const [mode = "", type = "", blob = ""] = entry.split(" ");
+      return type === "tree" ? [] : [[path, { mode, blob }]];
     }),
   );
-  return gives.filter(({ path, left }) => sameEntry(head.get(path) ?? null, left));
+  return gives.filter(({ path, left }) => sameEntry(entries.get(path) ?? null, left));
 }
 
 /** The arguments and the input of the `git update-index` that writes each path's entry into the index, or takes the path out where it is null, and reads no file. */

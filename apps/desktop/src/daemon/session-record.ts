@@ -176,9 +176,10 @@ export class HeldRecords implements HeldTexts {
     return this.start !== null;
   }
 
+  /** Whether a path is a record's, or stands in a folder put in a record's place, which is a change of that record. */
   isRecord(path: string): boolean {
     const { files, folder, less } = this.records;
-    return !less.includes(path) && (files.includes(path) || path.startsWith(`${folder}/`));
+    return !less.includes(path) && (files.some((file) => path === file || path.startsWith(`${file}/`)) || path.startsWith(`${folder}/`));
   }
 
   began(path: string): string | null | undefined {
