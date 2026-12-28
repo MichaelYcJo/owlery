@@ -35,6 +35,7 @@ A release's close that finds no merge says the same as before.
 - A commit that merged and that you then amended or rebased on the branch can count again.
 - Where no remote of your clone names the pull request's repository by its address on github.com, as with a host alias of your SSH configuration or on GitHub Enterprise, every remote's branch of the base's name stands for the base. Commits you pushed to that branch of one of them are then not counted.
 - Where your clone holds no copy of the base, or one older than what the branch took from elsewhere, such as from your fork, commits the branch took from it can count as the branch's own.
+- Where the work item's own base is a branch of your fork, commits you pushed to that branch are not counted, though the pull request's base may not hold them.
 - Where the work item's base is a branch of your clone and not a remote's, a fetch alone does not lower the count. It is read again once your base or the work item's branch moves, or once Owlery's background part has restarted.
 - An archived work item says "Merged" alone, and so does one from before Owlery recorded the commit a work item starts from.
 
