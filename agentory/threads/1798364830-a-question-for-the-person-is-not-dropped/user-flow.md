@@ -3,7 +3,7 @@
 ```mermaid
 flowchart TD
     ends["A role of the chain ends its stage, and its answer holds what looks like a block that asks a question or leaves a step"]
-    quoted{"Does the answer only show it: in a comment, in a longer block around it, or as the empty form Owlery's instructions show?"}
+    quoted{"Does the answer only show it: in a comment, in a longer block around it, or as the empty form of a step, of a problem met or of a close?"}
     nothing["Nothing comes of it"]
     found{"Does Markdown show it as a block that Owlery takes from that role?"}
     reads{"Do its lines read?"}
