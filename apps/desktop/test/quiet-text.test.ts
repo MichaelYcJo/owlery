@@ -43,6 +43,8 @@ const FORMS: readonly (readonly [form: string, text: string, sent: string])[] = 
   ["a sign inside another page's address, which is a link no more", "https://example.com/@octocat/x", `https:${M}//example.com/@${M}octocat/x`],
   ["a formula that holds a sign of its own at its end", "$$closes $#12$$$", `$$${M}closes $#${M}12$$$`],
   ["a reference behind a formula that names none", "$$x^2$$ of #12", `$$x^2$$${M} of #${M}12`],
+  ["a bracket with a `^` that closes in another paragraph", "a [^b #12\n\nc] d", `a [^b #${M}12\n\nc] d`],
+  ["an address in a tag below one whose quote never closes", `<div>\n<img alt='a>\n<b title="${ISSUE}">`, `<div>\n<img alt='a>\n<b title="${PARTED}">`],
   ["a formula between two pairs of signs", "$$closes #12 @octocat$$", `$$${M}closes #${M}12 @${M}octocat$$`],
 ];
 
@@ -95,7 +97,7 @@ const LIVE: readonly (readonly [why: string, text: string])[] = [
   ["a definition that stands inside a paragraph", "a\n[b]: #12"],
   ["an image's words that a footnote's note ends", "a[^1] ![b\n[^1]: #12](x)"],
   ["a tag below one whose quote never closes", `<div>\n<img alt="a>\n</div>\n\n<b title='">#12'>`],
-  ["a word behind a letter that only looks like one of a tag", 'a <\u017fx title="#12"> b'],
+  ["a word behind a letter that only looks like one of a tag", 'a <\u017fx title="#12"> b\n\n<div>\n<\u017fx title="@octocat">\n</div>'],
   ["a word behind a blank that parts no tag's name", 'a <b\u00a0title="#12"> b\n\n<div>\n<img\u00a0title=">@octocat">\n</div>'],
   ["a mention behind a letter that is none of ASCII", "\u017f@octocat"],
   ["what stands behind `<!` and a small letter, which is no declaration", "<!x closes #12 @octocat>"],
@@ -122,8 +124,8 @@ describe("a role's text on its way to GitHub", () => {
   });
 
   it("parts a sign in a footnote's label with a hyphen, at the note and where the text points to it, in any case, since GitHub draws a number there and loses the note of a label that holds a tag", () => {
-    const sent = "a[^#-12] and b[^@-Octocat]\n\n[^#-12]: the note stands here\n\n- [^@-octocat]: and here";
-    expect(quietText("a[^#12] and b[^@Octocat]\n\n[^#12]: the note stands here\n\n- [^@octocat]: and here")).toBe(sent);
+    const sent = "a[^#-12], b[^@-Octocat] and c[^gh--12]\n\n[^#-12]: the note stands here\n\n- [^@-octocat]: and here\n- [^GH--12]: and here";
+    expect(quietText("a[^#12], b[^@Octocat] and c[^gh-12]\n\n[^#12]: the note stands here\n\n- [^@octocat]: and here\n- [^GH-12]: and here")).toBe(sent);
     expect(quietText(sent)).toBe(sent);
   });
 
@@ -139,7 +141,7 @@ describe("a role's text on its way to GitHub", () => {
   });
 
   it("reads a tag with no end in one pass, however long it is", () => {
-    for (const text of ["<a:".repeat(20_000), `<a ${"b".repeat(20_000)}`]) expect(quietText(`<div>\n${text}`)).toBe(`<div>\n${text}`);
+    for (const text of ["<a:".repeat(60_000), `<a ${"b".repeat(60_000)}`]) expect(quietText(`<div>\n${text}`)).toBe(`<div>\n${text}`);
   });
 
   it("gives its own result back", () => {

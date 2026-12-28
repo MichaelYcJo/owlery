@@ -83,7 +83,7 @@ const NUMBER = "[1-9][0-9]{0,9}";
 /** A closing word that is part of no longer word. */
 const CLOSING_WORD = "(?<![\\p{L}\\p{N}_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)";
 /**
- * A closing word, a colon or blanks, and the reference GitHub reads after it:
+ * A closing word, a colon or none, blanks, and the reference GitHub reads after them:
  * `#12` or `owner/name#12`, whose repository is `named`, `GH-12`, or an
  * issue's address on `github.com`, whose repository is `of` and which may be a
  * link's target behind `link`, the link's words in their brackets. The address
@@ -203,7 +203,7 @@ interface Reading {
   defines: boolean;
   places: Uint8Array;
   doubts: { from: number; to: number }[];
-  tags: { from: number; tag: string; to: number }[];
+  tags: { from: number; tag: string }[];
 }
 
 /**
@@ -293,7 +293,7 @@ function scan(own: string, from: number, { defines, places, doubts, tags }: Read
       const crossed = crosses(start, at);
       if (crossed) sure = false;
       if (crossed && table) doubt(start, own.length);
-      if (angled === null) tags.push({ from: from + start, tag, to: from + at });
+      if (angled === null) tags.push({ from: from + start, tag });
       paint(start, at, angled !== null && !crossed ? AUTOLINK : sure ? TARGET : UNSURE_TARGET);
     } else if (stop.endsWith("[")) brackets.push({ from: start, end: lineEnd(start), image: stop.startsWith("!") });
     else if (stop === "]") {
@@ -327,14 +327,11 @@ function isCode(node: Node): boolean {
   return last - first > (node.literal ?? "").split("\n").length - 1 && (node.info ?? "").trim().split(/\s/u, 1)[0]?.toLowerCase() !== "math";
 }
 
-/** The stretches of a text that stand in a `<code>`, a `<pre>`, an `<a>` or a `<video>` of its HTML, where GitHub reads no reference, each to the tag that ends it, or to the text's end. A tag inside a comment is none. */
+/** The stretches of a text that stand in a `<code>`, a `<pre>`, an `<a>` or a `<video>` of its HTML, where GitHub reads no reference, each to the tag that ends it, or to the text's end. */
 function unreadIn(tags: Reading["tags"], end: number): Reading["doubts"] {
   const found: Reading["doubts"] = [];
   const open = new Map<string, { from: number; depth: number }>();
-  let commented = 0;
-  for (const { from, tag, to } of tags) {
-    if (from < commented) continue;
-    if (tag.startsWith("<!")) commented = to;
+  for (const { from, tag } of tags) {
     const [, closes, name = ""] = /^<(\/?)(code|pre|a|video)(?=[\s/>])/iu.exec(tag) ?? [];
     if (closes === undefined) continue;
     const element = open.get(name.toLowerCase());
@@ -352,6 +349,12 @@ function unreadIn(tags: Reading["tags"], end: number): Reading["doubts"] {
  * What each character of a text stands in, in time that grows with the text's
  * length: `PROSE` and `KEPT` where the text has no other reading, `ADDRESS`
  * for a bare address and a mention, and `UNSURE` for what may be either.
+ *
+ * A doubt ends where the thing it is about ends: a span, a tag, a comment, a
+ * cell's rest or a block. It runs to the text's end where that end is found
+ * nowhere certain, and over the whole text where `MARKS` says so. Each end is
+ * read by the rule of the language the thing is of, Markdown or HTML, and not
+ * from a list of shapes.
  */
 export function placesOf(text: string): Uint8Array {
   const reading: Reading = { defines: text.includes("]:"), places: new Uint8Array(text.length + 1), doubts: [], tags: [] };
@@ -400,9 +403,8 @@ export function placesOf(text: string): Uint8Array {
             unended = Math.min(unended, start);
             break;
           }
-          if (tag.startsWith("<!--")) doubts.push({ from: start, to: end });
-          else places.fill(TARGET, start, end);
-          tags.push({ from: start, tag, to: end });
+          places.fill(TARGET, start, end);
+          tags.push({ from: start, tag });
         }
       } else if (node.type === "code_block") {
         if (node._isFenced ? isCode(node) : !footnotes) places.fill(KEPT, from, to);
