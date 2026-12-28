@@ -24,7 +24,7 @@
 
 **Limits.**
 
-- "Restart Daemon…" and "Quit Owlery Completely…" name no act under way, and end one as before: the daemon's close waits up to 3 seconds for a commit, a change of a repository, a push of the Changes tab and a press that opens a pull request, and then ends them. It ends the git and the `gh` of a "Merge", of the publishing of a draft and of the opening of a release at once.
+- "Restart Daemon…" and "Quit Owlery Completely…" name no act under way, and end one as before: the daemon's close waits up to 3 seconds for a commit, a change of a repository, a push of the Changes tab and a press that opens a pull request, and then ends them. It ends the `gh` of a "Merge", of the publishing of a draft and of the opening of a release at once.
 - A daemon of a build before `changing` is replaced under an act, as before.
 - An act under way when the six hours end is cut with no telling (S10).
 - A git that starts no program, such as a read of an object, has no limit of its own. One that hangs in the queue keeps the daemon to the six hours, and then its close waits for it.
@@ -75,9 +75,11 @@ agentic mutate src/daemon/daemon-wiring-clients.ts --timeout 1500 --replace 'cha
 red: the cases failed against the mutation (exit 1) (32.7s)
 ```
 
+The exit's wait for a read of the watch. Red is the case "lets the read of a failed check's output, which its last look began, end before it ends (S9)" of `apps/desktop/test/daemon-stay.test.ts`, at "expected [ 'idle' ] to deeply equal []". The other case of S9 passes under this break, since the daemon's last look waits for the read it holds:
+
 ```
 agentic mutate src/daemon/daemon-wiring-clients.ts --timeout 1500 --replace 'watch: () => parts.pullRequest.watching' 'watch: () => undefined' --tests "node scripts/test-in-electron.mjs test/daemon-stay.test.ts -t S9 --bail 1" --out <scratch>/m-watch
-red: the cases failed against the mutation (exit 1) (11.5s)
+red: the cases failed against the mutation (exit 1) (114.7s)
 ```
 **The real path.** The built `daemon.js` was started through the app's own `ensureDaemon`, with the idle wait of a minute the product has, over a real repository whose `post-checkout` hook waits. A client asked for a work item and left while the hook ran. A load of a build whose script differs came 150 seconds later, through the app's own `daemonForLoad`, and then the hook ended:
 
