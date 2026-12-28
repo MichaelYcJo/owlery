@@ -121,6 +121,21 @@ export function codeSpan(text: string): string {
 }
 
 /**
+ * What a sentence says after what git could not sign (#2065's
+ * `frame/design.md` H3): `ended`, why Owlery ended git, where it did; each
+ * line git and the signing program printed; and what the person does, with
+ * `setting`, the setting that has git sign there, after which Owlery goes on
+ * by itself. An hour is the longest wait between two tries
+ * (`release-signature-tries.ts`), and a setting turned off waits for none.
+ * Git gives a failed signature no code of its own, so the sentence names the
+ * key as what is wrong most often, and leaves the rest to git's lines.
+ */
+export function signatureSays(setting: string, { ended, lines }: { ended: string | null; lines: readonly string[] }): string {
+  const printed = lines.length === 0 ? "Git printed nothing." : `Git printed: ${lines.map(codeSpan).join(", ")}.`;
+  return `${ended === null ? "" : `, since ${ended}`}. ${printed} Put right what git names, such as a locked or missing signing key, and Owlery tries again by itself in about an hour at most. Or turn ${codeSpan(setting)} off for this repository, and Owlery goes on without a signature at its next read.`;
+}
+
+/**
  * The body of the release's pull request (`frame/design.md` H3): the
  * paragraph that says who opened it and what it merges, the paragraph
  * `number` of the number the release took at its close where it took one
@@ -268,6 +283,9 @@ export const closeSays = {
   noMergeCommit: (number: number): string => `GitHub reads the release's pull request #${String(number)} as merged and gave no merge commit, so the close reads it again.`,
   /** A tag of the release's name stands on another commit, on the remote or in the clone. */
   tagElsewhere: (tag: string, where: string, at: string, merge: string): string => `The tag \`${tag}\` stands ${where} at ${at.slice(0, 7)}, not on the merge commit ${merge.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`,
+  /** The pull request merged, and git made no tag, since the person's settings have it sign tags and it could not (#2065's H3). */
+  tagUnsigned: (number: number, commit: string, tag: string, failure: { ended: string | null; lines: readonly string[] }): string =>
+    `The release's pull request #${String(number)} merged as ${commit.slice(0, 7)}, and the tag \`${tag}\` was not made: your git signs tags here, and git could not make the signed tag${signatureSays("tag.gpgSign", failure)}`,
   /** A read of the close that failed, with the call's own words. */
   failed: (version: string, words: string): string => `Owlery could not read the close of release ${version}, and reads it again: ${words.replace(/\.+$/u, "")}.`,
 };

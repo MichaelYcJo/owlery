@@ -22,7 +22,7 @@ import { joinedWithAnd } from "./daemon-text";
 import { RECORD_FILE } from "./decision-record";
 import { endedByPress } from "./kept-row-ends";
 import { changesStandSays } from "./merge-reviews";
-import { type CloseMergeOwed, type ClosePullRequest, type CloseWorkItem, type OpenPullRequest, codeSpan } from "./release-close";
+import { type CloseMergeOwed, type ClosePullRequest, type CloseWorkItem, type OpenPullRequest, codeSpan, signatureSays } from "./release-close";
 import type { SettlePullRequest } from "./release-settle-github";
 import type { UnsettledDirectory } from "./settle";
 import { SETTLE_SUBJECT } from "./settle-removal";
@@ -317,6 +317,10 @@ export const settleSays = {
   other: (branch: string, remote: string, commit: string, tip: string): string => `The branch ${codeSpan(branch)} stands on the remote ${remote} at ${commit.slice(0, 7)}, which is no settle of the tip ${tip.slice(0, 7)}, so Owlery pushed nothing over it: remove the branch, or settle the records by hand.`,
   /** The key `Version files` or a file it names does not read at the commit the settle's commit would stand on, or a file names a version that is not older than the release's number, with the sentence `says` of which and why (`version-files.ts#versionOwed`), so nothing is pushed and no settler's session starts; nothing is kept, so each read reads the version again (#1698's `frame/design.md` H4, S4). */
   stopped: (says: string, branch: string): string => `The settle of the release stopped before it pushed anything: ${says}. Owlery reads the key ${codeSpan(VERSION_FILES_KEY)} and the files it names again at each read of the close, so a change into ${codeSpan(branch)} that mends it lets the settle go on.`,
+  /** The person's settings have git sign commits, and it could not make one of the settle's two, so nothing is pushed (#2065's `frame/design.md` H3). */
+  unsigned: (failure: { ended: string | null; lines: readonly string[] }): string => `The settle of the release stopped before it pushed anything: your git signs commits here, and git could not make the signed commit${signatureSays("commit.gpgsign", failure)}`,
+  /** A settle whose commits the person's git signs failed at another step, as where the remote refused the push, with the step's own words. The next try signs again, which may ask the person, so it waits as after a failed signature (#2065's H4). */
+  failedSigned: (version: string, words: string): string => `Owlery could not start the settle of release ${version}: ${words.replace(/\.+$/u, "")}. Each try has your git sign the settle's commits again, so Owlery makes the next one by itself in about an hour at most, and not at every read.`,
   /** A call of the settle that failed, with the call's own words; the next read tries again (A14). */
   failed: (version: string, words: string): string => `Owlery could not start the settle of release ${version}, and tries again at the next read: ${words.replace(/\.+$/u, "")}.`,
 };

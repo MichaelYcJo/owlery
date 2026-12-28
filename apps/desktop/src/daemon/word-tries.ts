@@ -7,7 +7,9 @@
 // holds no state: each keeps its own tries and its acts. The two kinds
 // differ where the daemon has them differ: a pane's stage and the
 // worktree's broad gate hold a change of the route and not the words, and
-// each kind says what it waits for in its own sentences.
+// each kind says what it waits for in its own sentences. The tries to sign a
+// release's settle and its tag take the length of their waits from here
+// (`release-signature-tries.ts`).
 import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import { cutText } from "./daemon-text";
 
@@ -85,11 +87,15 @@ export function tryDue(tried: WordTries | undefined, at: TryAt): boolean {
   return tried === undefined || at.released || at.now >= tried.due || at.text !== tried.text || at.head !== tried.head;
 }
 
-/** The failed tries after one more: the count grows by one, and the next try is due the first wait after the failure, twice that after the next one, and so on to `WORD_RETRY_MAX_MS`. */
+/** How long the daemon waits after a try that failed as the `failures`th one after another: the first wait after the first, twice that after the next one, and so on to `WORD_RETRY_MAX_MS`. */
+export function waitAfter(failures: number, firstMs = WORD_RETRY_MS): number {
+  return Math.min(firstMs * 2 ** (failures - 1), WORD_RETRY_MAX_MS);
+}
+
+/** The failed tries after one more: the count grows by one, and the next try is due the wait of `waitAfter` after the failure. */
 export function triedAgain(tried: WordTries | undefined, failed: FailedTry): WordTries {
   const failures = (tried?.failures ?? 0) + 1;
-  const wait = Math.min((failed.retryMs ?? WORD_RETRY_MS) * 2 ** (failures - 1), WORD_RETRY_MAX_MS);
-  return { failures, said: failed.said, why: failedWhy(failed.said), due: failed.now + wait, text: failed.text, head: failed.head };
+  return { failures, said: failed.said, why: failedWhy(failed.said), due: failed.now + waitAfter(failures, failed.retryMs), text: failed.text, head: failed.head };
 }
 
 /**
