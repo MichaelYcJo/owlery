@@ -17,7 +17,8 @@
 // merge Owlery asks of GitHub tells it first: the watch's
 // (`daemon-pull-request.ts#PullRequestSubject`) and a person's press of
 // "Merge" (`daemon-merge-pull-request.ts`), neither of which merges where it
-// told something or could not. Once the work merged, whoever merged it, no run
+// told something or could not. So do a press that opens the pull request
+// (`daemon-open-pull-request.ts`) and the watch's rewrite of its body. Once the work merged, whoever merged it, no run
 // of the chain and no such merge comes, so the pass over the work items has it
 // told then, with a step for each question nothing ruled on
 // (`unruled-questions.ts`). The two reads say that a file differs, and not
