@@ -58,6 +58,7 @@ import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./dec
 import { ROOT } from "../shared/protocol-repository";
 import type { RowEnds } from "../shared/protocol-settle";
 import { earlierReleases, heldIn } from "./earlier-releases";
+import { pastSettings } from "./git-past-settings";
 import { askEnds, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
 import { opensWithMarker, rootOf } from "./records-place";
@@ -104,10 +105,10 @@ const KINDS: DecisionKind[] = ["route", "default", "scope", "answered", "chosen"
 /** A pull request's number at the end of a commit's subject, as a squash merge writes it. */
 const PULL_REQUEST = /\(#([1-9][0-9]*)\)$/;
 
-/** What git prints for those arguments in the folder. Throws where git exits other than 0, with what git said. */
+/** What git prints for those arguments in the folder, given what `git-past-settings.ts` states for its command beside them. Throws where git exits other than 0, with what git said. */
 function git(folder: string, ...args: string[]): string {
   try {
-    return execFileSync("git", ["-C", folder, ...args], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("git", ["-C", folder, ...pastSettings(args)], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, stdio: ["ignore", "pipe", "pipe"] });
   } catch (error) {
     const said = String((error as { stderr?: unknown }).stderr ?? "").trim();
     throw new Error(`git ${args.join(" ")} failed${said === "" ? "" : `: ${said}`}`);

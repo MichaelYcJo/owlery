@@ -65,6 +65,7 @@ import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { inConfigTurn } from "./config-turns";
+import { pastSettings } from "./git-past-settings";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
 import { asCode } from "../shared/code-span";
@@ -311,9 +312,9 @@ export async function pushTarget(worktree: string, baseBranch: string | null): P
   throw new Error(`the clone has the remotes ${joined(names)}, none of them named origin, and ${base}, so Owlery cannot tell which to push to`);
 }
 
-/** What git prints for the arguments in a folder, or the empty text where it fails. */
+/** What git prints for the arguments in a folder, given what `git-past-settings.ts` states for its command beside them, or the empty text where it fails. */
 async function gitOut(cwd: string, args: readonly string[]): Promise<string> {
-  const ended = await runProcess("git", args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>, limitMs: GITHUB_LIMIT_MS });
+  const ended = await runProcess("git", pastSettings(args), { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>, limitMs: GITHUB_LIMIT_MS });
   return ended.code === 0 ? ended.out : "";
 }
 

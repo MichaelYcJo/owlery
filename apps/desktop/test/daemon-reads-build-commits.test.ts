@@ -15,6 +15,8 @@ import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/cha
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withBatchQuestion, withStep } from "../src/daemon/decision-record-text";
 import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
+import { pastSettings } from "../src/daemon/git-past-settings";
+import { namingPointers } from "../src/daemon/submodule-pointers";
 import { approvalPlaces } from "../src/renderer/view/approval-line";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -60,10 +62,12 @@ const handedOver = world(async () => {
   return { base: made.base, repo: made.repo, root: made.root, runDir, worktree: at.worktree, branch: at.branch, baseCommit: at.baseCommit };
 });
 
-/** The test `heldGit` and a stand-in are given for the walk that counts a build's commits (`commit-reads.ts#commitsOutside`), after the option every `log` of the daemon's opens with. */
-const THE_COUNT = '[ "$1" = log ] && [ "$3" = --no-show-signature ] && [ "$4" = --full-history ]';
+/** The test `heldGit` and a stand-in are given for the walk that counts a build's commits (`commit-reads.ts#commitsOutside`), whatever options the rules every git of the daemon's is started under add before its own. */
+const THE_COUNT = 'case "$*" in "log "*" --full-history --no-merges --reverse "*) true ;; *) false ;; esac';
+/** A git command as `bounded-git.ts` starts it, with the options its two rules add. */
+const asStarted = (...args: string[]): string => pastSettings(namingPointers(args)).join(" ");
 /** The walks among git's commands that count a build's commits. */
-const counts = (lines: readonly string[]): string[] => lines.filter((line) => /^log \S+ --no-show-signature --full-history /u.test(line));
+const counts = (lines: readonly string[]): string[] => lines.filter((line) => /^log .* --full-history --no-merges --reverse /u.test(line));
 /** The note of the crafter's place the window draws of the work item. */
 const crafterNote = (item: WorkItem | undefined): string | undefined => (item === undefined ? undefined : approvalPlaces(item)?.find(({ role }) => role === "crafter")?.note);
 
@@ -110,7 +114,7 @@ describe("the build's commits", () => {
       return { item, ran: watched.noted().slice(from) };
     };
     const outside = `:(top,exclude,literal)${DIRECTORY}`;
-    const walk = (head: string, left: string): string => `log --ignore-submodules=none --no-show-signature --full-history --no-merges --reverse --format=%H ${baseCommit}..${head} ^${left} -- ${outside}`;
+    const walk = (head: string, left: string): string => asStarted("log", "--full-history", "--no-merges", "--reverse", "--format=%H", `${baseCommit}..${head}`, `^${left}`, "--", outside);
     expect((await passed()).ran).toEqual([expect.stringMatching(/^for-each-ref --format=.*%\(ahead-behind:/u)]);
     write(worktree, "src/dates.ts", "export const zone = 'local';\n");
     const head = commitAll(worktree, "feat: read the person's time zone");
@@ -126,7 +130,7 @@ describe("the build's commits", () => {
     const merge = git(repo, "rev-parse", "HEAD").trim();
     const taken = await passed();
     expect(taken.item).toMatchObject({ aheadOfBase: 0, built: false, buildCommits: 1 });
-    expect([counts(taken.ran), taken.ran.filter((line) => line.startsWith("rev-list "))]).toEqual([[walk(head, onMain)], [`rev-list --ancestry-path --parents ${head}..${merge} --`, `rev-list --first-parent --parents ${baseCommit}..${head} ^${onMain} --`]]);
+    expect([counts(taken.ran), taken.ran.filter((line) => line.startsWith("rev-list "))]).toEqual([[walk(head, onMain)], [asStarted("rev-list", "--ancestry-path", "--parents", `${head}..${merge}`, "--"), asStarted("rev-list", "--first-parent", "--parents", `${baseCommit}..${head}`, `^${onMain}`, "--")]]);
     expect((await passed()).ran.map((line) => line.split(" ")[0])).toEqual(["for-each-ref"]);
   });
 
@@ -320,7 +324,7 @@ describe("the build's commits", () => {
       refusal = join(base, "refuse-count");
       writeFileSync(refusal, "");
       mkdirSync(join(base, "old-bin"));
-      standIn(join(base, "old-bin", "git"), `if ${READ_OF_THE_BRANCHES}; then exit 1; fi\nif [ "$1" = rev-list ] && [ "$2" = --count ] && [ -e '${refusal}' ]; then exit 128; fi\nPATH='${path}' exec git "$@"`);
+      standIn(join(base, "old-bin", "git"), `if ${READ_OF_THE_BRANCHES}; then exit 1; fi\nif [ -e '${refusal}' ] && case "$*" in "rev-list --encoding=UTF-8 --count "*) true ;; *) false ;; esac; then exit 128; fi\nPATH='${path}' exec git "$@"`);
       process.env.PATH = `${join(base, "old-bin")}:${path}`;
       cleanups.push(() => {
         process.env.PATH = path;

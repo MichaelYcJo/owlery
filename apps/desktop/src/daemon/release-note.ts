@@ -116,7 +116,7 @@ export async function composeNote(git: NoteGit, tag: string): Promise<ComposedNo
     const commit = (await git(["rev-parse", "--verify", `refs/tags/${tag}^{commit}`])).trim();
     since = await sinceOf(git, commit);
     const range = since === null ? [commit] : [`refs/tags/${since}..${commit}`];
-    const added = addedOf(await git(["log", "--full-history", "--date-order", "--reverse", "--no-renames", "-z", "--format=%x01%H%x02%s", "--name-status", "--diff-filter=AM", ...range, "--", FRAGMENTS]));
+    const added = addedOf(await git(["log", "--full-history", "--date-order", "--reverse", "-z", "--format=%x01%H%x02%s", "--name-status", "--diff-filter=AM", ...range, "--", FRAGMENTS]));
     const blocks: string[] = [];
     const unread: string[] = [];
     for (const fragment of added) {
