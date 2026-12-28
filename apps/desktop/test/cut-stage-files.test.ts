@@ -391,6 +391,8 @@ describe("telling what a cut stage left (#2031)", () => {
     const busy = on.word.inWorktree(on.repo, () => new Promise<void>((resolve) => (ends = resolve)));
     expect(await on.merge()).toContain("and could not now: something is under way in the worktree, such as a commit.");
     const press = on.subject.beforeTaking(on.held, OPENS);
+    // A turn asked for as free is given up within one pass of the event loop.
+    for (let pass = 0; pass < 2; pass += 1) await new Promise((resolve) => setImmediate(resolve));
     expect([on.commits(), on.decided()]).toEqual([[], []]);
     ends();
     await busy;

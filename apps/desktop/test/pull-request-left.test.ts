@@ -37,8 +37,8 @@ const READ = "Read it among the work item's decisions, questions and steps.";
 /** What the earlier daemon left of the newest stage: `nothing put back` of its records, a commit that `waits` with the inspection to take off the head, or that commit once the head no longer `owes` it. */
 type Left = "nothing put back" | "waits" | "owes nothing";
 
-/** A daemon with a client on the cleared work item, whose chain stopped at a fix pass that left what `left` names, with the pull request given in the store. `prefix` makes its branch a hotfix branch. */
-async function after(left: Left, { prefix, pullRequest = null, ...options }: { prefix?: string; pullRequest?: ((at: string) => Record<string, unknown>) | null } & Partial<DaemonOptions> = {}) {
+/** A daemon with a client on the cleared work item, whose chain stopped at a fix pass that left what `left` names, with the pull request given in the store. `prefix` makes its branch a hotfix branch, and `answers` changes what the stand-in answers before the daemon starts. */
+async function after(left: Left, { prefix, pullRequest = null, answers, ...options }: { prefix?: string; answers?: (gh: Awaited<ReturnType<typeof standing>>["gh"]) => void; pullRequest?: ((at: string) => Record<string, unknown>) | null } & Partial<DaemonOptions> = {}) {
   const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
   await stood.d.close();
   const { worktree, branch } = stood.workItems[0]! as { worktree: string; branch: string };
@@ -64,6 +64,7 @@ async function after(left: Left, { prefix, pullRequest = null, ...options }: { p
     if (left === "waits") rmSync(join(worktree, INSPECTION));
   }
   stood.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+  answers?.(stood.gh);
   const c = await client(await stood.start(options), cleanups);
   await c.message("ready");
   const press = (requestId: number) => c.asked({ type: "openPullRequest", requestId, workItemId: 1 });
@@ -135,8 +136,8 @@ describe("the watch's rewrite of the body after such a stage (#2037)", () => {
 
   it("says why a later try failed, and not the wait that ended, where the head no longer holds what the session committed", async () => {
     const waited = "Owlery does not rewrite the pull request's body: it waited.";
-    const stood = await after("owes nothing", { prPollMs: 60_000, prRestPollMs: 60_000, pullRequest: () => ({ personHold: "body", held: "The body waits.", heldForPerson: true, rewriteFailure: waited }) });
+    const stood = await after("owes nothing", { prPollMs: 60_000, prRestPollMs: 60_000, answers: (gh) => gh.answer("list", { exit: 1, err: "HTTP 502" }), pullRequest: () => ({ personHold: "body", held: "The body waits.", heldForPerson: true, rewriteFailure: waited }) });
     const says = await stood.c.until(() => { const now = stood.c.workItem(1)?.pullRequest?.rewriteFailure; return now === undefined || now === waited ? undefined : now; });
-    expect(says).toMatch(/^Owlery did not rewrite the pull request's body for its head on GitHub/u);
+    expect(says).toMatch(/^Owlery did not rewrite the pull request's body for its head on GitHub, .*HTTP 502\.$/u);
   });
 });
