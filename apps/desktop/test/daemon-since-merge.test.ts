@@ -96,6 +96,12 @@ describe("the commits past the merge in the lists", () => {
     };
     expect(await passed()).toEqual([undefined, ["for-each-ref"]]);
     d["parts"].store.setWorkItem(1, { pullRequest: merged });
+    // The read of a pass calls the count a change once, which is what sends the lists nobody asked for.
+    const read = (): Promise<boolean> => d["parts"].reads.readBranch(d["parts"].store.workItem(1)!);
+    expect([await read(), await read()]).toEqual([true, false]);
+    d["parts"].store.setWorkItem(1, { pullRequest: { ...merged, state: "closed" } });
+    expect([await read(), await read()]).toEqual([true, false]);
+    d["parts"].store.setWorkItem(1, { pullRequest: merged });
     expect(await passed()).toEqual([{ commits: 1 }, ["cat-file", "for-each-ref", "for-each-ref", "log"]]);
     expect(await passed()).toEqual([{ commits: 1 }, ["for-each-ref"]]);
     // The merged head is the branch's own again: the count is none, with no process beyond the read of the head.
