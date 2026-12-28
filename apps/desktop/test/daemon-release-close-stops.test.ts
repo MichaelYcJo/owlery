@@ -208,6 +208,7 @@ describe("a close no read could judge for an hour", () => {
     expect(await close(again, ({ says }) => says?.startsWith("A check on") === true)).not.toHaveProperty("stops");
     // The read that came through ended the count, so the next hour begins after it.
     fail("fetch");
+    await readsMore(w, again, READS_FAILED - 2);
     expect(Number((await stopped(again, "unread")).stops?.at)).toBeGreaterThan(Number(hour.stops?.at));
   });
 
