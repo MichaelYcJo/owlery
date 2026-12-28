@@ -28,7 +28,7 @@ import { answered, builds, clean, givenInspection, judges, noted, planOf, runSec
 import { issueText } from "./daemon-archive-cases";
 import { HANG_MS, PULL_REQUEST_URL, client, heldGit, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, write } from "./chain-work-item";
-import { merged } from "./merged-by-hand";
+import { merged, mergedByHand } from "./merged-by-hand";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until, within } from "./waits";
@@ -695,7 +695,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     // The first is archived after the second's run read it and before that run has stored its rest.
     await archive(c, first, false);
     held.release();
-    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) was archived without a merged pull request.");
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) was archived, and Owlery knows of no merged pull request of it.");
     const before = gh.calls().length;
     // The person opens another pull request of the branch the daemon pushed.
     gh.answer("view", view(2, "OPEN"));
@@ -729,13 +729,48 @@ describe("a build waits for the work it is built after, and starts once that wor
     gh.answer("view", { out: JSON.stringify(shown("CLOSED")) });
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "closed" ? true : undefined));
     await archive(c, first, true);
-    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) was archived without a merged pull request.");
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) was archived, and Owlery knows of no merged pull request of it.");
     // The person opens another pull request of the branch and merges it before a look lists it open, and deletes the local branch, whose remote-tracking one stands.
     git(made.repo, "branch", "--quiet", "-D", branch!);
     git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "feat: the first work (#7)");
     const pull = merged(git(made.repo, "rev-list", "--reverse", `main~1..${at}`).trim().split("\n"), git(made.repo, "rev-parse", "HEAD").trim(), { headRefName: branch });
     gh.answer("view", { out: JSON.stringify({ ...shown("MERGED"), ...pull }) });
     gh.answer("merged", { out: JSON.stringify([pull]) });
+    await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") ? true : undefined));
+    expect(c().workItem(first)).toMatchObject({ archivedAt: expect.any(Number) as number, pullRequest: { number: 7, state: "merged", pushed: "" } });
+  });
+
+  it("starts the build that waits for an archived work item and for one that is not archived once the look finds the pull request a person opened and merged of each by hand, though nothing says that either branch was pushed: neither set an upstream, GitHub deleted both, a fetch pruned them and the first's local branch is deleted; until then the wait says that Owlery knows of no merged pull request of the archived one (#2013, S1, S4, S27)", async () => {
+    const { adapter } = noted(framesAfterFirst(() => {}, (directory) => (directory.endsWith("second-work") ? "#7 #9" : "none")));
+    const { c, gh, made, remote, handMany } = await handing(adapter);
+    // The routes of the first and the third open no pull request, so the daemon pushes neither.
+    const [first = 0, third = 0] = await handMany("inspection", "stop", [FIRST.number, THIRD.number]);
+    const ended = (id: number) => c().until(() => (c().workItem(id)?.chain?.state === "rested" && c().workItem(id)?.chain?.atEnd === true ? true : undefined));
+    await Promise.all([ended(first), ended(third)]);
+    /** The person's push, merge and clean-up of the work item's branch, which leave the merge in the base, and what `gh` prints of its pull request. */
+    const byHand = (id: number, number: number): object => {
+      const { worktree, branch } = c().workItem(id)!;
+      const { pull, merge } = mergedByHand(worktree, remote, branch!);
+      git(remote, "update-ref", "-d", `refs/heads/${branch!}`);
+      git(made.repo, "fetch", "--quiet", "--prune", "origin");
+      expect(git(made.repo, "for-each-ref", "--format=%(refname)%(upstream)", `refs/remotes/origin/${branch!}`, `refs/heads/${branch!}`).trim()).toBe(`refs/heads/${branch!}`);
+      git(made.repo, "merge", "--quiet", "--ff-only", merge);
+      return { ...pull, number, url: `https://github.com/owner/project/pull/${String(number)}`, state: "MERGED", isDraft: false, statusCheckRollup: [], headRefName: branch };
+    };
+    const pulls = [byHand(first, 7), byHand(third, 9)];
+    const archived = c().workItem(first)!.branch!;
+    await archive(c, first, true);
+    git(made.repo, "branch", "--quiet", "-D", archived);
+    const [second = 0] = await handMany("inspection", "stop", [SECOND.number]);
+    const unknown = "The build waits for the work it is built after: #7 (First work) was archived, and Owlery knows of no merged pull request of it; #9 (Third work)";
+    await restsOn(c, second, `${unknown} rests at the end of a route that opens no pull request.`);
+    // GitHub gives the third's merge first, and then the first's too: the stand-in answers every read of a pull request with one text.
+    gh.answer("view", { out: JSON.stringify(pulls[1]) });
+    gh.answer("merged", { out: JSON.stringify([pulls[1]]) });
+    await restsOn(c, second, `${unknown.slice(0, unknown.indexOf(";"))}.`);
+    expect(c().workItem(third)).toMatchObject({ archivedAt: null, pullRequest: { number: 9, state: "merged", pushed: "" } });
+    gh.answer("view", { out: JSON.stringify(pulls[0]) });
+    gh.answer("merged", { out: JSON.stringify(pulls) });
     await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") ? true : undefined));
     expect(c().workItem(first)).toMatchObject({ archivedAt: expect.any(Number) as number, pullRequest: { number: 7, state: "merged", pushed: "" } });
   });
