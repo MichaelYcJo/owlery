@@ -37,6 +37,13 @@ answerer: the broad run: the files run in their place stand in the close blocks 
 state: open
 ```
 
+```aicd
+unverified: 6
+item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 2
+answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-2.md
+state: open
+```
+
 ## Not done
 
 - **An open pull request whose head never held a cleared inspection, with nothing at work.** Its line reads finished, with the sentence that no inspection is cleared at the head. A pane or a chain still ends it. `frame/design.md` *Cases left out* gives the route that takes no inspection to #2064.
@@ -48,9 +55,12 @@ state: open
 - **A workflow run that waits for a reviewer of its environment calls nobody.** GitHub gives it the status `waiting`, as it does a run that waits out a timer. `frame/design.md` *Cases left out* defers it to #2006.
 - **A run that comes to wait for an approval while the listed checks stand unchanged is read late.** While a check runs, Owlery asks GitHub for the runs of the head only where the checks changed since an answer that held no such run, since the pull request is then read every half minute. The next change of a check shows the run.
 - **No run that waits for an approval was read from GitHub itself.** This repository has none, so the cases give `action_required` with a stand-in for GitHub's CLI.
-- **A check that waits for an approval still reads as a failed check beside the hold.** The line and the notification name the hold, and the failed check stays in the list, with its event, as before this work.
+- **A check that asks the person for an act on GitHub, such as a sign-off, reads as a failed check, as before this work.** GitHub gives it the conclusion `action_required`, and does not say what it asks.
+- **A change of the route refused for another reason is not told again.** The notification comes once for the route the person chose, since a hook's words can differ at each try though the reason does not. The pull request and the line say the newest reason.
 - **Some holds the person ends on GitHub or in Owlery's settings stand while `gh` itself fails.** `draft`, `several`, `check`, `queue`, `call`, `method` and a request for changes end on GitHub alone. `into` by the branches the person merges needs the default branch, and `base` and a base the clone alone holds need the head's comparison. The first read that comes through ends each. Until then the line can name one that is over, with the failure after it.
 - **A merge queue that takes a pull request back and lets it go again at the same commit is told once.** The line waits again with no second notification, since the daemon tells a hold `queue` once for each head.
+- **A work item whose branch was renamed owes an inspection again.** Owlery follows the name and commits it into `routing.md`, and the inspection was cleared before that commit. The pull request says that no inspection is cleared, as #1937 left it.
+- **An hour of failed reads after GitHub took a merge can say nothing of it.** Where another read failed first, its sentence stands in place of the one that GitHub took the merge, so the hour no longer knows of that call.
 - **A person's own push can put the line under "Needs you" for one read.** Where GitHub still names the older commit at that read, and Owlery did not send the new one, the hold is `head`. The next read ends it.
 - **A draft marked ready and read within seconds can meet the draft's own check.** Its `inspection` concluded neutral, so the merge waits for the person as `check` until GitHub lists the new run. The next read ends it.
 - **A merge of a release that GitHub took is known in memory alone.** A daemon that starts again asks for it once more. Phase 4 can judge it, as it stores what a close stopped for.
