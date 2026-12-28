@@ -23,7 +23,7 @@ import { mergeRecordText } from "../src/daemon/merge-record";
 import type { Held } from "../src/daemon/repositories";
 import { AT_ONCE } from "../src/daemon/stage-commit";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
-import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
+import { type KeptCommit, dropKeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
 import { clean, closedRecord, inspectionWith, planOf } from "./chain-roles";
@@ -240,6 +240,26 @@ describe("a worktree that holds a record as the session committed it when the ke
     write(on.repo, INSPECTION, "Verdict: cleared\nBy the person.\n");
     expect(await on.finish()).toBe(true);
     expect([on.text(INSPECTION), entryAt(on.repo, "HEAD", INSPECTION), git(on.repo, "show", `HEAD:${ROUTING}`)]).toEqual(["Verdict: cleared\nBy the person.\n", null, "# Routing\n"]);
+  });
+
+  it("is looked at first where Owlery put nothing back of the stage, and the stage says so until the worktree is on the branch, no record holds a loose change and the daemon has not closed", async () => {
+    const on = cut({}, { "routing.md": routingText(NAME, "work", TODAY, null) });
+    on.state.chain = { stages: [{ ...STAGE, recordsLeft: true }] } as Chain;
+    const stops = async (why: RegExp): Promise<void> => {
+      await expect(on.finish()).rejects.toThrow(why);
+      expect([on.state.chain.stages[0]?.recordsLeft, readKept(on.runDir, 1).is, head(on.repo)]).toEqual([true, "kept", on.from]);
+    };
+    git(on.repo, "switch", "--quiet", "--create", "side");
+    await stops(/^the worktree is not on the branch work/u);
+    git(on.repo, "switch", "--quiet", "work");
+    await stops(/ hold changes no commit holds, and Owlery did not put back what the fix pass of round 1 left/u);
+    git(on.repo, "checkout", "--quiet", "HEAD", "--", ".");
+    git(on.repo, "clean", "--quiet", "-fd");
+    on.state.closed = true;
+    await stops(/^the daemon closed$/u);
+    on.state.closed = false;
+    dropKeptCommit(on.runDir, 1);
+    expect([await on.finish(), on.state.chain.stages[0]?.recordsLeft]).toEqual([false, undefined]);
   });
 
   it("stops the chain with why, and keeps the commit, where one cannot be put back in the worktree", async () => {
