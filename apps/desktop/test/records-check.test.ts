@@ -250,12 +250,13 @@ describe("the records check", () => {
     expect(existsSync(join(made.repo, "agentory", "README.md"))).toBe(true);
   });
 
-  it("ends by the signal that cuts it short, a request to end or a quit, with the check's process ended and its folder gone (S9)", async () => {
+  it("ends by the signal that cuts it short, a request to end or a closed terminal, with the check's process ended and its folder gone (S9)", async () => {
     const made = await built.copy(cleanups);
     const noted = join(made.base, "pid");
     tagged(made, "9.9.9", `import os, time\nopen(${JSON.stringify(`${noted}.part`)}, "w").write(str(os.getpid()))\nos.rename(${JSON.stringify(`${noted}.part`)}, ${JSON.stringify(noted)})\ntime.sleep(60)\n`);
     const before = standing(made);
-    for (const signal of ["SIGTERM", "SIGQUIT"] as const) {
+    // No case sends SIGQUIT, though the command takes it as these: macOS writes a crash report of a program it ends, and shows the person that Electron quit unexpectedly.
+    for (const signal of ["SIGTERM", "SIGHUP"] as const) {
       const child = spawn(process.execPath, [COMMAND, "origin/main"], { cwd: made.repo, env: environment(made), stdio: "ignore" });
       const ended = new Promise<NodeJS.Signals | null>((resolve) => child.on("close", (_code, by) => resolve(by)));
       await until(() => existsSync(noted) || undefined, "the check to start");
