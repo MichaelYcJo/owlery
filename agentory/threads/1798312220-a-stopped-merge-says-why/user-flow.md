@@ -13,7 +13,7 @@ flowchart TD
     notice["One notification says the same words, with a window or without one"]
     view["The pull request in the work item's view says the reason in full"]
     act{"What do you do?"}
-    mended["You end the reason: mark the draft ready, take the step, close the other pull request, approve the workflow, put the pull request back in the queue, put right what refused the commit of your changed route"]
+    mended["You end the reason: mark the draft ready, take the step, close the other pull request, approve the workflow, put the pull request back in the queue, put right what refused a commit the merge waits for"]
     byhand["You merge the pull request on GitHub yourself"]
     unread{"Did the reads fail for an hour?"}
 
