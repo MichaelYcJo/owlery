@@ -363,9 +363,10 @@ export class RecordSubject {
     if (changed) this.pullRequestDue.set(id, Date.now());
   }
 
-  /** Makes the work item's pull request due now where the stored one holds its merge on the record, once its branch stands at another head: a commit, the person's or Owlery's own of a word of theirs, may end such a hold and change no record in the worktree. */
+  /** Makes the work item's pull request due now where the stored one holds its merge on the record, or says that marks wait to be sent (`PullRequest.marksUnsent`), once its branch stands at another head: a commit, the person's or Owlery's own of a word of theirs, may end such a hold and change no record in the worktree, and one after the marks may be no mark. */
   judgeAtHead(id: number): void {
-    if (this.store.workItem(id)?.item.pullRequest?.recordHold !== undefined) this.pullRequestDue.set(id, Date.now());
+    const pullRequest = this.store.workItem(id)?.item.pullRequest;
+    if (pullRequest?.recordHold !== undefined || pullRequest?.marksUnsent === true) this.pullRequestDue.set(id, Date.now());
   }
 
   /** Gives the work item a request of its own where `request-hold.ts#takesRequest` says that what was read of its record owes it one, and answers whether it did. The store holds the request whether or not its file was written, and the log then says so. */

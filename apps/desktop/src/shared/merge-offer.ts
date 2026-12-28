@@ -11,7 +11,9 @@
 // merges on GitHub, and the sentence of the refusal says so (#2064).
 // On every branch the merge waits while the branch's head, as the daemon last
 // read it (`WorkItem.branchHead`), is not the pull request's head on GitHub,
-// as Owlery last read it (#1474). At a cleared head the merge waits while the
+// as Owlery last read it (#1474): the branch is the person's to push, but for
+// marks of steps taken that Owlery pushes itself (`PullRequest.marksUnsent`,
+// #2097). At a cleared head the merge waits while the
 // work item offers its pull request stage again (`pull-request-retry.ts`), and
 // while GitHub's head is not the pull request's stored `pushed`: the commit
 // Owlery last sent with its body, which a pull request found open stores as
@@ -20,7 +22,7 @@
 // `Test runner` did not pass at the pull request's head, as the daemon last
 // read it (`PullRequest.testRunner`).
 import { NO_RECORDS } from "./new-inspection";
-import type { MergeState } from "./protocol-github";
+import type { MergeState, PullRequest } from "./protocol-github";
 import { pullRequestRetry } from "./pull-request-retry";
 import { testRunnerHeldSays } from "./test-runner-says";
 import type { WorkItem } from "./protocol-work-item";
@@ -43,10 +45,16 @@ export function bodyStaleSays(head: string): string {
   return `The pull request's head on GitHub, \`${head.slice(0, 7)}\`, is not a commit Owlery sent with the pull request's body, so the body does not carry the inspection cleared there and the pull request does not merge.`;
 }
 
-/** The sentence of a branch whose head, as the daemon last read it, is not the pull request's head on GitHub, as Owlery last read it: the branch was not pushed since, so the pull request does not merge until the person pushes it, or brings GitHub's head into it. Each head stands by its first seven characters. */
+/** The sentence of a branch whose head, as the daemon last read it, is not the pull request's head on GitHub, as Owlery last read it: the branch was not pushed since, and Owlery does not push it, or could not at two tries, so the pull request does not merge until the person pushes it, or brings GitHub's head into it. Each head stands by its first seven characters. */
 export function branchNotPushedSays(branchHead: string, github: string): string {
   return `The branch's head, \`${branchHead.slice(0, 7)}\`, is not the pull request's head on GitHub, \`${github.slice(0, 7)}\`, as Owlery last read it, so the pull request does not merge. Push the branch, or bring GitHub's head into it.`;
 }
+
+/** The sentence of a branch that marks of steps taken alone part from the pull request, which Owlery pushes itself. What keeps it from the push now, where something does, stands beside it (`PullRequest.held`). */
+export const MARKS_UNSENT_SAYS = "The branch holds steps you marked taken that GitHub does not have yet. Owlery pushes them to the pull request once nothing else it judges holds the merge, so the pull request does not merge until then.";
+
+/** The sentence of a branch whose head is not the pull request's head on GitHub: Owlery's push of marks, or, where none is to come or two failed (`PersonHold`'s `head`), the person's of the branch. */
+const unpushedSays = (branchHead: string, { head, marksUnsent, personHold }: PullRequest): string => (marksUnsent === true && personHold !== "head" ? MARKS_UNSENT_SAYS : branchNotPushedSays(branchHead, head));
 
 /** The sentence of a work item whose route takes no inspection (`uninspected-route.ts#uninspectedRoute`), whatever its head holds but a cleared inspection. */
 export const UNINSPECTED_SAYS = "The work item's route takes no inspection, so Owlery does not merge its pull request. Merge it on GitHub.";
@@ -85,7 +93,8 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * leads to no merge of Owlery's; then `refused` with `DRAFT_SAYS` where it
  * is a draft. Where the inspection is cleared at the head: `refused` with
  * `STAGE_STOPPED_SAYS` where `pullRequestRetry` offers the stage again,
- * otherwise `refused` with `branchNotPushedSays` where `branchHead` is sent
+ * otherwise `refused` with `MARKS_UNSENT_SAYS`, where Owlery is to push what
+ * parts them, or with `branchNotPushedSays`, where `branchHead` is sent
  * and is not the pull request's `head`, otherwise `refused` with
  * `bodyStaleSays` where the pull request's `head` is not its `pushed`,
  * otherwise `refused` with `testRunnerHeldSays` where the pull request holds
@@ -116,12 +125,13 @@ export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullR
   if (pullRequest.draft === true) return { is: "refused", why: DRAFT_SAYS };
   if (inspection?.state === "cleared") {
     if ("commit" in pullRequestRetry({ ...item, pullRequest, inspection })) return { is: "refused", why: STAGE_STOPPED_SAYS };
-    if (item.branchHead !== undefined && item.branchHead !== pullRequest.head) return { is: "refused", why: branchNotPushedSays(item.branchHead, pullRequest.head) };
+    if (item.branchHead !== undefined && item.branchHead !== pullRequest.head) return { is: "refused", why: unpushedSays(item.branchHead, pullRequest) };
     if (pullRequest.head !== pullRequest.pushed) return { is: "refused", why: bodyStaleSays(pullRequest.head) };
     const { testRunner } = pullRequest;
     if (testRunner !== undefined && testRunner.state !== "passed") return { is: "refused", why: testRunnerHeldSays(testRunner.name, testRunner.state) };
     return { is: "cleared", github: githubSays(pullRequest.mergeState) };
   }
+  // Owlery sends marks at a cleared head alone, so here the push is the person's whatever parts the two.
   if (item.hotfix != null && item.branchHead !== undefined && item.branchHead !== pullRequest.head) return { is: "refused", why: branchNotPushedSays(item.branchHead, pullRequest.head) };
   if (item.hotfix != null) return { is: "hotfix", prefix: item.hotfix.prefix, github: githubSays(pullRequest.mergeState) };
   if (inspection?.state === "lapsed") return { is: "refused", why: lapsedSays(inspection.why, item.commitMarks?.find((mark) => mark.by === "lapse")?.commit ?? null) };

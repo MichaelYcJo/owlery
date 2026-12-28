@@ -3,7 +3,7 @@
 // (`src/shared/merge-offer.ts`), read from the values of a `WorkItem` alone,
 // which the daemon reads again at a press and the window reads to draw.
 import { describe, expect, it } from "vitest";
-import { DRAFT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, UNINSPECTED_SAYS, bodyStaleSays, branchNotPushedSays, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
+import { DRAFT_SAYS, MARKS_UNSENT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, UNINSPECTED_SAYS, bodyStaleSays, branchNotPushedSays, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
 import { NO_RECORDS } from "../src/shared/new-inspection";
 import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { MergeState, PullRequest, TestRunnerCheck } from "../src/shared/protocol-github";
@@ -91,6 +91,18 @@ describe("mergeOffer", () => {
     expect(why).toBe("The branch's head, `d4e5f6a`, is not the pull request's head on GitHub, `ccccccc`, as Owlery last read it, so the pull request does not merge. Push the branch, or bring GitHub's head into it.");
     // No "Retry pull request" is offered by this sentence.
     expect(why).not.toContain("Retry");
+  });
+
+  it("says that Owlery pushes the branch where marks of steps taken alone part it from the pull request, until the hold of the push is the person's, and asks for the person's push on a hotfix branch with no cleared head, where Owlery sends none (#2097, S11)", () => {
+    const branch = "d4e5f6a".padEnd(40, "0");
+    const why = branchNotPushedSays(branch, OPEN.head);
+    const at = (more: Partial<PullRequest>, over: Partial<WorkItem> = {}) => mergeOffer(item({ branchHead: branch, pullRequest: { ...OPEN, marksUnsent: true, ...more }, ...over }));
+    for (const more of [{}, { personHold: "step", held: "A step is left." }, { held: "Owlery could not send it." }] as const) expect(at(more)).toEqual({ is: "refused", why: MARKS_UNSENT_SAYS });
+    expect(MARKS_UNSENT_SAYS).toBe("The branch holds steps you marked taken that GitHub does not have yet. Owlery pushes them to the pull request once nothing else it judges holds the merge, so the pull request does not merge until then.");
+    expect(at({ personHold: "head" })).toEqual({ is: "refused", why });
+    expect(at({}, { hotfix: { prefix: "hotfix/" }, inspection: null })).toEqual({ is: "refused", why });
+    // Once the two are one commit, the flag of an older read says nothing.
+    expect(at({}, { branchHead: OPEN.head })).toEqual({ is: "cleared", github: null });
   });
 
   it("offers the merge at a cleared head whose branch's head is the pull request's head, and where the daemon sends no branch's head, as a daemon of an earlier build sends none (S5, S6)", () => {

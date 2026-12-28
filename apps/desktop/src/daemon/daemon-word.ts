@@ -126,6 +126,8 @@ export interface WordUses {
   queueChange: QueueChange;
   /** Starts again a chain that rests in the state given, `parked` where none is given. */
   resumeChain: (workItemId: number, from?: "parked" | "rested") => Promise<void>;
+  /** Has the watch read the work item's pull request once a step the person took is committed (`daemon-pull-request.ts#PullRequestSubject.marksCommitted`). */
+  marksCommitted: (workItemId: number) => Promise<void>;
   /** Starts the chains a request's batch held, once the batch no longer holds them. */
   startRequest: (request: number) => void;
   /** Why nothing starts in a work item now, or null where something can. */
@@ -185,6 +187,7 @@ export class WordSubject {
   private readonly broadcastInbox: () => void;
   private readonly queueChange: QueueChange;
   private readonly resumeChain: WordUses["resumeChain"];
+  private readonly marksCommitted: WordUses["marksCommitted"];
   private readonly startRequest: (request: number) => void;
   private readonly whyNoRun: (workItemId: number) => string | null;
   private readonly works: (workItemId: number) => boolean;
@@ -217,6 +220,7 @@ export class WordSubject {
     this.broadcastInbox = uses.broadcastInbox;
     this.queueChange = uses.queueChange;
     this.resumeChain = uses.resumeChain;
+    this.marksCommitted = uses.marksCommitted;
     this.startRequest = uses.startRequest;
     this.whyNoRun = uses.whyNoRun;
     this.works = uses.works;
@@ -760,7 +764,8 @@ export class WordSubject {
    * item whose merge the person chose, starts its chain again where it rests
    * at the end of its route (`daemon-chain-start.ts#ChainStartSubject.resumeChain`), since the pull request does
    * not hold that commit yet, and the commit owes the inspection first where it holds more than
-   * marks (`left-steps.ts`). A commit the close ended is no failure, and
+   * marks (`left-steps.ts`). Where no chain starts, the watch reads the pull request at once and
+   * sends a commit of marks itself (`daemon-pull-request.ts#PullRequestSubject.marksCommitted`). A commit the close ended is no failure, and
    * the try ends there: the file stands written, the log says nothing, and
    * the next daemon finds what is owed in the tree. After any other try it reads what is owed again,
    * and every client is sent the lists where `wordOwed` changed. A work item
@@ -784,8 +789,12 @@ export class WordSubject {
     const { read: owed } = turn;
     const refused = await this.counted(workItemId, owed.text, owedCount(owed.words) > 0 ? "the person's word" : "the renamed branch's routing", () => this.commitWhatIsOwed(worktree, turn, owed.words));
     if (this.ending.signal.aborted) return;
-    // A step taken is a commit the pull request does not hold yet: where the person chose the merge, a chain that rests at the end of its route runs again for the pull request stage, whose push the merge then reads, and for the inspection first where the commit holds more than marks (`left-steps.ts`) (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
-    if (refused === null && owed.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange({ workItem: workItemId }, () => this.resumeChain(workItemId, "rested"));
+    // A step taken is a commit GitHub does not hold yet, which the merge the person chose waits for. A chain that rests at the end of its route runs again, for the inspection first where the commit holds more than marks (`left-steps.ts`), and its pull request stage sends the commit (`daemon-chain-start.ts#ChainStartSubject.resumeChain`). Where no chain starts, as after a pane's chain or one that stopped, the watch sends it at the read asked for here, where it holds marks alone.
+    if (refused === null && owed.words.taken.length > 0 && held.item.route?.destination === "merge") {
+      void this.queueChange({ workItem: workItemId }, () => this.resumeChain(workItemId, "rested"))
+        .then(() => this.marksCommitted(workItemId))
+        .catch((error: unknown) => console.error(`the pull request of work item ${String(workItemId)} was not asked for: ${error instanceof Error ? error.message : String(error)}`));
+    }
     await this.readOwed(held, true);
     told();
   }

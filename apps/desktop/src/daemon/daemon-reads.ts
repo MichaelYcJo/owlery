@@ -631,6 +631,11 @@ export class ReadsSubject {
     }
   }
 
+  /** Whether the routing the commit `head` of the work item's branch holds in `place` takes no inspection and that commit owes the step `reviewed`, the end of its route (`inspection-state.ts#routeAt`). It is false where git could not say, which the log then says. */
+  async reviewedAt(item: Held["item"], head: string, place: RecordPlace | null): Promise<boolean> {
+    return (await this.routeOf(item, head, place)).reviewed !== null;
+  }
+
   /**
    * Reads the work item's branch now, after the read of every branch that is
    * under way, and tells every client where it moved: a chain that rested or

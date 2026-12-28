@@ -6,9 +6,10 @@
 // one verdict on both. The callers decide whether a head may be sent, the
 // press through `pull-request-press.ts#pressPlan`; this
 // module pushes it and opens or ties its pull request. The watch
-// (`daemon-pull-request.ts#PullRequestSubject.followHead`) rewrites an open
+// (`pull-request-follow.ts#PullRequestFollow`) rewrites an open
 // pull request's sections here too, for a cleared head it did not push, and
-// stores why with the pull request where that rewrite did not go.
+// pushes here the commits of marks that part the branch from it (`sendMarks`),
+// which opens no pull request.
 import { writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { type Back, composeBack } from "../shared/inspection-sheet";
@@ -21,7 +22,7 @@ import { fileAt } from "./commit-reads";
 import { ROUTING_FILE } from "./decision-record";
 import { envSentSays, unsentPaths } from "./env-files";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
-import { BODY_LIMIT, type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushCommit, pushTarget, viewPullRequest, withBackSection, withInspectionSection, withShotsSection, writeUpstream } from "./github";
+import { BODY_LIMIT, type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushCommit, pushTarget, remoteBranchHead, viewPullRequest, withBackSection, withInspectionSection, withShotsSection, writeUpstream } from "./github";
 import { backRecords } from "./inspection-sheet-records";
 import type { SentBranch } from "./merged-meanwhile";
 import type { Earlier } from "./pull-request-find";
@@ -115,6 +116,13 @@ export function hotfixBody(prefix: string, head: string, closings: string | null
   ].join("\n");
 }
 
+/** Refuses a push of `head` whose commits after `from` carry a file the ignore rules ignore, such as a `.env` added with `--force`, or a `.env` file the base's key does not name, which git need not ignore: neither is ever sent. It throws the second half of a sentence. */
+async function refuseUnsent(worktree: string, from: string, head: string, baseBranch: string | null): Promise<void> {
+  const unsent = await unsentPaths(worktree, from, head, baseBranch);
+  const refused = [...(unsent.ignored.length > 0 ? [ignoredSentSays(unsent.ignored.join(", "))] : []), ...(unsent.env.length > 0 ? [envSentSays(unsent.env, unsent.unread)] : [])];
+  if (refused.length > 0) throw new Error(refused.join(" ").replace(/^The/u, "the"));
+}
+
 /**
  * Sends the head and its pull request. It refuses a head where a commit of
  * the branch after `from` adds or changes a path the repository's ignore
@@ -153,10 +161,7 @@ export function hotfixBody(prefix: string, head: string, closings: string | null
  */
 export async function sendHead(sending: Sending): Promise<Sent> {
   const { cli, worktree, branch, head } = sending;
-  // A file the ignore rules ignore that a commit of the branch carries, such as a `.env` added with `--force`, is never sent, and neither is a `.env` file the base's key does not name, which git need not ignore.
-  const unsent = await unsentPaths(worktree, sending.from, head, sending.baseBranch);
-  const refused = [...(unsent.ignored.length > 0 ? [ignoredSentSays(unsent.ignored.join(", "))] : []), ...(unsent.env.length > 0 ? [envSentSays(unsent.env, unsent.unread)] : [])];
-  if (refused.length > 0) throw new Error(refused.join(" ").replace(/^The/u, "the"));
+  await refuseUnsent(worktree, sending.from, head, sending.baseBranch);
   const target = await pushTarget(worktree, sending.baseBranch);
   const body = await sending.body(namedCheck(sending.testRunner));
   const named = await pullRequestTitle(worktree, sending.title, sending.baseCommit, head);
@@ -193,18 +198,17 @@ export async function sendHead(sending: Sending): Promise<Sent> {
 }
 
 /**
- * Replaces an open pull request's inspection section, its section of the
- * screenshots' links and its back's section with those of a cleared head's
- * body, the back's naming the commits after `from` whose message closes an
- * issue (`closing-commits.ts#branchClosings`), counts the links of the body it would send
- * (`shot-links.ts#refuseUnlinked`), and sends it with `gh pr edit`. Every
- * other line of the body stays as the person wrote it. It throws, with the
- * second half of a sentence, where the body holds the markers of any of
- * those sections otherwise than once each, or where a step fails; the error of
- * the first, which only the person's edit of the body ends, holds
- * `heldForPerson`, as one of `refuseUnlinked` does.
+ * An open pull request's body with its inspection section, its section of the
+ * screenshots' links and its back's section replaced by those of a cleared
+ * head's body, the back's naming the commits after `from` whose message closes
+ * an issue (`closing-commits.ts#branchClosings`), its links counted
+ * (`shot-links.ts#refuseUnlinked`). Every other line stays as the person wrote
+ * it. It throws, with the second half of a sentence, where the body holds the
+ * markers of any of those sections otherwise than once each, or where a step
+ * fails; the error of the first, which only the person's edit of the body
+ * ends, holds `heldForPerson`, as one of `refuseUnlinked` does.
  */
-async function replaceSections(cli: GitHubCli, worktree: string, from: string, head: string, open: Listed, body: Extract<SendBody, { under: "cleared" }>, bodyFile: string): Promise<void> {
+async function replacedBody(worktree: string, from: string, head: string, open: Listed, body: Extract<SendBody, { under: "cleared" }>): Promise<string> {
   const closings = await branchClosings(worktree, from, head);
   let text: string;
   try {
@@ -214,8 +218,24 @@ async function replaceSections(cli: GitHubCli, worktree: string, from: string, h
     throw Object.assign(new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`)), { heldForPerson: true as const });
   }
   await refuseUnlinked(worktree, head, body.records.directory, text);
-  writeFileSync(bodyFile, text, { mode: 0o600 });
+  return text;
+}
+
+/** Sends an open pull request the body `replacedBody` gives for the head, with `gh pr edit`, and throws as that does, and where the call fails. */
+async function replaceSections(cli: GitHubCli, worktree: string, from: string, head: string, open: Listed, body: Extract<SendBody, { under: "cleared" }>, bodyFile: string): Promise<void> {
+  writeFileSync(bodyFile, await replacedBody(worktree, from, head, open, body), { mode: 0o600 });
   await editPullRequest(cli, open.url, bodyFile);
+}
+
+/** The work item's own open pull requests (`workItemsOwn`) of the first of `branches`, the names the remote holds the branch under, whose list holds `url`, the pull request the watch follows, with that name, or those of the first name where none holds it. */
+async function followedOn(cli: GitHubCli, branches: readonly [string, ...string[]], url: string): Promise<{ branch: string; listed: Listed[] }> {
+  let first: { branch: string; listed: Listed[] } | null = null;
+  for (const branch of branches) {
+    const found = { branch, listed: workItemsOwn(await openPullRequests(cli, branch), url) };
+    if (found.listed.some((each) => each.url === url)) return found;
+    first ??= found;
+  }
+  return first ?? { branch: branches[0], listed: [] };
 }
 
 /**
@@ -223,7 +243,7 @@ async function replaceSections(cli: GitHubCli, worktree: string, from: string, h
  * head `head`, which its head on GitHub already is, and pushes nothing: the
  * watch's answer to a head the person pushed. It lists the open pull
  * requests of each of `branches` in turn, the names the watch gives as the
- * remote holds the branch (`daemon-pull-request.ts#PullRequestSubject.followHead`),
+ * remote holds the branch (`pull-request-follow.ts#PullRequestFollow.follow`),
  * for the body, up to the first whose list holds `url`, the pull request the
  * watch follows, and goes by that list, or by the first name's where none
  * holds it. It keeps the work item's of that list (`workItemsOwn`), as
@@ -237,16 +257,53 @@ async function replaceSections(cli: GitHubCli, worktree: string, from: string, h
  * branch's commits from, as in a `Sending`.
  */
 export async function followCleared(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; from: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<{ listed: number; branch: string }> {
-  let [branch] = given.branches;
-  let listed: Listed[] = [];
-  for (const [index, name] of given.branches.entries()) {
-    const own = workItemsOwn(await openPullRequests(given.cli, name), given.url);
-    const holds = own.some(({ url }) => url === given.url);
-    if (index === 0 || holds) [branch, listed] = [name, own];
-    if (holds) break;
-  }
+  const { branch, listed } = await followedOn(given.cli, given.branches, given.url);
   const [open] = listed;
   if (listed.length !== 1 || open === undefined) return { listed: listed.length, branch };
   await replaceSections(given.cli, given.worktree, given.from, given.head, open, await given.body(), given.bodyFile);
   return { listed: 1, branch };
+}
+
+/** How a send of marks ended: they stand on GitHub with the body written for them; they stand there and the body was not written, with why; or something the caller names kept the push back, and nothing was sent. */
+export type MarksSent<W> = { is: "sent" } | { is: "unwritten"; error: unknown } | { is: "in-the-way"; by: W };
+
+/**
+ * Pushes `head`, a commit of the branch that holds GitHub's head `at` and
+ * whose commits after it the caller judged (`unsent-marks.ts#marksAlone`), to
+ * the branch the open pull request at `url` is of, and writes the sections of
+ * a cleared head into its body. The push names that commit by its id, so it
+ * carries the commits after `at` up to it and no other, and is never forced.
+ * It refuses what `sendHead` refuses of the branch's paths (`refuseUnsent`).
+ * It opens no pull request: it goes only where GitHub lists `url`, and that
+ * pull request alone of the work item's, open from a branch of this
+ * repository under one of `branches`, and where the remote's branch still
+ * stands at `at`, so it brings back no branch that was deleted and passes over
+ * no commit another put there. Where that branch stands at `head` already, as
+ * after the person's own push, it pushes nothing and writes the body alone.
+ * The body is composed before the push, so one Owlery cannot write into keeps
+ * the push back. `inTheWay` is asked with nothing awaited between it and the
+ * push. It throws, with the second half of a sentence, where a step before the
+ * push or the push itself fails.
+ */
+export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; number: number; baseBranch: string | null; from: string; at: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>>; inTheWay: () => W | null }): Promise<MarksSent<W>> {
+  const { cli, worktree, at, head } = given;
+  await refuseUnsent(worktree, given.from, head, given.baseBranch);
+  const { branch, listed } = await followedOn(cli, given.branches, given.url);
+  const open = listed.find(({ url }) => url === given.url);
+  if (open === undefined) throw new Error(`GitHub lists pull request #${String(given.number)} no more as open from the branch ${branch}`);
+  if (listed.length > 1) throw new Error(`the branch has the open pull requests ${listed.map(({ number }) => `#${String(number)}`).join(", ")}, and Owlery updates one`);
+  if (open.fromFork) throw new Error(`the branch of pull request #${String(given.number)} stands in a fork, and Owlery pushes to this repository alone`);
+  writeFileSync(given.bodyFile, await replacedBody(worktree, given.from, head, open, await given.body()), { mode: 0o600 });
+  const { remote } = await pushTarget(worktree, given.baseBranch);
+  const there = await remoteBranchHead(cli, remote, branch);
+  if (there !== at && there !== head) throw new Error(there === null ? `${remote} holds no branch ${branch} now` : `the branch ${branch} on ${remote} moved to ${there.slice(0, 7)}, and Owlery forces no push`);
+  const by = given.inTheWay();
+  if (by !== null) return { is: "in-the-way", by };
+  if (there !== head) await pushCommit(cli, remote, head, branch);
+  try {
+    await editPullRequest(cli, open.url, given.bodyFile);
+  } catch (error) {
+    return { is: "unwritten", error };
+  }
+  return { is: "sent" };
 }

@@ -84,11 +84,13 @@ export interface SaidRewrite extends FailedRewrite {
   says: string;
   /** Whether only a person's edit of the body lets a later try go (`pull-request-send.ts#followCleared`). */
   heldForPerson?: true;
+  /** Whether the head is one of marks Owlery itself sent, whose body then did not go, so a second failed write there is the person's (`pull-request-follow.ts#PullRequestFollow.send`). */
+  sent?: true;
 }
 
 /** What a read of the watch takes to judge a rewrite of the body, the directory read as `rewriteOf` asks for it. */
 export interface RewriteReads {
-  /** The daemon's last reading of the branch where it stands at GitHub's head, and otherwise what was read at the branch's head where git names GitHub's head, or undefined where neither stands (`daemon-pull-request.ts#PullRequestSubject.followHead`). */
+  /** The daemon's last reading of the branch where it stands at GitHub's head, and otherwise what was read at the branch's head where git names GitHub's head, or undefined where neither stands (`pull-request-follow.ts#PullRequestFollow.follow`). */
   reading: Pick<BranchReading, "head" | "inspection"> | undefined;
   /** The rewrite of the work item's body that last failed, or undefined where none did. */
   failed: FailedRewrite | undefined;
@@ -112,7 +114,7 @@ export interface RewriteReads {
  * wait. It then reads the directory, and rewrites nothing where the worktree
  * holds none. The daemon's last reading of the branch can be older than the
  * branch, so the caller asks git whether the branch stands at that head
- * before it rewrites (`daemon-pull-request.ts#PullRequestSubject.followHead`).
+ * before it rewrites (`pull-request-follow.ts#PullRequestFollow.follow`).
  * Where it gives none, `unrewrittenSays` gives the sentence the read stores.
  */
 export function rewriteOf(read: Pick<PullRequest, "state" | "head" | "pushed">, branch: string | null, reads: RewriteReads): { branch: string; directory: string } | null {
@@ -349,6 +351,8 @@ export const READS_AGAIN = "Owlery reads it again at its next read of the pull r
 export interface MergeRead {
   read: PullRequest;
   came: ReadCame;
+  /** Whether this read sent marks to GitHub (`pull-request-follow.ts#PullRequestFollow.send`), so the next one is due soon: GitHub lists the checks a push starts some seconds after it. */
+  sent?: true;
 }
 
 /** A read that judged the merge. */

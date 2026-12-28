@@ -1,0 +1,318 @@
+// layer: daemon
+// The merge the person gave Owlery after they mark a step taken (#2097, S1 to
+// S3, S5, S7 to S10; H1 and H2), on a daemon over real git with a bare
+// remote: the commit of the mark reaches the pull request by itself, whatever
+// ran the chain, and nothing else of the branch does. The mark is the
+// window's own message, each push and each commit is real, and the stand-in
+// for `gh` is `watch-merge-cases.ts`'s, which names the head the remote holds,
+// so nothing reaches GitHub. Which commits are marks, and what stands of a
+// failed send, from values and git alone, stands in `unsent-marks.test.ts`,
+// what holds a send in `pull-request-owed.test.ts`, what the view says in
+// `merge-offer.test.ts`, and that the check on GitHub reads the inspection as
+// cleared at such a commit in `left-steps.test.ts`.
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { INSPECTION_FILE } from "../src/daemon/inspection-records";
+import type { DaemonOptions } from "../src/daemon/daemon";
+import type { PullRequest } from "../src/shared/protocol-github";
+import { bareRemote } from "./chain-run";
+import { commitAll, head, write } from "./chain-work-item";
+import { type World, committed } from "./heavy-merge-cases";
+import { branchOf, git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { pause, until } from "./waits";
+import { BASE, urlOf } from "./watch-merge-cases";
+
+type Window = Awaited<ReturnType<World["window"]>>;
+
+const LEFT = ["Publish the page.", "Tell the team."];
+/** A record that holds as many steps left, numbered from 1. */
+const left = (count: number): string => LEFT.slice(0, count).reduce((text, does) => withStep(text, { does, how: "By hand.", grounds: "It leaves the machine.", by: "crafter" }), "");
+
+/** The world of `heavy-merge-cases.ts` whose first work item's record holds `count` steps left, its branch, its base and the pull request on a bare remote that notes each push it took in `pushes`. The second work item's checks run on, so no merge of it comes between. */
+async function published(count = 1) {
+  const w = await committed(["running-2", "remote"], (record) => writeFileSync(record, left(count)));
+  const { repo, base } = w.made;
+  const bare = bareRemote(base, repo);
+  const noted = join(bare, "pushes");
+  git(repo, "push", "--quiet", "origin", "main", BASE, ...w.workItems.map(branchOf));
+  standIn(join(bare, "hooks", "post-receive"), `cat >> '${noted}'`);
+  const listed = (more: object = {}): void => w.gh.set("list", JSON.stringify([{ number: w.first.id, url: urlOf(w.first.id), headRefOid: "", body: "Closes #7.", isCrossRepository: false, ...more }]));
+  listed();
+  return {
+    ...w,
+    bare,
+    listed,
+    at: { ...w.at, start: head(w.first.worktree) },
+    /** The commit the remote holds the branch at. */
+    there: (): string => git(bare, "rev-parse", `refs/heads/${w.branch}`).trim(),
+    /** The pushes of the branch the remote took, each as the commit it stood at and the one it was given. */
+    pushes: (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line.endsWith(`refs/heads/${w.branch}`)).map((line) => line.split(" ").slice(0, 2).join(" ")) : []),
+    /** Commits the mark of a step as Owlery's own word does, with no daemon. */
+    marks: (step: number): string => {
+      writeFileSync(w.at.record, withStepTaken(readFileSync(w.at.record, "utf8"), step));
+      return commitAll(w.first.worktree, "chore: record your words");
+    },
+  };
+}
+type Published = Awaited<ReturnType<typeof published>>;
+
+const pull = (w: Published, c: Window): PullRequest => c.workItem(w.first.id)!.pullRequest!;
+const line = (w: Published, c: Window) => ({ held: pull(w, c).held, personHold: pull(w, c).personHold, heldForPerson: pull(w, c).heldForPerson });
+/** Marks a step taken as the window does. */
+const take = async (w: Published, c: Window, stepId: number): Promise<void> => expect(await c.asked({ type: "markStepTaken", requestId: 100 + stepId, workItemId: w.first.id, stepId })).toMatchObject({ type: "done" });
+const readAgain = async (c: Window, requestId: number): Promise<void> => expect(await c.asked({ type: "readLists", requestId })).toEqual({ type: "done", requestId });
+/** The merge with its reads asked for often, as a person who waits sees it. */
+const OFTEN: Partial<DaemonOptions> = { prPollMs: 200, prRestPollMs: 200 };
+const merged = (w: Published, c: Window) => c.until(() => (pull(w, c).state === "merged" ? true : undefined));
+/** Waits until the first step left alone holds the merge. */
+const heldByStep = (w: Published, c: Window) => c.until(() => (line(w, c).personHold === "step" ? true : undefined));
+
+describe("a step marked taken, whose commit the merge waits for (S1 to S3)", () => {
+  it("is committed, sent to the pull request with the body written for it, and merged, with nothing more of the person's (S1)", async () => {
+    const w = await published();
+    const c = await w.window(OFTEN);
+    await heldByStep(w, c);
+    await take(w, c, 1);
+    await merged(w, c);
+    const mark = head(w.first.worktree);
+    expect(git(w.first.worktree, "rev-parse", "HEAD~1").trim()).toBe(w.at.start);
+    expect(w.pushes()).toEqual([`${w.at.start} ${mark}`]);
+    expect(w.merges()).toEqual([expect.stringContaining(`--match-head-commit ${mark}`)]);
+    const body = w.gh.holds(`body-${String(w.first.id)}`);
+    expect(body).toContain("Closes #7.");
+    expect(body).toContain("<!-- owlery:inspection -->");
+    expect(c.workItem(w.first.id)?.inspection?.state).toBe("cleared");
+    // It opened none.
+    expect(w.gh.calls().filter((call) => call.includes(" pr create"))).toEqual([]);
+  });
+
+  it("is sent by the first read of a daemon that starts over the commit, and after a chain that stopped, whose stage never runs (S2)", async () => {
+    const w = await published();
+    const mark = w.marks(1);
+    const store = JSON.parse(readFileSync(w.file, "utf8")) as { repositories: { workItems: { id: number; chain: unknown }[] }[] };
+    store.repositories[0]!.workItems.find(({ id }) => id === w.first.id)!.chain = { state: "stopped", says: "The pull request stage failed: the call was cut.", stages: [], since: 5 };
+    writeFileSync(w.file, JSON.stringify(store), { mode: 0o600 });
+    const c = await w.window();
+    await until(() => (w.there() === mark ? true : undefined), "the mark on the remote");
+    expect(c.workItem(w.first.id)?.chain).toMatchObject({ state: "stopped", stages: [] });
+    expect(w.pushes()).toEqual([`${w.at.start} ${mark}`]);
+  });
+
+  it("waits while another step is left, naming it, and goes with the second mark in one push (S3)", async () => {
+    const w = await published(2);
+    const c = await w.window();
+    await heldByStep(w, c);
+    await take(w, c, 1);
+    const first = await until(() => (head(w.first.worktree) === w.at.start ? undefined : head(w.first.worktree)), "the commit of the first mark");
+    // The lists say who pushes it, and the hold names what keeps it.
+    await c.until(() => (pull(w, c).marksUnsent === true ? true : undefined));
+    await readAgain(c, 1);
+    expect(line(w, c)).toMatchObject({ personHold: "step", heldForPerson: true });
+    expect([pull(w, c).marksUnsent, w.pushes()]).toEqual([true, []]);
+    await take(w, c, 2);
+    await until(() => (w.pushes().length > 0 ? true : undefined), "the push");
+    const second = head(w.first.worktree);
+    expect(git(w.first.worktree, "rev-parse", "HEAD~1").trim()).toBe(first);
+    await c.until(() => (pull(w, c).head === second ? true : undefined));
+    expect(w.pushes()).toEqual([`${w.at.start} ${second}`]);
+    expect(pull(w, c)).not.toHaveProperty("marksUnsent");
+  });
+});
+
+describe("a branch that marks alone do not part from the pull request (S5)", () => {
+  it.each<[string, (w: Published) => void]>([
+    ["a closing record", (w) => (write(w.first.worktree, join(dirname(w.at.path), "pr.md"), "A report.\n"), void commitAll(w.first.worktree, "docs: a report"))],
+    ["a mark and a closing record after it", (w) => (w.marks(1), write(w.first.worktree, join(dirname(w.at.path), "pr.md"), "A report.\n"), void commitAll(w.first.worktree, "docs: a report"))],
+    ["a commit of another's that GitHub holds and the branch does not", (w) => {
+      const { worktree } = w.first;
+      git(worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: another's");
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${w.branch}`);
+      git(worktree, "reset", "--quiet", "--hard", "HEAD~1");
+      rmSync(join(w.bare, "pushes"));
+      w.marks(1);
+    }],
+  ])("is pushed by nobody but the person, who is told, where it holds %s", async (_name, make) => {
+    const w = await published();
+    make(w);
+    const at = w.there();
+    const c = await w.window();
+    await c.until(() => (line(w, c).personHold === "head" ? true : undefined));
+    await readAgain(c, 1);
+    expect(line(w, c)).toEqual({ held: `The pull request's head ${at.slice(0, 7)} is not the branch's head ${head(w.first.worktree).slice(0, 7)}, so Owlery does not merge it until the two are one commit.`, personHold: "head", heldForPerson: true });
+    expect([w.there(), w.pushes(), w.merges(), pull(w, c).marksUnsent]).toEqual([at, [], [], undefined]);
+  });
+});
+
+/** What the hold said, in the lists of the window, in their order, each run of one once. */
+const said = (w: Published, c: Window): { held: string; personHold: string | undefined }[] => {
+  const holds = c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter(({ id }) => id === w.first.id) : [])).flatMap(({ pullRequest }) => (pullRequest?.held?.startsWith("Owlery could not send") === true ? [{ held: pullRequest.held, personHold: pullRequest.personHold }] : []));
+  return holds.filter((each, index) => JSON.stringify(each) !== JSON.stringify(holds[index - 1]));
+};
+
+describe("a send that fails (S7, H2)", () => {
+  it("calls nobody at the first failure, is the person's from the second at the same commit, through a daemon that starts again, and ends with the send that goes", async () => {
+    const w = await published();
+    const refuses = join(w.bare, "hooks", "pre-receive");
+    standIn(refuses, "echo 'the remote is read-only' >&2; exit 1");
+    const mark = w.marks(1);
+    const opening = `Owlery could not send the branch's commit ${mark.slice(0, 7)}, which marks steps taken, to the pull request: `;
+    const c = await w.window(OFTEN);
+    await c.until(() => (line(w, c).personHold === "head" ? true : undefined));
+    const [first, second, ...more] = said(w, c);
+    expect([first?.personHold, second?.personHold, more]).toEqual([undefined, "head", []]);
+    for (const each of [first, second]) expect(each?.held).toMatch(new RegExp(`^${opening}.*read-only`, "su"));
+    expect(first?.held).toMatch(/\. Owlery tries again by itself\.$/u);
+    expect(second?.held).toMatch(/\. Put that right or push the branch yourself\. Owlery goes on trying, and judges the merge again once the commit is there\.$/u);
+    expect(line(w, c)).toMatchObject({ heldForPerson: true });
+    expect([w.pushes(), w.merges()]).toEqual([[], []]);
+    await w.d.close();
+    const again = await w.window(OFTEN);
+    // The next daemon's first try fails as well, and the hold stays the person's.
+    await again.until(() => (line(w, again).personHold === "head" ? true : undefined));
+    await pause(2_000, "each try fails, so nothing but time shows that the hold stays the person's");
+    expect(said(w, again).map(({ personHold }) => personHold)).toEqual(["head"]);
+    rmSync(refuses);
+    await merged(w, again);
+    expect(w.pushes()).toEqual([`${w.at.start} ${mark}`]);
+  });
+
+  it("asks nothing of the remote again before the rest of a failed try is over", async () => {
+    const w = await published();
+    const tries = join(w.bare, "tries");
+    standIn(join(w.bare, "hooks", "pre-receive"), `echo try >> '${tries}'; exit 1`);
+    w.marks(1);
+    const c = await w.window();
+    await c.until(() => (said(w, c).length > 0 ? true : undefined));
+    for (const requestId of [1, 2]) await readAgain(c, requestId);
+    expect(readFileSync(tries, "utf8")).toBe("try\n");
+    expect(said(w, c).map(({ personHold }) => personHold)).toEqual([undefined]);
+  });
+
+  it("holds the merge as the person's where the body could not be written twice after the push, and merges once it is", async () => {
+    const w = await published();
+    w.gh.set("edit-fails");
+    const mark = w.marks(1);
+    const c = await w.window(OFTEN);
+    await c.until(() => (line(w, c).personHold === "body" ? true : undefined));
+    expect([w.pushes(), w.merges()]).toEqual([[`${w.at.start} ${mark}`], []]);
+    expect(said(w, c)).toEqual([]);
+    w.gh.unset("edit-fails");
+    await merged(w, c);
+    expect(w.pushes()).toHaveLength(1);
+  });
+
+  it("pushes nothing where the branch carries a `.env` file, though the mark is no part of it", async () => {
+    const w = await published();
+    const { worktree } = w.first;
+    // The person pushed that file themselves, over the inspection's own commit, so the verdict is written for it again.
+    write(worktree, ".env", "KEY=1\n");
+    git(worktree, "add", "--force", ".env");
+    git(worktree, "commit", "--quiet", "-m", "chore: a key");
+    const verdict = join(dirname(w.at.record), INSPECTION_FILE);
+    writeFileSync(verdict, readFileSync(verdict, "utf8").replace(/^target: [0-9a-f]+/mu, `target: ${head(worktree)}`));
+    commitAll(worktree, "docs: record the verdict");
+    git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${w.branch}`);
+    const at = w.there();
+    w.marks(1);
+    const c = await w.window();
+    await c.until(() => (said(w, c).length > 0 ? true : undefined));
+    expect(said(w, c)[0]?.held).toContain(".env");
+    expect(w.there()).toBe(at);
+  });
+});
+
+describe("what moves while Owlery sends (S8 to S10)", () => {
+  /** A daemon over a mark not sent, whose send waits at its list of the branch's pull requests until `goes`. */
+  async function sending() {
+    const w = await published();
+    w.gh.set("list-held");
+    const mark = w.marks(1);
+    const c = await w.window();
+    const lists = (): number => w.gh.calls().filter((call) => call.includes(" pr list ") && call.includes("--state open")).length;
+    await until(() => (lists() > 0 ? true : undefined), "the send's list of the open pull requests");
+    return { ...w, mark, c, goes: () => w.gh.set("list-released") };
+  }
+
+  it("pushes nothing over the same commit the person pushed meanwhile, and writes the body for it (S8)", async () => {
+    const w = await sending();
+    git(w.first.worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${w.branch}`);
+    w.goes();
+    await until(() => w.gh.holds(`body-${String(w.first.id)}`) ?? undefined, "the body");
+    await w.c.until(() => (pull(w, w.c).head === w.mark ? true : undefined));
+    expect(w.pushes()).toEqual([`${w.at.start} ${w.mark}`]);
+    expect(said(w, w.c)).toEqual([]);
+  });
+
+  it("forces no push over a commit another put on the branch meanwhile, and brings back no branch that went", async () => {
+    for (const gone of [false, true]) {
+      const w = await sending();
+      const other = git(w.bare, "commit-tree", `${w.at.start}^{tree}`, "-p", w.at.start, "-m", "chore: another's").trim();
+      git(w.bare, "update-ref", ...(gone ? ["-d", `refs/heads/${w.branch}`] : [`refs/heads/${w.branch}`, other]));
+      w.goes();
+      const held = await w.c.until(() => said(w, w.c)[0]?.held);
+      expect(held).toContain(gone ? `holds no branch ${w.branch} now` : `moved to ${other.slice(0, 7)}, and Owlery forces no push`);
+      expect(git(w.bare, "for-each-ref", "--format=%(objectname)", `refs/heads/${w.branch}`).trim()).toBe(gone ? "" : other);
+      expect(w.pushes()).toEqual([]);
+      await w.d.close();
+    }
+  });
+
+  it("opens no pull request in place of one that closed meanwhile, and pushes nothing (S9)", async () => {
+    const w = await sending();
+    w.gh.set("list", "[]");
+    w.goes();
+    expect(await w.c.until(() => said(w, w.c)[0]?.held)).toContain(`GitHub lists pull request #${String(w.first.id)} no more as open`);
+    expect([w.pushes(), w.gh.calls().filter((call) => call.includes(" pr create"))]).toEqual([[], []]);
+  });
+
+  it("carries the commit judged and not one that landed after it, which the next read judges as the person's to push (S10)", async () => {
+    const w = await sending();
+    write(w.first.worktree, join(dirname(w.at.path), "pr.md"), "A report.\n");
+    const later = commitAll(w.first.worktree, "docs: a report");
+    w.goes();
+    await until(() => (w.pushes().length > 0 ? true : undefined), "the push");
+    await readAgain(w.c, 1);
+    await w.c.until(() => (line(w, w.c).personHold === "head" ? true : undefined));
+    expect(later).not.toBe(w.mark);
+    expect([w.there(), w.pushes()]).toEqual([w.mark, [`${w.at.start} ${w.mark}`]]);
+  });
+
+  it("leaves the push to a chain that starts meanwhile, and the branch takes it once (S8)", async () => {
+    const w = await sending();
+    const starts = w.c.startChain(w.first.id);
+    await w.c.until(() => (w.c.workItem(w.first.id)?.chain?.state === "running" ? true : undefined));
+    w.goes();
+    expect(await starts).toBe("done");
+    await w.c.until(() => (w.c.workItem(w.first.id)?.chain?.state === "running" ? undefined : true));
+    await until(() => (w.there() === w.mark ? true : undefined), "the mark on the remote");
+    expect(w.pushes()).toEqual([`${w.at.start} ${w.mark}`]);
+    expect(w.gh.calls().filter((call) => call.includes(" pr create"))).toEqual([]);
+  });
+});
+
+describe("a merge given on a route that takes no inspection (S18, H3)", () => {
+  /** Has the head's routing take no inspection and no review, with the merge given, and the head hold no inspection. */
+  function uninspected(w: Published): void {
+    const { worktree } = w.first;
+    const routing = join(w.at.folder, "routing.md");
+    writeFileSync(routing, readFileSync(routing, "utf8").replace(/^\| Review \|.*$/mu, "| Review | straight to the PR |").replace(/^\| Inspection \|.*$/mu, "| Inspection | none |"));
+    rmSync(join(w.at.folder, INSPECTION_FILE));
+    commitAll(worktree, "chore: the route takes no inspection");
+    git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${w.branch}`);
+  }
+
+  it("waits for the person, whose merge it is, and Owlery neither merges nor pushes", async () => {
+    const w = await published();
+    uninspected(w);
+    const at = w.there();
+    const c = await w.window();
+    await c.until(() => (line(w, c).personHold === "route" ? true : undefined));
+    expect(line(w, c)).toMatchObject({ personHold: "route", heldForPerson: true });
+    expect(c.workItem(w.first.id)?.state).toMatchObject({ is: "needs", why: "The route takes no inspection, so the merge is yours" });
+    await readAgain(c, 1);
+    expect([line(w, c).personHold, w.there(), w.merges()]).toEqual(["route", at, []]);
+  });
+});

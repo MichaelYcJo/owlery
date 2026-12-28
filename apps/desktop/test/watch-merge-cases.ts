@@ -101,7 +101,8 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
  * of the address's number, open into `release/x`, or into the base
  * `base-<number>` holds, a draft where `draft-<number>` stands, until a `pr merge` of it
  * went through, at the head of the worktree it runs in, or at the one
- * `head-<number>` holds, its check
+ * `head-<number>` holds, or, while `remote` stands, at the one the remote
+ * `origin` holds the worktree's branch at, its check
  * `inspection` passed, or running where `running-<number>` stands, or its
  * whole list of checks as `checks-<number>` holds it (`checkRun`), and
  * holds while `view-held-<number>` stands until
@@ -123,7 +124,8 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
  * stands in its merge queue (`src/daemon/merge-queue.ts`), or in what `queue`
  * holds (`QUEUE`), and that read fails while `queue-fails` stands. `pr list`
  * gives no open pull request of the branch, or those `list` holds, or fails
- * while `list-fails` stands, and no merged one, and `pr edit` changes nothing. `repo view` gives every method allowed and merge as the
+ * while `list-fails` stands, once the hold of `list-held` ended, which stands until `list-released` does, and no merged one, and `pr edit` keeps the body it was given in
+ * `body-<number>`, or fails while `edit-fails` stands. `repo view` gives every method allowed and merge as the
  * person's default, or fails with exit 1 while `repo-fails` stands; the rules on a branch allow a squash alone, or say what
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
@@ -166,14 +168,14 @@ function mergeGh(base: string) {
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
       '    l="[{\\"__typename\\":\\"CheckRun\\",\\"name\\":\\"inspection\\",$r,\\"detailsUrl\\":null,\\"workflowName\\":\\"inspection\\"}]"; [ ! -e "$d/checks-$n" ] || l=$(cat "$d/checks-$n")',
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":%s}\\n' "$n" "$3" "$s" "$dr" "$(cat "$d/head-$n" 2>/dev/null || git rev-parse HEAD)" "$b" "$l" ;;`,
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":%s}\\n' "$n" "$3" "$s" "$dr" "$(cat "$d/head-$n" 2>/dev/null || { [ -e "$d/remote" ] && git ls-remote origin "refs/heads/$(git rev-parse --abbrev-ref HEAD)" | cut -f1; } || git rev-parse HEAD)" "$b" "$l" ;;`,
       '  "pr merge") n=${3##*/}',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
       '    if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/took-$n" ] || exit 0',
       '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls"; if [ -e "$d/cut-$n" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
-      '  "pr list") case "$*" in *"--head "*"--state open"*) if [ -e "$d/list-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/list" ]; then cat "$d/list"; else echo "[]"; fi ;; *) echo "[]" ;; esac ;;',
-      '  "pr edit") ;;',
+      '  "pr list") case "$*" in *"--head "*"--state open"*) if [ -e "$d/list-held" ]; then while [ ! -e "$d/list-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi; if [ -e "$d/list-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/list" ]; then cat "$d/list"; else echo "[]"; fi ;; *) echo "[]" ;; esac ;;',
+      '  "pr edit") if [ -e "$d/edit-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; cp "$5" "$d/body-${3##*/}" ;;',
       `  "api graphql") case "$*" in *"query MergeQueue("*) if [ -e "$d/queue-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/queue" ]; then cat "$d/queue"; else echo '${QUEUE.holds}'; fi ;; *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["squash"]}}]\'; fi ;;',
@@ -186,7 +188,9 @@ function mergeGh(base: string) {
     ].join("\n"),
   );
   const calls = (): string[] => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []);
-  return { gh: [gh] as [string], calls, set: (name: string, text = ""): void => writeFileSync(join(folder, name), text), unset: (name: string): void => rmSync(join(folder, name), { force: true }) };
+  /** What a file of the stand-in's folder holds, or null where none stands. */
+  const holds = (name: string): string | null => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8") : null);
+  return { gh: [gh] as [string], calls, holds, set: (name: string, text = ""): void => writeFileSync(join(folder, name), text), unset: (name: string): void => rmSync(join(folder, name), { force: true }) };
 }
 
 /**

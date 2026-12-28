@@ -67,6 +67,7 @@ export function wirePullRequest(root: Wiring): void {
     inspectionRead: (item, head, place) => parts.reads.inspectionRead(item, head, place),
     bringUp: parts.bringUp,
     headOf: (held) => parts.branchFollow.headOf(held),
+    reviewedAt: (item, head, place) => parts.reads.reviewedAt(item, head, place),
   });
   parts.releaseNumber =
     options.releaseNumber === true

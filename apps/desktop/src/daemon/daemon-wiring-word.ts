@@ -66,6 +66,7 @@ export function wireWord(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueChange: root.queueChange,
     resumeChain: (workItemId, from) => parts.chainStart.resumeChain(workItemId, from),
+    marksCommitted: (workItemId) => parts.pullRequest.marksCommitted(workItemId),
     startRequest: (request) => parts.chainStart.startRequest(request),
     whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId),
     works: (workItemId) => parts.workItems.works(workItemId),
