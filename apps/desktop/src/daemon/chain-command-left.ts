@@ -19,7 +19,7 @@ import { RECORD_FILE, writeRecord } from "./decision-record";
 import { addedBlockIn, addedBlocks, oneLine, readDecisionRecord, withoutAddedBlock } from "./decision-record-text";
 import { repositoryFileText } from "./repository-file";
 import type { Place } from "./stage-commit";
-import { stageChange, stepsOwed } from "./stage-outcome";
+import { sameStep, stageChange, stepsOwed } from "./stage-outcome";
 
 /** A role's answer, as a subcommand records it. */
 export interface TakenAnswer {
@@ -40,7 +40,7 @@ export interface HandedAnswer {
 /** What each step of the answer that stands `left` in the record's text does, as the record holds it, in the record's order. */
 const doneBy = (text: string, steps: readonly LeavesStep[]): string[] =>
   readDecisionRecord(text)
-    .steps.filter(({ does, how, state }) => state === "left" && steps.some((step) => oneLine(step.does) === does && oneLine(step.how) === how))
+    .steps.filter((held) => held.state === "left" && steps.some((step) => sameStep(held, step)))
     .map(({ does }) => does);
 
 /** What a refused call says of the steps no commit holds. */
@@ -143,7 +143,7 @@ export async function recordingSteps(context: CommandContext, role: string, read
       throw error;
     }
     // One that stands `left` at the head is in no step `stepsOwed` gives, so what matches here is taken.
-    const recorded = (step: LeavesStep): boolean => !owed && readDecisionRecord(committed).steps.some(({ does, how, by, grounds }) => by === role && does === oneLine(step.does) && how === oneLine(step.how) && grounds.startsWith(oneLine(step.grounds)));
+    const recorded = (step: LeavesStep): boolean => !owed && readDecisionRecord(committed).steps.some((held) => held.by === role && sameStep(held, step) && held.grounds.startsWith(oneLine(step.grounds)));
     const uncommitted = stepsOwed(committed, answer.steps).filter((step) => !recorded(step));
     if (uncommitted.length === 0) throw error;
     const message = error instanceof Error ? error.message : String(error);
