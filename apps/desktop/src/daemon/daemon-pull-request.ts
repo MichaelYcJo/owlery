@@ -405,10 +405,8 @@ export class PullRequestSubject {
    * (`daemon-check-output.ts`) changed the stored pull request in its events' outputs
    * alone, a hand to the crafter in its events' `taken` alone, and a comments
    * read or a set aside that stored meanwhile in its comment events alone, so
-   * the read takes each output that read gave, each hand
-   * (`check-failures.ts#failuresKept`) and the comment events stored, and
-   * stores. A work
-   * item that left the watch while `gh` was
+   * the read takes each output that read gave, each hand (`check-failures.ts#failuresKept`) and the comment
+   * events stored, and stores. A work item that left the watch while `gh` was
    * asked, or whose pull request a stage, the press that opens a pull request
    * or the press of "Merge" stored meanwhile, keeps what it holds. It answers whether the stored pull request changed in more than
    * the time of its read. `turn` is the turn of its base the work item took as
@@ -608,9 +606,8 @@ export class PullRequestSubject {
    * delegates the merge, and gives `mergeOwed` beside it what the daemon
    * itself holds of the merge (`mergeStands`), read anew at each judgement, what the work
    * item's stored base and the pull request's base said of the check that
-   * runs the suite at this read (`testRunner`),
-   * with the base the person
-   * chose, the work item's stored base as GitHub names it
+   * runs the suite at this read (`testRunner`), with the base the person chose, the work item's stored base
+   * as GitHub names it
    * (`github.ts#pushTarget`), which git reads in the worktree only where the
    * person chose the merge. What it does with `mergeOwed`'s answer is
    * `pull-request-watch.ts#mergeTurn`'s.
