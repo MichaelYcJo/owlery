@@ -120,6 +120,8 @@ describe("what the settle does at a read of the close", () => {
 
   it("stops where the settle's pull request of the tip was closed without a merge, and opens no other (A11)", () => {
     expect(step([], pull(91, "closed"))).toEqual({ does: "say", says: settleSays.closed(91), stops: "held" });
+    // The person closed it between the list of the pull requests into the branch and the read of its own.
+    expect(step(open(91), pull(91, "closed"))).toEqual({ does: "say", says: settleSays.closed(91), stops: "held" });
   });
 
   it("starts where a move is owed and the removal removes no directory, and stops or does nothing for the tip's settle closed or merged, as for a removal (#1698's H4, S1)", () => {

@@ -54,7 +54,7 @@ Issues #996 and #2016: a work item's merge you gave Owlery could stand still for
 - A release you kept the merge of tells nothing, as before. Its row says what it waits for.
 - While work of the release is still to merge, nothing is told of its close. Each work item says its own hold.
 - Before Owlery has begun the close, or once you stopped it by closing the settle's pull request, a pull request open into the release's branch tells nothing. The release's row names it.
-- Once the close has begun, a notification can name a wait that ends by itself: over a pull request you merge just as Owlery reads the branch, or over one opened outside Owlery for a work item whose merge you gave it, until Owlery finds that pull request.
+- Once the close has begun, a notification can name a wait that ends by itself: over a pull request you merge or close just as Owlery reads the branch, or over one opened outside Owlery for a work item whose merge you gave it, until Owlery finds that pull request.
 - A stop that ended and comes back at the same commit is told once more where Owlery's background part started again in between.
 - With no window open, Owlery's background part ends about a minute after its last work, and a release that waits, such as for a check of its pull request, does not keep it. A stop that comes after that is told once you open Owlery again.
 - A stop that Owlery found right after its background part started, with no window open, or right before that part was stopped, can come with no notification. The release's row says it.

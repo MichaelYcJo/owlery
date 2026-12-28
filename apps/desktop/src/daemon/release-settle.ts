@@ -181,9 +181,11 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string; stop
  * (`version-files.ts#versionOwed`, #1698's `frame/design.md` H4). The first
  * of these that holds decides:
  *
- * - a pull request other than that open one is open into the branch, a
+ * - a pull request other than the settle's of the tip is open into the branch, a
  *   settle's of an earlier tip among them: nothing, and the close's sentence
- *   names each pull request open into the branch (A5, A13);
+ *   names each pull request open into the branch (A5, A13). The tip's own that
+ *   reads closed was closed after the pull requests into the branch were
+ *   listed, so that one is no other, and one that merged since moved the tip;
  * - `version` is a refusal: the settle stops with `settleSays.stopped`,
  *   before any settler's session and before Owlery's merge of an open pull
  *   request of the tip's settle, since no tree of the settle stands at the
@@ -212,7 +214,7 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string; stop
  * - otherwise it starts (A4, A10).
  */
 export function settleStep({ branch, openPullRequests, found, removes, kept, personMerges, owlery, judge, judged, version }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[]; kept: readonly SettleKept[]; personMerges: string | null; owlery: boolean; judge: boolean; judged: boolean; version: VersionOwed }): SettleStep {
-  const settling = found?.state === "open" ? found.number : null;
+  const settling = found !== null && found.state !== "merged" ? found.number : null;
   if (openPullRequests.some(({ number }) => number !== settling)) return { does: "nothing" };
   if (version.is === "refused") return { does: "say", says: settleSays.stopped(version.says, branch), ...(version.readFailed === true ? { readFailed: true } : { stops: "settle" }) };
   if (found?.state === "open") {
