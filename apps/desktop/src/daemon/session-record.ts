@@ -10,8 +10,10 @@
 // The daemon's chain holds the records around each session
 // (`daemon-chain-stage.ts#ChainStageSubject.runStage`). The text a put-back
 // takes out of the worktree is kept in the run folder
-// (`taken-back-copies.ts`), which no session reaches. The module runs no
-// session and no git, and it makes no commit.
+// (`taken-back-copies.ts`), which no session reaches. What the session changed
+// in a commit of its own is read against the same texts, and given back by
+// Owlery's next commit (`session-commits.ts`). The module runs no session and no
+// git, and it makes no commit.
 import { type Stats, lstatSync, readdirSync } from "node:fs";
 import { join, posix, relative } from "node:path";
 import type { ChainStageKind } from "../shared/protocol-chain";
@@ -23,6 +25,7 @@ import { INSPECTION_FILE } from "./inspection-records";
 import { ISSUE_FILE } from "./issue-record";
 import { type RecordWrite, onRecordWrite, removeRecordFile, writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
+import type { CommitEdit, HeldTexts } from "./session-commits";
 import type { LocalDecision } from "./stage-outcome";
 import { type KeptCopy, copiedFile, keepCopy, pathSaid, removeCopy } from "./taken-back-copies";
 
@@ -122,9 +125,10 @@ export interface RecordEdit {
   stands: Stands | undefined;
 }
 
-/** What a put-back did: the edits it found, the copy of the text it took out of the worktree, null where none stood or none is kept, and why Owlery's text does not stand again, null where it does. */
+/** What a put-back did: the edits it found in the worktree, what the session's own commits changed, which the stage's commit gives back (`session-commits.ts#committedEdits`), the copy of the text it took out of the worktree, null where none stood or none is kept, and why Owlery's text does not stand again, or could not be read against what the session committed, null where neither is so. */
 export interface PutBack {
   edits: RecordEdit[];
+  commits: CommitEdit[];
   copy: KeptCopy | null;
   refused: string | null;
 }
@@ -142,8 +146,11 @@ const COPY_TRIES = 5;
  * changes in the held text, as a mark on a step the session forged, or where
  * the writer gave no change, the held text stays.
  */
-export class HeldRecords {
+export class HeldRecords implements HeldTexts {
   private held: Map<string, Stands> | null = null;
+  /** What stood of each record at the session's start, null where no session started, and each text Owlery held of it since, which stay once the records are held no more. */
+  private start: Map<string, Stands> | null = null;
+  private readonly since = new Map<string, string[]>();
   private forgets: (() => void) | null = null;
 
   constructor(
@@ -154,7 +161,8 @@ export class HeldRecords {
   /** Reads what stands of each record, and holds it. It throws what refused the read. */
   hold(): void {
     this.held = recordsStanding(this.worktree, this.records);
-    this.forgets = onRecordWrite((write) => this.wrote(write));
+    this.start = new Map(this.held);
+    this.forgets = onRecordWrite((write) => this.writes(write));
   }
 
   /** Holds the records no more: a write of Owlery's from here on is told to nobody here. */
@@ -163,16 +171,43 @@ export class HeldRecords {
     this.held = this.forgets = null;
   }
 
-  private wrote({ file, stood, text, change }: RecordWrite): void {
-    const { held, records } = this;
+  /** Whether a session started and the records were held as it did. */
+  get started(): boolean {
+    return this.start !== null;
+  }
+
+  isRecord(path: string): boolean {
+    const { files, folder, less } = this.records;
+    return !less.includes(path) && (files.includes(path) || path.startsWith(`${folder}/`));
+  }
+
+  began(path: string): string | null | undefined {
+    const stood = this.start?.get(path);
+    return stood === undefined ? null : "text" in stood ? stood.text : undefined;
+  }
+
+  holds(path: string): string | null | undefined {
+    return this.since.get(path)?.at(-1) ?? this.began(path);
+  }
+
+  wrote(path: string): readonly string[] {
+    return this.since.get(path) ?? [];
+  }
+
+  private writes({ file, stood, text, change }: RecordWrite): void {
+    const { held } = this;
     const path = gitPath(relative(this.worktree, file));
-    if (held === null || records.less.includes(path) || !(records.files.includes(path) || path.startsWith(`${records.folder}/`))) return;
+    if (held === null || !this.isRecord(path)) return;
     const own = held.get(path);
     if (own !== undefined && !("text" in own)) return;
-    if ((own?.text ?? null) === stood) held.set(path, { text });
+    const holds = (next: string): void => {
+      held.set(path, { text: next });
+      this.since.set(path, [...this.wrote(path), next]);
+    };
+    if ((own?.text ?? null) === stood) holds(text);
     else if (change !== null) {
       try {
-        held.set(path, { text: change(own?.text ?? null) });
+        holds(change(own?.text ?? null));
       } catch {
         // The change finds nothing to change in the text Owlery holds, so the write was made on the session's own.
       }
@@ -210,7 +245,7 @@ export class HeldRecords {
    * person's word is written in (`daemon-word.ts#WordSubject.inWorktree`). It
    * throws nothing.
    */
-  async putBack(kept: string | null): Promise<PutBack> {
+  async putBack(kept: string | null): Promise<Omit<PutBack, "commits">> {
     let edits: RecordEdit[] = [];
     let copy: KeptCopy | null = null;
     try {
@@ -268,20 +303,50 @@ const BLOCK_SAID: Record<BlockIs, string> = { step: "step", decision: "decision"
 
 const blockSaid = ({ is, id, became }: BlockChange): string => `${BLOCK_SAID[is]}${id === null ? "" : ` ${String(id)}`} ${became}`;
 
-/** What became of one record in the worktree, by its path from the work item's directory. */
-function editSaid({ path, held, stands }: RecordEdit, directory: string): string {
-  const became = held === undefined ? "made" : stands === undefined ? "removed" : "changed";
-  const [before, after] = [held === undefined || "text" in held ? (held?.text ?? "") : null, stands === undefined || "text" in stands ? (stands?.text ?? "") : null];
-  const parts: string[] = [];
-  if (path === posix.join(directory, RECORD_FILE) && before !== null && after !== null) {
-    const { blocks, outside } = recordChange(before, after);
-    parts.push(...blocks.map(blockSaid), ...(outside ? ["text outside every block"] : []));
-  }
-  if (stands !== undefined && "unread" in stands) parts.push(stands.unread);
-  return `${pathSaid(posix.relative(directory, path))} ${became} in the worktree${parts.length === 0 ? "" : ` (${saidUpTo(parts)})`}`;
+/** What became of one record in the worktree or in the session's commits, and what more there is to say of it: the blocks of `decisions.md`, or why it does not read. */
+interface Became {
+  became: "made" | "removed" | "changed";
+  parts: string[];
 }
 
-export const RECORDS_GROUNDS = "Owlery read these records right before the stage's session started and once it had ended, and left out what its own code wrote between the two reads, a press in the window among it. The reads do not tell the session from a person who wrote by hand meanwhile, so a person who made the change makes it again.";
+/** What differs between two texts of the record of decisions: each block, and a change outside every block. */
+function blocksSaid(before: string, after: string): string[] {
+  const { blocks, outside } = recordChange(before, after);
+  return [...blocks.map(blockSaid), ...(outside ? ["text outside every block"] : [])];
+}
+
+/** What became of one record in the worktree. */
+function editBecame({ path, held, stands }: RecordEdit, directory: string): Became {
+  const [before, after] = [held === undefined || "text" in held ? (held?.text ?? "") : null, stands === undefined || "text" in stands ? (stands?.text ?? "") : null];
+  const parts = path === posix.join(directory, RECORD_FILE) && before !== null && after !== null ? blocksSaid(before, after) : [];
+  if (stands !== undefined && "unread" in stands) parts.push(stands.unread);
+  return { became: held === undefined ? "made" : stands === undefined ? "removed" : "changed", parts };
+}
+
+/** What became of one record in the session's commits. The blocks are read against the text of Owlery's that differs from the commit's in the fewest, so a word the person gave after the commit is told as no change of the session's. */
+function commitBecame({ became, texts }: CommitEdit): Became {
+  const [parts = []] = texts === null ? [] : texts.before.map((before) => blocksSaid(before ?? "", texts.after)).sort((one, other) => one.length - other.length);
+  return { became, parts };
+}
+
+const partsSaid = (parts: readonly string[]): string => (parts.length === 0 ? "" : ` (${saidUpTo(parts)})`);
+
+/** What became of each record a session left otherwise than Owlery holds it, by its path from the work item's directory, in the order of the paths: in the worktree, in a commit of the stage, or in both, said once where the two are one change. */
+function changesSaid({ edits, commits }: Pick<PutBack, "edits" | "commits">, directory: string): string[] {
+  return changedPaths({ edits, commits }).map((path) => {
+    const [edit, commit] = [edits.find((each) => each.path === path), commits.find((each) => each.path === path)];
+    const [left, committed] = [edit === undefined ? null : editBecame(edit, directory), commit === undefined ? null : commitBecame(commit)];
+    const name = pathSaid(posix.relative(directory, path));
+    if (left !== null && JSON.stringify(left) === JSON.stringify(committed)) return `${name} ${left.became} in the worktree and in a commit of the stage${partsSaid(left.parts)}`;
+    const said = [...(left === null ? [] : [`${left.became} in the worktree${partsSaid(left.parts)}`]), ...(committed === null ? [] : [`${committed.became} in a commit of the stage${partsSaid(committed.parts)}`])];
+    return `${name} ${said.join(" and ")}`;
+  });
+}
+
+/** The path of each record a session left otherwise than Owlery holds it, in the worktree or in a commit, each once and in their order. */
+export const changedPaths = ({ edits, commits }: Pick<PutBack, "edits" | "commits">): string[] => [...new Set([...edits, ...commits].map(({ path }) => path))].sort();
+
+export const RECORDS_GROUNDS = "Owlery read these records right before the stage's session started and once it had ended, in the worktree and at the branch's head, and left out what its own code wrote between the two reads, a press in the window among it. The reads do not tell the session from a person who wrote or committed by hand meanwhile, so a person who made the change makes it again.";
 export const RECORDS_HEAVY = "These records say who decided what, and a text in one that Owlery did not write would pass for a decision of Owlery's or for the person's word.";
 
 /** Where the copy of what a session left stands, by its path from the run folder: its one file, or the folder that holds each file. */
@@ -294,27 +359,33 @@ function copySaid(copy: KeptCopy, runDir: string): string {
 /**
  * The decision of the kind `local` that tells the person what a stage's
  * session left in the records and what Owlery did about it (H1): each record
- * with what became of it, in `decisions.md` each block by its kind and id and
- * a change outside every block, that Owlery put it back, and where the text
- * it took out stands, by its path from the run folder. It quotes none of that
- * text. None where the put-back found no edit.
+ * with what became of it, in the worktree, in a commit of the stage or in
+ * both, in `decisions.md` each block by its kind and id and a change outside
+ * every block, that Owlery put it back, and where the text it took out of the
+ * worktree stands, by its path from the run folder. The text of a commit is
+ * kept nowhere else, since the commit holds it. It quotes none of either
+ * text. None where the put-back found no change.
  */
-export function recordsDecision({ edits, copy }: Omit<PutBack, "refused">, directory: string, runDir: string | undefined, stage: string, by: string): LocalDecision | null {
-  if (edits.length === 0) return null;
+export function recordsDecision({ edits, commits, copy }: Omit<PutBack, "refused">, directory: string, runDir: string | undefined, stage: string, by: string): LocalDecision | null {
+  const paths = changedPaths({ edits, commits });
+  if (paths.length === 0) return null;
   const them = (count: number): string => (count === 1 ? "it" : "them");
   const unheld = edits.filter(({ held }) => held !== undefined && "unread" in held).map(({ path }) => pathSaid(posix.relative(directory, path)));
-  const back = edits.length - unheld.length;
-  const said = [stageDiffers(stage)(saidUpTo(edits.map((edit) => editSaid(edit, directory)))), `no role writes ${them(edits.length)} at that stage`];
+  const back = paths.length - unheld.length;
+  const loose = commits.flatMap(({ path, loose: stood }) => (stood ? [pathSaid(posix.relative(directory, path))] : []));
+  const said = [stageDiffers(stage)(saidUpTo(changesSaid({ edits, commits }, directory))), `no role writes ${them(paths.length)} at that stage`];
   if (back > 0) said.push(`Owlery put ${unheld.length === 0 ? them(back) : "each other one"} back`);
   if (unheld.length > 0) said.push(`Owlery could not read ${saidUpTo(unheld)} before the stage, so it leaves ${them(unheld.length)} as the stage did`);
+  if (loose.length > 0) said.push(`the change of ${saidUpTo(loose)} that stood in the worktree before the stage with no commit stands there again`);
   if (copy !== null && runDir !== undefined) said.push(copySaid(copy, runDir));
   return { kind: "local", decided: `${said.join("; ")}.`, grounds: RECORDS_GROUNDS, heavy: RECORDS_HEAVY, by };
 }
 
 /** Why a stage failed whose session left records that Owlery could not put back, or null where each stands again: which records, why, and what the person does. */
-export function notPutBackSays({ edits, copy, refused }: PutBack, directory: string, runDir: string | undefined): string | null {
+export function notPutBackSays({ edits, commits, copy, refused }: PutBack, directory: string, runDir: string | undefined): string | null {
   if (refused === null) return null;
-  const left = edits.length === 0 ? "Owlery could not read the work item's records after the session" : `the session left ${saidUpTo(edits.map((edit) => editSaid(edit, directory)))}, which no role writes at that stage, and Owlery did not put every one back`;
+  const changes = changesSaid({ edits, commits }, directory);
+  const left = changes.length === 0 ? "Owlery could not read the work item's records after the session" : `the session left ${saidUpTo(changes)}, which no role writes at that stage, and Owlery did not put every one back`;
   const kept = copy === null || runDir === undefined ? "" : `; ${copySaid(copy, runDir)}`;
   return `${left}: ${refused}${kept}. Owlery committed nothing of the stage. Put the records right before you start the chain again, since the chain then takes them as they stand`;
 }

@@ -16,7 +16,7 @@ import { writeRecord } from "../src/daemon/decision-record";
 import { withDecision, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { writeRecordFile } from "../src/daemon/record-writer";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
-import { HeldRecords, RECORDS_GROUNDS, RECORDS_HEAVY, notPutBackSays, recordsDecision, stageRecords } from "../src/daemon/session-record";
+import { HeldRecords, type PutBack, RECORDS_GROUNDS, RECORDS_HEAVY, notPutBackSays, recordsDecision, stageRecords } from "../src/daemon/session-record";
 import { takenBackFolder } from "../src/daemon/taken-back-copies";
 import { removeFolder } from "./remove-folder";
 
@@ -46,8 +46,8 @@ function held(kind: Parameters<typeof stageRecords>[2] = "round") {
   for (const [path, text] of [["routing.md", ROUTING], ["decisions.md", RECORD], ["trail/refusals.md", REFUSED]] as const) write(path, text);
   const records = new HeldRecords(worktree, stageRecords(worktree, directory, kind, 1));
   /** The put-back into the run folder, with the decision and the sentence of a stage that failed over it. */
-  const putBack = async (kept = takenBackFolder(runDir, 7)) => {
-    const back = await records.putBack(kept);
+  const putBack = async (kept = takenBackFolder(runDir, 7), commits: PutBack["commits"] = []) => {
+    const back = { ...(await records.putBack(kept)), commits };
     const told = recordsDecision(back, ITEM, kept === null ? undefined : runDir, "Review round 1", "owlery");
     return { ...back, decided: told?.decided ?? null, told, fails: notPutBackSays(back, ITEM, runDir) };
   };
@@ -271,5 +271,30 @@ describe("Owlery's own writes while the session runs (S4)", () => {
     await putBack();
     press(worktree, directory);
     expect([records.differ(), reads("decisions.md")]).toEqual([false, PRESSED]);
+  });
+});
+
+describe("the words that tell of a commit of the session's (H1)", () => {
+  const entry = { mode: "100644", blob: "0".repeat(40) };
+  /** What a commit of the session's changed of a record, as `session-commits.ts` gives it. */
+  const committed = (path: string, became: "made" | "removed" | "changed", more: Partial<PutBack["commits"][number]> = {}): PutBack["commits"][number] => ({ path: `${ITEM}/${path}`, became, texts: null, gives: { path: `${ITEM}/${path}`, entry, left: null }, loose: false, ...more });
+
+  it("name a change of the worktree and of a commit once where the two are one, and each where they are not, with no kept text for a commit's", async () => {
+    const { write, records, putBack } = held();
+    records.hold();
+    const forged = withDecision(RECORD, FORGED);
+    write("decisions.md", forged);
+    write("routing.md", "forged\n");
+    const texts = { before: [RECORD, withStepTaken(RECORD, 2)], after: forged };
+    const both = [committed("decisions.md", "changed", { texts }), committed("inspection.md", "made"), committed("routing.md", "removed")];
+    expect((await putBack(undefined, both)).decided).toBe("Review round 1 ended with `decisions.md` changed in the worktree and in a commit of the stage (decision 3 added), `inspection.md` made in a commit of the stage and `routing.md` changed in the worktree and removed in a commit of the stage since Owlery read the worktree before it; no role writes them at that stage; Owlery put them back; what stood there is kept in Owlery's run folder, at `taken-back/7/1/files`, each file at its path from the worktree's top.");
+  });
+
+  it("read the blocks against the text of Owlery's that the commit is nearest to, and say which change of the worktree's stands there again", async () => {
+    const { records, putBack } = held();
+    records.hold();
+    const texts = { before: [RECORD, withStepTaken(RECORD, 2)], after: withDecision(withStepTaken(RECORD, 2), FORGED) };
+    const { decided, copy, fails } = await putBack(undefined, [committed("decisions.md", "changed", { texts }), committed("routing.md", "changed", { loose: true })]);
+    expect([decided, copy, fails]).toEqual(["Review round 1 ended with `decisions.md` changed in a commit of the stage (decision 3 added) and `routing.md` changed in a commit of the stage since Owlery read the worktree before it; no role writes them at that stage; Owlery put them back; the change of `routing.md` that stood in the worktree before the stage with no commit stands there again.", null, null]);
   });
 });
