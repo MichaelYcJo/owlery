@@ -18,6 +18,12 @@ state: open
 
 ## Not done
 
+The first pull request holds phases 1 and 3 of `frame/plan.md`. The second holds the rest of the work and closes the issue:
+
+- Phase 2: the daemon stays for a merge given to Owlery that is on its way, and for a release that closes.
+- Phase 4: a notification where six hours end the wait of a merge.
+- Phase 5: the measurement of what a daemon that stays costs.
+
 The four cases `frame/design.md` *Cases left out* defers:
 
 - The Mac sleeps during the stay. The daemon does nothing while the Mac sleeps and reads what is due at the wake. The cell names #2006.

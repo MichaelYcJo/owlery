@@ -56,7 +56,7 @@ Each frame below was read on 2026-12-27 in its item's worktree.
 
 ## Operational impact
 
-No migration, no new dependency and no compatibility break. After the app quits, its background process can live for up to six hours where a check runs, a merge given to Owlery is on its way, a release closes or a build waits, and it reads GitHub in that time as it does with a window open. "Quit Owlery Completely…" ends it at once. This pull request does not carry the release's version move.
+No migration, no new dependency and no compatibility break. With the first pull request, which holds phases 1 and 3, the app's background process can live for up to six hours after the app quits, where a check runs, a build waits for other work or an act is under way. It reads GitHub in that time as it does with a window open. The second pull request adds a merge given to Owlery that is on its way and a release that closes. "Quit Owlery Completely…" ends the process, with a wait of up to 3 seconds for a commit or a change of a repository under way. The daemon's answer to a hello gains the optional field `changing`, which an app of an earlier build does not read and a daemon of an earlier build does not send. The first pull request does not carry the release's version move.
 
 ## Judgments of the run
 

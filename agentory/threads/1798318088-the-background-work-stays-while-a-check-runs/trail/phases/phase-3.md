@@ -24,7 +24,7 @@
 
 **Limits.**
 
-- "Restart Daemon…" and "Quit Owlery Completely…" name no act under way, and end one as before: the daemon's close waits 3 seconds for it.
+- "Restart Daemon…" and "Quit Owlery Completely…" name no act under way, and end one as before: the daemon's close waits 3 seconds for a commit or a change of a repository, and ends a call of `gh` of a press at once.
 - A daemon of a build before `changing` is replaced under an act, as before.
 - An act under way when the six hours end is cut with no telling (S10).
 - A git that starts no program, such as a read of an object, has no limit of its own. One that hangs in the queue keeps the daemon to the six hours, and then its close waits for it.
