@@ -573,14 +573,25 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     const { a, at, gh } = stood;
     baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
     lacksOne(gh, at);
+    // What the daemon finds with no window before its first whole read ended is told to nobody, so its check runs until then and the read meets no refusal.
+    gh.answer("view", viewAt(at, { statusCheckRollup: [{ __typename: "CheckRun", name: "inspection", status: "IN_PROGRESS", conclusion: null, detailsUrl: null }] }));
     gh.answer("edit", { held: true });
     const loose = join(a.worktree, "loose.txt");
     writeFileSync(loose, "a note of the person's\n");
     const folder = mkdtempSync(join(tmpdir(), "owlery-refused-start-"));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
     const program = noticeStandIn(folder);
-    const started = await stood.start({ gh: gh.gh, prPollMs: 100, prRestPollMs: 100, noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier });
-    await until(() => (program.said().flat().length > 0 ? true : undefined), "the notice of the refused start");
+    /** The notices of the refused start, beside which the end of the checks has one of its own. */
+    const calls = () => program.said().flat().filter(({ body }) => body === "Bringing the branch up to its base waits for you");
+    const started = await stood.start({ gh: gh.gh, listsWaitMs: 60_000, prPollMs: 100, prRestPollMs: 100, noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier });
+    const first = await client(started, cleanups);
+    first.send({ type: "readLists", requestId: 1 });
+    await first.message("done", (m) => m.requestId === 1);
+    const left = new Promise<void>((leaves) => first.socket.once("close", () => leaves()));
+    first.socket.close();
+    await left;
+    gh.answer("view", viewAt(at));
+    await until(() => (calls().length > 0 ? true : undefined), "the notice of the refused start");
     const c = await client(started, cleanups);
     await c.message("ready");
     const { pullRequest, state, chain } = c.workItem(a.id)!;
@@ -595,7 +606,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     gh.release("edit");
     const asked = await c.until(() => gh.calls().find(([group, call]) => group === "pr" && call === "merge"));
     expect(asked.slice(-2)).toEqual(["--match-head-commit", merged]);
-    expect(program.said().flat()).toEqual([{ title: TITLES[0], body: "Bringing the branch up to its base waits for you" }]);
+    expect(calls().map(({ title }) => title)).toEqual(TITLES);
   });
 
   it("merges nothing while a pane of the work item runs a stage, and says so on the pull request (A10)", async () => {
