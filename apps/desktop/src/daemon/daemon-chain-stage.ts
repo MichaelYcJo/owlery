@@ -55,7 +55,7 @@ import { dropsStood, endsStage, keepsStood, plantedNow, standsBefore } from "./p
 import { runFilesAfter, runFilesBefore, runFilesDecision, runFilesOfCall, withRunFiles } from "./run-files";
 import { dropRunFiles, keepRunFiles } from "./run-files-kept";
 import { type FailedLeft, SESSION_FAILED, type StepsOf, afterFailure, envDecision, failedStageCommit, questionsOwed, sessionFailure, stageChange, stageEnded, stageRank, stepsOwed } from "./stage-outcome";
-import { type NewStageQuestion, addedBlockIn, addedBlocks, readDecisionRecord } from "./decision-record-text";
+import { type NewStageQuestion, addedBlockIn, addedBlocks, readDecisionRecord, wordsAlone } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { whyNoCommit } from "./worktree-stands";
@@ -485,7 +485,8 @@ export class ChainStageSubject {
    * takes what is written with it, and where the record does not hold all of
    * it, as where a repository the stage planted holds the commit back and
    * nothing is written. Where a build owes no such decision and the worktree's record
-   * holds a change no commit holds, which a session made, its steps and questions are
+   * holds a change no commit holds that is not the person's words alone
+   * (`decision-record-text.ts#wordsAlone`), such as one a session made, its steps and questions are
    * written beside that change and nothing is committed: the next build is
    * refused over the file until the person commits it. It throws nothing.
    */
@@ -503,7 +504,7 @@ export class ChainStageSubject {
     try {
       const place = this.placeOf(item, directory);
       await this.turnOf(item)(async () => {
-        if (stage.kind === "build" && !own.marks && (await uncommittedPaths(worktree).catch((): string[] => [])).includes(record)) {
+        if (stage.kind === "build" && !own.marks && (await uncommittedPaths(worktree).catch((): string[] => [])).includes(record) && !wordsAlone(committed, repositoryFileText(join(directory, RECORD_FILE)) ?? "")) {
           writeRecordFile(worktree, join(directory, RECORD_FILE), changedRecord(directory, own.left).after);
           return;
         }

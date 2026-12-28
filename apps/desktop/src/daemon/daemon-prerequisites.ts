@@ -29,7 +29,6 @@ import { gitLimitMs } from "./bounded-git";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
 import { ChainStop } from "./chain/says";
-import { restartStopped } from "./chain-restart";
 import type { BuiltAfter } from "./chain-turn";
 import type { QueueChange } from "./change-queue";
 import { type GitHubCli, PR_REST_POLL_MS } from "./github";
@@ -71,6 +70,8 @@ export interface PrerequisitesUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** Starts a chain that rests on the hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startResting`). */
   startResting: (workItemId: number) => Promise<void>;
+  /** Stores the refusal of such a start (`daemon-chain-start.ts#ChainStartSubject.storeRefusal`). */
+  storeRefusal: (workItemId: number, start: "prerequisites", refused: unknown) => void;
   /** Arranges the watch's next turn, which reads the pull requests of the archived work items waited for (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`). */
   scheduleWatch: () => void;
   /** The daemon's keeper of the fetches of bases, through which the hold fetches a remote's base (`take-base.ts#baseHoldsRead`). */
@@ -103,6 +104,7 @@ export class PrerequisitesSubject {
   private readonly queueChange: PrerequisitesUses["queueChange"];
   private readonly chainSet: PrerequisitesUses["chainSet"];
   private readonly startResting: PrerequisitesUses["startResting"];
+  private readonly storeRefusal: PrerequisitesUses["storeRefusal"];
   private readonly scheduleWatch: PrerequisitesUses["scheduleWatch"];
   private readonly fetches: PrerequisitesUses["fetches"];
 
@@ -117,6 +119,7 @@ export class PrerequisitesSubject {
     this.queueChange = uses.queueChange;
     this.chainSet = uses.chainSet;
     this.startResting = uses.startResting;
+    this.storeRefusal = uses.storeRefusal;
     this.scheduleWatch = uses.scheduleWatch;
     this.fetches = uses.fetches;
     const { signal } = this.closing;
@@ -314,7 +317,7 @@ export class PrerequisitesSubject {
    * that passes starts the chain whether or not its branch holds the work it
    * waited for, since the run's read of the hold at the step `build` owes the
    * merge of the base where it does not (`builtAfterAt`). A start refused
-   * stores the chain as `chain-restart.ts#restartStopped` gives it. A
+   * is stored as `ChainStartSubject.storeRefusal` does, and not at all where the chain runs. A
    * work item whose worktree holds no directory that names its branch is
    * passed over. The step keeps the archived work items each chain it leaves
    * at rest waits for (`waitedFor`), and where a resting chain waits for any,
@@ -354,8 +357,7 @@ export class PrerequisitesSubject {
         try {
           await this.startResting(id);
         } catch (error) {
-          const refused = restartStopped(this.store.workItem(id)?.item.chain, "prerequisites", error, () => (this.options.now ?? Date.now)());
-          if (refused !== null) this.chainSet(id, refused);
+          this.storeRefusal(id, "prerequisites", error);
         }
       }
       if (this.waitedFor().size > 0) this.scheduleWatch();

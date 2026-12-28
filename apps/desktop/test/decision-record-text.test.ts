@@ -4,7 +4,7 @@
 // with: `decisions.md` of its directory. The cases read a record, write each
 // change of one, and write the questions a step puts into the batch.
 import { describe, expect, it } from "vitest";
-import { decisionLines, owedWords, readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
+import { decisionLines, owedWords, readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock, wordsAlone } from "../src/daemon/decision-record-text";
 import { routeRows, routeUnread } from "../src/daemon/routing-declaration";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
@@ -686,5 +686,31 @@ describe("the person's words no commit holds", () => {
     const committed = `${HEAD}${ROUTE}${LOOK}`;
     expect(owedWords(committed, withStepTaken(committed, 7))).toEqual({ reversed: [], answered: [], taken: [7] });
     expect(owedWords(withStepTaken(committed, 7), withStepTaken(committed, 7))).toEqual({ reversed: [], answered: [], taken: [] });
+  });
+
+  it("are the only change of a record that reads as the committed one with them and nothing else, one word or several in whatever order they were given, a message of several lines and line ends of CRLF among them (#2026)", () => {
+    const committed = `${HEAD}${ROUTE}Prose between two blocks.\n\n${PUSH}${SCOPE}${LOOK}`;
+    const words: ((text: string) => string)[] = [(text) => withReversal(text, 1, "No.\n\nRun the inspection alone.  "), (text) => withAnswer(text, 2, "Push, `yes`."), (text) => withStepTaken(text, 7)];
+    for (const word of words) expect(wordsAlone(committed, word(committed))).toBe(true);
+    for (const order of [words, words.toReversed()]) expect(wordsAlone(committed, order.reduce((text, word) => word(text), committed))).toBe(true);
+    const crlf = committed.replaceAll("\n", "\r\n");
+    expect(wordsAlone(crlf, words.reduce((text, word) => word(text), crlf))).toBe(true);
+  });
+
+  it("are not the only change of a record where nothing changed, where a block, a line or a state changed beside them, where a word stands on a block the committed record does not hold, or where no commit holds the record (#2026)", () => {
+    const committed = `${HEAD}${ROUTE}Prose between two blocks.\n\n${PUSH}${LOOK}`;
+    const worded = withReversal(committed, 1, "No.");
+    const beside = {
+      "nothing changed": committed,
+      "a decision was added": withDecision(worded, { kind: "default", decided: "The session's own.", grounds: "It chose." }),
+      "a question was added": withQuestion(worded, { asks: "Which base?", grounds: "None is named." }),
+      "a line of prose changed": worded.replace("Prose between", "Text between"),
+      "the grounds of the reversed decision changed": worded.replace("puts every pull request", "puts each pull request"),
+      "the reversal was written applied": withApplied(worded, 1, "0123abc"),
+      "a question was removed": worded.replace(PUSH, ""),
+      "a step came with its mark": `${worded}${TAKEN}`,
+    };
+    for (const [what, written] of Object.entries(beside)) expect(wordsAlone(committed, written), what).toBe(false);
+    expect(wordsAlone(null, worded)).toBe(false);
   });
 });

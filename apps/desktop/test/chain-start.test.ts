@@ -349,7 +349,7 @@ describe("a work item's chain", () => {
     expect(sessions[3]?.prompt).not.toContain("diff --git");
   });
 
-  it("commits no person's word by itself while the chain runs, between two stages too, and commits the work item's record of decisions with the next stage's record", async () => {
+  it("commits no person's word by itself while the chain runs and a round comes next, between two stages too, and commits the work item's record of decisions with the next stage's record", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
     const { c, d } = stood;
     const a = stood.workItems[0]!;

@@ -309,6 +309,32 @@ export function owedWords(committed: string | null, written: string): OwedWords 
   };
 }
 
+/**
+ * Whether the written text of a record is its committed text with words of
+ * the person's and nothing else: one word or more (`owedWords`), and every
+ * other byte as the commit holds it. Each word is written into the committed
+ * text again, as the act that took it writes it, and the two are compared. A
+ * text whose words another writer spelt otherwise is not the words alone, and
+ * neither is any text of a record that no commit holds. It does not say who
+ * wrote the words: a session that wrote one in the same bytes reads as the
+ * person here.
+ */
+export function wordsAlone(committed: string | null, written: string): boolean {
+  if (committed === null) return false;
+  const owed = owedWords(committed, written);
+  const { decisions, questions } = readDecisionRecord(written);
+  try {
+    let text = committed;
+    for (const { id, state } of decisions) if (owed.reversed.includes(id) && state.is === "reversed") text = withReversal(text, id, state.message);
+    for (const { id, state } of questions) if (owed.answered.includes(id) && state.is === "answered") text = withAnswer(text, id, state.answer);
+    for (const id of owed.taken) text = withStepTaken(text, id);
+    return text !== committed && text === written;
+  } catch {
+    // The committed text takes no such word: the block is not in it, or stands in a state the word does not follow.
+    return false;
+  }
+}
+
 /** The lines of the decision's block as the text holds them, its opener and its closer among them, each with its own line end. Throws where the record holds no such decision that the reader returns. */
 export function decisionLines(text: string, id: number): string {
   const block = found(text, DECISION_BLOCK, id);

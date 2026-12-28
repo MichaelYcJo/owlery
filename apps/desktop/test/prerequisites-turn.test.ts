@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChangeQueue } from "../src/daemon/change-queue";
+import { refusalStored } from "../src/daemon/chain-restart";
 import { StartWaits } from "../src/daemon/chain-start-refusal";
 import type { RecordRead } from "../src/daemon/daemon-record";
 import { PrerequisitesSubject, type PrerequisitesUses } from "../src/daemon/daemon-prerequisites";
@@ -96,6 +97,10 @@ function holding(...ids: number[]) {
         started.push(id);
         const refused = refuses.get(id);
         return refused === undefined ? Promise.resolve() : Promise.reject(refused);
+      },
+      storeRefusal: (id, start, refused) => {
+        const refusal = refusalStored(item(id).chain, start, refused, { runs: chains.has(id), closed: false }, Date.now);
+        if (refusal !== null) set(id, { chain: refusal });
       },
       scheduleWatch: () => {},
       fetches: { fetch: () => Promise.reject(new Error("no case fetches")) },
