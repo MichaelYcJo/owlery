@@ -101,7 +101,7 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
  * answers from files the case writes there. `pr view` gives the pull request
  * of the address's number, open into `release/x`, or into the base
  * `base-<number>` holds, a draft where `draft-<number>` stands, until a `pr merge` of it
- * went through, at the head of the worktree it runs in, or at the one
+ * went through, or closed where `closed-<number>` stands, at the head of the worktree it runs in, or at the one
  * `head-<number>` holds, or, while `remote` stands, at the one the remote
  * `origin` holds the worktree's branch at, its check
  * `inspection` passed, or running where `running-<number>` stands, or its
@@ -170,7 +170,7 @@ function mergeGh(base: string) {
       '    fi',
       '    if [ "$h" = 1 ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    if [ "$f" = 1 ]; then echo "HTTP 502" >&2; exit 1; fi',
-      '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; dr=false; [ ! -e "$d/draft-$n" ] || dr=true',
+      '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; [ ! -e "$d/closed-$n" ] || s=CLOSED; dr=false; [ ! -e "$d/draft-$n" ] || dr=true',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
       '    l="[{\\"__typename\\":\\"CheckRun\\",\\"name\\":\\"inspection\\",$r,\\"detailsUrl\\":null,\\"workflowName\\":\\"inspection\\"}]"; [ ! -e "$d/checks-$n" ] || l=$(cat "$d/checks-$n")',

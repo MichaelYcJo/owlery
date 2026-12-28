@@ -845,7 +845,8 @@ export class PullRequestSubject {
    * merge (`pull-request-watch.ts#owesMerge`) and `mergeRead` merges it, and
    * stores it (`storeRead`) with the commit pushed as the empty string until
    * `PullRequestFollow.follow` has written the inspection cleared at its head into the body,
-   * which it does before the merge is asked, and then with that head, or
+   * which it does before the merge is asked, or `PullRequestFollow.send` has
+   * pushed marks of steps taken with the body written for them, and then with that head, or
    * with why that write did not go where it was owed, in place of a
    * closed one the work item stored: an event for each check failed at that
    * head, each keeping what the closed one's event of the same check at the
@@ -854,8 +855,8 @@ export class PullRequestSubject {
    * not stand losing its text, and owes the comments read of it where
    * `commentsDue` owes one. The watch then
    * follows it, and its next read is
-   * due after `prPollMs` while its checks are pending or GitHub's head is not
-   * the commit pushed, and after `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
+   * due after `prPollMs` while its checks are pending, GitHub's head is not
+   * the commit pushed or this read sent marks, and after `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
    * is stored. A work item that left the look while `gh` was asked
    * (`pull-request-find.ts#lookedFor`), as one archived meanwhile, one whose chain
    * started or one that stored an open pull request meanwhile, keeps what it

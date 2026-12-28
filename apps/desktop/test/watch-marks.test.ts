@@ -363,6 +363,18 @@ describe("what moves while Owlery sends (S8 to S10)", () => {
     expect(w.gh.holds(`body-${String(w.first.id)}`)).toContain("Closes #8.");
   });
 
+  it.each(["merged", "closed"] as const)("holds nothing on a pull request that the person %s on GitHub while the push ran", async (state) => {
+    const w = await published();
+    const folder = join(w.made.base, "merge-gh");
+    // The person's act lands as the remote takes the push, so GitHub lists the pull request as open no more after it.
+    standIn(join(w.bare, "hooks", "pre-receive"), `cat > /dev/null; touch '${join(folder, `${state}-${String(w.first.id)}`)}'; echo '[]' > '${join(folder, "list")}'`);
+    w.marks(1);
+    const c = await w.window({ prPollMs: 200 });
+    await c.until(() => (c.workItem(w.first.id)?.pullRequest?.state === state ? true : undefined));
+    expect(line(w, c)).toEqual({ held: undefined, personHold: undefined, heldForPerson: undefined });
+    expect([pull(w, c).rewriteFailure, w.merges(), w.pushes().length]).toEqual([undefined, [], 1]);
+  });
+
   it("pushes no mark the branch holds no more, as after the person amended its commit", async () => {
     const w = await sending();
     write(w.first.worktree, "feature.txt", "More.\n");

@@ -201,7 +201,8 @@ export class PullRequestFollow {
    * `head`, and takes `marksUnsent` off, and so it stays while Owlery goes on trying, through a turn that
    * was not free, until a send goes or the head moves (H2). Where the push went
    * and the body's write did not, the marks stand on GitHub, and `follow` writes
-   * the body from the next read on.
+   * the body from the next read on. A pull request merged or closed by then is
+   * given as GitHub gives it, with no hold.
    */
   async send<W>({ repository, item }: Held, { read, head, directory, branch, cli, testRunner, still, inTheWay }: MarksToSend<W>): Promise<SendEnd<W>> {
     const stored = item.pullRequest;
@@ -220,6 +221,8 @@ export class PullRequestFollow {
       // What GitHub gives of the pull request now, its checks among it. Where that read fails, the next one gives it.
       const { inspected: _, ...after } = (await viewPullRequest(cli, read.url, () => Promise.resolve(testRunner)).catch(() => undefined)) ?? { inspected: false };
       if (end.is === "sent") return { sent: true, read: { ...sent, ...after, pushed: head } };
+      // One merged or closed while the push ran waits for no body and no merge of Owlery's, so nothing is said of either.
+      if ("state" in after && after.state !== "open") return { sent: true, read: { ...sent, ...after } };
       const says = rewriteFailureSays(head, { failed: end.error });
       this.follows.set(item.id, { head, at: Date.now(), says, sent: true });
       return { sent: true, read: { ...withHold(sent, { why: bodyUnwrittenSays }), ...after, rewriteFailure: says } };
