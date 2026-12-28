@@ -60,9 +60,11 @@ export function inspectorQuestion(inspection: string): InspectorQuestion | null 
   return { run: verdicts.length, question: newest.says ?? "", blobs };
 }
 
-/** Whether the inspection holds a verdict after the one that asked the question, which then no longer waits for an answer. */
-export function askedBefore(inspection: string, { run }: InspectorQuestion): boolean {
-  return readInspection(inspection).verdicts.length > run;
+/** Whether the inspection holds another verdict in the place of the one that asked the question, or one after it, so the question no longer waits for an answer. A run that comes after a refused commit takes the refused run's number, since no commit holds that run. */
+export function askedBefore(inspection: string, { run, question }: InspectorQuestion): boolean {
+  const { verdicts, refusals } = readInspection(inspection);
+  const same = verdicts[run - 1];
+  return verdicts.length > run || (refusals.length === 0 && same !== undefined && !(same.is === "undecided" && (same.says ?? "") === question));
 }
 
 /** What the step Owlery leaves over an inspector's question does, and what its grounds open with. */

@@ -42,7 +42,7 @@
 |---|---|---|---|
 | A build, a round, a fix pass, a pass on line comments, on a failed check or on a merge: a question | an `ask` block of `decisions.md`, kept in `blocks` | a step | `unruledQuestions`; `apps/desktop/test/daemon-unruled-questions.test.ts` (S17, S18) |
 | An inspection: the question of an `undecided` verdict | `inspection.md`, kept in `texts` and in no block | a step, by this fix. It was lost before | `chain/inspector-ruling.ts`; the same file (S30) |
-| An inspection past the ceiling of rulings that asks again | in no record: Owlery refuses the answer and the stage fails | as before a merge: the session's answer alone holds it. The questions before it went to the person as heavy decisions | `stage-records.ts#recordVerdict` |
+| An inspection past the ceiling of rulings that asks again | in no record: Owlery refuses the answer and the stage fails | as before a merge: the session's answer alone holds it. The orchestrator ruled on the questions before it, or carried one to the person as a heavy decision | `stage-records.ts#recordVerdict` |
 | An inspection: the reason of a `withheld` verdict | `inspection.md`, kept in `texts` | no question. *Cases left out* | none |
 | A frame: a row of `frame/questions.md` a person answers, of a work item handed over from an issue | a `question` block of the batch, kept in `blocks` | the question it was, which the person still answers in the view | `unruled-questions.ts` leaves it; `apps/desktop/test/cut-stage-files.test.ts` |
 | A frame: the same row of a work item with no issue, and a row the work or a measurement answers | `frame/questions.md`, a file of the framer's session that `paths` names | as before a merge: nobody is asked, and the default is built | `stages-before-build.ts#recordFrame` |

@@ -200,7 +200,7 @@ describe("the question of an inspector's undecided verdict", () => {
     expect(stands?.steps[1]).toMatchObject({ by: "owlery", grounds: "On the inspector's question of run 1: the inspector asked it in place of a verdict in `inspection.md`, and this record holds no ruling on it.", how: "No inspection comes after it any more, since the work has merged. Where your answer asks for a change, give it an issue or a work item of its own. Where it was answered already, as in a pane, that answer stands. Then press \"Mark taken\"." });
     expect(w.subject.owed(1, ASKED)).toBe(withStep(withUnruledSteps(ASKED, MERGED), stands!.steps[1]!));
     w.subject.drop(1);
-    writeKept(w.base, 1, keptInspection(UNDECIDED));
+    writeKept(w.base, 1, keptInspection(inspection("cleared", `undecided question: ${DOT}`)));
     expect([does(w.subject.shownWithoutFiles(w.held)), does(w.shown("", inspection("cleared")))]).toEqual([[[1, DOT_STEP, "left"]], [[1, DOT_STEP, "left"]]]);
     const archived = on({ archivedAt: 9 });
     expect(archived.shown("", UNDECIDED)?.steps[0]?.how).toBe("The chain has it decided at its next start, once the work item is out of the archive with its folder in place.");
@@ -226,6 +226,7 @@ describe("the question of an inspector's undecided verdict", () => {
   it.each<[string, string, string]>([
     ["the person took its step", withStepTaken(withUnruledSteps("", MERGED, { run: 1, question: DOT, blobs: [] }), 1), UNDECIDED],
     ["a later run of the inspection gave its verdict", "", inspection(`undecided question: ${DOT}`, "cleared")],
+    ["a run that took its number, since no commit held the refused one, gave another verdict", "", inspection("cleared")],
   ])("of a kept commit is shown no more once %s, whatever becomes of the files, and is as long as none did (S19)", (_what, record, inspected) => {
     const w = on(MERGE);
     writeKept(w.base, 1, keptInspection(UNDECIDED));
