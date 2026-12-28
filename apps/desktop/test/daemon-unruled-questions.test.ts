@@ -11,7 +11,7 @@
 // `cut-stage-files.test.ts`'s.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { UNRULED_SUBJECT } from "../src/daemon/chain/record-names";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { RECORD_FILE } from "../src/daemon/decision-record";
@@ -250,11 +250,16 @@ describe("a question of a kept commit that the person ended", () => {
   });
 
   it("is still owed where nobody ended it and a hook refused its commit: the worktree gone with it, the step is shown again and written once the worktree stands (S21, S29)", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => void said.mockRestore());
     const s = await left("merged");
     refuses(s.worktree);
     const first = await s.start();
     expect(await s.lists(first.c)).toEqual(OWED);
-    await until(() => (s.written().length === 2 ? true : undefined), "the steps in the worktree's record");
+    await until(() => said.mock.calls.find(([line]) => String(line).includes("left was written into its record after its merge and not committed")), "the refusal in the log");
+    expect(s.written()).toEqual(OWED.steps);
+    // The act looks whether the branch holds what is kept once more at its next pass.
+    expect(await s.lists(first.c)).toEqual(OWED);
     await first.d.close();
     git(s.repo, "worktree", "remove", "--force", s.worktree);
     const second = await s.start();
