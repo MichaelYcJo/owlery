@@ -484,18 +484,18 @@ export async function pathsBetween(worktree: string, from: string, to: string, p
  * The commits of the branch's own after `from` up to `to`, the oldest first,
  * that change a path outside the folder `folder`, from the worktree's top, or
  * any path where `folder` is null: a
- * merge is none of them, and with `outside`, the base's own commit, the
- * commits it holds are left out, as `pathsOfCommits` leaves them out. A
+ * merge is none of them, and with `outside`, the base's own commit or more
+ * than one commit, the commits each holds are left out, as `pathsOfCommits` leaves them out. A
  * commit whose changes lie in the folder alone is none of them, and neither
  * is one that changes no path. With `naming`, only the commits are given that
  * carry a trailer of one of its keys whose value is its `value`, as git reads
  * a trailer (`trailerValues`). It throws
  * git's words where a name names no commit.
  */
-export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string | null, naming: { keys: readonly string[]; value: string } | null = null): Promise<string[]> {
+export async function commitsOutside(worktree: string, from: string, to: string, outside: string | readonly string[] | null, folder: string | null, naming: { keys: readonly string[]; value: string } | null = null): Promise<string[]> {
   const trailers = naming === null ? "" : `%x1f%(trailers:${naming.keys.map((key) => `key=${key},`).join("")}valueonly,separator=%x1f)`;
   // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its lines would be read as commits. The pathspec of the whole tree leaves out a commit that changes no path, as the one that excludes a folder does.
-  const printed = await git(worktree, ["log", "--no-show-signature", "--full-history", "--no-merges", "--reverse", `--format=%H${trailers}`, `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), "--", folder === null ? ":(top)" : `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
+  const printed = await git(worktree, ["log", "--no-show-signature", "--full-history", "--no-merges", "--reverse", `--format=%H${trailers}`, `${from}..${to}`, ...[outside ?? []].flat().map((commit) => `^${commit}`), "--", folder === null ? ":(top)" : `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
   const commits = printed.split("\n").filter((line) => line !== "").map((line) => line.split("\x1f"));
   return commits.filter(([, ...values]) => naming === null || values.some((value) => value.trim() === naming.value)).map(([commit = ""]) => commit);
 }

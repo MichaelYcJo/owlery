@@ -40,6 +40,7 @@ import type { SettleSubject } from "./daemon-settle";
 import type { CarrySubject } from "./daemon-carry";
 import type { HeldTold } from "./held-told";
 import type { LateReversalsSubject } from "./late-reversals";
+import type { SinceMergeSubject } from "./since-merge";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { PublishDraftSubject } from "./daemon-publish-draft";
@@ -159,6 +160,8 @@ export interface DaemonParts {
   settle: SettleSubject;
   /** The late reversals: the decisions that stand `reversed` in a merged work item's record as the daemon last read it, and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
   lateReversals: LateReversalsSubject;
+  /** How many commits of a merged work item's branch neither its pull request nor the base holds, or that the clone cannot tell (`since-merge.ts`). */
+  sinceMerge: SinceMergeSubject;
   /** The carry of a reversed decision to an issue: its draft, and at a person's press the issue and the commit that writes the decision `carried`, in the main checkout or in a merged work item's worktree. */
   carry: CarrySubject;
   /** The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for. */
