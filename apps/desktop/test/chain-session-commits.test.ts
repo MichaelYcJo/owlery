@@ -19,7 +19,7 @@ import { RECORDS_GROUNDS } from "../src/daemon/session-record";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { type CrafterWork, REVIEW_ALONE, type Roles, builds, clean, closeFinding, commitFixPass, crafterRouting, fixes, framedForBuild, noted, phaseRecord, planOf, roles, roundRecord } from "./chain-roles";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
-import { CUTS, type Cut, DECISIONS, ROUND, cutStages, ended, keptAt, readsHead, recorded, under } from "./cut-stages";
+import { CUTS, type Cut, DECISIONS, ROUND, cutStages, ended, keepsNoCommit, keptAt, readsHead, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
 import { until } from "./waits";
 
@@ -138,6 +138,15 @@ describe("a record that a pass's own session committed (#2037)", () => {
     await starts();
     await ended(c);
     expect([told(worktree), readsHead(worktree, DECISIONS, under(worktree, PASS)[0])]).toEqual([[], withStepTaken(withStepTaken(two, 2), 3)]);
+  });
+
+  it("is given back by the commit of the failed stage where git refused the pass's own commit and the daemon could keep none of it", async () => {
+    const { c, worktree, runDir, starts } = await upTo(passes((cwd, prompt) => (commits(cwd, { [INSPECTION]: "Verdict: cleared\n" }), fixes(cwd, prompt))), { before: withRecords });
+    keepsNoCommit(runDir);
+    refuseOnce(worktree, PASS);
+    await starts();
+    expect((await c.chain(1, "stopped")).says).toContain("the hook refuses");
+    expect([stands(worktree, INSPECTION), under(worktree, FAILED_STAGE_SUBJECT).length, told(worktree).length]).toEqual([false, 1, 1]);
   });
 
   it.each([["the usage limit ended", false], ["the usage limit ended, whose commit git refused once", true]])("is given back by the commit of the failed stage where %s, before the chain reads the head again (S15)", async (_how, refused) => {
