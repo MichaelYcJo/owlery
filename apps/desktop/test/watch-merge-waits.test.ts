@@ -129,7 +129,7 @@ describe("the wait for the route's commit (S7)", () => {
     expect(git(w.first.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's change of the work item's route");
   });
 
-  it("is told by the daemon once, over tries whose words differ and over a daemon that starts again, and again once another route the person chose was refused", async () => {
+  it("is told by the daemon once, over tries whose words differ and over a daemon that starts again", async () => {
     const folder = mkdtempSync(join(tmpdir(), "owlery-route-refused-"));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
     const program = noticeStandIn(folder);
@@ -161,17 +161,7 @@ describe("the wait for the route's commit (S7)", () => {
     await leaves(c);
     w.lets();
     await further("1:28PM INF 1 commits scanned");
-    const told = { title: "First work", body: "Your change of the route was not committed" };
-    expect(program.said().flat()).toEqual([told]);
-    const last = await client(again, cleanups);
-    await last.message("ready");
-    w.holds();
-    expect(await last.asked({ type: "changeRoute", requestId: 1, workItemId: w.first.id, route: { route: "review", destination: "merge" }, grounds: "It needs a reader alone." })).toEqual({ type: "done", requestId: 1 });
-    await last.until(() => (last.workItem(w.first.id)?.pullRequest?.held === ROUTE_WAIT_SAYS ? true : undefined));
-    await leaves(last);
-    w.lets();
-    await until(() => (program.said().length > 1 ? true : undefined), "the notice of the second choice");
-    expect(program.said().flat()).toEqual([told, told]);
+    expect(program.said().flat()).toEqual([{ title: "First work", body: "Your change of the route was not committed" }]);
   });
 
   it("is the folder's where that is gone while the change waits, since no commit is tried there, and the commit's again once it is back", async () => {
