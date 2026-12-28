@@ -1,5 +1,6 @@
 // The dialog that carries a reversed decision to an issue (#139,
-// `frame/design.md` A1 to A4 and A8), opened by "Carry to an issue…" of a row
+// `frame/design.md` A1 to A4 and A8), or another row that keeps a directory at
+// a settle (#2023, S13 to S16), opened by "Carry to an issue…" of a row
 // of the dialog of a repository's settle (./settle), which it takes the place
 // of, and which stands again once this one closes, or of a decision's row in a
 // work item's view (./work-item-view, #1842), over which it stands. Opened from
@@ -7,21 +8,21 @@
 // work item's worktree. At its opening it asks the
 // daemon for the draft (`draftCarry`), which writes nothing, and a press of
 // its main button sends the carry (`carryDecision`) with the commit the draft
-// was read at and the repository it named. A `carried` whose commit was made
+// was read at, for a row the branch too, and the repository it named. A `carried` whose commit was made
 // closes it, and the dialog of the settle, or the status line over the view,
-// says which issue holds the decision.
+// says which issue holds what was carried.
 // A refusal, and an issue that stands with no commit, leave it open with the
 // person's texts as they were.
 //
 // An opened issue cannot be taken back, so the window sends one carry of a
-// decision at a time, and only the button sends it: Return in "Title" goes to
+// decision or a row at a time, and only the button sends it: Return in "Title" goes to
 // "Body", and Return in the field of an issue that exists presses the button
 // where that field holds a number. A dialog closed while its carry waits lets
 // the carry go on. Opened again it shows the texts that were sent, and an
 // answer that finds it closed is said by the dialog of the settle or by the
-// status line. What the person typed for a decision is kept past a close,
+// status line. What the person typed is kept past a close,
 // since the daemon asks for the dialog to be opened again where the checkout
-// moved. A refusal that says GitHub holds an issue of the decision, or may, is
+// moved. A refusal that says GitHub holds an issue of it, or may, is
 // kept beside it and said at each opening, so the next press is made by a
 // person who read it.
 //
@@ -32,7 +33,7 @@ import type { Carried } from "../shared/protocol-carry";
 import { type Asking, opened, repositoryOf } from "./dialog";
 import type { DrawHold } from "./press";
 import { byId, held, request, send } from "./shared";
-import { type CarryDrafted, type CarryState, type CarryTarget, type CarryWords, carriedSays, carryDialog, carryTo, fieldsOf, ISSUE_ASKS, ISSUE_SAYS, type KeptCarry, NEXT_PRESS_SAYS, notCarriedSays, unwrittenSays } from "./view/carry";
+import { type CarryDrafted, type CarryState, type CarryTarget, type CarryWords, carriedSays, carryDialog, carryName, carryTo, fieldsOf, ISSUE_ASKS, ISSUE_SAYS, type KeptCarry, NEXT_PRESS_SAYS, notCarriedSays, unwrittenSays } from "./view/carry";
 
 /** What the dialog hands to the place it was opened from, the dialog of the settle or a work item's view, which the target's `workItemId` tells apart. */
 export interface CarryEnds {
@@ -51,7 +52,7 @@ const issueField = byId<HTMLInputElement>("carry-issue");
 /** What the dialog holds while it is open, whether its fields are still to take the texts it holds, and the sentence of its carry once made, which closes it. */
 let state: (CarryState & { fills: boolean; made: string | null }) | null = null;
 let draftRequest: number | undefined;
-/** What the person typed for each decision, with the draft it started from, by `keyOf`. */
+/** What the person typed for each decision and row, with the draft it started from, by `keyOf`. */
 const kept = new Map<string, KeptCarry>();
 /** The carries that wait for their answers, by their requests. */
 const sent = new Map<number, { target: CarryTarget; opens: boolean }>();
@@ -61,9 +62,9 @@ let onButton = false;
 let hold: DrawHold;
 let ends: CarryEnds;
 
-const keyOf = ({ repositoryId, workItemId, directory, decision }: CarryTarget): string => JSON.stringify([repositoryId, workItemId ?? null, directory, decision]);
-/** What both of the dialog's messages name the decision by. A carry in the main checkout names no work item. */
-const named = ({ repositoryId, workItemId, directory, decision }: CarryTarget) => ({ id: repositoryId, ...(workItemId === undefined ? {} : { workItemId }), directory, decision });
+const keyOf = (target: CarryTarget): string => JSON.stringify([target.repositoryId, target.workItemId ?? null, target.directory, carryName(target)]);
+/** What both of the dialog's messages name what is carried by. A carry in the main checkout names no work item. */
+const named = ({ repositoryId, workItemId, directory, decision, row }: CarryTarget) => ({ id: repositoryId, ...(workItemId === undefined ? {} : { workItemId }), directory, ...(row === undefined ? { decision } : { row }) });
 /** Whether the window's lists still hold the repository and, where the carry is made in its worktree, the work item. */
 const listed = ({ repositoryId, workItemId }: CarryTarget): boolean => repositoryOf(repositoryId) !== undefined && (workItemId === undefined || held.workItems.some((item) => item.id === workItemId));
 const isSent = (target: CarryTarget): boolean => [...sent.values()].some((carry) => keyOf(carry.target) === keyOf(target));
@@ -122,7 +123,7 @@ export function showCarry(): void {
   }
 }
 
-/** Opens the dialog on a decision, where no other dialog or menu is open, with the keyboard on "Cancel", which writes nothing, and asks the daemon for the draft. Where a carry of the decision waits for its answer, the dialog shows what was sent and asks nothing. */
+/** Opens the dialog on a decision or a row, where no other dialog or menu is open, with the keyboard on "Cancel", which writes nothing, and asks the daemon for the draft. Where a carry of the same waits for its answer, the dialog shows what was sent and asks nothing. */
 export function openCarry(target: CarryTarget): void {
   if (!opened(CARRY)) return;
   const held = kept.get(keyOf(target));
@@ -137,7 +138,7 @@ export function openCarry(target: CarryTarget): void {
   byId("carry-cancel").focus();
 }
 
-/** Takes the daemon's answer to the ask for the draft, the draft or its refusal, and answers whether it was the dialog's. The fields take the draft, or what the person typed for the decision before. */
+/** Takes the daemon's answer to the ask for the draft, the draft or its refusal, and answers whether it was the dialog's. The fields take the draft, or what the person typed for it before. */
 export function takeCarryDraft(requestId: number, drafted: CarryDrafted): boolean {
   if (requestId !== draftRequest) return false;
   draftRequest = undefined;
@@ -154,7 +155,7 @@ export function takeCarryDraft(requestId: number, drafted: CarryDrafted): boolea
   return true;
 }
 
-/** The dialog, where it is open on the decision. */
+/** The dialog, where it is open on the target. */
 const openOn = (target: CarryTarget): NonNullable<typeof state> | null => (state !== null && keyOf(state.target) === keyOf(target) ? state : null);
 
 /** Takes the daemon's `carried`, where it answers a carry of this window. */
@@ -189,7 +190,7 @@ export function takeCarried(message: Carried): void {
   hold.draw(showCarry);
 }
 
-/** Takes the daemon's refusal of a carry, which the dialog shows with the person's texts kept, and shows again at each opening where `mayStand` says that GitHub holds an issue of the decision, or may, and answers whether it was one of this window's. */
+/** Takes the daemon's refusal of a carry, which the dialog shows with the person's texts kept, and shows again at each opening where `mayStand` says that GitHub holds an issue of it, or may, and answers whether it was one of this window's. */
 export function takeCarryRefusal(requestId: number, said: string, mayStand: boolean): boolean {
   const carry = sent.get(requestId);
   if (carry === undefined) return false;
@@ -215,7 +216,7 @@ function carry(): void {
   sent.set(requestId, { target, opens: "title" in to });
   onButton = document.activeElement === CARRY.button;
   Object.assign(state, { carrying: true, refused: "" });
-  send({ type: "carryDecision", requestId, ...named(target), commit: drafted.commit, repository: drafted.repository, to });
+  send({ type: "carryDecision", requestId, ...named(target), commit: drafted.commit, ...(target.row === undefined ? {} : { branch: drafted.branch }), repository: drafted.repository, to });
   showCarry();
 }
 

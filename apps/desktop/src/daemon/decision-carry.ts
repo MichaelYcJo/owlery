@@ -25,12 +25,6 @@ export function carrySubject(issue: number): string {
 
 /** The sentence a carry is refused with where the checkout moved since its draft was read. */
 export const CARRY_MOVED_SAYS = "The checkout no longer stands at the commit this draft was read at. Open this again to read the decision again.";
-/** Why a carry's state was not written where git made no commit of it. */
-export const NOT_COMMITTED_SAYS = "Git made no commit of the record's change, so Owlery put the record back.";
-
-/** Why nothing can be carried where git knows no name or no email to commit with. */
-export const NO_IDENTITY_SAYS = "Git knows no name and email of yours to commit with in this checkout. Set `user.name` and `user.email` with `git config`, and open this again.";
-
 /** Why nothing can be carried in a work item's worktree while its record holds a word of the person's that no commit holds: Owlery commits that word itself (`daemon-word.ts#WordSubject.commitOwed`), so the person is asked for no commit. */
 export const WORD_OWED_SAYS = "The work item's record holds a word of yours that is not committed yet, and Owlery carries the decision as a commit holds it. Owlery commits the word itself, once no session of the work item, and no agent it started, is working and its commit is not refused. Open this again then.";
 
@@ -51,11 +45,11 @@ export function whyNotThis(path: string, differs: boolean, decision: Pick<Decisi
   return `Decision ${String(decision.id)} of ${path} is ${stands}, and only a reversed decision is carried to an issue.`;
 }
 
-/** How many characters of the reversal a drafted title holds. GitHub takes 256 in a title, and a code span of 60 backticks is 183. */
-const TITLE_CHARS = 60;
+/** How many characters of the record's text a drafted title holds, the reversal's or a row's (`kept-row-draft.ts`). GitHub takes 256 in a title, and a code span of 60 backticks is 183. */
+export const TITLE_CHARS = 60;
 
 /** The text cut to that many characters, the last of them `…` where any was cut. */
-function cutTo(text: string, most: number): string {
+export function cutTo(text: string, most: number): string {
   const characters = [...text];
   return characters.length <= most ? text : `${characters.slice(0, most - 1).join("")}…`;
 }

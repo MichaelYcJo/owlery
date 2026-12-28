@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chainStoppedSays } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
+import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { copyText } from "../src/daemon/copy-source";
 import { SKELETONS } from "../src/shared/protocol-skeletons";
@@ -107,7 +108,8 @@ export const WAITED_ISSUES = [51, 52] as const;
  * (`ALONE`).
  * The twelfth is the one whose pull request merged before the app started
  * (`MERGED`) and whose branch goes on by one commit of code, so its view
- * offers "Archive" and counts that commit.
+ * offers "Archive", counts that commit, and says of its step left that no
+ * settle reads a mark made there.
  * The thirteenth is the one whose chain rests on the usage limit (`HELD`).
  * The fourteenth is the one whose chain stopped where its pull request stage
  * failed at a cleared head (`RETRYABLE`).
@@ -395,6 +397,8 @@ export const MERGED_RECORDS = "1795396363-show-the-exports-progress";
 /** The decision its record held at the merge, and the person's reversal, which a commit after the merge holds, so its row in the view "merged" says that no settle reads it and offers its carry to an issue (#1842). */
 export const MERGED_DECISION = { kind: "scope", decided: "The progress counts the rows written, and no percentage.", grounds: "The issue names the rows alone.", by: "crafter" } as const;
 export const MERGED_REVERSAL = "Show the percentage too: a year's export runs for minutes.";
+/** The step its record held at the merge, which files an issue and is left, so the view "merged" says under its "Mark taken" that no settle reads that mark (#2023). */
+export const MERGED_STEP = { does: `${FILES_OUTSIDE_OPENS}The exported file keeps its old name after a rename.`, how: "Rename an export, then export it again.", grounds: "Owlery sorted it to an issue.", by: "proofer" } as const;
 export const MERGED_PULL_REQUEST_NUMBER = 13;
 export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/13";
 /** The pull request the run stores as merged under the hotfix exception before the app started, kept with the repository after its work item went (H5 of #67), so the repository counts one such merge: its branch, its number and its address. */

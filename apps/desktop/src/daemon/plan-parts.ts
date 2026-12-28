@@ -20,9 +20,14 @@
 // a date that opens with its day, reads as one too. A plan with no such
 // table, or whose Status cells are all empty, names no part.
 //
+// A person can carry the plan's open phases to an issue at a settle (issue
+// #2023), and `withPhasesDeferred` then writes that issue into the Status cell
+// of each phase this reader names, so the reader names none of them after it.
+//
 // It reads no file and no git, so a test and the daemon read alike.
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
 import { type MemoRow, readClosingMemo } from "./closing-memo";
+import { LINES_WITH_ENDS } from "./decision-record-text";
 import { gfmLines, stripped, walk } from "./markdown-walk";
 import { answererOpening } from "./memo-openings";
 import { DELIMITER, PHASES_HEADING, SECTION_END, cellsOf } from "./plan-record";
@@ -30,10 +35,21 @@ import { DELIMITER, PHASES_HEADING, SECTION_END, cellsOf } from "./plan-record";
 /** The file of a work item's directory that holds its plan. */
 export const PLAN_PATH = `${FRAME_FOLDER}/${PLAN_FILE}`;
 
+/** A Status cell that closes its phase. */
+const CLOSES = /(?<![\w-])(?!20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b)[0-9a-f]{7,64}(?![\w-])|\bdeferred #\d+\b|^done\b/iu;
+
+/** A row of a phase as the plan holds it: its Phase cell, its Status cell's text, empty where the row ends before the cell, the index of its line and of its table's head, the bounds of its Status cell in the line, or null where the row ends before it, and how many cells the row lacks before that cell. */
+interface PhaseRow {
+  name: string;
+  status: string;
+  line: number;
+  head: number;
+  cell: { start: number; end: number } | null;
+  lacks: number;
+}
+
 /**
- * The open phases of a plan that leaves a part of the work item open, each as
- * its Phase cell names it, in the order of the rows; none where no phase is
- * open or every Status cell is empty. The phases are the rows of each table under a
+ * The rows of the plan's phases, in their order: those of each table under a
  * `## Phases` heading whose head holds a `Phase` and a `Status` cell, but for
  * a row whose Phase cell is empty; a table inside a fence or a comment is
  * none. A row with fewer cells than the head has an empty Status cell, as
@@ -41,12 +57,11 @@ export const PLAN_PATH = `${FRAME_FOLDER}/${PLAN_FILE}`;
  * cells than the head, and its Status cell is then counted from the row's
  * end, where whoever closed the phase wrote it.
  */
-export function openPhases(plan: string): string[] {
-  const closes = /(?<![\w-])(?!20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b)[0-9a-f]{7,64}(?![\w-])|\bdeferred #\d+\b|^done\b/iu;
+function phaseRows(plan: string): PhaseRow[] {
   const lines = gfmLines(plan);
   const { kinds } = walk(lines);
   const live = (index: number): string => (kinds[index] === "live" ? stripped(lines[index] ?? "") : "");
-  const phases: { name: string; status: string }[] = [];
+  const phases: PhaseRow[] = [];
   let under = false;
   for (let at = 0; at < lines.length; at += 1) {
     if (SECTION_END.test(live(at))) under = PHASES_HEADING.test(live(at));
@@ -58,12 +73,59 @@ export function openPhases(plan: string): string[] {
     const top = at;
     while (live(at + 1).startsWith("|")) {
       at += 1;
-      const cells = cellsOf(live(at)).map(({ text }) => text);
-      const name = cells[phase] ?? "";
-      if (read && at > top + 1 && name !== "") phases.push({ name, status: cells[status + Math.max(0, cells.length - head.length)] ?? "" });
+      const cells = cellsOf(live(at));
+      const name = cells[phase]?.text ?? "";
+      if (!read || at <= top + 1 || name === "") continue;
+      const place = status + Math.max(0, cells.length - head.length);
+      const cell = cells[place];
+      // The cells are counted in the line without the white space at its ends.
+      const indent = (lines[at] ?? "").indexOf(live(at));
+      phases.push({ name, status: cell?.text ?? "", line: at, head: top, cell: cell === undefined ? null : { start: cell.start + indent, end: cell.end + indent }, lacks: Math.max(0, place - cells.length) });
     }
   }
-  return phases.some(({ status }) => status !== "") ? phases.filter(({ status }) => !closes.test(status)).map(({ name }) => name) : [];
+  return phases;
+}
+
+/** The rows of the open phases of a plan that leaves a part of the work item open: none where no phase is open or every Status cell is empty. */
+function openRows(plan: string): PhaseRow[] {
+  const phases = phaseRows(plan);
+  return phases.some(({ status }) => status !== "") ? phases.filter(({ status }) => !CLOSES.test(status)) : [];
+}
+
+/** The open phases of a plan that leaves a part of the work item open, each as its Phase cell names it, in the order of the rows (`openRows`). */
+export function openPhases(plan: string): string[] {
+  return openRows(plan).map(({ name }) => name);
+}
+
+/** The lines of the open phases' rows as the plan holds them, each table's under its head and its delimiter row, with a line end after each. */
+export function openPhaseLines(plan: string): string {
+  const lines = gfmLines(plan);
+  const rows = openRows(plan);
+  return [...new Set(rows.map(({ head }) => head))].flatMap((head) => [head, head + 1, ...rows.filter((row) => row.head === head).map(({ line }) => line)]).map((index) => `${lines[index] ?? ""}\n`).join("");
+}
+
+/**
+ * The plan with the Status cell of each open phase (`openRows`) written
+ * `deferred #<issue>` in the place of what it held, and every other cell,
+ * line and line end as it stood. A row that ends before that cell gains the
+ * cells up to it, and one with no pipe at its end keeps none. It throws where
+ * the plan names no open phase.
+ */
+export function withPhasesDeferred(plan: string, issue: number): string {
+  const rows = new Map(openRows(plan).map((row) => [row.line, row]));
+  if (rows.size === 0) throw new Error("the plan names no phase still to merge");
+  const written = ` deferred #${String(issue)} `;
+  return (plan.match(LINES_WITH_ENDS) ?? [])
+    .map((whole, index) => {
+      const row = rows.get(index);
+      if (row === undefined) return whole;
+      const line = whole.replace(/[\r\n]+$/u, "");
+      const end = whole.slice(line.length);
+      if (row.cell !== null) return `${line.slice(0, row.cell.start)}${written}${line.slice(row.cell.end)}${end}`;
+      const cells = line.replace(/[ \t]+$/u, "");
+      return `${cells}${/(?<!\\)\|$/u.test(cells) ? "" : " |"}${"  |".repeat(row.lacks)}${written}|${end}`;
+    })
+    .join("");
 }
 
 /** Why the plan keeps its work item's directory, as one sentence with no stop at its end, or null where it names no part still to merge: the open phases, the plan's file, and what a person writes there for the directory to go. */

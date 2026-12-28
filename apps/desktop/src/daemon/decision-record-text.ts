@@ -337,8 +337,17 @@ export function wordsAlone(committed: string | null, written: string): boolean {
 
 /** The lines of the decision's block as the text holds them, its opener and its closer among them, each with its own line end. Throws where the record holds no such decision that the reader returns. */
 export function decisionLines(text: string, id: number): string {
-  const block = found(text, DECISION_BLOCK, id);
-  return (text.match(LINES_WITH_ENDS) ?? []).slice(block.line - 1, block.end).join("");
+  return linesOf(text, found(text, DECISION_BLOCK, id));
+}
+
+/** The lines of the block of an open question, or of a stage's, as `decisionLines` gives a decision's. */
+export function questionLines(text: string, { is, id }: { is: "question" | "ask"; id: number }): string {
+  return linesOf(text, found(text, is === "ask" ? STAGE_QUESTION_BLOCK : QUESTION_BLOCK, id));
+}
+
+/** The lines of that block as the text holds them, its opener and its closer among them, each with its own line end. */
+export function linesOf(text: string, { line, end }: Pick<Block, "line" | "end">): string {
+  return (text.match(LINES_WITH_ENDS) ?? []).slice(line - 1, end).join("");
 }
 
 // ---------------------------------------------------------------------------
@@ -413,7 +422,7 @@ function pairsOf(block: Block): [string, string][] {
 }
 
 /** The block's lines as pairs, in the file's order, with the `state:` line replaced by the new state and the lines given placed directly after it. */
-function moved(block: Block, state: string, after: [string, string][] = []): [string, string][] {
+export function moved(block: Block, state: string, after: [string, string][] = []): [string, string][] {
   return pairsOf(block).flatMap(([key, value]): [string, string][] => (key === "state:" ? [[key, state], ...after] : [[key, value]]));
 }
 
@@ -522,6 +531,18 @@ export function withAnswer(text: string, id: number, answer: string): string {
   const block = found(text, QUESTION_BLOCK, id);
   if (questionOf(block).state.is !== "open") throw new Error(`question ${id} is answered, and only an open question is answered`);
   return rewritten(text, block, moved(block, "answered", [["answer:", oneLine(answer)]]));
+}
+
+/** The text with a new question at its end that stands `answered` as it is written, with the person's answer: the ruling a person gives a stage's question at a settle, whose grounds name that question (`chain/stage-rulings.ts`). */
+export function withAnsweredQuestion(text: string, question: Pick<NewQuestion, "asks" | "grounds">, answer: string): string {
+  const id = nextId(text);
+  return appended(text, id, [
+    ["question:", `${id}`],
+    ["asks:", oneLine(question.asks)],
+    ["grounds:", oneLine(question.grounds)],
+    ["state:", "answered"],
+    ["answer:", oneLine(answer)],
+  ]);
 }
 
 /** The pairs of the block of a question a stage asked. */
