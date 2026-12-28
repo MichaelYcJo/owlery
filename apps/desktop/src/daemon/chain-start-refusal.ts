@@ -107,7 +107,7 @@ export interface RefusedItem {
   baseBranch: string | null;
   route: Pick<StoredRoute, "route"> | null;
   pullRequest: { number: number; state: string } | null;
-  chain: { stages: readonly Pick<ChainStage, "kind" | "state" | "round" | "failure" | "reached">[] } | null;
+  chain: { stages: readonly Pick<ChainStage, "kind" | "state" | "round" | "failure" | "reached" | "recordsLeft">[] } | null;
 }
 
 /** A work item with its repository, as the refusal of its chain's start reads it. */

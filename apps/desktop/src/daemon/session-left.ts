@@ -32,7 +32,7 @@ interface LeftItem {
 }
 
 /** Whether the chain's next start still has the records to look at, as its newest stage left them. A merged pull request ends it: no start of the chain follows one, and no settle of the records reads the worktree. */
-export function recordsLeft({ chain, pullRequest }: Pick<LeftItem, "chain" | "pullRequest">): boolean {
+export function recordsLeft({ chain, pullRequest }: Pick<LeftItem, "pullRequest"> & { chain?: { stages: readonly Pick<ChainStage, "recordsLeft">[] } | null }): boolean {
   return chain?.stages.at(-1)?.recordsLeft === true && pullRequest?.state !== "merged";
 }
 
