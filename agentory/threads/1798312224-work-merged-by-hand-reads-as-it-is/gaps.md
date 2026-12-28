@@ -14,14 +14,16 @@ closure: ran `node real-path.mjs` at `4e45da7eb2d3518350b7c72137d6644e194e9b10`:
 unverified: 2
 item: Phase 1: the suite, the repository-wide lint, and the files that read a path the phase changed and that trail/phases/phase-1.md does not name as run
 answerer: the broad run: the orchestrator's broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `8f5c0256bd959332daeaa5865dd7c7014699eade`: exit 0, the typecheck and every test file, but the 18 `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ```aicd
 unverified: 3
 item: Phase 2: the suite, the repository-wide lint, and the daemon and pty files that read a path the phase changed and that trail/phases/phase-2.md does not name as run
 answerer: the broad run: the orchestrator's broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `8f5c0256bd959332daeaa5865dd7c7014699eade`: exit 0, the typecheck and every test file, but the 18 `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ## Not done
