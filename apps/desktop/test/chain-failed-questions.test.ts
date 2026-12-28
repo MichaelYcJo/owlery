@@ -149,7 +149,7 @@ describe("the questions of a stage that failed (#2009)", () => {
         expect(await c.startChain(1)).toBe("done");
       } else from += 1;
       // The person's commit of the record refuses no later build of the phase (#2037).
-      expect((await next(c, from)).slice(0, 2)).toEqual(["ruling finished", `${cut.is} finished`]);
+      expect((await next(c, from)).slice(0, 2)).toEqual(["ruling finished", cut.is === "build" ? "build finished" : "round finished"]);
       expect([asked(worktree), ruled(worktree), status(worktree)]).toEqual([[STORE], ["1"], []]);
     }
   });
