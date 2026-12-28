@@ -34,7 +34,9 @@
 // runs, and in which submodule the repository's configuration has it pass over
 // changed files (`submodule-loose.ts`). So is a setting under which what git
 // prints stays true in another shape: the algorithm of a diff, the length of a
-// short hash, the limit of renames, and a file declared binary.
+// short hash, the limit of renames, a file declared binary or larger than the
+// size git reads as text, a path quoted in a text, and an empty line of
+// context without its space, which `diff-text.ts` reads as one with it.
 //
 // The rule stands here alone in the daemon. The starts of git that apply it
 // are `bounded-git.ts#start`, `release-close-github.ts#releaseGit`,
