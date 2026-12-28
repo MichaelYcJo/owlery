@@ -1,4 +1,6 @@
-# Changelog: Owlery reads your commits and changes the same way whatever your git is set to show
+# Changelog: Owlery reads your commits and changes the same way whatever your git is set to show, and signs a release's settle where your git signs commits
+
+Issues #583 and #2065.
 
 Issue #583: Owlery read git's output with your own git settings in force, and a setting that changes how git shows a commit or a change could make it read wrongly. With `log.showSignature` on and signed commits, git prints its check of the signature before each commit. Work that a branch had taken from another work item could then go unnamed. A pull request of a work item with no title takes its title from the first commit, and it could get git's words about the signature instead. With `diff.external` set, the first review round was given that program's output in place of git's diff.
 
@@ -14,4 +16,11 @@ Issue #583: Owlery read git's output with your own git settings in force, and a 
 
 **When this starts.** Owlery itself does it from this release on. The check on GitHub is a copy that each repository fetches at the release its workflow file names, and updating the app does not move it. Where that release is older than the app, the repository's row in the sidebar holds a button "Check" with the older version. It opens the commit that moves the check, and you confirm it. Until then the check does not ask for the round of a file moved in a merge. After it, a ready pull request that owes such a round and has none fails the check, also where it passed before.
 
-**What does not change yet.** Where your git signs commits, the commits of the settle that Owlery makes by itself for a release are still unsigned. Signing them comes with #2065.
+**Where your git signs commits, the commits Owlery makes to settle a release are signed too.** This is issue #2065. With "Settle a release once its work has merged" on, Owlery settles a release by itself: it removes the finished work records, and before that a session may write the release's rules into your documents. Each is a commit Owlery makes and pushes. Both were unsigned whatever your git was set to, and a branch that requires signed commits refuses unsigned ones. Now both are signed where `commit.gpgsign` is on for the repository. Where it is off, nothing changes.
+
+- **Where git cannot sign them, Owlery pushes nothing and says why.** The release's row in the dialog "Open a release" shows every line git and your signing program printed. Put right what git names, such as a locked or missing key, or turn `commit.gpgsign` off for that repository.
+- **Owlery then goes on by itself.** Your signing program may ask you each time, so Owlery does not start it at every read of the release. It tries again after about a minute, then waits twice as long after each further failure, up to an hour. Once you turn the setting off, it goes on at its next read, with no signature. What the session wrote is kept while Owlery's background process runs and the release's branch does not move, and no second session starts for it.
+- **A signature may take five minutes.** Owlery ends one that takes longer and counts it as failed. Until it ends, Owlery does not go on with the close of another release.
+- **A settle that already stands on the remote unsigned stays so.** Owlery takes it as it is and signs nothing on it.
+
+**A release's tag whose signature fails says so in the same way.** Where you gave Owlery the merge and the tag of a release, and `tag.gpgSign` is on, git already signed the tag. Where it could not, the row showed only the first line git printed, the signature had one minute, and Owlery started your signing program again at each read. Now the row shows every line, the signature has five minutes, and the waits are those of the settle. Turn `tag.gpgSign` off for the repository, or push the tag on the merge commit yourself, and the release closes at Owlery's next read.
