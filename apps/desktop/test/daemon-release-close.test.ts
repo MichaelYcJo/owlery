@@ -33,6 +33,7 @@ import { type ListedRelease, type Release, releaseMergeWords } from "../src/shar
 import { MARKER } from "../src/shared/protocol-repository";
 import { answerTo, issueText } from "./daemon-archive-cases";
 import { cleanups, client, daemon, withDirectory } from "./daemon-run";
+import { messageAnswer } from "./merge-message-answer";
 import { git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -90,8 +91,9 @@ function environment(): Record<string, string> {
  * methods, the rules on
  * a base that allow a merge commit alone, no workflow run, how many
  * commits of `main` the head lacks on the remote with the tip of `main`
- * there, and the reviews of a pull
- * request from `reviews`, or none; and `pr merge`, which
+ * there, the reviews of a pull
+ * request from `reviews`, or none, and the message of a merge from `message`,
+ * or one that closes no issue; and `pr merge`, which
  * fails with the words `refuse-<number>` holds where it stands, has each
  * `pr view` of the number fail from then on where `lost-<number>` stands,
  * until `view-fails-<number>` is taken away, and otherwise
@@ -139,7 +141,7 @@ function closeGh(base: string, remote: string) {
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")"); main=$(git -C "$R" rev-parse refs/heads/main)',
       '    t=$(git -C "$R" merge-tree --write-tree "$main" "$tip") && m=$(git -C "$R" commit-tree "$t" -p "$main" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref refs/heads/main "$m" && echo "$m" > "$d/merged-$n" && printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
       '  "api "*) case "$2" in',
-      `    graphql) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;;`,
+      `    graphql) case "$*" in *"query MergeMessage("*) cat "$d/message" 2>/dev/null || echo '${messageAnswer()}' ;; *) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;; esac ;;`,
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
       '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
       '    */compare/*) printf \'{"behind_by":%s,"base_commit":{"sha":"%s"}}\\n\' "$(git -C "$R" rev-list --count "${2##*...}..refs/heads/main")" "$(git -C "$R" rev-parse refs/heads/main)" ;;',
