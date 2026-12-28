@@ -379,7 +379,7 @@ export class WordSubject {
       // The routing is read and rewritten before the record is written, so a routing that refuses the change leaves the record as it stood too.
       const routed = routing === undefined ? null : routing(repositoryFileText(routingFile) ?? "");
       writeRecord(held.item.worktree, directory, change);
-      if (routed !== null) writeRecordFile(held.item.worktree, routingFile, routed);
+      if (routing !== undefined && routed !== null) writeRecordFile(held.item.worktree, routingFile, routed, (text) => routing(text ?? ""));
       this.readRecord(held);
       this.flushTimes();
       // The word is written in the order of the commits that stage the record, which a try takes too, so no try of the worktree is under way, and a try that runs after this write reads it.

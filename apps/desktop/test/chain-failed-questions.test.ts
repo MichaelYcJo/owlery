@@ -3,7 +3,8 @@
 // the chain of a daemon: the commit of the record of decisions that holds
 // them, once, for each kind of stage that asks, their ruling as the first
 // stage of the next start, and what stands where git refuses that commit,
-// where the worktree takes none, where a build changed the record itself and
+// where the worktree takes none, beside a change a session made in the record
+// itself, which Owlery puts back (`chain-session-records.test.ts`), and
 // where the daemon's process ends at it. A stage whose own commit git refused
 // twice stands here too, since its questions are then committed without it.
 // The questions of a stage that finished are `chain-stage-questions.test.ts`'s,
@@ -188,13 +189,6 @@ describe("the questions of a stage that failed (#2009)", () => {
     expect([alone(worktree), asked(worktree), ruled(worktree), existsSync(keptAt(runDir))]).toEqual([[ALONE], [STORE], ["1"], false]);
   });
 
-  it("are committed by a fix pass whose session changed the record of decisions too, with that change, since no fix pass is refused over it (S2)", async () => {
-    const { c, worktree, starts } = await upTo(passes((cwd, prompt) => (ownDecision(cwd), leavesLoose(fixes)(cwd, prompt))));
-    await starts();
-    await c.chain(1, "stopped");
-    expect([alone(worktree), asked(worktree)]).toEqual([[ALONE], [STORE]]);
-  });
-
   it("stay kept where the hook that refuses their commit takes them out of the record, and are committed by the next start (S6)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { c, runDir, worktree, starts } = await upTo(passes(inTurn(leavesLoose(fixes), fixes)));
@@ -208,18 +202,14 @@ describe("the questions of a stage that failed (#2009)", () => {
     expect([alone(worktree), asked(worktree), existsSync(keptAt(runDir))]).toEqual([[ALONE], [STORE], false]);
   });
 
-  it("are written beside the change a build left in the record of decisions and committed by nobody but the person, so Owlery commits no edit a session made there (S7)", async () => {
-    const { c, worktree, starts } = await upTo(buildsWith((cwd) => (ownDecision(cwd), ASKS)));
+  it("stand with the decision that tells of it, and with no part of it, in one commit of the record where a build changed the record of decisions and left no phase record, and are ruled on next (S11 of #2037)", async () => {
+    const { c, worktree, starts } = await upTo(buildsWith(inTurn((cwd) => (ownDecision(cwd), ASKS), builds)));
     await starts();
-    const refused = `the worktree holds a change no commit holds to a record the build does not write, at ${DECISIONS}`;
-    const stopped = await c.chain(1, "stopped");
-    expect(stopped.says).toBe(`The build of phase 1 failed: ${refused}.`);
-    const { decisions, stageQuestions } = readDecisionRecord(loose(worktree));
-    expect([decisions.map(({ decided }) => decided), stageQuestions.map(({ asks }) => asks)]).toEqual([["The session's own."], [STORE]]);
-    expect([alone(worktree), status(worktree).length]).toEqual([[], 1]);
-    expect(await c.startChain(1)).toBe("done");
-    await c.until(() => (c.workItem(1)?.chain?.state === "stopped" && c.workItem(1)?.chain?.says !== stopped.says ? true : undefined));
-    expect([c.workItem(1)?.chain?.stages.length, c.workItem(1)?.chain?.says]).toEqual([stopped.stages.length, expect.stringContaining(refused)]);
+    const chain = await ended(c);
+    expect(chain.stages.slice(0, 3).map(({ kind, state }) => `${kind} ${state}`)).toEqual(["build finished", "ruling finished", "build finished"]);
+    expect([alone(worktree), asked(worktree), ruled(worktree), status(worktree)]).toEqual([[ALONE], [STORE], ["1"], []]);
+    const { decisions } = readDecisionRecord(git(worktree, "show", `${under(worktree, STAGE_QUESTIONS_SUBJECT)[0] ?? ""}:${DECISIONS}`));
+    expect(decisions.map(({ kind, by, decided }) => [kind, by, /^The build of phase 1 ended with `decisions\.md` changed in the worktree \(decision 1 added/u.test(decided)])).toEqual([["local", "owlery", true]]);
   });
 
   it("are committed once by the next daemon, which starts the chain itself, where the first one closed while git held their commit, and that chain ends at the stage's own failure", async () => {

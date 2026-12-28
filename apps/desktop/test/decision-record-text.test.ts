@@ -4,7 +4,7 @@
 // with: `decisions.md` of its directory. The cases read a record, write each
 // change of one, and write the questions a step puts into the batch.
 import { describe, expect, it } from "vitest";
-import { decisionLines, owedWords, readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock, wordsAlone } from "../src/daemon/decision-record-text";
+import { decisionLines, owedWords, readDecisionRecord, recordChange, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock, wordsAlone } from "../src/daemon/decision-record-text";
 import { routeRows, routeUnread } from "../src/daemon/routing-declaration";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
@@ -643,6 +643,25 @@ describe("the writer of a work item's record", () => {
 
   it("throws where the record would not read the new block, and names why", () => {
     expect(() => withDecision(`${ROUTE}${F}\nan example that never closes\n`, { kind: "scope", decided: "X.", grounds: "Y." })).toThrow("the record cannot take a new block");
+  });
+});
+
+describe("what differs between two texts of the record", () => {
+  it("is each block by its kind and id, added, changed or removed, and whether a line outside every block that reads differs", () => {
+    const stage = withStep(withQuestion(HEAD, { asks: "Which base?", grounds: "No document names it.", options: [{ label: "main", implies: "The default." }], default: "main" }), { does: "Publish.", how: "By hand.", grounds: "None.", by: "crafter" });
+    const none = { blocks: [], outside: false };
+    const cases: [string, string, ReturnType<typeof recordChange>][] = [
+      [stage, withDecision(stage, { kind: "scope", decided: "No push.", grounds: "None asked." }), { ...none, blocks: [{ is: "decision", id: 3, became: "added" }] }],
+      [stage, withStepTaken(withAnswer(stage, 1, "main"), 2), { ...none, blocks: [{ is: "question", id: 1, became: "changed" }, { is: "step", id: 2, became: "changed" }] }],
+      [stage, withoutBlock(stage, "step", 2), { ...none, blocks: [{ is: "step", id: 2, became: "removed" }] }],
+      [HEAD, withNoBatch(HEAD, "Nothing to ask."), { ...none, blocks: [{ is: "batch", id: null, became: "added" }] }],
+      [stage, `${stage}\nA line.\n`, { blocks: [], outside: true }],
+      // A block the reader refuses, here for an id that is given already, is a change outside every block.
+      [stage, `${stage}\n${block("step: 2", "does: Again.", "how: By hand.", "grounds: None.", "by: crafter", "state: left")}`, { blocks: [], outside: true }],
+      // An empty line alone and a block that only moved are named as a change outside every block, so no change reads as none.
+      [stage, `${stage}\n`, { blocks: [], outside: true }],
+    ];
+    for (const [before, after, change] of cases) expect(recordChange(before, after)).toEqual(change);
   });
 });
 

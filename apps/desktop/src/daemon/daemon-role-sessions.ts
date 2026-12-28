@@ -184,6 +184,8 @@ export interface HeadlessSession {
   calls: Usage | null;
   /** What the session's model calls said of its context and of its cache, kept as each call ended (`stage-kept.ts#withCache`), or null until one ended, from which its entry of the ledger takes `kept`. */
   cache: SessionCache | null;
+  /** Called in the turn the adapter is asked to start the session's run, after any wait for the machine and right before it: a stage of the daemon's chain reads the work item's records there (`session-record.ts`). What it throws fails the session before anything ran. Null for every other session. */
+  starts: (() => void) | null;
   /** Told the request's id and the path of each file tool's write the role's rule allows, before the daemon answers the call: a stage of the daemon's chain names there the files another program runs (`daemon-chain-stage.ts#ChainStageSubject.runStage`). Null for every other session. */
   allowsWrite: ((id: string, path: string) => void) | null;
   /** Told the request's id of each call the daemon answered that the agent then says failed. Null where `allowsWrite` is. */
@@ -556,6 +558,7 @@ export class RoleSessionsSubject {
       // The head the run starts on, read once the session's wait for the machine is over, which its entry of the ledger names.
       session.head = await worktreeHead(cwd).catch(() => null);
       if (this.closed) throw new Error("the daemon closed");
+      session.starts?.();
       return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }), ...(session.stage === null ? {} : { stage: session.stage }), ...(session.hold?.unit === "usd" ? { budgetUsd: session.hold.amount } : {}), ...(session.resumed === null ? {} : { resume: { conversation: session.resumed.conversation, used: session.resumed.used } }) }, onEvent);
     });
     session.started = given.then(
@@ -687,6 +690,7 @@ export class RoleSessionsSubject {
       hold: hold.cap,
       calls: null,
       cache: null,
+      starts: null,
       allowsWrite: null,
       callFailed: null,
       resumed,

@@ -622,6 +622,37 @@ export function addedBlocks(before: string, after: string): AddedBlock[] {
   return blocksOf(after).blocks.flatMap((block) => (stood.has(JSON.stringify(named(block))) ? [] : [{ ...named(block), text: lines.slice(block.line - 1, block.end).join("") }]));
 }
 
+/** One block that differs between two texts of the record: what it is, its id, null for the block of a batch, and what became of it. */
+export interface BlockChange extends Omit<AddedBlock, "text"> {
+  became: "added" | "changed" | "removed";
+}
+
+/**
+ * What differs between two texts of the record that are not one: each block
+ * by its kind and its id, those of `after` in its order and then those it
+ * lost, and whether the lines outside every block that reads differ, a block
+ * the reader refuses being such lines and an empty line none. Two texts that
+ * differ in neither, as where a block only moved, differ outside.
+ */
+export function recordChange(before: string, after: string): { blocks: BlockChange[]; outside: boolean } {
+  const parts = (text: string) => {
+    const { blocks } = blocksOf(text);
+    const lines = text.match(LINES_WITH_ENDS) ?? [];
+    return {
+      blocks: new Map(blocks.map((block) => [`${isOf(block)} ${block.kind === BATCH_BLOCK ? "" : String(idOf(block))}`, { is: isOf(block), id: block.kind === BATCH_BLOCK ? null : idOf(block), text: lines.slice(block.line - 1, block.end).join("") }])),
+      outside: lines.filter((line, at) => line.trim() !== "" && !blocks.some((block) => at >= block.line - 1 && at < block.end)).join(""),
+    };
+  };
+  const [stood, stands] = [parts(before), parts(after)];
+  const blocks: BlockChange[] = [];
+  for (const [name, { is, id, text }] of stands.blocks) {
+    const was = stood.blocks.get(name);
+    if (was?.text !== text) blocks.push({ is, id, became: was === undefined ? "added" : "changed" });
+  }
+  for (const [name, { is, id }] of stood.blocks) if (!stands.blocks.has(name)) blocks.push({ is, id, became: "removed" });
+  return { blocks, outside: blocks.length === 0 || stood.outside !== stands.outside };
+}
+
 /** The decisions that stand `reversed` in `before` and `applied` in `after`, each with its commit. */
 export function appliedReversals(before: string, after: string): AppliedReversal[] {
   const reversed = new Set(readDecisionRecord(before).decisions.flatMap(({ id, state }) => (state.is === "reversed" ? [id] : [])));

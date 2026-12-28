@@ -140,6 +140,9 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
         return recordMerge({ ...place, left, keep }, handed, { merged: judgment.merged, account: judgment.account, answer, builtBy: named?.id ?? null, refused }, uses.turnOf(item));
       },
       mergePassSays(base),
+      null,
+      false,
+      handed.paths,
     );
   } catch (error) {
     if (judged || uses.left()) throw error;
