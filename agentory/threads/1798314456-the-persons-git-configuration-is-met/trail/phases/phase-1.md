@@ -19,7 +19,8 @@
 ### What the rule gives no option for
 
 - `trailer.separators` has no option in git, so a `log` whose format holds `%(trailers` is started with `-c trailer.separators=:`.
-- Two options change no reader's output today and stand for the next reader: `--no-relative`, since every reader starts at the worktree's top, and the encoding of `rev-list` and `blame`, whose readers take ids. The case of the arguments holds both, and no case over a repository does.
+- `--no-relative` and the encoding of `blame` change no reader's output today and stand for the next reader, since every reader starts at the worktree's top and the reader of `blame` takes ids. The encoding of `rev-list` keeps the subjects that `submodule-look.ts#commitsHeld` prints with it; the other readers of `rev-list` take ids, parents and counts. The case of the arguments holds these options, and no case over a repository does.
+- `branch-rename.ts#renameBranch` looks in git's log of the rename for one whole line. A signature's check stands on lines of its own there, so `--no-show-signature` changes no answer of it, and the encoding does where the new name is outside ASCII.
 - `merge-resolution.ts#COMMAND`'s `--no-renames` repeats what the rule gives, so no case can fail without it.
 
 - A probe started the commands of the daemon's readers with the rule, in a repository whose configuration held 290 settings one at a time, each at up to 39 values. Eight settings still changed what a command printed. Six are of the kinds the frame leaves to the person, or change only what no reader takes: `core.abbrev`, `diff.<driver>.binary`, `core.bigFileThreshold`, `core.quotePath` in a text, `mailmap.file` and `blame.showRoot`. `diff-text.ts` reads the seventh, `diff.suppressBlankEmpty`, both ways. The eighth is `versionsort.suffix`, which orders `git tag` and stands outside the rule's commands: `earlier-releases.ts` gives its own value, and a person's value is added to it.
@@ -55,6 +56,18 @@ red: the cases failed against the mutation (exit 1) (12.5s)
 ```
 agentic mutate apps/desktop/src/daemon/git-past-settings.ts --cwd apps/desktop --timeout 900 --tests "node scripts/test-in-electron.mjs test/git-past-settings.test.ts -t 'directly after'" --replace ', "--no-relative"' '' --replace '? [UTF8] : []' '? [] : []'
 agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (8.0s)
+```
+
+The logs of `build-stages.ts#droppedBy` and `branch-rename.ts#renameBranch` joined the case after the inspection. The first change of the first run takes the signature's option from the log of a merge's message, and it is red. The first change of the second run takes the encoding from the log of the rename, and it is red. The second change of each takes the signature's option from the log of the rename. It survived, and it is equivalent: the check's lines never equal the one line looked for, and a log with no entry prints no check.
+
+```
+agentic mutate apps/desktop/src/daemon/git-past-settings.ts --cwd apps/desktop --timeout 900 --tests "node scripts/test-in-electron.mjs test/git-past-settings.test.ts -t 'under each setting'" --replace '...toldOf(command, own),' '...toldOf(command, own).filter((arg) => arg !== "--no-show-signature" || !own.includes("--format=%B")),' --replace '...toldOf(command, own),' '...toldOf(command, own).filter((arg) => arg !== "--no-show-signature" || !own.includes("--format=%gs")),'
+agentic mutate: 2 mutants, 1 red, 1 SURVIVED, 0 with no verdict (23.8s)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/git-past-settings.ts --cwd apps/desktop --timeout 900 --tests "node scripts/test-in-electron.mjs test/git-past-settings.test.ts -t 'under each setting'" --replace '...toldOf(command, own),' '...toldOf(command, own).filter((arg) => arg !== UTF8 || !own.includes("--format=%gs")),' --replace '...toldOf(command, own),' '...toldOf(command, own).filter((arg) => arg !== "--no-show-signature" || !own.includes("--format=%gs")),'
+agentic mutate: 2 mutants, 1 red, 1 SURVIVED, 0 with no verdict (20.2s)
 ```
 
 Each start of git without the rule:
