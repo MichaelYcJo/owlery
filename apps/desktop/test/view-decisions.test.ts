@@ -76,12 +76,12 @@ describe("the decisions made without asking", () => {
     expect(stepLines(LOGIN)).toEqual([]);
   });
 
-  it("says by the press of a step that files an issue, once the work item merged, that no settle reads its mark and where the settle's own press stands, and says it of no other step, no step taken, before no merge and in no repository without a settle (#2023, S7)", () => {
+  it("says by the press of a step that files an issue, once the work item merged, that no settle reads its mark, where a step that still keeps a directory is marked and which commit is read there, and says it of no other step, no step taken, before no merge and in no repository without a settle (#2023, S7)", () => {
     const files = { does: `${FILES_OUTSIDE_OPENS}The archive loses a line.` };
     const steps = [step(1, files), step(2, { ...files, state: "taken" }), step(3)];
     const says = (state: "open" | "merged", settles = true): string[] => steps.map(({ id }) => takenAfterMergeSays({ ...LOGIN, steps, pullRequest: { state } as WorkItem["pullRequest"] }, id, settles));
     expect(says("merged")).toEqual([TAKEN_AFTER_MERGE_SAYS, "", ""]);
-    expect(TAKEN_AFTER_MERGE_SAYS).toBe("The work item has merged, and a settle reads its records as they merged, so this mark lets the settle remove no directory. \"Settle the records…\" of the repository's menu marks the step taken there.");
+    expect(TAKEN_AFTER_MERGE_SAYS).toBe("The work item has merged, and no settle reads a mark made here. A step that still keeps a directory is marked taken in \"Settle the records…\" of the repository's menu, which reads the commit the main checkout stands at.");
     expect([says("open"), says("merged", false)]).toEqual([["", "", ""], ["", "", ""]]);
     expect(takenAfterMergeSays({ ...LOGIN, steps }, 1, true)).toBe("");
   });
