@@ -5,6 +5,7 @@
 // every module of this folder, it draws nothing.
 import type { PaneKindInfo, ResumeRefusal, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
+import { paneAtWork } from "../../shared/pane-at-work";
 
 /** The most matches the find bar counts. The search add-on is let count one more, so the bar tells 1,000 matches from more (../find-bar, `searchOf`). */
 export const FIND_LIMIT = 1000;
@@ -66,9 +67,10 @@ const REFUSED: Record<ResumeRefusal, string> = {
 /**
  * What the screen of a pane whose process ended shows over it (#61): the
  * sentence it says and whether it holds the control that resumes the pane,
- * from what the daemon offers (`SessionInfo.resume`). A turn that was under
- * way at the pane's end is said to be cut, and a gone place is named in the
- * control's stead. Null, and nothing shown, for a pane whose process runs,
+ * from what the daemon offers (`SessionInfo.resume`). Work that was under
+ * way at the pane's end, its session's turn or an agent the session
+ * started, is said to be cut, and a gone place is named in the control's
+ * stead. Null, and nothing shown, for a pane whose process runs,
  * one the daemon offers nothing on, and one whose kind declares no
  * `resumes`, as every kind of a daemon of an earlier build.
  */
@@ -76,32 +78,57 @@ export function paneOffer(session: SessionInfo, paneKinds: readonly PaneKindInfo
   const offer = session.resume ?? null;
   if (session.alive || offer === null || paneKinds.find((kind) => kind.kind === session.kind)?.resumes !== true) return null;
   if (!offer.can) return { says: REFUSED[offer.why], resumes: false };
-  return { says: offer.cut ? "The pane's process ended in the middle of a turn. Its conversation can go on in this pane; the cut turn does not start again by itself." : "The pane's process ended. Its conversation can go on in this pane.", resumes: true };
+  return { says: offer.cut ? "The pane's process ended with work under way. Its conversation can go on in this pane; the work that was cut does not start again by itself." : "The pane's process ended. Its conversation can go on in this pane.", resumes: true };
 }
 
 /**
- * Whether a pane's close asks the person first: its session is working, so
- * the close would end an agent in the middle of a turn. A session works
- * where its process runs and its state is `working`. A kind that reports no
+ * Whether a pane's close asks the person first: the pane is at work
+ * (../../shared/pane-at-work, `paneAtWork`), so the close would cut its
+ * session's turn or an agent the session started. A kind that reports no
  * state never asks, and the function reads no kind (docs/architecture.md,
  * "Rules that keep it portable").
  */
 export function closeAsks(session: SessionInfo): boolean {
-  return session.alive && session.state === "working";
+  return paneAtWork(session);
+}
+
+/**
+ * Whether what a person is told of a pane at work is an agent its session
+ * started, and not the session: the pane is at work, and its state is not
+ * `working`. The state is `waiting` while such an agent asks the person, also
+ * where the session's own turn runs beside it, which the lists do not say.
+ */
+export function agentLeft(session: SessionInfo): boolean {
+  return paneAtWork(session) && session.state !== "working";
+}
+
+/** A list of labels in a sentence, as "A", "A and B" and "A, B and C". */
+function listedIn(labels: readonly string[]): string {
+  return labels.length > 1 ? `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}` : (labels[0] ?? "");
 }
 
 /**
  * What the dialog that asks before a close of panes says: a sentence that
- * names each pane of the close whose session is working, `working` being
- * their tabs' labels in the tabs' order, one at least, and says how many
- * panes the close ends, `count`, and the words of the button that closes
- * them. A close of one pane says what the dialog said before a close took
- * several.
+ * names each pane of the close whose session is working, one that names each
+ * whose session started an agent that still works (`agentLeft`), and what
+ * the close ends, and the words of the button that closes them. `atWork`
+ * is the panes at work with their tabs' labels, in the tabs' order, and
+ * `count` how many panes the close ends. Where the work of each ended while
+ * the dialog was open, it says that instead.
  */
-export function closeSays(working: readonly string[], count: number): { says: string; confirm: string } {
-  const named = working.length > 1 ? `${working.slice(0, -1).join(", ")} and ${working.at(-1)} are` : `${working[0]} is`;
-  const closing = count === 1 ? "the pane" : `${count} panes`;
-  return { says: `${named} working. Closing ${closing} ends ${working.length > 1 ? "their sessions" : "its session"}.`, confirm: count === 1 ? "Close pane" : `Close ${count} panes` };
+export function closeSays(atWork: readonly { label: string; agent: boolean }[], count: number): { says: string; confirm: string } {
+  const sessions = atWork.filter(({ agent }) => !agent).map(({ label }) => label);
+  const agents = atWork.filter(({ agent }) => agent).map(({ label }) => label);
+  const confirm = count === 1 ? "Close pane" : `Close ${count} panes`;
+  const closing = count === 1 ? "Closing the pane" : `Closing ${count} panes`;
+  if (atWork.length === 0) return { says: count === 1 ? "The pane is no longer at work. Closing it ends its session." : `None of the ${count} panes is at work any more. Closing them ends their sessions.`, confirm };
+  const named = [
+    ...(sessions.length === 0 ? [] : [`${listedIn(sessions)} ${sessions.length > 1 ? "are" : "is"} working.`]),
+    ...(agents.length === 0 ? [] : [agents.length > 1 ? `Agents that ${listedIn(agents)} started are still working.` : `An agent that ${listedIn(agents)} started is still working.`]),
+  ];
+  const that = agents.length > 1 ? "those agents" : "that agent";
+  const ends = agents.length === 0 ? (sessions.length > 1 ? "their sessions" : "its session") : sessions.length === 0 ? that : `their sessions and ${that}`;
+  return { says: `${named.join(" ")} ${closing} ends ${ends}.`, confirm };
 }
 
 /**

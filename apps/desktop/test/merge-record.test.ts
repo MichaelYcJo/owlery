@@ -4,14 +4,14 @@
 // merge and its account, which the reader reads back to the same values, the
 // merges and the accounts the writer refuses, and the records the reader
 // refuses; and the reading of a merge pass's answer
-// (`src/daemon/merge-pass-stages.ts#mergeAccountOf`, `#noMergeOf`), called
+// (`src/daemon/merge-pass-stages.ts#mergeAccountOf`, `#noMergeSays`), called
 // with the answer in this process. What the pass's stage does on a repository
 // stands in `merge-pass-stages.test.ts`.
 import { describe, expect, it } from "vitest";
 import { mergeFile, mergeNumber, mergePassSubject } from "../src/daemon/chain/record-names";
 import { ChainStop } from "../src/daemon/chain/says";
 import { type Merge, type MergeAccount, mergeHeading, mergeRecordText, readMergeRecord } from "../src/daemon/merge-record";
-import { mergeAccountOf, noMergeOf } from "../src/daemon/merge-pass-stages";
+import { mergeAccountOf, noMergeSays } from "../src/daemon/merge-pass-stages";
 
 const BASE = "b".repeat(40);
 const ONTO = "c".repeat(40);
@@ -100,8 +100,14 @@ describe("the reading of a merge pass's answer", () => {
     refuses(answered(block("account: 2", "resolved: src/greet.ts", "how: Keeps the name.", "case: x")), "its answer's account does not account for the merge: its `resolved:` lines name `src/greet.ts`, and the paths in conflict are `src/greet.ts`, `docs/notes.md`, in that order");
   });
 
-  it("gives the reason a `no-merge:` block gives, with its full stop taken off, and none where the answer gives none that reads", () => {
-    expect(noMergeOf(answered(block("no-merge: The two greetings cannot both hold.")))).toBe("The two greetings cannot both hold");
-    expect([noMergeOf(answered()), noMergeOf(answered(block("no-merge:"))), noMergeOf("")]).toEqual([null, null, null]);
+  it("says the reason a `no-merge:` block gives, with its full stop taken off, and nothing where the answer holds no such block", () => {
+    expect(noMergeSays(answered(block("no-merge: The two greetings cannot both hold.")))).toBe("; the crafter's answer gives as its reason: The two greetings cannot both hold");
+    expect([noMergeSays(answered()), noMergeSays("")]).toEqual(["", ""]);
+  });
+
+  it("says that the reason did not read, with the line of the answer, where the reader refuses the block, and gives the one that reads beside it (#2059 S9)", () => {
+    const refused = answered(block("no-merge:"));
+    expect(noMergeSays(refused)).toBe("; the crafter's answer gives a reason that did not read: the reader refuses line 4 of its answer's reason: `no-merge:` does not read whole as `no-merge: <value>`: it is text after the key, opening with a character that is no white space");
+    expect(noMergeSays(`${refused}${block("no-merge: They disagree.")}`)).toBe("; the crafter's answer gives as its reason: They disagree");
   });
 });

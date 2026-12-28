@@ -19,12 +19,14 @@ import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { reviewedSays, unplannedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
+import { ISSUE_FILE } from "../src/daemon/issue-record";
 import { NO_RECORDS, inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { builds, clean, crafterRouting, fixes, framedFiles, framedForBuild, givenInspection, givenRound, judges, noted, planOf, roles, roundRecord } from "./chain-roles";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
+import { issueText } from "./daemon-archive-cases";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
@@ -271,8 +273,8 @@ describe("the press of the control that starts the chain", () => {
     const a = workItems[0]!;
     const offered = async (commit: string) => {
       const listed = await c.until(() => (c.workItem(a.id)?.branchHead === commit && c.workItem(a.id)?.inspection === null ? c.workItem(a.id) : undefined));
-      // The count of commits holds the merge and the base's own, whatever stands on the branch.
-      expect(listed.buildCommits).toBeGreaterThan(1);
+      // The count of every commit holds the merge and the base's own, whatever stands on the branch.
+      expect(listed.newCommits).toBeGreaterThan(1);
       return inspectionOffer(listed);
     };
     let moves = 0;
@@ -333,8 +335,8 @@ describe("the press of the control that starts the chain", () => {
     git(a.worktree, "merge", "--quiet", "--no-edit", ODD_BASE);
     const readAt = (commit: string) => c.until(() => (c.workItem(a.id)?.branchHead === commit ? c.workItem(a.id) : undefined));
     const merged = await readAt(head(a.worktree));
-    // The branch is ahead of its base by the routing and the merge, so the base is found, and its own commit is on the branch.
-    expect([merged.baseBranch, merged.aheadOfBase, merged.buildCommits]).toEqual([ODD_BASE, 2, 2]);
+    // The branch is ahead of its base by the routing and the merge, so the base is found, and its own commit is on the branch; neither of the two is a commit of a build's (H1 of #590).
+    expect([merged.baseBranch, merged.aheadOfBase, merged.newCommits, merged.buildCommits]).toEqual([ODD_BASE, 2, 3, 0]);
     expect(inspectionOffer(merged)).toHaveProperty("refused");
     expect([(await press(c, 1, a.id)).type, started]).toEqual(["error", []]);
     write(a.worktree, "feature.txt", "A greeting\n");
@@ -380,7 +382,9 @@ describe("the press of the control that starts the chain", () => {
     await offered(holding({}));
     write(a.worktree, `${DIRECTORY}/frame/design.md`, design);
     write(a.worktree, `${DIRECTORY}/frame/plan.md`, plan);
-    const uncommitted = inspectionOffer(await c.until(() => (c.workItem(a.id)?.recorded?.framed === true ? c.workItem(a.id) : undefined)));
+    // The issue is read of the worktree at each pass, so lists that carry it come from a read made once the frame stood there.
+    write(a.worktree, `${DIRECTORY}/${ISSUE_FILE}`, issueText(7));
+    const uncommitted = inspectionOffer(await c.until(() => (c.workItem(a.id)?.issue?.number === 7 ? c.workItem(a.id) : undefined)));
     const pressed = await press(c, 1, a.id);
     const designAlone = await offered(holding({ "frame/design.md": design }));
     const planAlone = await offered(holding({ "frame/plan.md": plan }));

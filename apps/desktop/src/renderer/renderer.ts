@@ -26,8 +26,9 @@
 // lists several dialogs draw are ./dialog-lists. How a menu is drawn is ./menu. The theme, the appearance
 // and their two controls are ./theme, and the choice of when the Mac is kept awake
 // with its control is ./keep-awake. Who raises a notification, the system or,
-// in an app started in the background, the page itself, is ./notifier. Why a
-// daemon message's draw waits while the mouse's main button is held is ./press. The sidebar, the list with its preview, a
+// in an app started in the background, the page itself, is ./notifier. Which of
+// the daemon's messages wait while the mouse's main button is held is
+// ./answers, and why they do is ./press. The sidebar, the list with its preview, a
 // work item's view and the summary are a module each, the view with its parts
 // in the modules ./work-item-view names, and what each says and decides is a
 // function of a module of ./view/.
@@ -46,13 +47,14 @@ import { drawMachineDialog, initMachine, MACHINE, openMachine, showMachine, show
 import { menuOpen } from "./menu";
 import { chooseNotifier, type Kept } from "./notifier";
 import { initDecisionsInSight, listsTaken, viewOpened } from "./decisions-in-sight";
-import { draws, frontDraws } from "./draws";
+import { type Handlers, intake } from "./answers";
+import { answerDraws, draws, frontDraws } from "./draws";
 import { refresher } from "./refresh";
 import { byId, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
 import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
-import { showSignIn, takeSignInStarted, writeSignIn } from "./sign-in-pane";
+import { joinSignIn, showSignIn, takeSignInStarted, writeSignIn } from "./sign-in-pane";
 import { initTheme } from "./theme";
 import { heldAccounts } from "./view/accounts";
 import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
@@ -61,12 +63,12 @@ import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
 import { noticeOpens } from "./view/notice-opens";
 import { changedSet, changedSetAfter } from "./view/summary";
-import { backToView, enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
+import { backToView, enterView, initView, joinSession, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
 import { takeWorkflowDraft } from "./workflow-edit";
 import { showTerminalColours } from "./screens";
 import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./stage";
 import { findable, finding, openFind, stepFind } from "./find-bar";
-import { closeFront, takeAccountChange, takePaneName } from "./tabs";
+import { closeDialog, closeFront, showClosing, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeCheckOutput, takeCheckOutputRefusal } from "./check-output";
 import { takePullRequestComments, takePullRequestCommentsChanged, takePullRequestCommentsDone, takePullRequestCommentsHanded, takePullRequestCommentsRefusal } from "./pull-request-comments";
@@ -127,9 +129,6 @@ const refreshing = refresher({
   tell,
   daemonNotice: () => held.daemonNotice,
 });
-
-// A request a daemon of an earlier build has not answered within its wait ends as the daemon's own refusal would end it, in the place where that request's refusal is shown (./view/connection, `answerWaits`).
-whenUnanswered(onMessage);
 
 // The Command key's place is the Control key's where the keyboard has none.
 const MAC = navigator.platform.startsWith("Mac");
@@ -395,6 +394,7 @@ function drawLists(): void {
   if (restoreDialogElement.open) showRestore();
   if (deleteDialog.open) showDelete();
   if (daemonDialog.open) showDaemonEnding();
+  if (closeDialog.open) showClosing();
   if (recordsPlaceDialog.open) showRecords();
   if (conversationsDialog.open) showConversations();
   if (adoptionsDialogElement.open) showAdoptions();
@@ -434,12 +434,9 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
   takeLateRegistration();
 }
 
-/** The handler of each kind of message the daemon sends, which `onMessage` calls. A kind that several parts read has one handler, which calls each part in a fixed order. */
-type Handlers = { [Kind in ServerMessage["type"]]: (message: Extract<ServerMessage, { type: Kind }>) => void };
-
-/** Takes an answer to the "Issue" field's list, read or search of a repository's issues. */
+/** Takes an answer to the "Issue" field's list, read or search of a repository's issues, while the form is open. Each opening asks anew. */
 function takeIssues(message: Extract<ServerMessage, { type: "issues" | "issue" | "foundIssues" }>): void {
-  issues.take(message);
+  if (workItemDialog.open) issues.take(message);
 }
 
 /** Takes a session's output, or the replay of what it printed before. */
@@ -555,37 +552,49 @@ const HANDLERS: Handlers = {
     // This window's add ended: the `accounts` before it carries the account where one came of it.
     takeAddEnded(message.says);
   },
-  started(message) {
-    tell("");
-    // A restore whose setup started a pane closes its dialog.
-    answered(message.requestId, null);
-    // A sign-in pane is drawn in the Accounts dialog, which keeps receiving its output.
-    if (accountsAsked.delete(message.requestId)) {
+  started: {
+    joins(message) {
+      joinSession(message.session);
+      // The output of a sign-in's pane comes at once, and waits for the terminal the rest of this answer gives it.
+      joinSignIn(message.requestId, message.session.id);
+    },
+    takes(message) {
+      tell("");
+      // A restore whose setup started a pane closes its dialog.
+      answered(message.requestId, null);
+      // A sign-in pane is drawn in the Accounts dialog, which keeps receiving its output.
+      if (accountsAsked.delete(message.requestId)) {
+        takeStarted(message.session);
+        takeSignInStarted(message.requestId, message.session);
+        return;
+      }
       takeStarted(message.session);
-      takeSignInStarted(message.requestId, message.session);
-      return;
-    }
-    takeStarted(message.session);
-    // After the pane came in front, which waits for the end of a press: until then no screen shows it, and it is asked for no detach.
-    frontDraws.draw(() => detachUnshown(message.session.id));
-    // A bring-in's answer closes the dialog of the conversations, and the new pane stands in front.
-    answered(message.requestId, null);
+      // After the pane came in front, which waits for the end of a press, a drag among them: until then no screen shows it, and it is asked for no detach.
+      frontDraws.draw(() => detachUnshown(message.session.id));
+      // A bring-in's answer closes the dialog of the conversations, and the new pane stands in front.
+      answered(message.requestId, null);
+    },
   },
-  workItemCreated(message) {
-    // The view is drawn from the list, and the `inbox` that carries the new work item comes after this answer.
-    if (!held.workItems.some((known) => known.id === message.workItem.id)) held.workItems = [...held.workItems, message.workItem];
-    // A base that could not be fetched, where the form said so only after the person pressed Create, is said here: the work item was cut where the clone held that base.
-    tell(message.requestId === formRequest ? createdSays : "");
-    takeCreated(message);
-    // A creation that named no kind of pane carries none.
-    if (message.session !== null) takeStarted(message.session);
-    // The setup pane's output is sent to this window too, and drawn only once its tab is pressed, from the replay.
-    const setupPane = message.workItem.setup?.paneId ?? null;
-    if (setupPane !== null) detachUnshown(setupPane);
-    // The view comes in front once no press is held, where the lists still hold the work item then.
-    frontDraws.draw(() => {
-      if (held.workItems.some((known) => known.id === message.workItem.id)) openView(message.workItem.id);
-    });
+  workItemCreated: {
+    joins(message) {
+      // The view is drawn from the list, and the `inbox` that carries the new work item comes after this answer.
+      if (!held.workItems.some((known) => known.id === message.workItem.id)) held.workItems = [...held.workItems, message.workItem];
+      // A creation that named no kind of pane carries none.
+      if (message.session !== null) joinSession(message.session);
+    },
+    takes(message) {
+      // A base that could not be fetched, where the form said so only after the person pressed Create, is said here: the work item was cut where the clone held that base.
+      tell(message.requestId === formRequest ? createdSays : "");
+      takeCreated(message);
+      if (message.session !== null) takeStarted(message.session);
+      // The setup pane's output is sent to this window too, and drawn only once its tab is pressed, from the replay.
+      const setupPane = message.workItem.setup?.paneId ?? null;
+      if (setupPane !== null) detachUnshown(setupPane);
+      // The view comes in front once no press is held, where the lists still hold the work item then.
+      frontDraws.draw(() => {
+        if (held.workItems.some((known) => known.id === message.workItem.id)) openView(message.workItem.id);
+      });
+    },
   },
   workItemPlan(message) {
     // A daemon of an earlier build names no setup, no disk and no held branches.
@@ -826,7 +835,7 @@ const HANDLERS: Handlers = {
   publishMark(message) {
     takePublishMark(message.requestId, { mark: message.mark });
   },
-  // The answers of the dialog "Open a release" (#919), its proposal's among them (#1677), each its own to take, once a press held in the window ended: an answer to a request of a dialog that closed since is let go.
+  // The answers of the dialog "Open a release" (#919), its proposal's among them (#1677), each its own to take: an answer to a request of a dialog that closed since is let go.
   milestones: takeRelease,
   milestoneIssues: takeRelease,
   releasePlan: takeRelease,
@@ -837,13 +846,11 @@ const HANDLERS: Handlers = {
   draftReleasePublished: (message) => takePublished(message.requestId),
 };
 
-function onMessage(message: ServerMessage): void {
-  // An answer that names a request ends that request's wait (./view/connection, `answerWaits`).
-  waits.answered(message);
-  // A kind of message this window's build does not know is let go: a daemon of a later build can send one.
-  if (!Object.hasOwn(HANDLERS, message.type)) return;
-  (HANDLERS[message.type] as (message: ServerMessage) => void)(message);
-}
+/** Takes each message of the daemon as it arrives: an answer is handled once no press is held in the window and no menu of a field stands open, and the kinds ./answers names, whole or their first part, at once. */
+const onMessage = intake(HANDLERS, answerDraws, (message) => waits.answered(message));
+
+// A request a daemon of an earlier build has not answered within its wait ends as the daemon's own refusal would end it, in the place where that request's refusal is shown (./view/connection, `answerWaits`).
+whenUnanswered(onMessage);
 
 async function connect(): Promise<void> {
   const answer = await window.owlery.daemon();

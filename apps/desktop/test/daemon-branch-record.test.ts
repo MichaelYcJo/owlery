@@ -116,7 +116,7 @@ describe("the records of a work item whose folder is gone by hand", () => {
     expect(saying(await answer)).toEqual([]);
   });
 
-  it("are those of the head a commit moved the branch to while the folder is gone, also for a work item that keeps no base commit, and stay as last held at a head that holds no directory of the work item (B4, B5)", async () => {
+  it("are those of the head a commit moved the branch to while the folder is gone, also for a work item that keeps no base commit, and stay as last held at a head that holds no directory of the work item, but for the frame, which that head does not hold (B4, B5; H2 of #590)", async () => {
     const s = await working(committed);
     expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
     rmSync(s.worktree, { recursive: true });
@@ -127,7 +127,7 @@ describe("the records of a work item whose folder is gone by hand", () => {
     // The branch's other reads at the new head log no failure for the folder that is gone.
     expect(log).toEqual([]);
     onBranch(s.repo, s.base, s.branch, (other) => rmSync(join(other, DIRECTORY), { recursive: true }));
-    expect(saying(await readNow(s.c, s.id))).toEqual(["Leave the watch out."]);
+    expect(await readNow(s.c, s.id)).toMatchObject({ decisions: [{ says: "Leave the watch out." }], recorded: { framed: false, rounds: 1 } });
     git(s.repo, "update-ref", `refs/heads/${s.branch}`, `${s.branch}~1`);
     await s.d.close();
 

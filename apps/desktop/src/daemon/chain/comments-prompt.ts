@@ -7,6 +7,7 @@
 // daemon keeps of each handed check's failure after it (`frame/design.md` W3
 // of #72). `comment-stages.ts#commentsStage` builds it for the daemon's chain
 // and for the chain command.
+import { SIGN_SAYS, gainsSign, seenText } from "../../shared/unseen-text";
 import type { HandedFailure } from "../check-output";
 import { RECORD_FILE } from "../decision-record";
 import { shellQuote } from "../hooks";
@@ -14,7 +15,8 @@ import { type BatchCommentRead, WHOLE_PULL_REQUEST } from "../comment-batch";
 import { fenced } from "../issue-record";
 import type { MemoStop } from "../memo-hold";
 import { addedSentencesLine } from "./added-sentences";
-import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, closesForm, draftLines, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./prompts";
+import { closesForm } from "./answer-forms";
+import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, draftLines, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./prompts";
 import { COMMENTS_FOLDER, batchFile } from "./record-names";
 import { listed } from "./says";
 
@@ -93,7 +95,7 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * that sentence; that the pass runs the typecheck contract rule 2 of the
  * bundle owes it, as a fix pass does; that the pass hands back one `closes:`
  * block for every comment in its final message, in the form
- * `prompts.ts#closesForm` shows, `fixed <commit>`, or `rejected` with an
+ * `answer-forms.ts#closesForm` shows, `fixed <commit>`, or `rejected` with an
  * `answer:` where the crafter does not make the change asked; and that it
  * edits no line of the record, which Owlery writes and commits only where
  * every comment holds a close block. Then each path no commit holds
@@ -121,13 +123,15 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * failed checks in its first line, says `NO_RERUN` after
  * `NOTHING_ON_GITHUB`, and, where the chain keeps a text of an open check's
  * failure, says `FAILURES_FOLLOW`; each such text, the end alone where the
- * daemon cut its start, is the part the agent is given after what a window
+ * daemon cut its start, as `shared/unseen-text.ts#seenText` gives it, is the part the agent is given after what a window
  * shows (`prompts.ts#StagePrompt.diff`), in the record's order, as the pass
  * of a failure record of a check carries what its run printed
  * (`gate-failure-stages.ts#failurePrompt`), so the window that shows the
- * prompt holds none of it.
+ * prompt holds none of it. Where a handed section of the record gained a
+ * sign (`signed`, `comment-batch.ts#BatchRecord`) or a failure's text does,
+ * the prompt says `SIGN_SAYS` once.
  */
-export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: MemoStop | null; runs: HeavyRuns; failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure }): StagePrompt {
+export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; signed?: boolean; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: MemoStop | null; runs: HeavyRuns; failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const record = batchRecordPath(given.directory, given.batch);
   const open = given.comments.filter(({ close }) => close === null);
@@ -158,10 +162,11 @@ export function commentsPrompt(given: { batch: number; worktree: string; directo
     ...open.flatMap((comment) => [comment.heading, "", ...said(comment)]),
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for every comment of the record, in this form: \`verdict: fixed <commit>\` with the commit that made the change, or \`verdict: rejected\` with an \`answer:\` line that says why, where you do not make the change the person asked. A block may leave out its \`location:\` line, and the \`answer:\` line of a fix.`,
     "",
-    ...closesForm("comment", "`fixed <commit>` or `rejected`"),
+    ...closesForm("comment"),
     "",
     ...(handed ? [checks ? `${NOTHING_ON_GITHUB} ${NO_RERUN}` : NOTHING_ON_GITHUB, ""] : []),
     ...(kept.length === 0 ? [] : [FAILURES_FOLLOW, ""]),
+    ...(given.signed === true || kept.some(({ failure }) => gainsSign(failure.text)) ? [SIGN_SAYS, ""] : []),
     "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
     "",
     ...(given.drafts.length === 0 ? [] : [...draftLines(given.drafts), ""]),
@@ -169,6 +174,6 @@ export function commentsPrompt(given: { batch: number; worktree: string; directo
     "",
     ...heavyRunsLines(given.runs),
   ].join("\n");
-  const diff = kept.map(({ check, failure }) => [`The failure of the check \`${check.name}\` at \`${check.head}\`${failure.cut ? `, its last ${String(failure.text.length)} characters: GitHub gave more before them.` : ", as GitHub gave it:"}`, "", fenced(failure.text, "text")].join("\n")).join("\n");
+  const diff = kept.map(({ check, failure }) => [`The failure of the check \`${seenText(check.name)}\` at \`${check.head}\`${failure.cut ? `, its last ${String(failure.text.length)} characters: GitHub gave more before them.` : ", as GitHub gave it:"}`, "", fenced(seenText(failure.text), "text")].join("\n")).join("\n");
   return { shown, diff };
 }

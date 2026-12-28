@@ -326,9 +326,10 @@ describe("the daemon's git that can enter a repository waits for the read (B4)",
   it("the list of what a deletion loses names the entry as one nobody looked inside, beside the other changes", async () => {
     const { worktree, repo, ran } = await planted();
     writeFileSync(join(worktree, "new.txt"), "new\n");
+    writeFileSync(join(worktree, "x", "inside.txt"), "new\n");
     const loss = await readLoss(repo, "work", worktree);
     expect(loss.uncommitted).toContain("x, a repository Owlery did not look inside");
-    expect(loss.untracked).toEqual(["new.txt"]);
+    expect([loss.untracked, loss.submodules]).toEqual([["new.txt"], ["x"]]);
     expect(ran()).toBe(false);
   });
 

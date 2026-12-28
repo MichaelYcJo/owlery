@@ -17,7 +17,7 @@ import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { Inspection, TakenWork } from "../shared/protocol-chain";
+import type { Inspection, Recorded, TakenWork } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import type { Running } from "../shared/protocol-sessions";
@@ -28,7 +28,7 @@ import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
-import { END_WAIT_MS, type Session } from "./daemon-panes";
+import { END_WAIT_MS, endEventWaits, type Session } from "./daemon-panes";
 import { NO_RECORD, type RecordRead, type RecordSubject } from "./daemon-record";
 import { type HeavyReads, holdShown } from "./heavy-reads";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
@@ -41,6 +41,7 @@ import type { LateReversalsSubject } from "./late-reversals";
 import type { Ledger } from "./ledger";
 import type { LineCommentStore } from "./line-comments";
 import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
+import type { PaneAgents } from "./pane-agents";
 import { type HeldStage, entryOfHeld, heldAfter, withPaneValue } from "./pane-stage-entries";
 import type { LimitValue } from "./stage-windows";
 import type { StageLine } from "./turn-socket";
@@ -48,7 +49,7 @@ import { handHeldWhy } from "./hand-git-act";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
 import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
-import { type StoredWork, readLoss, removeBranch, removeWorktree } from "./worktree-loss";
+import { type StoredWork, readLoss, readLossToRemove, removeBranch, removeWorktree } from "./worktree-loss";
 import { closed } from "./worktree-git";
 import { type RenamePlan, planBranchMaking, planBranchRename } from "./worktrees";
 import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, settingStored, settingTaken } from "./work-item-setting";
@@ -74,6 +75,8 @@ export interface BranchReading {
   commits: CommitInfo[] | null;
   changes: Changes | null;
   inspection: Inspection | null;
+  /** The newest verdict of the inspection `head` holds (`inspection-state.ts#verdictAt`), as `WorkItem.recorded` carries it. */
+  verdict: Recorded["verdict"];
   marks: CommitMark[];
   /** What came back on the way back at `head`, as `WorkItem.cameBack` carries it. */
   cameBack: CameBack | null;
@@ -87,10 +90,14 @@ export interface BranchReading {
   /** The workflow `head` chooses and the inspector module it names, as `WorkItem.workflow` carries them. */
   workflow: WorkItemWorkflow | null;
   took: TakenWork | null;
-  /** How many of the commits at `head` are not the records' alone, as `WorkItem.buildCommits` carries it. */
+  /** How many commits of the branch's own `head` holds that change a path outside the work item's records, as `WorkItem.buildCommits` carries it. */
   buildCommits: number | null;
+  /** Whether the base took one of `buildCommits`, as `WorkItem.buildTaken` carries it. */
+  buildTaken: boolean;
   /** Whether `head` holds a build, as `WorkItem.built` carries it. */
   built: boolean | null;
+  /** Whether `head` holds a frame, as `WorkItem.recorded` carries it, or null where git could not say. */
+  framed: boolean | null;
   /** Whether a crafter's build is owed at `head`, as `WorkItem.buildOwed` carries it. */
   buildOwed: boolean;
   /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
@@ -114,6 +121,8 @@ export interface WorkItemsUses {
   ledger: Pick<Ledger, "add">;
   /** The panes, by their ids. */
   sessions: Map<number, Session>;
+  /** The agents each pane's session started that have not ended. */
+  paneAgents: PaneAgents;
   /** The headless sessions, by their ids. */
   headless: Map<number, HeadlessSession>;
   /** The work items an archive is under way for, by their ids. */
@@ -184,6 +193,10 @@ export interface WorkItemsUses {
   dropCopies: (workItemId: number) => void;
   /** Each text those copies hold, by its path from the run folder, and each folder of them that cannot be read, as a loss names them (`taken-back-copies.ts#keptTexts`). */
   keptTexts: (workItemId: number) => string[];
+  /** Drops what is known of a work item's branch that is gone (`daemon-branch-follow.ts#BranchFollowSubject.drop`). */
+  dropGoneBranch: (workItemId: number) => void;
+  /** The sentence of a work item's branch that is gone and was not followed, or null where none is due (`daemon-branch-follow.ts#BranchFollowSubject.saysOf`). */
+  goneBranchSays: (item: Held["item"]) => string | null;
 }
 
 export class WorkItemsSubject {
@@ -192,6 +205,7 @@ export class WorkItemsSubject {
   private readonly store: WorkItemsUses["store"];
   private readonly ledger: WorkItemsUses["ledger"];
   private readonly sessions: WorkItemsUses["sessions"];
+  private readonly paneAgents: PaneAgents;
   private readonly headless: WorkItemsUses["headless"];
   private readonly archiving: WorkItemsUses["archiving"];
   private readonly deleting: WorkItemsUses["deleting"];
@@ -230,11 +244,14 @@ export class WorkItemsSubject {
   private readonly removeStoreOf: WorkItemsUses["removeStoreOf"];
   private readonly dropCopies: WorkItemsUses["dropCopies"];
   private readonly keptTexts: WorkItemsUses["keptTexts"];
+  private readonly dropGoneBranch: WorkItemsUses["dropGoneBranch"];
+  private readonly goneBranchSays: WorkItemsUses["goneBranchSays"];
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
     this.ledger = uses.ledger;
     this.sessions = uses.sessions;
+    this.paneAgents = uses.paneAgents;
     this.headless = uses.headless;
     this.archiving = uses.archiving;
     this.deleting = uses.deleting;
@@ -273,6 +290,8 @@ export class WorkItemsSubject {
     this.removeStoreOf = uses.removeStoreOf;
     this.dropCopies = uses.dropCopies;
     this.keptTexts = uses.keptTexts;
+    this.dropGoneBranch = uses.dropGoneBranch;
+    this.goneBranchSays = uses.goneBranchSays;
   }
 
   /** Whether the daemon closed (`WorkItemsUses.isClosed`). */
@@ -405,7 +424,7 @@ export class WorkItemsSubject {
       try {
         const held = this.store.workItem(message.id);
         if (!held) throw new Error(`no work item ${String(message.id)}`);
-        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id), this.keptTexts(held.item.id)) });
+        this.send(socket, { type: "workItemLoss", requestId: message.requestId, id: held.item.id, loss: await readLoss(held.repository.folder, removedBranch(held.item), held.item.worktree, this.storedWorkOf(held.item.id), this.keptTexts(held.item.id), held.item.baseCommit) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
@@ -474,7 +493,7 @@ export class WorkItemsSubject {
   dropWorkItems(ids: ReadonlySet<number>): void {
     for (const [id, session] of this.sessions) {
       if (session.info.workItemId === null || !ids.has(session.info.workItemId)) continue;
-      clearTimeout(session.silentStart);
+      endEventWaits(session);
       this.sessions.delete(id);
     }
     this.dropPaneRecords(ids);
@@ -488,6 +507,7 @@ export class WorkItemsSubject {
       this.aheadCounts.delete(id);
       this.branches.delete(id);
       this.branchOwed.delete(id);
+      this.dropGoneBranch(id);
       this.recordsRead.delete(id);
       this.lateReversals.drop(id);
       this.dropKept(id);
@@ -517,8 +537,10 @@ export class WorkItemsSubject {
    *   where the delete is refused after.
    * - It reads the loss once more and refuses in the same ways, so what a
    *   session wrote as it ended is not removed unread.
-   * - It has git remove the worktree, with `--force` only for a forced
-   *   delete, and then the branch where Owlery made it (`removedBranch`): a
+   * - It has git remove the worktree, with `--force` for a forced delete and
+   *   where a submodule of it was made ready, which git removes in no other way
+   *   (`worktree-loss.ts#LossRead`): the read before it then found nothing a
+   *   delete would lose. Git then removes the branch where Owlery made it (`removedBranch`): a
    *   work item with no branch removes none, and a branch Owlery did not
    *   make stays. Then it removes the store of an archive that removed the
    *   work item's folder, whose kept files and commits the loss named, which
@@ -547,16 +569,18 @@ export class WorkItemsSubject {
     const { worktree } = held.item;
     const branch = removedBranch(held.item);
     const stored = this.storedWorkOf(id);
-    const read = async (): Promise<boolean> => {
-      const checked = lossChecked(await readLoss(folder, branch, worktree, stored, this.keptTexts(id)), stamp, force);
+    const read = async (): Promise<{ unreachable: boolean; forced: boolean }> => {
+      const { loss, forced } = await readLossToRemove(folder, branch, worktree, stored, this.keptTexts(id), held.item.baseCommit);
+      const checked = lossChecked(loss, stamp, force);
       if ("refused" in checked) throw new Error(checked.refused);
-      return checked.unreachable;
+      return { unreachable: checked.unreachable, forced };
     };
     let said: string | null = null;
     await read();
     await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
-    if (!(await read())) {
-      await removeWorktree(folder, worktree, force);
+    const { unreachable, forced } = await read();
+    if (!unreachable) {
+      await removeWorktree(folder, worktree, force || forced);
       if (branch !== null) {
         said = await removeBranch(folder, branch, this.options.configLimitMs, { ended: this.ending.signal }).catch((error: unknown) => {
           this.saidAtClose(id, error instanceof Error ? error.message : String(error));
@@ -649,13 +673,15 @@ export class WorkItemsSubject {
       newCommits: this.commitCounts.get(item.id) ?? null,
       commits: read?.commits ?? null,
       changes: read?.changes ?? null,
-      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, built: read.built, buildOwed: read.buildOwed, hotfix: hotfixBranch(read.prefix, item.branch) }),
+      ...(read === undefined ? {} : { inspection: read.inspection, branchHead: read.head, cameBack: read.cameBack, took: read.took, roles: read.roles, skeleton: read.skeleton, workflow: read.workflow, buildCommits: read.buildCommits, buildTaken: read.buildTaken, built: read.built, buildOwed: read.buildOwed, hotfix: hotfixBranch(read.prefix, item.branch) }),
       ...(read === undefined || read.marks.length === 0 ? {} : { commitMarks: read.marks }),
       ...(route === null ? {} : { route }),
       ...(request === null ? {} : { request }),
       ...(read?.reviewed ? { reviewed: read.reviewed } : {}),
       ...(read?.rootless === true ? { noRecords: true as const } : {}),
       ...record,
+      // The offer of a start and the inspector's place read this verdict, and the start judges by the head, so a verdict that stands in the worktree alone is not sent. The chain owes the frame until the head holds it, so the head's reading of the frame stands before the worktree's, which says it only until the branch is read and where git could not say. An archived work item's branch is not read again, and its archive's records give both.
+      recorded: item.archivedAt === null ? { ...record.recorded, framed: read?.framed ?? record.recorded.framed, verdict: read?.verdict ?? null } : record.recorded,
       decisions,
       pullRequest: holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }),
       ...(late === null ? {} : { lateReversals: late }),
@@ -664,6 +690,7 @@ export class WorkItemsSubject {
       wordOwed: this.word.wordOwedOf(item),
       routeOwed: this.route.routeOwedOf(item),
       ...this.branchOwedOf(item, read?.head ?? null),
+      branchGone: this.goneBranchSays(item),
       paneStage: this.paneStageOf(item),
       handHeld: this.handHeldNow({ item }),
       lineComments: this.comments.count(item.id),
@@ -683,7 +710,7 @@ export class WorkItemsSubject {
     return handHeldWhy(this.whyNoRun(item.id, folderStands), () => this.whatRuns(item));
   }
 
-  /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it, and a pane's stage or its worktree's broad gate. */
+  /** What runs in the work item, as a try of a person's change of its route weighs it, and as a person's hand acts weigh it: its chain, a working session of it or an agent it started, and a pane's stage or its worktree's broad gate. */
   whatRuns(item: Held["item"]): WhatRuns {
     return { chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) };
   }
@@ -744,8 +771,13 @@ export class WorkItemsSubject {
     return dropped;
   }
 
-  /** Whether a live pane of the work item says it is working, or a headless session of it is working. */
+  /** Whether an agent that the session of a pane of the work item started has not ended (`pane-agents.ts#PaneAgents.works`). */
+  paneAgentWorks(workItemId: number): boolean {
+    return [...this.sessions.values()].some(({ info }) => info.workItemId === workItemId && this.paneAgents.works(info.id));
+  }
+
+  /** Whether a live pane of the work item works, its session or an agent that session started (`pane-agents.ts#PaneAgents.paneWorks`), or a headless session of it is working. */
   works(workItemId: number): boolean {
-    return [...this.sessions.values()].some(({ info }) => info.alive && info.workItemId === workItemId && info.state === "working") || [...this.headless.values()].some(({ info }) => info.workItemId === workItemId && info.state === "working");
+    return [...this.sessions.values()].some(({ info }) => info.workItemId === workItemId && this.paneAgents.paneWorks(info)) || [...this.headless.values()].some(({ info }) => info.workItemId === workItemId && info.state === "working");
   }
 }

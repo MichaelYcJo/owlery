@@ -318,6 +318,11 @@ describe("what a read of the watch does with the merge's answer", () => {
     expect(mergeTurn({ owed: false, why: "Read it.", personHold: "read" }, HEAD, viewed, { asked, held: "Refused.", personHold: "call" })).toEqual({ holds: "Read it.", personHold: "read" });
   });
 
+  it("gives with the hold that only a person's act ends it, where mergeOwed says so, and with no other hold (#2017, round 2)", () => {
+    expect(mergeTurn({ owed: false, why: "A step is left.", heldForPerson: true }, HEAD, viewed, undefined)).toEqual({ holds: "A step is left.", heldForPerson: true });
+    expect(mergeTurn({ owed: false, why: "The head lacks the tip.", tip: true }, HEAD, viewed, undefined)).toEqual({ holds: "The head lacks the tip." });
+  });
+
   it("reads for a merge owed on every condition but the reads of GitHub, at the head and the checks it read", () => {
     expect(mergeTurn({ owed: "read" }, HEAD, viewed, undefined)).toEqual({ reads: asked });
   });

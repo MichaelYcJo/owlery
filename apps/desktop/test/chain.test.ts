@@ -16,7 +16,7 @@
 // `chain-inspection.test.ts` and `chain-pull-request.test.ts`.
 import { describe, expect, it } from "vitest";
 import { roundBase } from "../src/daemon/chain/standing";
-import { clearedSays, reviewedSays } from "../src/daemon/chain/says";
+import { clearedSays, passOverSays, reviewedSays } from "../src/daemon/chain/says";
 import { ROUNDS_CEILING, UNDECIDED_CEILING, type Standing, type Fold, type Settlement, gateBefore, inspectionBefore, failedPass, passedBefore, stepOwed } from "../src/daemon/chain/step";
 import { carriedDecided, carriedHeavy, carriedOf } from "../src/daemon/chain/carried";
 import { settlementDecided, settlementStands, settlementsOf } from "../src/daemon/chain/settlement";
@@ -35,7 +35,7 @@ import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, partHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
 /** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
 const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
 const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
@@ -50,6 +50,8 @@ describe("the step a chain owes", () => {
   it("is round 1, on the branch against its base, where no round record stands", () => {
     expect(stepOwed(NOTHING)).toEqual({ is: "round", round: 1, target: `${HEAD} against main`, from: null });
     expect(stepOwed({ ...NOTHING, base: A })).toEqual({ is: "round", round: 1, target: `${HEAD} against ${A}`, from: null });
+    // A base whose name the line does not take is named by the commit the standing holds in its place.
+    expect(stepOwed({ ...NOTHING, base: "release/1.0+rc", named: A })).toEqual({ is: "round", round: 1, target: `${HEAD} against ${A}`, from: null });
     // A reversal is taken in by a fix pass, which answers a record, so it waits for round 1.
     expect(stepOwed({ ...NOTHING, reversals: [REVERSAL] })).toMatchObject({ is: "round", round: 1 });
   });
@@ -465,8 +467,8 @@ describe("the step a chain owes", () => {
 describe("what a chain does before a fix pass", () => {
   const stage = (kind: ChainStage["kind"], round: number, state: ChainStage["state"] = "finished"): ChainStage => ({ kind, round, state, failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
   /** A run of the daemon's chain, which settles, and one of the chain command in a pane, which does not and whose session judges convergence itself. */
-  const RUN = { judged: false, first: false, settles: true };
-  const PANE = { judged: true, first: false, settles: false };
+  const RUN = { judged: false, first: false, settles: true, earlier: 0 };
+  const PANE = { judged: true, first: false, settles: false, earlier: 0 };
   /** The records of a work item the routing names no framer of, with no judgment, settlement or fold. */
   const RECORDS: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [] };
   const settlement = (round: number): Settlement => ({ id: 4, round, settled: [{ finding: 1, settles: "fix", grounds: "The code says so." }] });
@@ -695,6 +697,12 @@ describe("what a chain does before a fix pass", () => {
     expect(failedPass([failed(2, "of the earlier record"), stage("round", 2)], 2)).toBeNull();
     expect(failedPass([stage("round", 2)], 2)).toBeNull();
     expect(failedPass([], 0)).toBeNull();
+    // A frame stage's is the sentence of the newest frame stage of its round, 0 before any round, which a fix pass never reads.
+    const unframed: ChainStage = { ...stage("frame", 0, "failed"), failure: "the plan does not read" };
+    expect([failedPass([stage("route", 0), unframed], 0, "frame"), failedPass([unframed], 0), failedPass([unframed, stage("frame", 0)], 0, "frame"), failedPass([unframed, stage("round", 1), stage("judgment", 1)], 1, "frame")]).toEqual(["the plan does not read", null, null, null]);
+    // Neither is told the command that is the person's to run (#2066).
+    const loose = "the worktree holds a change no commit holds outside the frame/ folder, at sub/x.o. It stands in the submodule sub: commit it there";
+    for (const kind of ["fix-pass", "frame"] as const) expect(failedPass([{ ...stage(kind, 0, "failed"), failure: `${loose}.${passOverSays("sub", "sub")}`.replace(/\.$/u, "") }], 0, kind)).toBe(loose);
   });
 });
 
@@ -789,7 +797,7 @@ describe("a fix pass after a settlement (#538, with S17)", () => {
 
 describe("a hand resolution after a settlement (#538 scenario 19, with #536's H3)", () => {
   const stage = (kind: ChainStage["kind"], round: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
-  const RUN = { judged: false, first: false, settles: true };
+  const RUN = { judged: false, first: false, settles: true, earlier: 0 };
   const EDITED = { merge: B, paths: ["src/a.ts"], why: null };
   const UNREAD = { merge: B, paths: [], why: "it has 3 parents, and git reads the resolution of a merge of two parents alone" };
   /** The records of round `at` after its settlement closed every open finding `deferred`, as the settlement of a round past the ceiling leaves them. */

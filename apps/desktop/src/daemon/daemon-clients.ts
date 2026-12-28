@@ -27,6 +27,7 @@ import type { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import { type Handlers, dispatch } from "./daemon-handlers";
 import type { MachineSubject } from "./daemon-machine";
 import type { Session } from "./daemon-panes";
+import type { PrerequisitesSubject } from "./daemon-prerequisites";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
@@ -36,7 +37,9 @@ import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import type { NoticesSubject } from "./daemon-notices";
+import { mergeChosen } from "./pull-request-watch";
 import type { HeldTold } from "./held-told";
+import type { PaneAgents } from "./pane-agents";
 import type { HoldAwake } from "./keep-awake";
 import type { HeavyReads } from "./heavy-reads";
 import type { LastLook } from "./last-look";
@@ -65,11 +68,13 @@ export interface ClientsUses {
   clients: Map<WebSocket, Set<number>>;
   /** The panes' sessions, by their ids. */
   sessions: ReadonlyMap<number, Session>;
+  /** Which panes work, an agent that a pane's session started among what works there, and which of those agents have not ended. */
+  paneAgents: Pick<PaneAgents, "paneWorks" | "works">;
   /** The headless sessions, by their ids. */
   headless: ReadonlyMap<number, HeadlessSession>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, Promise<void>>;
-  /** The chains that wait for a session of their work item to stop working, each by the check that ends its wait. */
+  /** The chains that wait for a session of their work item, or an agent it started, to stop working, each by the check that ends its wait. */
   idleWaits: ReadonlySet<() => void>;
   /** The person's last look. */
   lastLook: LastLook;
@@ -98,6 +103,8 @@ export interface ClientsUses {
   heldTold: Pick<HeldTold, "toEvery" | "toOne">;
   reads: Pick<ReadsSubject, "readCommitsNow" | "readingCommits">;
   pullRequest: Pick<PullRequestSubject, "scheduleWatch">;
+  /** The hold of a build on the work it is built after, which a hello and a `readLists` have read again. */
+  prerequisites: Pick<PrerequisitesSubject, "look">;
   resume: Pick<ResumeSubject, "offerOf">;
   drafts: Pick<DraftsSubject, "look">;
   failingCases: Pick<FailingCasesSubject, "look">;
@@ -130,6 +137,7 @@ export class ClientsSubject {
   private readonly store: ClientsUses["store"];
   private readonly clients: ClientsUses["clients"];
   private readonly sessions: ClientsUses["sessions"];
+  private readonly paneAgents: ClientsUses["paneAgents"];
   private readonly headless: ClientsUses["headless"];
   private readonly chains: ClientsUses["chains"];
   private readonly idleWaits: ClientsUses["idleWaits"];
@@ -150,6 +158,7 @@ export class ClientsSubject {
   private readonly heldTold: ClientsUses["heldTold"];
   private readonly reads: ClientsUses["reads"];
   private readonly pullRequest: ClientsUses["pullRequest"];
+  private readonly prerequisites: ClientsUses["prerequisites"];
   private readonly resume: ClientsUses["resume"];
   private readonly drafts: ClientsUses["drafts"];
   private readonly failingCases: ClientsUses["failingCases"];
@@ -162,6 +171,7 @@ export class ClientsSubject {
     this.store = uses.store;
     this.clients = uses.clients;
     this.sessions = uses.sessions;
+    this.paneAgents = uses.paneAgents;
     this.headless = uses.headless;
     this.chains = uses.chains;
     this.idleWaits = uses.idleWaits;
@@ -182,6 +192,7 @@ export class ClientsSubject {
     this.heldTold = uses.heldTold;
     this.reads = uses.reads;
     this.pullRequest = uses.pullRequest;
+    this.prerequisites = uses.prerequisites;
     this.resume = uses.resume;
     this.drafts = uses.drafts;
     this.failingCases = uses.failingCases;
@@ -255,6 +266,8 @@ export class ClientsSubject {
    * hello and a `readLists` both read, so a press reads what a window that
    * connects reads. It reads the adapter's notice where one stands, makes
    * every watched pull request, and each that `archived-pull-request.ts` reads, due now, reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`), and
+   * has the hold of each chain that rests on the work its build is built after
+   * read again, and its issues on GitHub with it (`daemon-prerequisites.ts#PrerequisitesSubject.look`), and
    * starts the read of each repository's draft releases (`daemon-drafts.ts#DraftsSubject.look`) and of
    * its kept records of the suite's failed runs (`daemon-failing-cases.ts#FailingCasesSubject.look`), and of
    * the milestone of each open release (`daemon-release-milestones.ts#ReleaseMilestonesSubject.look`). It
@@ -271,6 +284,7 @@ export class ClientsSubject {
     this.pullRequestAsks++;
     const pullRequests = new Promise<void>((resolve) => this.turnWaits.push(resolve));
     this.pullRequest.scheduleWatch();
+    this.prerequisites.look();
     void this.drafts.look();
     void this.failingCases.look();
     void this.releaseMilestones.look();
@@ -372,11 +386,11 @@ export class ClientsSubject {
     return given.length === expected.length && timingSafeEqual(given, expected);
   }
 
-  /** The panes as the lists carry them: each with what it offers where its process ended (`daemon-resume.ts#ResumeSubject.offerOf`), and with no such field where it offers nothing. */
+  /** The panes as the lists carry them: each with what it offers where its process ended (`daemon-resume.ts#ResumeSubject.offerOf`), and with whether an agent its session started has not ended, which none has once its process ended (`pane-agents.ts#PaneAgents.works`), and without either field where it has nothing to say. */
   sessionList(): SessionInfo[] {
     return [...this.sessions.values()].map((session) => {
       const offer = this.resume.offerOf(session);
-      return offer === null ? session.info : { ...session.info, resume: offer };
+      return { ...session.info, ...(offer === null ? {} : { resume: offer }), ...(this.paneAgents.works(session.info.id) ? { agentWorks: true as const } : {}) };
     });
   }
 
@@ -384,10 +398,12 @@ export class ClientsSubject {
     return [...this.headless.values()].map((s) => s.info);
   }
 
-  /** Every work item, archived or not, each with the state of its line, read beside the others and the sessions given (`line-state.ts#withLineStates`), and then with the budgets its spend is expected to pass, which its line's state decides whether it says (`daemon-expected-spend.ts#ExpectedSpendSubject.withExpected`). */
+  /** Every work item, archived or not, each with the state of its line, read beside the others, the sessions given and which merges Owlery makes: those the person chose in the window (`pull-request-watch.ts#mergeChosen`) whose work item's route, as the lists carry it, gives Owlery the merge too, since a routing at the head that gives it to the person asks nothing of Owlery (`line-state.ts#withLineStates`), and then with the budgets its spend is expected to pass, which its line's state decides whether it says (`daemon-expected-spend.ts#ExpectedSpendSubject.withExpected`). */
   private linedWorkItems(sessions: readonly SessionInfo[]): WorkItem[] {
     const held = this.store.workItems();
-    const lined = withLineStates(held.map((each) => this.workItems.workItemOf(each)), sessions, this.options.paneKinds);
+    const shown = held.map((each) => this.workItems.workItemOf(each));
+    const merges = new Set(held.flatMap(({ item }, index) => (mergeChosen(item) && shown[index]?.route?.destination === "merge" ? [item.id] : [])));
+    const lined = withLineStates(shown, sessions, this.options.paneKinds, merges);
     return this.expectedSpend.withExpected(lined.map((workItem, index) => ({ workItem, repository: { accountId: held[index]?.repository.accountId ?? null } })));
   }
 
@@ -421,7 +437,7 @@ export class ClientsSubject {
     const lists = this.takenLists();
     this.heldTold.toEvery(lists.workItems);
     this.broadcast({ type: "inbox", ...lists });
-    // Every change of a pane's `alive` or `state` ends here.
+    // Every change of a pane's `alive` or `state`, and of whether an agent its session started works, ends here.
     this.machine.settleHold();
     this.machine.agentsCounted();
     // A creation, a hand-over, a restore, a rename and a branch taken up send the lists once the store holds the change, so a work item one of them made followed or looked for is read or looked for from that change, and not at the next hello or `readLists` (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`).
@@ -487,10 +503,10 @@ export class ClientsSubject {
     this.idleTimer = timer;
   }
 
-  /** What the line of the daemon's stop counts (./stop-record): the panes alive, and the agents working, a pane alive whose state is `working` and a headless session that is. A stop reads it before it closes the daemon, which ends the panes. */
+  /** What the line of the daemon's stop counts (./stop-record): the panes alive, and the agents working: each pane that works, its session or an agent that session started, counted once (`pane-agents.ts#PaneAgents.paneWorks`), and each headless session that is working. A stop reads it before it closes the daemon, which ends the panes. */
   stopCounts(): StopCounts {
     const panes = [...this.sessions.values()].filter((session) => session.info.alive);
     const headless = [...this.headless.values()].filter((session) => session.info.state === "working");
-    return { panesAlive: panes.length, agentsWorking: panes.filter((session) => session.info.state === "working").length + headless.length };
+    return { panesAlive: panes.length, agentsWorking: panes.filter((session) => this.paneAgents.paneWorks(session.info)).length + headless.length };
   }
 }

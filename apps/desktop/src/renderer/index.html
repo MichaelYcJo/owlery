@@ -208,6 +208,7 @@
       /* Above the decisions, a word of the person's or the branch's new name that no commit holds yet: in the muted ink while it waits for a session, in the colour of a failure where its commit failed. Git's reason is plain text the person can select. */
       .detail .word-owed { font-size: var(--size-second); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .detail .word-owed.failed { color: var(--state-failed); }
+      .detail .word-owed code { font-family: var(--font-mono); font-size: var(--size-caption); }
       /* After the approval line, the whole sentence of the commit the branch took from another work item's unmerged work, which the line cuts at its width: in the colour of a failure, wrapped to its end, and plain text the person can select. */
       .detail .took { font-size: var(--size-second); color: var(--state-failed); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       /* A heavy decision's "Heavy:" and why it is costly to undo stands under what was decided, in the ink of what was decided. */
@@ -515,6 +516,9 @@
       #tabs .tab.active { box-shadow: var(--tab-edge); }
       :is(#tabs, #place-tabs) .tab .label { max-width: var(--tab-width); padding: 0 var(--space-2) 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #tabs .tab.active .label { color: var(--terminal-strong); font-weight: 600; }
+      /* The working mark before the label of a pane at work. On the terminal's ground, which is dark in both appearances, it takes the terminal's ink, since a state's colour is of the window's inks. Its margins keep it out of the line's height, so the label's words stay where they stand as it comes and goes. */
+      #tabs .tab .label .state-icon { display: inline-block; margin: -3px var(--space-3) -3px 0; }
+      #tabs .tab.shown .label .state-icon { color: var(--terminal-ink); }
       #tabs .tab .close { padding: 0 var(--space-4) 0 var(--space-2); color: var(--ink-faint); }
       /* A tab that is not in front answers the press, and a tab's close control the pointer and the press. The tab of a pane on the stage stands on the terminal's ground, which is dark in both appearances, so its close control and the ring of the keyboard's focus take the terminal's inks there. */
       :is(#tabs, #place-tabs) .tab:not(.active):active { background: var(--pressed); }
@@ -632,6 +636,11 @@
       /* The 8px are the padding the editor puts above and below its lines, 4px each (`.cm-content` of @codemirror/view). */
       #changes .file-body { --rows: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-height: calc(var(--rows) * var(--size-caption) * 1.5 + 8px); }
       #changes .file-body > .cm-editor, #changes .finding-text > .cm-editor, #changes .finding-diff > .cm-editor { align-self: stretch; }
+      #changes .inside { align-self: stretch; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+      #changes .inside ul { margin: 0; padding: 0; list-style: none; }
+      #changes .inside li { display: flex; align-items: baseline; gap: var(--space-4); min-height: var(--detail-line); }
+      #changes .inside .status { flex: none; min-width: 4.5rem; font-family: var(--font-fact); font-size: var(--size-caption); }
+      #changes .inside .path { white-space: normal; color: var(--ink); }
       #changes .file-not-drawn, #changes .finding-not-drawn, #changes .fix-says { padding: var(--space-3) 0; color: var(--ink-muted); overflow-wrap: anywhere; }
       :is(#changes, #files) .cm-editor { background: var(--ground-sunken); color: var(--ink); font-size: var(--size-caption); }
       :is(#changes, #files) .cm-editor.cm-focused { outline: none; }
@@ -701,9 +710,8 @@
       #files .tree-row .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       #files .tree-row.holds .name { color: var(--ink-strong); }
       #files .tree-row.ignored, #files .tree-row.ignored .twisty { color: var(--ink-faint); }
-      #files .tree-row .mark { flex: none; font-family: var(--font-fact); }
+      #files .tree-row .mark { flex: none; color: var(--ink-muted); font-family: var(--font-fact); }
       #files .tree-row .mark.added { color: var(--added); }
-      #files .tree-row .mark.modified { color: var(--ink-muted); }
       #files .tree-row .mark.deleted { color: var(--removed); }
       #files .tree-reading, #files .tree-refused { --depth: 0; margin: 0; padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--depth) * 1.25em + 1ch + var(--space-2)); font-size: var(--size-caption); line-height: 1.5; overflow-wrap: anywhere; }
       #files .tree-reading { color: var(--ink-muted); }
@@ -861,7 +869,7 @@
       #pull-request-list .check-state { flex: none; font-size: var(--size-caption); color: var(--ink-muted); }
       #pull-request-list .check-says, #pull-request-list .output-note { flex-basis: 100%; padding: 0 var(--space-2); font-size: var(--size-caption); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
       #pull-request-list .check-output { flex-basis: 100%; box-sizing: border-box; padding: 0 var(--space-2) var(--space-2); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      /* What others wrote on the pull request, under the checks' rows: a row for each event, the people's first and the bots' under their label, each with its box, its author, what it is, its place as a button in the fixed-width face, its age, its text whole and selectable, and what the person did with it beside the link to GitHub; then "Hand to the crafter", which hands the picked failed checks too, "Set aside" where an event stands, and the refusal. */
+      /* What others wrote on the pull request, under the checks' rows: a row for each event, the people's first and the bots' under their label, each with its box, its author, what it is, its place as a button in the fixed-width face, its age, its text whole and selectable, and what the person did with it beside the link to GitHub; then "Hand to the crafter", which hands the picked failed checks too, "Set aside" where an event stands, what the last hand did, that a picked comment was edited, and the refusal. */
       #pull-request-comments { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0 0; }
       #pull-request-comments[hidden] { display: none; }
       #pull-request-comments ul { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -880,8 +888,8 @@
       #pull-request-comments .comments-says { padding: 0 var(--space-2); overflow-wrap: anywhere; user-select: text; }
       #pull-request-comments .comments-refused { padding: 0 var(--space-2); color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-comments .comments-refused:empty { display: none; }
-      #pull-request-comments .comments-handed { padding: 0 var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
-      #pull-request-comments .comments-handed:empty { display: none; }
+      #pull-request-comments .comments-handed, #pull-request-comments .comments-edited { padding: 0 var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-comments .comments-handed:empty, #pull-request-comments .comments-edited:empty { display: none; }
       #pull-request-more { padding: var(--space-2) var(--space-2) 0; }
       #pull-request-failure, #pull-request-rewrite-failure { padding: var(--space-3) var(--space-2) 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }

@@ -44,10 +44,11 @@
 // (`chainCommand`). What the command reads of where it runs stands in
 // `chain-command-here.ts`, the subcommands that set a work item up in
 // `chain-command-setup.ts`, the stages' subcommands in
-// `chain-command-stages.ts`, `comments` in `chain-command-comments.ts`,
+// `chain-command-stages.ts`, `comments` in `chain-command-comments.ts`, what
+// these do with the steps an answer leaves in `chain-command-left.ts`,
 // `drops` in `chain-command-drops.ts`, and `ask` and `run` in
 // `chain-command-own-ends.ts`.
-import { chainStoppedSays } from "./chain/says";
+import { chainStoppedSays, passOverAsked } from "./chain/says";
 import { type CommandContext, type CommandEnd, Refusal, USAGE } from "./chain-command-here";
 import { chooseRoute, migrate, models, start } from "./chain-command-setup";
 import { body, fixPass, gate, inspect, owed, round, route } from "./chain-command-stages";
@@ -67,7 +68,8 @@ const OWN_ENDS: Record<"ask" | "run", (context: CommandContext, args: readonly s
  * Runs one subcommand. Each but `ask` and `run` answers with exit code 0 and
  * one JSON object on the first line of its output, or with exit code 1 and
  * a sentence on its error output: a refusal's, or, for what a reader or git
- * threw, the chain's sentence of a stop. `ask` and `run` answer as their own
+ * threw, the chain's sentence of a stop. Each goes through
+ * `chain/says.ts#passOverAsked`. `ask` and `run` answer as their own
  * comments say. A line said while the run goes on reaches the error output
  * at once, through `chain-command-here.ts#CommandContext.say`.
  */
@@ -79,7 +81,7 @@ export async function chainCommand(args: readonly string[], context: CommandCont
   try {
     return await subcommand(context, rest);
   } catch (error) {
-    if (error instanceof Refusal) return { code: 1, out: "", err: `${error.message.replace(/\n+$/u, "")}\n` };
-    return { code: 1, out: "", err: `${chainStoppedSays(error instanceof Error ? error.message : String(error))}\n` };
+    const says = error instanceof Refusal ? error.message.replace(/\n+$/u, "") : chainStoppedSays(error instanceof Error ? error.message : String(error));
+    return { code: 1, out: "", err: `${passOverAsked(says)}\n` };
   }
 }

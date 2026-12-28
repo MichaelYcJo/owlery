@@ -22,7 +22,7 @@ import { BudgetReached, type LaunchCap, accountUnit, capReached, launchHold, rea
 import type { BudgetsStore } from "./budgets";
 import type { RefusedCall } from "./chain/answers";
 import { ORCHESTRATOR } from "./chain/judgments";
-import { credentialPlaces, homeOf, realPlace } from "./credential-places";
+import { credentialPlaces, envReads, homeOf, realPlace } from "./credential-places";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { END_WAIT_MS } from "./daemon-panes";
@@ -30,6 +30,7 @@ import type { ResumeSubject } from "./daemon-resume";
 import { workItemDirectory } from "./decision-record";
 import { shellQuote } from "./hooks";
 import type { Ledger } from "./ledger";
+import { sessionEnded } from "./process-ends";
 import type { RepositoryStore, StoredRepository, StoredWorkItem } from "./repositories";
 import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, writableFolder } from "./role-grants";
 import { ScratchFolders, type ScratchOptions } from "./scratch-folders";
@@ -43,6 +44,7 @@ import { type LimitValue, stageWindows } from "./stage-windows";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import { type WorkflowReader, bundleWorkflow } from "./workflow-choice";
 import { gitDirectoryOf, gitFolderOf, worktreeHead } from "./commit-reads";
+import { worktreesRoot } from "./worktrees";
 
 /** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
 export const NO_FRAME_FOLDER = "the framer writes only in the frame/ folder of the work item's directory, and the worktree holds no directory whose routing.md names the work item's branch";
@@ -84,6 +86,7 @@ export interface RoleSessionsOptions extends ScratchOptions {
   keptHeadless?: number;
   bundleDir?: string;
   homeFolder?: string;
+  worktreesRoot?: string;
 }
 
 /** The state of the daemon the role sessions read and write that other subjects share, and the acts of other subjects they call, each by name. */
@@ -418,10 +421,14 @@ export class RoleSessionsSubject {
    * would move the branch under judgment. Each refused folder is
    * named, so the bound holds whatever the sandbox lets a command write by
    * default. Every role's commands read no file of the run folder, where
-   * the daemon has one, and none of the places where the person's
+   * the daemon has one, none of the places where the person's
    * credentials stand (`credential-places.ts`), the folder of each account
-   * the daemon keeps among them, but of the session's scratch folder, of its
-   * worktree and git folder (`own`) where such a place holds them, and of
+   * the daemon keeps among them, and no `.env` file under the home, in a
+   * repository's main checkout, in Owlery's folder of worktrees or in a work
+   * item's worktree, as the daemon keeps them when the session starts, but
+   * of the session's scratch folder, the `.env` files of its worktree and
+   * scratch folder and each example of one (`credential-places.ts#envReads`), its
+   * worktree and git folder (`own`) where such a place holds them, and
    * what the adapter gives back for its agent's own start of each command
    * (`RoleAdapter.start`). The run folder's `daemon.json` names
    * the port and the token with which a client on the loopback, which the
@@ -432,7 +439,8 @@ export class RoleSessionsSubject {
    */
   private async commandsOf(session: HeadlessSession, cwd: string): Promise<{ commands: NonNullable<RoleStart["commands"]>; scratch: string | null }> {
     const worktree = realpathSync.native(cwd);
-    const unread = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(this.options.homeFolder ?? homeOf(process.env), process.env), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
+    const home = this.options.homeFolder ?? homeOf(process.env);
+    const places = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(home, process.env), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
     let gitFolder: string;
     let gitDirectory: string;
     try {
@@ -442,8 +450,10 @@ export class RoleSessionsSubject {
       throw new Error(noGitFolderSays(session.role, error));
     }
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
-    const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
-    return { commands: { ...commands, own: [worktree, gitFolder] }, scratch };
+    const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread: places }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
+    const kept = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ folder, workItems }) => [folder, ...workItems.map((item) => item.worktree)])];
+    const { unread, again } = envReads(home, kept, { worktree, gitFolder, scratch });
+    return { commands: { ...commands, unread: [...commands.unread, ...unread], again, own: [worktree, gitFolder] }, scratch };
   }
 
   /** Removes the session's scratch folder, once, where it has one: the session's process has ended, or never started. A look for the folders an earlier daemon left follows, which nothing waits for. */
@@ -480,7 +490,7 @@ export class RoleSessionsSubject {
         if (this.headless.get(info.id) !== session) return;
         const printed = info.errorOutput !== event.errorOutput;
         info.errorOutput = event.errorOutput;
-        if (info.state === "working") failed(`the session exited with code ${event.exitCode} and gave no result`);
+        if (info.state === "working") failed(sessionEnded(event));
         else if (printed) this.headlessChanged(session);
         return;
       }

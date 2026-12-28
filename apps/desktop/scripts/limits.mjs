@@ -20,8 +20,8 @@
 // - `wait`: a bound handed to `until` or `within` of
 //   `apps/desktop/test/waits.ts`, or to a function that waits on a deadline
 //   it computes by adding its own parameter to a reading of `Date.now` or
-//   `performance.now`, as `endNow` of `apps/desktop/test/built-app.ts` does,
-//   directly or through each function that
+//   `performance.now`, as `untilGoneNow` of `apps/desktop/test/built-app.ts`
+//   does, directly or through each function that
 //   hands its own parameter on as that bound, and the default of each such
 //   parameter. The checker resolves each call to the function it calls, so a
 //   helper is followed by what it is and not by its name. A function hands a

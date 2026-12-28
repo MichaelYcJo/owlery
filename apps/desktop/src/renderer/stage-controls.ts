@@ -33,6 +33,8 @@ let refused: { workItemId: number; said: string } | null = null;
 
 /** The controls of one source of a work item's tab. */
 export interface IndexControls {
+  /** Whether the source offers its act on a file (./view/hand-git, `indexActOf`). */
+  offers(entry: DiffFileEntry): boolean;
   /** The control of a file's whole change, for its head. */
   file(entry: DiffFileEntry): HTMLButtonElement;
   /** The maker of the control of each hunk of a file, for the hunk's head row. */
@@ -61,7 +63,7 @@ export function indexControls(workItemId: number, source: DiffSource, readAgain:
     });
     return button;
   };
-  return { file: (entry) => control(entry.path, null), hunk: (path) => (hunk) => control(path, hunk) };
+  return { offers: (entry) => indexActOf(source, entry) !== null, file: (entry) => control(entry.path, null), hunk: (path) => (hunk) => control(path, hunk) };
 }
 
 /** Sends the act of a pressed control, and lets the work item's last refusal go. */
@@ -116,8 +118,9 @@ export function indexSays(workItemId: number): HTMLElement | null {
   return said;
 }
 
-/** Where the staging control that holds the keyboard stands: its file's path, and the paths of the files after and before it. */
+/** Where the staging control that holds the keyboard stands: the control, its file's path, and the paths of the files after and before it. */
 export interface KeyboardPlace {
+  control: HTMLElement;
   path: string;
   next: string | null;
   previous: string | null;
@@ -130,17 +133,22 @@ export function keyboardPlace(): KeyboardPlace | null {
   const file = holding.closest<HTMLElement>("#changes .diff-file");
   if (file === null) return null;
   const pathOf = (element: Element | null): string | null => (element instanceof HTMLElement ? (element.dataset.path ?? null) : null);
-  return { path: file.dataset.path ?? "", next: pathOf(file.nextElementSibling), previous: pathOf(file.previousElementSibling) };
+  return { control: holding, path: file.dataset.path ?? "", next: pathOf(file.nextElementSibling), previous: pathOf(file.previousElementSibling) };
 }
 
-/** Gives the keyboard, right after a list was drawn that holds the kept file no more, to the control of the file that stood after it, or before it, or else to the work item's message field (./commit-bar, `takeKeyboard`). `fileOf` finds a file's element in the list drawn. */
+/** Gives the keyboard to the own control of the first of these files that has one, or else to the work item's message field (./commit-bar, `takeKeyboard`). */
+function giveFirst(files: readonly (Element | null | undefined)[], workItemId: number): void {
+  const control = files.map((file) => file?.querySelector<HTMLElement>(".file-head button[data-index-act]")).find((each) => each != null);
+  if (control === undefined || control === null) takeKeyboard(workItemId);
+  else control.focus({ preventScroll: true });
+}
+
+/** Gives the keyboard, right after a list was drawn that took the kept control away, to the control of the file that stood after its file, or before it, or else to the work item's message field. `fileOf` finds a file's element in the list drawn. */
 export function giveListKeyboard(kept: KeyboardPlace, workItemId: number, fileOf: (path: string | null) => HTMLElement | undefined): void {
-  const file = fileOf(kept.next) ?? fileOf(kept.previous);
-  if (file === undefined) takeKeyboard(workItemId);
-  else file.querySelector<HTMLElement>(".file-head button[data-index-act]")?.focus({ preventScroll: true });
+  giveFirst([fileOf(kept.next), fileOf(kept.previous)], workItemId);
 }
 
-/** Gives the keyboard to a file's own control, where its lines were drawn again and hold no hunk to give it to. */
-export function giveFileKeyboard(file: HTMLElement): void {
-  file.querySelector<HTMLElement>(".file-head button[data-index-act]")?.focus({ preventScroll: true });
+/** Gives the keyboard to a file's own control, where its lines were drawn again and hold no hunk to give it to, and where the file has none, as a submodule whose commit no longer moved, to that of the file after or before it. */
+export function giveFileKeyboard(file: HTMLElement, workItemId: number): void {
+  giveFirst([file, file.nextElementSibling, file.previousElementSibling], workItemId);
 }

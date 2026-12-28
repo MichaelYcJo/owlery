@@ -16,7 +16,7 @@ import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX } from "../src/daemon/gate-fold
 import { type EndedLeftover, type Leftover, type LeftoverEnd, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, readerEnvironment, runLeftovers, sendingSays, withEarlierClause, withEnvironments, withLeftClause } from "../src/daemon/gate-leftovers";
 import { gateText, readGate } from "../src/daemon/inspection-records";
 import type { RunState } from "../src/daemon/run-makers";
-import { ownPath } from "./own-repository";
+import { ownFile } from "./own-repository";
 
 const FOLDER = "/private/tmp/owlery-gate-AbC123";
 const RUN = { group: 500, folder: FOLDER };
@@ -231,7 +231,7 @@ describe("the leftovers of earlier runs", () => {
   });
 
   it("are told in both editions of the architecture document by the two kinds of folder the code counts, a check's run's and a heavy command's, by the names the code makes them with (#1781)", () => {
-    const rule = (path: string): string => readFileSync(ownPath(path, __filename), "utf8");
+    const rule = (path: string): string => readFileSync(ownFile(path, __filename), "utf8");
     expect(rule("docs/architecture.md")).toContain(`whose arguments name a path inside a run's folder, a check's run's folder \`${GATE_FOLDER_PREFIX}\` or the folder \`${HEAVY_FOLDER_PREFIX}\` the runner makes for a heavy command, `);
     expect(rule("docs/architecture.ko.md")).toContain(`인자가 어떤 실행의 폴더, 곧 검사의 실행 폴더 \`${GATE_FOLDER_PREFIX}\`나 실행기가 무거운 명령마다 만드는 폴더 \`${HEAVY_FOLDER_PREFIX}\` 안의 경로를 밝히는 프로세스`);
   });

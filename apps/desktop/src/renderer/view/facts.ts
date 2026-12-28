@@ -13,11 +13,12 @@ import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/pro
 import { OWL_CHAIN, OWN_FOLDERS } from "../../shared/protocol-workflow-draft";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
 import { type Ahead, checksPassedSays, type Entry, machineWaits } from "./line";
+import { seenText } from "../../shared/unseen-text";
 import { sessionName } from "./removal";
 import { shownText } from "./shown-command";
 import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
-import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
+import { chainOf, endingMerge, pullRequestOf, runningStage } from "../../shared/work-item-reads";
 import { issueMark } from "./work-item";
 import { usageHoldPlace } from "./usage-hold";
 import { waitPlace } from "./wait";
@@ -231,8 +232,8 @@ export interface PullRequestFacts {
   state: string;
   /** The result of its checks: "Checks running", "Checks passed", "Checks passed, 2 skipped", "Checks passed, 1 neutral", "1 check neutral", "Checks skipped", "50 or more checks skipped", "1 check failed" or "No checks". */
   checks: string;
-  /** Each check the daemon kept, in its order, the failed ones first: its name, the mark of its state, the state's word, the address its row opens, or null, and, for a check that failed at the head whose event the daemon sent, what its row offers and shows of the failure's text (`CheckRowOutput`). */
-  rows: { name: string; mark: HeadlessMark; words: string; link: string | null; output?: CheckRowOutput }[];
+  /** Each check the daemon kept, in its order, the failed ones first: its name with a sign in the place of what a person cannot see (`shared/unseen-text.ts#seenText`), the check as GitHub names it, by which the window asks for its output and finds its pick, the mark of its state, the state's word, the address its row opens, or null, and, for a check that failed at the head whose event the daemon sent, what its row offers and shows of the failure's text (`CheckRowOutput`). */
+  rows: { name: string; check: string; mark: HeadlessMark; words: string; link: string | null; output?: CheckRowOutput }[];
   /** How many more checks GitHub listed than the daemon kept, or nothing. */
   foot: string;
   /** Why Owlery did not merge a pull request whose work item delegated the merge to it, or why its merge did not go through, and after it, or alone, that the work item no longer holds its base's turn, as the daemon said it (`PullRequest.held`), or nothing. */
@@ -269,7 +270,7 @@ export interface CheckRowOutput {
   offer: boolean;
   /** The sentence under the row: that the daemon has not read the text yet, the daemon's refusal of the last read in its words, or nothing. */
   says: string;
-  /** The text the window last read of this event, whole, with the note that says its start was cut where the daemon cut it, or null where the window read none. Plain text, never markup. */
+  /** The text the window last read of this event, whole, as `seenText` shows it, with the note that says its start was cut where the daemon cut it, or null where the window read none. Plain text, never markup. */
   shown: { text: string; note: string } | null;
 }
 
@@ -291,7 +292,7 @@ function checkRowOutput(workItemId: number, check: PullRequestCheck, events: rea
   const ours = read !== null && read.workItemId === workItemId && read.name === event.name && read.head === event.head && read.since === event.since ? read : null;
   if (ours === null) return { head: event.head, since: event.since, offer: true, says: "", shown: null };
   if ("refusal" in ours) return { head: event.head, since: event.since, offer: true, says: ours.refusal, shown: null };
-  return { head: event.head, since: event.since, offer: true, says: "", shown: { text: ours.text, note: ours.cut ? OUTPUT_CUT_NOTE : "" } };
+  return { head: event.head, since: event.since, offer: true, says: "", shown: { text: seenText(ours.text), note: ours.cut ? OUTPUT_CUT_NOTE : "" } };
 }
 
 /**
@@ -322,7 +323,7 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
     checks,
     rows: pullRequest.list.map((check) => {
       const output = checkRowOutput(workItem.id, check, pullRequest.failedChecks ?? [], read);
-      return { name: check.name, ...CHECK_SAYS[check.state], link: check.link, ...(output === undefined ? {} : { output }) };
+      return { name: seenText(check.name), check: check.name, ...CHECK_SAYS[check.state], link: check.link, ...(output === undefined ? {} : { output }) };
     }),
     foot: listFoot(pullRequest.list.length, pullRequest.listCount, "check", "checks", ""),
     held: offer?.is === "refused" && offer.why === heldSays ? "" : heldSays,
@@ -347,11 +348,15 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
  * the list of the daemon's chain says the sentence with "Start now"
  * (./usage-hold, `usageHoldPlace`), and while it rests on its request's hold
  * or on the work its build is built after, whose place there says it with
- * "Stop" (./wait, `waitPlace`).
+ * "Stop" (./wait, `waitPlace`). Once the work item's pull request merged, a
+ * chain that rests on a hold has it empty too, since that sentence says what
+ * starts the chain again and nothing does, and a chain that stopped says why
+ * as before (../../shared/work-item-reads, `endingMerge`).
  */
 export function chainSays(workItem: WorkItem, ahead: Ahead | null = null, disk: string | null = null): string {
   const chain = chainOf(workItem);
   if (usageHoldPlace(workItem) !== null || waitPlace(workItem) !== null) return "";
+  if (chain?.state === "rested" && chain.waits !== undefined && endingMerge(workItem) !== null) return "";
   return chain?.state === "running" && ahead !== null ? (disk ?? machineWaits(ahead)) : (chain?.says ?? "");
 }
 

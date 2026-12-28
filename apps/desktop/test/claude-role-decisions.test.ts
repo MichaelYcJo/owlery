@@ -111,7 +111,7 @@ describe("the Claude adapter's role launch", () => {
   }
 
   /** The places a case's role launch is given for its commands, where they are not what it tests: the folder alone, and nothing refused, unread or its own. */
-  const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [], own: [] });
+  const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [], again: [], own: [] });
 
   it("starts no role session it was given no places for, says so, and launches nothing", async () => {
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);

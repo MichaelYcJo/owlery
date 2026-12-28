@@ -43,7 +43,7 @@ export function wireChain(root: Wiring): void {
     placeOf: (item, directory) => parts.chainStage.placeOf(item, directory),
     turnOf: (item) => parts.chainStage.turnOf(item),
   });
-  parts.prerequisites = new PrerequisitesSubject(options, { store: parts.store, recordsRead: root.recordsRead, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), scheduleWatch: () => parts.pullRequest.scheduleWatch(), fetches: parts.fetches });
+  parts.prerequisites = new PrerequisitesSubject(options, { store: parts.store, recordsRead: root.recordsRead, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), storeRefusal: (workItemId, start, refused) => void parts.chainStart.storeRefusal(workItemId, start, refused), scheduleWatch: () => parts.pullRequest.scheduleWatch(), fetches: parts.fetches, cli: async (folder) => parts.pullRequest.githubCli(await parts.pullRequest.commandEnvironment(), folder, "read the issue") });
   parts.chainRun = new ChainRunSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
@@ -69,7 +69,7 @@ export function wireChain(root: Wiring): void {
     prerequisites: parts.prerequisites,
     runGate: (held, directory, standing, round, base, check, run) => parts.gate.runGate(held, directory, standing, round, base, check, run),
   });
-  parts.usageHold = new UsageHoldSubject(options, { store: parts.store, accounts: parts.accounts, machine: parts.machine, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), chainStage: parts.chainStage, send: (socket, message) => parts.clientsSubject.send(socket, message) });
+  parts.usageHold = new UsageHoldSubject(options, { store: parts.store, accounts: parts.accounts, machine: parts.machine, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), storeRefusal: (workItemId, start, refused) => void parts.chainStart.storeRefusal(workItemId, start, refused), chainStage: parts.chainStage, send: (socket, message) => parts.clientsSubject.send(socket, message) });
   parts.waitWord = new WaitWordSubject(options, {
     store: parts.store,
     chains: root.chains,

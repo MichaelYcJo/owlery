@@ -206,7 +206,16 @@ export function recordRefusedSays([first, ...more]: readonly [Unread, ...Unread[
 }
 
 /** A text as a word of a shell's line, as it stands where a shell reads nothing in it. */
-const shellWord = (text: string): string => (/^[\w./@:+-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
+export const shellWord = (text: string): string => (/^[\w./@:+-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
+
+/** What ends a refusal over a file git does not track in the submodule at `path`, which git names `name`: the command that has the chain pass over such files, and what else it then passes over (`submodule-loose.ts#insideSays`). */
+export const passOverSays = (name: string, path: string): string => ` Or run \`git config ${shellWord(`submodule.${name}.ignore`)} untracked\`, and the chain passes over each file git does not track in ${path}, your own among them, in every work item of the repository.`;
+
+/** A sentence without what `passOverSays` adds, for a role of the daemon's chain: which files the chain passes over in every work item is the person's to say. A path and a submodule's name stand in the sentence as a person or a build wrote them, and can hold these words, so the last command and the last end count. */
+export const withoutPassOver = (says: string): string => says.replace(/^(.*[^.])\.? Or run `git config '?submodule\..* untracked`, and the chain passes over each file git does not track in .* in every work item of the repository\.?/su, "$1");
+
+/** A refusal as the chain command prints it to a pane's session, an agent that does what a refusal names: whole, since the person at the pane needs the command, and with a line after it that says whose the command is where it holds the one of `passOverSays`. */
+export const passOverAsked = (says: string): string => (withoutPassOver(says) === says ? says : `${says}\nThat \`git config\` command is the person's to decide. Do not run it on your own: tell the person what it does, and run it only on their word in this run.`);
 
 /** The command that puts `path` back as the branch's last commit holds it, wherever the worktree stands, and whatever tag bears the branch's name. */
 const restores = (branch: string, path: string): string => `\`git restore --source=${shellWord(`refs/heads/${branch}`)} --staged --worktree -- ${shellWord(path)}\``;
@@ -264,8 +273,8 @@ export function recordUnplacedSays({ branch, directory, lost, others }: { branch
   return `Owlery holds the merge, since it cannot tell which decisions are this work item's. In the worktree only ${directory}, the folder the branch's last commit holds, may name the branch ${branch} in its routing.md. ${ends.join(" ")} Owlery then judges the merge by the decisions that stand there.`;
 }
 
-/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and whether the person ends the hold (`PersonHold`), which a step left or a commit Owlery owes does not say. Null where nothing of it holds the merge. */
-export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record"> } | null {
+/** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and whether the person ends the hold (`PersonHold`), which a step left or a commit Owlery owes does not say; and `heldForPerson` where a step stands left that the person has not marked taken, which holds the merge until they take it. Null where nothing of it holds the merge. */
+export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCounts): { held: string; personHold?: Extract<PersonHold, "read" | "record">; heldForPerson?: true } | null {
   const [first, ...more] = refused;
   const says = [
     ...(left.heavy > 0 || left.steps > 0 ? [heavyUnreadSays(left)] : []),
@@ -274,7 +283,7 @@ export function recordHoldOf({ refused, reversed = 0, apart, ...left }: UnreadCo
     ...(apart === undefined ? [] : [apart]),
   ];
   if (says.length === 0) return null;
-  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : {}) };
+  return { held: says.join(" "), ...(left.heavy > 0 ? { personHold: "read" as const } : first !== undefined || apart !== undefined ? { personHold: "record" as const } : {}), ...(left.steps > (left.marked ?? 0) ? { heldForPerson: true as const } : {}) };
 }
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */
@@ -404,15 +413,15 @@ export function framedSays(): string {
 
 /**
  * The sentence of a chain that keeps running and starts no stage while a
- * session of its work item works, or, given the worktree's setup command,
- * while that command runs and no session works (`daemon-chain-run.ts#ChainRunSubject.runChain`). The
+ * session of its work item, or an agent it started, works, or, given the worktree's setup command,
+ * while that command runs and neither works (`daemon-chain-run.ts#ChainRunSubject.runChain`). The
  * setup's sentence names the command, which a person who handed the work
  * over never saw run, says the wait has no end but the command's, and that
  * ending the command lets the chain go on.
  */
 export function paneWorksSays(setupCommand: string | null = null): string {
   if (setupCommand !== null) return `The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: ${setupCommand}`;
-  return "The chain waits for the work item's pane to finish before the next stage.";
+  return "The chain waits for a session of the work item, or an agent it started, to stop working before the next stage.";
 }
 
 /** The sentence of a chain that rests where the routing names a crafter and the branch's head holds no plan and no build. */
