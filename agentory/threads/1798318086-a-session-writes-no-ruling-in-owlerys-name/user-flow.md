@@ -7,6 +7,11 @@ flowchart TD
     window["You reverse a decision, mark a step taken or answer a question in Owlery's window. Owlery keeps it"]
     hand["You edit or commit a record by hand. Owlery cannot tell it from the agent's change"]
     ends["The agent ends"]
+    branch{"Is the worktree on the work item's branch, with no rebase under way?"}
+    away["The stage fails, Owlery puts nothing back, and the chain stops with that"]
+    back["You bring the worktree back to the work item's branch and start the chain again"]
+    loose{"Does a record hold a change that no commit holds?"}
+    settle["The chain stops and names the record. You commit what is yours and take back the rest"]
     changed{"Does a record that no agent writes at that stage differ from what Owlery holds?"}
     goes["The stage goes on, and nothing is put back"]
     could{"Can Owlery put each record back?"}
@@ -29,7 +34,14 @@ flowchart TD
     during -- "by hand" --> hand
     window --> ends
     hand --> ends
-    ends --> changed
+    ends --> branch
+    branch -- "yes" --> changed
+    branch -- "no" --> away
+    away --> back
+    back --> loose
+    loose -- "yes" --> settle
+    settle --> back
+    loose -- "no, and Owlery gives back what the agent committed" --> git
     changed -- "no" --> goes
     changed -- "yes" --> could
     could -- "no" --> cannot
