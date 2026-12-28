@@ -167,16 +167,16 @@ function leavesWork({ repo }: Signed): void {
   write(repo, "src/a.txt", lines(40, "old", [3, 13, 30]));
 }
 
-/** Renames a branch made for it while git's lock on the repository's `config` is held, so git moves the branch and fails after, and the daemon reads in the branch's log whether it moved. It gives what the daemon says of it, and leaves neither branch. */
+/** Renames a branch made for it while git's lock on the repository's `config` is held, so git moves the branch and fails after, and the daemon reads in the branch's log whether it moved. It gives what the daemon says of it, and leaves neither branch. The new name is outside ASCII, so git's log of the rename prints otherwise in another encoding. */
 async function renamesHalf(repo: string, at: string): Promise<string | null> {
   const lock = join(repo, ".git", "config.lock");
   git(repo, "branch", "spare", at);
   writeFileSync(lock, "");
   try {
-    return await renameBranch(repo, "spare", "moved-spare");
+    return await renameBranch(repo, "spare", "옮긴-가지");
   } finally {
     rmSync(lock);
-    git(repo, "branch", "-D", "--quiet", "moved-spare");
+    git(repo, "branch", "-D", "--quiet", "옮긴-가지");
   }
 }
 
@@ -340,9 +340,9 @@ describe("a reading of a repository", () => {
     expect(before.commitsOutside).toEqual([w.first, w.moves]);
     expect([before.signedDecision, own(before.unsignedDecision).decided]).toEqual([null, UNSIGNED_DECIDED]);
     expect(own(before.fetchBase)).toMatchObject({ commit: w.gained, fetch: "kept", since: expect.any(Number) });
-    // The prompt quotes the merge's message from its first line, and the rename is told from the line git logged of it.
+    // The prompt quotes the merge's message from its first line, and the rename is told from the line git logged of it, which holds the new name.
     expect((before.roundStage as { shown: string }).shown).toMatch(/^[>\s`-]*chore: merge main, and move a file$/mu);
-    expect(before.renameBranch).toContain("The branch is now moved-spare, but git did not say that it moved the branch's settings");
+    expect(before.renameBranch).toContain("The branch is now 옮긴-가지, but git did not say that it moved the branch's settings");
     // A5: a list holds both paths of a moved file, and the text of a round or an inspection shows one move.
     const round = before.roundChanges as { paths: string[]; text: string };
     expect(round.paths).toEqual(expect.arrayContaining(["src/moved.ts", MOVED, "src/kept.ts", "lib/kept.ts"]));
