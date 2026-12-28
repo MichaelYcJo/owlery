@@ -58,7 +58,7 @@ type Merged = Pick<PullRequest, "head" | "pushed" | "mergeCommit" | "base">;
  * took a base in that a settle took it off, and the work item's routing can
  * name an earlier name of the branch, while the commits of its records stay
  * on the branch. So the count is read by what stands at the head and by no
- * directory an earlier read knew, and a daemon that starts reads the same one.
+ * directory an earlier read knew, and a daemon that starts gives the same.
  *
  * No git is asked where the head is the merged one or the base holds it, and
  * otherwise three processes are, and one more where the commit last pushed is
