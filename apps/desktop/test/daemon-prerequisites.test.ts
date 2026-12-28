@@ -14,7 +14,7 @@
 // request in `archived-pull-request.test.ts`, and the turns of the hold that a
 // write owes while no turn reads the chain in `prerequisites-turn.test.ts`.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -750,7 +750,12 @@ describe("a build waits for the work it is built after, and starts once that wor
   });
 
   it("starts the build that waits for an archived work item and for one that is not archived once the look finds the pull request a person opened and merged of each by hand, though nothing says that either branch was pushed: neither set an upstream, GitHub deleted both, a fetch pruned them and the first's local branch is deleted; until then the wait says that Owlery knows of no merged pull request of the archived one (#2013, S1, S4, S27)", async () => {
-    const { adapter } = noted(framesAfterFirst(() => {}, (directory) => (directory.endsWith("second-work") ? "#7 #9" : "none")));
+    // Each build also commits a file of its own: the second's base holds the part the first and the third built, which its crafter then has nothing of to commit.
+    const own = (cwd: string): void => {
+      write(cwd, `${basename(cwd)}.txt`, "own\n");
+      git(cwd, "add", "--", `${basename(cwd)}.txt`);
+    };
+    const { adapter } = noted(framesAfterFirst(own, (directory) => (directory.endsWith("second-work") ? "#7 #9" : "none")));
     const { c, gh, made, remote, handMany } = await handing(adapter);
     // The routes of the first and the third open no pull request, so the daemon pushes neither.
     const [first = 0, third = 0] = await handMany("inspection", "stop", [FIRST.number, THIRD.number]);
