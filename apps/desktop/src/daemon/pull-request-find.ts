@@ -45,7 +45,8 @@ export interface LookedItem {
  * its pull request stage stores the pull request it opens. A work item whose
  * pull request merged is not looked for. Whether its branch was pushed is
  * read from git at the look (`pushedAs`), so a work item whose branch never
- * left the Mac costs no call of `gh`. An archived work item is looked for by
+ * left the Mac costs no call of `gh`, unless something waits for the work item
+ * (`FindUses.waitedFor`). An archived work item is looked for by
  * `archivedLookedFor` alone.
  */
 export function lookedFor(item: LookedItem, chainRuns: (id: number) => boolean): boolean {
@@ -59,7 +60,7 @@ function unopened(item: Pick<LookedItem, "branch" | "pullRequest">): boolean {
 
 /**
  * Whether an archived work item is looked for (#1884): a resting chain waits
- * for it (`waited`, `daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`),
+ * for it (`waited`, `FindUses.waitedFor`),
  * it has a branch, it stores no pull request or a closed one, and no other of
  * its repository's work items (`beside`), archived or not, holds a branch of
  * the same name, since the branch may be that one's by now.
@@ -328,7 +329,7 @@ export interface FindUses {
   workItems: () => Held[];
   /** Whether the daemon's chain of the work item runs. */
   chainRuns: (id: number) => boolean;
-  /** The archived work items a resting chain waits for now, by their ids (`daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`). */
+  /** The work items something waits for now, by their ids: a resting chain, for each, archived or not, its build is built after and that stores no merged pull request (`daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`), and the close of a release, for each of the release that is not archived (`daemon-release-close.ts#ReleaseCloseSubject.waitedFor`). */
   waitedFor: () => ReadonlySet<number>;
   /** How long a repository waits between two looks, the watch's rest wait. */
   restMs: () => number;
@@ -348,7 +349,7 @@ export interface FindUses {
   isClosed: () => boolean;
 }
 
-/** A work item as one look asks for it: the names of its branch on the remote (`pushedAs`), the name a pruned upstream gives, or null, the directory of its records from the repository's top, or null where none is known, and the address of the pull request it stored as the look began. */
+/** A work item as one look asks for it: the names of its branch on the remote (`pushedAs`), the name a pruned upstream gives, or the branch's own where nothing else is left (`unsigned`), or null (`pruned`), the directory of its records from the repository's top, or null where none is known, and the address of the pull request it stored as the look began. */
 interface Asked {
   held: Held;
   branch: string;
@@ -357,6 +358,18 @@ interface Asked {
   directory: string | null;
   began: string | undefined;
 }
+
+/**
+ * The name to ask the merged pull requests of for a work item whose branch the
+ * clone holds no sign of a push of (#2013): the branch's own, where something
+ * waits for the work item and Owlery knows the directory of its records, by
+ * which alone one of that name counts, and null otherwise. A push that set no
+ * upstream leaves no sign once GitHub deleted the branch and a fetch pruned it,
+ * and neither does any push once the local branch is deleted too. A branch
+ * nobody pushed looks the same, so the wait bounds what the look asks. An open
+ * pull request of the name is not taken, since nothing tells whose it is.
+ */
+const unsigned = (branch: string, directory: string | null, waited: boolean): PrunedName | null => (waited && directory !== null ? { name: branch, directory } : null);
 
 /** Whether no listed pull request of the repository itself bears a name of the work item's branch, a pruned upstream's among them. One that does comes before a merged one, and where two do, the look stores none. */
 const noneOpen = (listed: readonly ListedOpen[], { names, pruned }: Asked): boolean => !listed.some(({ fromFork, headBranch }) => !fromFork && (names.includes(headBranch) || headBranch === pruned?.name));
@@ -372,7 +385,8 @@ export function listOpen(cli: GitHubCli): Promise<string> {
  * measured on the system's clock from the look's start, whether the look
  * found anything or failed. A look reads git in the repository's folder
  * (`FindUses.refs`), and where a branch of a work item looked for was pushed
- * (`pushedAs`) or its pruned upstream gives a name (`BranchRefs.pruned`), lists the repository's open pull requests with one `gh pr
+ * (`pushedAs`), its pruned upstream gives a name (`BranchRefs.pruned`) or
+ * something waits for the work item (`unsigned`), lists the repository's open pull requests with one `gh pr
  * list` there (`FindUses.list`). Each work item that one listed pull request
  * belongs to (`belonging`), under the first of its branch's names where one
  * does, has it adopted. Where such a work item is left of whose names no open
@@ -417,6 +431,7 @@ export class PullRequestFind {
     try {
       // The store changes a work item in place, so what the look began with is read before the first wait.
       const all = this.uses.workItems();
+      const waited = this.uses.waitedFor();
       const began = held.map((each) => {
         const place = this.uses.placeOf(each);
         return { held: each, branch: each.item.branch ?? "", baseBranch: each.item.baseBranch, earlier: earlierOf(each, all), directory: place === null ? null : placePath(place), began: each.item.pullRequest?.url };
@@ -425,10 +440,10 @@ export class PullRequestFind {
       const pushed = began.flatMap(({ baseBranch, directory, ...each }): Asked[] => {
         const names = pushedAs(each.branch, refs, baseBranch);
         const name = refs.pruned.get(each.branch);
-        const pruned = name === undefined || directory === null ? null : { name, directory };
+        const pruned = name !== undefined ? (directory === null ? null : { name, directory }) : names.length > 0 ? null : unsigned(each.branch, directory, waited.has(each.held.item.id));
         return names.length === 0 && pruned === null ? [] : [{ ...each, names, pruned, directory }];
       });
-      // A branch that never left the Mac has no pull request, so no call of gh is made for it.
+      // A branch with no sign of a push has most often never left the Mac, so no call of gh is made for it unless something waits for its work item.
       if (pushed.length === 0) return false;
       const listed = listedOpen(await this.uses.list(folder));
       const adopted = await Promise.all(pushed.map(({ held: each, names }) => {

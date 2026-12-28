@@ -38,6 +38,7 @@ import type { RecordTimes } from "./record-times";
 import { type Renamed, routingFound, routingRenamed, routingTried } from "./renamed-routing";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import type { LateReversalsSubject } from "./late-reversals";
+import type { SinceMergeReading, SinceMergeSubject } from "./since-merge";
 import type { Ledger } from "./ledger";
 import type { LineCommentStore } from "./line-comments";
 import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
@@ -100,6 +101,8 @@ export interface BranchReading {
   framed: boolean | null;
   /** Whether a crafter's build is owed at `head`, as `WorkItem.buildOwed` carries it. */
   buildOwed: boolean;
+  /** How far `head` goes past what merged, which `WorkItem.sinceMerge` is read from (`since-merge.ts#SinceMergeSubject.of`), or null where the pull request did not merge or it was not read yet. */
+  sinceMerge: SinceMergeReading | null;
   /** The hotfix prefix as the work item's base branch held it at this read (`hotfix-prefix.ts#basePrefix`), which `WorkItem.hotfix` reads the branch's name under. */
   prefix: HotfixPrefix;
   /** The work item's directory of records that what is read through it was read by at `head`, from the repository's top (`record-source.ts#placePath`), or null where the read had no place of the records, and where it had the worktree and that was gone or held no `.git` when the read ended, so some of it may not have been found. */
@@ -161,6 +164,7 @@ export interface WorkItemsUses {
   word: Pick<WordSubject, "wordOwedOf" | "tryWord">;
   route: Pick<RouteSubject, "routeOwedOf">;
   lateReversals: Pick<LateReversalsSubject, "of" | "drop">;
+  sinceMerge: Pick<SinceMergeSubject, "of" | "drop">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -228,6 +232,7 @@ export class WorkItemsSubject {
   private readonly word: WorkItemsUses["word"];
   private readonly route: WorkItemsUses["route"];
   private readonly lateReversals: WorkItemsUses["lateReversals"];
+  private readonly sinceMerge: WorkItemsUses["sinceMerge"];
   private readonly send: WorkItemsUses["send"];
   private readonly broadcastInbox: WorkItemsUses["broadcastInbox"];
   private readonly checkIdle: WorkItemsUses["checkIdle"];
@@ -274,6 +279,7 @@ export class WorkItemsSubject {
     this.word = uses.word;
     this.route = uses.route;
     this.lateReversals = uses.lateReversals;
+    this.sinceMerge = uses.sinceMerge;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.checkIdle = uses.checkIdle;
@@ -510,6 +516,7 @@ export class WorkItemsSubject {
       this.dropGoneBranch(id);
       this.recordsRead.delete(id);
       this.lateReversals.drop(id);
+      this.sinceMerge.drop(id);
       this.dropKept(id);
     }
     this.times.drop(ids);
@@ -660,6 +667,7 @@ export class WorkItemsSubject {
     const answered = stored === null ? null : { route: stored.route, destination: stored.destination };
     const route = routeChange !== null && answered !== null ? answered : (read?.route ?? answered);
     const late = this.lateReversals.of(item);
+    const since = this.sinceMerge.of(item, read?.sinceMerge);
     const record = this.recordsRead.get(item.id) ?? NO_RECORD;
     const decisions = this.heavyReads.marked(item.id, record.decisions);
     return {
@@ -685,6 +693,7 @@ export class WorkItemsSubject {
       decisions,
       pullRequest: holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }),
       ...(late === null ? {} : { lateReversals: late }),
+      ...(since === null ? {} : { sinceMerge: since }),
       folderRemoved: this.folderRemovedOf(item.id),
       machineWait: this.machine.turns.waitOf(item.worktree),
       wordOwed: this.word.wordOwedOf(item),

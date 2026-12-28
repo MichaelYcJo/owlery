@@ -169,7 +169,7 @@ export async function renameBranch(repo: string, from: string, to: string, limit
         if (before.new === null && after.new !== null && before.old !== null) {
           const held = await holds(repo, after.new, before.old);
           // Git moves the branch's log to the new name and logs the rename there, in words it does not translate, before it makes that name. So the log tells this rename's branch from one another process made meanwhile. Where the repository keeps no log of it, the commit tells.
-          const log = (await gitIn(repo, ["log", "--walk-reflogs", "--encoding=UTF-8", "--format=%gs", `refs/heads/${to}`])).printed;
+          const log = (await gitIn(repo, ["log", "--walk-reflogs", "--format=%gs", `refs/heads/${to}`])).printed;
           if (log.length === 0 ? held : log.includes(`Branch: renamed refs/heads/${from} to refs/heads/${to}`)) made = after.new;
           if (!held && made !== null) off = ` When git ended, the branch stood at the commit ${made}, which does not hold ${before.old}, the commit read before the rename.`;
         }

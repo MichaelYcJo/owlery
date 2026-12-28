@@ -107,7 +107,8 @@ export const WAITED_ISSUES = [51, 52] as const;
  * skeleton `inspection-alone`, and whose chain stopped on its routing
  * (`ALONE`).
  * The twelfth is the one whose pull request merged before the app started
- * (`MERGED`), so its view offers "Archive", and says of its step left that no
+ * (`MERGED`) and whose branch goes on by one commit of code, so its view
+ * offers "Archive", counts that commit, and says of its step left that no
  * settle reads a mark made there.
  * The thirteenth is the one whose chain rests on the usage limit (`HELD`).
  * The fourteenth is the one whose chain stopped where its pull request stage
@@ -390,7 +391,7 @@ export function refusedWorkflowText(): string {
 }
 /** The sentence the stopped chain of that work item says: the daemon's refusal of the whole Owl Chain's rows under the skeleton, as a chain that stopped outside a stage says it. */
 export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));
-/** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place and holds the row of `MERGED_DECISION`, whose reversal lapsed the inspection. */
+/** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place, counts the commit of code its branch gained since (#2013) and holds the row of `MERGED_DECISION`, whose reversal lapsed the inspection. */
 export const MERGED = "Show the export's progress";
 export const MERGED_RECORDS = "1795396363-show-the-exports-progress";
 /** The decision its record held at the merge, and the person's reversal, which a commit after the merge holds, so its row in the view "merged" says that no settle reads it and offers its carry to an issue (#1842). */

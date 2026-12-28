@@ -3,7 +3,8 @@
 // (`pull-request-watch.ts#watches`), so these reads find the merge a person
 // makes on GitHub after the archive, and the build that waits for it starts.
 // Which archived work items are waited for is the hold's to say
-// (`daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`). Which stored
+// (`daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`): a release's
+// close waits for none. Which stored
 // pull requests are due, the read of one, the read of one the look found for
 // such a work item (`pull-request-find.ts#PullRequestFind`), and the store of
 // what either gave stand here. Neither read writes to GitHub: an archive is
@@ -22,7 +23,7 @@ import { baseTestRunner } from "./test-runner";
 /** What the reads take of the daemon, each by name. */
 export interface ArchivedPullRequestUses {
   store: Pick<RepositoryStore, "workItem" | "workItems" | "setWorkItem">;
-  /** The archived work items a resting chain waits for now, by their ids (`daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`). */
+  /** The work items something waits for now, by their ids (`pull-request-find.ts#FindUses.waitedFor`), of which the archived are a resting chain's. */
   waitedFor: () => ReadonlySet<number>;
   /** The person's `gh` for the work item, whose calls the daemon's close ends. It throws where none stands. */
   cli: (held: Held) => Promise<GitHubCli>;

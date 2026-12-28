@@ -42,7 +42,7 @@ function dropped(repo: string, branch: string): void {
 const ARCHIVE_UNDER_WAY_SAYS = "Nothing was written into the work item, since it is being archived. Once the archive has ended, restore the work item if it is archived, then send again what was not written.";
 
 /** The test `heldGit` is given to hold an archive that removes the folder after its store holds the folder's files and before the store is whole (`worktree-archive.ts#keepInStore`). */
-const COPYING = '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$*" in *" --not "*) true ;; *) false ;; esac';
+const COPYING = 'case "$*" in "rev-list --encoding=UTF-8 --count "*" --not "*) true ;; *) false ;; esac';
 
 /** A record with a decision, 1, a question that parks, 2, and a step, 3, which `wordsOn` names. */
 const threeWords = (directory: string): void => {

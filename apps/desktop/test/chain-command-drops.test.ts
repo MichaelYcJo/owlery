@@ -12,7 +12,7 @@
 // a copy of one world of real git, and starts no agent.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -168,6 +168,14 @@ describe("the chain command's drops", () => {
     const side = git(w.repo, "rev-parse", "side").trim();
     startMerge(w.repo, "side");
     expect(printed(await drops(w.repo))).toEqual({ merged: side, runs: [], notRead: [], unstaged: [] });
+  });
+
+  it("names both paths of a tracked file moved in the merge and not staged, whose new path stands in the index as one to add (#583, A12)", async () => {
+    const w = await dropping.copy(cleanups);
+    startMerge(w.repo, "side");
+    renameSync(join(w.repo, "a folder/kept.txt"), join(w.repo, "kept elsewhere.txt"));
+    git(w.repo, "add", "--intent-to-add", "kept elsewhere.txt");
+    expect((printed(await drops(w.repo)) as { unstaged: string[] }).unstaged).toEqual(["a folder/kept.txt", "kept elsewhere.txt"]);
   });
 
   it("refuses with one sentence, and prints no JSON, a folder in no worktree, a worktree with no merge under way, a path still in conflict, a merge of two commits, sides that share no commit or two, a word or an option after its name, and a failed git command of the reading or of the listing of the paths not staged, naming git's first line (A6)", async () => {

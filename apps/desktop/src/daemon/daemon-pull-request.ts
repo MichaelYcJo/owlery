@@ -115,7 +115,7 @@ export interface PullRequestUses {
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
-  /** The archived work items a resting chain waits for now, by their ids (`daemon-prerequisites.ts#PrerequisitesSubject.waitedFor`). */
+  /** The work items a resting chain or a release's close waits for now, by their ids (`pull-request-find.ts#FindUses.waitedFor`). */
   waitedFor: () => ReadonlySet<number>;
   /** Where a work item's committed records are read, or null where no place gives them (`daemon-record.ts#RecordSubject.placeOf`). */
   placeOf: (held: Held) => RecordPlace | null;

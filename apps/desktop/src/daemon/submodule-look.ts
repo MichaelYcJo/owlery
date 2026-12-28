@@ -307,7 +307,7 @@ async function looks(top: string, path: string, asks: Asks, into: WholeLook): Pr
     into.places.push({ path, place });
     if (asks.skips.has(path)) return;
     const inner = await onRepository(place, async (look) => {
-      const changes = changesIn((await look.run(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames"])).stdout);
+      const changes = changesIn((await look.run(["status", "--porcelain=v2", "-z", "--untracked-files=all"])).stdout);
       const apart = await unfiltered(look, changes.filter(({ bytes }) => bytes).map((change) => change.path));
       for (const { bytes: _bytes, ...change } of changes) {
         const filter = apart.get(change.path);

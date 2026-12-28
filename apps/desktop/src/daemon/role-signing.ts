@@ -9,9 +9,9 @@
 // owes the work item's record a decision that says so. That read is made as
 // the stage ends, over a repository the session left in the worktree too
 // (`planted-gitlinks-kept.ts`): `git config --get` and `git log --format=raw`
-// enter no repository inside the worktree, and `--no-show-signature` keeps a
-// `log.showSignature` of the person's from starting the program that checks
-// signatures. So what stops the chain there delays no read, and a commit the
+// enter no repository inside the worktree, and what the daemon tells every log
+// (`git-past-settings.ts`) keeps a `log.showSignature` of the person's from
+// starting the program that checks signatures. So what stops the chain there delays no read, and a commit the
 // person makes before they continue is told of as no agent's. Where the
 // daemon ended before that read, the next one makes it from the kept read
 // (`cut-stage-files.ts`), up to the head the session left.
@@ -55,7 +55,7 @@ async function settingsSign(worktree: string): Promise<boolean> {
 
 /** Whether a commit on the own line of `to` after `from` carries no signature, read from each commit's header, so none is checked against a key. Git indents each line of a message there, so no message reads as a header. */
 async function unsignedSince(worktree: string, from: string, to: string): Promise<boolean> {
-  const commits = (await git(worktree, ["log", "-z", "--first-parent", "--no-show-signature", "--format=raw", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES)).split("\0");
+  const commits = (await git(worktree, ["log", "-z", "--first-parent", "--format=raw", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES)).split("\0");
   return commits.some((commit) => commit !== "" && !/^gpgsig(?:-sha256)? /mu.test(commit));
 }
 
