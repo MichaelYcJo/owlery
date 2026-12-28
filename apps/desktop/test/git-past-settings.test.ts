@@ -98,11 +98,11 @@ function commits(repo: string, ...paragraphs: string[]): string {
  * `work`, checked out, changes a file in two places and copies what it held,
  * changes a file with a text conversion, takes a commit of another work
  * item, moves a source file into its own directory, and merges `main` with a
- * commit that moves another file itself; the last commit of it is not
- * signed. `main` gains the squash of #9, which moves a record of the first
- * commit to where records stand. The tag `noted`, which is no release's,
- * stands on the first commit, and `origin/main` names a remote that is not
- * there.
+ * commit that moves another file and changes the copy itself; the last commit
+ * of it is not signed. `main` gains the squash of #9, which moves a record of
+ * the first commit to where records stand. The tag `noted`, which is no
+ * release's, stands on the first commit, and `origin/main` names a remote
+ * that is not there.
  */
 const signed = world(() => {
   const { base, repo } = temporaryRepository();
@@ -147,6 +147,7 @@ const signed = world(() => {
   git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "main");
   mkdirSync(join(repo, "lib"));
   git(repo, "mv", "src/kept.ts", "lib/kept.ts");
+  write(repo, "src/copied.txt", lines(40, "old", [20]));
   const merge = commits(repo, "chore: merge main, and move a file");
   commitsUnsigned(repo);
   const head = git(repo, "rev-parse", "HEAD").trim();
