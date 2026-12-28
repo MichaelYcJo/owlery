@@ -28,7 +28,12 @@ export class WatchWaits {
   /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store holds them when it is asked. */
   constructor(private readonly followed: () => readonly { item: { id: number; pullRequest: Read | null } }[]) {}
 
-  /** The chain's stage or a person's press sent the work item's head to its pull request, which is stored. */
+  /** Whether the watch follows a pull request, each of which the daemon reads once more before it ends by itself: a head pushed since the last read, by the person's push in Owlery or outside it, has checks that no read found (`daemon-clients.ts#ClientsSubject.idled`). */
+  follows(): boolean {
+    return this.followed().length > 0;
+  }
+
+  /** The chain's stage or the press that opens a pull request sent the work item's head to its pull request, which is stored. */
   sent(workItemId: number): void {
     this.sentUnread.add(workItemId);
   }

@@ -20,6 +20,7 @@ import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, head, NOW } from "./chain-work-item";
 import { answersEach, noticeStandIn } from "./notice-stand-in";
 import { type Check, viewWith, withPullRequest } from "./open-pull-request-world";
+import { git } from "./repositories";
 import { leastSpan } from "./timer-bounds";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
@@ -160,6 +161,50 @@ describe("a daemon with no client and nothing it is at work on (#2049)", () => {
     expect(s.exits).toEqual(["idle"]);
   });
 
+  it.each(["the push of the Changes tab", "git outside Owlery"] as const)("finds a head the person pushed by %s after the last read, stays while its check runs and tells the check that failed (S2)", async (by) => {
+    const s = await stood(openWork, { prRestPollMs: NO_READ }, [["build", "SUCCESS"]]);
+    await until(() => (s.d["parts"].pullRequest.waits.waits().length === 0 ? true : undefined), "the end of the wait for the check that passed");
+    const { id, worktree } = s.workItems[0]!;
+    git(worktree, "commit", "--quiet", "--allow-empty", "-m", "fix: by hand");
+    if (by === "git outside Owlery") git(worktree, "push", "--quiet", "origin", "HEAD");
+    else expect(await s.c.asked({ type: "pushWorkItem", requestId: 90, workItemId: id })).toMatchObject({ type: "pushed" });
+    const lists = (conclusion: Check[1]): void => s.gh.answer("view", { out: viewWith(head(worktree), [["build", conclusion]]) });
+    lists(null);
+    await s.leaves(s.c);
+    await until(() => (s.stored()?.checks === "pending" ? true : undefined), "the read before the end, which finds the check of the push");
+    // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it.
+    await pause(NO_EXIT, "no exit while a check of the push runs");
+    expect(s.exits).toEqual([]);
+    lists("FAILURE");
+    await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect(s.exits).toEqual(["idle"]);
+    expect(s.program.said().flat()).toContainEqual(FAILED);
+  });
+
+  it.each(["finds nothing new", "GitHub does not answer"] as const)("ends right after the read before the end, made once, where it %s (S2)", async (gives) => {
+    const s = await stood(openWork, { prRestPollMs: NO_READ }, [["build", "SUCCESS"]]);
+    await until(() => (s.d["parts"].pullRequest.waits.waits().length === 0 ? true : undefined), "the end of the wait for the check that passed");
+    if (gives === "GitHub does not answer") s.gh.answer("view", { err: "error connecting to api.github.com", exit: 1 });
+    const before = s.views();
+    let waits = 0;
+    const arranges = s.d["parts"].clientsSubject["arrangeExit"].bind(s.d["parts"].clientsSubject);
+    s.d["parts"].clientsSubject["arrangeExit"] = () => (waits++, arranges());
+    await s.leaves(s.c);
+    await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect({ exits: s.exits, reads: s.views() - before, waits }).toEqual({ exits: ["idle"], reads: 1, waits: 1 });
+  });
+
+  it("ends where GitHub lists no check of a head the person pushed, though each end is put off for one read (S2)", async () => {
+    const s = await stood(openWork, { prRestPollMs: NO_READ }, [["build", "SUCCESS"]]);
+    const { worktree } = s.workItems[0]!;
+    git(worktree, "commit", "--quiet", "--allow-empty", "-m", "fix: by hand");
+    git(worktree, "push", "--quiet", "origin", "HEAD");
+    await s.leaves(s.c);
+    s.gh.answer("view", { out: viewWith(head(worktree), []) });
+    await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect([s.exits, s.stored()?.head]).toEqual([["idle"], head(worktree)]);
+  });
+
   it("stays while a check that began as the program showed the last notice runs", async () => {
     const s = await stood(openWork, {}, [["build", null]], `while [ ! -e "$(dirname "$0")/shown" ] && [ -e "$0" ]; do sleep 0.02; done; ${answersEach("shown")}`);
     await s.leaves(s.c);
@@ -214,8 +259,8 @@ describe("a daemon with no client and nothing it is at work on (#2049)", () => {
     s.clock.now += 2 * STAY_LIMIT_MS;
     await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
     expect(s.exits).toEqual(["idle"]);
-    // The read that found the check ended, and the one more it owes.
-    expect(s.views()).toBe(before + 2);
+    // The read that found the check ended, the one more it owes, and the one before the end.
+    expect(s.views()).toBe(before + 3);
     expect(s.program.said()).toEqual([[FAILED]]);
   });
 

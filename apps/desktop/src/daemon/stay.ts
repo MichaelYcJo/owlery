@@ -26,7 +26,7 @@ export interface StayReads {
   since: number;
   /** The clock now. It is the system's, which goes on while the Mac sleeps. */
   now: number;
-  /** Whether each wait was read again just now, since the limit passed. */
+  /** Whether each wait was read again just now, by the read that comes before an end. */
   readAgain: boolean;
   /** How many such reads were made in a row, that one among them. */
   lastReads: number;

@@ -575,6 +575,11 @@ export class ClientsSubject {
    * (`actsEnd`); once waits alone have kept the daemon for
    * `STAY_LIMIT_MS`, the last read of each (`readsLast`), and another idle wait
    * and another such read where it left one unsettled; and otherwise the daemon's exit.
+   * Where nothing is waited for, the followed pull requests are read once
+   * more before the exit (`watch-waits.ts#WatchWaits.follows`), since the
+   * watch reads one at rest minutes apart. That is so once for an idle wait
+   * (`readAgain`): where that read found no wait, the exit follows it at once,
+   * also where GitHub did not answer.
    * The reads of GitHub under way end before the exit, since one can find
    * work, and what stands then is judged once more. That is so once for an
    * exit (`readsEnded`), since the watch reads again and again.
@@ -588,7 +593,7 @@ export class ClientsSubject {
     if (this.busy()) return this.checkIdle();
     const owed = stayOwes({ waits: this.waits(), since: this.workedAt, now: this.now(), readAgain, lastReads: this.lastRead.made });
     if (owed === "stays") return this.waitsElsewhere().length > 0 ? this.arrangeExit() : this.actsEnd(timer);
-    if (owed === "reads") {
+    if (owed === "reads" || (owed.ends === "idle" && !readAgain && this.pullRequest.waits.follows())) {
       await this.readsLast();
       return this.idleTimer === timer && !this.closed ? this.idled(timer, true) : undefined;
     }
@@ -622,7 +627,8 @@ export class ClientsSubject {
   }
 
   /**
-   * The last read of each wait at the limit: the pull requests first, since
+   * The last read before the exit, of each wait at the limit and of each
+   * followed pull request where nothing is waited for: the pull requests first, since
    * what a build waits for can be one of them, and then the builds. It waits
    * no longer than one git of the daemon's may run: a build is read behind the
    * changes of its repository, and one that never ends would otherwise keep
