@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type BranchAsk, type BranchRead, type BaseStands, baseStands, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, newCommits, readBranches } from "../src/daemon/branch-since-base";
+import { commandAt } from "../src/daemon/submodule-pointers";
 import { branchedWorktree, commitFile, git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, clone, commitOf, repository } from "./worktrees-cases";
@@ -643,7 +644,7 @@ describe("buildCommits", () => {
     const started = async (): Promise<string[]> => {
       const head = commitOf(made.worktree, "HEAD");
       const stands = await readOf(repo, made.baseCommit, head);
-      return (await traced(async () => void (await buildCommits(repo, made.baseCommit, head, stands, DIRECTORY)))).map((args) => args[0]!);
+      return (await traced(async () => void (await buildCommits(repo, made.baseCommit, head, stands, DIRECTORY)))).map((args) => args[commandAt(args)]!);
     };
     expect(await started()).toEqual([]);
     committed(made.worktree, "code", { "src/one.ts": "one\n" });

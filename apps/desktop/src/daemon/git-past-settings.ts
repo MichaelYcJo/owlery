@@ -1,5 +1,6 @@
-// What the daemon's git is told so that no setting of git's, the person's or
-// the repository's, changes what Owlery makes of what git prints (#583).
+// What the daemon's git is told so that no setting of how git shows commits and
+// changes, the person's or the repository's, changes what Owlery makes of what
+// git prints (#583).
 //
 // `log.showSignature` puts a signature's check before each signed commit of a
 // log, `diff.external` a program's words in the place of a diff,
@@ -28,12 +29,12 @@
 // for its lines of context itself, `-U3`: given here, it would have git print
 // a patch where a list is asked for.
 //
-// What a setting tells git to do is followed: what it ignores, how it merges,
-// which hook and which signing program it runs, and which submodule the
-// repository's configuration has it pass over (`submodule-loose.ts`). So is a
-// setting under which what git prints stays true in another shape: the
-// algorithm of a diff, the length of a short hash, the limit of renames, and a
-// file declared binary.
+// What a setting tells git to do is followed: what it ignores, what it counts
+// as a change of a file, how it merges, which hook and which signing program it
+// runs, and in which submodule the repository's configuration has it pass over
+// changed files (`submodule-loose.ts`). So is a setting under which what git
+// prints stays true in another shape: the algorithm of a diff, the length of a
+// short hash, the limit of renames, and a file declared binary.
 //
 // The rule stands here alone in the daemon. The starts of git that apply it
 // are `bounded-git.ts#start`, `release-close-github.ts#releaseGit`,
