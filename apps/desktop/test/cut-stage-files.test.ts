@@ -254,7 +254,7 @@ describe("telling what a cut stage left (#2031)", () => {
     const STOPS = `at ${DECISIONS}: put it right in a commit of your own, and start the chain again`;
     const on = await cut(forges);
     const forged = head(on.repo);
-    // The word stands before the first stop, or after it.
+    // The word is committed between the first stop and the second, and settles nothing.
     for (const later of [false, true]) {
       if (later) marks(on.repo);
       await expect(on.stage()).rejects.toThrow(STOPS);
