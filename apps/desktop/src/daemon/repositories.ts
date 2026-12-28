@@ -49,6 +49,8 @@ export interface StoredWorkItem {
   route: StoredRoute | null;
   /** The person's change of the route in the work item's view that no commit of its `routing.md` holds yet, with the grounds the person gave and the daemon's clock at the change, which `RepositoryStore#routeWritten` clears once a commit holds it; null where none waits, and in every store an earlier build wrote. */
   routeChange: RouteChange | null;
+  /** The last hold of its merge that the daemon's comparison of its lists found, as `shared/merge-left.ts#mergeLeftNotifications` knows it again, which no later daemon tells of (`RepositoryStore#toldMerge`); absent where none was found, and in a store an earlier build wrote. It is kept as the hold is found and not as it is told, so it can name one that nobody was told of, such as a muted work item's, one found with no window connected before the daemon's first whole read ended, or one whose notice had not gone when the daemon closed. */
+  mergeTold?: string;
   /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. A work item that holds none takes one of its own where the daemon reads an open question of the batch in its record (`daemon-record.ts#RecordSubject`). It changes too where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or at the next daemon's start where its daemon ended during the stage (the constructor of `daemon-chain-start.ts#ChainStartSubject`). It changes at no other write. */
   request: number | null;
   /** The ports it holds (`worktree-ports.ts`): the block its creation chose, the daemon's start chose where it held none, or its restore chose where an archive removed its folder, kept until it leaves the store or an archive removes its folder (`daemon-archive.ts`); null where every block was held or had a port in use when the daemon chose, and while an archive's store holds its folder's work. */
@@ -58,10 +60,11 @@ export interface StoredWorkItem {
 /** A route as the store keeps it: the person's answer, when it was given, and `in` `pane` where the person gave it in a Claude Code pane, which is absent where the form or the work item's view took it and in every store an earlier build wrote. */
 export type StoredRoute = RouteChoice & { answeredAt: number; in?: "pane" };
 
-/** A change of the route the person made in the work item's view, as the store keeps it until a commit holds it: the person's grounds, and the daemon's clock at the change. */
+/** A change of the route the person made in the work item's view, as the store keeps it until a commit holds it: the person's grounds, the daemon's clock at the change, and why the last try of its commit was refused, absent before one was and in every store an earlier build wrote. */
 export interface RouteChange {
   grounds: string;
   at: number;
+  refused?: string;
 }
 
 /** The size of a worktree, measured. */
@@ -144,7 +147,7 @@ function isStoredRoute(value: unknown): value is StoredRoute {
 }
 
 function isRouteChange(value: unknown): value is RouteChange {
-  return isRecord(value) && typeof value.grounds === "string" && typeof value.at === "number";
+  return isRecord(value) && typeof value.grounds === "string" && typeof value.at === "number" && (value.refused === undefined || typeof value.refused === "string");
 }
 
 function isWorktreeSize(value: unknown): value is WorktreeSize {
@@ -174,6 +177,7 @@ function isStoredWorkItem(value: unknown): value is WrittenWorkItem {
     (value.route === undefined || value.route === null || isStoredRoute(value.route)) &&
     (value.request === undefined || value.request === null || isRequestId(value.request)) &&
     (value.routeChange === undefined || value.routeChange === null || isRouteChange(value.routeChange)) &&
+    (value.mergeTold === undefined || typeof value.mergeTold === "string") &&
     (value.ports === undefined || value.ports === null || isPorts(value.ports))
   );
 }
@@ -294,7 +298,7 @@ const FILE_FIELDS: Names<Stored> = { nextWorkItemId: true, nextRepositoryId: tru
 const REPOSITORY_FIELDS: Names<StoredRepository> & { paneChain: Gone } = { id: true, folder: true, name: true, icon: true, defaultBase: true, hidden: true, addedAt: true, groups: true, workItems: true, accountId: true, personMerges: true, hotfixPullRequests: true, hotfixMerges: true, settlesReleases: true, setupApproved: true, setupOwn: true, paneChain: "gone" };
 const SETUP_OWN_FIELDS: Known<StoredPersonSetup> = { command: true, patterns: true };
 const GROUP_FIELDS: Names<Group> = { id: true, name: true };
-const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, ports: true };
+const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, mergeTold: true, ports: true };
 /** The fields this build knows of each inner value, a value the store replaces whole. */
 const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, failedCopies: { path: true, why: true }, command: true, paneId: true, state: true, exitCode: true, failure: true, startedAt: true, endedAt: true, takenReady: true, unapproved: true, idleKeepOuts: true };
 const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged: Gone } } = {
@@ -327,6 +331,8 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
   changesHold: true,
   releaseHold: true,
   personHold: true,
+  unreadSince: true,
+  refusedCommit: true,
   heldForPerson: true,
   recordHold: { marked: true, reversed: true, apart: true },
   mergeState: { mergeable: true, status: true },
@@ -338,7 +344,7 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
 };
 const SIZE_FIELDS: Known<WorktreeSize> = { kilobytes: true, measuredAt: true };
 const ROUTE_FIELDS: Known<StoredRoute> = { route: true, destination: true, answeredAt: true, in: true };
-const ROUTE_CHANGE_FIELDS: Known<RouteChange> = { grounds: true, at: true };
+const ROUTE_CHANGE_FIELDS: Known<RouteChange> = { grounds: true, at: true, refused: true };
 const PORTS_FIELDS: Known<WorkItemPorts> = { first: true, count: true };
 const HOTFIX_FIELDS: Known<HotfixPullRequest> = { workItemId: true, branch: true, number: true, url: true, at: true };
 
@@ -467,7 +473,7 @@ export class RepositoryStore {
         hidden,
         addedAt,
         groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at } : null, ports: ports ? { first: ports.first, count: ports.count } : null })),
+        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, mergeTold, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at, ...(routeChange.refused === undefined ? {} : { refused: routeChange.refused }) } : null, ...(mergeTold === undefined ? {} : { mergeTold }), ports: ports ? { first: ports.first, count: ports.count } : null })),
         accountId: accountId ?? null,
         personMerges: personMerges ? [...personMerges] : null,
         ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
@@ -621,6 +627,22 @@ export class RepositoryStore {
     held.item.routeChange = { grounds, at };
     this.write();
     return held;
+  }
+
+  /** Keeps with the work item's change of the route made at `at` why the last try of its commit was refused, so a daemon that starts again holds it from its first lists on, and writes the store where it says another than before; a change made later has had no try, and is left as it is. */
+  routeRefused(id: number, at: number, why: string): void {
+    const change = this.workItem(id)?.item.routeChange;
+    if (change?.at !== at || change.refused === why) return;
+    change.refused = why;
+    this.write();
+  }
+
+  /** Keeps the last hold found of the work item's merge (`StoredWorkItem.mergeTold`), so a daemon that starts again tells nobody of it once more, and writes the store where it is another than before. */
+  toldMerge(id: number, hold: string): void {
+    const item = this.workItem(id)?.item;
+    if (item === undefined || item.mergeTold === hold) return;
+    item.mergeTold = hold;
+    this.write();
   }
 
   /** Clears the work item's change of the route made at `at` once a commit holds it, and writes the store; a change made later, which no commit holds yet, stays, and so does a work item of no change or of no such id. */

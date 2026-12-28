@@ -7,14 +7,14 @@
 // release's merge (`release-merge.ts`, #1107). `baseAgainOf` decides from the answer alone; `readBaseAgain` makes
 // the call, never throws, and stores nothing.
 
-/** Whether the base the merge judged still stands on GitHub, or the sentence that says it does not or was not read. */
-export type BaseAgain = { stands: true; why: null } | { stands: false; why: string };
+/** Whether the base the merge judged still stands on GitHub, or the sentence that says it does not or was not read, with `unread` where it was not. */
+export type BaseAgain = { stands: true; why: null } | { stands: false; why: string; unread?: true };
 
 /** Runs `gh pr view` with the arguments given, and gives what it printed; it throws where the call did not end well. */
 export type PrView = (args: readonly string[]) => Promise<string>;
 
 /** The sentence of a read that gave no base, with its second half. */
-const unread = (judged: string, detail: string): BaseAgain => ({ stands: false, why: `Owlery could not read the pull request's base again before its merge into ${judged}, so it does not merge it: ${detail.replace(/\.+$/u, "")}.` });
+const unread = (judged: string, detail: string): BaseAgain => ({ stands: false, unread: true, why: `Owlery could not read the pull request's base again before its merge into ${judged}, so it does not merge it: ${detail.replace(/\.+$/u, "")}.` });
 
 /**
  * Whether the base `judged`, as GitHub names it, still stands, from the

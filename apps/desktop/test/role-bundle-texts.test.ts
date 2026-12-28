@@ -24,6 +24,7 @@ import { WEIGHS, weighingOf } from "../src/daemon/chain/should-weighing";
 import { SUBCOMMANDS } from "../src/daemon/chain-command";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
 import { FOLD_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK } from "../src/daemon/record-blocks";
+import { closingsOf } from "../src/daemon/quiet-text";
 import { closeNumberOf } from "../src/daemon/release-number";
 import { proposalOf } from "../src/daemon/release-proposal";
 import { ROOT_MARKERS } from "../src/shared/protocol-repository";
@@ -904,6 +905,17 @@ describe("the role bundle", () => {
     expect(crafter).not.toContain("A test whose run meets one of those refusals is not worked around");
     // The paragraph stands among the definition's rules, where the proofer's paragraph on where its commands run stands in its own.
     expect(crafter.slice(crafter.indexOf("## Rules "))).toContain(opening);
+  });
+
+  it("tells the crafter that a commit's message holds no closing word before a reference, and why (#2063, S15)", () => {
+    const crafter = read("agents/crafter.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "**A commit's message closes no issue.** Write no closing word before a reference in the message of a commit: no form of `close`, `fix` or `resolve`,",
+      "GitHub closes the issue once the commit reaches the repository's default branch, whether or not the work is finished, and the message of a commit that was pushed cannot be rewritten.",
+      "Name the issue with no such word before it, as in `Part of #12`.",
+    ]) expect(crafter.slice(crafter.indexOf("## Rules ")), said).toContain(said);
+    // The example the definition gives is one Owlery itself reads as closing nothing.
+    expect(closingsOf("Part of #12", "")).toEqual([]);
   });
 
   it("names the crafter's scratch directory of rule 17, in a role session of the daemon, as the scratch folder its prompt names, as the proofer's and the inspector's definitions name theirs (round 1 of #310, finding 2)", () => {

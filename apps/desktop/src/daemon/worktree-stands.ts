@@ -95,6 +95,17 @@ export async function whyNoCommit(worktree: string, branch: string): Promise<str
   return whyNoCommitFrom(worktree, branch, await standsAt(worktree));
 }
 
+/** Why a worktree cannot take a commit on a branch: the reason, as the end of a sentence with no full stop, and `unread` only where git did not say what is under way there, so a later read may find that it can. */
+export interface NoCommit {
+  why: string;
+  unread?: true;
+}
+
+/** The reason `noCommitFrom` gives alone, for a caller that asks nothing of what ends it. */
+export async function whyNoCommitFrom(worktree: string, branch: string, stands: Stands | null): Promise<string | null> {
+  return (await noCommitFrom(worktree, branch, stands))?.why ?? null;
+}
+
 /**
  * Why a file of a worktree cannot now be written and committed on the
  * branch named, as `whyNoCommit` states, from the read of where it stands
@@ -102,19 +113,19 @@ export async function whyNoCommit(worktree: string, branch: string): Promise<str
  * with the commands of today: what is under way, and then the ref `HEAD`
  * names.
  */
-export async function whyNoCommitFrom(worktree: string, branch: string, stands: Stands | null): Promise<string | null> {
+export async function noCommitFrom(worktree: string, branch: string, stands: Stands | null): Promise<NoCommit | null> {
   let under = stands?.under ?? null;
   if (stands === null) {
     try {
       under = await underWay(worktree);
     } catch (error) {
-      return error instanceof Error ? error.message : String(error);
+      return { why: error instanceof Error ? error.message : String(error), unread: true };
     }
   }
   // A rebase is read first, since HEAD is detached for its length and the reason then names the rebase.
-  if (under !== null) return `${under} is under way in the worktree`;
+  if (under !== null) return { why: `${under} is under way in the worktree` };
   const full = stands === null ? await gitIn(worktree, ["symbolic-ref", "--quiet", "HEAD"]).then((head) => (head.failed ? null : (head.printed[0] ?? null))) : stands.full;
-  if (full !== `refs/heads/${branch}`) return `the worktree is not on the branch ${branch}`;
+  if (full !== `refs/heads/${branch}`) return { why: `the worktree is not on the branch ${branch}` };
   return null;
 }
 

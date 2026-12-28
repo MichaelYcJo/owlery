@@ -12,7 +12,7 @@ import { constants } from "node:buffer";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, NoRemoteNamed, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, TITLE_LIMIT, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
 import { settlementDecided, settlementGrounds, settlementHeavy } from "../src/daemon/chain/settlement";
 import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
 import { clearedBody } from "../src/daemon/pull-request-send";
@@ -422,6 +422,13 @@ describe("where the branch goes", () => {
     expect(await pushTarget(made.repo, "main")).toEqual({ remote: "origin", base: "main" });
   });
 
+  it("tells a clone that names no remote for the branch, which only a person changes, from a git that did not list the remotes (#2016, H1)", async () => {
+    const made = repository();
+    const named = (worktree: string): Promise<boolean | undefined> => pushTarget(worktree, null).then(() => undefined, (error: unknown) => error instanceof NoRemoteNamed);
+    // The folder above the repository is no repository, so git gives no list there.
+    expect([await named(made.repo), await named(made.base)]).toEqual([true, false]);
+  });
+
   it("pushes the commit it is given, by its id, and not a commit that landed on the branch after it, and writes the branch's upstream", async () => {
     const made = repository();
     const bare = bareRemote(made.base, made.repo);
@@ -491,6 +498,10 @@ describe("where the branch goes", () => {
     expect(await pullRequestTitle(made.repo, "   ", base, head)).toBe("feat: greet the person");
     const long = `${"한".repeat(250)}${"x".repeat(20)}`;
     expect(await pullRequestTitle(made.repo, long, base, head)).toBe(`${"한".repeat(250)}${"x".repeat(6)}`);
+    // The backticks a title takes count, so its end is cut until they fit (#2063, S9).
+    const closing = `closes #12 for @name ${"x".repeat(TITLE_LIMIT)}`;
+    expect(await pullRequestTitle(made.repo, closing, base, head)).toBe(`closes \`#12\` for \`@name\` ${"x".repeat(TITLE_LIMIT - 25)}`);
+    expect(await pullRequestTitle(made.repo, "", null, head)).toBe("");
   });
 });
 

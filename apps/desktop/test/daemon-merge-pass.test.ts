@@ -136,7 +136,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? resolves(cwd) : undefined));
     w.gh.answer("view", viewAt(w.at, { mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" }, []));
     const c = await w.start();
-    const missing = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it.";
+    const missing = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it until one does.";
     await c.until(() => (c.workItem(w.a.id)?.pullRequest?.held === missing ? true : undefined));
     expect([w.crafted, c.workItem(w.a.id)?.pullRequest?.checks, w.gh.calls().filter((call) => call.some((part) => part.includes("/compare/")))]).toEqual([[], "none", []]);
     w.gh.answer("view", viewAt(w.at, { mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" }, []));

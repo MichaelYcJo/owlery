@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
 import { keepsStood } from "../src/daemon/planted-gitlinks-kept";
 import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { repoView } from "./chain-delegated";
@@ -76,8 +77,8 @@ describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
     const started = await stood.start({ gh: stood.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 });
     const c = await client(started, cleanups);
     await c.message("ready");
-    /** The sentences the pull request said its merge was held with, in every list the daemon sent, since a later read of the watch says anew what then holds it. */
-    const said = (): string[] => c.messages.flatMap((message) => (message.type === "inbox" || message.type === "ready" ? message.workItems.filter(({ id }) => id === item.id).flatMap(({ pullRequest }) => pullRequest?.held ?? []) : []));
+    /** The sentences the pull request said its merge was held with, in every list the daemon sent but those before its first read, since a later read of the watch says anew what then holds it. */
+    const said = (): string[] => c.messages.flatMap((message) => (message.type === "inbox" || message.type === "ready" ? message.workItems.filter(({ id }) => id === item.id).flatMap(({ pullRequest }) => pullRequest?.held ?? []).filter((held) => held !== NEXT_READ_SAYS) : []));
     const says = (sentence: string) => c.until(() => (said().includes(sentence) ? true : undefined));
     const merges = (): string[] => stood.gh.calls().filter((call) => call.includes(` pr merge ${urlOf(item.id)} `));
     return { ...stood, c, item, from, says, said, merges };
@@ -93,7 +94,7 @@ describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
     await w.c.until(() => (w.c.workItem(w.item.id)?.decisions?.some(({ says, heavy }) => says === TASKS && heavy !== null) ? true : undefined));
     // The commit moved the head, where no inspection is cleared, so the read after that asks no merge either.
     await w.c.asked({ type: "readLists", requestId: 9 });
-    await w.says("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
+    await w.says("No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.");
     expect([w.merges(), told(w.item, w.from).commits]).toEqual([[], [TOLD]]);
   });
 

@@ -32,8 +32,9 @@ import { type BaseTip, readBaseTip } from "./base-tip";
 import type { MergeMethod, MergeReads } from "./chain/pull-request";
 import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
 import { readHeadRuns } from "./head-runs";
-import { CLOSE_ASKS_AGAIN, type MergeCalls, asksAt, failedLine, mergeBecame, openAfter } from "./merge-end";
+import { CLOSE_ASKS_AGAIN, LET_GO_SAYS, type MergeCalls, TOOK_SAYS, asksAt, failedLine, mergeBecame } from "./merge-end";
 import { readMergeMethod } from "./merge-method";
+import { readQueue } from "./merge-queue";
 import { readMergeReviews } from "./merge-reviews";
 import { type MergeTurns, unreadSays } from "./merge-turns";
 
@@ -60,10 +61,10 @@ export interface DelegatedMerge {
   lacked?: (tip: string | undefined) => Promise<string | null>;
 }
 
-/** How a delegated merge ended: Owlery asked it and GitHub reads the pull request merged after the call, as that read gave it; or no read found it merged, with the sentence of what held it or of what became of the call, and null where nothing is to be said, as where the daemon's close ended the turn's wait, and `heldForPerson` where only a person's act ends it: a hold the judgment marks so, a call GitHub refused at the head it named, and a pull request closed after the call. */
+/** How a delegated merge ended: Owlery asked it and GitHub reads the pull request merged after the call, as that read gave it; or no read found it merged, with the sentence of what held it or of what became of the call, and null where nothing is to be said, as where the daemon's close ended the turn's wait, and `heldForPerson` where only a person's act ends it: a hold the judgment marks so, a call GitHub refused at the head it named, a merge GitHub took and let go, and a pull request closed after the call. */
 export type DelegatedMergeEnd = { asked: true; after: Viewed } | { asked: false; says: string | null; heldForPerson?: true };
 
-/** Merges the pull request given in its turn of its base, after the reads of the turn, the caller's judgment of them and the read of its base again, and judges what became of the call from the read after it. One that GitHub took a merge of at the same head and checks, and that the caller's view reads open still, is asked no second one; one whose call did not end well is asked again at the caller's next read, which has read it open first. A read after the call that fails gives the sentence that Owlery does not know, which `calls` keeps. A call of `gh` that throws in the reads of the turn, `gh repo view`, throws out of it, after the turn has ended. Where one of the turn's reads made at once throws, the others are waited for before the turn ends, so no `gh` of the merge runs on after it or after the throw (#1755). */
+/** Merges the pull request given in its turn of its base, after the reads of the turn, the caller's judgment of them and the read of its base again, and judges what became of the call from the read after it. One that GitHub took a merge of at the same head and checks, and that the caller's view reads open still, is asked no second one: a read says whether GitHub still has it in hand (`merge-queue.ts`), and one GitHub let go is the person's; one whose call did not end well is asked again at the caller's next read, which has read it open first. A read after the call that fails gives the sentence that Owlery does not know, which `calls` keeps. A call of `gh` that throws in the reads of the turn, `gh repo view`, throws out of it, after the turn has ended. Where one of the turn's reads made at once throws, the others are waited for before the turn ends, so no `gh` of the merge runs on after it or after the throw (#1755). */
 export async function delegatedMerge({ folder, cli, turns, of, calls, pullRequest, judge, lacked }: DelegatedMerge): Promise<DelegatedMergeEnd> {
   const { url, number, base, head } = pullRequest;
   const ask: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
@@ -77,8 +78,12 @@ export async function delegatedMerge({ folder, cli, turns, of, calls, pullReques
   const asks = asksAt(head, pullRequest);
   calls.answered(url);
   turns.answered(url);
-  if (calls.took(url, asks)) return { asked: false, says: openAfter({ head, base, required: [], failed: null }, pullRequest, CLOSE_ASKS_AGAIN).held };
   const closed = (): boolean => cli.ended?.aborted === true;
+  if (calls.took(url, asks)) {
+    const { is } = await readQueue(ask, url, number);
+    if (closed()) return { asked: false, says: null };
+    return calls.letGo(url, is) ? { asked: false, says: LET_GO_SAYS, heldForPerson: true } : { asked: false, says: TOOK_SAYS };
+  }
   const turn = turns.take(folder, base);
   try {
     await turn.ready;

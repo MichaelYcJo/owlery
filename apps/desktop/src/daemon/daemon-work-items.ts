@@ -31,6 +31,7 @@ import type { MachineSubject } from "./daemon-machine";
 import { END_WAIT_MS, endEventWaits, type Session } from "./daemon-panes";
 import { NO_RECORD, type RecordRead, type RecordSubject } from "./daemon-record";
 import { type HeavyReads, holdShown } from "./heavy-reads";
+import { routeCommit, waitShown } from "./merge-waits";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WordSubject } from "./daemon-word";
@@ -161,7 +162,7 @@ export interface WorkItemsUses {
   machine: Pick<MachineSubject, "turns">;
   roleSessions: Pick<RoleSessionsSubject, "stopHeadless" | "endedHeadless">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
-  word: Pick<WordSubject, "wordOwedOf" | "tryWord">;
+  word: Pick<WordSubject, "wordOwedOf" | "refusedOf" | "tryWord">;
   route: Pick<RouteSubject, "routeOwedOf">;
   lateReversals: Pick<LateReversalsSubject, "of" | "drop">;
   sinceMerge: Pick<SinceMergeSubject, "of" | "drop">;
@@ -658,11 +659,11 @@ export class WorkItemsSubject {
     return this.store.workItems().find(({ item }) => realPathOf(item.worktree) === real)?.item.worktree ?? folder;
   }
 
-  /** A work item as a client is sent it: with its repository's id, folder and name, with its account where the daemon keeps it, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, each heavy one with whether the person read it, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words, or of its branch's new name, and of the person's change of its route wait for; and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
+  /** A work item as a client is sent it: with its repository's id, folder and name, with its account where the daemon keeps it, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, each heavy one with whether the person read it, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words, or of its branch's new name, and of the person's change of its route wait for; with its pull request, and what the merge of it that the person gave Owlery waits for now (`merge-waits.ts#waitShown`); and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
-    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
-    const { worktreeSize: _size, route: stored, request, routeChange, ...shown } = item;
+    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The hold told last is what the daemon's notices keep. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
+    const { worktreeSize: _size, route: stored, request, routeChange, mergeTold: _told, ...shown } = item;
     // The routing at the head names the route where the daemon read one there, and the person's answer stands before it, but where the person's change in the view waits for its commit: the window then shows that change. Who plans and who builds is the routing's at the head whichever route is shown, since a change of the route rewrites neither row.
     const answered = stored === null ? null : { route: stored.route, destination: stored.destination };
     const route = routeChange !== null && answered !== null ? answered : (read?.route ?? answered);
@@ -670,6 +671,9 @@ export class WorkItemsSubject {
     const since = this.sinceMerge.of(item, read?.sinceMerge);
     const record = this.recordsRead.get(item.id) ?? NO_RECORD;
     const decisions = this.heavyReads.marked(item.id, record.decisions);
+    const routeOwed = this.route.routeOwedOf(item);
+    // The merge waits for the change of the route before it is judged by anything the words commit.
+    const refused = routeChange === null ? this.word.refusedOf(item) : routeOwed?.waits === "retry" && stored !== null ? routeCommit(stored.route, routeOwed.why) : null;
     return {
       ...shown,
       accountId: this.accountsSubject.settingHeld(item.accountId),
@@ -691,13 +695,13 @@ export class WorkItemsSubject {
       // The offer of a start and the inspector's place read this verdict, and the start judges by the head, so a verdict that stands in the worktree alone is not sent. The chain owes the frame until the head holds it, so the head's reading of the frame stands before the worktree's, which says it only until the branch is read and where git could not say. An archived work item's branch is not read again, and its archive's records give both.
       recorded: item.archivedAt === null ? { ...record.recorded, framed: read?.framed ?? record.recorded.framed, verdict: read?.verdict ?? null } : record.recorded,
       decisions,
-      pullRequest: holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }),
+      pullRequest: waitShown(holdShown(item.pullRequest, { decisions, steps: record.steps, unread: record.unread }), item, refused),
       ...(late === null ? {} : { lateReversals: late }),
       ...(since === null ? {} : { sinceMerge: since }),
       folderRemoved: this.folderRemovedOf(item.id),
       machineWait: this.machine.turns.waitOf(item.worktree),
       wordOwed: this.word.wordOwedOf(item),
-      routeOwed: this.route.routeOwedOf(item),
+      routeOwed,
       ...this.branchOwedOf(item, read?.head ?? null),
       branchGone: this.goneBranchSays(item),
       paneStage: this.paneStageOf(item),

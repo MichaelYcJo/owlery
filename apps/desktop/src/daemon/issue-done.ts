@@ -5,12 +5,12 @@
 // commits of the merged pull requests whose descriptions close it. GitHub
 // links and closes no issue from a pull request into a branch other than the
 // default one, so those descriptions are read as the close of a release reads
-// them (`release-close.ts#closingIssues`). Whether a base holds one of the
+// them (`closing-issues.ts#closingIssues`). Whether a base holds one of the
 // commits is git's to say. `issue-done-reads.ts` makes the calls and keeps
 // what they gave, and `prerequisite-hold.ts` judges the build. Nothing here
 // calls `gh` or git.
+import { closingIssues } from "./closing-issues";
 import { isRecord, json } from "./json-values";
-import { closingIssues } from "./release-close";
 
 /** How many mentions of the issue one page of the answer holds at most: GitHub's page of a connection. */
 export const MENTIONS_PAGE = 100;
@@ -59,7 +59,7 @@ function closerOf(event: unknown, own: string): Closing | null {
  * One page of what `gh api graphql` printed for `ISSUE_DONE_QUERY` of the
  * issue. A pull request closes the issue where it merged in the issue's own
  * repository, after the issue was last opened again, and its description
- * closes the issue (`release-close.ts#closingIssues`), whether the issue reads
+ * closes the issue (`closing-issues.ts#closingIssues`), whether the issue reads
  * open or closed. It throws, with a sentence, where the text is no answer of
  * the query's form, and where a page says an older one stands and gives no
  * cursor of it.

@@ -21,6 +21,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LET_GO_SAYS } from "../src/daemon/merge-end";
 import type { MergeTurns } from "../src/daemon/merge-turns";
 import { endsRowsSays, settleBranch, settleSays } from "../src/daemon/release-settle";
 import { RELEASES_FILE } from "../src/daemon/releases";
@@ -691,6 +692,9 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     w.set("accept-91", "");
     w.drop("refuse-91");
     await says("GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks.");
+    // GitHub's queue lets the pull request go (#2016's S11).
+    w.set("let-go", "");
+    await says(LET_GO_SAYS, true);
     // A person pushes one more commit onto the settle's branch, so its head is no settle Owlery made.
     const settled = w.remoteAt(w.settle);
     const more = git(w.remote, "commit-tree", `${settled}^{tree}`, "-p", settled, "-m", "one more commit").trim();

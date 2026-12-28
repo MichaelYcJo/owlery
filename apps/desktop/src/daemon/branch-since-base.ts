@@ -166,6 +166,12 @@ async function distanceBetween(repo: string, base: string, head: string): Promis
   }
 }
 
+/** Whether the repository holds no branch of this name, which `branchHead` does not tell from a git that failed: it throws with git's words where git did not answer. */
+export async function branchGone(repo: string, branch: string): Promise<boolean> {
+  const ref = `refs/heads/${branch}`;
+  return !(await git(repo, ["for-each-ref", "--format=%(refname)", ref])).split("\n").includes(ref);
+}
+
 /** The commit the branch points at, read in the repository, or null where the branch or the repository is gone. */
 export async function branchHead(repo: string, branch: string): Promise<string | null> {
   try {

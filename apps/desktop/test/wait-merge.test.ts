@@ -56,9 +56,9 @@ it("waits for the person while a step they have not taken holds the merge the bu
   const lines = () => w.lines(c);
   const waited = () => w.waited(c);
 
-  // The daemon's first reads of the branch and of the pull request find the inspection and the step left, and the first work item's own line stays as it is.
-  await c.until(() => (lines()[0] === "cleared" && c.workItem(w.first.id)?.pullRequest?.heldForPerson === true && waited() !== undefined ? true : undefined));
-  expect([lines(), waited()]).toMatchObject([["cleared", "waiting"], [{ issue: 7, workItems: [w.first.id], person: true }]]);
+  // The daemon's first reads of the branch and of the pull request find the inspection and the step left, which the first work item's own line waits on too (#2016, H1).
+  await c.until(() => (lines()[0] === "waiting" && c.workItem(w.first.id)?.pullRequest?.personHold === "step" && waited() !== undefined ? true : undefined));
+  expect([lines(), waited()]).toMatchObject([["waiting", "waiting"], [{ issue: 7, workItems: [w.first.id], person: true }]]);
   // The daemon reads GitHub again once the branch moves, and would find a head Owlery did not send, so that read is held from here to the merge: the lists alone say that the step is taken and what the routing gives.
   expect(await c.asked({ type: "readLists", requestId: 3 })).toMatchObject({ type: "done" });
   w.gh.set("view-held-1");
@@ -106,7 +106,8 @@ it("is at work while GitHub has still to take the head Owlery pushed, and waits 
   w.gh.set("head-1", "d".repeat(40));
   expect(await c.asked({ type: "readLists", requestId: 1 })).toMatchObject({ type: "done" });
   await c.until(() => (c.workItem(first.id)?.pullRequest?.held?.startsWith("The pull request's head ddddddd") === true ? true : undefined));
-  expect([w.lines(c), w.waited(c), c.workItem(build.id)?.chain?.waits]).toMatchObject([["cleared", "waiting"], [{ issue: 7, workItems: [first.id], person: true }], "prerequisites"]);
+  // Nothing here pushes or takes that commit, so the first work item's own line waits for the person too (#2016, H1's head).
+  expect([w.lines(c), w.waited(c), c.workItem(first.id)?.pullRequest?.personHold, c.workItem(build.id)?.chain?.waits]).toMatchObject([["waiting", "waiting"], [{ issue: 7, workItems: [first.id], person: true }], "head", "prerequisites"]);
 });
 
 it.each([

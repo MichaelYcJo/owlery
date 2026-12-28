@@ -40,6 +40,13 @@ describe("the document of a repository's ledger", () => {
     expect(workItems).toBe(1);
   });
 
+  it("quiets what a finding's words name on GitHub, as the body does, since a person publishes the document and nobody it names asked for it (#2063)", () => {
+    const [round] = RECORDS.rounds;
+    const [finding] = round!.findings;
+    const { markdown } = ledgerDocument([{ entries: ENTRIES, records: { ...READ, records: { ...RECORDS, rounds: [{ ...round!, findings: [{ ...finding!, says: "It fixes #12 of @name" }] }] } } }], 0);
+    expect(markdown).toContain("It fixes #<b></b>12 of @<b></b>name.");
+  });
+
   it("opens with the title and one paragraph, sets one empty line between two blocks, and ends with one line break", () => {
     const { markdown } = ledgerDocument([{ entries: ENTRIES, records: READ }, { entries: [of(2, "feat/y")], records: { read: false, why: NOT_READ.unlisted } }], 0);
     const blocks = markdown.split("\n\n");
