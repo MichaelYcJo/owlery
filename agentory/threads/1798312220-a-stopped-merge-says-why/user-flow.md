@@ -29,8 +29,8 @@ flowchart TD
     another{"Is another dialog open in the window?"}
     front["Owlery comes forward with the dialog that is open"]
     dialog["Owlery opens the dialog #quot;Open a release#quot; of the release's repository, whose row says the reason in full"]
-    ends["You end the reason: have the review settled, mend the check, make the pull request ready or put it back in the queue, mend the version file, move the tag"]
-    hour{"Did the reads of the close fail for an hour?"}
+    ends["You end the reason: have the review settled, mend the check, make the pull request ready or put it back in the queue, merge or close another pull request into the branch, restore the work item you archived, mend the version file, move the tag"]
+    hour{"Did a read or a write of the close fail at each try for an hour?"}
 
     give --> reads --> held
     held -->|"no"| merged
@@ -49,7 +49,7 @@ flowchart TD
     release --> closes --> closeheld
     closeheld -->|"no"| closed
     closeheld -->|"yes"| closewho
-    closeheld -->|"Owlery could not read it"| hour
+    closeheld -->|"a read or a write failed"| hour
     hour -->|"no"| row
     hour -->|"yes"| closetold
     closewho -->|"a run on GitHub or Owlery"| row
