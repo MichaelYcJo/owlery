@@ -50,7 +50,7 @@ A release's close that finds no merge says the same as before.
 
 - At the first start of this version, a work item that merged earlier and is not archived gets its step too, where its record holds such a question. So its branch can gain a commit.
 - Owlery writes the step only while its window is open.
-- The questions you are asked before the build, and one the work waits for you to answer, get no step. They stay questions in the view, where you answer them as before.
+- The questions you are asked before the build, and one the work waits for you to answer, get no step. They stay the questions they were, and you answer them where you did before.
 - "Mark taken" does not answer the question for a settle, which reads the main checkout's record. The view says so.
 - "Settle the records…" does not ask you an inspector's question. You find it as the step of the work item alone, which a settle leaves in place.
 - Where you answered in a settle on another machine, or while the worktree could not take the answer, the step still stands. It says that this record holds no ruling and that your answer stands. You mark it taken.
