@@ -407,7 +407,9 @@ export interface PaneStage {
  * daemon makes the commit once that has ended, unless a commit made
  * meanwhile carried it. `retry`: the daemon's last try failed, and it tries
  * again; for the words it says so while the chain runs too, whose try before a
- * build it can be. `why` is the second half of a sentence: for `session`, "the work
+ * build it can be. It is said too, with no try made, while Owlery did not put
+ * back what the chain's last stage left in the records, which the person's next
+ * start of the chain ends (`daemon/session-left.ts`). `why` is the second half of a sentence: for `session`, "the work
  * item's chain is running" or "a session of the work item, or an agent it started, is working", and
  * for the route "a stage of the work item's chain is running", "a session
  * of the work item, or an agent it started, is working", "a pane of the work item is running a stage

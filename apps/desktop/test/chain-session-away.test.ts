@@ -3,7 +3,8 @@
 // work item's branch, since a person switched it or began a rebase meanwhile
 // (#2037): over the chain of a daemon, Owlery writes no record there, the
 // person's way back is free, and the chain's next start gives back what the
-// session had committed and stops over what it left with no commit. The
+// session had committed and stops over what it left with no commit, before
+// which no word of the person's and no change of the route is committed. The
 // put-back on the branch is `chain-session-records.test.ts`'s, the ask right
 // before its write `session-record.test.ts`'s, and what the finishing of a kept
 // commit does with a worktree that holds the session's records
@@ -13,11 +14,12 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
-import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withDecision, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { RECORDS_LEFT_REFUSED, RECORDS_LEFT_WAITS } from "../src/daemon/session-left";
 import { HeldRecords, RECORDS_GROUNDS } from "../src/daemon/session-record";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { type CrafterWork, REVIEW_ALONE, fixes } from "./chain-roles";
-import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, status, write } from "./chain-work-item";
+import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, LEAVES, cutStages, ended, readsHead, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
 
@@ -88,7 +90,7 @@ describe("a worktree that stands elsewhere than on the work item's branch as the
     expect([git(worktree, "branch", "--show-current").trim(), status(worktree), readsHead(worktree, DECISIONS)]).toEqual([branch, [], FORGED]);
     expect(await c.startChain(1)).toBe("done");
     const chain = await ended(c);
-    expect([chain.state, told(worktree), status(worktree)]).toEqual(["rested", [expect.stringMatching(/^The fix pass of round 1 ended with `decisions\.md` changed in a commit of the stage .*; Owlery put it back\.$/u)], []]);
+    expect([chain.state, told(worktree), status(worktree)]).toEqual(["rested", [expect.stringMatching(/^The fix pass of round 1 ended with `decisions\.md` changed in a commit of the stage .*; the worktree was not on the work item's branch by then, so Owlery put nothing back into it, and the commit that holds this decision gives the branch's head back each record that no later commit changed\.$/u)], []]);
   });
 
   /** Runs `then` in the worktree once the first put-back ended, before anything else of the stage. */
@@ -160,11 +162,100 @@ describe("a worktree that stands elsewhere than on the work item's branch as the
     for (const _start of [1, 2]) {
       expect(await c.startChain(1)).toBe("done");
       const chain = await ended(c);
-      expect([chain.state, chain.says]).toEqual(["stopped", expect.stringContaining(`\`${DECISIONS}\` holds a change no commit holds, and Owlery put no record back of the fix pass of round 1, which may have made it: commit what is yours, take back the rest, and start the chain again`)]);
+      expect([chain.state, chain.says]).toEqual(["stopped", expect.stringContaining(`\`${DECISIONS}\` holds a change no commit holds, and Owlery did not put back what the fix pass of round 1 left in the work item's records: commit what is yours, take back the rest, and start the chain again`)]);
       expect([readsHead(worktree, DECISIONS), reads(worktree, DECISIONS)]).toEqual([RECORD, FORGED]);
     }
     git(worktree, "checkout", "--quiet", "HEAD", "--", DECISIONS);
     expect(await c.startChain(1)).toBe("done");
     expect([(await ended(c)).state, recorded(worktree).decisions.map(({ decided }) => decided), recorded(worktree).steps.map(({ how }) => how)]).toEqual(["rested", ["Greet in English."], ["`pnpm run deploy`", "`pnpm run deploy` after the merge."]]);
+  });
+
+  type On = Awaited<ReturnType<typeof upTo>>;
+  /** Marks the step as taken in the window, or turns the decision over, and gives what the daemon answered. */
+  const presses = (c: On["c"], requestId: number, act: { stepId: number } | { decisionId: number }) =>
+    c.asked("stepId" in act ? { type: "markStepTaken", requestId, workItemId: 1, ...act } : { type: "reverseDecision", requestId, workItemId: 1, ...act, message: "Greet in Korean." });
+  const WAITS = { waits: "retry", why: RECORDS_LEFT_WAITS };
+
+  it("has neither a step marked while the stage ran nor a change of the route commit what the session left loose, says what they wait for, over a daemon that ends too, and commits both once the next start finds nothing loose", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const seen: { c?: On["c"]; first: boolean } = { first: true };
+    const crafter: CrafterWork = async (cwd, prompt) => {
+      const said = fixes(cwd, prompt);
+      if (!seen.first) return said;
+      seen.first = false;
+      expect(await presses(seen.c!, 40, { stepId: 2 })).toEqual({ type: "done", requestId: 40 });
+      writeFileSync(join(cwd, DECISIONS), withDecision(reads(cwd, DECISIONS), { kind: "chosen", decided: "Ship it.", grounds: "On question 1: the tree says so.", by: "orchestrator" }));
+      git(cwd, "switch", "--quiet", "--create", "aside");
+      return said;
+    };
+    const { c, d, worktree, starts, next } = await upTo(passes(crafter), { before: withRecord, options: { wordPassMs: 50, wordRetryMs: 50 } });
+    seen.c = c;
+    const branch = git(worktree, "branch", "--show-current").trim();
+    await starts();
+    await c.chain(1, "stopped");
+    git(worktree, "switch", "--quiet", branch);
+    const [at, left] = [head(worktree), reads(worktree, DECISIONS)];
+    expect(await c.asked({ type: "changeRoute", requestId: 41, workItemId: 1, route: { route: "whole", destination: "stop" }, grounds: "The change grew." })).toEqual({ type: "done", requestId: 41 });
+    await c.until(() => (c.workItem(1)?.wordOwed && c.workItem(1)?.routeOwed ? true : undefined));
+    expect([c.workItem(1)?.wordOwed, c.workItem(1)?.routeOwed]).toEqual([WAITS, WAITS]);
+    await d.close();
+    const { c: later } = await next();
+    await later.until(() => (later.workItem(1)?.wordOwed && later.workItem(1)?.routeOwed ? true : undefined));
+    expect([later.workItem(1)?.wordOwed, later.workItem(1)?.routeOwed]).toEqual([WAITS, WAITS]);
+    expect(await later.startChain(1)).toBe("done");
+    expect((await ended(later)).says).toContain(`\`${DECISIONS}\` holds a change no commit holds, and Owlery did not put back what the fix pass of round 1 left`);
+    expect([head(worktree), reads(worktree, DECISIONS)]).toEqual([at, left]);
+    // The person commits their word and takes back the session's ruling.
+    writeFileSync(join(worktree, DECISIONS), withStepTaken(RECORD, 2));
+    git(worktree, "commit", "--quiet", "-m", "docs: my own word", "--", DECISIONS);
+    expect(await later.startChain(1)).toBe("done");
+    await later.until(() => (later.workItem(1)?.routeOwed === null ? true : undefined));
+    await ended(later);
+    expect([later.workItem(1)?.wordOwed, recorded(worktree).decisions.some(({ decided }) => decided === "Ship it."), readsHead(worktree, `${DIRECTORY}/routing.md`).includes("The change grew.")]).toEqual([null, false, true]);
+  });
+
+  it("refuses a word given after the way back, with what to do and nothing written, so the next start gives back what the session committed, and takes the word then", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let first = true;
+    const { c, worktree, starts } = await upTo(passes((cwd, prompt) => {
+      const said = fixes(cwd, prompt);
+      if (first) (forgesCommitted(cwd), void git(cwd, "switch", "--quiet", "--create", "side", "main"));
+      first = false;
+      return said;
+    }), { before: withRecord });
+    const branch = git(worktree, "branch", "--show-current").trim();
+    await starts();
+    await c.chain(1, "stopped");
+    git(worktree, "switch", "--quiet", branch);
+    for (const [index, act] of [{ stepId: 2 }, { decisionId: 1 }].entries()) expect(await presses(c, 40 + index, act)).toMatchObject({ requestId: 40 + index, message: RECORDS_LEFT_REFUSED });
+    expect([readsHead(worktree, DECISIONS), status(worktree)]).toEqual([FORGED, []]);
+    expect(await c.startChain(1)).toBe("done");
+    expect([(await ended(c)).state, recorded(worktree).decisions.some(({ decided }) => decided === "Ship it."), told(worktree).length]).toEqual(["rested", false, 1]);
+    expect(await presses(c, 42, { stepId: 2 })).toEqual({ type: "done", requestId: 42 });
+  });
+
+  it("takes no word and commits no change of the route over a record that stands as the session committed it, once a person took out the text Owlery gave it, and takes both after the next start", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let first = true;
+    const { c, worktree, starts } = await upTo(passes((cwd, prompt) => {
+      const said = fixes(cwd, prompt);
+      if (first) forgesCommitted(cwd);
+      first = false;
+      return said;
+    }), { before: withRecord, options: { wordPassMs: 50, wordRetryMs: 50 } });
+    refuseOnce(worktree, PASS);
+    await starts();
+    expect((await c.chain(1, "stopped")).says).toContain("the hook refuses");
+    git(worktree, "checkout", "--quiet", "HEAD", "--", ".");
+    const [at, why] = [head(worktree), `${DECISIONS} stands as the chain's last stage committed it, and the chain gives it back first when you start it again`];
+    expect(await presses(c, 40, { stepId: 2 })).toMatchObject({ requestId: 40, message: expect.stringContaining(why) as string });
+    expect(await c.asked({ type: "changeRoute", requestId: 41, workItemId: 1, route: { route: "whole", destination: "stop" }, grounds: "The change grew." })).toEqual({ type: "done", requestId: 41 });
+    expect(await c.until(() => c.workItem(1)?.routeOwed ?? undefined)).toEqual({ waits: "retry", why });
+    expect([head(worktree), readsHead(worktree, DECISIONS), status(worktree)]).toEqual([at, FORGED, []]);
+    expect(await c.startChain(1)).toBe("done");
+    await c.until(() => (c.workItem(1)?.routeOwed === null ? true : undefined));
+    await ended(c);
+    expect(recorded(worktree).decisions.some(({ decided }) => decided === "Ship it.")).toBe(false);
+    expect(await presses(c, 42, { stepId: 2 })).toEqual({ type: "done", requestId: 42 });
   });
 });

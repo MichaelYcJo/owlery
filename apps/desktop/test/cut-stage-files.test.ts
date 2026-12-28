@@ -24,8 +24,8 @@ import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { keepsStood, standsBefore } from "../src/daemon/planted-gitlinks-kept";
 import { RUN_HEAVY, readRunFiles } from "../src/daemon/run-files";
 import { type KeptReads, dropRunFiles, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
-import { HeldRecords } from "../src/daemon/session-record";
-import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
+import { RECORDS_LEFT_WAITS } from "../src/daemon/session-left";
+import { type KeptCommit, dropKeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -213,23 +213,58 @@ describe("telling what a cut stage left (#2031)", () => {
       git(repo, "commit", "--quiet", "-m", FAILED_STAGE_SUBJECT);
     };
     const on = await cut(forges);
-    const why = (more = ""): string => `a commit of the phase changed a record the build does not write, at ${routing}${more}`;
+    const why = (more = ": put it"): string => `a commit of the phase changed a record the build does not write, at ${routing}${more} right in a commit of your own, and start the chain again`;
     const stops = async (more?: string): Promise<void> => {
       await expect(on.stage()).rejects.toThrow(new ChainStop(`Owlery did not record what a stage that the daemon's end cut left: ${why(more)}`));
       expect([on.kept(), on.decided()]).toEqual(["read", ["Greet."]]);
     };
-    await stops();
     write(on.repo, plan, "# Plan\n");
     commitAll(on.repo, "docs: a plan");
-    await stops(" and 1 more");
-    write(on.repo, routing, git(on.repo, "show", `${on.from}:${routing}`));
+    await stops(" and 1 more: put each");
+    // A merge waits for the same act, and says so.
+    expect([await on.merge(), on.kept()]).toEqual([expect.stringContaining(why(" and 1 more: put each")), "read"]);
     rmSync(join(on.repo, plan));
-    commitAll(on.repo, "docs: put the records right");
+    commitAll(on.repo, "docs: take the plan out");
+    await stops();
+    write(on.repo, routing, git(on.repo, "show", `${on.from}:${routing}`));
+    commitAll(on.repo, "docs: put the routing right");
     expect([await on.stage(), on.kept(), on.decided().length]).toEqual([true, "none", 2]);
     // No other stage's commit refused the next start before.
     const pass = await cut(forges);
     Object.assign(pass.item, { chain: { ...pass.item.chain, stages: [{ ...CUT, kind: "fix-pass" }] } });
     expect(await pass.stage()).toBe(true);
+  });
+
+  it("goes on after a cut build once the person's commit that takes back the session's stands, though a word of theirs that Owlery committed into the same record stands beside it, and asks no second one after a rebase, nor for a commit after the head the session left (#2037)", async () => {
+    const forges = (repo: string): void => {
+      write(repo, DECISIONS, withDecision("", { kind: "chosen", decided: "Ship it.", grounds: "It says so.", by: "orchestrator" }));
+      commitAll(repo, "docs: rule on it");
+    };
+    const marks = (repo: string): void => {
+      write(repo, DECISIONS, withStep(readFileSync(join(repo, DECISIONS), "utf8"), { does: "Publish.", how: "`publish`", grounds: "It leaves the machine.", by: "crafter" }));
+      git(repo, "commit", "--quiet", "-m", FAILED_STAGE_SUBJECT, "--", DECISIONS);
+    };
+    const STOPS = `at ${DECISIONS}: put it right in a commit of your own, and start the chain again`;
+    const on = await cut(forges);
+    const forged = head(on.repo);
+    // The word stands before the first stop, or after it.
+    for (const later of [false, true]) {
+      if (later) marks(on.repo);
+      await expect(on.stage()).rejects.toThrow(STOPS);
+    }
+    write(on.repo, DECISIONS, readFileSync(join(on.repo, DECISIONS), "utf8").replace(/^## Decision 1[\s\S]*?(?=^## )/mu, ""));
+    git(on.repo, "commit", "--quiet", "-m", `Revert ${forged}`, "--", DECISIONS);
+    expect([await on.stage(), on.kept(), readFileSync(join(on.repo, DECISIONS), "utf8").includes("Ship it.")]).toEqual([true, "none", false]);
+    // A head that no longer holds the one of the first stop is judged afresh.
+    const rebased = await cut(forges);
+    await expect(rebased.stage()).rejects.toThrow(STOPS);
+    git(rebased.repo, "commit", "--quiet", "--amend", "-m", "docs: rule on it again");
+    await expect(rebased.stage()).rejects.toThrow(STOPS);
+    // What a person committed after the head the session left is theirs from the start.
+    const left = await cut(() => undefined);
+    keepRunFiles(left.runDir, left.item, { files: { ...(await readRunFiles(left.repo)), head: left.from }, env: null }, left.from);
+    forges(left.repo);
+    expect([await left.stage(), left.kept()]).toEqual([true, "none"]);
   });
 
   it("tells once before a merge that the kept commit of the newest stage does not read, with what else that stage left, and tells it of a later one again, as after a daemon that could not mark the file (T7, T15)", async () => {
@@ -330,8 +365,8 @@ describe("telling what a cut stage left (#2031)", () => {
     expect([git(on.repo, "ls-tree", "HEAD", "--", path), status(on.repo), await on.merge()]).toEqual(["", [], null]);
   });
 
-  it("writes and commits nothing before a merge, and says why it waits, where the worktree may hold the session's text of a record: after a stage whose records Owlery left as they stood, and where the record of decisions stands as the session committed it (#2037)", async () => {
-    const WHY = "the worktree may hold what that stage's session wrote into the work item's records, which the chain's next start looks at first";
+  it("writes and commits nothing before a merge, and says why it waits, where the worktree may hold the session's text of a record: after a stage whose records Owlery left as they stood, with a commit kept and with none, and where the record of decisions stands as the session committed it (#2037)", async () => {
+    const WHY = `${DECISIONS} stands as the chain's last stage committed it, and the chain gives it back first when you start it again`;
     const entry = (repo: string): { mode: string; blob: string } => {
       const [mode = "", , blob = ""] = git(repo, "ls-tree", "HEAD", "--", DECISIONS).trim().split(/\s/u);
       return { mode, blob };
@@ -341,13 +376,18 @@ describe("telling what a cut stage left (#2031)", () => {
       write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "Ship it.", grounds: "It says so.", by: "orchestrator" }));
       const at = commitAll(on.repo, "feat: build the part");
       dropRunFiles(on.runDir, 1);
-      on.item.chain = { ...on.item.chain, stages: [{ ...CUT, runFiles: [], ...(away ? { failure: `it failed, so ${HeldRecords.NONE_BACK}: read them` } : {}) }] } as Chain;
+      on.item.chain = { ...on.item.chain, stages: [{ ...CUT, runFiles: [], ...(away ? { recordsLeft: true } : {}) }] } as Chain;
       writeKept(on.runDir, 1, { stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [DECISIONS], cell: null, blocks: [], applied: [], subject: COMMIT[0], trailers: ["A: b"], refused: null, then: { asks: null, stops: null }, back: [{ path: DECISIONS, entry: null, left: entry(on.repo) }] } as unknown as KeptCommit);
       if (away) write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "Ship it all.", grounds: "It says so.", by: "orchestrator" }));
-      expect(await on.merge()).toContain(`and could not now: ${WHY}.`);
+      if (away) expect(await on.merge()).toBe(`Owlery does not merge the pull request: ${RECORDS_LEFT_WAITS}.`);
+      else expect(await on.merge()).toContain(`and could not now: ${WHY}.`);
       expect([head(on.repo), on.decided(), readKept(on.runDir, 1).is]).toEqual([at, [away ? "Ship it all." : "Ship it."], "kept"]);
       // Owlery's own text put back into the worktree is no such text, and a merge has it committed.
-      if (away) continue;
+      if (away) {
+        dropKeptCommit(on.runDir, 1);
+        expect(await on.merge()).toContain(RECORDS_LEFT_WAITS);
+        continue;
+      }
       write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "The person's.", grounds: "A word.", by: "person" }));
       expect([await on.merge(), readDecisionRecord(git(on.repo, "show", `HEAD:${DECISIONS}`)).decisions.map(({ decided }) => decided)]).toEqual([expect.stringMatching(/^Owlery recorded what a stage whose commit still waits/u), ["The person's."]]);
     }

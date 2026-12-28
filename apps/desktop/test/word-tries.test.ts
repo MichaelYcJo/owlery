@@ -7,6 +7,7 @@
 // they answer; none starts a command.
 import { describe, expect, it } from "vitest";
 import type { PaneStage } from "../src/shared/protocol-work-item";
+import { RECORDS_LEFT_WAITS } from "../src/daemon/session-left";
 import { type TryAt, WORD_RETRY_MAX_MS, WORD_RETRY_MS, type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld, whileCounted } from "../src/daemon/word-tries";
 
 const IDLE: WhatRuns = { chain: false, works: false, paneStage: null };
@@ -29,6 +30,11 @@ describe("whether what runs holds a try", () => {
   it("holds a change of the route and not the words where a pane's stage stands or the worktree's broad gate runs", () => {
     expect([tryHeld("words", { ...IDLE, paneStage: ROUND }), tryHeld("route", { ...IDLE, paneStage: ROUND })]).toEqual([false, true]);
     expect([tryHeld("words", { ...IDLE, paneStage: GATE }), tryHeld("route", { ...IDLE, paneStage: GATE })]).toEqual([false, true]);
+  });
+
+  it("holds both kinds where the chain's next start still has the records to look at, and says what ends that, before the last failed try's reason (#2037)", () => {
+    const left = { ...IDLE, recordsLeft: true };
+    expect([tryHeld("words", left), tryHeld("route", left), owedWaits("words", left, undefined), owedWaits("route", left, TRIED), owedWaits("words", { ...left, chain: true }, undefined)?.waits]).toEqual([true, true, { waits: "retry", why: RECORDS_LEFT_WAITS }, { waits: "retry", why: RECORDS_LEFT_WAITS }, "session"]);
   });
 });
 

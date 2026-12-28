@@ -25,15 +25,14 @@ state: open
 
 ## Not done
 
-The first pull request holds phases 1 and 2 (`frame/plan.md` *Judgments of the run*). What is left out of it:
+The first pull request holds phases 1 and 2, and phases 3 and 4 come in release 0.23.0 (`frame/plan.md` *Judgments of the run*). What is left out of the first:
 
 - **A stage that the end of the daemon cut gives nothing back** (S7), and the documents do not say apart what holds in a pane (S12). Phase 4 builds both, in the second pull request.
 - **A commit Owlery makes for the person can take a change of `routing.md` or of the frame's `questions.md` that is not Owlery's own** (S17 to S19). Phase 3 builds it, in the second pull request.
 - **An edit by hand during a stage is put back with the session's change**, its text kept (`frame/design.md` *Cases left out*, deferred to #2006).
 - **The view shows a record as the session left it until the stage ends** (`frame/design.md` *Cases left out*, deferred to #2006).
 - **A change that a build of Owlery before this work left stays at the head**, and no decision tells of it (`frame/design.md` *Cases left out*, nothing owed).
-- **A word the person gives in the window after the worktree came back to the branch, and before they start the chain again, commits `decisions.md` as it stands there.** A change that the session left in it goes along, and the stage's failure alone told the person to read the file first. The hold of that commit is in the module of the person's word, which phase 3 changes.
-- **The chain's next start finds no such change where the change took the branch's name out of `routing.md`**, since it finds the work item's directory by that name.
 - **A `git switch` that runs at the very moment of the put-back can still meet it.** Owlery asks git where the worktree stands after its last wait and writes at once, and git changes the files of the worktree before it names the other branch.
-- **A cut build's commit of a record is built over where a merge was asked before the chain started again.** What the merge records first lets go of the read that names the head the session started on. The work item then holds a pull request while a build of it is still owed.
+- **A cut build stops once more than it has to where the record was put right before the first stop beside a word the person gave.** Nothing says then which commits were the session's, where the daemon ended before the session did. The chain asks for a commit that changes the file, and goes on after any commit of the person's that does (`trail/phases/phase-2.md`, the table of states, row 6).
+- **A session in a pane is held back by none of these states.** It commits by its own hand (`frame/design.md` *Scope*, what is out), and so does the person in the Changes tab.
 - **A repository's hook that runs `git add` can take a person's loose change of `routing.md` into Owlery's commit.** The decision and the documents no longer say that the change stands without a commit. Owlery runs the repository's hooks and does not read what they stage.

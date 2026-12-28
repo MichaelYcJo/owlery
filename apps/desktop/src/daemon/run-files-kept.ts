@@ -41,16 +41,18 @@ export interface ReadsBefore {
   env: EnvAround | null;
   /** The ids of the decisions the work item's record held before the session, or absent where they are not known: the record did not read, or an earlier build kept the file. */
   stood?: readonly number[];
+  /** The branch's head as Owlery first stopped over what a cut build had committed (`cut-stage-files.ts#CutStageFilesSubject.beforeStage`), absent where it has not: a commit after it is no agent's. An earlier build leaves the field unread, and judges the later commits too. */
+  stopped?: string;
 }
 
 /** Keeps the reads before a stage's session, with the head the session left once it has ended (`ended`), in place of any before them, readable by the user alone. Where both failed, where the run folder refuses the file, which the log then says, or where the daemon was given none, nothing is kept. */
-export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf, { files, env, stood }: ReadsBefore, ended: string | null = null): void {
+export function keepRunFiles(runDir: string | undefined, { id, createdAt, worktree }: ReadOf, { files, env, stood, stopped }: ReadsBefore, ended: string | null = null): void {
   if (runDir === undefined || (files === null && env === null)) return;
   try {
     const file = fileOf(runDir, id);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     const ran = files === null ? {} : { names: files.names, head: files.head, merging: files.merging, files: [...files.files], staged: [...files.staged] };
-    writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, ...ran, ...(env === null ? {} : { env: { head: env.head, hashes: [...env.hashes] } }), ...(stood === undefined ? {} : { stood }), ...(ended === null ? {} : { ended }) }));
+    writeWholeFile(file, JSON.stringify({ form: FORM, createdAt, worktree, ...ran, ...(env === null ? {} : { env: { head: env.head, hashes: [...env.hashes] } }), ...(stood === undefined ? {} : { stood }), ...(ended === null ? {} : { ended }), ...(stopped === undefined ? {} : { stopped }) }));
   } catch (error) {
     console.error(`the files of ${worktree} that another program runs and its .env files were read and not kept, so an end of the daemon during the stage leaves what differs in them unnamed: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -82,8 +84,8 @@ export function keptRunFiles(runDir: string | undefined, { id, createdAt, worktr
   if (value.form !== FORM || value.createdAt !== createdAt || value.worktree !== worktree) return { is: "unread" };
   const files = filesOf(value);
   const env = envOf(value.env);
-  const { ended = null, stood } = value;
-  return files === undefined || !(ended === null || isText(ended)) || !(stood === undefined || isIds(stood)) || env === undefined || (files === null && env === null) ? { is: "unread" } : { is: "read", files, env, ended, ...(stood === undefined ? {} : { stood }) };
+  const { ended = null, stood, stopped } = value;
+  return files === undefined || !(ended === null || isText(ended)) || !(stood === undefined || isIds(stood)) || !(stopped === undefined || isText(stopped)) || env === undefined || (files === null && env === null) ? { is: "unread" } : { is: "read", files, env, ended, ...(stood === undefined ? {} : { stood }), ...(stopped === undefined ? {} : { stopped }) };
 }
 
 /** The read of the files another program runs a kept file holds, null where it holds none of its fields, and undefined where they do not read. */

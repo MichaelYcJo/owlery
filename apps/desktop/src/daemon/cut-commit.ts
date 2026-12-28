@@ -29,7 +29,7 @@ import { blobIdAt, fileAt, holdsCommit, lineSubjects, uncommittedPaths, worktree
 import { chainBranch } from "./daemon-chain-branch";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import { withoutLive } from "./daemon-chain-start";
-import { RECORD_FILE, changedRecord, workItemDirectory } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectory } from "./decision-record";
 import { failureAlone } from "./chain/taken-back";
 import { type AddedBlock, addedBlockIn, readDecisionRecord, withAddedBlocks, withAppliedReversals, withDecision, withReversalsBack, withStepGrounds, withoutAddedBlock, withoutBlock } from "./decision-record-text";
 import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
@@ -42,6 +42,7 @@ import type { Held } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readRoundRecord } from "./round-record";
 import { dropRunFiles } from "./run-files-kept";
+import { asCommitted } from "./session-left";
 import { HeldRecords, stageRecords } from "./session-record";
 import { type GivenBack, entryText, isFileEntry, stillOwed } from "./given-back";
 import { type InTurn, type Place, firstWords } from "./stage-commit";
@@ -111,11 +112,12 @@ interface Unfinished {
  * and the log says so.
  *
  * It throws a `ChainStop` with the kept commit left for the next start where
- * the newest stage ended while the worktree was elsewhere than on the work
- * item's branch, so nothing of its session was put back
- * (`daemon-chain-stage.ts#ChainStageSubject.putsBack`), and a record no role
- * writes at that stage holds a change no commit holds, also where no commit is
- * kept; where a record the worktree holds as the session committed it cannot be
+ * Owlery put nothing back of the newest stage's session
+ * (`ChainStage.recordsLeft`) and the worktree does not stand on the work
+ * item's branch, no directory names that branch, or a record no role writes at
+ * that stage holds a change no commit holds, also where no commit is kept;
+ * otherwise the stage no longer says so, and the person's words go on. So does
+ * it where a record the worktree holds as the session committed it cannot be
  * put back there, where the worktree can take no commit now, where the daemon
  * closed meanwhile, where the stage's record does not read as a hook or a
  * person left it (`landed`), where a build's plan holds a person's change that
@@ -125,12 +127,24 @@ interface Unfinished {
 export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   const { item } = held;
   const last = item.chain?.stages.at(-1);
-  const records = last === undefined ? null : workItemDirectory(item.worktree, chainBranch(item));
-  // The worktree was elsewhere when that stage ended, so what its session left in a record came back with the worktree, and no read tells it from the person's word, which the next commit of the record would take it for.
-  if (last !== undefined && records !== null && last.state === "failed" && last.failure?.includes(HeldRecords.NONE_BACK) === true && (await whyNoCommit(item.worktree, chainBranch(item))) === null) {
+  // Nothing of that stage's session was put back, so what it left in a record stands in the worktree, and no read tells it from the person's word, which the next commit of the record would take it for.
+  if (last?.recordsLeft === true) {
+    const branch = chainBranch(item);
+    const now = await whyNoCommit(item.worktree, branch);
+    if (now !== null) throw new ChainStop(now);
+    const of = `Owlery did not put back what ${stageName(last.kind, last.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase())} left in the work item's records`;
+    const records = workItemDirectory(item.worktree, branch);
+    if (records === null) throw new ChainStop(`no one directory of the worktree's records names the branch ${branch}, and ${of}: put its ${ROUTING_FILE} right, and start the chain again`);
     const read = new HeldRecords(item.worktree, stageRecords(item.worktree, records, last.kind, last.round));
     const loose = (await uncommittedPaths(item.worktree)).filter((path) => read.isRecord(path)).sort();
-    if (loose.length > 0) throw new ChainStop(`${listedWords(loose.map(pathSaid))} ${loose.length === 1 ? "holds a change" : "hold changes"} no commit holds, and ${HeldRecords.NONE_BACK} of ${stageName(last.kind, last.round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase())}, which may have made ${loose.length === 1 ? "it" : "them"}: commit what is yours, take back the rest, and start the chain again`);
+    if (loose.length > 0) throw new ChainStop(`${listedWords(loose.map(pathSaid))} ${loose.length === 1 ? "holds a change" : "hold changes"} no commit holds, and ${of}: commit what is yours, take back the rest, and start the chain again`);
+    if (acts.closed()) throw new ChainStop("the daemon closed");
+    const chain = acts.chainOf(item.id);
+    const listed = chain?.stages.at(-1);
+    if (chain && listed) {
+      const { recordsLeft: _left, ...looked } = listed;
+      acts.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, listed, looked) });
+    }
   }
   if (readKept(acts.runDir, item.id).is === "none") return false;
   // A merge asked before the chain ran may write the commit's blocks into the record in its turn and give them other ids (`cut-stage-files.ts`), so what is kept is read once that turn ended.
@@ -158,8 +172,7 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
     const place = acts.placeOf(item, directory);
     // A worktree that holds a record as the session's commit left it, as one that was on another branch when the stage ended or that the person put back to the head, gets the entry the head is given back, so what follows writes the stage's blocks into Owlery's text. A text the stage itself writes is left to `finishes`, which writes over the session's text, and would take an entry that lacks a loose change of the person's for a text it does not know.
     if ((kept.back ?? []).length > 0 && (await whyNoCommit(place.worktree, place.branch)) === null) {
-      const loose = new Set(await uncommittedPaths(place.worktree));
-      const owed = (await stillOwed(place.worktree, kept.back ?? [])).filter(({ path }) => !loose.has(path) && kept.texts.every((text) => text.path !== path)).map(({ path, entry }) => ({ file: join(place.worktree, path), entry }));
+      const owed = (await asCommitted(place.worktree, kept.back ?? [])).filter(({ path }) => kept.texts.every((text) => text.path !== path)).map(({ path, entry }) => ({ file: join(place.worktree, path), entry }));
       try {
         for (const { file, entry } of owed) if (entry === null || lstatSync(file, { throwIfNoEntry: false })?.isFile() === false) removeRecordFile(place.worktree, file);
         for (const { file, entry } of owed) if (entry !== null && isFileEntry(entry)) writeRecordFile(place.worktree, file, await entryText(place.worktree, entry));

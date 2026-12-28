@@ -42,6 +42,7 @@ import { type Workflow, stageFor } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
 import { commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
+import { overCommitted, recordsLeft } from "./session-left";
 import { type WordTries, triedAgain, whileCounted } from "./word-tries";
 import { changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, takenBack } from "./route-change";
 import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from "./word-taken";
@@ -50,6 +51,7 @@ import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from ".
 export interface RouteOptions {
   now?: () => number;
   wordRetryMs?: number;
+  runDir?: string;
 }
 
 /** The state of the daemon the route reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -381,7 +383,7 @@ export class RouteSubject {
         held: this.store.workItem(id),
         closing: () => this.ending.signal.aborted,
         whyNoRun: () => this.whyNoRun(id),
-        runs: (item) => ({ chain: this.chains.has(id), works: this.works(id), paneStage: this.paneStageOf(item) }),
+        runs: (item) => ({ chain: this.chains.has(id), works: this.works(id), paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }),
       },
       inChain,
     );
@@ -411,7 +413,7 @@ export class RouteSubject {
       this.store.routeRefused(id, change.at, tries.why);
       return false;
     };
-    const why = await whyNoCommit(worktree, branch);
+    const why = (await whyNoCommit(worktree, branch)) ?? (await overCommitted(this.options.runDir, held.item));
     // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
     if (this.whyNoRun(id) !== null) return false;
     try {
@@ -457,7 +459,7 @@ export class RouteSubject {
 
   /** What the commit of the person's change of the work item's route in its view waits for, as the lists carry it (`WorkItem.routeOwed`, `route-change.ts#routeOwed`), with what runs in the work item read only where a change is owed. */
   routeOwedOf(item: Held["item"]): WordOwed | null {
-    return routeOwed(item, () => ({ chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) }));
+    return routeOwed(item, () => ({ chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }));
   }
 
   /** The text of the `routing.md` of the work item's directory as its worktree holds it, or null where it has no directory of its own, no routing, or one that cannot be read. */

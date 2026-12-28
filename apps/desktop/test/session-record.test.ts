@@ -214,7 +214,7 @@ describe("the put-back of a session's change (S1, S8, S10, S13, S16)", () => {
     const { refused, fails } = await putBack();
     expect([reads("routing.md"), reads("decisions.md")]).toEqual([ROUTING, "forged\n"]);
     expect(refused).toBe(`Owlery writes no record at ${ITEM}/decisions.md: a link stands at ${ITEM}/decisions.md.${String(process.pid)}, which the write goes through`);
-    expect(fails).toBe(`the session left \`decisions.md\` changed in the worktree (decision 1 removed, step 2 removed and text outside every block) and \`routing.md\` changed in the worktree, which no role writes at that stage, and Owlery did not put every one back: ${refused!}; what stood there is kept in Owlery's run folder, at \`taken-back/7/1/files\`, each file at its path from the worktree's top. Owlery committed nothing of the stage. Put the records right before you start the chain again, since the chain then takes them as they stand`);
+    expect(fails).toBe(`the session left \`decisions.md\` changed in the worktree (decision 1 removed, step 2 removed and text outside every block) and \`routing.md\` changed in the worktree, which no role writes at that stage, and Owlery did not put every one back: ${refused!}; what stood there is kept in Owlery's run folder, at \`taken-back/7/1/files\`, each file at its path from the worktree's top. Owlery committed nothing of the stage. Put the records right before you start the chain again: it stops while one of them holds a change no commit holds, and takes what the stage committed as it stands`);
   });
 
   it("removes nothing through a link in the place of the folder above a record, which it says", async () => {

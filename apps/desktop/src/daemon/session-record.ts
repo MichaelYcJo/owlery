@@ -148,8 +148,6 @@ const COPY_TRIES = 5;
  * the writer gave no change, the held text stays.
  */
 export class HeldRecords implements HeldTexts {
-  /** The words of a stage's failure that say its records were left as they stood, since the worktree was elsewhere. The chain's next start reads them there (`cut-commit.ts#finishCut`). */
-  static readonly NONE_BACK = "Owlery put no record back";
   private held: Map<string, Stands> | null = null;
   /** What stood of each record at the session's start, null where no session started, and each text Owlery held of it since, which stay once the records are held no more. */
   private start: Map<string, Stands> | null = null;
@@ -374,12 +372,14 @@ function copySaid(copy: KeptCopy, runDir: string): string {
  * session left in the records and what Owlery did about it (H1): each record
  * with what became of it, in the worktree, in a commit of the stage or in
  * both, in `decisions.md` each block by its kind and id and a change outside
- * every block, that Owlery put it back, and where the text it took out of the
+ * every block, that Owlery put it back, or, where the worktree stood elsewhere,
+ * that the commit of this decision gives it back at the head unless a later
+ * commit settled it first, and where the text it took out of the
  * worktree stands, by its path from the run folder. The text of a commit is
  * kept nowhere else, since the commit holds it. It quotes none of either
  * text. None where the put-back found no change.
  */
-export function recordsDecision({ edits, commits, copy }: Omit<PutBack, "refused" | "elsewhere">, directory: string, runDir: string | undefined, stage: string, by: string): LocalDecision | null {
+export function recordsDecision({ edits, commits, copy, elsewhere }: Omit<PutBack, "refused">, directory: string, runDir: string | undefined, stage: string, by: string): LocalDecision | null {
   const paths = changedPaths({ edits, commits });
   if (paths.length === 0) return null;
   const them = (count: number): string => (count === 1 ? "it" : "them");
@@ -387,7 +387,8 @@ export function recordsDecision({ edits, commits, copy }: Omit<PutBack, "refused
   const back = paths.length - unheld.length;
   const loose = commits.flatMap(({ path, loose: stood }) => (stood ? [pathSaid(posix.relative(directory, path))] : []));
   const said = [stageDiffers(stage)(saidUpTo(changesSaid({ edits, commits }, directory))), `no role writes ${them(paths.length)} at that stage`];
-  if (back > 0) said.push(`Owlery put ${unheld.length === 0 ? them(back) : "each other one"} back`);
+  if (elsewhere) said.push("the worktree was not on the work item's branch by then, so Owlery put nothing back into it, and the commit that holds this decision gives the branch's head back each record that no later commit changed");
+  else if (back > 0) said.push(`Owlery put ${unheld.length === 0 ? them(back) : "each other one"} back`);
   if (unheld.length > 0) said.push(`Owlery could not read ${saidUpTo(unheld)} before the stage, so it leaves ${them(unheld.length)} as the stage did`);
   if (loose.length > 0) said.push(`the change of ${saidUpTo(loose)} that stood in the worktree before the stage with no commit stands in the worktree again`);
   if (copy !== null && runDir !== undefined) said.push(copySaid(copy, runDir));
@@ -400,5 +401,5 @@ export function notPutBackSays({ edits, commits, copy, refused }: Omit<PutBack, 
   const changes = changesSaid({ edits, commits }, directory);
   const left = changes.length === 0 ? "Owlery could not read the work item's records after the session" : `the session left ${saidUpTo(changes)}, which no role writes at that stage, and Owlery did not put every one back`;
   const kept = copy === null || runDir === undefined ? "" : `; ${copySaid(copy, runDir)}`;
-  return `${left}: ${refused}${kept}. Owlery committed nothing of the stage. Put the records right before you start the chain again, since the chain then takes them as they stand`;
+  return `${left}: ${refused}${kept}. Owlery committed nothing of the stage. Put the records right before you start the chain again: it stops while one of them holds a change no commit holds, and takes what the stage committed as it stands`;
 }

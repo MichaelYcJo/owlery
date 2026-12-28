@@ -421,6 +421,12 @@ export class ChainStageSubject {
     // Before Owlery reads or commits anything of the stage, and in the order the person's words are written in, so a press meanwhile is held with the records or comes after.
     const putBack = records === null || recordsList === null ? null : await this.putsBack(held.item, recordsList.directory, records, { from: session.head, to: tip ?? endedOn, on: endedOn }, merges);
     if (this.closed) throw new ChainStop("the daemon closed");
+    // Stored before anything else of the stage, so a daemon that ends from here on leaves the next start the records to look at (`session-left.ts`).
+    if (putBack !== null && (putBack.elsewhere || putBack.refused !== null)) {
+      const [chain, was] = [this.store.workItem(workItemId)?.item.chain, working];
+      working = { ...was, recordsLeft: true };
+      if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
+    }
     // The first act in the worktree, before any git that could enter a repository the session planted there. A daemon that closed leaves the record, and the next one's start of the chain reads against it.
     const planted = stood === null ? null : await plantedNow(worktree);
     if (this.closed) throw new ChainStop("the daemon closed");
@@ -484,7 +490,7 @@ export class ChainStageSubject {
     }
     // Nothing of the session was put back, so the stage ends here whatever it came to, and says what the chain's next start reads (`cut-commit.ts#finishCut`).
     if (putBack?.elsewhere === true) {
-      const away = `the worktree was not on the branch ${chainBranch(this.store.workItem(workItemId)?.item ?? held.item)} when the stage ended, so ${HeldRecords.NONE_BACK}: read the work item's records once the worktree is back on that branch, before you start the chain again`;
+      const away = `the worktree was not on the branch ${chainBranch(this.store.workItem(workItemId)?.item ?? held.item)} when the stage ended, so Owlery put no record back: read the work item's records once the worktree is back on that branch, before you start the chain again`;
       [failure, left] = [failure === null ? away : `${failure}; ${away}`, undefined];
     }
     if (left === undefined) {

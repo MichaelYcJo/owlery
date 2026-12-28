@@ -9,6 +9,7 @@ flowchart TD
     ends["The agent ends"]
     branch{"Is the worktree on the work item's branch, with no rebase under way?"}
     away["The stage fails, Owlery puts nothing back, and the chain stops with that"]
+    word["You give a word in the window or change the route before that. Owlery refuses the word or has the change wait, and says to start the chain again first"]
     back["You bring the worktree back to the work item's branch and start the chain again"]
     loose{"Does a record hold a change that no commit holds?"}
     settle["The chain stops and names the record. You commit what is yours and take back the rest"]
@@ -16,7 +17,8 @@ flowchart TD
     goes["The stage goes on, and nothing is put back"]
     could{"Can Owlery put each record back?"}
     cannot["The stage fails, Owlery commits nothing of it, and the chain stops with the reason"]
-    right["You put the records right"]
+    right["You put the records right and start the chain again"]
+    left{"Does a record still hold a change that no commit holds?"}
     git{"Does git take the commit that gives the records back?"}
     waits["The chain stops with git's words, and Owlery keeps the commit for the chain's next start"]
     mend["You remove what made git refuse"]
@@ -26,6 +28,9 @@ flowchart TD
     again["You make it again in the window, or by hand while no agent of the chain works"]
     build{"Was it a build whose agent committed the change?"}
     failed["The build failed and the chain stopped. You start the chain again, and the phase is built again"]
+    cut["Owlery's background part ended while an agent built a phase, and the agent had committed a change of a record that a build does not write"]
+    held["The chain stops at its next start and names the record. Owlery does not merge the pull request either"]
+    commit["You put the record right in a commit of your own and start the chain again"]
     on["The chain owes the step it would have owed without the change"]
 
     start --> during
@@ -38,6 +43,10 @@ flowchart TD
     branch -- "yes" --> changed
     branch -- "no" --> away
     away --> back
+    away -. "meanwhile" .-> word
+    cannot -. "meanwhile" .-> word
+    word -.-> back
+    word -.-> right
     back --> loose
     loose -- "yes" --> settle
     settle --> back
@@ -46,7 +55,9 @@ flowchart TD
     changed -- "yes" --> could
     could -- "no" --> cannot
     cannot --> right
-    right --> start
+    right --> left
+    left -- "yes, and the chain stops and names it" --> right
+    left -- "no" --> on
     could -- "yes" --> git
     git -- "no" --> waits
     waits --> mend
@@ -59,4 +70,7 @@ flowchart TD
     again --> build
     build -- "yes" --> failed
     build -- "no" --> on
+    cut --> held
+    held --> commit
+    commit --> on
 ```

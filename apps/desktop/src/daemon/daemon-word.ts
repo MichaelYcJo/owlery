@@ -29,6 +29,7 @@ import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { commitPaths, whyNoCommit } from "./worktree-stands";
 import { fileAt } from "./commit-reads";
+import { RECORDS_LEFT_REFUSED, overCommitted, recordsLeft } from "./session-left";
 import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld } from "./word-tries";
 import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, folderGoneSays, noCommitSays, parkAnswered, parkGiven } from "./word-taken";
 import { nameOwed, nameRefusedSays, nameTurn, owedCount, wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
@@ -94,6 +95,7 @@ export interface WordOptions {
   now?: () => number;
   wordPassMs?: number;
   wordRetryMs?: number;
+  runDir?: string;
 }
 
 /** The state of the daemon the person's word reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -324,13 +326,14 @@ export class WordSubject {
    * Why the work item's folder takes no word of the person's now, the first
    * of these that holds, or null where none does: an archive of the work item under way (`WordUses.archivingSays`), a folder
    * an archive removed, whatever stands at the path (`FOLDER_REMOVED_SAYS`),
-   * and a folder that is gone by hand (`word-taken.ts#folderGoneSays`). It is
+   * a folder that is gone by hand (`word-taken.ts#folderGoneSays`), and records
+   * that the chain's next start has to look at first (`session-left.ts#recordsLeft`). It is
    * asked before git's reason is given, which for a folder that is gone names
    * neither the folder nor a restore.
    */
   private folderTakesNoWord(held: Held): string | null {
     const { id, worktree } = held.item;
-    return this.archivingSays(id) ?? (this.folderRemoved(id) ? FOLDER_REMOVED_SAYS : this.goneByHand(held) ? folderGoneSays(worktree) : null);
+    return this.archivingSays(id) ?? (this.folderRemoved(id) ? FOLDER_REMOVED_SAYS : this.goneByHand(held) ? folderGoneSays(worktree) : recordsLeft(held.item) ? RECORDS_LEFT_REFUSED : null);
   }
 
   /**
@@ -351,7 +354,9 @@ export class WordSubject {
    * worktree that holds no directory of the work item, for a work item whose
    * folder an archive removed, whatever stands at the path
    * (`FOLDER_REMOVED_SAYS`), for one whose folder is gone by hand
-   * (`word-taken.ts#folderGoneSays`), for one an archive is under way for, whether it
+   * (`word-taken.ts#folderGoneSays`), for one whose records may hold what the
+   * session of the chain's last stage wrote (`session-left.ts`), for one an
+   * archive is under way for, whether it
    * removes the folder or keeps it (`WordUses.archivingSays`), and whatever the change or the writer throws. A word written into a worktree in the
    * middle of a rebase would be lost where the rebase is aborted, and would
    * hold its continue as a change not staged, so it is refused before it is
@@ -367,7 +372,7 @@ export class WordSubject {
     const { worktree, branch } = asked.item;
     const write = async (): Promise<void> => {
       if (branch === null) throw new Error(NO_BRANCH_TO_WRITE);
-      const why = await whyNoCommit(worktree, branch);
+      const why = (await whyNoCommit(worktree, branch)) ?? (await overCommitted(this.options.runDir, asked.item));
       // The work item is read again: git answered in a later turn of the daemon's thread than the one that took the message.
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
@@ -467,7 +472,7 @@ export class WordSubject {
       if (own === undefined) continue;
       const { worktree, branch } = held.item;
       if (branch === null) throw new Error(NO_BRANCH_TO_WRITE);
-      const why = await whyNoCommit(worktree, branch);
+      const why = (await whyNoCommit(worktree, branch)) ?? (await overCommitted(this.options.runDir, held.item));
       // An archive can have begun or removed the folder while git answered, or a person removed it, and git's reason then names none of these.
       const refused = this.folderTakesNoWord(held);
       if (refused !== null) throw new Error(refused);
@@ -590,7 +595,7 @@ export class WordSubject {
 
   /** What runs in the work item, as a try of its owed commit weighs it (`word-tries.ts#WhatRuns`): its chain, a working session of it or an agent it started, and a pane's stage or a gate of its worktree. */
   private whatRuns(item: Held["item"]): WhatRuns {
-    return { chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) };
+    return { chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) };
   }
 
   /**
