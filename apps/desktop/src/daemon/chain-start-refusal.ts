@@ -46,9 +46,10 @@ export const QUESTIONS_WAIT = "The work item waits for the answers to its open q
  * work, a merge Owlery takes back or a pull request that merged. `read`: git
  * or a file gave no answer, so nothing was judged and a later read judges it
  * (`read-failures.ts`). A merge of the base whose start is refused calls the
- * person by it (`daemon-bring-up.ts#BringUpSubject.onTip`). A refusal of
- * either kind is `itself` where a row of the line that goes before the merge
- * already names what the person would end, as a stage a pane's session left.
+ * person by it (`daemon-bring-up.ts#BringUpSubject.onTip`). What a chain's
+ * open questions and a stage or an agent of a pane refuse is `itself` though
+ * the person may have to end it, since the work item's line asks for the
+ * answer, and nothing tells a stage or an agent that was left from one at work.
  */
 export type RefusalEnds = "person" | "itself" | "read";
 

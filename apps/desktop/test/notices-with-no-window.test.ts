@@ -9,15 +9,19 @@
 // between two hands. What the window does with a `ready` that names what was
 // told is held with a stand-in for the daemon, which the case starts and
 // stops, since a real one names the end of a way back only after a whole
-// chain and a pull request.
+// chain and a pull request. That stand-in also sends the lists of a release
+// that stops while its repository's dialog is open (#2016); a release that
+// stops under a real daemon stands in `release-stop-app.test.ts`.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ListedRelease } from "../src/shared/protocol-release";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { alive, APP_END_MS, BuiltApp, formPlanOf, STOP_MS, untilGone } from "./built-app";
+import { closeOf, heldRelease } from "./held-release";
 import { RECEIVER } from "./korean-pane";
 import { noticeStandIn } from "./notice-stand-in";
 import { temporaryRepository } from "./repositories";
@@ -100,6 +104,9 @@ describe("the window's first lists from a daemon that names what happened and wh
   const pullOf = (id: number) => `https://github.com/o/r/pull/${String(id)}`;
   /** A work item whose merge, given to Owlery, GitHub did not make once `why` is "cleared", and whose check runs before. */
   const left = (id: number, why: "checks" | "cleared"): WorkItem => ({ ...LOGIN, id, title: `Merge ${String(id)}`, state: why === "checks" ? { is: "working", why, since: 5 } : { is: "waiting", why: "merge", since: null }, pullRequest: { number: id, url: pullOf(id), state: "open", head: HEAD, pushed: HEAD, checks: why === "checks" ? "pending" : "passed", list: [], listCount: 0, readAt: 10, failure: null, ...(why === "checks" ? {} : { personHold: "call" as const, held: REFUSED }) } });
+  /** A release of the repository whose close stopped at the commit, or waits for nobody where it is null. */
+  const stops = (id: number, at: string | null): ListedRelease => ({ ...heldRelease({ id, version: `0.${String(id)}.0`, close: closeOf({ says: `The close waits at ${String(at)}.`, ...(at === null ? {} : { stops: { is: "settle", at }, heldForPerson: true }) }) }), repo: PROJECT.folder });
+  const NEXT = "1".repeat(40);
   let folder = "";
   let daemon: ChildProcess | undefined;
   let app: BuiltApp | undefined;
@@ -114,12 +121,12 @@ describe("the window's first lists from a daemon that names what happened and wh
     if (folder !== "") rmSync(folder, { recursive: true, force: true });
   }, 60_000);
 
-  it("raises each notice the daemon hands it, and the end of a way back and a merge left to the person only where the daemon does not name it as told", async () => {
+  it("raises each notice the daemon hands it, and the end of a way back a merge left to the person and a release that stopped only where the daemon does not name it as told; opens the release's dialog at a click; and raises none for a release of the repository whose dialog is in front", async () => {
     folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-notices-window-")));
     // The live pane of no work item has the load keep a daemon of another build.
-    const lists = (why: "checks" | "cleared") => ({ sessions: [{ id: 1, kind: "shell", alive: true, workItemId: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null }], repositories: [PROJECT], workItems: [back(1, why), back(2, why), left(3, why), left(4, why)], archived: [] });
+    const lists = (why: "checks" | "cleared", releases = [6, 7].map((id) => stops(id, why === "checks" ? null : HEAD))) => ({ releases, sessions: [{ id: 1, kind: "shell", alive: true, workItemId: null, state: null, stateSince: null, stateText: null, stateTool: null, stateQuestions: null }], repositories: [PROJECT], workItems: [back(1, why), back(2, why), left(3, why), left(4, why)], archived: [] });
     const notices = [{ title: "Way back 1", body: "Needs you", opens: "work-item/1" }, { title: "Owlery", body: "4 things happened", opens: "window" }];
-    const ready = { type: "ready", ...lists("checks"), paneKinds: KINDS, headless: [], lastLook: null, agentNotice: null, notices, wayBacksTold: [{ workItemId: 1, commit: HEAD }], mergesLeftTold: [{ workItemId: 3, refusal: JSON.stringify([pullOf(3), HEAD, "call", REFUSED]) }] };
+    const ready = { type: "ready", ...lists("checks"), paneKinds: KINDS, headless: [], lastLook: null, agentNotice: null, notices, wayBacksTold: [{ workItemId: 1, commit: HEAD }], mergesLeftTold: [{ workItemId: 3, refusal: JSON.stringify([pullOf(3), HEAD, "call", REFUSED]) }], releaseStopsTold: [{ releaseId: 6, stop: JSON.stringify(["settle", HEAD]) }] };
     const script = join(folder, "daemon.cjs");
     writeFileSync(
       script,
@@ -134,10 +141,12 @@ describe("the window's first lists from a daemon that names what happened and wh
        server.on("connection", (socket) => socket.on("message", (raw) => {
          if (JSON.parse(String(raw)).type === "hello") socket.send(${JSON.stringify(JSON.stringify(ready))});
        }));
+       const next = [["cleared", ${JSON.stringify(JSON.stringify({ type: "inbox", ...lists("cleared") }))}], ["again", ${JSON.stringify(JSON.stringify({ type: "inbox", ...lists("cleared", [stops(6, NEXT), stops(7, HEAD)]) }))}]];
        const sends = setInterval(() => {
-         if (!existsSync(join(dir, "cleared"))) return;
-         clearInterval(sends);
-         for (const socket of server.clients) socket.send(${JSON.stringify(JSON.stringify({ type: "inbox", ...lists("cleared") }))});
+         if (!existsSync(join(dir, next[0][0]))) return;
+         const [, lists] = next.shift();
+         if (next.length === 0) clearInterval(sends);
+         for (const socket of server.clients) socket.send(lists);
        }, 20);`,
     );
     daemon = spawn(process.execPath, [script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
@@ -150,6 +159,14 @@ describe("the window's first lists from a daemon that names what happened and wh
     expect(await raised()).toEqual(handed);
     writeFileSync(join(folder, "cleared"), "");
     await app.until(`window.__notifications.length > ${String(handed.length)}`, "the notifications of what was not told");
-    expect(await raised()).toEqual([...handed, { title: "Way back 2", body: "Inspection cleared again after check records came back" }, { title: "Merge 4", body: "GitHub did not merge the pull request" }]);
+    expect(await raised()).toEqual([...handed, { title: "Way back 2", body: "Inspection cleared again after check records came back" }, { title: "Merge 4", body: "GitHub did not merge the pull request" }, { title: "Release 0.7.0 of project", body: "The settle waits for you" }]);
+    // The page counts as focused while the dialog of the release's repository is in front, and the lists that come then draw the other release's new stop there.
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    const count = await app.evaluate<number>(`window.__notifications.length`);
+    await app.evaluate(`window.__notifications.at(-1).onclick()`);
+    await app.until(`document.getElementById("release-dialog").open`, 'the dialog "Open a release", which the click opens');
+    writeFileSync(join(folder, "again"), "");
+    await app.until(`document.getElementById("release-releases").textContent.includes(${JSON.stringify(`The close waits at ${NEXT}.`)})`, "the row of the release that stopped at another commit");
+    expect(await app.evaluate(`window.__notifications.length`)).toBe(count);
   }, 120_000);
 });

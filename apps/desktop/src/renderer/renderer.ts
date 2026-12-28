@@ -93,7 +93,7 @@ import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryD
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
-import { initRelease, releaseConnectionClosed, releaseDialogElement, showRelease, takeHandOverDone, takeRelease, takeReleaseRefusal } from "./release-dialog";
+import { initRelease, openRelease, releaseConnectionClosed, releaseDialogElement, releasesInFront, showRelease, takeHandOverDone, takeRelease, takeReleaseRefusal } from "./release-dialog";
 import { backToSettle, initSettle, settleDialogElement, showSettle, takeMarked, takeSettlePlan, takeSettled, tellEnded } from "./settle";
 import { initAnswerRow, showAnswerRow, takeAnswered, takeAnswerPlan } from "./answer-row";
 import { initCarry, showCarry, takeCarried, takeCarryDraft, takeCarryRefusal } from "./carry";
@@ -355,14 +355,17 @@ async function openClicked(): Promise<void> {
 /**
  * Puts in front what a clicked notice opens as the lists stand at the click
  * (./view/notice-opens, `noticeOpens`): a work item's view, where its
- * questions are answered and its chain is started again, or the question
- * screen at a request. Where the click opens neither, the screen in front
- * stays. The "New work item" form stays open over it.
+ * questions are answered and its chain is started again, the question
+ * screen at a request, or the dialog "Open a release" of a release's
+ * repository. Where the click opens none, the screen in front
+ * stays. The "New work item" form stays open over it, and so does any other
+ * dialog that is open, over which the dialog of a release does not open.
  */
 function openNotice(opens: string): void {
-  const shown = noticeOpens(opens, held.workItems, held.sessions);
+  const shown = noticeOpens(opens, held);
   if (shown === null) return;
   if ("request" in shown) openQuestions(shown.request);
+  else if ("releasesOf" in shown) openRelease(shown.releasesOf);
   else openView(shown.workItemId, shown.pane ?? undefined);
 }
 
@@ -418,7 +421,7 @@ function raise(notices: readonly Notice[]): void {
 
 /** Takes the daemon's lists at an `inbox`: raises a notification that answers a click for each notice of what changed since the lists before (../shared/notices, `noticesBetween`), drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
-  const before = { sessions: held.sessions, workItems: held.workItems, archived: held.archived, repositories: held.repositories };
+  const before = { sessions: held.sessions, workItems: held.workItems, archived: held.archived, repositories: held.repositories, releases: held.releases };
   held.sessions = next.sessions;
   held.workItems = next.workItems;
   forgetEdits(held.workItems);
@@ -426,9 +429,9 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
   if (held.lastLook) held.changed = changedSetAfter(held.lastLook, held.changed, held.workItems);
   takeRepositories(next);
   listsTaken();
-  // What is in front of a focused window is what the person is looking at: a pane on the stage, whether or not it has the keyboard, and the work item whose view is in front.
-  const inFront = document.hasFocus() ? { workItem: front === "view" ? held.viewing : undefined, panes: new Set(held.sessions.map(({ id }) => id).filter((id) => onStage(id))) } : null;
-  raise(noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold, mergesLeftTold: held.mergesLeftTold }));
+  // What is in front of a focused window is what the person is looking at: a pane on the stage, whether or not it has the keyboard, the work item whose view is in front, and the releases of the repository whose dialog is open.
+  const inFront = document.hasFocus() ? { workItem: front === "view" ? held.viewing : undefined, release: releasesInFront(), panes: new Set(held.sessions.map(({ id }) => id).filter((id) => onStage(id))) } : null;
+  raise(noticesBetween({ before, now: held, paneKinds: held.paneKinds, inFront, endsTold: held.wayBacksTold, mergesLeftTold: held.mergesLeftTold, releaseStopsTold: held.releaseStopsTold }));
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);
   // The Machine dialog names a session that waits by its chain's stage, which an `inbox` after the `machine` that queued it carries. It is its own draw, not a part of `drawLists`, since a `machine` message draws both.
@@ -498,6 +501,7 @@ const HANDLERS: Handlers = {
     if (daemonDialog.open) showDaemonEnding();
     for (const { workItemId, commit } of message.wayBacksTold ?? []) held.wayBacksTold.set(workItemId, commit);
     for (const { workItemId, refusal } of message.mergesLeftTold ?? []) held.mergesLeftTold.set(workItemId, refusal);
+    for (const { releaseId, stop } of message.releaseStopsTold ?? []) held.releaseStopsTold.set(releaseId, stop);
     raise(message.notices ?? []);
     // A click that opened the app, or came while the page loaded, waits for these lists.
     void openClicked();

@@ -3,6 +3,8 @@
 // `Notice.opens`), and the lists may no longer hold it. Like every module of
 // this folder, it draws nothing.
 import { readOpens } from "../../shared/notices";
+import type { NoticeRelease } from "../../shared/release-stops";
+import type { Repository } from "../../shared/protocol-repository";
 import type { SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 
@@ -24,11 +26,17 @@ export function notificationOpens(session: Pick<SessionInfo, "id" | "workItemId"
  * being the notice's target (`Notice.opens`): the question screen at a
  * request; a work item's view, where the list still holds the work item,
  * with the pane the target names in front where the daemon still lists it
- * (`notificationOpens`); or null, where the screen in front stays.
+ * (`notificationOpens`); the dialog "Open a release" of the repository of a
+ * release, where the lists still hold both; or null, where the screen in front
+ * stays.
  */
-export function noticeOpens(opens: string, workItems: readonly WorkItem[], sessions: readonly SessionInfo[]): { request: number } | { workItemId: number; pane: number | null } | null {
+export function noticeOpens(opens: string, { workItems, sessions, releases, repositories }: { workItems: readonly WorkItem[]; sessions: readonly SessionInfo[]; releases: readonly NoticeRelease[]; repositories: readonly Pick<Repository, "id">[] }): { request: number } | { workItemId: number; pane: number | null } | { releasesOf: number } | null {
   const target = readOpens(opens);
   if (target.at === "window") return null;
+  if (target.at === "release") {
+    const release = releases.find(({ id }) => id === target.release);
+    return release !== undefined && repositories.some(({ id }) => id === release.repositoryId) ? { releasesOf: release.repositoryId } : null;
+  }
   if (target.at === "request") return { request: target.request };
   const { workItemId, pane } = target;
   if (pane !== null) return notificationOpens({ id: pane, workItemId }, workItems, sessions);

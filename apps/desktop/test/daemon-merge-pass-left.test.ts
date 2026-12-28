@@ -264,6 +264,7 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     expect(stands()).toEqual(["The person's resolution\n", true, stopped]);
     baseMoved(w.made, w.remote, { "shared.txt": "The base's line\n" });
     await reads(c, w.a.id, 1, `${TIP} ${YOURS}`);
+    expect(c.workItem(w.a.id)?.pullRequest?.heldForPerson).toBe(true);
     expect(stands()).toEqual(["The person's resolution\n", true, stopped]);
   });
 
@@ -287,6 +288,7 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     rmSync(lockOf(w.a.worktree));
     baseMoved(w.made, w.remote, { "feature.txt": git(w.a.worktree, "show", "HEAD:feature.txt") });
     await reads(c, w.a.id, 1, `${TIP} ${WAITS}`);
+    expect(c.workItem(w.a.id)?.pullRequest?.heldForPerson).toBeUndefined();
     expect([mergeUnderWay(w.a.worktree), c.workItem(w.a.id)?.chain]).toEqual([true, rested]);
   });
 });

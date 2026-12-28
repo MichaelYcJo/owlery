@@ -645,6 +645,8 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     const c = await client(started, cleanups);
     await c.message("ready");
     expect(await c.until(() => judged(c, a.id))).toBe(`${TIP} A pane of work item ${String(a.id)} runs a stage, so Owlery merges nothing into its branch until the stage ends.`);
+    // The stage ends by itself, so nothing of it is the person's.
+    expect(c.workItem(a.id)?.pullRequest?.heldForPerson).toBeUndefined();
     expect([head(a.worktree), c.workItem(a.id)?.chain ?? null, pushedHead(stood)]).toEqual([at, null, null]);
   });
 

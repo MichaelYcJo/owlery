@@ -582,6 +582,12 @@ export class WordSubject {
     return owed?.waits === "retry" ? wordsRefused(owed.why, this.owesName(item.id) ? item.branch : null, this.owed.get(item.id)?.words ?? NO_WORDS, item.pullRequest?.recordHold) : null;
   }
 
+  /** Whether a mark of a step or a reversal of the person's, as the daemon last read the work item's record, is in no commit, so a merge on GitHub would go out without it. */
+  markWaits(workItemId: number): boolean {
+    const { reversed, taken } = this.owed.get(workItemId)?.words ?? NO_WORDS;
+    return reversed.length + taken.length > 0;
+  }
+
   /** Whether the work item owes a commit: of a word of the person's, or of its branch's new name. */
   private owes(workItemId: number): boolean {
     return this.owesWord(workItemId) || this.owesName(workItemId);

@@ -137,9 +137,9 @@ export function tellsApart({ decisions, steps, unread }: Pick<WorkItem, "decisio
  * `told` is the last hold found for each work item, by its id, which the
  * caller keeps across the lists: the call notes each it finds, a muted work
  * item's, the one in front's and one `before` holds among them. The daemon
- * keeps it across its own starts too (`daemon/daemon-notices.ts`), so
- * whatever a hold is judged by, one that a daemon loses at its start and
- * finds again is known by the same key.
+ * keeps each across its own starts too, once it was told
+ * (`daemon/daemon-notices.ts`), so whatever a hold is judged by, one that a
+ * daemon loses at its start and finds again is known by the same key.
  */
 export function mergeLeftNotifications(before: readonly WorkItem[], workItems: readonly WorkItem[], inFront: number | undefined, told: Map<number, string>): { workItemId: number; title: string; body: string }[] {
   return workItems.flatMap((workItem) => {

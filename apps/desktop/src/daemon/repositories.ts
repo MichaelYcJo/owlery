@@ -49,7 +49,7 @@ export interface StoredWorkItem {
   route: StoredRoute | null;
   /** The person's change of the route in the work item's view that no commit of its `routing.md` holds yet, with the grounds the person gave and the daemon's clock at the change, which `RepositoryStore#routeWritten` clears once a commit holds it; null where none waits, and in every store an earlier build wrote. */
   routeChange: RouteChange | null;
-  /** The last hold of its merge that the daemon's comparison of its lists found, as `shared/merge-left.ts#mergeLeftNotifications` knows it again, which no later daemon tells of (`RepositoryStore#toldMerge`); absent where none was found, and in a store an earlier build wrote. It is kept as the hold is found and not as it is told, so it can name one that nobody was told of, such as a muted work item's, one found with no window connected before the daemon's first whole read ended, or one whose notice had not gone when the daemon closed. */
+  /** The last hold of its merge that was told, as `shared/merge-left.ts#mergeLeftNotifications` knows it again, which no later daemon tells of (`RepositoryStore#toldMerge`); absent where none was, and in a store an earlier build wrote. A hold is kept as its notice goes or as a window is sent it (`daemon-notices.ts#NoticesSubject`), and one that raises no notice, such as a muted work item's, as it is found. */
   mergeTold?: string;
   /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. A work item that holds none takes one of its own where the daemon reads an open question of the batch in its record (`daemon-record.ts#RecordSubject`). It changes too where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or at the next daemon's start where its daemon ended during the stage (the constructor of `daemon-chain-start.ts#ChainStartSubject`). It changes at no other write. */
   request: number | null;
@@ -637,7 +637,7 @@ export class RepositoryStore {
     this.write();
   }
 
-  /** Keeps the last hold found of the work item's merge (`StoredWorkItem.mergeTold`), so a daemon that starts again tells nobody of it once more, and writes the store where it is another than before. */
+  /** Keeps the last hold told of the work item's merge (`StoredWorkItem.mergeTold`), so a daemon that starts again tells nobody of it once more, and writes the store where it is another than before. */
   toldMerge(id: number, hold: string): void {
     const item = this.workItem(id)?.item;
     if (item === undefined || item.mergeTold === hold) return;

@@ -169,7 +169,7 @@ const REPORT = atTurnEnd("ends by itself").after.find(({ hook_event_name }) => h
 function notices(c: Awaited<ReturnType<typeof client>>): () => string[] {
   const from = c.messages.findLastIndex((m) => m.type === "inbox" || m.type === "ready");
   const lists = () => c.messages.slice(from).filter((m) => m.type === "inbox" || m.type === "ready");
-  return () => lists().flatMap((now, index, all) => (index === 0 ? [] : noticesBetween({ before: all[index - 1]!, now, paneKinds: PANE_KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map() }).map(({ body }) => body)));
+  return () => lists().flatMap((now, index, all) => (index === 0 ? [] : noticesBetween({ before: all[index - 1]!, now, paneKinds: PANE_KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map(), releaseStopsTold: new Map() }).map(({ body }) => body)));
 }
 
 describe("the lists beside an agent of a pane's session", () => {

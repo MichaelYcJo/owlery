@@ -162,7 +162,7 @@ export interface WorkItemsUses {
   machine: Pick<MachineSubject, "turns">;
   roleSessions: Pick<RoleSessionsSubject, "stopHeadless" | "endedHeadless">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
-  word: Pick<WordSubject, "wordOwedOf" | "refusedOf" | "tryWord">;
+  word: Pick<WordSubject, "wordOwedOf" | "refusedOf" | "markWaits" | "tryWord">;
   route: Pick<RouteSubject, "routeOwedOf">;
   lateReversals: Pick<LateReversalsSubject, "of" | "drop">;
   sinceMerge: Pick<SinceMergeSubject, "of" | "drop">;
@@ -673,7 +673,7 @@ export class WorkItemsSubject {
     const decisions = this.heavyReads.marked(item.id, record.decisions);
     const routeOwed = this.route.routeOwedOf(item);
     // The merge waits for the change of the route before it is judged by anything the words commit.
-    const refused = routeChange === null ? this.word.refusedOf(item) : routeOwed?.waits === "retry" && stored !== null ? routeCommit(stored.route, routeOwed.why) : null;
+    const refused = routeChange === null ? this.word.refusedOf(item) : routeOwed?.waits === "retry" && stored !== null ? routeCommit(stored.route, routeOwed.why, this.word.markWaits(item.id)) : null;
     return {
       ...shown,
       accountId: this.accountsSubject.settingHeld(item.accountId),
