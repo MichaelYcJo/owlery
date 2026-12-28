@@ -478,7 +478,7 @@ export class WordSubject {
       if (own === undefined) continue;
       const { worktree, branch } = held.item;
       if (branch === null) throw new Error(NO_BRANCH_TO_WRITE);
-      const why = (await whyNoCommit(worktree, branch)) ?? (await overCommitted(this.options.runDir, held.item));
+      const why = await whyNoCommit(worktree, branch);
       // An archive can have begun or removed the folder while git answered, or a person removed it, and git's reason then names none of these.
       const refused = this.folderTakesNoWord(held);
       if (refused !== null) throw new Error(refused);
