@@ -1,4 +1,11 @@
-# Changelog: a work item whose route takes no inspection says how its pull request opens
+# Changelog: a merge goes on by itself after "Mark taken", and a route without an inspection says how its pull request opens and merges
+
+Issue #2097: you gave Owlery the merge, and a step left for you held it. When you marked that step taken, Owlery committed the mark on your Mac and could leave it there, as after a chain that ran in a pane. GitHub never got the commit, and the merge waited for good.
+
+- **"Mark taken" now leads to the merge.** Once nothing else that Owlery judges on your Mac holds the merge, Owlery pushes the mark to the open pull request, writes the inspection into its body for the new commit, and then merges as it does at any commit, once GitHub's checks passed. If a merge of yours already waits this way, it goes on after the update. If two steps are left and you mark one, the work item names the other.
+- **Owlery pushes only commits that mark steps taken and change nothing else.** Every other commit that GitHub lacks is still yours to push. Owlery never forces the push, and it pushes nothing where the merge is yours.
+- **The view says who pushes.** While such marks wait, it says that Owlery pushes them, and no longer asks you to push the branch. If the push fails, it says why, and Owlery tries again about five minutes later. If it fails a second time, the work item waits for you and one notification says so, while Owlery goes on trying.
+- **A merge you gave Owlery on a route that takes no inspection says that it is yours.** Owlery does not make it. Once nothing of the work item runs, its line stands under "Needs you" with "The route takes no inspection, so the merge is yours", and one notification says the same. If an inspection of the branch lapsed before, the line says "Inspection lapsed" instead.
 
 Issue #2064: on a work item made with "Direct, no records", the view said that the pull request does not open because the head commit holds no inspection. No inspection comes on that route, so the sentence told you to wait for nothing, and the button "Open pull request" beside it could only be refused.
 
