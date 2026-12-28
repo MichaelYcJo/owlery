@@ -22,9 +22,9 @@
 import type { LateReversals } from "../shared/protocol-work-item";
 import { commitsNamed } from "./commit-reads";
 import type { RecordRead } from "./daemon-record";
-import { recordIn } from "./decision-carry-checkout";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord } from "./decision-record-text";
+import { recordIn } from "./record-in-checkout";
 import { type RecordPlace, placePath } from "./record-source";
 import type { Held } from "./repositories";
 

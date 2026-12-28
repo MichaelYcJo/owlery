@@ -10,7 +10,7 @@ import type { WorkItem } from "../../shared/protocol-work-item";
 import { batchWait } from "../../shared/line-state";
 import { readyAt, readyRequests } from "../../shared/ready-requests";
 import { ageOf } from "./words";
-import { parkedWith, parkQuestions, questionsOf } from "../../shared/work-item-reads";
+import { mergedWorkItem, parkedWith, parkQuestions, questionsOf } from "../../shared/work-item-reads";
 import { issueMark, lookedAt } from "./work-item";
 
 export interface QuestionLine {
@@ -72,6 +72,14 @@ export function askedSection(workItem: WorkItem, now: number, look: Look | null)
     key: `${workItem.id}:${parked ? "open" : "answered"}:${shown.map(({ id }) => id).join(",")}`,
     questions: shown.map((question) => (parked ? openLine(question) : { id: question.id, asks: question.asks, by: "", grounds: "", options: [], chosen: null, answer: question.answer })),
   };
+}
+
+/** What a view says above "Send answers" once its work item merged (issue #2023): the answer is written in the work item's worktree, which no settle reads. The sentence says which commit the settle's dialog reads, and not that the dialog holds the question, as the sentence of a step's mark does (./decisions, `TAKEN_AFTER_MERGE_SAYS`). */
+export const ANSWER_AFTER_MERGE_SAYS = "The work item has merged, and no settle reads an answer given here. A question that still keeps a directory is answered in \"Settle the records…\" of the repository's menu, which reads the commit the main checkout stands at.";
+
+/** The sentence the section of a parked work item says by its press, or empty. `settles` is whether the repository's menu holds "Settle the records…" (./settle, `offersSettle`). */
+export function answerAfterMergeSays(workItem: WorkItem, settles: boolean): string {
+  return settles && mergedWorkItem(workItem) && parkedWith(workItem) !== null ? ANSWER_AFTER_MERGE_SAYS : "";
 }
 
 /** An open question as a form that takes its answer draws it: who asks where the record says, its grounds, each option with the mark "Default" on the question's default, and that default chosen. A default that names no option of its question chooses none. */
