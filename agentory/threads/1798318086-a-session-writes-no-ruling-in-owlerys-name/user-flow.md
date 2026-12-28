@@ -12,7 +12,7 @@ flowchart TD
     word["You give a word in the window or change the route before that. Owlery refuses the word or has the change wait, and says to start the chain again first"]
     back["You bring the worktree back to the work item's branch and start the chain again"]
     loose{"Does a record hold a change that no commit holds?"}
-    settle["The chain stops and names the record. You commit what is yours and take back the rest"]
+    settle["The chain stops and names the record. You commit what is yours and take back the rest. Where the chain says that the agent had committed a change of it too, you take that out first"]
     changed{"Does a record that no agent writes at that stage differ from what Owlery holds?"}
     goes["The stage goes on, and nothing is put back"]
     could{"Can Owlery put each record back?"}
