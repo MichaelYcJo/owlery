@@ -427,7 +427,7 @@ export class PullRequestSubject {
    * meanwhile, that time stands. A read of an output that stored meanwhile
    * (`daemon-check-output.ts`) changed the stored pull request in its events' outputs
    * alone, a hand to the crafter in its events' `taken` alone, and a comments
-   * read or a set aside that stored meanwhile in its comment events alone, so
+   * read or a set aside that stored meanwhile in its comment events alone, and the commit of a mark in `marksUnsent` alone, so
    * the read takes each output that read gave, each hand (`check-failures.ts#failuresKept`) and the comment
    * events stored, and stores. A work item that left the watch while `gh` was
    * asked, or whose pull request a stage, the press that opens a pull request
@@ -476,9 +476,9 @@ export class PullRequestSubject {
     read = this.bringUp.heldAfter(item.id, await this.failuresCounted(held, before, read, came));
     // The read asked GitHub, so its wait counts from it whether or not it stores, except where the work item's chain runs now: this read is dropped below, no turn reads the work item while its chain runs (`watched`), and the time it was due stands for the turn after the run. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage, or the press that opens a pull request, set its next read where it stored one meanwhile, so either stands.
     if (asks === this.pullRequestAsks && this.pullRequestDue.get(item.id) === due && !this.chains.has(item.id)) this.pullRequestDue.set(item.id, Date.now() + wait);
-    // A read of an output stores the pull request with that event's output and title alone changed (`daemon-check-output.ts`), a hand with its events' `taken` alone changed, and a comments read or a set aside with its comment events alone changed, so the pull request this read began from is still the one stored where the two differ in nothing but their failed checks' outputs, titles and hands and their comment events. Any other store replaced it: a stage's or the press that opens a pull request's, and the press of "Merge"'s, which sets the fields its own reads give.
+    // A read of an output stores the pull request with that event's output and title alone changed (`daemon-check-output.ts`), a hand with its events' `taken` alone changed, and a comments read or a set aside with its comment events alone changed, and the commit of a mark with `marksUnsent` alone set (`marksCommitted`), which had the next read due at once, so the pull request this read began from is still the one stored where the two differ in nothing but their failed checks' outputs, titles and hands, their comment events and that field. Any other store replaced it: a stage's or the press that opens a pull request's, and the press of "Merge"'s, which sets the fields its own reads give.
     const current = this.watched().find((each) => each.item.id === item.id)?.item.pullRequest;
-    const unread = (pullRequest: PullRequest): string => JSON.stringify(withComments(withFailures(pullRequest, (pullRequest.failedChecks ?? []).map(({ taken: _, title: __, ...event }) => ({ ...event, output: "unread" as const }))), []));
+    const unread = ({ marksUnsent: _, ...pullRequest }: PullRequest): string => JSON.stringify(withComments(withFailures(pullRequest, (pullRequest.failedChecks ?? []).map(({ taken: _, title: __, ...event }) => ({ ...event, output: "unread" as const }))), []));
     if (current == null || unread(current) !== unread(before)) return false;
     read = withComments(withFailures(read, failuresKept(read.failedChecks ?? [], current.failedChecks)), current.comments ?? []);
     this.store.setWorkItem(item.id, { pullRequest: read });

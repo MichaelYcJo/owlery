@@ -121,6 +121,25 @@ describe("a step marked taken, whose commit the merge waits for (S1 to S3)", () 
   });
 });
 
+describe("a mark committed while the pull request is read", () => {
+  it("is sent by that read, which stores what it sent, so the body is written once", async () => {
+    const w = await published();
+    const held = `view-held-${String(w.first.id)}`;
+    w.gh.set(held);
+    const c = await w.window();
+    await until(() => (w.gh.calls().some((call) => call.includes(` pr view ${urlOf(w.first.id)} `)) ? true : undefined), "the read of the pull request");
+    await take(w, c, 1);
+    // The commit of the mark stored the field while the read waits for GitHub.
+    await c.until(() => (pull(w, c).marksUnsent === true ? true : undefined));
+    w.gh.unset(held);
+    w.gh.set(`view-released-${String(w.first.id)}`);
+    await c.until(() => (pull(w, c).head === head(w.first.worktree) ? true : undefined));
+    await readAgain(c, 1);
+    expect(w.pushes()).toEqual([`${w.at.start} ${head(w.first.worktree)}`]);
+    expect(w.gh.calls().filter((call) => call.includes(" pr edit "))).toHaveLength(1);
+  });
+});
+
 describe("a branch that marks alone do not part from the pull request (S5)", () => {
   it.each<[string, (w: Published) => void]>([
     ["a closing record", (w) => (write(w.first.worktree, join(dirname(w.at.path), "pr.md"), "A report.\n"), void commitAll(w.first.worktree, "docs: a report"))],
