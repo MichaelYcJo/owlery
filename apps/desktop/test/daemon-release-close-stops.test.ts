@@ -216,10 +216,11 @@ describe("a close no read could judge for an hour", () => {
     answers();
     const judged = await close(again, ({ says }) => says === TOOK_SAYS);
     expect([judged.stops, judged.heldForPerson]).toEqual([undefined, undefined]);
-    // The read that came through ended the count, so the next hour begins after it.
+    // The read that came through ended the count, so the next hour begins at a failure after it, and not at one of this daemon's before.
+    const later = Date.now();
     fail("fetch");
     await readsMore(w, again, READS_FAILED - 2);
-    expect(Number((await stopped(again, "unread")).stops?.at)).toBeGreaterThan(Number(hour.stops?.at));
+    expect(Number((await stopped(again, "unread")).stops?.at)).toBeGreaterThanOrEqual(later);
   });
 
   it("carries none while work of the release is still to merge (S22)", HOUR, async () => {
