@@ -322,6 +322,6 @@ describe("the words that tell of a commit of the session's (H1)", () => {
     records.hold();
     const texts = { before: [RECORD, withStepTaken(RECORD, 2)], after: withDecision(withStepTaken(RECORD, 2), FORGED) };
     const { decided, copy, fails } = await putBack(undefined, [committed("decisions.md", "changed", { texts }), committed("routing.md", "changed", { loose: true })]);
-    expect([decided, copy, fails]).toEqual(["Review round 1 ended with `decisions.md` changed in a commit of the stage (decision 3 added) and `routing.md` changed in a commit of the stage since Owlery read the worktree before it; no role writes them at that stage; Owlery put them back; the change of `routing.md` that stood in the worktree before the stage with no commit stands there again.", null, null]);
+    expect([decided, copy, fails]).toEqual(["Review round 1 ended with `decisions.md` changed in a commit of the stage (decision 3 added) and `routing.md` changed in a commit of the stage since Owlery read the worktree before it; no role writes them at that stage; Owlery put them back; the change of `routing.md` that stood in the worktree before the stage with no commit stands in the worktree again.", null, null]);
   });
 });

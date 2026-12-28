@@ -8,8 +8,9 @@
 // records those are, what a put-back does with each thing that can stand
 // there and the decision's words are `session-record.test.ts`'s, and a build
 // that changes the record and asks a question is
-// `chain-failed-questions.test.ts`'s. Every session runs on the fake adapter,
-// and no case starts an agent.
+// `chain-failed-questions.test.ts`'s. A worktree that left the work item's
+// branch meanwhile is `chain-session-away.test.ts`'s. Every session runs on the
+// fake adapter, and no case starts an agent.
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +22,7 @@ import { RECORDS_GROUNDS, RECORDS_HEAVY } from "../src/daemon/session-record";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { type CrafterWork, REVIEW_ALONE, type Roles, fixes, noted, proofs, roles } from "./chain-roles";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
-import { CUTS, type Cut, DECISIONS, LEAVES, cutStages, ended, readsHead, recorded, under } from "./cut-stages";
+import { CUTS, type Cut, DECISIONS, cutStages, ended, readsHead, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
 import { until } from "./waits";
 
@@ -151,75 +152,6 @@ describe("a change a session left in a record no role writes at its stage (#2037
     expect(chain.says).toContain(`the session left ${left}`);
     expect(chain.says).toContain(`and Owlery did not put every one back: Owlery writes no record at ${record}: a link stands at`);
     expect([chain.stages.at(-1)?.state, readsHead(worktree, DECISIONS), under(worktree, PASS), under(worktree, FAILED_STAGE_SUBJECT)]).toEqual(["failed", RECORD, [], []]);
-  });
-});
-
-describe("a worktree that stands elsewhere than on the work item's branch as the stage ends (#2037)", () => {
-  const AWAY = (branch: string): string => `the worktree was not on the branch ${branch} when the stage ended, so Owlery put no record back: read the work item's records once the worktree is back on that branch, before you start the chain again`;
-  /** Commits another text of the record of decisions, as a session does. */
-  const forgesCommitted = (cwd: string): void => (forges(cwd), void git(cwd, "commit", "--quiet", "-m", "docs: rule on it", "--", DECISIONS));
-
-  it.each<[string, (cwd: string) => void, (cwd: string, branch: string) => void]>([
-    ["a person switched to a branch that holds no such record", (cwd) => void git(cwd, "switch", "--quiet", "--create", "side", "main"), (cwd, branch) => void git(cwd, "switch", "--quiet", branch)],
-    [
-      "a person began a rebase that stopped at a conflict",
-      (cwd) => {
-        const branch = git(cwd, "branch", "--show-current").trim();
-        git(cwd, "switch", "--quiet", "--create", "side", "main");
-        write(cwd, "feature.txt", "another line\n");
-        commitAll(cwd, "feat: another line");
-        git(cwd, "switch", "--quiet", branch);
-        expect(() => git(cwd, "rebase", "side")).toThrow();
-      },
-      (cwd) => void git(cwd, "rebase", "--abort"),
-    ],
-  ])("is written into by nobody where %s, the way back is free, and the next start gives back what the session had committed, with the decision that tells of it", async (_how, leaves, returns) => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    let first = true;
-    const crafter: CrafterWork = (cwd, prompt) => {
-      const said = fixes(cwd, prompt);
-      if (first) (forgesCommitted(cwd), leaves(cwd));
-      first = false;
-      return said;
-    };
-    const { c, worktree, starts } = await upTo(passes(crafter), { before: withRecord });
-    const branch = git(worktree, "branch", "--show-current").trim();
-    await starts();
-    const stopped = await c.chain(1, "stopped");
-    expect(stopped.stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "failed", failure: expect.stringContaining(AWAY(branch)) as string });
-    expect(status(worktree).filter((line) => line.includes(DIRECTORY))).toEqual([]);
-    returns(worktree, branch);
-    expect([git(worktree, "branch", "--show-current").trim(), status(worktree), readsHead(worktree, DECISIONS)]).toEqual([branch, [], FORGED]);
-    expect(await c.startChain(1)).toBe("done");
-    const chain = await ended(c);
-    expect([chain.state, toldBeside(worktree, RECORD), status(worktree)]).toEqual(["rested", [expect.stringMatching(/^The fix pass of round 1 ended with `decisions\.md` changed in a commit of the stage .*; Owlery put it back\.$/u)], []]);
-  });
-
-  it("holds nothing of the stage's own commit, and stops each next start while a change that came back with the worktree stands in a record, which it names, and goes on once the person took it back", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    let first = true;
-    const crafter: CrafterWork = (cwd, prompt) => {
-      const said = fixes(cwd, prompt);
-      const leaves = first ? `${said}\n${LEAVES}` : said;
-      if (first) (forges(cwd), void git(cwd, "switch", "--quiet", "--create", "aside"));
-      first = false;
-      return leaves;
-    };
-    const { c, worktree, starts } = await upTo(passes(crafter), { before: withRecord });
-    const branch = git(worktree, "branch", "--show-current").trim();
-    await starts();
-    expect((await c.chain(1, "stopped")).stages.at(-1)?.failure).toContain(AWAY(branch));
-    expect([reads(worktree, DECISIONS), status(worktree)]).toEqual([FORGED, [` M ${DECISIONS}`]]);
-    git(worktree, "switch", "--quiet", branch);
-    for (const _start of [1, 2]) {
-      expect(await c.startChain(1)).toBe("done");
-      const chain = await ended(c);
-      expect([chain.state, chain.says]).toEqual(["stopped", expect.stringContaining(`\`${DECISIONS}\` holds a change no commit holds, and Owlery put no record back of the fix pass of round 1, which may have made it: commit what is yours, take back the rest, and start the chain again`)]);
-      expect([readsHead(worktree, DECISIONS), reads(worktree, DECISIONS)]).toEqual([RECORD, FORGED]);
-    }
-    git(worktree, "checkout", "--quiet", "HEAD", "--", DECISIONS);
-    expect(await c.startChain(1)).toBe("done");
-    expect([(await ended(c)).state, recorded(worktree).decisions.map(({ decided }) => decided), recorded(worktree).steps.map(({ how }) => how)]).toEqual(["rested", ["Greet in English.", "No push."], ["`pnpm run deploy`", "`pnpm run deploy` after the merge."]]);
   });
 });
 

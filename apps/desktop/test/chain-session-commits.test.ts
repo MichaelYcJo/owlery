@@ -96,7 +96,7 @@ describe("a record that a pass's own session committed (#2037)", () => {
     const [says = "", ...more] = told(worktree);
     expect(more).toEqual([]);
     expect(says).toContain("The fix pass of round 1 ended with `decisions.md` changed in the worktree and in a commit of the stage (decision 3 added), `inspection.md` made in the worktree and in a commit of the stage, `issue.md` changed in the worktree and in a commit of the stage, `routing.md` changed in the worktree and in a commit of the stage, `trail/gate.md` made in the worktree and in a commit of the stage and `trail/refusals.md` removed in the worktree and in a commit of the stage since");
-    expect(says).toContain("; the change of `routing.md` that stood in the worktree before the stage with no commit stands there again; ");
+    expect(says).toContain("; the change of `routing.md` that stood in the worktree before the stage with no commit stands in the worktree again; ");
     expect([reads(worktree, ROUTING), status(worktree), existsSync(keptAt(runDir))]).toEqual([loose(worktree), [` M ${ROUTING}`], false]);
   });
 

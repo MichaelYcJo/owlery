@@ -62,7 +62,7 @@ import { type GivenBack, stagedChanges, stillOwed, writesIndex } from "./given-b
 import { committedEdits } from "./session-commits";
 import { HeldRecords, type PutBack, changedPaths, notPutBackSays, recordsDecision, stageRecords } from "./session-record";
 import { takenBackFolder } from "./taken-back-copies";
-import { standsAt, whyNoCommit } from "./worktree-stands";
+import { standsAt, underWay, whyNoCommit } from "./worktree-stands";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountStore } from "./accounts";
 import type { AccountsSubject } from "./daemon-accounts";
@@ -528,8 +528,8 @@ export class ChainStageSubject {
    * as after a person switched it or in the middle of a rebase, nothing is
    * written into the worktree or the index (`PutBack.elsewhere`), and what the
    * session committed on the branch waits for the commit the chain's next start
-   * makes (`away`). That is asked right before each of the two writes. It gives null where the session changed none, and it throws
-   * nothing.
+   * makes (`away`). It gives null where the session changed none and the
+   * worktree stands on the branch, and it throws nothing.
    */
   private async putsBack(item: Held["item"], directory: string, records: HeldRecords, heads: { from: string | null; to: string | null; on: string | null }, merges: { drafts: readonly string[] } | null): Promise<PutBack | null> {
     this.givesBack.delete(item.id);
@@ -552,9 +552,9 @@ export class ChainStageSubject {
           back.commits = (await committedEdits(worktree, directory, records, heads.from, heads.to, merges)).map((edit) => (back.elsewhere ? { ...edit, loose: false } : edit));
         }
         const changed = changedPaths(back);
+        // A person who left the branch since the files were put back carries what the session staged, so it goes from the index wherever the worktree stands, but from none that is in use.
         const staged = changed.length === 0 || back.elsewhere ? [] : (await stagedChanges(worktree, directory)).filter(({ path }) => changed.includes(path)).map(({ path, was }) => ({ path, entry: was }));
-        const at = staged.length === 0 ? null : await standsAt(worktree);
-        if (at !== null && at.under === null && at.full === `refs/heads/${branch}`) await writesIndex(worktree, staged);
+        if (staged.length > 0 && (await underWay(worktree)) === null) await writesIndex(worktree, staged);
       } catch (error) {
         const why = `Owlery could not read what the session committed and staged there: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`;
         back.refused = back.refused === null ? why : `${back.refused}; ${why}`;

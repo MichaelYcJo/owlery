@@ -78,6 +78,10 @@ interface Unfinished {
  * where it keeps one, and gives whether it did, so the chain then reads its
  * records again. A kept commit whose stage is not the stored chain's newest,
  * by its kind, its round and its start, is removed and nothing else happens.
+ * Where the worktree holds a record as a commit of the stage's session left
+ * it, with no change since, the file first gets the entry the head is given
+ * back of it (`KeptCommit.back`), so the commit holds the stage's blocks in
+ * Owlery's text and not in the session's.
  *
  * Where the commit stands, the chain lists the stage as finished, or as
  * failed with the sentence the stage would have failed with, which it then
