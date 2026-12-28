@@ -110,3 +110,13 @@ Cases that drive another program:
 - `apps/desktop/test/daemon-stay.test.ts` "lets a read of the watch that is under way end before it ends": the client's leave stands on the stand-in for `gh` holding the read, shown reached by the wait for `gh.waits(call)`
 - `apps/desktop/test/daemon-client.test.ts` "keeps a daemon of another build that says a change is under way": the load stands on each stand-in daemon listening, shown reached by the wait for the port it writes
 - none in `apps/desktop/test/acts.test.ts`, `apps/desktop/test/change-queue.test.ts`, `apps/desktop/test/stay.test.ts`, `apps/desktop/test/daemon-client-reads.test.ts`: values alone; `apps/desktop/test/daemon-prerequisites.test.ts`: the daemon's subjects in the case's own process, over git and stand-ins that answer at once; `apps/desktop/test/daemon.test.ts`: a comment
+
+### What the merge of the base brought
+
+Judged against H1 of `frame/design.md` after the merge `886e274b2`, which took in #2150. It brings no wait and no act that the marks do not know:
+
+- Its look for the pull request of a waited work item (`apps/desktop/src/daemon/pull-request-find.ts#PullRequestFind.look`) runs in the watch's turn, which is marked already. The build that waits for that work item is a `build` wait, so the look goes on while the daemon stays.
+- `waitedFor` of the hold of builds and of a release's close gives ids and starts nothing. A close that waits for a work item keeps no daemon before phase 2.
+- `apps/desktop/src/daemon/since-merge.ts` is read by `apps/desktop/src/daemon/daemon-reads.ts` alone, for the window.
+
+20 test files that read the marks or #2150's code ran at `c1c1555d0`: 309 cases passed, and the run exited 1 at an error outside a case, in `apps/desktop/test/daemon-prerequisites.test.ts`. The same file then passed alone in 3 of 3 runs. The error is the case's of #2150 that opens "starts the build that waits for an archived work item and for one that is not archived". The first and the third work item each commit the same `src/part-1.ts`, the case merges both into the base, and the second's crafter, whose branch took that base, then has nothing to commit. The case ends as soon as the build starts, so the error comes only where the crafter commits before the daemon closes. With a wait of 3 seconds put after the build's start for one run, the branch held `src/part-1.ts` before the build and the same error came. The case is left as it stands, since it is not this work's.
