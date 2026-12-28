@@ -62,6 +62,8 @@ const LIVE: readonly (readonly [why: string, text: string])[] = [
   ["a formula in a line", "$`#12`$"],
   ["a formula in a fence", "```math\n#12\n```"],
   ["a backtick inside a tag", '<a title="`">x</a> #12 `'],
+  ["a backtick inside a comment", "a <!-- ` --> b ` c `#12`"],
+  ["a backtick inside a tag that a quote's mark parts", '> a <b title=\n> "`">z</b> ` c `#12`'],
   ["code in a block of HTML", "<div>\n`#12`\n</div>"],
   ["what a footnote holds indented", "a [^1]\n\n[^1]: note\n\n    @octocat"],
   ["a fence that never closes", "Look:\n\n```\n#12"],

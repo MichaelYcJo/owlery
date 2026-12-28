@@ -224,9 +224,9 @@ describe("a role's words in a pull request's body", () => {
     expect(body).toContain(`\n\n${SECTION}\n\n${BACK_OPEN}\n`);
   });
 
-  it("are read with the lines beside them, so a backtick one line leaves open makes no code span of the next one's prose (S4)", () => {
-    const listed = pullRequestBody({ ...records, decisions: [{ decided: "Keep the ` as it is.", grounds: "The ` stands there: `fixes #12`.", state: "decided" }] }, back);
-    expect(listed).toContain("  Grounds: The ` stands there: `fixes #<span></span>12`.\n");
+  it("are read with the lines beside them, so a backtick one line leaves open, which pairs with one of the next, leaves no reference live there (S4)", () => {
+    const listed = pullRequestBody({ ...records, decisions: [{ decided: "Keep the ` as it is.", grounds: "Then `fixes #12` reads as prose.", state: "decided" }] }, back);
+    expect(listed).toContain("  Grounds: Then `fixes #<span></span>12` reads as prose.\n");
   });
 
   it("are quieted in the sheet of a rewritten body, and every line outside Owlery's sections stands byte for byte, a person's Closes line among them (S6)", () => {
