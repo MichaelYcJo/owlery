@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 1
 answerer: the broad run: the files run in their place stand in trail/phases/phase-1.md
-state: open
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
 ```
 
 ```aicd
@@ -21,49 +22,56 @@ closure: ran `zsh run.sh` at `72f6412cc5b41f71d55d586276bc7d1d54611a0c`: exit 0.
 unverified: 3
 item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 2
 answerer: the broad run: the files run in their place stand in trail/phases/phase-2.md
-state: open
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
 ```
 
 ```aicd
 unverified: 4
 item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 3
 answerer: the broad run: the files run in their place stand in trail/phases/phase-3.md
-state: open
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
 ```
 
 ```aicd
 unverified: 5
 item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 1
 answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-1.md
-state: open
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
 ```
 
 ```aicd
 unverified: 6
 item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 2
 answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-2.md
-state: open
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
 ```
 
 ```aicd
 unverified: 7
 item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 3
 answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-3.md
-state: open
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
 ```
 
 ```aicd
 unverified: 8
 item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 4
 answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-4.md
-state: open
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
 ```
 
 ```aicd
 unverified: 9
 item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix after the withheld inspection
 answerer: the broad run: the files that name the merge, the bring-up, a hold, the watch or a merge pass were run in their place
-state: open
+state: closed
+closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
 ```
 
 ## Not done
