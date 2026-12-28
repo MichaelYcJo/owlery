@@ -4,9 +4,9 @@
 // can ask the person at each try, and a release's close is read every two
 // minutes, so after a try that failed no other starts until its wait is over:
 // a minute, and twice the last one after each further failure, to an hour at
-// most (`word-tries.ts#waitAfter`). A signature that worked ends the waits,
-// and so does the setting read as off, so the next read then goes on with no
-// signature. Between two tries each read gives the last one's sentence.
+// most (`word-tries.ts#waitAfter`). A step that signed and ended well ends
+// the waits, and so does the setting read as off, so the next read then goes
+// on with no signature. Between two tries each read gives the last one's sentence.
 //
 // The tries live in the daemon's memory alone, by the release's id, so a
 // daemon that starts again tries at its first read. The module starts no

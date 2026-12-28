@@ -344,6 +344,25 @@ describe("the tag of a release where the person's git signs tags", () => {
     expect(w.s.starts()).toBe(1);
   });
 
+  it("signs the tag at once where the release's settle still waited after a failed signature and the person settled it by hand (H4)", async () => {
+    const w = await settling({ release: OWLERY });
+    const s = signer(w);
+    git(w.repo, "config", "tag.gpgSign", "true");
+    s.refuse();
+    const run = await w.start();
+    await run.release((release) => release.close?.says === UNSIGNED);
+    s.mend();
+    // The person removes the directories the close waits for, unsigned, with the clock where it stood.
+    const folder = join(w.base, "theirs");
+    git(w.repo, "worktree", "add", "--quiet", "--detach", folder, w.tip);
+    git(folder, "rm", "--quiet", "-r", T);
+    git(folder, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "chore: settle the records by hand");
+    git(folder, "push", "--quiet", "origin", `HEAD:refs/heads/${BRANCH}`);
+    await run.release((release) => release.state === "closed");
+    s.verifiesTag("v0.8.0");
+    expect(s.starts()).toBe(2);
+  });
+
   it("ends a tag's signature that does not end at the commit's limit, and makes no tag (B12)", async () => {
     const w = await merged();
     w.s.hold();
