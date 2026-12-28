@@ -21,12 +21,15 @@
 // who wrote it, so the decisions name no writer. The first half of the module
 // decides which decisions are owed, and the subject takes the reads, the
 // commit and the store's write, in the turn of the work item's worktree.
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { Chain, ChainStageKind } from "../shared/protocol-chain";
 import type { CommitBounds } from "./bounded-git";
+import { notTheBuilds } from "./build-stages";
+import { isRecordSubject } from "./chain/record-names";
+import { inFolder } from "./chain/step";
 import { cutStage } from "./chain-restart";
 import { ChainStop, type DiffersSays, ENV_HEAVY, cutDiffers, cutNamed, envDecided, listedWords, stageDiffers, stageName } from "./chain/says";
-import { worktreeHead } from "./commit-reads";
+import { lineCommits, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import type { RecordSubject } from "./daemon-record";
@@ -42,7 +45,7 @@ import { repositoryFileText } from "./repository-file";
 import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
 import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
 import { UNSIGNED_DECIDED, unsignedDecision } from "./role-signing";
-import { type GivenBack, stillOwed } from "./given-back";
+import { type GivenBack, stillOwed, treeChanges } from "./given-back";
 import { commitRecords, firstWords } from "./stage-commit";
 import { KEPT_KINDS, type KeptCommit, isStage, notesStood, readKept, writeKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision } from "./stage-outcome";
@@ -179,12 +182,19 @@ export class CutStageFilesSubject {
    * whether it wrote or committed anything, after which the run reads its
    * turn again. A commit git or a hook refuses is logged: the decisions stand
    * written in the worktree's record, for the next commit of it. It throws a
-   * `ChainStop` where the decisions could not be written.
+   * `ChainStop` where the decisions could not be written, and, with nothing
+   * told, where the cut stage is a build and a commit since its session's
+   * start, no record commit of Owlery's, changed a record a build does not
+   * write (`build-stages.ts#notTheBuilds`), which the head holds otherwise
+   * than before that commit: no commit gives a cut stage's record back
+   * (#2037), so the phase would be built over it. The kept read names the
+   * session's start and stays, so each later start stops the same way until a
+   * commit puts the record right.
    */
   async beforeStage({ item: asked }: Held): Promise<boolean> {
     const item = this.itemNow(asked);
     if (!this.mayOwe(item)) return false;
-    const told = await this.uses.word.inWorktree(item.worktree, () => this.tells(item.id, noGitSays), true);
+    const told = await this.uses.word.inWorktree(item.worktree, () => this.tells(item.id, noGitSays, true), true);
     if (told.is === "cannot") throw new ChainStop(`Owlery did not record what a stage that the daemon's end cut left: ${told.why}`);
     if (told.is === "told" && told.refused !== null) console.error(`what a cut stage of work item ${String(item.id)} left was written into its record and not committed: ${told.refused}`);
     return told.is === "told";
@@ -217,7 +227,7 @@ export class CutStageFilesSubject {
     const told = (await this.uses.word.inFreeWorktree(item.worktree, async (): Promise<Told | { is: "runs" }> => {
       if (this.uses.chains.has(item.id)) return { is: "runs" };
       const why = this.uses.workItems.whyNoRun(item.id) ?? (this.uses.workItems.works(item.id) ? "a session of the work item, or an agent it started, works" : this.uses.workItems.paneStageOf(item) !== null ? "a pane of the work item runs a stage" : null);
-      return why === null ? this.tells(item.id, noMergeSays) : { is: "cannot", why };
+      return why === null ? this.tells(item.id, noMergeSays, false) : { is: "cannot", why };
     }, true)) ?? { is: "cannot", why: "something is under way in the worktree, such as a commit" };
     if (told.is === "nothing") return null;
     if (told.is === "runs") return chainRunsSays(item.id);
@@ -264,8 +274,8 @@ export class CutStageFilesSubject {
     return this.lostOwed(item) || mayOwe(keptRunFiles(this.options.runDir, item), cutSaid(item.chain));
   }
 
-  /** The act itself, in the worktree's turn: it reads what is kept again, runs no git that could enter one and writes nothing while a repository a stage planted stands in the worktree (`planted-gitlinks-kept.ts#plantedNow`), of which `plantedSays` gives the why, reads the worktree against it, or takes the blocks of the kept commit where one of the chain's newest stage stands, writes what that owes and commits it, and lets go of the kept read and of the files the cut stage names, unless the decisions stand in no record. A daemon that closed meanwhile lets go of nothing. */
-  private async tells(workItemId: number, plantedSays: (planted: Planted) => string): Promise<Told> {
+  /** The act itself, in the worktree's turn: it reads what is kept again, runs no git that could enter one and writes nothing while a repository a stage planted stands in the worktree (`planted-gitlinks-kept.ts#plantedNow`), of which `plantedSays` gives the why, reads the worktree against it, or takes the blocks of the kept commit where one of the chain's newest stage stands, writes what that owes and commits it, and lets go of the kept read and of the files the cut stage names, unless the decisions stand in no record. A daemon that closed meanwhile lets go of nothing. With `builds`, it does nothing either while the head holds a record as a cut build committed it (`beforeStage`). */
+  private async tells(workItemId: number, plantedSays: (planted: Planted) => string, builds: boolean): Promise<Told> {
     const closed: Told = { is: "cannot", why: "the daemon closed" };
     if (this.uses.isClosed()) return closed;
     const held = this.uses.store.workItem(workItemId);
@@ -285,6 +295,23 @@ export class CutStageFilesSubject {
 
     // A kept commit names what its stage left in its own blocks, so nothing is read against the kept read beside it.
     const commit = this.commitOf(item);
+    // Read before anything is told, since the telling lets go of the kept read, which alone names the head the session started on (`beforeStage`).
+    const [built, start] = [cutStage(item.chain), kept.is === "read" ? (kept.files?.head ?? kept.env?.head) : undefined];
+    if (builds && commit === null && built?.kind === "build" && start !== undefined) {
+      const inside = relative(worktree, directory).split("\\").join("/");
+      try {
+        const head = await worktreeHead(worktree);
+        const commits = (await lineCommits(worktree, start, head)).filter(({ subject, paths }) => !(isRecordSubject(subject) && paths.every((path) => inFolder(path, inside))));
+        const changed: string[] = [];
+        for (const path of new Set(commits.flatMap(({ paths }) => paths.filter((each) => notTheBuilds(each, inside, built.round))))) {
+          const first = commits.find(({ paths }) => paths.includes(path))?.commit ?? start;
+          if ((await treeChanges(worktree, `${first}^`, head, path)).length > 0) changed.push(path);
+        }
+        if (changed.length > 0) return { is: "cannot", why: `a commit of the phase changed a record the build does not write, at ${changed[0] ?? ""}${changed.length > 1 ? ` and ${String(changed.length - 1)} more` : ""}` };
+      } catch (error) {
+        return { is: "cannot", why: firstWords(error) };
+      }
+    }
     const reads: CutReads = commit === null && kept.is === "read" ? { files: kept.files === null ? null : await runFilesAfter(worktree, kept.files), env: kept.env === null ? null : await this.envSince(worktree, kept.env, item.baseBranch), unsigned: await unsignedDecision(worktree, kept.files?.head ?? kept.env?.head ?? null, null, OWLERY_DECIDES, kept.ended ?? undefined) } : { files: null, env: null };
     const owed = commit === null ? cutDecisions(kept, said, reads) : [];
     // The same in the words of the stage's own end, which stand where that end wrote them and the daemon ended before their commit.

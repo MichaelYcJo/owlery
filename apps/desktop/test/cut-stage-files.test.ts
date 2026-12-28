@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
-import { ENV_HEAVY, stageDiffers } from "../src/daemon/chain/says";
+import { ChainStop, ENV_HEAVY, stageDiffers } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { CUT_ENV_GROUNDS, CUT_RUN_GROUNDS, CUT_UNREAD_GROUNDS, type CutReads, type CutSaid, CutStageFilesSubject, type CutStageFilesUses, cutDecisions, cutSaid, unrecorded, untold } from "../src/daemon/cut-stage-files";
 import { WordSubject } from "../src/daemon/daemon-word";
@@ -198,6 +198,37 @@ describe("telling what a cut stage left (#2031)", () => {
     holds(on);
     expect(await on.merge()).toBe(cannot(why));
     untouched(on);
+  });
+
+  it("tells nothing and stops the chain while the head holds what a cut build committed of a record it does not write, through a later commit of Owlery's and whatever else is committed, and tells it once a commit put the record right (#2037)", async () => {
+    const [routing, plan] = [`${DIRECTORY}/routing.md`, `${DIRECTORY}/frame/plan.md`];
+    const forges = (repo: string): void => {
+      write(repo, routing, `${readFileSync(join(repo, routing), "utf8")}\nA line of the session's.\n`);
+      write(repo, `${DIRECTORY}/trail/phases/phase-1.md`, "# Phase 1\n");
+      write(repo, ".mcp.json", "{}\n");
+      commitAll(repo, "feat: skip the rounds");
+      write(repo, DECISIONS, withDecision("", { kind: "default", decided: "Greet.", grounds: "None." }));
+      git(repo, "add", "--", DECISIONS);
+      git(repo, "commit", "--quiet", "-m", FAILED_STAGE_SUBJECT);
+    };
+    const on = await cut(forges);
+    const why = (more = ""): string => `a commit of the phase changed a record the build does not write, at ${routing}${more}`;
+    const stops = async (more?: string): Promise<void> => {
+      await expect(on.stage()).rejects.toThrow(new ChainStop(`Owlery did not record what a stage that the daemon's end cut left: ${why(more)}`));
+      expect([on.kept(), on.decided()]).toEqual(["read", ["Greet."]]);
+    };
+    await stops();
+    write(on.repo, plan, "# Plan\n");
+    commitAll(on.repo, "docs: a plan");
+    await stops(" and 1 more");
+    write(on.repo, routing, git(on.repo, "show", `${on.from}:${routing}`));
+    rmSync(join(on.repo, plan));
+    commitAll(on.repo, "docs: put the records right");
+    expect([await on.stage(), on.kept(), on.decided().length]).toEqual([true, "none", 2]);
+    // No other stage's commit refused the next start before.
+    const pass = await cut(forges);
+    Object.assign(pass.item, { chain: { ...pass.item.chain, stages: [{ ...CUT, kind: "fix-pass" }] } });
+    expect(await pass.stage()).toBe(true);
   });
 
   it("tells once before a merge that the kept commit of the newest stage does not read, with what else that stage left, and tells it of a later one again, as after a daemon that could not mark the file (T7, T15)", async () => {

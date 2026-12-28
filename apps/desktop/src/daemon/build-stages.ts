@@ -174,7 +174,7 @@ function isFileIn(worktree: string, path: string): boolean {
 // A build stage.
 
 /** The records of the work item's directory that a build does not write, as `recordBuild` reads them: whether a path from the worktree's top is one, for the phase built. */
-function notTheBuilds(path: string, directory: string, phase: number): boolean {
+export function notTheBuilds(path: string, directory: string, phase: number): boolean {
   const at = (...parts: string[]): string => [directory, ...parts].join("/").split("\\").join("/");
   const trail = at("trail");
   if (path === at(PHASES_FOLDER.split("\\").join("/"), phaseFile(phase))) return false;
@@ -243,6 +243,8 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * names carries another subject or the line holds no such commit. A commit of
  * an earlier stage that changed a record the build does not write refuses
  * nothing here: the commit of that failed stage gave the head the record back.
+ * A stage the daemon's end cut gets no such commit, and the chain stops over
+ * one of its before it reads the step (`cut-stage-files.ts`).
  */
 async function phaseCommits(worktree: string, standing: Standing, phase: number, head: string, fork: string): Promise<{ start: string; commits: { commit: string; subject: string; paths: string[] }[] }> {
   const inside = (path: string): boolean => inFolder(path, standing.directory);

@@ -173,6 +173,39 @@ describe("a record that a build's own session committed (#2037)", () => {
   /** A plan of one phase, built by the crafter given. */
   const buildsWith = (crafter: CrafterWork): Cut => ({ is: "build", given: { proofer: clean, crafter }, subject: "chore: record phase 1 of the build", record: phaseRecord(1), then: [], from: (item) => void framedForBuild(item, planOf([""])) });
 
+  it("stops the next daemon's chain and each later start where the daemon ended while the session worked, until a commit puts the record right (S3)", async () => {
+    let committed = (): void => undefined;
+    const cut = new Promise<void>((resolve) => (committed = resolve));
+    let first = true;
+    const { c, d, worktree, starts, next } = await upTo(
+      buildsWith(async (cwd, prompt) => {
+        if (!first) return void builds(cwd, prompt);
+        first = false;
+        commits(cwd, { [ROUTING]: reads(cwd, ROUTING).replace("| Review | through the review chain |", "| Review | straight to the PR |") }, "feat: skip the rounds");
+        committed();
+        await new Promise(() => {});
+      }),
+    );
+    const stood = reads(worktree, ROUTING);
+    await starts();
+    await cut;
+    await c.until(() => (c.workItem(1)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
+    await d.close();
+    const later = await next();
+    const stops = async (): Promise<void> => {
+      const chain = await later.c.until(() => (later.c.workItem(1)?.chain?.says.includes(`a commit of the phase changed a record the build does not write, at ${ROUTING}`) ? later.c.workItem(1)!.chain! : undefined));
+      expect([chain.state, stagesOf(chain), later.started(), told(worktree)]).toEqual(["stopped", ["build 1 failed"], [], []]);
+    };
+    await stops();
+    expect(await later.c.startChain(1)).toBe("done");
+    await ended(later.c);
+    await stops();
+    commits(worktree, { [ROUTING]: stood }, "docs: put the route right");
+    expect(await later.c.startChain(1)).toBe("done");
+    const chain = await ended(later.c);
+    expect([chain.state, stagesOf(chain), readsHead(worktree, ROUTING)]).toEqual(["rested", ["build 1 failed", "build 1 finished", "round 1 finished"], stood]);
+  });
+
   it("fails the stage with the sentence that names it, stands at the head as Owlery holds it, and refuses no later start of the phase (S3, S15)", async () => {
     let first = true;
     const { c, worktree, starts } = await upTo(
