@@ -238,7 +238,7 @@ describe("a role's words in a pull request's body", () => {
     const body = pullRequestBody(records, back);
     const parts = ["heavy", "weight", "heavy's grounds", "does", "how", "step's grounds", "finding", "changelog", "decided", "decided's grounds"];
     for (const part of parts) expect(body, part).toContain(quietText(words(part)));
-    expect(body.split("It fixes #<span></span>12")).toHaveLength(parts.length + 1);
+    expect(body.split("It fixes #<b></b>12")).toHaveLength(parts.length + 1);
     expect(quietText(body)).toBe(body);
     // Each finding's place stands in code whatever it holds, and Owlery's sections stand as they are without a role's words.
     expect(body).toContain(". ``src/@name/a`b.ts:12``. must. Fixed in `bbbbbbb`.");
@@ -247,7 +247,7 @@ describe("a role's words in a pull request's body", () => {
 
   it("are read with the lines beside them, so a backtick one line leaves open, which pairs with one of the next, leaves no reference live there (S4)", () => {
     const listed = pullRequestBody({ ...records, decisions: [{ decided: "Keep the ` as it is.", grounds: "Then `fixes #12` reads as prose.", state: "decided" }] }, back);
-    expect(listed).toContain("  Grounds: Then `fixes #<span></span>12` reads as prose.\n");
+    expect(listed).toContain("  Grounds: Then `fixes #<b></b>12` reads as prose.\n");
   });
 
   it("are quieted in the sheet of a rewritten body, and every line outside Owlery's sections stands byte for byte, a person's Closes line among them (S6)", () => {

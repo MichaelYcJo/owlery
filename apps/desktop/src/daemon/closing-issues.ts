@@ -6,7 +6,7 @@
 //
 // `quiet-text.ts` says what a closing word before a reference is (`CLOSING`)
 // and which characters are certainly prose (`placesOf`). It reads no file.
-import { CLOSING, PROSE, TARGET, placesOf } from "./quiet-text";
+import { ADDRESS, CLOSING, PROSE, TARGET, placesOf } from "./quiet-text";
 
 /**
  * The issues of `repository`, as `<owner>/<name>` whatever its case, that a
@@ -16,7 +16,8 @@ import { CLOSING, PROSE, TARGET, placesOf } from "./quiet-text";
  * issue's address on `github.com`, or a link with a text that leads there. Of
  * a list it reads the first alone. A quoted line closes as any other does.
  *
- * It reads none in code, in a comment or in a link's words, and none where it
+ * It reads none in code, in a comment or in a link's words, those of a bare
+ * address and a mention among them, and none where it
  * is not certain that GitHub reads prose. An issue left open so costs a
  * person a press, and one closed by mistake is lost from the list.
  */
@@ -32,9 +33,11 @@ export function closingIssues(description: string, repository: string): number[]
     const end = index + closing.length;
     const { link, number, issue } = groups;
     // A link's words may be anything. What stands before them is the word and its blanks, and what stands behind them the target.
-    const before = link === undefined ? end : closing.indexOf("[") + index + 1;
-    const target = link === undefined ? end : index + closing.indexOf("[") + link.length - 1;
-    if (stands(index, before, PROSE) && stands(target, end, TARGET)) found.add(Number(number ?? issue));
+    const words = link === undefined ? closing.length : closing.indexOf("[") + 1;
+    const address = issue === undefined ? closing.length : closing.lastIndexOf("https://");
+    // The address ends with the number, or it is another page's.
+    const whole = issue === undefined || (link === undefined ? places[end] !== ADDRESS : /[\s)]/u.test(description.charAt(end)));
+    if (whole && stands(index, index + Math.min(words, address), PROSE) && stands(index + address, end, link === undefined ? ADDRESS : TARGET)) found.add(Number(number ?? issue));
   }
   return [...found].sort((a, b) => a - b);
 }

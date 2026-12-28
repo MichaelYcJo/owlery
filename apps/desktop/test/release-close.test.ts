@@ -157,7 +157,7 @@ describe("the release's pull request and its tag", () => {
     const error = "it fixes #12 and a/b#12 for @name, see https://github.com/a/b/issues/12";
     const says = NUMBER_SAYS.sessionEnded({ error, stopped: null }, true, "0.8.0");
     const body = pullRequestBody(release, "owner/project", prs, says);
-    expect(body).toContain("The orchestrator's session failed, so the release keeps its planned number 0.8.0: it fixes #<span></span>12 and a/b#<span></span>12 for @<span></span>name, see https:<span></span>//github.com/a/b/issues/<span></span>12.\n");
+    expect(body).toContain("The orchestrator's session failed, so the release keeps its planned number 0.8.0: it fixes #<b></b>12 and a/b#<b></b>12 for @<b></b>name, see https:<b></b>//github.com/a/b/issues/<b></b>12.\n");
     expect(closingIssues(body, "owner/project")).toEqual([135, 917]);
   });
 

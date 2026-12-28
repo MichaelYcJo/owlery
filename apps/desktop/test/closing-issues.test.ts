@@ -80,6 +80,9 @@ describe("the issues a description closes", () => {
     ["in a block of HTML", "<details><summary>Closes #8</summary>\n\nx\n</details>"],
     ["in a tag that shows its words", "<kbd>Closes #8</kbd>"],
     ["below a list of boxes", "- [ ] one\n- [x] two\n\nCloses #8"],
+    ["below a declaration that ends", "<!DOCTYPE html>\n\nCloses #8"],
+    ["behind an address, a mention and a link", "See https://example.com/a, thanks @name and [this](https://example.com). Closes #8"],
+    ["the issue's address in parentheses", "(closes https://github.com/owner/project/issues/8)."],
   ])("reads %s as closing (S17)", (_, description) => {
     expect(closingIssues(description, "owner/project")).toEqual([8]);
   });
@@ -103,6 +106,19 @@ describe("the issues a description closes", () => {
     ["a definition's words", "[Closes #12]: https://example.com"],
     ["a tag's own text", '<a title="Closes #12">x</a>'],
     ["an image's address", "Closes ![a](https://github.com/owner/project/issues/12)"],
+    ["a link's words over two lines", "Read [the note that says it\ncloses #12 here](https://example.com) first."],
+    ["an image's words over two lines", "![a picture\nthat fixes #12](https://example.com/a.png)"],
+    ["the end of a bare address", "The branch is https://github.com/owner/project/tree/auto-fix #12 follows"],
+    ["the end of a bare address in a block of HTML", "<div>\nSee https://example.com/docs/close #12\n</div>"],
+    ["the end of an address without its scheme", "See www.example.com/fix #12"],
+    ["a mention", "Thanks @fix #12"],
+    ["a mail address", "Mail me@fix.fix #12"],
+    ["the address of another page", "Closes https://github.com/owner/project/issues/12.html"],
+    ["a link to another page", "Closes [a](https://github.com/owner/project/issues/12.html)"],
+    ["the text below a tag whose quote never closes", '<div>\n<img alt="a>\n</div>\n\nCloses #12'],
+    ["HTML's own link", '<a href="https://example.com">Closes #12</a>'],
+    ["what a film shows in its place", "<video>Closes #12</video>"],
+    ["a footnote of a list that nothing points to", "- [^1]: Closes #12"],
   ])("reads none in %s (S16)", (_, description) => {
     expect(closingIssues(description, "owner/project")).toEqual([]);
   });
@@ -125,6 +141,7 @@ describe("the issues a description closes", () => {
     ["the text below an address that holds a backtick", "https://a.b/` x Closes #12"],
     ["the text below a tag that a quote's mark parts", '> a <b title=\n> "x">z</b> Closes #12'],
     ["a formula", "$`Closes #12`$"],
+    ["a formula between two pairs of signs", "$$Closes #12$$"],
     ["a fence that holds a formula", "```math\nCloses #12\n```"],
     ["what a footnote holds", "[^1]: Closes #12"],
     ["a line behind many marks", `${"> ".repeat(60)}Closes #12`],

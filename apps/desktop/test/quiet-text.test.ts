@@ -12,7 +12,7 @@ import { Parser } from "commonmark";
 import { describe, expect, it } from "vitest";
 import { closingsOf, quietText, quietTitle } from "../src/daemon/quiet-text";
 
-const M = "<span></span>";
+const M = "<b></b>";
 const ISSUE = "https://github.com/octocat/Hello-World/issues/12";
 const PARTED = `https:${M}//github.com/octocat/Hello-World/issues/${M}12`;
 const LED = "https://redirect.github.com/octocat/Hello-World/issues/12";
@@ -41,6 +41,20 @@ const FORMS: readonly (readonly [form: string, text: string, sent: string])[] = 
   ["an entity or an escape for a sign or a digit", "&num;12 &commat;name &#35;12 &#x23;12 \\#12 \\@name #&#49;2", `&num;${M}12 &commat;${M}name &#35;${M}12 &#x23;${M}12 \\#${M}12 \\@${M}name #${M}&#49;2`],
   ["a list, a quote, a heading and a table", "- closes #1\n  > closes #2\n\n## Closes #3\n\n| a |\n|---|\n| closes #4 |", `- closes #${M}1\n  > closes #${M}2\n\n## Closes #${M}3\n\n| a |\n|---|\n| closes #${M}4 |`],
   ["a sign inside another page's address, which is a link no more", "https://example.com/@octocat/x", `https:${M}//example.com/@${M}octocat/x`],
+  ["a formula between two pairs of signs", "$$closes #12 @octocat$$", `$$${M}closes #${M}12 @${M}octocat$$`],
+];
+
+/** Formulas the renderer takes the markup out of before it links what is left, so a sign joins what it names. Each is given as the signs that open it and what follows them. The mark between the two makes it no formula. */
+const FORMULAS: readonly (readonly [what: string, signs: string, rest: string])[] = [
+  ["holds a tag", "$$", "closes GH-<i></i>12$$"],
+  ["holds a comment", "$$", "closes #<!-- -->12$$"],
+  ["holds bold text", "$$", "closes #**12** and @__octocat__$$"],
+  ["holds a part of the short form in bold", "$$", "closes G**H-12**$$"],
+  ["holds struck text, over lines", "$$", "\ncloses #~~12~~\n$$"],
+  ["holds a part of an address in bold", "$$", "closes https:/**/github.com/octocat/Hello-World/iss~~ues/12~~**$$"],
+  ["holds an image", "$$", "closes G![](x)H-12$$"],
+  ["opens around a tag", "$<i></i>$", "closes #**12**$$"],
+  ["opens around the signs of bold text", "**$**$", "closes #**12**$$"],
 ];
 
 /** Texts nothing is written into: code, and what GitHub reads no reference in. */
@@ -52,6 +66,8 @@ const KEPT: readonly (readonly [what: string, text: string])[] = [
   ["an image's words, another page's address in a target, and an address between < and >", "![fixes #12](https://example.com/a.png) [a](https://example.com/@octocat) [b](#12) <https://example.com/@octocat>"],
   ["an address that leads to an issue and refers to none", `${LED} and [a](${LED})`],
   ["an entity whose number reads like a reference", "a &#8212; b &#x2014; c"],
+  ["a formula that names nothing", "$$E = mc^2$$ and $$\\rho g(h-1) \\cdot a_{i} < b$$"],
+  ["two signs in code, before a reference in code", "`kill $$` and `#12`"],
 ];
 
 /** Texts whose reference or mention looks like code or like a link's target. GitHub reads each as live but three, which another text around them can make live: the span that reaches over a line's end, the fence that never closes and the line behind many marks. */
@@ -86,6 +102,17 @@ describe("a role's text on its way to GitHub", () => {
 
   it.each(LIVE)("parts what looks like code or a target and may be prose: %s", (_, text) => {
     expect(quietText(text)).toBe(text.replace(/#(?=12)|@(?=octocat)/gu, `$&${M}`));
+  });
+
+  it.each(FORMULAS)("opens a formula that %s with the mark, and writes no other into it", (_, signs, rest) => {
+    expect(quietText(`${signs}${rest}`)).toBe(`${signs}${M}${rest}`);
+    expect(quietText(`${signs}${M}${rest}`)).toBe(`${signs}${M}${rest}`);
+  });
+
+  it("parts a sign in a footnote's label with a hyphen, at the note and where the text points to it, since GitHub draws a number there and loses the note of a label that holds a tag", () => {
+    const sent = "a[^#-12] and b[^@-octocat], not c[^#<b></b>13]\n\n[^#-12]: the note stands here\n\n- [^@-octocat]: and here";
+    expect(quietText("a[^#12] and b[^@octocat], not c[^#13]\n\n[^#12]: the note stands here\n\n- [^@octocat]: and here")).toBe(sent);
+    expect(quietText(sent)).toBe(sent);
   });
 
   it("gives its own result back", () => {
