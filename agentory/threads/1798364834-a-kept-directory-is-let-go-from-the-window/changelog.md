@@ -1,4 +1,4 @@
-# Changelog: what keeps a work item's records can be ended from "Settle the records…"
+# Changelog: most of what keeps a work item's records can be ended from "Settle the records…"
 
 Issue #2023: "Settle the records…" keeps a work item's directory while something in it is open, such as a question nobody answered. Only a reversed decision could be ended there. For the rest you had to edit the files and commit them yourself, or the same directories were named again at every release.
 
@@ -14,6 +14,8 @@ Issue #2023: "Settle the records…" keeps a work item's directory while somethi
 What to know:
 
 - An answer or a carry changes nothing that has merged. Once the directory is gone, an answer stands in the repository's history alone, so open an issue for what you want built.
+- "Settle the records…" reads the commit your main checkout stands at. Where that commit does not hold a merged work item's records, as before you pull the merge, its rows are not listed there.
+- Ending a row at the settle changes the main checkout's record alone. The merged work item's own view still shows its step or question as open until you mark or answer it there too.
 - A later part of a work item is built from its records. Carry the plan's phases only where the issue is enough to go on, since the settle then removes those records. The dialog says so.
 - If the checkout moved since the dialog read it, the press is refused and writes nothing. The carry of a reversed decision notices another commit, but not a switch to another branch at the same commit.
 - If GitHub opened the issue and the commit then failed, the dialog names the issue and puts its number in the field, so the next press opens no second one. It forgets the number when the window loads again, and another window does not know it unless its own carry was waiting behind. Then look for the issue on GitHub before you press.
