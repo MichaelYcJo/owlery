@@ -230,7 +230,7 @@ const restores = (branch: string, path: string): string => `\`git restore --sour
  * - Owlery's commit of the person's words does where it holds more than marks
  *   of steps, a reversal or an answer. One that does nothing to that file but
  *   mark steps taken leaves the inspection standing (`left-steps.ts`), and the
- *   merge follows it with nothing pressed. `waitingWords` says it for the words
+ *   merge can follow it with nothing pressed. `waitingWords` says it for the words
  *   a merge waits for, of which an answer is none.
  * - Owlery's commit of a change of the route, or of the branch's new name,
  *   changes `routing.md`, which is no closing record
