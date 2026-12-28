@@ -7,7 +7,7 @@
 // run of the head has still to end, which the turn of a base reads (#1903).
 import { describe, expect, it } from "vitest";
 import type { GhRead } from "../src/daemon/check-output";
-import { headRunsOf, readHeadRuns, readRunUnended } from "../src/daemon/head-runs";
+import { headRunsOf, readHeadRuns, readRunUnended, runUnended } from "../src/daemon/head-runs";
 
 const HEAD = "b".repeat(40);
 
@@ -39,8 +39,15 @@ describe("whether every run of the head ended and passed (H3)", () => {
   });
 
   it("holds a run that ended without passing, a run no runner took among them, with a sentence that names the workflow and its conclusion", () => {
-    for (const conclusion of ["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale", null]) {
-      expect(headRunsOf(answer([run(2, 11, "inspection", "completed", conclusion)])), String(conclusion)).toMatchObject({ ended: false, reason: "failed", why: `The workflow inspection concluded ${conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it.` });
+    for (const conclusion of ["failure", "cancelled", "timed_out", "startup_failure", "stale", null]) {
+      expect(headRunsOf(answer([run(2, 11, "inspection", "completed", conclusion)])), String(conclusion)).toMatchObject({ ended: false, reason: "failed", why: `The workflow inspection concluded ${conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it until that workflow passes there.` });
+    }
+  });
+
+  it("holds as the person's a run that waits for an approval, as its status or as its conclusion, before one that runs and one that failed (#2016, H1's check)", () => {
+    const why = "The workflow inspection has not judged the pull request's head, since GitHub waits for an approval of it, so Owlery does not merge the pull request until it has passed there. Give that approval on GitHub, and Owlery judges the merge again.";
+    for (const asked of [run(3, 12, "inspection", "completed", "action_required"), run(3, 12, "inspection", "action_required", null)]) {
+      expect(headRunsOf(answer([run(1, 10, "check", "in_progress", null), run(2, 11, "docs", "completed", "failure"), asked]))).toEqual({ ended: false, reason: "failed", approval: true, why });
     }
   });
 
@@ -103,5 +110,10 @@ describe("whether a run of the head has not ended, for the turn of a base (#1903
 
   it("counts as so where the call fails, or the answer is no list of runs or lists fewer than stand", async () => {
     for (const bad of [new Error("HTTP 502"), "<html>", {}, answer([], 101), answer([null]), { workflow_runs: [] }, { total_count: 0 }]) expect(await readRunUnended(gh(bad), HEAD), String(bad)).toBe(true);
+  });
+
+  it("says that GitHub did not answer, in place of either, where a check that stays unlisted asks it (#2016)", async () => {
+    for (const bad of [new Error("HTTP 502"), "<html>", {}, answer([], 101), answer([null])]) expect(await runUnended(gh(bad), HEAD), String(bad)).toBeNull();
+    expect([await runUnended(gh(answer([run(1, 10, "check", "queued", null)])), HEAD), await runUnended(gh(answer([])), HEAD)]).toEqual([true, false]);
   });
 });

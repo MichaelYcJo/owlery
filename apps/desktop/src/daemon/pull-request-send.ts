@@ -1,6 +1,6 @@
 // The sending of a work item's head and its pull request (*Scope* item 6 of
 // #64), which the chain's pull request stage
-// (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`) and a person's
+// (`daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`) and a person's
 // press (`daemon-open-pull-request.ts`) both call, so one cleared head is sent
 // with one body whichever of them sends it, and the check `inspection` gives
 // one verdict on both. The callers decide whether a head may be sent, the

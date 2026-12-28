@@ -13,7 +13,7 @@
 import { APART_LINE, inspectionApart } from "./inspection-apart";
 import { clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "./came-back";
 import { lineStateOf, pullRequestRow } from "./line-state";
-import { mergeLeftNotifications } from "./merge-left";
+import { mergeLeftNotifications, tellsApart } from "./merge-left";
 import { paneAtWork } from "./pane-at-work";
 import { type CommentEvent, type FailedCheck, INSPECTION_CHECK, type PublishedDraft, type PullRequest } from "./protocol-github";
 import type { Repository } from "./protocol-repository";
@@ -66,16 +66,16 @@ export interface NoticeLists {
  * field is kept unless it is emptied here, so a kind that reads a new one of
  * the lists before reads it here too. The state of each line has to
  * stand in the lists (`WorkItem.state`), since the rule that gives it reads
- * some of what is emptied.
+ * some of what is emptied. Of the decisions, the steps and the lines not read
+ * it keeps the ones that tell one hold of a merge left to the person apart
+ * from another (`merge-left.ts#tellsApart`).
  */
 export function keptLists({ sessions, workItems, archived, repositories }: NoticeLists): NoticeLists {
   const kept = ({ commitMarks: _marks, recorded: _recorded, ...workItem }: WorkItem): WorkItem => ({
     ...workItem,
     commits: null,
     changes: null,
-    decisions: [],
-    steps: [],
-    unread: [],
+    ...tellsApart(workItem),
     setup: null,
     questions: workItem.questions.map((question) => ({ ...question, asks: "", grounds: "", options: [], default: null })),
     chain: workItem.chain && { ...workItem.chain, says: "", stages: [] },

@@ -7,7 +7,7 @@
 // starts an agent. Which change of `decisions.md` leaves an inspection
 // standing is held over real histories by `left-steps.test.ts`, and a mark
 // committed beside a decision, which starts an inspector again, by
-// `chain-pull-request.test.ts`.
+// `chain-pull-request-merge.test.ts`.
 import { afterEach, describe, expect, it } from "vitest";
 import { delegated, viewAt } from "./chain-delegated";
 import { clean, noted, roles, runSection } from "./chain-roles";

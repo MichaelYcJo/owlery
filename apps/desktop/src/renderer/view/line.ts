@@ -4,7 +4,7 @@
 // lasted, its words, which follow that row, its marks, its badge and its
 // counts, in the inbox, the sidebar and the summary.
 import { openInBatch } from "../../shared/batch";
-import { NO_LOGIN } from "../../shared/changes-requested";
+import { changesSays } from "../../shared/changes-requested";
 import { mergeLeftSays } from "../../shared/merge-left";
 import { commentsHolding, lineSession, lineStateOf, pullRequestRow, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
@@ -76,21 +76,6 @@ export function wroteSays(holding: readonly Pick<CommentEvent, "author">[]): str
   const first = holding[0]?.author ?? null;
   const others = new Set(holding.map(({ author }) => author).filter((author) => author !== first)).size;
   return `${writerOf(first)} wrote on the pull request${others > 0 ? ` (and ${String(others)} more ${others === 1 ? "person" : "people"})` : ""}`;
-}
-
-/**
- * What the line's second row says where the merge the person delegated waits
- * for changes a reviewer requested (`changes`), `authors` being the logins
- * its pull request names (`PullRequest.changesHold`), oldest first: the
- * oldest request's author and how many more people requested, as in "The
- * merge waits for the changes dana requested (and 2 more people)". An
- * author GitHub gives none for counts as one person, and is named "a deleted
- * account" (`changes-requested.ts#NO_LOGIN`).
- */
-function changesSays(authors: readonly (string | null)[]): string {
-  const first = authors[0] ?? null;
-  const others = new Set(authors.filter((author) => author !== first)).size;
-  return `The merge waits for the changes ${first ?? NO_LOGIN} requested${others > 0 ? ` (and ${String(others)} more ${others === 1 ? "person" : "people"})` : ""}`;
 }
 
 /**
@@ -338,10 +323,8 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * wrote the oldest of it and how many more people wrote (`wroteSays`); a
  * merge the person delegated that waits for changes a reviewer requested
  * (`changes`), who requested the oldest of them and how many more people
- * did (`changesSays`); a merge the person delegated that is left to them
- * (`merge`), whether GitHub did not make it, the merge of the base is
- * theirs, a heavy decision waits for their read or a line of its record was not read
- * (`merge-left.ts#mergeLeftSays`); its
+ * did (`changes-requested.ts#changesSays`); a merge the person delegated that is left to them
+ * (`merge`), which hold leaves it to them (`merge-left.ts#mergeLeftSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`), or where GitHub's check `inspection`
  * failed at an open pull request's head that Owlery reads cleared, that the check failed though Owlery

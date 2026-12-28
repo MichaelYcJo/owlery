@@ -197,7 +197,7 @@ describe("the check a repository names in `Test runner`", () => {
     remote("same", at("main"));
     expect(await stored("main", "same")).toEqual({ is: "named", name: "suite" });
     remote("mine", at("HEAD"));
-    expect(await stored("main", "mine")).toEqual({ is: "unreadable", says: "The work item's base names the check suite in `Test runner`, and mine, the branch the pull request merges into on GitHub, names mine, so Owlery cannot tell which check runs the repository's suite and does not merge the pull request." });
+    expect(await stored("main", "mine")).toEqual({ is: "unreadable", differ: true, says: "The work item's base names the check suite in `Test runner`, and mine, the branch the pull request merges into on GitHub, names mine, so Owlery cannot tell which check runs the repository's suite and does not merge the pull request." });
     // A base this clone holds no copy of holds, and a stored base git cannot read holds whatever the other names.
     expect(await stored("main", "gone")).toEqual({ is: "unreadable", says: "Owlery could not read `Test runner` of `agentory/config.json` at gone, the branch the pull request merges into on GitHub, so it cannot tell which check runs the repository's suite and does not merge the pull request: git gives no commit for refs/remotes/origin/gone. Fetch gone from origin, and Owlery reads it there." });
     expect(await stored("lost", "main")).toMatchObject({ is: "unreadable", says: expect.stringContaining("git gives no commit for lost") as string });

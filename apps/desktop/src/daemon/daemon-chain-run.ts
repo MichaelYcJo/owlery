@@ -102,7 +102,7 @@ export interface ChainRunUses {
   word: Pick<WordSubject, "inWorktree" | "commitName" | "commitWords">;
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
-  pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure" | "mergedMeanwhile">;
+  pullRequest: Pick<PullRequestSubject, "stage" | "scheduleWatch" | "handedFailure" | "mergedMeanwhile">;
   chainStart: Pick<ChainStartSubject, "chainSet" | "nameCopy" | "batchOwedBeforeBuild" | "batchHeld" | "startRequest">;
   /** Writes a decision into a work item's record (`daemon.ts#Daemon.decided`). */
   decided: RecordSubject["decided"];
@@ -260,7 +260,7 @@ export class ChainRunSubject {
    * and the step `reviewed`, where the rounds hold and the route takes no
    * inspection (`chain/says.ts#reviewedSays`). Before it rests `rested` at
    * `cleared` it runs the pull request stage where that is owed
-   * (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`), and rests with that stage's sentence once it ended
+   * (`daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`), and rests with that stage's sentence once it ended
    * well. These two rests, at the end of the route, alone set `Chain.atEnd`.
    * Where the records owe the step `route`, it runs the orchestrator's
    * judgment of the route (`runRoute`), or commits the one an earlier run left
@@ -477,7 +477,7 @@ export class ChainRunSubject {
           continue;
         }
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
-        if (act.is === "pull request") return rest("rested", (await this.pullRequest.runPullRequest(held, directory, standing, act.step, base)) ?? act.says, { atEnd: true });
+        if (act.is === "pull request") return rest("rested", (await this.pullRequest.stage.runPullRequest(held, directory, standing, act.step, base)) ?? act.says, { atEnd: true });
         // No gate runs under an inspector module that does not read or that the branch changed.
         if (act.unchanged) await this.inspectorUnchanged(worktree, directory, standing.head, base);
         const { step } = act;
