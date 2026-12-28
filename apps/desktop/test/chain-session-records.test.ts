@@ -152,6 +152,10 @@ describe("a change a session left in a record no role writes at its stage (#2037
     expect(chain.says).toContain(`the session left ${left}`);
     expect(chain.says).toContain(`and Owlery did not put every one back: Owlery writes no record at ${record}: a link stands at`);
     expect([chain.stages.at(-1)?.state, readsHead(worktree, DECISIONS), under(worktree, PASS), under(worktree, FAILED_STAGE_SUBJECT)]).toEqual(["failed", RECORD, [], []]);
+    // The next start looks at the records first, also where the session took the branch's name out of the routing.
+    expect(chain.stages.at(-1)?.recordsLeft).toBe(true);
+    expect(await c.startChain(1)).toBe("done");
+    expect([(await ended(c)).says, readsHead(worktree, DECISIONS), under(worktree, FAILED_STAGE_SUBJECT)]).toEqual([expect.stringMatching(limited ? /no one directory of the worktree's records names the branch .*: put its routing\.md right, and start the chain again/u : /holds a change no commit holds, and Owlery did not put back what the fix pass of round 1 left/u), RECORD, []]);
   });
 });
 
