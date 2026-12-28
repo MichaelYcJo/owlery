@@ -597,9 +597,9 @@ export function passedBefore(stages: readonly ChainStage[], round: number): bool
   return sinceRound(stages, round).some((stage) => stage.kind === "fix-pass" && stage.state === "finished");
 }
 
-/** The sentence the newest stage of the kind `fix-pass` on the round's record failed with, by the chain's stored stages, a stage of an earlier start of the chain among them, and null where none stands or the newest did not fail. It is the sentence without the clause that names a copy of what was written in a merge (`chain/taken-back.ts#failureForAgent`), since the copy stands where no agent's command reads. Nor does it hold the command that has the chain pass over files of a submodule, which is the person's to run (`chain/says.ts#withoutPassOver`). The pass of a batch of line comments runs as such a stage too (`comment-stages.ts#commentsRound`). A judgment the restart runs before the pass stands between them, so the newest stage of every kind would not name it. */
-export function failedPass(stages: readonly ChainStage[], round: number): string | null {
-  const pass = sinceRound(stages, round).findLast((stage) => stage.kind === "fix-pass");
+/** The sentence the newest stage of the kind given, `fix-pass` where none is, on the round's record failed with, by the chain's stored stages, a stage of an earlier start of the chain among them, and null where none stands or the newest did not fail. It is the sentence without the clause that names a copy of what was written in a merge (`chain/taken-back.ts#failureForAgent`), since the copy stands where no agent's command reads. Nor does it hold the command that has the chain pass over files of a submodule, which is the person's to run (`chain/says.ts#withoutPassOver`). The pass of a batch of line comments runs as a `fix-pass` too (`comment-stages.ts#commentsRound`), and the frame's stage stands under round 0, before any. A judgment the restart runs before the pass stands between them, so the newest stage of every kind would not name it. */
+export function failedPass(stages: readonly ChainStage[], round: number, kind: "fix-pass" | "frame" = "fix-pass"): string | null {
+  const pass = sinceRound(stages, round).findLast((stage) => stage.kind === kind);
   return pass?.state === "failed" ? failureForAgent(pass.failure) : null;
 }
 

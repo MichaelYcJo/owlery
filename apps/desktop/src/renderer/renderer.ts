@@ -69,7 +69,7 @@ import { takeWorkflowDraft } from "./workflow-edit";
 import { showTerminalColours } from "./screens";
 import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./stage";
 import { findable, finding, openFind, stepFind } from "./find-bar";
-import { closeFront, takeAccountChange, takePaneName } from "./tabs";
+import { closeDialog, closeFront, showClosing, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeCheckOutput, takeCheckOutputRefusal } from "./check-output";
 import { takePullRequestComments, takePullRequestCommentsChanged, takePullRequestCommentsDone, takePullRequestCommentsHanded, takePullRequestCommentsRefusal } from "./pull-request-comments";
@@ -396,6 +396,7 @@ function drawLists(): void {
   if (restoreDialogElement.open) showRestore();
   if (deleteDialog.open) showDelete();
   if (daemonDialog.open) showDaemonEnding();
+  if (closeDialog.open) showClosing();
   if (recordsPlaceDialog.open) showRecords();
   if (conversationsDialog.open) showConversations();
   if (adoptionsDialogElement.open) showAdoptions();

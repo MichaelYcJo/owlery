@@ -68,8 +68,8 @@ export interface ClientsUses {
   clients: Map<WebSocket, Set<number>>;
   /** The panes' sessions, by their ids. */
   sessions: ReadonlyMap<number, Session>;
-  /** Which panes work, an agent that a pane's session started among what works there. */
-  paneAgents: Pick<PaneAgents, "paneWorks">;
+  /** Which panes work, an agent that a pane's session started among what works there, and which of those agents have not ended. */
+  paneAgents: Pick<PaneAgents, "paneWorks" | "works">;
   /** The headless sessions, by their ids. */
   headless: ReadonlyMap<number, HeadlessSession>;
   /** The work items whose chain is running, by their ids. */
@@ -386,11 +386,11 @@ export class ClientsSubject {
     return given.length === expected.length && timingSafeEqual(given, expected);
   }
 
-  /** The panes as the lists carry them: each with what it offers where its process ended (`daemon-resume.ts#ResumeSubject.offerOf`), and with no such field where it offers nothing. */
+  /** The panes as the lists carry them: each with what it offers where its process ended (`daemon-resume.ts#ResumeSubject.offerOf`), and with whether an agent its session started has not ended, which none has once its process ended (`pane-agents.ts#PaneAgents.works`), and without either field where it has nothing to say. */
   sessionList(): SessionInfo[] {
     return [...this.sessions.values()].map((session) => {
       const offer = this.resume.offerOf(session);
-      return offer === null ? session.info : { ...session.info, resume: offer };
+      return { ...session.info, ...(offer === null ? {} : { resume: offer }), ...(this.paneAgents.works(session.info.id) ? { agentWorks: true as const } : {}) };
     });
   }
 

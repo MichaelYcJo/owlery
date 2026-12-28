@@ -12,7 +12,7 @@ import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { workflowReader } from "./workflow-choice";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import type { MachineReader } from "./machine";
-import type { PaneCommand, PaneStart, Session } from "./daemon-panes";
+import { endEventWaits, type PaneCommand, type PaneStart, type Session } from "./daemon-panes";
 import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RecordRead } from "./daemon-record";
 import { COMMIT_CLOSE_WAIT_MS } from "./daemon-word";
@@ -106,6 +106,8 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   listsWaitMs?: number;
   /** How long a pane of a kind that reports state may send no event after its start before it is listed as waiting; 10 seconds when absent. */
   silentStartMs?: number;
+  /** How long an agent that ended while no turn of its pane's session ran counts as at work, for the turn the session begins on its report; `REPORT_WAIT_MS` of `daemon-panes.ts` when absent. */
+  reportWaitMs?: number;
   /** How long the watch of a working pane's session log waits for a log that does not stand yet; `SESSION_LOG_WAIT_MS` of `session-log.ts` when absent. */
   sessionLogWaitMs?: number;
   /** How long the daemon waits for the processes of the panes it ended to exit, and for the headless runs it stopped to end, before it refuses what ended them where a pane's has not, and before it enters a stopped run in the ledger with what its stream reported; 3 seconds when absent. */
@@ -176,7 +178,7 @@ export class Daemon {
   private readonly recordsRead = new Map<number, RecordRead>();
   // The reads of a shared workflow's source and of a checkout's commit for the adoptions, which the close ends and waits for.
   private readonly sources = new SourceReads();
-  // The changes of folders and branches, in an order of each repository's: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`daemon-reads.ts#ReadsSubject.branchUp`), an archive that removes a work item's folder, a restore that puts one back, a delete, the making and the removal of a ready worktree, a chain's start and a commit in the main checkout. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, a creation never checks out a branch a delete is removing nor takes the folder an archive removed and keeps for its restore, and two restores of one work item restore it once. A repository's removal runs among its changes, so no creation adds a work item to the repository while the removal waits for its sessions to end. The daemon's read of the archives' stores at its start (`daemon-archive.ts#ArchiveSubject`) ends before any of them begins. A plan and a read of a loss change nothing and do not wait behind them. The close waits for the last of every repository.
+  // The changes of folders and branches, in an order of each repository's: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`daemon-reads.ts#ReadsSubject.branchUp`), the follow of a branch renamed outside Owlery (`daemon-branch-follow.ts#BranchFollowSubject`), an archive that removes a work item's folder, a restore that puts one back, a delete, the making and the removal of a ready worktree, a chain's start and a commit in the main checkout. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, a creation never checks out a branch a delete is removing nor takes the folder an archive removed and keeps for its restore, and two restores of one work item restore it once. A repository's removal runs among its changes, so no creation adds a work item to the repository while the removal waits for its sessions to end. The daemon's read of the archives' stores at its start (`daemon-archive.ts#ArchiveSubject`) ends before any of them begins. A plan and a read of a loss change nothing and do not wait behind them. The close waits for the last of every repository.
   private readonly changes = new ChangeQueue({ store: () => this.parts.store, repositoryOf, isClosed: () => this.closed });
   // The new commits last read for each work item, by its id; the list itself does not store them.
   private readonly commitCounts = new Map<number, number | null>();
@@ -415,7 +417,7 @@ export class Daemon {
     // The snapshots under way are waited for, and a pane's end after this point writes none.
     const snapshotsWritten = this.parts.turns.close();
     for (const session of this.sessions.values()) {
-      clearTimeout(session.silentStart);
+      endEventWaits(session);
       this.parts.panes.endLog(session);
       if (session.info.alive) session.terminal?.kill();
     }

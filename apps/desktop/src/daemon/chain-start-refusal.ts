@@ -50,7 +50,7 @@ export interface StartWait {
   says: string;
 }
 
-/** Why no chain starts for a work item while an agent that a pane's session of it started has not ended: the pane can read finished meanwhile, so the sentence names the agent, and the close of the pane, which ends the refusal where the agent's end never comes. */
+/** Why no chain starts for a work item while an agent that a pane's session of it started has not ended: the session's own turn can have ended meanwhile, so the sentence names the agent, and the close of the pane, which ends the refusal where the agent's end never comes. */
 export function paneAgentWorksSays(workItemId: number): string {
   return `An agent that the session in a pane of work item ${String(workItemId)} started still works, and a round reads a tree nothing is changing. The work item's chain can start once that agent has ended. Closing the pane ends the agent.`;
 }
@@ -61,6 +61,9 @@ export class StartWaits extends Error {
     super(wait.says);
   }
 }
+
+/** What a start throws that is refused because a chain of the work item already runs (`daemon-chain-start.ts#ChainStartSubject.beginChain`), with the refusal's sentence as its message: nothing is stored for it (`chain-restart.ts#refusalStored`), also where that run ended before the refusal is read. */
+export class ChainRuns extends Error {}
 
 /** A work item as the refusal of its chain's start reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface RefusedItem {

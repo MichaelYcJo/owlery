@@ -92,6 +92,7 @@ describe("the daemon's log of how a daemon ended", () => {
     d.agentEvent(session.id, "Stop", { background_tasks: [{ id: "a1", type: "subagent", status: "running" }] });
     expect([d["sessions"].get(session.id)?.info.state, d.stopCounts()]).toEqual(["finished", { panesAlive: 3, agentsWorking: 2 }]);
     d.agentEvent(session.id, "SubagentStop", { agent_id: "a1" });
+    d.agentEvent(session.id, "Stop", { background_tasks: [] });
     expect(d.stopCounts()).toEqual({ panesAlive: 3, agentsWorking: 1 });
   });
 });

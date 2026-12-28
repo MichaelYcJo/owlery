@@ -1,10 +1,12 @@
 // The agents that a pane's session started itself and that have not ended,
 // and with them whether a pane works. A session can end its turn and leave
-// an agent at work in the background: the pane then reads finished, and the
-// agent goes on changing the worktree. Every reader in the daemon of whether
-// an agent works asks `PaneAgents.paneWorks`, so the start of a chain, its
-// wait between two stages and the hold that keeps the Mac awake give one
-// answer.
+// an agent at work in the background: the session's state is then finished,
+// and the agent goes on changing the worktree. Every reader in the daemon of
+// whether an agent works asks `PaneAgents.paneWorks`, so the start of a chain,
+// its wait between two stages and the hold that keeps the Mac awake give one
+// answer, and the lists carry `PaneAgents.works` to the window
+// (`SessionInfo.agentWorks`), which reads it by the same rule
+// (`pane-at-work.ts#paneAtWork`).
 //
 // What the events tell is read in `agent-events.ts#agentsTold`, and nothing
 // here is stored: a pane ends with its daemon. A hold that never ends costs a
@@ -13,11 +15,15 @@
 // which neither an interrupted turn nor one an API error ended gives,
 // at an interruption of the turn it ran in, where the session begins anew
 // and at the end of the pane's process, and an agent dropped too early comes
-// back at its next tool call.
+// back at its next tool call or where it asks the person. The end of an agent
+// beside a session whose turn has ended is told here once the session took its
+// report or took none in time (`daemon-panes.ts#PanesSubject.keepState`). What
+// such an agent does to the state the pane shows stands in `pane-state.ts`.
+import { paneAtWork } from "../shared/pane-at-work";
 import type { SessionInfo } from "../shared/protocol-sessions";
 import type { AgentsTold } from "./agent-events";
 
-/** What is kept of one pane: its agents that have not ended, by their ids, each with whether it goes on when the person interrupts the turn, and the ids of those whose end was told, which a late event of theirs does not bring back. */
+/** What is kept of one pane: its agents that have not ended, by their ids, each with whether it goes on when the person interrupts the turn, and the ids of those whose end was told, which a late call of theirs does not bring back. */
 interface Kept {
   working: Map<string, boolean>;
   ended: Set<string>;
@@ -39,6 +45,11 @@ export class PaneAgents {
         return;
       case "goes-on":
         if (!ended.has(told.agent) && !working.has(told.agent)) working.set(told.agent, false);
+        return;
+      case "asks":
+        // An agent that waits for the person's answer has not ended, whatever was told of it before, so a pane that shows its question is at work.
+        ended.delete(told.agent);
+        if (!working.has(told.agent)) working.set(told.agent, false);
         return;
       case "outlives-turn":
         if (!ended.has(told.agent)) working.set(told.agent, true);
@@ -70,13 +81,18 @@ export class PaneAgents {
     this.panes.delete(paneId);
   }
 
+  /** Whether this agent of the pane's session counts as at work. */
+  holds(paneId: number, agent: string): boolean {
+    return this.panes.get(paneId)?.working.has(agent) ?? false;
+  }
+
   /** Whether an agent that the pane's session started has not ended. */
   works(paneId: number): boolean {
     return (this.panes.get(paneId)?.working.size ?? 0) > 0;
   }
 
-  /** Whether a pane works: its process runs, and its session's state is `working` or an agent that session started has not ended. A pane whose process ended keeps its last state, so `alive` is read beside it. */
+  /** Whether a pane works, by the rule the window reads the lists by (`pane-at-work.ts#paneAtWork`), asked of the agents held here. */
   paneWorks({ id, alive, state }: Pick<SessionInfo, "id" | "alive" | "state">): boolean {
-    return alive && (state === "working" || this.works(id));
+    return paneAtWork({ alive, state, agentWorks: this.works(id) });
   }
 }

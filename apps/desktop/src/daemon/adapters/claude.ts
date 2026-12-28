@@ -21,6 +21,7 @@ import { commandReads } from "./claude-login-places";
 import { CREDENTIAL_NAMES, homeOf, movedPlaces } from "../credential-places";
 import { signingOff } from "../role-signing";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
+import { type ProcessEnd, childEnd } from "../process-ends";
 import { usageLess } from "../usage-sums";
 import { loadWorkflow, type Stage, stageFor } from "../workflow";
 
@@ -697,8 +698,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       let exited = false;
       let reported = false;
       let grace: NodeJS.Timeout | undefined;
-      // A process ended by a signal has no code.
-      const report = (code: number | null): void => {
+      const report = (end: ProcessEnd): void => {
         if (reported) return;
         reported = true;
         clearTimeout(grace);
@@ -707,17 +707,17 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
         // child's later writes fail. At a `close` the streams have ended already, and this changes nothing.
         child.stdout.destroy();
         child.stderr.destroy();
-        listener({ type: "exit", exitCode: code ?? 1, errorOutput });
+        listener({ type: "exit", ...end, errorOutput });
       };
       const exit = new Promise<void>((resolve) => {
-        child.once("exit", (code) => {
+        child.once("exit", (code, signal) => {
           exited = true;
           resolve();
-          grace = setTimeout(() => report(code), STREAMS_GRACE_MS);
+          grace = setTimeout(() => report(childEnd(code, signal)), STREAMS_GRACE_MS);
         });
       });
       // `close` follows the last line of output, unless a child the CLI started holds the streams past the grace.
-      child.once("close", (code) => report(code));
+      child.once("close", (code, signal) => report(childEnd(code, signal)));
       // The handshake, then one message. The input stays open for the answers to the session's requests, and ends at
       // the result, so the session ends after one turn.
       child.stdin.write(INITIALIZE_LINE);

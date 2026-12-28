@@ -1,17 +1,18 @@
 // The tabs of a work item's view and the dialogs of a pane: a pane's tab
 // with its menu and its close, the tabs of the back, the Changes tab and the
-// Files tab, the dialog that asks before a close of panes that are working,
+// Files tab, the dialog that asks before a close of panes that are at work,
 // and the dialogs that change a pane's account and rename its tab, with their
 // waits on the daemon's answer.
 // What a tab and its menu say is ./view/stage and ../shared/words, and what
 // a close and a change of account say is ./view/pane and ./view/accounts.
 import { PANE_NAME_CHARS, type SessionInfo } from "../shared/protocol-sessions";
 import { openMenu as openItemMenu } from "./menu";
-import { byId, held, part, request, send } from "./shared";
+import { byId, held, part, request, send, stateIcon } from "./shared";
 import { paneAccountChange, tabAccount } from "./view/accounts";
 import { BACK_TAB } from "./view/inspection";
-import { closeAsks, closeSays } from "./view/pane";
+import { agentLeft, closeAsks, closeSays } from "./view/pane";
 import { tabMenu, tabSays } from "./view/stage";
+import { paneAtWork } from "../shared/pane-at-work";
 import { tabLabel } from "../shared/words";
 import { paneTabs } from "./view/work-item";
 import { front, viewed, screenOf, broughtToFront, putInFront, showView, type Place } from "./screens";
@@ -41,28 +42,41 @@ const closeConfirm = byId("close-pane-confirm");
  * Closes panes of one work item, `sessions` in the tabs' order, as a press of
  * a tab's "×", ⌘W, "Close Pane" of a pane's menu and each close item of a
  * tab's menu ask. The daemon ends each process and takes its session off its
- * lists, and each tab goes at the `inbox` that follows. Where the session of
- * any of them is working (./view/pane, `closeAsks`), none is closed here: one
- * dialog names each working pane by its tab's label and says how many panes
- * the close ends (./view/pane, `closeSays`), with the keyboard on "Cancel", and
- * only its main button sends the closes, one for each pane.
+ * lists, and each tab goes at the `inbox` that follows. Where any of them is
+ * at work (./view/pane, `closeAsks`), as the lists stand now or as they stood
+ * when the pressed tab was drawn, none is closed here: a dialog says what is
+ * at work and what the close ends (`showClosing`), with the keyboard on
+ * "Cancel", and only its main button sends the closes, one for each pane.
  */
 export function closePanes(sessions: readonly SessionInfo[]): void {
-  if (!sessions.some((session) => closeAsks(session))) {
-    for (const session of sessions) send({ type: "close", id: session.id });
+  const ids = sessions.map((session) => session.id);
+  // The lists can move while the button of a press is held, and the tab under it is drawn once the press ends (./draws). A pane that began to work meanwhile is not closed unasked, and neither is one whose tab still carried the mark.
+  if (![...sessions, ...listedAs(ids)].some((session) => closeAsks(session))) {
+    for (const id of ids) send({ type: "close", id });
     return;
   }
+  asking = ids;
+  showClosing();
+  // The keyboard starts on "Cancel", the dialog's first button.
+  closeDialog.showModal();
+}
+
+/** The sessions of the panes `ids` as the daemon lists them now, in that order. */
+function listedAs(ids: readonly number[]): SessionInfo[] {
+  return ids.flatMap((id) => held.sessions.filter((session) => session.id === id));
+}
+
+/** Draws the dialog that asks before a close of panes from the daemon's lists as they are now: it names by its tab's label each pane of the close at work, and says how many panes the close ends (./view/pane, `closeSays`). */
+export function showClosing(): void {
+  const sessions = listedAs(asking);
   const workItem = held.workItems.find((item) => item.id === sessions[0]?.workItemId);
   const tabs = workItem ? paneTabs(workItem, held.sessions) : sessions;
   const { says, confirm } = closeSays(
-    sessions.filter((session) => closeAsks(session)).map((session) => tabLabel(session, tabs, held.paneKinds, workItem?.setup?.paneId ?? null)),
-    sessions.length,
+    sessions.filter((session) => closeAsks(session)).map((session) => ({ label: tabLabel(session, tabs, held.paneKinds, workItem?.setup?.paneId ?? null), agent: agentLeft(session) })),
+    asking.length,
   );
-  asking = sessions.map((session) => session.id);
   closeSentence.textContent = says;
   closeConfirm.textContent = confirm;
-  // The keyboard starts on "Cancel", the dialog's first button.
-  closeDialog.showModal();
 }
 
 /** What the window offers before a pane's account changes (./view/accounts, `paneAccountChange`), the pane named as its tab names it. */
@@ -72,7 +86,7 @@ export function accountOffer(session: SessionInfo): ReturnType<typeof paneAccoun
   return paneAccountChange(session, label, held.paneKinds, held.accounts);
 }
 
-/** Opens the dialog that changes a running pane's account, which says before the change that a turn under way is cut, with the first account the pane can change to chosen. */
+/** Opens the dialog that changes a running pane's account, which says before the change that a turn or an agent under way is cut, with the first account the pane can change to chosen. */
 export function openAccountChange(session: SessionInfo): void {
   const offer = accountOffer(session);
   if (!offer || paneAccountDialog.open) return;
@@ -205,7 +219,7 @@ function openTabMenu(pane: number, at: { x: number; y: number }): void {
   );
 }
 
-/** A pane's tab among `listed`, its work item's tabs, marked where its pane is on the stage, `shown`, and where it is the one in front, `active`, and carrying the bar of the colour a person gave it, whose word its label's tooltip and its name to a screen reader end with. `setupPane` is the pane the work item's setup names, whose tab reads "Setup". */
+/** A pane's tab among `listed`, its work item's tabs, marked where its pane is on the stage, `shown`, and where it is the one in front, `active`, carrying the working mark before its label where its pane is at work, and the bar of the colour a person gave it. Its label's tooltip and its name to a screen reader say both (./view/stage, `tabSays`). `setupPane` is the pane the work item's setup names, whose tab reads "Setup". */
 export function tabElement(session: SessionInfo, listed: readonly SessionInfo[], active: boolean, shown: boolean, setupPane: number | null): HTMLElement {
   const tab = document.createElement("span");
   tab.className = `tab${shown ? " shown" : ""}${active ? " active" : ""}`;
@@ -213,11 +227,13 @@ export function tabElement(session: SessionInfo, listed: readonly SessionInfo[],
   label.className = "label";
   label.textContent = tabLabel(session, listed, held.paneKinds, setupPane);
   const colour = session.colour ?? null;
-  if (colour !== null) {
-    tab.dataset.colour = colour;
-    label.title = tabSays(label.textContent, colour);
+  const atWork = paneAtWork(session);
+  if (colour !== null) tab.dataset.colour = colour;
+  if (colour !== null || atWork) {
+    label.title = tabSays(label.textContent, colour, atWork);
     label.setAttribute("aria-label", label.title);
   }
+  if (atWork) label.prepend(stateIcon("working"));
   // The pane's account, where it is another than the one its work item gives, stands after its label.
   const workItem = held.workItems.find((item) => item.id === session.workItemId);
   const accountName = workItem ? tabAccount(session, workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "";
