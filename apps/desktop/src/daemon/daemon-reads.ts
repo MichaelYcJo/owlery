@@ -373,7 +373,7 @@ export class ReadsSubject {
     // What was read at this head without a directory, or by another one, is read again by the one the place names now. Where there is no place now, what was read stays.
     const again = head !== null && held !== undefined && place !== null && placePath(place) !== held.directory;
     const change = branchReadChange({ head: again ? null : (held?.head ?? null), count: this.commitCounts.get(item.id) ?? null, distance: this.aheadCounts.get(item.id) ?? null }, { head, count, distance });
-    /** How far the head goes past what merged. Where the records' directory is found no more, it is read by the one the reading was made by. */
+    /** How far the head goes past what merged. Where the records' directory is found no more, it is read by the one the facts of the head were, and after that by the one its own last reading was. */
     const sinceMergeAt = (at: string): Promise<SinceMergeReading | null> => this.sinceMerge.read({ repository, item }, { baseCommit, head: at, ...stands, directory: place === null ? (held?.directory ?? null) : placePath(place) }, held?.sinceMerge ?? null);
     /** Writes what the read gives, the reading where the branch has one, and answers whether the read was taken. */
     const take = (reading: BranchReading | undefined): boolean => {

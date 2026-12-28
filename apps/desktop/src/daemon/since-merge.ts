@@ -27,10 +27,11 @@ export interface SinceMergeAt extends BaseStands {
   directory: string | null;
 }
 
-/** What the count was read by and when, the pull request's head it was read against, and the count, null where the clone could not give it. */
+/** What the count was read by and when, the records' directory and the pull request's head it was read against, and the count, null where the clone could not give it. */
 export interface SinceMergeReading {
   by: string;
   at: number;
+  directory: string | null;
   merged: string;
   commits: number | null;
 }
@@ -80,7 +81,8 @@ export class SinceMergeSubject {
    * The count at a head of the work item's branch, or null where its stored
    * pull request does not read merged. `kept` is the reading the daemon holds
    * of it, which stays with no git asked where nothing it was read by moved:
-   * the head, the pull request, the base and the records' directory. One the
+   * the head, the pull request, the base and the records' directory, which
+   * stays the one `kept` was read by where `at` names none. One the
    * clone could not give is asked for again after `UNKNOWN_REST_MS`. Where
    * git fails, `kept` stays and the log says why.
    */
@@ -88,13 +90,15 @@ export class SinceMergeSubject {
     const { pullRequest } = item;
     if (pullRequest?.state !== "merged") return null;
     const { head, pushed, mergeCommit, base } = pullRequest;
-    const by = JSON.stringify([at.head, at.base, at.directory, head, pushed, mergeCommit, base]);
+    // A directory that is found no more, as once a settle took it off the base and the branch took the base in, leaves the commits it held what they were.
+    const directory = at.directory ?? kept?.directory ?? null;
+    const by = JSON.stringify([at.head, at.base, directory, head, pushed, mergeCommit, base]);
     const now = this.now();
     if (kept?.by === by && (kept.commits !== null || now - kept.at < UNKNOWN_REST_MS)) return kept;
     try {
-      const commits = await sinceMerge(repository.folder, at, pullRequest);
+      const commits = await sinceMerge(repository.folder, { ...at, directory }, pullRequest);
       this.failed.delete(item.id);
-      return { by, at: now, merged: head, commits };
+      return { by, at: now, directory, merged: head, commits };
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
       if (this.failed.get(item.id) !== said) console.error(`the commits since the merge of work item ${String(item.id)} were not read: ${said}`);

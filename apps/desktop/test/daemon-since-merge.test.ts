@@ -13,7 +13,7 @@ import type { DaemonOptions } from "../src/daemon/daemon";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { answerTo } from "./daemon-archive-cases";
-import { type Client, NONE_RUNNING, cleanups, client, daemon, itemOf, listsRead, silent, storedWorkItemsWorld, watchedGit } from "./daemon-run";
+import { type Client, NONE_RUNNING, cleanups, client, daemon, itemOf, listsRead, silent, storedWorkItemsWorld, watchedGit, withDirectory } from "./daemon-run";
 import { commitFile, git } from "./repositories";
 import { world } from "./worlds";
 
@@ -60,6 +60,23 @@ describe("the commits past the merge in the lists", () => {
     expect(readFileSync(storeFile(copy.runDir), "utf8")).not.toContain("sinceMerge");
     await d.close();
     expect(await readNow((await started(copy)).c)).toMatchObject({ sinceMerge: { commits: 2 } });
+  });
+
+  it("leave out the commits of the records alone, also once the branch holds the records' directory no more (S10)", async () => {
+    const copy = await made.copy(cleanups);
+    const directory = withDirectory(copy);
+    git(copy.worktree, "add", directory);
+    git(copy.worktree, "commit", "--quiet", "-m", "chore: record the person's reversal");
+    const { c } = await started(copy);
+    expect(await readNow(c)).not.toHaveProperty("sinceMerge");
+    commitFile(copy.worktree, "two.txt");
+    expect(await readNow(c)).toMatchObject({ sinceMerge: { commits: 1 } });
+    // A settle takes the directory off the base, and the branch with it.
+    git(copy.worktree, "rm", "-r", "--quiet", directory);
+    git(copy.worktree, "commit", "--quiet", "-m", "chore: settle");
+    expect(await readNow(c)).toMatchObject({ sinceMerge: { commits: 1 } });
+    // The next pass reads the head that stayed, whose facts hold no directory now.
+    expect(await readNow(c)).toMatchObject({ sinceMerge: { commits: 1 } });
   });
 
   it("are read once the store holds the merge, though the head stayed, and then cost no process of git until something moves", async () => {

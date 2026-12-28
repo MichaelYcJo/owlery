@@ -241,7 +241,9 @@ describe("the daemon's reading of it", () => {
     const first = await read.read(held, ask, null);
     expect(read.of(item, first)).toEqual({ commits: 1 });
     expect(await traced(async () => expect(await read.read(held, ask, first)).toBe(first))).toEqual([]);
-    expect(await read.read(held, { ...ask, directory: null }, first)).not.toBe(first);
+    // A directory found no more is still the records' own; another one is read by.
+    expect(await read.read(held, { ...ask, directory: null }, first)).toBe(first);
+    expect(read.of(item, await read.read(held, { ...ask, directory: "src" }, first))).toBeNull();
     expect(await read.read(held, { ...ask, base: baseCommit }, first)).not.toBe(first);
     code(worktree, "three");
     const second = await read.read(held, await at(), first);
@@ -274,7 +276,7 @@ describe("the daemon's reading of it", () => {
     expect(await read.read(held, failing, kept)).toBe(kept);
     expect(await read.read(held, failing, kept)).toBe(kept);
     expect(said.mock.calls).toEqual([[expect.stringMatching(/^the commits since the merge of work item 1 were not read: /u)]]);
-    await read.read(held, { ...ask, directory: null }, kept);
+    await read.read(held, { ...ask, directory: "src" }, kept);
     await read.read(held, failing, kept);
     expect(said).toHaveBeenCalledTimes(2);
     // A work item the daemon let go of holds no word of an earlier failure.
