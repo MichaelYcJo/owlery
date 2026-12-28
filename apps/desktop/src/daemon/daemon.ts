@@ -6,6 +6,7 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type CommitBounds, setGitLimit } from "./bounded-git";
+import { Turns } from "./acts";
 import type { BranchOwed } from "./branch-making";
 import { ChangeQueue } from "./change-queue";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
@@ -187,7 +188,7 @@ export class Daemon {
   // How far each work item's branch was last read to be from its base branch, by the work item's id: the commits it holds that the base does not, and the commits the base holds that it does not.
   private readonly aheadCounts = new Map<number, { ahead: number; behind: number } | null>();
   // The last act that was asked for in each worktree, by the worktree: the worktree's turn. What takes it is every act of the chain's own turn, its commits and its merge of the base among them (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), and its declaration of the routing; a chain's start, for its checks; the commits of a person's words, of a change of the route, of a build's start without work it waits for and of a renamed branch's routing; a person's stop of a chain that waits; a send of line comments; a carry in a work item's worktree; the person's acts of the Changes tab and saves; a press that opens the pull request; and the last look before a merge of the work item's pull request with that merge, the watch's or a person's press of "Merge", which takes the turn only where it is free (`merge-ask.ts`). An act begins once every one before it has ended, so two commits of one worktree never run git at once, an act after a start reads its chain as running, and a start after a press or a merge makes its checks once that has ended. What holds this turn asks for no turn of a base's merges (`merge-turns.ts`), since a start waits for this turn while it holds a base's.
-  private readonly wordCommits = new Map<string, Promise<void>>();
+  private readonly wordCommits = new Turns();
   // The last word of a person that was taken for each worktree, by the worktree: it ends once git has said where the worktree stands and the word is written or refused, after every one before it, so the words of one worktree are written in the order they came.
   private readonly words = new Map<string, Promise<void>>();
   // Fired once the daemon's close has waited for the commits and each repository's change under way: every commit the daemon makes, every making of a worktree, and the making, the rename and the removal of a work item's branch take it, so one still running is ended, and one whose turn comes later starts nothing.
@@ -264,6 +265,7 @@ export class Daemon {
       turnWaits: this.turnWaits,
       isClosed: () => this.closed,
       queueChange: this.changes.queue,
+      changesUnderWay: () => this.changes.underWay(),
       changeFirst: (step) => this.changes.first(step),
       commitBounds: () => this.commitBounds(),
     };

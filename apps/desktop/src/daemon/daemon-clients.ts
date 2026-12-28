@@ -16,6 +16,8 @@ import type { Repository } from "../shared/protocol-repository";
 import type { HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { RoleAdapter } from "./adapters/adapter";
+import type { Acts } from "./acts";
+import { gitLimitMs } from "./bounded-git";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { BudgetsSubject } from "./daemon-budgets";
 import type { DraftsSubject } from "./daemon-drafts";
@@ -106,6 +108,8 @@ export interface ClientsUses {
   pullRequest: Pick<PullRequestSubject, "scheduleWatch" | "waits">;
   /** The hold of a build on the work it is built after, which a hello, a `readLists` and the stay's last read have read again. */
   prerequisites: Pick<PrerequisitesSubject, "look" | "readAll" | "waits">;
+  /** The acts under way, which each message a client sends and each the daemon answers one with is told to. */
+  acts: Acts;
   resume: Pick<ResumeSubject, "offerOf">;
   drafts: Pick<DraftsSubject, "look">;
   failingCases: Pick<FailingCasesSubject, "look">;
@@ -119,6 +123,16 @@ export interface ClientsUses {
   releaseClose: Pick<ReleaseCloseSubject, "storeChanged">;
   /** What happens while no window is connected, which reads each lists built here before a client is sent them. */
   notices: Pick<NoticesSubject, "take" | "begins" | "forWindow" | "handOnNow">;
+}
+
+/** Waits until `what` has settled, however it did, or `ms` have passed, and gives whether it settled within them. */
+async function within(what: Promise<unknown> | undefined, ms: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const passed = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), ms).unref()));
+  const settled = (): boolean => true;
+  const first = await Promise.race([(what ?? Promise.resolve()).then(settled, settled), passed]);
+  clearTimeout(timer);
+  return first;
 }
 
 export class ClientsSubject {
@@ -164,6 +178,7 @@ export class ClientsSubject {
   private readonly reads: ClientsUses["reads"];
   private readonly pullRequest: ClientsUses["pullRequest"];
   private readonly prerequisites: ClientsUses["prerequisites"];
+  private readonly acts: ClientsUses["acts"];
   private readonly resume: ClientsUses["resume"];
   private readonly drafts: ClientsUses["drafts"];
   private readonly failingCases: ClientsUses["failingCases"];
@@ -198,6 +213,7 @@ export class ClientsSubject {
     this.reads = uses.reads;
     this.pullRequest = uses.pullRequest;
     this.prerequisites = uses.prerequisites;
+    this.acts = uses.acts;
     this.resume = uses.resume;
     this.drafts = uses.drafts;
     this.failingCases = uses.failingCases;
@@ -246,15 +262,17 @@ export class ClientsSubject {
         this.clients.set(socket, new Set());
         this.greeting.add(socket);
         this.checkIdle();
+        // Read before the reads this hello begins, which would be under way themselves.
+        const changing = this.acts.changing() !== undefined;
         const { commits, pullRequests } = this.readOutside();
         // The first of these to end after the daemon's start ends its first whole read, so what it finds then is told by none.
         const begins = (): void => this.notices.begins();
         void Promise.all([commits, pullRequests]).then(begins, begins);
-        void this.greet(socket, early, commits, message.window !== false);
+        void this.greet(socket, early, commits, message.window !== false, changing);
         return;
       }
       if (this.greeting.has(socket)) early.push(message);
-      else dispatch(this.handlers, socket, message, (socket, message) => this.send(socket, message));
+      else this.handled(socket, message);
     });
     socket.on("close", () => {
       clearTimeout(helloTimer);
@@ -264,6 +282,12 @@ export class ClientsSubject {
       this.checkIdle();
     });
     socket.on("error", () => socket.terminate());
+  }
+
+  /** Hands a client's message to its handler (`daemon-handlers.ts#dispatch`), and first to the acts, which hold a person's press until it is answered. */
+  private handled(socket: WebSocket, message: ClientMessage): void {
+    this.acts.pressed(socket, message);
+    dispatch(this.handlers, socket, message, (socket, message) => this.send(socket, message));
   }
 
   /**
@@ -311,9 +335,10 @@ export class ClientsSubject {
    * What the client sent meanwhile is handled after its `ready`. A client
    * that is a window (`isWindow`) is handed there what happened while none
    * was connected and was not told yet, and raises the notifications from
-   * then on.
+   * then on. `changing` is whether a change was under way at the hello, which
+   * the app reads before it replaces the daemon.
    */
-  private async greet(socket: WebSocket, early: ClientMessage[], commits: Promise<void>, isWindow: boolean): Promise<void> {
+  private async greet(socket: WebSocket, early: ClientMessage[], commits: Promise<void>, isWindow: boolean, changing: boolean): Promise<void> {
     let waitTimer: NodeJS.Timeout | undefined;
     const waited = new Promise<void>((resolve) => {
       waitTimer = setTimeout(resolve, this.options.readyWaitMs ?? 500);
@@ -329,8 +354,8 @@ export class ClientsSubject {
     this.heldTold.toOne(lists.workItems);
     const untold = isWindow ? this.notices.forWindow() : {};
     if (isWindow) this.windows.add(socket);
-    this.send(socket, { type: "ready", ...lists, ...untold, paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), budgets: this.budgets.budgetsNow(), answersUnknown: true });
-    for (const message of early) dispatch(this.handlers, socket, message, (socket, message) => this.send(socket, message));
+    this.send(socket, { type: "ready", ...lists, ...untold, paneKinds: [...this.options.paneKinds], headless: this.headlessList(), lastLook: this.lastLook.get(), ...(this.options.holdAwake ? { keepAwake: this.machine.keepAwakeNow() } : {}), agentNotice: this.agentNotice, ...(this.storeNotice === null ? {} : { storeNotice: this.storeNotice }), ...this.releases.notice(), ...this.accountsSubject.accountsMessage(), ...(machine ? { machine } : {}), stageModels: this.route.stageModelsNow(), budgets: this.budgets.budgetsNow(), answersUnknown: true, ...(changing ? { changing } : {}) });
+    for (const message of early) this.handled(socket, message);
   }
 
   /**
@@ -480,8 +505,10 @@ export class ClientsSubject {
     this.broadcast({ type: "agentNotice", notice });
   }
 
+  /** Sends one client a message, and tells the acts of it: the answer to a press ends it, also where the client left meanwhile. */
   send(socket: WebSocket, message: ServerMessage): void {
     socket.send(JSON.stringify(message));
+    this.acts.answered(socket, message);
   }
 
   broadcast(message: ServerMessage): void {
@@ -501,9 +528,14 @@ export class ClientsSubject {
     return this.clients.size > 0 || [...this.sessions.values()].some((s) => s.info.alive) || [...this.headless.values()].some((s) => s.info.state === "working" || s.info.state === "queued") || this.chains.size > 0 || this.store.workItems().some(({ item }) => item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage");
   }
 
-  /** The waits that keep the daemon for a time while it is not at work, each said by the subject that owns it, from what it last read. */
-  private waits(): Wait[] {
+  /** The waits for what goes on elsewhere, each said by the subject that owns it, from what it last read. */
+  private waitsElsewhere(): Wait[] {
     return [...this.pullRequest.waits.waits(), ...this.prerequisites.waits()];
+  }
+
+  /** The waits that keep the daemon for a time while it is not at work: those for what goes on elsewhere, and an act under way (`acts.ts`). */
+  private waits(): Wait[] {
+    return [...this.waitsElsewhere(), ...((this.acts.changing() ?? this.acts.reading()) === undefined ? [] : [{ is: "act" as const }])];
   }
 
   /**
@@ -522,24 +554,24 @@ export class ClientsSubject {
   /** Begins the idle wait, in place of the one that runs, and has `idled` decide at its end. */
   private arrangeExit(): void {
     clearTimeout(this.idleTimer);
-    this.waited = this.waits().length > 0;
+    this.waited = this.waitsElsewhere().length > 0;
     const timer = setTimeout(() => void this.idled(timer), this.options.idleExitMs ?? 60_000);
     this.idleTimer = timer;
   }
 
-  /** Begins the idle wait anew once the last wait has ended, so the daemon ends an idle wait after it. Each send of the lists asks this. A wait whose end changed nothing the lists carry, as a read that finds no check for a head just sent, is found gone at the end of the idle wait that runs. */
+  /** Begins the idle wait anew once the last wait for what goes on elsewhere has ended, so the daemon ends an idle wait after it. Each send of the lists asks this. A wait whose end changed nothing the lists carry, as a read that finds no check for a head just sent, is found gone at the end of the idle wait that runs. */
   private waitsChanged(): void {
     if (this.idleTimer === undefined || this.closed) return;
-    const waits = this.waits().length > 0;
+    const waits = this.waitsElsewhere().length > 0;
     if (this.waited && !waits) this.arrangeExit();
     this.waited = waits;
   }
 
   /**
    * What an idle wait that has passed gives (`stay.ts#stayOwes`): another one
-   * while a wait stands; once waits alone have kept the daemon for
-   * `STAY_LIMIT_MS`, the last read of each, the pull requests first, since what
-   * a build waits for can be one of them; and otherwise the daemon's exit.
+   * while a wait stands, or the end of the acts where they alone stand
+   * (`actsEnd`); once waits alone have kept the daemon for
+   * `STAY_LIMIT_MS`, the last read of each (`readsLast`); and otherwise the daemon's exit.
    * What happened with no window and was not told yet is handed on before
    * the exit, which waits for the program that shows it. A client that says
    * hello, and whatever else begins the idle wait anew, takes the timer from
@@ -549,10 +581,9 @@ export class ClientsSubject {
   private async idled(timer: NodeJS.Timeout, readAgain = false): Promise<void> {
     if (this.busy()) return this.checkIdle();
     const owed = stayOwes({ waits: this.waits(), since: this.workedAt, now: this.now(), readAgain });
-    if (owed === "stays") return this.arrangeExit();
+    if (owed === "stays") return this.waitsElsewhere().length > 0 ? this.arrangeExit() : this.actsEnd(timer);
     if (owed === "reads") {
-      await this.readPullRequestsNow();
-      await this.prerequisites.readAll().catch(() => undefined);
+      await this.readsLast();
       return this.idleTimer === timer && !this.closed ? this.idled(timer, true) : undefined;
     }
     const shown = this.notices.handOnNow();
@@ -565,6 +596,26 @@ export class ClientsSubject {
     }
     this.idleTimer = undefined;
     this.options.onIdle?.(owed.ends);
+  }
+
+  /**
+   * Waits for the acts under way, which alone keep the daemon, and decides
+   * again. A change that ended begins a whole idle wait, since what follows
+   * from it can begin a moment later. A read alone does not: the watch reads
+   * again and again, and an idle wait after each of its turns could meet the
+   * next one for as long as the limit. Where neither has ended within an idle
+   * wait, `idled` reads the limit again.
+   */
+  private async actsEnd(timer: NodeJS.Timeout): Promise<void> {
+    const changing = this.acts.changing();
+    const ended = await within(changing ?? this.acts.reading(), this.options.idleExitMs ?? 60_000);
+    if (this.idleTimer !== timer || this.closed) return;
+    return ended && changing !== undefined ? this.arrangeExit() : this.idled(timer);
+  }
+
+  /** The last read of each wait at the limit: the pull requests first, since what a build waits for can be one of them, and then the builds. It waits no longer than one git of the daemon's may run: a build is read behind the changes of its repository, and one that never ends would otherwise keep the daemon for good. */
+  private async readsLast(): Promise<void> {
+    await within(this.readPullRequestsNow().then(() => this.prerequisites.readAll()), gitLimitMs());
   }
 
   /** The clock of the daemon's options. */

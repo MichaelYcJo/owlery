@@ -6,11 +6,8 @@
 // it, from what that subject last read. Nothing of the stay is stored: a
 // daemon that starts counts its own.
 
-/** A wait that keeps a daemon that is not at work: a followed pull request whose checks run, or whose head Owlery sent with no read of the watch answered since (`checks`), or a build that waits for the work it is built after (`build`), each with its work item's id. */
-export interface Wait {
-  is: "checks" | "build";
-  workItemId: number;
-}
+/** A wait that keeps a daemon that is not at work: a followed pull request whose checks run, or whose head Owlery sent with no read of the watch answered since (`checks`), or a build that waits for the work it is built after (`build`), each with its work item's id; or an act under way (`act`, `acts.ts`), once however many are. */
+export type Wait = { is: "checks" | "build"; workItemId: number } | { is: "act" };
 
 /** How long waits alone keep the daemon, in milliseconds, from the moment it was last at work: six hours, the tree's own bound on checks that do not end (`base-bring-up.ts#CHECKS_LIMIT_MS`), and as long as GitHub lets a job of a runner it hosts run. */
 export const STAY_LIMIT_MS = 6 * 60 * 60_000;

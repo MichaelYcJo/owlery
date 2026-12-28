@@ -9,6 +9,7 @@
 // `DaemonParts`, and its construction into its group's builder
 // (docs/architecture.md *Overall layout*).
 import type { WebSocket } from "ws";
+import type { Turns } from "./acts";
 import type { CommitBounds } from "./bounded-git";
 import type { BranchOwed } from "./branch-making";
 import type { QueueChange } from "./change-queue";
@@ -239,7 +240,7 @@ export interface Wiring {
   readonly sources: SourceReads;
   readonly commitCounts: Map<number, number | null>;
   readonly aheadCounts: Map<number, { ahead: number; behind: number } | null>;
-  readonly wordCommits: Map<string, Promise<void>>;
+  readonly wordCommits: Turns;
   readonly words: Map<string, Promise<void>>;
   readonly ending: AbortController;
   readonly routeTries: Map<number, WordTries>;
@@ -260,6 +261,8 @@ export interface Wiring {
   readonly isClosed: () => boolean;
   /** Queues a change of a folder or a branch in the order of its repository's changes (`change-queue.ts#ChangeQueue.queue`). */
   readonly queueChange: QueueChange;
+  /** What settles once every change queued so far has ended, or nothing where each has (`change-queue.ts#ChangeQueue.underWay`). */
+  readonly changesUnderWay: () => Promise<void> | undefined;
   /** Runs a step before every change queued after it (`change-queue.ts#ChangeQueue.first`). */
   readonly changeFirst: (step: () => Promise<void>) => Promise<void>;
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */

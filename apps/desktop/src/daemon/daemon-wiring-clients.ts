@@ -2,6 +2,7 @@
 // happens while no window is connected, then the clients' connection. The root
 // (`daemon.ts#Daemon`) calls it after every other builder, since the table and
 // the connection take most parts as values.
+import { Acts } from "./acts";
 import type { Wiring } from "./daemon-parts";
 import { handlerTable } from "./daemon-handlers";
 import { ClientsSubject } from "./daemon-clients";
@@ -41,6 +42,7 @@ export function wireClients(root: Wiring): void {
     reads: parts.reads,
     pullRequest: parts.pullRequest,
     prerequisites: parts.prerequisites,
+    acts: new Acts({ changes: root.changesUnderWay, worktrees: () => root.wordCommits.underWay(), numberWords: () => parts.releaseNumber?.wording(), watch: () => parts.pullRequest.watching, releaseCloses: () => parts.releaseClose.underWay() }),
     resume: parts.resume,
     drafts: parts.drafts,
     failingCases: parts.failingCases,
