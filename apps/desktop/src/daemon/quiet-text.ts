@@ -356,6 +356,8 @@ function unreadIn(tags: Reading["tags"], end: number): Reading["doubts"] {
 export function placesOf(text: string): Uint8Array {
   const reading: Reading = { defines: text.includes("]:"), places: new Uint8Array(text.length + 1), doubts: [], tags: [] };
   const { places, doubts, tags } = reading;
+  // Where a comment or a tag begins that takes in the blocks below its own, or the text's end.
+  let unended = text.length;
   const starts = [0, ...[...text.matchAll(/\r\n|\r|\n/gu)].map((end) => end.index + end[0].length)];
   // Blanks behind the last mark open nothing.
   if (starts.some((start, line) => containerOf(text.slice(start, starts[line + 1])).trimEnd().length > MARKS)) scan(text, 0, reading, false);
@@ -395,6 +397,7 @@ export function placesOf(text: string): Uint8Array {
           if (!tag.endsWith(">")) {
             // What the renderer makes of the blocks below decides where it ends, so nothing below it is certain.
             doubts.push({ from: start, to: text.length });
+            unended = Math.min(unended, start);
             break;
           }
           if (tag.startsWith("<!--")) doubts.push({ from: start, to: end });
@@ -420,6 +423,8 @@ export function placesOf(text: string): Uint8Array {
   for (const [index, turn] of turns.entries()) {
     depth += turn;
     if (depth > 0 && places[index] === PROSE) places[index] = UNSURE;
+    // A quote of a tag below it may be the one that ends it.
+    if (index >= unended && places[index] === TARGET) places[index] = UNSURE_TARGET;
   }
   return places;
 }

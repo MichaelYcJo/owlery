@@ -94,6 +94,10 @@ const LIVE: readonly (readonly [why: string, text: string])[] = [
   ["a target of brackets that hold a link already", "[a [b](https://example.com) c](#12)"],
   ["a definition that stands inside a paragraph", "a\n[b]: #12"],
   ["an image's words that a footnote's note ends", "a[^1] ![b\n[^1]: #12](x)"],
+  ["a tag below one whose quote never closes", `<div>\n<img alt="a>\n</div>\n\n<b title='">#12'>`],
+  ["a word behind a letter that only looks like one of a tag", 'a <\u017fx title="#12"> b'],
+  ["a word behind a blank that parts no tag's name", 'a <b\u00a0title="#12"> b\n\n<div>\n<img\u00a0title=">@octocat">\n</div>'],
+  ["a mention behind a letter that is none of ASCII", "\u017f@octocat"],
   ["what stands behind `<!` and a small letter, which is no declaration", "<!x closes #12 @octocat>"],
   ["a line behind more marks than are read", `${"> ".repeat(60)}\`#12\``],
 ];
@@ -132,6 +136,10 @@ describe("a role's text on its way to GitHub", () => {
   ])("parts the `^` too in brackets that open with one, %s, so that a person reads what stands in them", (_, text, sent) => {
     expect(quietText(text)).toBe(sent.replaceAll("%", M));
     expect(read(quietText(text))).toBe(read(text));
+  });
+
+  it("reads a tag with no end in one pass, however long it is", () => {
+    for (const text of ["<a:".repeat(20_000), `<a ${"b".repeat(20_000)}`]) expect(quietText(`<div>\n${text}`)).toBe(`<div>\n${text}`);
   });
 
   it("gives its own result back", () => {
