@@ -481,7 +481,7 @@ describe("the daemon's close of a release", () => {
   it("waits no more for a work item whose pull request a person opened and merged on GitHub by hand, though nothing says that its branch was pushed, once the look finds that merge (#2013, S28)", async () => {
     const w = await closing([releaseOf(1, "0.8.0", "person")], { unseen: true });
     const waits = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Waits for the work to merge: ") === true);
-    expect(waits.close?.says).toBe("Waits for the work to merge: `feat/work-0.8.0` holds no pull request.");
+    expect(waits.close?.says).toBe("Waits for the work to merge: a work item with no issue (feat/work-0.8.0) holds no pull request.");
     w.gh.set("newest-merged", w.newestMerged);
     // The merge the look stores has the close read at once, with no timed read between, and the work item's directory is then what it waits for.
     await w.release("0.8.0", (release) => release.close?.says?.startsWith("Waits for the settle of the release: agentory/threads/1-work stands on `release/v0.8.0`") === true);
