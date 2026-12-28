@@ -8,7 +8,10 @@
 // GitHub lists the checks a push starts some seconds after it, and a job that
 // needs another once that one has ended, so what such a read found can be
 // short of the next check, and one more read says whether it was. It lives in
-// memory alone: a daemon's start reads each followed pull request at once.
+// memory alone: a daemon's start reads each followed pull request at once. A
+// head the person pushed is told to none of this, so the daemon reads each
+// followed pull request once more before it ends by itself
+// (`daemon-clients.ts#ClientsSubject.idled`).
 import type { PullRequest } from "../shared/protocol-github";
 import type { Wait } from "./stay";
 
@@ -28,11 +31,6 @@ export class WatchWaits {
 
   /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store holds them when it is asked. */
   constructor(private readonly followed: () => readonly { item: { id: number; pullRequest: Read | null } }[]) {}
-
-  /** Whether the watch follows a pull request, each of which the daemon reads once more before it ends by itself: a head pushed since the last read, by the person's push in Owlery or outside it, has checks that no read found (`daemon-clients.ts#ClientsSubject.idled`). */
-  follows(): boolean {
-    return this.followed().length > 0;
-  }
 
   /** The chain's stage or the press that opens a pull request sent the work item's head to its pull request, which is stored. */
   sent(workItemId: number): void {
