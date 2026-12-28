@@ -357,9 +357,9 @@ async function openClicked(): Promise<void> {
  * (./view/notice-opens, `noticeOpens`): a work item's view, where its
  * questions are answered and its chain is started again, the question
  * screen at a request, or the dialog "Open a release" of a release's
- * repository. Where the click opens none, the screen in front
- * stays. The "New work item" form stays open over it, and so does any other
- * dialog that is open, over which the dialog of a release does not open.
+ * repository. Where the click opens none, the screen in front stays. The "New
+ * work item" form stays open over it, and so does any other dialog that is
+ * open, over which the dialog of a release does not open.
  */
 function openNotice(opens: string): void {
   const shown = noticeOpens(opens, held);
