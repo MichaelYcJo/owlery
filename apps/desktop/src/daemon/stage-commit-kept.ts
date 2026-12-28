@@ -62,7 +62,7 @@ export interface KeptCommit {
   paths: string[];
   /** The plan, one of `texts`, whose Status cell of a build's phase names the head the commit is made on, or null. */
   cell: { path: string; phase: number } | null;
-  /** The blocks the commit adds to the record of decisions. `ended` is set on one that the person or a ruling ended in the record while the commit was kept (`cut-stage-files.ts#CutStageFilesSubject.keptOf`): the chain's next run commits it as any other, and it is told to the person no more, whatever becomes of that record. */
+  /** The blocks the commit adds to the record of decisions. `ended` is set on one that the person or a ruling ended in the record while the commit was kept (`cut-stage-files.ts#CutStageFilesSubject.keptOf`): the chain's next run commits it as any other, and once the work merged it is told to the person no more, whatever becomes of that record. */
   blocks: (AddedBlock & { ended?: true })[];
   /** The reversals the commit marks `applied`. */
   applied: AppliedReversal[];
