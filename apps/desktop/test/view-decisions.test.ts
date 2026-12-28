@@ -92,6 +92,8 @@ describe("the decisions made without asking", () => {
     const says = (steps: LeftStep[], settles = true): string => takenAfterMergeSays({ ...merged, steps }, 1, settles);
     expect(says([asked])).toBe("No settle reads a mark made here. Where the question still keeps a directory, answer it in \"Settle the records…\" of the repository's menu: an answer there marks this step taken too, where the worktree still stands on its branch with no merge or rebase under way.");
     expect([says([{ ...asked, state: "taken" }]), says([{ ...asked, by: "crafter" }]), says([asked], false), takenAfterMergeSays({ ...LOGIN, steps: [asked] }, 1, true)]).toEqual(["", "", "", ""]);
+    // No settle asks the question of an inspector, so the view names none.
+    expect(says([{ ...asked, grounds: "On the inspector's question of run 1: the inspector asked it." }])).toBe("");
     expect(decisionMark({ ...merged, steps: [asked] }, null)?.text).toBe("1 step for you");
   });
 

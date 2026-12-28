@@ -9,7 +9,8 @@
 // failed stage left for the person, asked or changed on the machine the same way
 // (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). Once the work
 // merged, no run of the chain finishes it, and it is kept until a commit of
-// the branch holds its blocks
+// the branch holds its blocks,
+// and a step over the question an inspector asked in the text it holds
 // (`cut-stage-files.ts#CutStageFilesSubject.afterMerge`). This module holds the
 // file's form, its write, its read and its removal, and reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -42,6 +43,8 @@ export interface KeptText {
   path: string;
   before: string | null;
   after: string | null;
+  /** Set on an inspection whose question of an `undecided` verdict ended while the commit was kept, as `ended` of a block. */
+  ended?: true;
 }
 
 /** What follows the commit: the sentence the stage fails or the chain stops with, or null. `asks` is null: the questions the stage asked are blocks of the commit. */

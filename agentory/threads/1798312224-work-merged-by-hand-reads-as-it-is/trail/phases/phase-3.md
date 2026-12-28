@@ -34,7 +34,25 @@
 |---|---|---|
 | A step is shown | the record as read, the kept commit, whether the work merged, is archived, has its worktree and has a running chain | the act after a merge and a person's word read the same four and the record again in the worktree's turn; a test compares the ids |
 | "Mark taken" | the step's id as shown | the record's text once the owed blocks are in it, by the same ids |
-| An answer or a carry at a settle | the question's id in the main checkout's record | the work item of that repository whose own directory bears the name, and the question of that id with the same text in its record |
+| An answer or a carry at a settle | the question's id in the main checkout's record | the work item of that repository whose own directory bears the name, and the question of that id in its record. The two texts are not compared: a record's ids only grow, and the main checkout's record is the work item's own as it merged |
+
+**Where each text of a stage stands, and whether a merge by hand keeps its question in sight.** Read from what `stage-commit.ts#commitRecords` and `daemon-chain-stage.ts#recordFailed` keep, over the kinds of `stage-commit-kept.ts#KEPT_KINDS`, after the inspection of the second pull request found the inspector's question in none of the blocks. "Kept" is the commit the daemon keeps while git or a hook refuses it.
+
+| The stage, and what it can leave to the person | Where it stands, committed or kept | After a merge by hand | What holds that |
+|---|---|---|---|
+| A build, a round, a fix pass, a pass on line comments, on a failed check or on a merge: a question | an `ask` block of `decisions.md`, kept in `blocks` | a step | `unruledQuestions`; `apps/desktop/test/daemon-unruled-questions.test.ts` (S17, S18) |
+| An inspection: the question of an `undecided` verdict | `inspection.md`, kept in `texts` and in no block | a step, by this fix. It was lost before | `chain/inspector-ruling.ts`; the same file (S30) |
+| An inspection past the ceiling of rulings that asks again | in no record: Owlery refuses the answer and the stage fails | as before a merge: the session's answer alone holds it. The questions before it went to the person as heavy decisions | `stage-records.ts#recordVerdict` |
+| An inspection: the reason of a `withheld` verdict | `inspection.md`, kept in `texts` | no question. *Cases left out* | none |
+| A frame: a row of `frame/questions.md` a person answers, of a work item handed over from an issue | a `question` block of the batch, kept in `blocks` | the question it was, which the person still answers in the view | `unruled-questions.ts` leaves it; `apps/desktop/test/cut-stage-files.test.ts` |
+| A frame: the same row of a work item with no issue, and a row the work or a measurement answers | `frame/questions.md`, a file of the framer's session that `paths` names | as before a merge: nobody is asked, and the default is built | `stages-before-build.ts#recordFrame` |
+| A route judged by the orchestrator | `routing.md`, with its reasons as decisions | no question. A decision stays as it is, a heavy one on the line. Its commit is not kept: what is refused stands in the worktree's record | the record as read |
+| A round: a finding | the round's record, kept in `texts` | no question. One put off to the person is a step of the judgment that put it off. *Cases left out* | the kept blocks |
+| A weighing, a settlement or a ruling: a step, or a question carried to the person | a `step` or a heavy `decision` block. The commit is not kept, and what is refused stands in the worktree's record | the step and the decision stay. Where that record goes with the worktree, the question it ruled on has no ruling again and becomes a step | `stage-rulings.ts`, `chain/inspector-ruling.ts` |
+| Any stage: an action it leaves, a finding outside the work, a file it changed on the machine | `step` and `decision` blocks, kept in `blocks` | the same step and decision | S17 |
+| A stage that failed | the same blocks, kept, but where it ended at the usage limit: then in the worktree's record alone | the same as each kind above, from the record or what is kept | `daemon-chain-stage.ts#recordFailed` |
+| A kept commit that does not read | nowhere | a heavy decision that says so | S22 |
+| The gate and the pull request's stage | they run no session | no question | none |
 
 **For #2037, which holds a record against a session's own writing.** Read in its branch at `29cc4e800`; no program ran over the two together.
 

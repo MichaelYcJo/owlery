@@ -24,9 +24,10 @@ import type { Held } from "../src/daemon/repositories";
 import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { keepsStood, standsBefore } from "../src/daemon/planted-gitlinks-kept";
 import { RUN_HEAVY, readRunFiles } from "../src/daemon/run-files";
-import { type KeptReads, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
+import { dropRunFiles, type KeptReads, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
 import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
+import { withUnruledSteps } from "../src/daemon/unruled-questions";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
 import { DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -345,6 +346,26 @@ describe("telling what a cut stage left (#2031)", () => {
     // Before the merge the chain's next start makes the commit, so it stays.
     writeKept(on.runDir, 1, keptOf(on.from, withDecision("", { kind: "chosen", decided: "D.", grounds: "B." })));
     expect([await on.merge(), readKept(on.runDir, 1).is]).toEqual([expect.stringContaining("Owlery recorded"), "kept"]);
+  });
+
+  it("keeps the commit of an inspection after the merge until the head's record holds the step over the question it asks, or nothing of it is owed, and names no failed stage where that step is all (#2013)", async () => {
+    const on = await cut();
+    const verdict = (says: string): string => `# Inspection: ${NAME}\n\n\`\`\`aicd\ntarget: ${"a".repeat(40)} against main\nVerdict: ${says}\n\`\`\`\n`;
+    const keeps = (says: string): void => writeKept(on.runDir, 1, { ...keptOf(on.from, ""), texts: [{ path: `${DIRECTORY}/inspection.md`, before: null, after: verdict(says) }] });
+    keeps("undecided question: Which?");
+    dropRunFiles(on.runDir, 1);
+    const asked = on.subject.askedOf(on.held.item)!;
+    expect([asked.run, asked.question, on.subject.owes(on.held.item)]).toEqual([1, "Which?", false]);
+    const steps = (text: string): string => withUnruledSteps(text, { merged: true, marks: true }, asked);
+    const hook = join(on.repo, ".git", "hooks", "commit-msg");
+    standIn(hook, 'echo "the hook refuses" >&2; exit 1');
+    expect([(await on.merged(steps))?.is, readKept(on.runDir, 1).is]).toEqual(["told", "kept"]);
+    expect([await on.merged(steps), readKept(on.runDir, 1).is]).toEqual([{ is: "nothing" }, "kept"]);
+    rmSync(hook);
+    rmSync(join(on.repo, DECISIONS));
+    expect([await on.merged(steps), on.commits().at(-1), readKept(on.runDir, 1).is]).toEqual([{ is: "told", refused: null }, [UNRULED_SUBJECT, [DECISIONS]], "none"]);
+    keeps("withheld reason: It does not.");
+    expect([on.subject.askedOf(on.held.item), await on.merged(), readKept(on.runDir, 1).is]).toEqual([null, { is: "nothing" }, "none"]);
   });
 
   it("owes no more of a kept commit what ended in the record, whatever becomes of that record, and what did not end as before, and leaves the commit whole for the chain (#2013)", async () => {

@@ -19,7 +19,7 @@ export function wireWord(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     // The archive stands before the first record is read: its read of the stores at the daemon's start has the archived work items' records read.
     storedRecord: (workItemId) => parts.archive.storedRecordOf(workItemId),
-    unruled: { shown: (held, record, text) => parts.unruled.shown(held, record, text), shownWithoutFiles: (held) => parts.unruled.shownWithoutFiles(held) },
+    unruled: { shown: (held, record, files, undecided) => parts.unruled.shown(held, record, files, undecided), shownWithoutFiles: (held) => parts.unruled.shownWithoutFiles(held) },
   });
   parts.route = new RouteSubject(options, {
     store: parts.store,

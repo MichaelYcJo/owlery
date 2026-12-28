@@ -338,7 +338,7 @@ export class RecordSubject {
   private take(id: number, files: RecordFiles, issue: WorkItemIssue | null): boolean {
     const { record: read, routeUnread, recorded } = readRecords(files);
     const held = this.store.workItem(id);
-    const record = (held === undefined ? null : this.unruled.shown(held, read, () => files.text(RECORD_FILE))) ?? read;
+    const record = (held === undefined ? null : this.unruled.shown(held, read, files, recorded.verdict?.is === "undecided")) ?? read;
     const since = this.times.since(id, timedBlocks(record), (this.options.now ?? Date.now)());
     return this.keep(id, recordSent({ record, issue, routeUnread, recorded, since }));
   }

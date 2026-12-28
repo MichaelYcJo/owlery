@@ -41,7 +41,7 @@ A release's close that finds no merge says the same as before.
 
 ## A question nobody decided before the merge stays with you as a step
 
-- **Each question an agent asked that has no decision when the work merges becomes one step for you**, "Answer a question nothing ruled on: …", whoever merged it. The line counts it, "1 step for you", and the view lists it under "Steps for you" with the question's options and its default. "Mark taken" ends it.
+- **A question an agent asked while it built, reviewed or inspected the work, and that nobody decided before the merge, becomes one step for you**, "Answer a question nothing ruled on: …", whoever merged it. The line counts it, "1 step for you", and the view lists it under "Steps for you" with the question's options and its default, where it has them. "Mark taken" ends it.
 - **What Owlery could not commit of the last stage is kept too.** Where a hook had refused the commit of what a stage decided, asked or left to you, Owlery now adds that to the work item's record after the merge, with the steps, in one commit on the merged branch.
 - **You see the same step while the work item is archived or its worktree is gone, as long as its branch stands.** Owlery writes nothing then. It writes the step once a merged work item's worktree stands again. Where the work did not merge, the step goes once the worktree is back, and the next run decides the question.
 - **An answer you give in "Settle the records…" ends the step as well**, where the work item's worktree still stands on its branch with no merge or rebase under way.
@@ -50,7 +50,9 @@ A release's close that finds no merge says the same as before.
 
 - At the first start of this version, a work item that merged earlier and is not archived gets its step too, where its record holds such a question. So its branch can gain a commit.
 - Owlery writes the step only while its window is open.
+- The questions you are asked before the build, and one the work waits for you to answer, get no step. They stay questions in the view, where you answer them as before.
 - "Mark taken" does not answer the question for a settle, which reads the main checkout's record. The view says so.
+- "Settle the records…" does not ask you an inspector's question. You find it as the step of the work item alone, which a settle leaves in place.
 - Where you answered in a settle on another machine, or while the worktree could not take the answer, the step still stands. It says that this record holds no ruling and that your answer stands. You mark it taken.
 - An archived work item offers no "Mark taken". Restore it first.
 - Where you delete both the worktree and the branch after Owlery committed the step, the line keeps it only until Owlery's background part restarts, and then it goes, answered or not. Where you take Owlery's commit off the branch, as with `git reset --hard`, what a hook had refused goes with it. So answer the step first.

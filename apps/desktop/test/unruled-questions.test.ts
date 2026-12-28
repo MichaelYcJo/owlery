@@ -8,11 +8,13 @@
 // folder and a folder in a worktree's place, with the act and the write of a
 // word noted. The act itself is `cut-stage-files.test.ts`'s, and the way
 // through a daemon `daemon-unruled-questions.test.ts`'s.
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NOTHING_RECORDED } from "../src/daemon/chain-records";
+import { NOTHING_RECORDED, lastVerdict } from "../src/daemon/chain-records";
+import { rulingGrounds } from "../src/daemon/chain/inspector-ruling";
 import { routingText } from "../src/daemon/chain/routing";
 import { stageRulingGrounds, unruledQuestions } from "../src/daemon/chain/stage-rulings";
 import { CutStageFilesSubject, type CutStageFilesUses } from "../src/daemon/cut-stage-files";
@@ -27,6 +29,11 @@ import { removeFolder } from "./remove-folder";
 
 const ask = (asks: string, more: Partial<NewStageQuestion> = {}): NewStageQuestion => ({ asks, grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null, ...more });
 const ASKED = withStageQuestion("", ask("Which store holds the drafts?"));
+const DOT = "Does the greeting end with a full stop?";
+const DOT_STEP = `Answer a question nothing ruled on: ${DOT}`;
+/** An inspection with a run for each verdict given. */
+const inspection = (...verdicts: string[]): string => `# Inspection: d\n${verdicts.map((verdict, at) => `\n## Run ${String(at + 1)}\n\n\`\`\`aicd\ntarget: ${"a".repeat(40)} against main\nVerdict: ${verdict}\n\`\`\`\n`).join("")}`;
+const UNDECIDED = inspection(`undecided question: ${DOT}`);
 const MERGED = { merged: true, marks: true };
 const steps = (text: string) => readDecisionRecord(text).steps.map(({ id, does, state }) => [id, does, state]);
 const STEP = "Answer a question nothing ruled on: Which store holds the drafts?";
@@ -104,13 +111,14 @@ function on(item: { pullRequest?: { state: string } | null; archivedAt?: number 
   const uses: UnruledQuestionsUses = {
     store,
     branches,
-    cutFiles: { owes: (of) => cut.owes(of), keptOf: (of, text) => cut.keptOf(of, text), withKept: (of, text, keeps) => cut.withKept(of, text, keeps), withLost: (of, text) => cut.withLost(of, text), afterMerge: async (_held, also) => (state.tries.push(also(ASKED)), state.told instanceof Error ? Promise.reject(state.told) : (state.told as null)) },
+    cutFiles: { owes: (of) => cut.owes(of), keptOf: (of, text, inspected) => cut.keptOf(of, text, inspected), askedOf: (of) => cut.askedOf(of), withKept: (of, text, keeps) => cut.withKept(of, text, keeps), withLost: (of, text) => cut.withLost(of, text), afterMerge: async (_held, also) => (state.tries.push(also(ASKED)), state.told instanceof Error ? Promise.reject(state.told) : (state.told as null)) },
     word: { recordText: ({ item: { id } }) => state.texts.get(id) ?? null, personWrote: async (id, change) => (state.refuses ? Promise.reject(new Error("a rebase is under way")) : void state.words.push([id, change(state.texts.get(id) ?? "")])) },
     isClosed: () => state.closed,
     broadcastInbox: () => void (state.sent += 1),
   };
   const subject = new UnruledQuestionsSubject({ wordRetryMs: 1000 }, uses);
-  const shown = (text: string) => subject.shown(held, readDecisionRecord(text), () => text);
+  /** A read of the record `text` with the inspection beside it, as the daemon's record hands them over. */
+  const shown = (text: string, inspected: string | null = null) => subject.shown(held, readDecisionRecord(text), { text: (file) => (file === "inspection.md" ? inspected : text) }, inspected !== null && lastVerdict(inspected)?.is === "undecided");
   return { base, worktree, held, items, state, branches, subject, uses, shown };
 }
 const MERGE = { pullRequest: { state: "merged" } };
@@ -175,7 +183,63 @@ describe("what a read of a record shows of what it owes", () => {
     mkdirSync(join(w.base, "stage-commits"));
     writeFileSync(join(w.base, "stage-commits", "1.json"), "{");
     expect(w.shown("")?.decisions.map(({ decided }) => decided)).toEqual([expect.stringContaining("cannot read the commit it kept of the build of phase 1")]);
-    expect(w.subject.shown(w.held, { cannotRead: "it is a folder" }, () => null)).toBeNull();
+    expect(w.subject.shown(w.held, { cannotRead: "it is a folder" }, { text: () => null }, true)).toBeNull();
+  });
+});
+
+/** The kept commit of an inspection whose text is `after`, with the blocks of `text`. */
+const keptInspection = (after: string, text = ""): KeptCommit => ({ ...kept(text), texts: [{ path: "d/inspection.md", before: null, after }] });
+
+describe("the question of an inspector's undecided verdict", () => {
+  const does = (record: ReturnType<ReturnType<typeof on>["shown"]>): unknown => record?.steps.map((step) => [step.id, step.does, step.state]) ?? null;
+
+  it("is a step after those of the stages' questions, which names the run, says what decides it and what ends it, and no settle, from the inspection that stands or that a kept commit alone holds", () => {
+    const w = on(MERGE);
+    const stands = w.shown(ASKED, UNDECIDED);
+    expect(does(stands)).toEqual([[2, STEP, "left"], [3, DOT_STEP, "left"]]);
+    expect(stands?.steps[1]).toMatchObject({ by: "owlery", grounds: "On the inspector's question of run 1: the inspector asked it in place of a verdict in `inspection.md`, and this record holds no ruling on it.", how: "No inspection comes after it any more, since the work has merged. Where your answer asks for a change, give it an issue or a work item of its own. Where it was answered already, as in a pane, that answer stands. Then press \"Mark taken\"." });
+    expect(w.subject.owed(1, ASKED)).toBe(withStep(withUnruledSteps(ASKED, MERGED), stands!.steps[1]!));
+    w.subject.drop(1);
+    writeKept(w.base, 1, keptInspection(UNDECIDED));
+    expect([does(w.subject.shownWithoutFiles(w.held)), does(w.shown("", inspection("cleared")))]).toEqual([[[1, DOT_STEP, "left"]], [[1, DOT_STEP, "left"]]]);
+    const archived = on({ archivedAt: 9 });
+    expect(archived.shown("", UNDECIDED)?.steps[0]?.how).toBe("The chain has it decided at its next start, once the work item is out of the archive with its folder in place.");
+    expect(on().shown("", UNDECIDED)).toBeNull();
+  });
+
+  it("owes no step where its verdict is not the newest or reads otherwise, where the orchestrator ruled on it in that text, and once its step stands, and one of the same words in another run or another inspection does", () => {
+    const w = on(MERGE);
+    const again = inspection(`undecided question: ${DOT}`, `undecided question: ${DOT}`);
+    const blob = (text: string, hash: string): string => createHash(hash).update(`blob ${String(Buffer.byteLength(text))}\0${text}`).digest("hex").slice(0, 12);
+    const ruled = (text: string, run: number, hash = "sha1", by = "orchestrator"): string => withDecision("", { kind: "chosen", decided: "It does.", grounds: rulingGrounds({ run, blob: blob(text, hash) }, "The frame."), by });
+    const taken = withStepTaken(withUnruledSteps("", MERGED, { run: 1, question: DOT, blobs: [] }), 1);
+    const none: [string, string][] = [["", inspection(`undecided question: ${DOT}`, "cleared")], ["", inspection("withheld reason: It does not.")], ["", `${UNDECIDED}\n\`\`\`aicd\ntarget: none\nVerdict: cleared\n\`\`\`\n`], [ruled(UNDECIDED, 1), UNDECIDED], [ruled(UNDECIDED, 1, "sha256"), UNDECIDED], [taken, UNDECIDED]];
+    expect(none.map(([text, inspected]) => w.shown(text, inspected))).toEqual(none.map(() => null));
+    const owes: [string, string][] = [[ruled(UNDECIDED, 1, "sha1", "crafter"), UNDECIDED], [ruled(UNDECIDED, 1), again], [ruled(again, 1), UNDECIDED], [taken, again], [taken, inspection("undecided question: Another?")]];
+    expect(owes.map(([text, inspected]) => w.shown(text, inspected)?.steps.at(-1)?.state)).toEqual(owes.map(() => "left"));
+  });
+
+  it.each<[string, string, string]>([
+    ["the person took its step", withStepTaken(withUnruledSteps("", MERGED, { run: 1, question: DOT, blobs: [] }), 1), UNDECIDED],
+    ["a later run of the inspection gave its verdict", "", inspection(`undecided question: ${DOT}`, "cleared")],
+  ])("of a kept commit is shown no more once %s, whatever becomes of the files, and is as long as none did (S19)", (_what, record, inspected) => {
+    const w = on(MERGE);
+    writeKept(w.base, 1, keptInspection(UNDECIDED));
+    w.shown(withUnruledSteps("", MERGED, { run: 1, question: DOT, blobs: [] }), UNDECIDED);
+    w.subject.drop(1);
+    expect(does(w.subject.shownWithoutFiles(w.held))).toEqual([[1, DOT_STEP, "left"]]);
+    expect(w.shown(record, inspected)).toBeNull();
+    w.subject.drop(1);
+    expect(w.subject.shownWithoutFiles(w.held)).toBeNull();
+  });
+
+  it("is given to the act that writes it, and none where the inspection cannot be read", async () => {
+    const w = on(MERGE);
+    w.shown("", UNDECIDED);
+    await w.subject.tell(w.held);
+    expect(w.state.tries.map(steps)).toEqual([[[2, STEP, "left"], [3, DOT_STEP, "left"]]]);
+    const unread = w.subject.shown(w.held, readDecisionRecord(""), { text: (file) => { if (file === "inspection.md") throw new Error("it is a link"); return ""; } }, true);
+    expect(unread).toBeNull();
   });
 });
 

@@ -22,9 +22,17 @@ export const KEPT_OUTSIDE_OPENS = `${KEPT_OPENS}a finding outside this work: `;
 /** What the `does:` opens with of the step Owlery leaves over a question a stage asked that nothing ruled on before the work merged (`daemon/unruled-questions.ts`), which goes on with the question. */
 export const UNRULED_OPENS = "Answer a question nothing ruled on: ";
 
+/** What the `grounds:` line opens with, before the run's number, of a ruling on an inspector's question (`daemon/chain/inspector-ruling.ts`) and of the step Owlery leaves over one. */
+export const INSPECTOR_ASKED = "On the inspector's question of run ";
+
 /** Whether a step is that one, by `owlery`, left or taken. It holds no finding. */
 export function asksUnruled(step: Pick<LeftStep, "does" | "by">): boolean {
   return step.by === "owlery" && step.does.startsWith(UNRULED_OPENS);
+}
+
+/** Whether a step is that one over the question of an inspector's verdict, which stands in `inspection.md` and which no settle asks. */
+export function asksInspectors(step: Pick<LeftStep, "does" | "by" | "grounds">): boolean {
+  return asksUnruled(step) && step.grounds.startsWith(INSPECTOR_ASKED);
 }
 
 /** Whether a step files an issue: the step that files a round's follow-up issues, or one for a finding met outside the work item, left or taken. */

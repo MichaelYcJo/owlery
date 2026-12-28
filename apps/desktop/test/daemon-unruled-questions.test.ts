@@ -9,10 +9,10 @@
 // are real, and nothing reaches GitHub. What a step says and when the act is
 // tried is `unruled-questions.test.ts`'s, and what the act writes and commits
 // `cut-stage-files.test.ts`'s.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { UNRULED_SUBJECT } from "../src/daemon/chain/record-names";
+import { UNRULED_SUBJECT, VERDICT_SUBJECT } from "../src/daemon/chain/record-names";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type NewStageQuestion, addedBlocks, readDecisionRecord, withDecision, withStageQuestion, withStep } from "../src/daemon/decision-record-text";
@@ -21,10 +21,10 @@ import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { decisionMark, stepLines } from "../src/renderer/view/decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { MARKER } from "../src/shared/protocol-repository";
-import { askBlock, fixes } from "./chain-roles";
+import { askBlock, fixes, runSection } from "./chain-roles";
 import { PULL_REQUEST_URL, client as chainClient } from "./chain-run";
 import { DIRECTORY as CHAIN_DIRECTORY, head } from "./chain-work-item";
-import { CUTS, cutStages, readsKept } from "./cut-stages";
+import { CUTS, type Cut, cutStages, keptAt, nothingWritten, readsKept } from "./cut-stages";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
 import { DIRECTORY, newest, working } from "./daemon-record-cases";
 import { type Client, NONE_RUNNING, cleanups, itemOf } from "./daemon-run";
@@ -39,6 +39,10 @@ const STEP = `Answer a question nothing ruled on: ${ASKED}`;
 const PORT = "Which port?";
 const PORT_STEP = `Answer a question nothing ruled on: ${PORT}`;
 const ask = (asks: string): NewStageQuestion => ({ asks, grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null });
+const DOT = "Does the greeting end with a full stop?";
+const DOT_STEP = `Answer a question nothing ruled on: ${DOT}`;
+/** The inspection of a work item whose one verdict asks `DOT`. */
+const UNDECIDED = `# Inspection: work\n\n\`\`\`aicd\ntarget: ${"a".repeat(40)} against main\nVerdict: undecided question: ${DOT}\n\`\`\`\n`;
 const pull = (at: string, state: PullRequest["state"]): PullRequest => ({ number: 7, url: PULL_REQUEST_URL, state, head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false });
 
 /** Changes the one work item of a run folder whose daemon closed. */
@@ -50,7 +54,7 @@ function stores(runDir: string, fields: object): void {
 }
 
 describe("a question of a stage whose commit a hook refused, once a person merged by hand", () => {
-  const { upTo } = cutStages(cleanups, []);
+  const { upTo } = cutStages(cleanups, ["gated"]);
 
   it("stands in the record with the rest of what the stage left, and as one step the line counts and the view lists, which no later read and no later daemon writes again, and which Mark taken ends (S17, S19, S23)", async () => {
     const cut = CUTS["fix-pass"];
@@ -89,6 +93,89 @@ describe("a question of a stage whose commit a hook refused, once a person merge
     // The close waits for what still writes in the worktree.
     await next.d.close();
     expect([head(worktree), stepLines(next.c.workItem(1)!).map(({ taken }) => taken), decisionMark(next.c.workItem(1)!, null)?.text ?? ""]).toEqual([marked, [true], expect.not.stringContaining("step for you")]);
+  });
+});
+
+describe("the question of an inspector's undecided verdict, once a person merged by hand", () => {
+  const { upTo } = cutStages(cleanups, ["gated"]);
+  const cut: Cut = { is: "inspection", role: "inspector", world: "gated", given: { inspector: (given) => runSection(given, `undecided question: ${DOT}`) }, subject: VERDICT_SUBJECT, record: `${CHAIN_DIRECTORY}/inspection.md`, then: [] };
+
+  it.each<[string, boolean]>([
+    ["left loose in the worktree", false],
+    ["put back, so what the daemon keeps is the only copy", true],
+  ])("whose commit a hook refused, with the inspection %s, is one step of the record, and the kept commit goes once a commit holds it; the mark ends it, also after the worktree and the branch are gone and the daemon started again (S17, S19, S23)", async (_what, back) => {
+    const on = await upTo(cut, { before: (worktree) => standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), `if head -n 1 "$1" | grep -qxF "${cut.subject}"; then echo "the hook refuses" >&2; exit 1; fi`) });
+    const { worktree, runDir } = on;
+    await on.starts();
+    expect((await on.c.chain(1, "stopped")).says).toContain("the hook refuses");
+    expect([readsKept(runDir).blocks, JSON.stringify(readsKept(runDir).texts).includes(DOT)]).toEqual([[], true]);
+    await on.d.close();
+    if (back) nothingWritten(worktree);
+    const at = head(worktree);
+    stores(runDir, { pullRequest: pull(at, "open") });
+    on.gh.answer("view", viewed(7, "MERGED", at, git(on.made.repo, "rev-parse", "main").trim()));
+    const start = async () => {
+      const daemon = await on.start({ prPollMs: 60_000, prRestPollMs: 60_000, commitPollMs: 100 });
+      const c = await chainClient(daemon, cleanups);
+      await c.message("ready");
+      return { c, d: daemon.d };
+    };
+    const { c, d } = await start();
+    await until(() => (head(worktree) === at ? undefined : true), "the step's commit after the merge was read");
+    const record = () => readDecisionRecord(git(worktree, "show", `HEAD:${CHAIN_DIRECTORY}/${RECORD_FILE}`)).steps.map(({ does, by, state }) => [does, by, state]);
+    expect([git(worktree, "log", "-1", "--format=%s").trim(), record()]).toEqual([UNRULED_SUBJECT, [[DOT_STEP, "owlery", "left"]]]);
+    await until(() => (existsSync(keptAt(runDir)) ? undefined : true), "the kept commit's removal");
+    const item = await c.until(() => (c.workItem(1)?.steps?.length ? c.workItem(1) : undefined));
+    expect([decisionMark(item, null)?.text.includes("1 step for you"), stepLines(item).map(({ does }) => does)]).toEqual([true, [DOT_STEP]]);
+    expect(await c.asked({ type: "markStepTaken", requestId: 7, workItemId: 1, stepId: item.steps![0]!.id })).toMatchObject({ type: "done" });
+    await until(() => (record()[0]?.[2] === "taken" ? true : undefined), "the mark's commit");
+    await d.close();
+    const again = await start();
+    expect(await again.c.asked({ type: "readLists", requestId: 8 })).toMatchObject({ type: "done" });
+    expect(stepLines(again.c.workItem(1)!).map(({ taken }) => taken)).toEqual([true]);
+    await again.d.close();
+    git(on.made.repo, "worktree", "remove", "--force", worktree);
+    git(on.made.repo, "branch", "--quiet", "-D", on.item.branch!);
+    const last = await start();
+    expect(await last.c.asked({ type: "readLists", requestId: 9 })).toMatchObject({ type: "done" });
+    expect(stepLines(last.c.workItem(1)!).filter(({ taken }) => !taken)).toEqual([]);
+  });
+
+  /** A merged work item whose branch holds the inspection, with no commit kept. */
+  const committed = () =>
+    working((directory) => {
+      mkdirSync(join(directory, "..", ".."), { recursive: true });
+      writeFileSync(join(directory, "..", "..", "README.md"), `${MARKER}\n`);
+      writeFileSync(join(directory, "inspection.md"), UNDECIDED);
+    });
+
+  it("that was committed is one step too, where nothing ruled on it before the merge, and stands in the record once (S18, S19)", async () => {
+    const s = await committed();
+    await s.d.close();
+    const at = head(s.worktree);
+    stores(s.runDir, { pullRequest: pull(at, "merged") });
+    const { c, d } = await s.start();
+    const lists = async () => (expect(await answerTo(c, { type: "readLists" })).toMatchObject({ type: "done" }), itemOf(newest(c), s.id)!);
+    const first = await lists();
+    expect([first.steps?.map(({ does }) => does), /\d+ steps? for you/u.exec(decisionMark(first, null)?.text ?? "")?.[0]]).toEqual([[DOT_STEP], "1 step for you"]);
+    await until(() => (head(s.worktree) === at ? undefined : true), "the step's commit after the merge");
+    expect((await lists()).steps?.map(({ id, does }) => [id, does])).toEqual(first.steps?.map(({ id, does }) => [id, does]));
+    await d.close();
+    expect([git(s.worktree, "log", "--format=%s", `${at}..`).trim(), readDecisionRecord(readFileSync(join(s.worktree, DIRECTORY, RECORD_FILE), "utf8")).steps.length]).toEqual([UNRULED_SUBJECT, 1]);
+  });
+
+  it("is shown with nothing written while the work item is archived with its folder removed or its worktree is gone by hand, also after a start (S25, S26)", async () => {
+    for (const gone of ["archive", "hand"]) {
+      const s = await committed();
+      const at = head(s.worktree);
+      if (gone === "archive") expect(await archiveRemoving(s.c, s.id)).toMatchObject({ type: "done" });
+      else rmSync(s.worktree, { recursive: true });
+      const shown = async (c: Client) => (expect(await answerTo(c, { type: "readLists" })).toMatchObject({ type: "done" }), itemOf(newest(c), s.id)!.steps?.map(({ does }) => does));
+      expect(await shown(s.c)).toEqual([DOT_STEP]);
+      await s.d.close();
+      expect(await shown((await s.start()).c)).toEqual([DOT_STEP]);
+      expect(git(s.repo, "rev-parse", s.branch).trim()).toBe(at);
+    }
   });
 });
 

@@ -28,6 +28,7 @@ import { join } from "node:path";
 import type { Chain, ChainStageKind } from "../shared/protocol-chain";
 import type { CommitBounds } from "./bounded-git";
 import { cutStage } from "./chain-restart";
+import { type InspectorQuestion, askedBefore, inspectorQuestion, inspectorQuestionIn } from "./chain/inspector-ruling";
 import { UNRULED_SUBJECT } from "./chain/record-names";
 import { unruledQuestions } from "./chain/stage-rulings";
 import { ChainStop, type DiffersSays, ENV_HEAVY, cutDiffers, cutNamed, envDecided, listedWords, stageDiffers, stageName } from "./chain/says";
@@ -41,6 +42,7 @@ import { RECORD_FILE, workItemDirectory } from "./decision-record";
 import { type AddedBlock, addedBlockIn, oneLine, readDecisionRecord, withAddedBlocks, withDecision } from "./decision-record-text";
 import { type EnvAround, envAround, stageEnvEdits } from "./env-files";
 import { type Planted, noGitSays, noMergeSays } from "./planted-gitlinks";
+import { INSPECTION_FILE } from "./inspection-records";
 import { plantedNow } from "./planted-gitlinks-kept";
 import { placePath } from "./record-source";
 import type { Held, RepositoryStore } from "./repositories";
@@ -49,7 +51,7 @@ import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
 import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
 import { UNSIGNED_DECIDED, unsignedDecision } from "./role-signing";
 import { commitRecords, firstWords } from "./stage-commit";
-import { KEPT_KINDS, type KeptCommit, dropKeptCommit, isStage, notesStood, readKept, writeKept } from "./stage-commit-kept";
+import { KEPT_KINDS, type KeptCommit, type KeptText, dropKeptCommit, isStage, notesStood, readKept, writeKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision } from "./stage-outcome";
 import { pathSaid } from "./taken-back-copies";
 import { whyNoCommit } from "./worktree-stands";
@@ -236,7 +238,8 @@ export class CutStageFilesSubject {
    * `beforeMerge` does, and gives null, with nothing written, where it is not
    * and while the chain, a session or a pane's stage holds the worktree. No
    * start of the chain comes to make a kept commit there, so the kept commit
-   * goes once a commit of the branch holds its blocks, and its file with it.
+   * goes once a commit of the branch holds its blocks and the step over the
+   * question of the inspection it holds, and its file with it.
    */
   async afterMerge({ item }: Held, also: (text: string) => string): Promise<Told | null> {
     return this.uses.word.inFreeWorktree(item.worktree, async () => (this.uses.chains.has(item.id) || this.heldBy(item) !== null ? null : this.tells(item.id, noGitSays, also)), true);
@@ -252,12 +255,17 @@ export class CutStageFilesSubject {
    * does not read among them. Where `text` gives the record as it was read,
    * each block that stands ended there is marked so in what is kept, before
    * the worktree, the branch or the directory can go: a step taken, a question
-   * answered or ruled on, and a decision that no longer stands `decided`. A
+   * answered or ruled on, and a decision that no longer stands `decided`. So
+   * is the inspection what is kept holds, once the question of its newest
+   * verdict ended there or `inspection`, the inspection that was read with the
+   * record, holds a later verdict. A
    * mark that cannot be written is logged and made at the next read.
    */
-  keptOf(item: Held["item"], text?: string): boolean {
+  keptOf(item: Held["item"], text?: string, inspection: string | null = null): boolean {
     const commit = this.commitOf(item);
     if (commit === null || text === undefined || this.uses.isClosed()) return commit !== null || this.lostOf(item) !== null;
+    const asked = askedIn(commit);
+    const answered = asked !== null && (inspectorQuestionIn(text, asked) === "ended" || (inspection !== null && askedBefore(inspection, asked)));
     const record = readDecisionRecord(text);
     const waits = {
       step: record.steps.filter(({ state }) => state === "left"),
@@ -267,13 +275,19 @@ export class CutStageFilesSubject {
     };
     const ended = (block: AddedBlock): boolean => block.is !== "batch" && addedBlockIn(text, block) !== null && !waits[block.is].some(({ id }) => id === block.id);
     const read = readKept(this.options.runDir, item.id);
-    if (read.is !== "kept" || !commit.blocks.some(ended)) return true;
+    if (read.is !== "kept" || !(answered || commit.blocks.some(ended))) return true;
     try {
-      writeKept(this.options.runDir, item.id, { ...read.kept, blocks: read.kept.blocks.map((block) => (ended(block) ? { ...block, ended: true } : block)) });
+      writeKept(this.options.runDir, item.id, { ...read.kept, texts: answered ? read.kept.texts.map((each) => (each === inspectionIn(read.kept) ? { ...each, ended: true } : each)) : read.kept.texts, blocks: read.kept.blocks.map((block) => (ended(block) ? { ...block, ended: true } : block)) });
     } catch (error) {
       console.error(`what ended of the kept commit of work item ${String(item.id)} was not marked in it: ${firstWords(error)}`);
     }
     return true;
+  }
+
+  /** The question of an `undecided` verdict that the inspection of the kept commit holds and that nothing ended (`keptOf`), or null. It stands in that text and in no block. */
+  askedOf(item: Held["item"]): InspectorQuestion | null {
+    const commit = this.commitOf(item);
+    return commit === null ? null : askedIn(commit);
   }
 
   /** The record's text with the blocks of the kept commit it does not hold, under the ids the act would give them. Where `keeps`, the kept commit takes those ids, as before the act's own write. */
@@ -398,7 +412,7 @@ export class CutStageFilesSubject {
           const stands = this.withBlocks(workItemId, commit, text, (named) => (blocks = named));
           return owes(text).reduce(withDecision, also?.(stands) ?? stands);
         };
-        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left }, [record], also !== undefined && commit === null && lost === null && owed.length === 0 ? UNRULED_SUBJECT : FAILED_STAGE_SUBJECT);
+        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left }, [record], also !== undefined && (commit === null || commit.blocks.length === 0) && lost === null && owed.length === 0 ? UNRULED_SUBJECT : FAILED_STAGE_SUBJECT);
         if (!stood || (await worktreeHead(worktree)) !== before) told = { is: "told", refused: null };
       } catch (error) {
         if (this.uses.isClosed()) return closed;
@@ -408,7 +422,8 @@ export class CutStageFilesSubject {
     }
     if (also !== undefined && (commit !== null || lost !== null)) {
       const committed = (await fileAt(worktree, "HEAD", placePath({ folder: worktree, directory: record }))) ?? "";
-      if (!this.uses.isClosed() && holds(() => unrecorded(committed, blocks).length === 0 && (lost === null || untold(committed, [lost.decision], [], stoodLost).length === 0))) dropKeptCommit(this.options.runDir, workItemId);
+      const asked = commit === null ? null : askedIn(commit);
+      if (!this.uses.isClosed() && holds(() => unrecorded(committed, blocks).length === 0 && (asked === null || inspectorQuestionIn(committed, asked) !== null) && (lost === null || untold(committed, [lost.decision], [], stoodLost).length === 0))) dropKeptCommit(this.options.runDir, workItemId);
     }
     if (this.uses.isClosed()) return closed;
     this.letGo(this.uses.store.workItem(workItemId) ?? held);
@@ -448,6 +463,15 @@ export class CutStageFilesSubject {
     this.uses.record.flushTimes();
     this.uses.broadcastInbox();
   }
+}
+
+/** The inspection among the texts of a kept commit, or undefined where it holds none. */
+const inspectionIn = ({ directory, texts }: KeptCommit): KeptText | undefined => texts.find(({ path }) => path === `${directory}/${INSPECTION_FILE}`);
+
+/** The question of an `undecided` verdict that the inspection of a kept commit holds and that nothing ended, or null. */
+function askedIn(commit: KeptCommit): InspectorQuestion | null {
+  const inspection = inspectionIn(commit);
+  return inspection === undefined || inspection.after === null || inspection.ended === true ? null : inspectorQuestion(inspection.after);
 }
 
 /** Whether a read of the record says so, and not where the record cannot be read. */
