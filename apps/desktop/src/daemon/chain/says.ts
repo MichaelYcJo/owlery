@@ -220,7 +220,24 @@ export const passOverAsked = (says: string): string => (withoutPassOver(says) ==
 /** The command that puts `path` back as the branch's last commit holds it, wherever the worktree stands, and whatever tag bears the branch's name. */
 const restores = (branch: string, path: string): string => `\`git restore --source=${shellWord(`refs/heads/${branch}`)} --staged --worktree -- ${shellWord(path)}\``;
 
-/** What a commit of the record costs (`left-steps.ts`): the inspection lapses, and the person starts the next. */
+/**
+ * What a commit that takes a cleared inspection from the head costs, and what
+ * the person does after it. A sentence of a commit a merge waits for holds
+ * this only where the commit does that:
+ *
+ * - A commit the person makes as `headEndsSays` asks does, since it changes
+ *   more of `decisions.md` than a step's mark.
+ * - Owlery's commit of the person's words does where it holds more than marks
+ *   of steps, a reversal or an answer. One that does nothing to that file but
+ *   mark steps taken leaves the inspection standing (`left-steps.ts`), and the
+ *   merge follows it with nothing pressed. `waitingWords` says it for the words
+ *   a merge waits for, of which an answer is none.
+ * - Owlery's commit of a change of the route, or of the branch's new name,
+ *   changes `routing.md`, which is no closing record
+ *   (`record-names.ts#CLOSING_RECORDS`), and does too. Their sentences
+ *   (`merge-waits.ts`) say that Owlery judges the merge after them, and not
+ *   this, since they also stand where no inspection is cleared.
+ */
 export const COMMIT_LAPSES = 'That commit lapses the inspection, so press "New inspection" after it.';
 
 /** A work item's record as its branch's head holds it beside the worktree's: where it stands, and what the worktree's file is now, `gone` where it is missing or empty, `unread` where Owlery does not read it or a line of it, and otherwise `read`. */
@@ -273,10 +290,10 @@ export function recordUnplacedSays({ branch, directory, lost, others }: { branch
   return `Owlery holds the merge, since it cannot tell which decisions are this work item's. In the worktree only ${directory}, the folder the branch's last commit holds, may name the branch ${branch} in its routing.md. ${ends.join(" ")} Owlery then judges the merge by the decisions that stand there.`;
 }
 
-/** The person's words a merge waits for the commit of, as a sentence names them inside, or null where there is none. */
-export function waitingWords({ reversed = 0, marked = 0 }: Pick<RecordHold, "reversed" | "marked">): string | null {
+/** The person's words a merge waits for the commit of, or null where there is none: `what`, as a sentence names them inside, and `lapses`, whether that commit takes the cleared inspection from the head for them (`COMMIT_LAPSES`), as a reversal does and marks of steps alone do not. */
+export function waitingWords({ reversed = 0, marked = 0 }: Pick<RecordHold, "reversed" | "marked">): { what: string; lapses: boolean } | null {
   const words = [...(reversed === 0 ? [] : [`your reversal of ${String(reversed)} heavy decision${reversed === 1 ? "" : "s"}`]), ...(marked === 0 ? [] : [`your mark of ${String(marked)} step${marked === 1 ? "" : "s"} as taken`])];
-  return words.length === 0 ? null : words.join(" and ");
+  return words.length === 0 ? null : { what: words.join(" and "), lapses: reversed > 0 };
 }
 
 /** Why Owlery holds a merge the person delegated on the work item's record, each reason only where it holds the merge: what the person has still to read and take, a reversal or a mark of a step no commit holds yet, what was not read, and what the branch's head holds that the worktree does not show; and which hold of the person's it is (`PersonHold`): their read before the record's mending, that before a step they have not marked taken, which carries `heldForPerson` too, and none where only a commit Owlery owes holds it. Null where nothing of it holds the merge. */
@@ -287,7 +304,7 @@ export function recordHoldOf({ refused, reversed, marked = 0, apart, heavy, step
   const words = waitingWords({ reversed, marked });
   const says = [
     ...(heavy > 0 || steps > 0 ? [heavyUnreadSays({ heavy, steps })] : []),
-    ...(words === null ? [] : [`Owlery holds the merge until a commit holds ${words}. Owlery makes that commit itself. ${COMMIT_LAPSES}`]),
+    ...(words === null ? [] : [`Owlery holds the merge until a commit holds ${words.what}. Owlery makes that commit itself.${words.lapses ? ` ${COMMIT_LAPSES}` : ""}`]),
     ...(first === undefined ? [] : [recordRefusedSays([first, ...more])]),
     ...(apart === undefined ? [] : [apart]),
   ];

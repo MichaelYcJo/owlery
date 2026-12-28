@@ -149,10 +149,10 @@ describe("a chain as the store reads it", () => {
     expect(recordHoldOf({ heavy: 1, steps: 0, refused: lines })?.held).toBe(`${heavyUnreadSays({ heavy: 1, steps: 0 })} ${first} 2 more lines were not read either. Mend each ${anew}`);
     expect(recordHoldOf({ heavy: 1, steps: 1, refused: [] })).toEqual({ held: heavyUnreadSays({ heavy: 1, steps: 1 }), personHold: "read" });
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [] })).toBeNull();
-    // Owlery makes the commit of a reversal, which costs an inspection as any other of the record does.
+    // Owlery makes the commit of a reversal, which costs an inspection.
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 2 })).toEqual({ held: 'Owlery holds the merge until a commit holds your reversal of 2 heavy decisions. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.' });
-    // A step marked taken is no step the person has not taken: only the commit of the mark is waited for.
-    expect(recordHoldOf({ heavy: 0, steps: 1, marked: 1, refused: [] })).toEqual({ held: 'Owlery holds the merge until a commit holds your mark of 1 step as taken. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.' });
+    // A step marked taken is no step the person has not taken: only the commit of the mark is waited for, which leaves the inspection standing.
+    expect(recordHoldOf({ heavy: 0, steps: 1, marked: 1, refused: [] })).toEqual({ held: 'Owlery holds the merge until a commit holds your mark of 1 step as taken. Owlery makes that commit itself.' });
     const both = recordHoldOf({ heavy: 0, steps: 3, marked: 2, reversed: 1, refused: [] });
     expect(both).toMatchObject({ personHold: "step", heldForPerson: true });
     expect(both?.held).toBe(`${heavyUnreadSays({ heavy: 0, steps: 1 })} Owlery holds the merge until a commit holds your reversal of 1 heavy decision and your mark of 2 steps as taken. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.`);

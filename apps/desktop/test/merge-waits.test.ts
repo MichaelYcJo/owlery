@@ -69,8 +69,9 @@ describe("the pull request as the lists carry it while its merge waits (S6, S7)"
     const both = { reversed: [4, 6], taken: [2] };
     expect(of("owlery/new", both, { marked: 1 })).toEqual(["branch owlery/new", "the branch's new name owlery/new in its routing.md"]);
     expect(of(null, both, { reversed: 2, marked: 1 })).toEqual(["decision 4", "your reversal of 2 heavy decisions and your mark of 1 step as taken"]);
-    // The word is what the merge would go out without, so its sentence offers no merge on GitHub, and says what its commit costs.
-    expect(commitRefusedSays(wordsRefused("no", null, both, { marked: 1 })!)).toBe('Owlery\'s merge of the pull request waits for the commit of your mark of 1 step as taken, which was not made: no. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands. That commit lapses the inspection, so press "New inspection" after it.');
+    // The word is what the merge would go out without, so its sentence offers no merge on GitHub, and says what the commit of a reversal costs, which that of a mark alone does not.
+    expect(commitRefusedSays(wordsRefused("no", null, both, { marked: 1 })!)).toBe('Owlery\'s merge of the pull request waits for the commit of your mark of 1 step as taken, which was not made: no. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands.');
+    expect(commitRefusedSays(wordsRefused("no", null, both, { reversed: 1, marked: 1 })!)).toMatch(/, judges the merge once it stands\. That commit lapses the inspection, so press "New inspection" after it\.$/u);
     expect(of(null, both, { marked: 2 })).toEqual(["step 2", "your mark of 2 steps as taken"]);
     // An answer, or a decision the merge does not wait for, is a word that holds nothing, and a count of an older read holds nothing once a commit holds the words.
     expect([of(null, both), of(null, { reversed: [], taken: [] }, { reversed: 1, marked: 1 }), of(null, { reversed: [], taken: [2] }, { reversed: 1, marked: 1 })]).toEqual([null, null, ["step 2", "your mark of 1 step as taken"]]);

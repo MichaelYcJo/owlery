@@ -158,8 +158,8 @@ describe("the wait for the route's commit (S7)", () => {
     let requestId = 10;
     for (await readAgain(w, requestId); shown(w).personHold !== holds; await readAgain(w, requestId)) requestId += 1;
   };
-  /** Each commit Owlery owes that a merge waits for: what the person does that owes it, what the lists call it, and what they say while no try of it failed that the daemon knows of. */
-  const OWED: [string, (w: World) => Promise<void>, string, string, true?][] = [
+  /** Each commit Owlery owes that a merge waits for: what the person does that owes it, what the lists call it, what they say while no try of it failed that the daemon knows of, and, for a word of the person's, whether the commit takes the inspection. */
+  const OWED: [string, (w: World) => Promise<void>, string, string, boolean?][] = [
     ["a change of the route", reroutes, ROUTE, commitRefusedSays({ what: ROUTE, why: "1:24PM INF 1 commits scanned" })],
     [
       "a step marked taken",
@@ -170,7 +170,7 @@ describe("the wait for the route's commit (S7)", () => {
       },
       "your mark of 1 step as taken",
       recordHoldOf({ heavy: 0, steps: 1, marked: 1, refused: [] })!.held,
-      true,
+      false,
     ],
     [
       "a heavy decision reversed",
@@ -225,7 +225,7 @@ describe("the wait for the route's commit (S7)", () => {
     await further("1:28PM INF 1 commits scanned");
     // The last daemon says the refusal in its lists, and told of nothing.
     const last = await client(again, cleanups);
-    await last.until(() => (last.workItem(w.first.id)?.pullRequest?.held === commitRefusedSays({ what, why: "1:28PM INF 1 commits scanned", ...(lapses ? { lapses } : {}) }) ? true : undefined));
+    await last.until(() => (last.workItem(w.first.id)?.pullRequest?.held === commitRefusedSays({ what, why: "1:28PM INF 1 commits scanned", ...(lapses === undefined ? {} : { lapses }) }) ? true : undefined));
     expect(last.workItem(w.first.id)).toMatchObject({ pullRequest: { personHold: "commit", heldForPerson: true }, state: { why: "merge" } });
     expect(program.said().flat()).toEqual([{ title: "First work", body: "A commit the merge waits for was refused" }]);
   });
