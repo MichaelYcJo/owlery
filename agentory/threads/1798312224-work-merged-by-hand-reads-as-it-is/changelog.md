@@ -19,6 +19,8 @@ Issue #2013, its first part. Two sentences about work a person merged on GitHub 
 
 A release's close that finds no merge says the same as before.
 
+**What it can still take wrongly.** Two work items that are not archived can have the same branch name, as where you removed the first one's worktree and branch by hand. As before, Owlery can then store the merge of one for the other (#2148).
+
 ## A merged work item says when its branch goes on
 
 - **The line says "Merged, 2 commits since"** where the branch holds commits that the merged pull request does not. This holds whoever merged it.
@@ -28,10 +30,10 @@ A release's close that finds no merge says the same as before.
 
 **What to know.**
 
-- A second pull request from the same branch is not followed. After it merges by a squash, the line goes on counting its commits, since the first pull request does not hold them.
+- A second pull request from the same branch is not followed. After it merges by a squash, the line goes on counting its commits, since the first pull request does not hold them (#2145).
 - A commit that merged and that you then amended or rebased on the branch can count again.
 - Where the base branch is gone from your clone and its remotes, commits the branch took from it can count as the branch's own.
-- Where the work item's base is a branch of your clone and not a remote's, a fetch alone does not lower the count. It is read again once your base or the work item's branch moves.
+- Where the work item's base is a branch of your clone and not a remote's, a fetch alone does not lower the count. It is read again once your base or the work item's branch moves, or once Owlery's background part has restarted.
 - An archived work item says "Merged" alone, and so does one from before Owlery recorded the commit a work item starts from.
 
 ## What this part leaves
