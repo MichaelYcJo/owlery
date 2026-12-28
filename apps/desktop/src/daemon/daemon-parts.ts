@@ -53,6 +53,7 @@ import type { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
 import type { ReleaseNumberSubject } from "./daemon-release-number";
+import type { BranchFollowSubject } from "./daemon-branch-follow";
 import type { ReadsSubject } from "./daemon-reads";
 import type { LedgerExportSubject } from "./daemon-ledger-export";
 import type { DiffsSubject } from "./daemon-diffs";
@@ -170,6 +171,8 @@ export interface DaemonParts {
   releaseMilestones: ReleaseMilestonesSubject;
   /** The proposal of a release: a window's ask, the reads it takes, the orchestrator's session of no work item and the answer, which the close ends and waits for. */
   releaseProposal: ReleaseProposalSubject;
+  /** The follow of a branch a person renamed outside Owlery: the look for the name git's log gives it, the row of the work item's `routing.md` and the store, and what is known of a branch that is gone and was not followed. */
+  branchFollow: BranchFollowSubject;
   /** The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet. */
   reads: ReadsSubject;
   /** The ledger's export: a repository's ledger as one Markdown document, with the findings of each work item's committed records, at a client's request. */

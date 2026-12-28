@@ -176,23 +176,28 @@ describe("the commit of the person's change of the route in the work item's view
 
   it.each([
     ["and none stands beside it", null],
-    ["and leaves another directory that named the new branch before", "1-earlier"],
+    ["and leaves another directory that stood before the change and names the new branch by then", "1-earlier"],
   ])("takes out the directory the change declared where a rename gave it the branch's new name while its commit was held and the hook then refuses, %s (#1936, W3)", async (_beside, earlier) => {
     const { c, made, workItems } = await withStoredWorkItems(stored(["Undeclared"]), QUICK);
     const a = workItems[0]!;
     const threads = join(a.worktree, "agentory", "threads");
-    if (earlier !== null) {
+    /** The other directory's routing names a branch. */
+    const names = (branch: string): void => {
+      if (earlier === null) return;
       mkdirSync(join(threads, earlier), { recursive: true });
-      writeFileSync(join(threads, earlier, "routing.md"), routingText(earlier, "owlery/second-name", DAY, null, null));
-    }
+      writeFileSync(join(threads, earlier, "routing.md"), routingText(earlier, branch, DAY, null, null));
+    };
+    names("owlery/earlier");
     onOwlChain(made, [a.worktree]);
     const hook = heldHook(made, 1);
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
     await c.until(() => (hook.arrived() === 1 ? true : undefined));
     expect(readdirSync(threads).filter((name) => name !== earlier)).toEqual([expect.stringMatching(/^\d+-undeclared$/u)]);
     await renamed(c, 2, a.id);
+    // A rename to a name another directory holds is refused, so the directory that stood before the declaration takes the name after it.
+    names("owlery/second-name");
     hook.release(1);
-    // The change's next try writes before it commits: a directory named after the new branch, or the one that named it before.
+    // The change's next try writes before it commits: a directory named after the new branch, or the other one that names it.
     await c.until(() => (hook.arrived() === 2 ? true : undefined));
     expect(readdirSync(threads)).toEqual([earlier ?? expect.stringMatching(/^\d+-second-name$/u)]);
   });

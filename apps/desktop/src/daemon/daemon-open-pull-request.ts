@@ -28,6 +28,7 @@ import { PR_POLL_MS } from "./github";
 import { basePrefix } from "./hotfix-prefix";
 import type { Ledger } from "./ledger";
 import { pressPlan, pressSays, pressTurn, sendFailedSays } from "./pull-request-press";
+import { earlierOf } from "./pull-request-find";
 import { type SendBody, clearedBody, sendHead } from "./pull-request-send";
 import type { Held, RepositoryStore } from "./repositories";
 import { testRunnerAt } from "./test-runner";
@@ -202,7 +203,7 @@ export class OpenPullRequestSubject {
     try {
       // A login shell with no gh is refused here, with the sentence that names it.
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
-      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedRead(item.worktree, sends.directory, head, [item.baseBranch]) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
+      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: item.baseBranch, baseCommit: item.baseCommit, earlier: earlierOf(held, this.store.workItems()), title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedRead(item.worktree, sends.directory, head, [item.baseBranch]) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
     } catch (error) {
       if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
       throw new Error(sendFailedSays(error));
