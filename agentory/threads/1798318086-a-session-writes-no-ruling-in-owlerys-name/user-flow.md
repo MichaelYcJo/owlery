@@ -1,0 +1,50 @@
+# User flow: 1798318086-a-session-writes-no-ruling-in-owlerys-name
+
+```mermaid
+flowchart TD
+    start["You start the chain of a work item, and an agent works at a stage"]
+    during{"Do you change one of the work item's records while the agent works?"}
+    window["You reverse a decision, mark a step taken or answer a question in Owlery's window. Owlery keeps it"]
+    hand["You edit or commit a record by hand. Owlery cannot tell it from the agent's change"]
+    ends["The agent ends"]
+    changed{"Does a record that no agent writes at that stage differ from what Owlery holds?"}
+    goes["The stage goes on, and nothing is put back"]
+    could{"Can Owlery put each record back?"}
+    cannot["The stage fails, Owlery commits nothing of it, and the chain stops with the reason"]
+    right["You put the records right"]
+    git{"Does git take the commit that gives the records back?"}
+    waits["The chain stops with git's words, and Owlery keeps the commit for the chain's next start"]
+    mend["You remove what made git refuse"]
+    decision["The work item's view shows a heavy decision by Owlery: which records were put back after which stage, and where the text taken out of the worktree is kept"]
+    read["You read the decision. A merge you gave Owlery waits until you have"]
+    yours{"Was the change your own?"}
+    again["You make it again in the window, or by hand while no agent of the chain works"]
+    build{"Was it a build whose agent committed the change?"}
+    failed["The build failed and the chain stopped. You start the chain again, and the phase is built again"]
+    on["The chain owes the step it would have owed without the change"]
+
+    start --> during
+    during -- "no" --> ends
+    during -- "in the window" --> window
+    during -- "by hand" --> hand
+    window --> ends
+    hand --> ends
+    ends --> changed
+    changed -- "no" --> goes
+    changed -- "yes" --> could
+    could -- "no" --> cannot
+    cannot --> right
+    right --> start
+    could -- "yes" --> git
+    git -- "no" --> waits
+    waits --> mend
+    mend --> start
+    git -- "yes" --> decision
+    decision --> read
+    read --> yours
+    yours -- "yes" --> again
+    yours -- "no" --> build
+    again --> build
+    build -- "yes" --> failed
+    build -- "no" --> on
+```
