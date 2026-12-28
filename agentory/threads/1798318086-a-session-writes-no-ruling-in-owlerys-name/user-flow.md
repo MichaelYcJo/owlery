@@ -9,7 +9,7 @@ flowchart TD
     ends["The agent ends"]
     branch{"Is the worktree on the work item's branch, with no rebase under way?"}
     away["The stage fails, Owlery puts nothing back, and the chain stops with that"]
-    word["You give a word in the window or change the route before that. Owlery refuses the word or has the change wait, and says to start the chain again first"]
+    word["You give a word in the window, change the route or press Open the pull request before that. Owlery refuses the word and the press or has the change wait, and says to start the chain again first"]
     back["You bring the worktree back to the work item's branch and start the chain again"]
     loose{"Does a record hold a change that no commit holds?"}
     settle["The chain stops and names the record. You commit what is yours and take back the rest. Where the chain says that the agent had committed a change of it too, you take that out first"]
@@ -21,6 +21,7 @@ flowchart TD
     left{"Does a record still hold a change that no commit holds?"}
     git{"Does git take the commit that gives the records back?"}
     waits["The chain stops with git's words, and Owlery keeps the commit for the chain's next start"]
+    press["You press Merge or Open the pull request before that. Owlery makes the commit first and says so, or says why it could not. You press again where the button is still there"]
     mend["You remove what made git refuse"]
     decision["The work item's view shows a heavy decision by Owlery: which records were put back after which stage, and where the text taken out of the worktree is kept"]
     read["You read the decision. A merge you gave Owlery waits until you have"]
@@ -28,9 +29,9 @@ flowchart TD
     again["You make it again in the window, or by hand while no agent of the chain works"]
     build{"Was it a build whose agent committed the change?"}
     failed["The build failed and the chain stopped. You start the chain again, and the phase is built again"]
-    cut["Owlery's background part ended while an agent built a phase, and the agent had committed a change of a record that a build does not write"]
-    held["The chain stops at its next start and names the record. Owlery does not merge the pull request either"]
-    commit["You put the record right in a commit of your own and start the chain again"]
+    cut["Owlery's background part ended while an agent built a phase, and the agent had changed a record that a build does not write: it had committed the change, or left a decision in decisions.md or an inspection or a gate's record with no commit"]
+    held["The chain stops at its next start and names the record. Where the agent had committed the change, Owlery does not merge or open the pull request either"]
+    commit["You put the record right in a commit of your own, or take back a change that no commit holds, and start the chain again"]
     on["The chain owes the step it would have owed without the change"]
 
     start --> during
@@ -61,6 +62,8 @@ flowchart TD
     could -- "yes" --> git
     git -- "no" --> waits
     waits --> mend
+    waits -. "meanwhile" .-> press
+    press -.-> mend
     mend --> start
     git -- "yes" --> decision
     decision --> read
