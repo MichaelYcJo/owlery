@@ -592,8 +592,8 @@ export class PullRequestSubject {
    * it is still open, the hold that says so, with `personHold` where the call
    * did not end with 0 and the head is still the one it named. Where that read fails, the hold says that Owlery does
    * not know, and the next read of the pull request that answers judges how
-   * the call ended, before any merge is asked again (`askBefore`). Where the base moved or its read failed, the pull
-   * request given holds that read's sentence in `held`, and where the act
+   * the call ended, before any merge is asked again (`askBefore`). Where the base moved, or its read or the one of
+   * the merge's message (`merge-message.ts`) failed, the pull request given holds that read's sentence in `held`, and where the act
    * asked no merge none is
    * noted as asked, so the next read of the watch judges it again. A merge asked once at a head with the checks GitHub
    * listed that left the pull request open is not asked again until the head or
@@ -743,7 +743,7 @@ export class PullRequestSubject {
         const last = judged();
         return last.owed === true ? null : last;
       } });
-      if (end.is === "base") return end.unread === true ? failedAs(read, { why: end.why }, "all") : judgedAs(withHold(read, { why: `${end.why} It judges the merge again at its next read.` }));
+      if (end.is === "unread" || end.is === "base") return end.is === "unread" ? failedAs(read, { why: end.why }, "all") : judgedAs(withHold(read, { why: `${end.why} It judges the merge again at its next read.` }));
       if (end.is === "in-the-way") return "wait" in end.by ? askedNone(read, askedNoneSays(end.by.wait)) : end.by.owed === false ? heldBy(end.by) : judgedAs(read);
       // The worktree is busy or the head moved: no merge was asked, so the next read judges again.
       if (end.is === "busy") return askedNone(read, askedNoneSays("busy"));

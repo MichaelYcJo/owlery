@@ -44,7 +44,7 @@ describe("the watch's merge of a pull request the person delegated", () => {
   /** The calls of `gh pr merge` the stand-in noted. */
   const merges = (gh: { calls: () => string[][] }): string[][] => gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
 
-  it("merges, with no client connected, the cleared pull request a pane's session opened into a base the person does not merge: it finds it through gh pr list, reads the pull request's reviews, the rules on the base, the runs of the head and the base's tip, then the pull request's base again, merges it once with the person's default method where no rule names one and --match-head-commit at the head it read the inspection at, and keeps it as merged (scenario 9)", async () => {
+  it("merges, with no client connected, the cleared pull request a pane's session opened into a base the person does not merge: it finds it through gh pr list, reads the pull request's reviews, the rules on the base, the runs of the head and the base's tip, then the merge's message and the pull request's base again, merges it once with the person's default method where no rule names one and --match-head-commit at the head it read the inspection at, and keeps it as merged (scenario 9)", async () => {
     // The chain clears with no gh on its PATH, so its pull request stage stores no pull request, as a pane's chain leaves it.
     const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
@@ -66,8 +66,8 @@ describe("the watch's merge of a pull request the person delegated", () => {
     stood.gh.answer("view", viewAt(at, { state: "MERGED", mergedAt: "2026-11-29T10:00:00Z" }));
     // The reviews, the rules, the runs and the base's tip are read at once, so their calls come in any order.
     // The adoption writes the inspection into the body, as the branch's list and the edit, before the merge's reads (#1463). The base is read again last, before the merge (#918).
-    const asked = stood.gh.calls().slice(0, 11).map((call) => call.slice(0, 2).join(" "));
-    expect([asked.slice(0, 5), asked.slice(5, 9).sort(), asked.slice(9)]).toEqual([["pr list", "pr view", "pr list", "pr edit", "repo view"], ["api graphql", "api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`, `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["pr view", "pr merge"]]);
+    const asked = stood.gh.calls().slice(0, 12).map((call) => call.slice(0, 2).join(" "));
+    expect([asked.slice(0, 5), asked.slice(5, 9).sort(), asked.slice(9)]).toEqual([["pr list", "pr view", "pr list", "pr edit", "repo view"], ["api graphql", "api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`, `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["api graphql", "pr view", "pr merge"]]);
     expect(stood.gh.calls().filter(isReviewsRead)).toEqual([["api", "graphql", ...reviewsArgs(PULL_REQUEST_URL, 1, null)]]);
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", at]]);
     const late = await client({ url, d }, cleanups);

@@ -33,9 +33,27 @@ answerer: a later act, phase 4: the next build a chain of Owlery runs after the 
 state: open
 ```
 
+```aicd
+unverified: 5
+item: the desktop suite whole, the lint of the repository and the typecheck over phase 3's change
+answerer: the broad run: phase 3 ran the test files its record names, and the typecheck of the desktop app
+state: closed
+closure: ran `agentic gate` at `95a3219cd591b5010c4cd58cc57adfcc2ed4005a`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 6
+item: GitHub closes no issue that a merge's message holds in backticks, where Owlery handed that message to gh; that GitHub writes such a message as it stands is read in the commit of #2014; the act applies the promise first
+answerer: a later act, phase 3: the first merge a person hands to Owlery after the release whose message would close an issue the description does not, which that person reads in the merge's commit and in the issue
+state: open
+```
+
 ## Not done
 
-- **The message of a merge Owlery makes still closes what it names.** The merge's half of the second rule is phase 3, which the work item's second pull request holds, the one that finishes the issue (`frame/plan.md` *Judgments of the run*). Until then the body names each commit whose message can close an issue.
+- **A merge queue's commit carries GitHub's own message.** GitHub's schema says that the queue ignores the message and the method a call gives, so a closing word it takes from a commit, or from code in the description where the repository writes the description into the message, closes its issue. Owlery hands such a merge over all the same: a hold would wait for a person on a message no act of theirs changes (`frame/plan.md` *Alternatives considered*). The body names the commits, and does not name a closing word in its own code.
+- **A merge commit and a rebase bring the branch's commits with their own messages**, so a commit the body names closes its issue there too.
+- **The description is read once, before the last read of the base.** A person who edits it in the moment between that read and the merge has the merge made with the message of before the edit where Owlery hands one, and with GitHub's of after it where Owlery hands none.
+- **Where the repository writes the description into the message, the commit holds the marks `<b></b>` of the body as they stand.** A commit's message is no Markdown, so nothing hides them. They close nothing.
 - **A pull request an earlier build opened keeps its heavy decisions, steps, changelog and decisions live**, and a merge of it closes and links what they name. The sections Owlery rewrites are quieted at the next rewrite. `frame/design.md` *Cases left out* rejects the case: it ends with the pull requests open at the update.
 - **What a pane's session writes itself into the body it opens stays live.** The sections the chain command writes for it are quieted. The same table defers it to #2006: the session writes and sends that text itself.
 - **A person sees the mark `<b></b>` in some code.** It stands where `quiet-text.ts` is not sure that GitHub reads code: a fence that never closes, a code span that runs over a line's end and code after it in that paragraph, code after a span that a table's cell cuts, a formula written in code, code below a comment or a tag of HTML that its block does not end, and all code of a text where a list or quote mark stands more than 100 characters into its line. Taken for code by mistake, a reference there would close an issue.

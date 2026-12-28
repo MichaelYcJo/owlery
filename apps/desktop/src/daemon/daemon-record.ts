@@ -25,8 +25,9 @@ import type { WorkItemIssue } from "../shared/protocol-github";
 import { type BranchAsked, type BranchRecord, RECORD_TEXTS, branchRecord, branchToAsk } from "./branch-record";
 import { NOTHING_RECORDED } from "./chain-records";
 import { cutText } from "./daemon-text";
+import type { UnruledQuestionsSubject } from "./unruled-questions";
 import { decisionHanded } from "./decision-handed";
-import { workItemDirectory, writeRecord } from "./decision-record";
+import { RECORD_FILE, workItemDirectory, writeRecord } from "./decision-record";
 import { type DecisionRecord, withDecision, withStep, withoutBlock } from "./decision-record-text";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import { type RecordFiles, filesOnDisk, readRecords } from "./record-files";
@@ -75,6 +76,8 @@ export interface RecordUses {
   broadcastInbox: () => void;
   /** What the store of an archive gives of the work item's records, from the moment the store stands, before git is asked to remove the folder, or undefined where no store of it stands (`daemon-archive.ts#ArchiveSubject.storedRecordOf`). */
   storedRecord: (workItemId: number) => StoredRecord | undefined;
+  /** What a record owes the person beside what it holds, where no start of the chain comes to write it: what a commit the daemon keeps holds, and a step for each question of a stage nothing ruled on (`unruled-questions.ts`). */
+  unruled: Pick<UnruledQuestionsSubject, "shown" | "shownWithoutFiles">;
 }
 
 export class RecordSubject {
@@ -84,6 +87,7 @@ export class RecordSubject {
   private readonly pullRequestDue: RecordUses["pullRequestDue"];
   private readonly broadcastInbox: () => void;
   private readonly storedRecord: RecordUses["storedRecord"];
+  private readonly unruled: RecordUses["unruled"];
   // The issue each work item last named, by its id, which stands for one whose folder is gone. It is kept apart from `recordsRead`, since a read while a folder is being removed finds the folder standing and its `issue.md` gone already.
   private readonly lastNamed = new Map<number, WorkItemIssue>();
   // The branch and its commit at which a pass last read the records of each work item whose folder is gone by hand, by the work item's id. A commit never changes, so while the branch stands there git is asked for nothing of them. A read in the folder or in a store takes the entry out.
@@ -100,6 +104,7 @@ export class RecordSubject {
     this.pullRequestDue = uses.pullRequestDue;
     this.broadcastInbox = uses.broadcastInbox;
     this.storedRecord = uses.storedRecord;
+    this.unruled = uses.unruled;
   }
 
   /**
@@ -310,15 +315,17 @@ export class RecordSubject {
    * leaves the rest of what the daemon held, and the times of its blocks, as
    * they stood. Where the folder is gone by hand, it reads nothing: what the
    * daemon held and the times of its blocks stay as they stood, with the issue
-   * the work item last named, until its branch answers (`readAtHead`).
+   * the work item last named, until its branch answers (`readAtHead`). What the
+   * record owes the person stands beside what it holds, in every one of these
+   * reads (`RecordUses.unruled`), and is written by none.
    */
   readRecord(held: Held): boolean {
     const { item } = held;
-    if (this.goneByHand(held)) return this.keep(item.id, { ...(this.recordsRead.get(item.id) ?? NO_RECORD), issue: this.lastNamed.get(item.id) ?? null });
+    if (this.goneByHand(held)) return this.keep(item.id, { ...this.heldWithOwed(held), issue: this.lastNamed.get(item.id) ?? null });
     this.readAt.delete(item.id);
     this.failed.delete(item.id);
     const stored = this.storedRecord(item.id);
-    if (stored !== undefined && stored.copy === undefined) return this.keep(item.id, { ...(this.recordsRead.get(item.id) ?? NO_RECORD), issue: stored.issue });
+    if (stored !== undefined && stored.copy === undefined) return this.keep(item.id, { ...this.heldWithOwed(held), issue: stored.issue });
     const directory = stored === undefined ? workItemDirectory(item.worktree, item.branch) : (stored.copy?.folder ?? null);
     const files = filesOnDisk(directory);
     const { issue, unread: issueUnread } = stored === undefined ? this.issueIn(files) : { issue: stored.issue, unread: null };
@@ -329,9 +336,22 @@ export class RecordSubject {
 
   /** Holds what the files of a work item's directory say, with that issue, and answers whether it is another than was held. Each block takes its time from the store of the times. */
   private take(id: number, files: RecordFiles, issue: WorkItemIssue | null): boolean {
-    const { record, routeUnread, recorded } = readRecords(files);
+    const { record: read, routeUnread, recorded } = readRecords(files);
+    const held = this.store.workItem(id);
+    const record = (held === undefined ? null : this.unruled.shown(held, read, files, recorded.verdict?.is === "undecided")) ?? read;
     const since = this.times.since(id, timedBlocks(record), (this.options.now ?? Date.now)());
     return this.keep(id, recordSent({ record, issue, routeUnread, recorded, since }));
+  }
+
+  /** What the daemon holds of the records of a work item no file of which is read now, with what its record owes the person as it was last read. */
+  private heldWithOwed(held: Held): RecordRead {
+    const { id } = held.item;
+    const kept = this.recordsRead.get(id) ?? NO_RECORD;
+    const record = this.unruled.shownWithoutFiles(held);
+    if (record === null) return kept;
+    const since = this.times.since(id, timedBlocks(record), (this.options.now ?? Date.now)());
+    const { decisions, questions, steps } = recordSent({ record, issue: null, routeUnread: [], recorded: kept.recorded, since });
+    return { ...kept, decisions, questions, steps };
   }
 
   /** Holds what was read of a work item's records for the lists, with the request that reading gives the work item (`givesRequest`), so no list carries an open question of the batch without the request that takes its answer, and answers whether the lists read otherwise than before. */

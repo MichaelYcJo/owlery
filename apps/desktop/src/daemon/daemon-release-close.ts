@@ -546,13 +546,16 @@ export class ReleaseCloseSubject {
    * head lacks commits of the base, whether git finds that they change
    * nothing, as the merge commits of earlier releases do
    * (`base-adds-nothing.ts#baseChangeSays`, #1696), which
-   * `closeMergeOwed` judges; where all hold, it reads the pull request's
-   * base again as its last read of GitHub, and where that base is still the
-   * default branch it calls `gh pr merge` with that method and
-   * `--match-head-commit` at the head it read (`github.ts#mergePullRequest`),
+   * `closeMergeOwed` judges; where all hold, it reads the message GitHub
+   * would write into the merge's commit (`merge-message.ts`, #2063) and then
+   * the pull request's base again as its last read of GitHub, and where that
+   * base is still the default branch it calls `gh pr merge` with that method,
+   * `--match-head-commit` at the head it read and, where GitHub's message
+   * would close an issue the body's `Closes` lines do not name, one that does
+   * not (`github.ts#mergePullRequest`),
    * and reads the pull request again, which says what became of the call
    * (`merge-end.ts`, #1641). It gives the pull request merged, or
-   * null where the merge waits, the base moved or was not read again, or no
+   * null where the merge waits, the base moved or was not read again, the message was not read, or no
    * read has found it merged after the call, whose sentence it keeps, with
    * GitHub's words where the call did not end well.
    */
