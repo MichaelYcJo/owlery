@@ -83,11 +83,11 @@ describe("the version files read at a commit (#1698, V2)", () => {
     expect(await versionAt(repo, owing, "0.15.1-next")).toEqual({ is: "holds" });
     const lacking = committed(repo, { "agentory/config.json": config(["VERSION", "GONE"]) }, "name a file the commit lacks");
     expect(await versionAt(repo, lacking, "0.16.0")).toEqual({ is: "refused", says: "`GONE` is named in `Version files` of `agentory/config.json` and does not read: the commit holds no object at that path" });
-    expect(await versionAt(repo, "no-such-commit", "0.16.0")).toMatchObject({ is: "refused" });
+    expect(await versionAt(repo, "no-such-commit", "0.16.0")).toMatchObject({ is: "refused", readFailed: true });
     const broken = committed(repo, { "agentory/config.json": config(["BROKEN"]), BROKEN: "0.1.0 broken blob\n" }, "a blob git cannot read");
     const blob = git(repo, "rev-parse", `${broken}:BROKEN`).trim();
     rmSync(join(repo, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
-    expect(await versionAt(repo, broken, "0.16.0")).toMatchObject({ is: "refused", says: expect.stringContaining("git could not read `BROKEN` at the commit, and said") as unknown });
+    expect(await versionAt(repo, broken, "0.16.0")).toMatchObject({ is: "refused", says: expect.stringContaining("git could not read `BROKEN` at the commit, and said") as unknown, readFailed: true });
     expect(await versionAt(repo, "--all", "0.16.0")).toEqual({ is: "refused", says: "`--all` is no commit's name, so `Version files` cannot be read" });
   });
 });

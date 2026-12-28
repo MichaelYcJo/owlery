@@ -37,7 +37,7 @@ import { type Change, PROPOSAL_ISSUES, type Reading, bodyGiven, changeOf, change
  */
 export function numberOwed(release: Pick<Release, "state" | "branch">, taken: boolean, facts: Pick<CloseFacts, "workItems" | "openPullRequests">): boolean {
   if (release.state !== "open" || taken) return false;
-  return closeOwed({ branch: release.branch, number: "", workItems: facts.workItems, openPullRequests: facts.openPullRequests, unsettled: [], settles: false, version: { is: "none" } }).owed;
+  return closeOwed({ branch: release.branch, number: "", workItems: facts.workItems, openPullRequests: facts.openPullRequests, unsettled: [], settles: false, tip: "", version: { is: "none" } }).owed;
 }
 
 /** The sentence that stands in place of the text of a change past the bound of the set (H3). */

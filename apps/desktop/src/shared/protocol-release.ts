@@ -54,6 +54,26 @@ export interface OpeningStop {
 }
 
 /**
+ * What a release's close stopped for that only the person ends, where they
+ * gave Owlery the release's merge (H3 of #2016): GitHub did not make the merge
+ * Owlery asked for, or its queue let the pull request go (`merge`); a review
+ * requests changes (`changes`); a check or a workflow failed or judged nothing,
+ * or a check the merge needs stays unlisted (`check`); the release's pull
+ * request, or its settle's, is not one Owlery merges as it stands, such as a
+ * draft or one closed without a merge (`held`); the records or the version
+ * files wait for something no settle of Owlery's brings (`settle`); the
+ * release's tag stands on another commit (`tag`); or the reads of the close
+ * have failed for an hour (`unread`). Its words are `release-stops.ts`'s.
+ */
+export type ReleaseStopKind = "merge" | "changes" | "check" | "held" | "settle" | "tag" | "unread";
+
+/** A stop of a release's close: its kind, and `at`, which tells it from another of the kind, whatever the close's sentence says at a later read: the head of the pull request, the tip a settle was judged at, the merge commit a tag belongs on, or, for `unread`, the time of the first failed read counted, in milliseconds. */
+export interface ReleaseStop {
+  is: ReleaseStopKind;
+  at: string;
+}
+
+/**
  * A release's close as `releases.json` keeps it (issue #1107, `frame/design.md`
  * H1): the release's pull request into the default branch, once the close
  * opened or took it, or null; its merge commit's full id, once the close read
@@ -72,7 +92,10 @@ export interface OpeningStop {
  * lifted it; and `heldForPerson`, where only a person's act ends what `says`
  * names, as a merge the person kept or a failed check, read only while the
  * release holds, since before that it also stands on work Owlery may merge
- * itself, or absent where a later read may end it, and in a close an earlier build kept. Whether the release holds is `daemon/release-hold.ts#holds`'s.
+ * itself, or absent where a later read may end it, and in a close an earlier build kept;
+ * and `stops`, which stop of the person's `says` names, only where the person
+ * gave Owlery the release's merge and the close stopped for them, and never
+ * beside a wait that work still to merge, a run or Owlery itself ends. Whether the release holds is `daemon/release-hold.ts#holds`'s.
  */
 export interface ReleaseClose {
   pullRequest: { number: number; url: string } | null;
@@ -83,6 +106,7 @@ export interface ReleaseClose {
   holdsSince?: number | null;
   liftedBy?: "settle" | "release";
   heldForPerson?: true;
+  stops?: ReleaseStop;
 }
 
 /**
