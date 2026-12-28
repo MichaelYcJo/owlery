@@ -40,8 +40,8 @@ const RENAME = /^Branch: renamed refs\/heads\/(\S+) to refs\/heads\/(\S+)$/u;
 const MOVED = /^checkout: moving from (\S+) to (\S+)$/u;
 /** Git's words for a rebase that leaves the branch, and for one that comes back to it. */
 const REBASE = /^rebase[^(]*\((start|finish|abort)\): (?:returning to refs\/heads\/(\S+))?/u;
-/** The read of a log. The person's configuration can have git start their signing program for each signed commit, write its answer in another encoding or the times another way, and an option here holds against each. */
-const READ = ["log", "--walk-reflogs", "--no-show-signature", "--encoding=UTF-8", "--date=unix", "--format=%gD%x09%H%x09%gs"];
+/** The read of a log. The person's configuration can have git write its times another way, which `--date` stands against. */
+const READ = ["log", "--walk-reflogs", "--date=unix", "--format=%gD%x09%H%x09%gs"];
 /** What `READ` is given to print the lines of a rename alone. */
 const RENAMES = `--grep-reflog=${RENAMED}`;
 
@@ -106,7 +106,7 @@ function headOn(lines: readonly Logged[], branch: string): { last: Logged | null
 export async function holds(repo: string, branch: string, commit: string): Promise<boolean> {
   const ref = `refs/heads/${branch}`;
   if (!(await gitIn(repo, ["merge-base", "--is-ancestor", commit, ref])).failed) return true;
-  return (await gitIn(repo, ["log", "--walk-reflogs", "--no-show-signature", "--format=%H", ref, "--"])).printed.includes(commit);
+  return (await gitIn(repo, ["log", "--walk-reflogs", "--format=%H", ref, "--"])).printed.includes(commit);
 }
 
 /**

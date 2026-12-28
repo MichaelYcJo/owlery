@@ -659,7 +659,7 @@ export async function planRecords(folder: string, broadGate: string, version: st
 
   // The plan's files and Owlery's workflow, as git holds them. Status is asked of them and of everything below a new root, so every entry it prints is one of those.
   const own = [...new Set([...planned, WORKFLOW])];
-  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--ignored", "--untracked-files=all", "--", ...own, ...(kept === null && root !== null ? [root] : [])]);
+  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--ignored", "--untracked-files=all", "--", ...own, ...(kept === null && root !== null ? [root] : [])]);
   if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
   const reported = status.stdout.split("\0").filter((entry) => entry !== "").map((entry) => entry.slice(3));
   const apart = new Set(own.filter((path) => reported.includes(path)));

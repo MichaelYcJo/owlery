@@ -176,7 +176,7 @@ describe("the press of \"Retry pull request\"", () => {
     stood.gh.answer("create", {});
     const before = stood.gh.calls().length;
     // The start is held at the count of its branch's commits, which only the start's check reads, after the offer was judged at the press's turn: a hand commit lands there.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$3" in *..refs/heads/*) true ;; *) false ;; esac');
+    const held = heldGit(cleanups, stood.made.base, 'case "$*" in "rev-list --encoding=UTF-8 --count "*..refs/heads/*) true ;; *) false ;; esac');
     c.send({ type: "startPullRequestStage", requestId: 1, workItemId: a.id });
     await c.until(() => (held.waiting() ? true : undefined));
     write(a.worktree, "feature.txt", "A greeting, changed\nAnd a second line\n");

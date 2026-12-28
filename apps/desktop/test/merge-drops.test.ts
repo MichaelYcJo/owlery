@@ -299,7 +299,7 @@ describe("what a merge dropped", () => {
         [`ls-tree ${main}`, undefined],
         ["--numstat", undefined],
         ["-U0", undefined],
-        ["--remerge-diff --no-renames", "the-merge"],
+        ["--remerge-diff --format=", "the-merge"],
         ["the-merge^2", "the-merge"],
         [merge, "the-merge"],
         ["blame", undefined],

@@ -52,7 +52,7 @@ const literal = (path: string): string => `:(literal)${path}`;
 
 /** Whether git lists the record as staged, changed or not tracked in the checkout. */
 export async function recordDiffers(folder: string, path: string): Promise<boolean> {
-  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", literal(path)]);
+  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", literal(path)]);
   if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
   return status.stdout !== "";
 }

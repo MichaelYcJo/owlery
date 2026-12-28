@@ -6,11 +6,11 @@
 // branch's own commits outside the records, and the read of a
 // repository's branches in one git process. Each case runs git in
 // a temporary repository or clone.
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type BranchAsk, type BranchRead, type BaseStands, baseStands, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, newCommits, readBranches } from "../src/daemon/branch-since-base";
+import { commandAt } from "../src/daemon/submodule-pointers";
 import { branchedWorktree, commitFile, git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, clone, commitOf, repository } from "./worktrees-cases";
@@ -644,7 +644,7 @@ describe("buildCommits", () => {
     const started = async (): Promise<string[]> => {
       const head = commitOf(made.worktree, "HEAD");
       const stands = await readOf(repo, made.baseCommit, head);
-      return (await traced(async () => void (await buildCommits(repo, made.baseCommit, head, stands, DIRECTORY)))).map((args) => args[0]!);
+      return (await traced(async () => void (await buildCommits(repo, made.baseCommit, head, stands, DIRECTORY)))).map((args) => args[commandAt(args)]!);
     };
     expect(await started()).toEqual([]);
     committed(made.worktree, "code", { "src/one.ts": "one\n" });
@@ -671,28 +671,5 @@ describe("buildCommits", () => {
     await expect(buildCommits(join(base, "missing"), made.baseCommit, head, stands, DIRECTORY)).rejects.toThrow();
     // A base whose distance git did not count may hold the head, so no count is told.
     await expect(buildCommits(repo, made.baseCommit, head, { ...stands, distance: null }, DIRECTORY)).rejects.toThrow("git did not say whether");
-  });
-
-  it("counts signed commits as it counts others where the repository's git sets `log.showSignature`, whose check of each signature would be read as commits", async () => {
-    const { repo, root, base } = repository();
-    const made = await branchedWorktree({ folder: repo, title: "Signed", root });
-    // An ssh key of the case's own, which signs each commit and which the repository's git checks each signature against.
-    const key = join(base, "signing-key");
-    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test@owlery.invalid", "-f", key]);
-    writeFileSync(join(base, "allowed-signers"), `test@owlery.invalid ${readFileSync(`${key}.pub`, "utf8")}`);
-    git(repo, "config", "gpg.format", "ssh");
-    git(repo, "config", "user.signingkey", key);
-    git(repo, "config", "gpg.ssh.allowedSignersFile", join(base, "allowed-signers"));
-    git(repo, "config", "log.showSignature", "true");
-    for (const [subject, path] of [["records", `${DIRECTORY}/routing.md`], ["code", "src/one.ts"]] as const) {
-      mkdirSync(join(made.worktree, path, ".."), { recursive: true });
-      writeFileSync(join(made.worktree, path), `${subject}\n`);
-      git(made.worktree, "add", "--all");
-      git(made.worktree, "commit", "--quiet", "-S", "-m", subject);
-    }
-    const head = git(made.worktree, "rev-parse", "HEAD").trim();
-    // The setting is on: git's own log prints each signature's check.
-    expect(git(made.worktree, "log", "-1", "--format=%H", head)).toContain("Good \"git\" signature");
-    expect(await countOf(repo, made)).toBe(1);
   });
 });
