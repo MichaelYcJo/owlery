@@ -615,35 +615,82 @@ export class WordSubject {
    * Commits the branch's new name for the work item's chain, at the top of its
    * turn (`daemon-chain-run.ts#ChainRunSubject.runChain`): the directory's
    * `routing.md` alone, as `commitOwed` commits a name with no word beside it,
-   * in the worktree's turn. A word of the person's that waits too is left to
-   * the next stage's commit. The name is read before the turn is asked for, so
+   * in the worktree's turn (`byChain`). A word of the person's that waits too
+   * is left to `commitWords`, where the turn runs a build, and to the next
+   * stage's commit. The name is read before the turn is asked for, so
    * a chain with none waits for no act of the worktree, and read again in the
    * turn. It answers whether the chain goes on, reads its turn again, since a
-   * session of the work item, or an agent it started, works by then, or stops, with the sentence. A
-   * commit that fails counts as a failed try, whose wait the pass goes on
-   * from, and a commit the close ended counts as none.
+   * session of the work item, or an agent it started, works by then, or stops, with the sentence.
    */
   async commitName(workItemId: number): Promise<{ is: "goes on" | "turns" } | { is: "stops"; says: string }> {
     const asked = this.store.workItem(workItemId);
     if (asked !== undefined) await this.readOwed(asked, true);
     if (asked === undefined || !this.owesName(workItemId)) return { is: "goes on" };
-    return this.inWorktree(asked.item.worktree, async () => {
-      const held = this.ending.signal.aborted ? null : wordTurnOpens(this.store.workItem(workItemId), () => this.whyNoRun(workItemId));
+    const turn = await this.byChain(asked, "the renamed branch's routing", () => this.owesName(workItemId), () => NO_WORDS);
+    if (turn.is === "refused") return { is: "stops", says: nameRefusedSays(asked.item.worktree, turn.directory, turn.why) };
+    return { is: turn.is === "turns" ? "turns" : "goes on" };
+  }
+
+  /**
+   * Commits the person's words the work item's record owes for its chain,
+   * before the session of a build
+   * (`daemon-chain-run.ts#ChainRunSubject.runBuild`), as `commitOwed` commits
+   * them where no chain runs, in the worktree's turn (`byChain`), and answers
+   * whether the chain reads its turn again: the words are committed, by this
+   * call or since it read them, so the head the turn read is another, or a
+   * session of the work item, or an agent it started, works by then. It
+   * answers no where no word is owed, and where one still is, as where the
+   * commit failed: the build goes on then, and the commit of its record carries the
+   * words, as it carries one written after this read. A record that holds no
+   * word asks git nothing. `again` is the second ask of one build: a commit
+   * that failed at the first is not tried over the same text and the same
+   * head the daemon read before its wait is over (`word-tries.ts#tryDue`).
+   */
+  async commitWords(workItemId: number, again = false): Promise<boolean> {
+    const asked = this.store.workItem(workItemId);
+    if (asked === undefined || !holdsWords(readDecisionRecord(this.recordText(asked) ?? ""))) return false;
+    const owed = await this.readOwed(asked, true);
+    if (owed === null || !this.owesWord(workItemId)) return false;
+    if (again && !tryDue(this.wordTries.get(workItemId), { now: Date.now(), released: false, text: owed.text, head: this.branches.get(workItemId)?.head ?? null })) return false;
+    const turn = await this.byChain(asked, "the person's word", () => this.owesWord(workItemId), ({ words }) => words);
+    // Words that still read as owed after their commit, as where git cannot read the head's record, would have the chain ask for good.
+    return turn.is === "turns" || (turn.is === "goes on" && !this.owesWord(workItemId));
+  }
+
+  /**
+   * Makes a commit of what the work item owes for its running chain, in the
+   * worktree's turn, where it is still owed there: what is owed is read again,
+   * `owes` says whether this commit is, and `words` gives the words it
+   * carries. It gives `refused`, with why and the work item's directory, where
+   * the commit failed, `turns` where a session of the work item, or an agent
+   * it started, works by then (`word-commit.ts#nameTurn`), and `goes on`
+   * otherwise. A commit that fails counts as a failed try, whose wait the pass
+   * goes on from, and a commit the close ended counts as none.
+   */
+  private byChain({ item }: Held, what: string, owes: () => boolean, words: (owed: Owed) => OwedWords): Promise<{ is: "goes on" | "turns" } | { is: "refused"; why: string; directory: string }> {
+    return this.inWorktree(item.worktree, async () => {
+      const held = this.ending.signal.aborted ? null : wordTurnOpens(this.store.workItem(item.id), () => this.whyNoRun(item.id));
       if (held === null) return { is: "goes on" };
       const { worktree, branch } = held.item;
       const told = this.toldWhereChanged(held);
       const owed = await this.readOwed(held, true);
-      const turn = nameTurn(this.owesName(workItemId), branch, workItemDirectory(worktree, branch), () => this.whatRuns(held.item));
+      const turn = nameTurn(owes(), branch, workItemDirectory(worktree, branch), () => this.whatRuns(held.item));
       if (owed === null || turn.is !== "due") return { is: turn.is === "turns" ? "turns" : "goes on" };
-      const refused = await this.counted(workItemId, owed.text, "the renamed branch's routing", () => {
-        const { paths, subject, trailer } = wordCommit(worktree, turn.directory, NO_WORDS, true);
-        return commitPaths(worktree, turn.branch, paths, subject, [trailer], this.commitBounds());
-      });
+      const refused = await this.counted(item.id, owed.text, what, () => this.commitWhatIsOwed(worktree, turn, words(owed)));
       if (this.ending.signal.aborted) return { is: "goes on" };
       await this.readOwed(held, true);
       told();
-      return refused === null ? { is: "goes on" } : { is: "stops", says: nameRefusedSays(worktree, turn.directory, refused) };
+      return refused === null ? { is: "goes on" } : { is: "refused", why: refused, directory: turn.directory };
     }, true);
+  }
+
+  /** Commits the words given, with the routing and the rows of the framer's answers they owe, or the branch's new name alone where no word is given (`word-commit.ts#wordCommit`), under the daemon's bounds. It throws why the commit failed. */
+  private async commitWhatIsOwed(worktree: string, at: { directory: string; branch: string }, words: OwedWords): Promise<void> {
+    const worded = owedCount(words) > 0;
+    // The rows of the framer's answers the record owes are written first, so the commit holds both files (`frame-answers.ts#writeFrameAnswers`). A record that owes no word owes no such answer.
+    const framed = worded && await writeFrameAnswers(worktree, at.directory, (this.options.now ?? Date.now)());
+    const commit = wordCommit(worktree, at.directory, words, worded && await this.routingOwed(worktree, at.directory), framed);
+    await commitPaths(worktree, at.branch, commit.paths, commit.subject, [commit.trailer], this.commitBounds());
   }
 
   /** Runs a commit of what a work item owes, `what`, over the text given, and keeps its failed tries: none after a commit, and one more after a failure, which the log says where its reason is another than the last one's. It gives why the commit failed, or null where it did not or the close ended it, which is no failure. */
@@ -680,8 +727,9 @@ export class WordSubject {
    * or a headless session of it, or an agent it started, is working, it commits nothing, and what is
    * owed waits (`word-commit.ts#wordTurnOpens`,
    * `word-commit.ts#wordTurn`): a running chain commits the name itself at the
-   * top of its next turn (`commitName`), and its next stage's commit carries
-   * the record. Where the name alone is owed, it commits the
+   * top of its next turn (`commitName`) and the words before the session of a
+   * build (`commitWords`), and each stage's commit carries the record. Where
+   * the name alone is owed, it commits the
    * directory's `routing.md` alone. Otherwise it commits the record
    * (`worktree-stands.ts#commitPaths`) under the daemon's bounds, with the
    * directory's `routing.md` beside it where HEAD holds one and the
@@ -713,21 +761,15 @@ export class WordSubject {
     const told = this.toldWhereChanged(held);
     const read = await this.readOwed(held, true);
     const { worktree, branch } = held.item;
-    // A work item with no branch yet has no directory of its own (`workItemDirectory`), so it owes no word and nothing is committed for it. A running chain is at work in the worktree between two stages too: its next stage's commit carries the record, and its next turn commits the name (`commitName`).
+    // A work item with no branch yet has no directory of its own (`workItemDirectory`), so it owes no word and nothing is committed for it. A running chain is at work in the worktree between two stages too: it commits the name at its next turn (`commitName`) and the words before a build (`commitWords`), and each stage's commit carries the record.
     const turn = wordTurn(read, branch, workItemDirectory(worktree, branch), () => this.whatRuns(held.item));
     if (turn.is === "none") return told();
     if (turn.is === "held") {
       this.wordHeld.add(workItemId);
       return told();
     }
-    const { read: owed, directory } = turn;
-    const worded = owedCount(owed.words) > 0;
-    const refused = await this.counted(workItemId, owed.text, worded ? "the person's word" : "the renamed branch's routing", async () => {
-      // The rows of the framer's answers the record owes are written first, so the commit holds both files (`frame-answers.ts#writeFrameAnswers`). A record that owes no word owes no such answer.
-      const framed = worded && await writeFrameAnswers(worktree, directory, (this.options.now ?? Date.now)());
-      const commit = wordCommit(worktree, directory, owed.words, worded && await this.routingOwed(worktree, directory), framed);
-      await commitPaths(worktree, turn.branch, commit.paths, commit.subject, [commit.trailer], this.commitBounds());
-    });
+    const { read: owed } = turn;
+    const refused = await this.counted(workItemId, owed.text, owedCount(owed.words) > 0 ? "the person's word" : "the renamed branch's routing", () => this.commitWhatIsOwed(worktree, turn, owed.words));
     if (this.ending.signal.aborted) return;
     // A step taken is a commit the pull request does not hold yet: where the person chose the merge, a chain that rests at the end of its route runs again for the pull request stage, whose push the merge then reads, and for the inspection first where the commit holds more than marks (`left-steps.ts`) (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
     if (refused === null && owed.words.taken.length > 0 && held.item.route?.destination === "merge") void this.queueChange({ workItem: workItemId }, () => this.resumeChain(workItemId, "rested"));
