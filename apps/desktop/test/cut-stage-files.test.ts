@@ -23,7 +23,7 @@ import type { Held } from "../src/daemon/repositories";
 import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { keepsStood, standsBefore } from "../src/daemon/planted-gitlinks-kept";
 import { RUN_HEAVY, readRunFiles } from "../src/daemon/run-files";
-import { type KeptReads, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
+import { type KeptReads, dropRunFiles, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
 import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
@@ -290,6 +290,8 @@ describe("telling what a cut stage left (#2031)", () => {
     const at = commitAll(on.repo, "feat: build the part");
     const [mode = "", , blob = ""] = git(on.repo, "ls-tree", "HEAD", "--", path).trim().split(/\s/u);
     rmSync(join(on.repo, path));
+    // As an earlier merge's turn leaves them, once it told what the stage left on the machine.
+    dropRunFiles(on.runDir, 1);
     writeKept(on.runDir, 1, { ...kept, head: at, back: [{ path, entry: null, left: { mode, blob } }] } as unknown as KeptCommit);
     expect(await on.merge()).toMatch(/^Owlery recorded what a stage whose commit still waits/u);
     expect([git(on.repo, "ls-tree", "HEAD", "--", path), status(on.repo), await on.merge()]).toEqual(["", [], null]);

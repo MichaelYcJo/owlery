@@ -299,6 +299,14 @@ describe("the build stage (#54)", () => {
     write(worktree, phaseRecord(1), FOUND);
     expect(await recordBuild(place, back, step, { answer: "The phase is built.", builtBy: "s-2" })).toEqual({ asks: [] });
     git(worktree, "reset", "--quiet", "--hard", before);
+    // Where Owlery's own commit of the plan stood before that change, the phase's commits are read from there still.
+    const plans = (statuses: string[], subject: string): string => (write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(statuses)), commitAll(worktree, subject));
+    plans(["", "", ""], "chore: record the frame of the work item");
+    plans([""], "feat: plan one part");
+    const again: Standing = { ...given, head: plans(["", "", ""], FAILED_STAGE_SUBJECT) };
+    const said = (await buildStage(place, again, step, baseAt(base), NO_LISTING)).shown;
+    expect([said.includes("feat: build the part"), said.includes("feat: plan one part")]).toEqual([false, true]);
+    git(worktree, "reset", "--quiet", "--hard", before);
     // No refusal committed anything, and the record of phase 1 stands uncommitted.
     expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("feat: build the part");
     write(worktree, phaseRecord(1), FOUND);

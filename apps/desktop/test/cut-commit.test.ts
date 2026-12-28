@@ -177,6 +177,19 @@ describe("a kept commit that gives back what the stage's session committed of a 
     expect(again(on)).toEqual([expect.stringContaining("It was refused again: the hook refuses.")]);
   });
 
+  it("counts no record of a round that the round's own session committed as the stage's: a commit refused again is taken back, and the round runs again", async () => {
+    const [second, made] = [`${DIRECTORY}/trail/rounds/round-2.md`, closedRecord(2, `${"a".repeat(40)} against main`, {})];
+    const on = cut({ stage: { kind: "round", round: 2, startedAt: 5, refusals: 0 }, texts: [{ path: second, before: null, after: made }], paths: [second, DECISIONS], subject: "chore: record review round 2", refused: "the hook refuses" });
+    write(on.repo, second, made.replaceAll("a", "b"));
+    git(on.repo, "add", "--", second);
+    git(on.repo, "commit", "--quiet", "-m", "feat: answer the round", "--", second);
+    writeKept(on.runDir, 1, { ...on.kept, head: head(on.repo), back: [{ path: second, entry: null, left: entryAt(on.repo, "HEAD", second) }] });
+    write(on.repo, second, made);
+    on.state.chain = { stages: [{ ...STAGE, kind: "round", round: 2 }] } as Chain;
+    on.refuses("chore: record review round 2");
+    expect([await on.finish(), entryAt(on.repo, "HEAD", second), existsSync(join(on.repo, second))]).toEqual([false, null, false]);
+  });
+
   it("gives back the one that is still owed where somebody committed the stage's record and all else of it", async () => {
     const on = forged();
     git(on.repo, "add", "--", GAPS);

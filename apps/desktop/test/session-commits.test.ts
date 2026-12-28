@@ -8,9 +8,9 @@
 // in the worktree and the words that tell of both are
 // `session-record.test.ts`'s, and a chain that does it around a session
 // `chain-session-commits.test.ts`'s.
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeRecord } from "../src/daemon/decision-record";
 import { withAnswer, withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { framerAnswersWritten } from "../src/daemon/frame-answers";
@@ -24,6 +24,7 @@ import { standIn } from "./stand-ins";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
@@ -138,6 +139,32 @@ describe("what a session's commits changed of the records (#2037)", () => {
     expect(more[0]?.texts?.before).toEqual([RECORD, RECORD, withStepTaken(RECORD, 2)]);
   });
 
+  it("is given back as Owlery holds it, and as it could be run before, where it is a record Owlery writes: the refused calls no commit held, and `decisions.md` with a press during the session, neither of which counts as a change by hand (S4)", async () => {
+    const calls = "# Refused calls\n\na call\n";
+    const on = held(({ write }) => write("trail/refusals.md", calls));
+    chmodSync(join(on.directory, "decisions.md"), 0o755);
+    git(on.repo, "commit", "--quiet", "-m", "chore: let the record be run", "--", `${ITEM}/decisions.md`);
+    const from = commitOf(on.repo, "HEAD");
+    pressed(on.repo, on.directory);
+    on.write("decisions.md", withReversal(RECORD, 1, "Greet in Korean."));
+    on.write("trail/refusals.md", "# Refused calls\n");
+    on.commit();
+    const edits = await committedEdits(on.repo, ITEM, on.records, from, commitOf(on.repo, "HEAD"));
+    expect(edits.map(({ path, loose }) => [path.slice(ITEM.length + 1), loose])).toEqual([["decisions.md", false], ["trail/refusals.md", false]]);
+    await commitPaths(on.repo, "main", [], "chore: record the pass", [TRAILER], {}, edits.map(({ gives }) => gives));
+    expect([on.at("decisions.md"), on.at("trail/refusals.md"), git(on.repo, "ls-tree", "HEAD", "--", `${ITEM}/decisions.md`).slice(0, 6)]).toEqual([withStepTaken(RECORD, 2), calls, "100755"]);
+  });
+
+  it("is given back at its own path where the session moved it, and is no record at the path it was moved to", async () => {
+    const on = held();
+    git(on.repo, "mv", `${ITEM}/routing.md`, `${ITEM}/routing-old.md`);
+    on.commit();
+    const edits = await on.read();
+    expect(edits.map(({ path, became }) => [path.slice(ITEM.length + 1), became])).toEqual([["routing.md", "removed"]]);
+    await commitPaths(on.repo, "main", [], "chore: record the pass", [TRAILER], {}, edits.map(({ gives }) => gives));
+    expect([on.at("routing.md"), on.files().includes("routing-old.md")]).toEqual([ROUTING, true]);
+  });
+
   it("is nothing where the commit holds the rows of the person's answers alone in the frame's `questions.md`, and gives those rows back where it holds more (S4)", async () => {
     const asked = batchAtFrame("", QUESTIONS, "") ?? "";
     const answered = withAnswer(asked, 1, "Fast");
@@ -201,6 +228,21 @@ describe("a commit that gives records back", () => {
     rmSync(join(on.repo, ".git", "hooks", "pre-commit"));
     await makes();
     expect([on.at("routing.md"), on.at("gaps.md"), on.status(), existsSync(join(on.repo, ".git", "index.lock"))]).toEqual([ROUTING, "# Closing memo, again\n", [], false]);
+  });
+
+  it("takes a record that the stage names too as the worktree holds it, and leaves no index of its own behind", async () => {
+    const on = held();
+    on.write("decisions.md", withReversal(RECORD, 1, "Greet in Korean."));
+    on.commit();
+    const gives = (await on.read()).map((edit) => edit.gives);
+    const told = withDecision(RECORD, { kind: "default", decided: "Tell the person.", grounds: "The session changed a record." });
+    on.write("decisions.md", told);
+    const folder = join(on.base, "tmp");
+    mkdirSync(folder);
+    vi.stubEnv("TMPDIR", folder);
+    // The entry given back is written after the text of the worktree, so it would stand over it.
+    await commitPaths(on.repo, "main", [`${ITEM}/decisions.md`], "chore: record the pass", [TRAILER], {}, [...gives, { path: `${ITEM}/none.md`, entry: null, left: null }]);
+    expect([on.at("decisions.md"), on.status(), readdirSync(folder)]).toEqual([told, [], []]);
   });
 
   it("makes no commit of what else is staged where it names no path and gives nothing back", async () => {
