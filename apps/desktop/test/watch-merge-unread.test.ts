@@ -194,18 +194,29 @@ it("follows a branch renamed while the reads fail and no window is connected, so
   w.gh.set("view-fails-1");
   await w.reads(2);
   await w.leaves();
-  // A read of the second waits at GitHub until its branch has the new name, so none that comes through follows the rename, and the first that fails after it does.
-  for (const flag of ["view-fails-2", "view-held-2"]) w.gh.set(flag);
-  const views = (): number => w.callsIn(w.second).filter((call) => call.startsWith("pr view")).length;
-  const from = views();
-  await until(() => (views() > from ? true : undefined), "a read of the second that waits");
-  code(w.second.worktree);
   mkdirSync(dirname(hook), { recursive: true });
-  standIn(hook, "exit 1");
-  git(w.second.worktree, "branch", "-m", "second-by-hand");
-  git(w.first.worktree, "reset", "--quiet", "--hard", pushed);
-  git(w.first.worktree, "branch", "-m", "first-by-hand");
-  w.gh.set("view-released-2");
+  /** Has the next read of the work item, which fails, wait at GitHub while `act` runs, so none before that end follows the rename it makes. */
+  const during = async (item: typeof w.first, act: () => void): Promise<void> => {
+    for (const flag of ["view-fails", "view-held"]) w.gh.set(`${flag}-${String(item.id)}`);
+    const views = (): number => w.callsIn(item).filter((call) => call.startsWith("pr view")).length;
+    const from = views();
+    await until(() => (views() > from ? true : undefined), "a read that waits");
+    act();
+    w.gh.set(`view-released-${String(item.id)}`);
+  };
+  await during(w.first, () => {
+    standIn(hook, "exit 1");
+    git(w.first.worktree, "reset", "--quiet", "--hard", pushed);
+    git(w.first.worktree, "branch", "-m", "first-by-hand");
+  });
+  // The hold ends at the read that follows the rename, and not only with the hour.
+  await until(() => (w.stored(w.first.id).personHold === undefined && w.stored(w.first.id).held?.startsWith(SAYS) !== true ? true : undefined), "the hold gone before the hour");
+  rmSync(hook);
+  await during(w.second, () => {
+    code(w.second.worktree);
+    standIn(hook, "exit 1");
+    git(w.second.worktree, "branch", "-m", "second-by-hand");
+  });
   for (const { id } of [w.first, w.second]) {
     const { personHold, heldForPerson } = await until(() => (w.stored(id).held?.startsWith(SAYS) === true ? w.stored(id) : undefined), `the hour of work item ${String(id)}`, { ms: READS_FAILED * STATE_MS });
     expect([personHold, heldForPerson]).toEqual([undefined, true]);
