@@ -19,10 +19,12 @@ import { leftStepsOf } from "../src/daemon/chain/answers";
 import { routeJudgmentOf, rulingsOf } from "../src/daemon/chain/judgments";
 import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { settlementOf } from "../src/daemon/chain/settlement";
+import { passOverAsked, passOverSays } from "../src/daemon/chain/says";
 import { WEIGHS, weighingOf } from "../src/daemon/chain/should-weighing";
 import { SUBCOMMANDS } from "../src/daemon/chain-command";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
 import { FOLD_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK } from "../src/daemon/record-blocks";
+import { closingsOf } from "../src/daemon/quiet-text";
 import { closeNumberOf } from "../src/daemon/release-number";
 import { proposalOf } from "../src/daemon/release-proposal";
 import { ROOT_MARKERS } from "../src/shared/protocol-repository";
@@ -429,7 +431,9 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     // The pass hands its close blocks back in its answer, and the command places them, from the answer's file (#869 H3, S14).
     expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `aicd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass \"<file>\"` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
-    expect(flat("skills/inspection/SKILL.md")).toContain("run `fix-pass \"<file>\" --by <id>`. |");
+    // Each call that prints questions under `asks` has the session decide each, by one rule for them all, before it calls the chain command again (#2059 S13).
+    for (const [call, role] of [['round "<file>"', "proofer"], ['fix-pass "<file>" --by <id>', "crafter"], ['comments "<file>" --by <id>', "crafter"]]) expect(flat("skills/inspection/SKILL.md")).toContain(`run \`${call}\`. The answer's \`asks\` holds each question the ${role} asked: decide each as *What you judge* says. |`);
+    expect(flat("skills/inspection/SKILL.md")).toContain("- For each question a stage asks, rule by *A question is first decided from the code and the policy*, before your next call of the chain command: an answer can change the tree that call reads. A question only the person can answer, a permission, a credential, an approval, a choice of what the product should be that no document makes, or a value somebody has to be accountable for, goes to the person in the pane, and you call the chain command again once they answered. *A run under `Automation` `yes`* below says where the run takes the question's default instead.");
     expect(flat("skills/inspection/SKILL.md")).not.toMatch(/`(?:fix-pass|comments) --by/u);
     // No place that once had a pass append its close blocks to the record has it append one now (#869 Scope item 9, S14).
     for (const file of ["skills/implement/fix-pass.md", "docs/forms/the-round-record.md", "skills/inspection/SKILL.md", "agents/crafter.md", "agents/proofer.md", "skills/code-review/SKILL.md", "skills/implement/SKILL.md", "templates/records/sdd-gaps.md", "README.md"]) expect(flat(file), file).not.toMatch(/\bappend(?:s|ed|ing)?\b(?:(?!\. ).)*close block|close blocks? (?:it|you) appends?\b/u);
@@ -538,10 +542,15 @@ describe("the role bundle", () => {
       expect(loop, said).toContain(said);
   });
 
+  it("has a pane's session do what a refusal of the chain command names, but for what the refusal says is the person's to decide (C1 of #2066)", () => {
+    expect(read("skills/inspection/SKILL.md").replace(/\s+/gu, " ")).toContain("Do what it names, but for what it says is the person's to decide, and do not work around it.");
+    expect(passOverAsked(`at sub/x.o.${passOverSays("sub", "sub")}`)).toContain("is the person's to decide");
+  });
+
   it("tells a pane's session what the step `reviewed` means: the route takes no inspection, so the loop ends there, after a round that left nothing open or, at round 0, with no review round, a judged direct leaves the person's look as the step the view lists, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372, scenario 12 of #453)", () => {
     const flat = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
     for (const said of [
-      "3. Run `owed` again after each step, until it prints `cleared` or `reviewed`.",
+      "3. Settle each question the step's call printed under `asks`, as *What you judge* says. Then run `owed` again, until it prints `cleared` or `reviewed`.",
       "| `reviewed` | The work item's route takes no inspection, so the chain ends here. At a round of 1 or more, round `round` left nothing open. At round 0, the route takes no review round either.",
       "Where the orchestrator judged the route `direct`, as `route` printed it and as `choose-route` prints it, the step of the person's look is left: tell the person that their look decides whether the work is done, and that the work item's view in Owlery lists the step, which they mark taken there.",
       "Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |",
@@ -761,7 +770,7 @@ describe("the role bundle", () => {
     expect(pane).toContain("Where `owed` prints `left`, the orchestrator already judged the route, as `left` names it, and the commit of that judgment was cut or refused: start no subagent, and run `route` with no file, which commits that judgment as it stands.");
     expect(pane).toContain("Where the command refuses because `routing.md` holds a change no commit holds, that change is a person's: tell the person, and run `owed` again once they committed it or took it back. |");
     // The pass of a batch of the person's line comments is a row of the loop, handed as the crafter's fix pass (#65, design H5).
-    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments \"<file>\" --by <id>`. |");
+    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments \"<file>\" --by <id>`. The answer's `asks` holds each question the crafter asked: decide each as *What you judge* says. |");
     expect(pane).toContain("`comments \"<file>\" --by <id>` places them and commits the record once every comment holds one.");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
@@ -871,9 +880,9 @@ describe("the role bundle", () => {
     const core = flat("skills/core/SKILL.md");
     expect(core).toContain("**A role session takes no action that leaves the machine.**");
     expect(core).toContain("A deployment, a publication, a write to an outside service, a message sent and a push are prepared and left for the person as a `leaves:` block of the session's answer, which Owlery writes as a step of the work item while the work goes on.");
-    // The example of a leaves block, which stands in a list item of the hand-back, reads as the daemon takes it.
-    const leaves = [...read("agents/crafter.md").replace(/^ {4}/gmu, "").matchAll(/```aicd\n(leaves:[\s\S]*?)\n```/gu)].map(([block]) => block);
-    expect(leftStepsOf(leaves.join("\n")).steps).toEqual([{ does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." }]);
+    // The form of a leaves block, which stands in a list item of the hand-back, reads as the daemon takes it once each placeholder holds a value.
+    const leaves = [...read("agents/crafter.md").replace(/^ {4}/gmu, "").matchAll(/```aicd\n(leaves:[\s\S]*?)\n```/gu)].map(([block]) => block.replace("<what the action is>", "Publish the page.").replace("<the command or the instructions that take it>", "`pnpm run deploy`").replace("<why it is the person's>", "It leaves the machine."));
+    expect(leftStepsOf(leaves.join("\n")).steps).toEqual([{ does: "Publish the page.", how: "`pnpm run deploy`", grounds: "It leaves the machine." }]);
   });
 
   it("tells the crafter which tests it leaves to the broad gate: in a role session of the daemon its commands run in the sandbox, which refuses them a terminal device, every host but the loopback, a Unix socket outside the scratch folder and the reading of other processes; it runs each file of its narrow set in the prompt's `TMPDIR` form, which is the prompt's own and reaches past nothing, and runs a file again in that form where a run without it met a socket refusal; only a file whose run in that form is still refused goes to the broad gate, and is not worked around; each file it leaves is a row of `gaps.md` *Not verified* with the file, the line of its run in that form that shows the refusal and the broad gate as who answers it; the tests a repository's testing document names are left without a run; and a pane's session is not bound by it (scenario 6 of #310)", () => {
@@ -896,6 +905,17 @@ describe("the role bundle", () => {
     expect(crafter).not.toContain("A test whose run meets one of those refusals is not worked around");
     // The paragraph stands among the definition's rules, where the proofer's paragraph on where its commands run stands in its own.
     expect(crafter.slice(crafter.indexOf("## Rules "))).toContain(opening);
+  });
+
+  it("tells the crafter that a commit's message holds no closing word before a reference, and why (#2063, S15)", () => {
+    const crafter = read("agents/crafter.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "**A commit's message closes no issue.** Write no closing word before a reference in the message of a commit: no form of `close`, `fix` or `resolve`,",
+      "GitHub closes the issue once the commit reaches the repository's default branch, whether or not the work is finished, and the message of a commit that was pushed cannot be rewritten.",
+      "Name the issue with no such word before it, as in `Part of #12`.",
+    ]) expect(crafter.slice(crafter.indexOf("## Rules ")), said).toContain(said);
+    // The example the definition gives is one Owlery itself reads as closing nothing.
+    expect(closingsOf("Part of #12", "")).toEqual([]);
   });
 
   it("names the crafter's scratch directory of rule 17, in a role session of the daemon, as the scratch folder its prompt names, as the proofer's and the inspector's definitions name theirs (round 1 of #310, finding 2)", () => {

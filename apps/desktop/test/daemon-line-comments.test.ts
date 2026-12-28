@@ -336,6 +336,37 @@ describe("the pending line comments over the daemon's socket", () => {
     expect(git(a.worktree, "show", "--name-only", "--format=%s", "HEAD").trim()).toBe(`chore: record the person's line comments, batch 2\n\n${DIRECTORY}/trail/comments/batch-2.md`);
   });
 
+  it("refuses a send where a file no commit holds stands at the next batch's record, one that came while the send waited for the worktree's turn among them, with the comments pending and the file as it stood, and sends once it is gone (L8 of #2054)", async () => {
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork });
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    const says = `No commit holds the record ${RECORD} as the worktree has it, and the send would write over it. Commit it or take it back, and send again.`;
+    // The commit of the person's word waits until the case lets it go, holding the worktree's turn.
+    d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
+    const commit = heldGit(cleanups, made.base, '[ "$1" = commit ]');
+    c.send({ type: "reverseDecision", requestId: nextRequest++, workItemId: a.id, decisionId: 1, message: "Not from main." });
+    await c.until(() => (commit.waiting() ? true : undefined));
+    const words = d["wordCommits"].get(a.worktree);
+    expect(words).toBeDefined();
+    // A file that stands there when the send comes refuses it before the turn, whose holder still waits.
+    write(a.worktree, RECORD, "What a person wrote.\n");
+    expect(await sent(c, a.id)).toBe(says);
+    expect([readFileSync(join(a.worktree, RECORD), "utf8"), d["wordCommits"].get(a.worktree) === words]).toEqual(["What a person wrote.\n", true]);
+    rmSync(join(a.worktree, RECORD));
+
+    // A file that comes to stand there once the send has queued behind that commit refuses it in the turn.
+    const sending = sent(c, a.id);
+    await until(() => (d["wordCommits"].get(a.worktree) === words ? undefined : true), "the send's turn behind the word's commit");
+    write(a.worktree, RECORD, "What a person wrote.\n");
+    commit.release();
+    expect(await sending).toBe(says);
+    expect([readFileSync(join(a.worktree, RECORD), "utf8"), status(a.worktree)]).toEqual(["What a person wrote.\n", [`?? ${RECORD}`]]);
+    expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
+    rmSync(join(a.worktree, RECORD));
+    expect(await sent(c, a.id)).toMatchObject({ batch: 1, to: "pane" });
+  });
+
   it("refuses a send while a session of the work item works (acceptance row 9)", async () => {
     // The session's hold is read from a headless session the daemon started. A chain in the daemon's map refuses the send from the same read of what runs, which "reads what runs again in the worktree's turn" reads inside the turn, and each sentence of what runs is `comment-send.test.ts`'s.
     let releaseSession = (): void => {};
@@ -364,7 +395,7 @@ describe("the pending line comments over the daemon's socket", () => {
     const commit = heldGit(cleanups, made.base, '[ "$1" = commit ]');
     c.send({ type: "reverseDecision", requestId: nextRequest++, workItemId: a.id, decisionId: 1, message: "Not from main." });
     await c.until(() => (commit.waiting() ? true : undefined));
-    // The send's last read of git before its turn, the batches the head holds, is held too, so the send has read what refuses it before it is let go; it then queues in the worktree's turn behind the word's commit, and the chain starts after that, as a person's second press does.
+    // The send's last reads of git before its turn, of the batches the head holds, are held too, so the send has read what refuses it before it is let go; it then queues in the worktree's turn behind the word's commit, and the chain starts after that, as a person's second press does.
     const reading = heldGit(cleanups, made.base, '[ "$1" = ls-tree ] && case "$*" in *trail/comments/*) true;; *) false;; esac');
     const sending = sent(c, a.id);
     await c.until(() => (reading.waiting() ? true : undefined));
@@ -394,7 +425,7 @@ describe("the pending line comments over the daemon's socket", () => {
     withRecords(a.worktree, branchOf(a));
     await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
     const before = head(a.worktree);
-    // The send's last read of git before its turn, the batches the head holds, waits until the case lets it go, and the chain starts and is stored running meanwhile.
+    // The send's last reads of git before its turn, of the batches the head holds, wait until the case lets them go, and the chain starts and is stored running meanwhile.
     const reading = heldGit(cleanups, made.base, '[ "$1" = ls-tree ] && case "$*" in *trail/comments/*) true;; *) false;; esac');
     const sending = sent(c, a.id);
     await c.until(() => (reading.waiting() ? true : undefined));
@@ -417,7 +448,7 @@ describe("the pending line comments over the daemon's socket", () => {
     await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
     const before = head(a.worktree);
     // The start's count of the commits the branch holds after its base, one of its checks and none of the send's reads.
-    const checks = heldGit(cleanups, made.base, '[ "$1" = rev-list ] && [ "$2" = --count ]');
+    const checks = heldGit(cleanups, made.base, 'case "$*" in "rev-list --encoding=UTF-8 --count "*) true ;; *) false ;; esac');
     const starting = c.startChain(a.id);
     await c.until(() => (checks.waiting() ? true : undefined));
     const start = d["wordCommits"].get(a.worktree);

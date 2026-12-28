@@ -18,7 +18,7 @@ import { sessionName } from "./removal";
 import { shownText } from "./shown-command";
 import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
-import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
+import { chainOf, endingMerge, pullRequestOf, runningStage } from "../../shared/work-item-reads";
 import { issueMark } from "./work-item";
 import { usageHoldPlace } from "./usage-hold";
 import { waitPlace } from "./wait";
@@ -348,11 +348,15 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
  * the list of the daemon's chain says the sentence with "Start now"
  * (./usage-hold, `usageHoldPlace`), and while it rests on its request's hold
  * or on the work its build is built after, whose place there says it with
- * "Stop" (./wait, `waitPlace`).
+ * "Stop" (./wait, `waitPlace`). Once the work item's pull request merged, a
+ * chain that rests on a hold has it empty too, since that sentence says what
+ * starts the chain again and nothing does, and a chain that stopped says why
+ * as before (../../shared/work-item-reads, `endingMerge`).
  */
 export function chainSays(workItem: WorkItem, ahead: Ahead | null = null, disk: string | null = null): string {
   const chain = chainOf(workItem);
   if (usageHoldPlace(workItem) !== null || waitPlace(workItem) !== null) return "";
+  if (chain?.state === "rested" && chain.waits !== undefined && endingMerge(workItem) !== null) return "";
   return chain?.state === "running" && ahead !== null ? (disk ?? machineWaits(ahead)) : (chain?.says ?? "");
 }
 

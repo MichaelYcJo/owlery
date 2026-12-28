@@ -17,6 +17,7 @@ import WebSocket from "ws";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
+import { ISSUE_DONE_QUERY } from "../src/daemon/issue-done";
 import { COMMENTS_QUERY } from "../src/daemon/pull-request-comments";
 import { REVIEWS_QUERY } from "../src/daemon/merge-reviews";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
@@ -152,8 +153,19 @@ export const GH_CALLS = ["list", "merged", "create", "edit", "view", "merge", "r
 /** The kind of the comments read of a pull request (`src/daemon/pull-request-comments.ts#readComments`), the one call of `gh api graphql` whose query is `COMMENTS_QUERY`, which the stand-in keys apart from `GH_CALLS` and its `calls` leaves out, so a case whose fact it is not holds as before the read. */
 export const COMMENTS_CALL = "comments";
 
-/** A kind a case gives an answer for: one of `GH_CALLS`, or the comments read (`COMMENTS_CALL`). */
-export type GhKind = (typeof GH_CALLS)[number] | typeof COMMENTS_CALL;
+/** The kind of the read of an issue a build waits for (`src/daemon/issue-done-reads.ts#IssueDoneReads`), the `gh api graphql` whose query is `ISSUE_DONE_QUERY`, which the stand-in keys apart from `GH_CALLS` and its `calls` leaves out as it does the comments read. */
+export const ISSUE_CALL = "issue";
+
+/** A kind a case gives an answer for: one of `GH_CALLS`, the comments read (`COMMENTS_CALL`), or the read of an issue a build waits for (`ISSUE_CALL`). */
+export type GhKind = (typeof GH_CALLS)[number] | typeof COMMENTS_CALL | typeof ISSUE_CALL;
+
+/** Whether a call's arguments are the read of an issue a build waits for: `gh api graphql` with one argument `query=` that holds `ISSUE_DONE_QUERY`. */
+export function isIssueRead(args: readonly string[]): boolean {
+  return args[0] === "api" && args[1] === "graphql" && args.filter((arg) => arg.startsWith("query=")).length === 1 && args.includes(`query=${ISSUE_DONE_QUERY}`);
+}
+
+/** What the stand-in answers the read of an issue a build waits for with where the case set no answer: an open issue that no pull request mentions. */
+export const OPEN_ISSUE = JSON.stringify({ data: { repository: { nameWithOwner: "owner/project", issue: { state: "OPEN", closed: { nodes: [] }, reopened: { nodes: [] }, mentions: { totalCount: 0, pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } } } } });
 
 /** Whether a call's arguments are the comments read's: `gh api graphql` with one argument `query=` that holds `COMMENTS_QUERY` and no other query. */
 export function isCommentsRead(args: readonly string[]): boolean {
@@ -171,7 +183,7 @@ export const NO_REVIEWS = JSON.stringify({ data: { repository: { pullRequest: { 
 /** What the stand-in answers the comments read with where the case set no answer: the viewer `person` and a pull request on which nothing was written. */
 export const NO_WRITING = JSON.stringify({ data: { viewer: { login: "person" }, repository: { pullRequest: { updatedAt: "2026-12-16T09:00:00Z", comments: { nodes: [] }, reviews: { nodes: [] }, reviewThreads: { nodes: [] } } } } });
 
-/** The kind a call of `gh` is keyed by (`GH_CALLS`), or null for a call that is none of them: a `gh api graphql` that is no reviews read (`isReviewsRead`), the read of the draft releases and the comments read among them. */
+/** The kind a call of `gh` is keyed by (`GH_CALLS`), or null for a call that is none of them: a `gh api graphql` that is no reviews read (`isReviewsRead`), the read of the draft releases, the comments read and the read of an issue a build waits for among them. */
 export function callKind(args: readonly string[]): (typeof GH_CALLS)[number] | null {
   const [group = "", call = ""] = args;
   if (group === "repo") return call === "view" ? "repo" : null;
@@ -186,10 +198,12 @@ export function callKind(args: readonly string[]): (typeof GH_CALLS)[number] | n
 export interface GhStandIn {
   /** The command a daemon's `gh` option names. */
   gh: [string];
-  /** Each call's arguments, in the order the calls came, the read of the draft releases (the call of `DRAFTS_ARGS` alone) and the comments reads (`isCommentsRead`) left out. It throws where a call was none of the kinds of `GH_CALLS` (`callKind`) and those reads. */
+  /** Each call's arguments, in the order the calls came, the read of the draft releases (the call of `DRAFTS_ARGS` alone), the comments reads (`isCommentsRead`) and the reads of an issue a build waits for (`isIssueRead`) left out. It throws where a call was none of the kinds of `GH_CALLS` (`callKind`) and those reads. */
   calls: () => string[][];
   /** Each comments read's arguments, in the order the reads came. */
   commentReads: () => string[][];
+  /** Each read of an issue a build waits for, by its arguments, in the order the reads came. */
+  issueReads: () => string[][];
   /** The text of the file each call's `--body-file` named, read when the call came, and null for a call that named none. */
   bodies: () => (string | null)[];
   /** The values of `GH_PROMPT_DISABLED` and `NO_COLOR` each call ran with, joined by a space. */
@@ -224,7 +238,9 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  * reads of a failed check's output answer that the commit holds no check run,
  * no status and the check run no annotation, `run view` prints nothing, and
  * the comments read, told from the read of the draft releases by its query's
- * text, answers that nothing was written (`NO_WRITING`).
+ * text, answers that nothing was written (`NO_WRITING`), and the read of an
+ * issue a build waits for, told by its query's name, answers an open issue
+ * that nothing closes (`OPEN_ISSUE`).
  * Owlery
  * merges a pull request only where `chain/pull-request.ts#mergeOwed` owes it,
  * or at a press of "Merge" in a work item's view
@@ -257,8 +273,8 @@ function writeGhStandIn(folder: string): void {
       'k=$2; if [ "$1" = repo ]; then k=repo; elif [ "$1" = run ]; then k=log; elif [ "$1 $2" = "pr list" ]; then case "$*" in *"--state merged"*) k=merged ;; esac; fi',
       'if [ "$1" = api ]; then case "$2" in */annotations\\?*|*/annotations) k=annotations ;; */check-runs\\?*|*/check-runs) k=checks ;; */status\\?*|*/status) k=status ;; */rules/branches/*) k=rules ;; */actions/runs\\?*) k=runs ;; */compare/*) k=compare ;; esac; fi',
       // The comments read is told from the read of the draft releases by its query's text, which alone reads review threads.
-      // The reviews read of a merge is told by its query's name, which no other query holds.
-      `if [ "$1 $2" = "api graphql" ]; then case "$*" in *reviewThreads*) k=${COMMENTS_CALL} ;; *"query MergeReviews("*) k=reviews ;; esac; fi`,
+      // The reviews read of a merge and the read of an issue a build waits for are each told by its query's name, which no other query holds.
+      `if [ "$1 $2" = "api graphql" ]; then case "$*" in *reviewThreads*) k=${COMMENTS_CALL} ;; *"query MergeReviews("*) k=reviews ;; *"query IssueDone("*) k=${ISSUE_CALL} ;; esac; fi`,
       // `answer` makes a kind's answer stand as a folder of its parts, which nothing writes into again, and moves the link `answer-<kind>` to it in one step, so a call reads the link once and takes one whole answer.
       'a="$d/answer-$k"',
       // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count, renamed into place whole, names it once its arguments, its body and its answer are noted. A call fails once this stand-in is gone, with the folder of a case that ended while the call waited.
@@ -299,6 +315,7 @@ function writeGhStandIn(folder: string): void {
       'elif [ "$k" = graphql ]; then echo \'{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}\'',
       `elif [ "$k" = ${COMMENTS_CALL} ]; then echo '${NO_WRITING}'`,
       `elif [ "$k" = reviews ]; then echo '${NO_REVIEWS}'`,
+      `elif [ "$k" = ${ISSUE_CALL} ]; then echo '${OPEN_ISSUE}'`,
       'elif [ "$k" = list ] || [ "$k" = merged ] || [ "$k" = annotations ]; then echo "[]"',
       `elif [ "$k" = checks ]; then echo '{"total_count":0,"check_runs":[]}'`,
       `elif [ "$k" = status ]; then echo '{"state":"pending","statuses":[]}'`,
@@ -328,7 +345,7 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
   // Each call that is no read of the draft releases with its number, counted from 1, from one reading of the folder: `environments` and `bodies` list the calls `calls` lists, in its order.
   // Only the one call of the read is left out: any other call of `gh api graphql`, a mutation among them, is a call the case's guard reads.
   const isDraftsRead = (args: readonly string[]): boolean => args.length === DRAFTS_ARGS.length && args.every((arg, index) => arg === DRAFTS_ARGS[index]);
-  const listed = (): { args: string[]; number: number }[] => raw().flatMap((args, index) => (isDraftsRead(args) || isCommentsRead(args) ? [] : [{ args, number: index + 1 }]));
+  const listed = (): { args: string[]; number: number }[] => raw().flatMap((args, index) => (isDraftsRead(args) || isCommentsRead(args) || isIssueRead(args) ? [] : [{ args, number: index + 1 }]));
   const asked = (): number[] => listed().map(({ number }) => number);
   const noted = (): string[][] => listed().map(({ args }) => args);
   const calls = (): string[][] => {
@@ -342,6 +359,7 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
     gh: [script],
     calls,
     commentReads: () => raw().filter(isCommentsRead),
+    issueReads: () => raw().filter(isIssueRead),
     environments: () => asked().map((number) => readFileSync(join(folder, `env-${String(number)}`), "utf8")),
     bodies: () => asked().map((number) => (existsSync(join(folder, `body-${String(number)}`)) ? readFileSync(join(folder, `body-${String(number)}`), "utf8") : null)),
     answer: (call, answer) => {

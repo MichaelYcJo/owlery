@@ -11,7 +11,7 @@
 // GitHub and no shell of the person's starts.
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { metFindingsOf } from "../src/daemon/chain/met-findings";
 import { heavyUnreadSays } from "../src/daemon/chain/says";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
@@ -19,13 +19,21 @@ import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decisi
 import { issueText } from "../src/renderer/failing-case-issue";
 import { READ_SAYS, STEPS_HEAD } from "../src/renderer/view/decisions";
 import { FINDING_COPIED_SAYS, findingIssue, KEPT_HEAD } from "../src/renderer/view/kept-findings";
-import { BuiltApp } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
 import { metBlock } from "./chain-roles";
 import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { PAGE_POLL_MS, until } from "./waits";
-import { cleanups, delegated, urlOf } from "./watch-merge-cases";
+import { delegated, urlOf } from "./watch-merge-cases";
+
+/** The app of the case. It has a hook of its own, since the one of `watch-merge-cases.ts` has Vitest's 10 s and the stop takes up to `STOP_MS`. The hooks run in the reverse order of their registration, so the app ends before that one removes the world. */
+let running: BuiltApp | undefined;
+afterEach(async () => {
+  const app = running;
+  running = undefined;
+  await app?.stop();
+}, STOP_MS);
 
 const LINE = `#inbox-lines button[data-work-item="1"]`;
 const SHOWS = "#view-detail .kept h3 button";
@@ -52,9 +60,7 @@ describe("the findings a stage met outside its work, in the built app", () => {
     const shell = join(made.base, "login-shell");
     standIn(shell, `if [ ! -t 0 ]; then printf '\\n__owlery_path=%s\\n' '${dirname(gh.gh[0])}:/usr/bin:/bin'; exit 0; fi\nexec sleep 3600`);
     const app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { gh: gh.gh[0], writeRun: (runDir) => copyFileSync(file, join(runDir, "repositories.json")) });
-    cleanups.push(async () => {
-      await app.stop();
-    });
+    running = app;
     const merges = (): string[] => gh.calls().filter((call) => call.includes(` pr merge ${urlOf(1)} `));
     const texts = (selector: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((each) => each.textContent)`);
     const focus = (front: boolean): Promise<void> => app.evaluate(`(() => { document.hasFocus = () => ${String(front)}; window.dispatchEvent(new Event("${front ? "focus" : "blur"}")); })()`);

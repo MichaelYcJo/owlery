@@ -19,7 +19,8 @@ import { answerOf, declared, owedHere, owes, passPlaceOf, standingHere, tell } f
  * each comment a `closes:` block of the answer in the file the call names
  * closes, the steps the answer leaves for the person, and the pass's session
  * in the commit's trailer (`comment-stages.ts#recordComments`), and prints
- * `recorded: "comments"`, the batch, the commit and those steps under `left`
+ * `recorded: "comments"`, the batch, the commit, the questions the answer asks
+ * under `asks`, as `round` prints a proofer's, and those steps under `left`
  * (`chain-command-left.ts#recordingSteps`). `--by` takes the id of
  * the subagent that made the pass, or `the session` where the session made
  * it itself. Where the records owe another step it refuses with the step
@@ -41,10 +42,10 @@ export async function comments(context: CommandContext, args: readonly string[])
     const step = owes((await owedHere(context, at, standing)).step, "comments", "comments");
     try {
       const place = answer.at(await passPlaceOf(at, join(COMMENTS_FOLDER, batchFile(step.batch))), "fix-pass", commentsRound(standing));
-      await recordComments(place, standing, step, { committed: await commentsCommitted(place, standing, step), answer: answer.rest, builtBy: by });
+      const { asks } = await recordComments(place, standing, step, { committed: await commentsCommitted(place, standing, step), answer: answer.rest, builtBy: by });
       const commit = await worktreeHead(at.worktree);
       await tell(context, { is: "stage-ended", folder: at.worktree });
-      return { recorded: "comments", batch: step.batch, commit };
+      return { recorded: "comments", batch: step.batch, commit, asks };
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       throw new Refusal(stoppedSays("fix-pass", commentsRound(standing), error.message));

@@ -65,20 +65,22 @@ unasked, whether the run stops for a question, *A run under `Automation`
 Run each call in the work item's worktree, as `"$OWLERY_CHAIN" <subcommand>`.
 A call prints one JSON object on its first line and exits with 0, or prints
 a sentence on its error output, exits with 1 and has committed nothing. That
-sentence says what the command refused and why. Do what it names, and do not
-work around it.
+sentence says what the command refused and why. Do what it names, but for
+what it says is the person's to decide, and do not work around it.
 
 1. Commit what you built. The chain reads a committed tree.
 2. Run `owed`, and do what the table below says for the `step` it prints.
-3. Run `owed` again after each step, until it prints `cleared` or `reviewed`.
+3. Settle each question the step's call printed under `asks`, as *What you
+   judge* says. Then run `owed` again, until it prints `cleared` or
+   `reviewed`.
 
 | `step` | What you do |
 |---|---|
 | `start` | Run `start`. It makes the work item's directory and commits its `routing.md`, with the route that stands and the `Automation` row that route gives. *The models of the stages* says when it takes `--models`. |
 | `route` | The person left the work item's route to the orchestrator, and its judgment is owed on the branch as it stands. Start the orchestrator's subagent as *A role is a subagent of the bundle* says, write its answer, unchanged, to a file outside the worktree, and run `route "<file>"`. The command writes the route judged into `routing.md` and commits it. Where the route judged is `direct` and the branch holds a build, the command also writes the step left for the person's look into the work item's `decisions.md`, in the same commit. `built` says whether the branch holds a build yet. Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1, the broad gate or the inspection on the records alone. Where `owed` prints `left`, the orchestrator already judged the route, as `left` names it, and the commit of that judgment was cut or refused: start no subagent, and run `route` with no file, which commits that judgment as it stands. Where the command refuses because `routing.md` holds a change no commit holds, that change is a person's: tell the person, and run `owed` again once they committed it or took it back. |
 | `round` | Start the role as *A role is a subagent of the bundle* says. Write its answer, unchanged, to a file outside the worktree, and run `round "<file>"`. The answer's `asks` holds each question the proofer asked: decide each as *What you judge* says. |
-| `fix-pass` | The round left open the findings `open` lists. `chains` lists each open finding that stands at a chain's third finding, as the chain's findings oldest first, the open finding last, and is empty where none does. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `fix-pass "<file>" --by <id>`. |
-| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments "<file>" --by <id>`. |
+| `fix-pass` | The round left open the findings `open` lists. `chains` lists each open finding that stands at a chain's third finding, as the chain's findings oldest first, the open finding last, and is empty where none does. Judge first what *What you judge* asks before a fix pass. Then make the pass yourself, or start the role, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `fix-pass "<file>" --by <id>`. The answer's `asks` holds each question the crafter asked: decide each as *What you judge* says. |
+| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments "<file>" --by <id>`. The answer's `asks` holds each question the crafter asked: decide each as *What you judge* says. |
 | `ceiling` | Round `round` left open the findings `open` lists, and the chain stops for the person from round `ceiling` on, with no judgment. Tell the person the round, its open findings and what the rounds kept finding, and run nothing more of the chain. Once the person has said in this run, after that stop, to go on, run `owed --persons-word <round>` with the round the step named, and pass the same option to `fix-pass` for that pass. Pass the option on no other ground. |
 | `gate` | Run `gate`. The command runs the check `check` names itself, the repository's broad gate or another check of the work item's inspector module, and reads its exit code, so a run of yours is no gate. Where the work item's base names in `Test runner` of `agentory/config.json` the check on GitHub that runs the broad gate, `owed` prints no such step for the broad gate, and that check runs on the pull request's head. Where the gate fails, the command prints what the gate printed: fix that, commit, and run `owed`. |
 | `memo` | The work item's `gaps.md`, as the head holds it, has an open row the inspection cannot clear. `says` names each such row and why, and `before` the step the stop stands before, `gate` or `inspection`, which has not started. Mend each row `says` names, as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it. Close the row where a run or a record answered its item. Where nothing has answered it yet, take the run it names and close it on that run, or spell the kind the row is where it stands open at the inspection. Commit the memo alone and run `owed`. The command reads the memo the head holds, so `owed` prints `memo` again until the mend is committed. |
@@ -219,7 +221,7 @@ outside the work. What each step asks stands under `left` in what the call
 prints. Tell the person each of them, and that the work item's view in Owlery
 lists the steps, where they mark one taken. A refused call names in its
 sentence each step of the answer that no commit holds. Keep the file, mend
-what the sentence says, and run the same call again, which records them. Tell
+what the sentence leaves to you, and run the same call again, which records them. Tell
 the person each step a refusal named that no later call prints under `left`.
 
 The id that `--by` and `--inspected-by` take is the `agentId` your subagent
@@ -276,10 +278,13 @@ reviewed.
   grounds. A fix pass that `owed` handed on the person's word follows no
   judgment, since the person's word is the answer.
 - For each question a stage asks, rule by *A question is first decided from
-  the code and the policy*. A question only the person can answer, a
+  the code and the policy*, before your next call of the chain command: an
+  answer can change the tree that call reads. A question only the person can answer, a
   permission, a credential, an approval, a choice of what the product
   should be that no document makes, or a value somebody has to be
-  accountable for, goes to the person in the pane.
+  accountable for, goes to the person in the pane, and you call the chain
+  command again once they answered. *A run under `Automation` `yes`* below
+  says where the run takes the question's default instead.
 
 ## A run under `Automation` `yes`
 

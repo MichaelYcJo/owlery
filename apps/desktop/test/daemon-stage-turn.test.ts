@@ -20,6 +20,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { behindSays, conflictSays, passedOverSays } from "../src/daemon/base-bring-up";
+import { CHAIN_WAIT_SAYS } from "../src/daemon/merge-waits";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, TIP, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
@@ -123,10 +124,13 @@ async function started(given: Given = {}) {
 }
 
 /** The hold of a pull request for which GitHub lists no check. */
-const NO_CHECK = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it.";
+const NO_CHECK = "GitHub lists no check inspection that concluded SUCCESS on the pull request's head, so Owlery does not merge it until one does.";
 
 /** The holds of the taking and the waiting work item, as the client given holds them. */
 const holds = (s: Awaited<ReturnType<typeof started>>, of = s.c): (string | null | undefined)[] => [s.a, s.w].map(({ id }) => of.workItem(id)?.pullRequest?.held);
+
+/** The hold of the taking work item's pull request, as the store holds it. */
+const storedHold = (s: Awaited<ReturnType<typeof started>>): string | null | undefined => (JSON.parse(readFileSync(join(s.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.find(({ id }) => id === s.a.id)?.pullRequest?.held;
 
 /** Runs the taking work item's chain from its cleared head, the pull request stage alone, and gives the chain once it rests. */
 async function staged(s: Awaited<ReturnType<typeof started>>) {
@@ -340,7 +344,9 @@ describe("the turn a delegated work item takes at the end of its pull request st
     standIn(join(s.made.repo, ".git", "hooks", "pre-merge-commit"), `while [ ! -e "${go}" ]; do sleep 0.05; done`);
     s.passes(s.a);
     await (await client(s.daemon, cleanups)).message("ready");
-    await s.c.until(() => (s.c.workItem(s.a.id)?.chain?.state === "running" && holds(s)[0] === held ? true : undefined));
+    // The lists say that the merge waits for the chain while it runs, so the hold the read left is the store's.
+    await s.c.until(() => (s.c.workItem(s.a.id)?.chain?.state === "running" && holds(s)[0] === CHAIN_WAIT_SAYS ? true : undefined));
+    expect(storedHold(s)).toBe(held);
     expect(head(s.a.worktree)).toBe(s.at.a);
     writeFileSync(go, "");
     await s.c.chain(s.a.id, "rested");

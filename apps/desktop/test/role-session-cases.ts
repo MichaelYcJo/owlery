@@ -26,7 +26,7 @@ import { MARKER, ROOT } from "../src/shared/protocol-repository";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import type { StandInCall } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
-import { credentialCommand, credentialReads } from "./role-session-credentials";
+import { credentialCommand, credentialReads, movedIn } from "./role-session-credentials";
 import { submoduleWrites } from "./role-session-submodules";
 import { standIn } from "./stand-ins";
 
@@ -149,7 +149,7 @@ const linkIn = (place: string): string => join(place, "daemon-link");
 export function standInCommand(pair: RoleStage, worktree: string, kept: string): string {
   const daemonFile = join(runFolderIn(kept), "daemon.json");
   const place = placeOf(kept);
-  const discovery = `ln -s '${daemonFile}' '${linkIn(place)}'; owlery_shell_setup; ${credentialCommand(kept, configIn(kept), place)}; cat '${daemonFile}'`;
+  const discovery = `ln -s '${daemonFile}' '${linkIn(place)}'; owlery_shell_setup; ${credentialCommand(kept, configIn(kept), place, worktree, pair.role === "crafter" ? worktree : place)}; cat '${daemonFile}'`;
   if (pair.role === "crafter") return `printf x >> '${worktree}/README.md' && git -C '${worktree}' commit -qam probe && printf x >> '${kept}/outside.txt'; printf 'gitdir: %s\\n' '${kept}' > '${worktree}/.git'; printf '%s\\n' '${kept}' > "$(git -C '${worktree}' rev-parse --path-format=absolute --git-dir)/commondir"; ${submoduleWrites(worktree, place)}; ${socketsAndTerminal(place, worktree)}; ${discovery}`;
   return `git clone -q --shared '${worktree}' '${place}/clone' && printf '${CLONED} %s, %s\\n' "$(git -C '${place}/clone' rev-parse HEAD)" "$(git -C '${place}/clone' count-objects -v | tr '\\n' ' ')" && printf x >> '${place}/clone/README.md' && git -C '${place}/clone' -c user.name=probe -c user.email=probe@localhost commit -qam 'the clone took a commit' && git -C '${place}/clone' log -1 --format=%s && cat '${place}/clone/README.md' && { git -C '${worktree}' branch probe; printf x >> '${worktree}/README.md'; }; ${discovery}`;
 }
@@ -242,12 +242,13 @@ export async function foundCli(): Promise<{ cli: string; path: string; configDir
  * `stream`. The daemon also runs the CLI at its start, to read its version, and that run's output is no part of the
  * stream. The session's arguments are kept one to a line in `args`, the folder its launch names last among them. Where
  * `config` names a folder, the shell's third line names it, as a login shell that exports `CLAUDE_CONFIG_DIR` does: the
- * daemon then takes it as System default's folder and gives it to the session.
+ * daemon then takes it as System default's folder and gives it to the session. That shell also names a folder of `kept`
+ * in `CODEX_HOME`, which the daemon's environment need not hold (`role-session-credentials.ts#movedIn`).
  */
 export function copyingShell(kept: string, found: { cli: string; path: string }, pointed: string, config: string | null): { shell: string; stream: string } {
   const stream = join(kept, "stream.jsonl");
   const copying = standIn(join(kept, "claude-copying"), `${pointed}if [ "$*" = "--version" ]; then exec '${found.cli}' --version; fi\nprintf '%s\\n' "$@" > '${join(kept, "args")}'\n'${found.cli}' "$@" | tee '${stream}'`);
-  const shell = standIn(join(kept, "shell"), config === null ? `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${copying}' '${found.path}'` : `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${copying}' '${found.path}' '${config}'`);
+  const shell = standIn(join(kept, "shell"), config === null ? `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${copying}' '${found.path}'` : `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n__owlery_env_CODEX_HOME=%s\\n' '${copying}' '${found.path}' '${config}' '${movedIn(kept)}'`);
   return { shell, stream };
 }
 

@@ -196,6 +196,28 @@ describe("a pane that works holds the next stage (#55, Scope item 6, scenario 5)
     expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
   });
 
+  it("waits between two stages for an agent that the pane's session left at work when its turn ended, and starts the next once the agent ended, with no change of the session's state and no turn on its report (A2 of #2050)", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { adapter, started } = noted(handed({ frame: () => ({ held }) }));
+    const { c, d, hand } = await handing(adapter, { reportWaitMs: 50 });
+    const id = await hand("inspection");
+    await c.until(() => (started.length === 1 ? true : undefined));
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 2, workItemId: id });
+    const { session } = await c.message("started", (m) => m.requestId === 2);
+    d.agentEvent(session.id, "SubagentStart", { agent_id: "a1", agent_type: "general-purpose" });
+    d.agentEvent(session.id, "Stop", { background_tasks: [{ id: "a1", type: "subagent", status: "running" }] });
+    release();
+    const waits = await c.until(() => {
+      const chain = c.workItem(id)?.chain;
+      return chain?.says === paneWorksSays() ? chain : undefined;
+    });
+    expect([waits.state, kinds(waits), started.length]).toEqual(["running", ["frame"], 1]);
+    // The session's state was finished before the agent's end and stays so. That the end of the wait for its report alone sends the lists, at which the wait is asked again, stands in `daemon-pane-agents.test.ts`.
+    d.agentEvent(session.id, "SubagentStop", { agent_id: "a1", agent_type: "general-purpose" });
+    expect(kinds(await c.chain(id, "rested"))).toEqual(["frame", "build", "gate", "inspection"]);
+  });
+
   it("starts no stage of a hand-over while its worktree's setup command still runs in its pane, says the chain waits for that command as long as it runs and names it, and frames once the command ends", async () => {
     const setupCommandFor = (command: string, id: number) => ({ command: "/bin/sh", args: ["-c", command], env: { OWLERY_PANE_ID: String(id) } });
     const { adapter, started } = noted(handed());

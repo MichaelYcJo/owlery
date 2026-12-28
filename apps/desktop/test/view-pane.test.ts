@@ -1,14 +1,14 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { cardStaysAt, closeAsks, paneOffer, closeSays, droppedText, fileOpener, type FileOpener, FIND_LIMIT, findCount, findQuery, linkCard, linkClick, type LinkTarget, paneKey, paneMenu, pasteAct, pathCandidates, pathTarget, webTarget } from "../src/renderer/view/pane";
+import { agentLeft, cardStaysAt, closeAsks, paneOffer, closeSays, droppedText, fileOpener, type FileOpener, FIND_LIMIT, findCount, findQuery, linkCard, linkClick, type LinkTarget, paneKey, paneMenu, pasteAct, pathCandidates, pathTarget, webTarget } from "../src/renderer/view/pane";
 import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
 
 describe("paneOffer (#61, S14)", () => {
   const kinds = KINDS.map((kind) => (kind.kind === "claude" ? { ...kind, resumes: true } : kind));
 
-  it("offers the resume of an ended pane the daemon offers it on, saying where a turn was cut, and names a gone place in the control's stead", () => {
+  it("offers the resume of an ended pane the daemon offers it on, saying where work was cut, in words that hold for a turn and for an agent, and names a gone place in the control's stead", () => {
     expect(paneOffer(session(3, { alive: false, resume: { can: true, cut: false } }), kinds)).toEqual({ says: "The pane's process ended. Its conversation can go on in this pane.", resumes: true });
-    expect(paneOffer(session(3, { alive: false, resume: { can: true, cut: true } }), kinds)).toEqual({ says: "The pane's process ended in the middle of a turn. Its conversation can go on in this pane; the cut turn does not start again by itself.", resumes: true });
+    expect(paneOffer(session(3, { alive: false, resume: { can: true, cut: true } }), kinds)).toEqual({ says: "The pane's process ended with work under way. Its conversation can go on in this pane; the work that was cut does not start again by itself.", resumes: true });
     expect(paneOffer(session(3, { alive: false, resume: { can: false, why: "folder-gone" } }), kinds)).toEqual({ says: "The work item's folder is gone, so the conversation is not resumed here.", resumes: false });
     expect(paneOffer(session(3, { alive: false, resume: { can: false, why: "branch-gone" } }), kinds)).toEqual({ says: "The work item's branch is gone, so the conversation is not resumed here.", resumes: false });
     expect(paneOffer(session(3, { alive: false, resume: { can: false, why: "conversation-gone" } }), kinds)).toEqual({ says: "The agent no longer keeps this conversation, so it cannot be resumed.", resumes: false });
@@ -29,29 +29,51 @@ describe("closeAsks", () => {
     expect(closeAsks(session(1, { state: "working" }))).toBe(true);
   });
 
+  it("asks before a pane beside an agent its session started closes, whatever the session's own state, and says that the agent works and not the session, but where the session's own turn runs (S9 of #2076)", () => {
+    const beside = (["finished", "waiting", null, "working"] as const).map((state) => session(1, { state, agentWorks: true }));
+    expect(beside.map(closeAsks)).toEqual([true, true, true, true]);
+    expect(beside.map(agentLeft)).toEqual([true, true, true, false]);
+    expect([session(1, { state: "finished" }), session(1, { state: "working" }), session(1, { state: "finished", agentWorks: true, alive: false })].map(agentLeft)).toEqual([false, false, false]);
+  });
+
   it.each([
     ["is waiting", session(1, { state: "waiting" })],
     ["has finished its turn", session(1, { state: "finished" })],
     ["has no state yet", session(1)],
     ["is of a kind that reports no state", session(1, { kind: "shell" })],
     ["was working when its process ended", session(1, { state: "working", alive: false })],
+    ["ended beside an agent it started", session(1, { state: "finished", alive: false, agentWorks: true })],
   ])("asks nothing where the session %s", (_name, closing) => {
     expect(closeAsks(closing)).toBe(false);
   });
 });
 
 describe("closeSays", () => {
+  const working = (...labels: string[]) => labels.map((label) => ({ label, agent: false }));
+  const beside = (...labels: string[]) => labels.map((label) => ({ label, agent: true }));
+
   it('says of one working pane what the dialog said before a close took several panes, with "Close pane"', () => {
-    expect(closeSays(["Claude Code"], 1)).toEqual({ says: "Claude Code is working. Closing the pane ends its session.", confirm: "Close pane" });
+    expect(closeSays(working("Claude Code"), 1)).toEqual({ says: "Claude Code is working. Closing the pane ends its session.", confirm: "Close pane" });
   });
 
   it("names the one working pane among idle ones, and counts every pane the close ends", () => {
-    expect(closeSays(["Claude Code"], 3)).toEqual({ says: "Claude Code is working. Closing 3 panes ends its session.", confirm: "Close 3 panes" });
+    expect(closeSays(working("Claude Code"), 3)).toEqual({ says: "Claude Code is working. Closing 3 panes ends its session.", confirm: "Close 3 panes" });
   });
 
   it("names each working pane in the order given, and says that their sessions end", () => {
-    expect(closeSays(["Claude Code 1", "Claude Code 2"], 2)).toEqual({ says: "Claude Code 1 and Claude Code 2 are working. Closing 2 panes ends their sessions.", confirm: "Close 2 panes" });
-    expect(closeSays(["Claude Code 1", "Claude Code 2", "Claude Code 3"], 4)).toEqual({ says: "Claude Code 1, Claude Code 2 and Claude Code 3 are working. Closing 4 panes ends their sessions.", confirm: "Close 4 panes" });
+    expect(closeSays(working("Claude Code 1", "Claude Code 2"), 2)).toEqual({ says: "Claude Code 1 and Claude Code 2 are working. Closing 2 panes ends their sessions.", confirm: "Close 2 panes" });
+    expect(closeSays(working("Claude Code 1", "Claude Code 2", "Claude Code 3"), 4)).toEqual({ says: "Claude Code 1, Claude Code 2 and Claude Code 3 are working. Closing 4 panes ends their sessions.", confirm: "Close 4 panes" });
+  });
+
+  it("says of a pane whose session's turn ended that an agent the session started still works and that the close ends it, alone and beside panes whose sessions work (S9 of #2076)", () => {
+    expect(closeSays(beside("Claude Code"), 1)).toEqual({ says: "An agent that Claude Code started is still working. Closing the pane ends that agent.", confirm: "Close pane" });
+    expect(closeSays(beside("Claude Code 1", "Claude Code 2"), 3)).toEqual({ says: "Agents that Claude Code 1 and Claude Code 2 started are still working. Closing 3 panes ends those agents.", confirm: "Close 3 panes" });
+    expect(closeSays([...beside("Claude Code 1"), ...working("Claude Code 2")], 2)).toEqual({ says: "Claude Code 2 is working. An agent that Claude Code 1 started is still working. Closing 2 panes ends their sessions and that agent.", confirm: "Close 2 panes" });
+  });
+
+  it("says that nothing of the close is at work any more, where the work ended while the dialog was open", () => {
+    expect(closeSays([], 1)).toEqual({ says: "The pane is no longer at work. Closing it ends its session.", confirm: "Close pane" });
+    expect(closeSays([], 2)).toEqual({ says: "None of the 2 panes is at work any more. Closing them ends their sessions.", confirm: "Close 2 panes" });
   });
 });
 

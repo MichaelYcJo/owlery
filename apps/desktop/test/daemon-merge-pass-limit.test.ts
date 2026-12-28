@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { conflictSays, limitHoldsSays } from "../src/daemon/base-bring-up";
 import type { Chain } from "../src/shared/protocol-chain";
-import { BASE } from "./bring-up-world";
+import { BASE, TIP } from "./bring-up-world";
 import type { CrafterWork } from "./chain-roles";
 import type { client } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
@@ -175,7 +175,7 @@ describe("a merge of the base whose pass a usage limit held or ended (#1738)", (
     const refusal = "The worktree holds a change no commit holds, at loose.txt. A round reads a committed tree: commit the change or remove it first.";
     const stopped = await c.chain(w.a.id, "stopped");
     expect(stopped.says).toBe(`The chain did not start again once the usage limit no longer held it. ${refusal}`);
-    await reads(c, w.a.id, 2, refusal);
+    await reads(c, w.a.id, 2, `${TIP} ${refusal}`);
     expect([w.crafted, c.workItem(w.a.id)?.chain]).toEqual([[], stopped]);
     rmSync(join(w.a.worktree, "loose.txt"));
     c.send({ type: "readLists", requestId: 3 });

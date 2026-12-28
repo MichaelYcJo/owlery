@@ -64,7 +64,10 @@
 # with nothing that holds the merge,
 # and the pull request's reviews (`api graphql` whose query is named
 # `MergeReviews`), answered with lee's review that requests changes, so the
-# merge waits for it. The merge of number 16 is delegated too, and the hold of
+# merge waits for it. It answers the daemon's read of an issue a build waits
+# for (`api graphql` whose query is named `IssueDone`) with an open issue that
+# nothing closes, whatever its number, so the scene's build that waits stays at
+# rest. The merge of number 16 is delegated too, and the hold of
 # the release that closes on its base keeps it back before any of these reads
 # but the first, of the default branch and the merge methods. The merge of
 # number 17 is delegated too, and nothing holds it back: its reviews are none,
@@ -221,6 +224,10 @@ case "$1 $2" in
       *"query MergeReviews("*)
         # The reviews read of the delegated merge: lee's review that requests changes stands on the pull request, as the comments read gives it while `sample-gh.comments` stands.
         printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"databaseId":401,"state":"CHANGES_REQUESTED","submittedAt":"2026-12-15T09:20:00Z","author":{"login":"lee"}}]}}}}}\n'
+        exit 0
+        ;;
+      *"query IssueDone("*)
+        printf '{"data":{"repository":{"nameWithOwner":"owner/project","issue":{"state":"OPEN","closed":{"nodes":[]},"reopened":{"nodes":[]},"mentions":{"totalCount":0,"pageInfo":{"hasPreviousPage":false,"startCursor":null},"nodes":[]}}}}}\n'
         exit 0
         ;;
       *refPrefix*)

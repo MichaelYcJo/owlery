@@ -32,8 +32,8 @@ export type RunnerUnread = "parse" | "object" | "twice" | "value" | "empty" | "l
 /** What a `config.json` says under the key: the local run, by `local` or by no key; the name of a check; or why the value does not read, as a sentence that names the file and the key, which means the local run too. */
 export type TestRunner = { is: "local" } | { is: "named"; name: string } | { is: "unread"; unread: RunnerUnread; says: string };
 
-/** The base's answer: what the key reads as there, or that Owlery cannot tell which check the base names, since git could not read a base or two bases name different checks, with a sentence that says so. A reader that holds a merge holds it on the second. */
-export type BaseTestRunner = TestRunner | { is: "unreadable"; says: string };
+/** The base's answer: what the key reads as there, or that Owlery cannot tell which check the base names, since git could not read a base or two bases name different checks, which `differ` says, with a sentence that says so. A reader that holds a merge holds it on the second. */
+export type BaseTestRunner = TestRunner | { is: "unreadable"; says: string; differ?: true };
 
 /** What the value of the key is, as a sentence of a value that does not read says it. */
 const WHAT_IT_HOLDS = `and its value is \`${LOCAL_RUNNER}\` or the name of one check, as GitHub lists it on a pull request`;
@@ -117,7 +117,7 @@ export async function baseTestRunner(item: Pick<StoredWorkItem, "worktree" | "ba
   if (merges === target.base) return stored;
   const other = await testRunnerAt(worktree, [`refs/remotes/${target.remote}/${merges}`], into);
   if (other.is === "unreadable") return { ...other, says: `${other.says} Fetch ${merges} from ${target.remote}, and Owlery reads it there.` };
-  if (stored.is === "named" && other.is === "named" && stored.name !== other.name) return { is: "unreadable", says: `The work item's base names the check ${stored.name} in \`${TEST_RUNNER_KEY}\`, and ${into}, names ${other.name}, so Owlery cannot tell which check runs the repository's suite and does not merge the pull request.` };
+  if (stored.is === "named" && other.is === "named" && stored.name !== other.name) return { is: "unreadable", differ: true, says: `The work item's base names the check ${stored.name} in \`${TEST_RUNNER_KEY}\`, and ${into}, names ${other.name}, so Owlery cannot tell which check runs the repository's suite and does not merge the pull request.` };
   return stored.is === "named" ? stored : other;
 }
 
@@ -128,8 +128,8 @@ export async function baseTestRunner(item: Pick<StoredWorkItem, "worktree" | "ba
  * a named check (`chain/standing.ts#standingOf`), and a caller that writes
  * the check into the pull request's body or the inspection sheet give the
  * bases the chain reads the branch against, in their order
- * (`daemon-chain-run.ts#ChainRunSubject.chainBase`): the one round 1's
- * record names, then the stored ones. No base at all names no
+ * (`daemon-chain-run.ts#ChainRunSubject.chainBase`): the one git reads for round
+ * 1's record (`chain/standing.ts#recordedRead`), then the stored ones. No base at all names no
  * check and reads `local`. None that gives a commit, and a read git fails,
  * read `unreadable`, `at` naming the base in the sentence. `asked`, where it
  * is given, takes each base this read asked git for and git answered, with

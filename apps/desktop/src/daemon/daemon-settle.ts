@@ -2,13 +2,16 @@
 // commit that removes each work item's directory Owlery's settle reader does
 // not keep, answered at once, and that commit at the person's confirmation,
 // which waits in the queue of the main checkout's changes behind the
-// creations, the renames of a branch and the deletes. The plan and the commit
-// are `settle-removal.ts`'s; the commit runs under the bounds of every commit
-// the daemon makes, so the daemon's close ends one still running.
+// creations, the renames of a branch and the deletes. A person's press on a
+// row that keeps a directory waits in the same queue (issue #2023). The plan
+// and the settle's commit are `settle-removal.ts`'s, and the press's
+// `kept-row-act.ts`'s; each commit runs under the bounds of every commit the
+// daemon makes, so the daemon's close ends one still running.
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { CommitBounds } from "./bounded-git";
 import type { QueueChange } from "./change-queue";
+import { endKeptRow } from "./kept-row-act";
 import type { RepositoryStore } from "./repositories";
 import { planSettle, settleRecords } from "./settle-removal";
 
@@ -54,6 +57,22 @@ export class SettleSubject {
       }
     };
     void this.uses.queueChange({ repository: message.id }, settle);
+  }
+
+  /** Ends one row that keeps a directory at a client's `endSettleRow`, and answers with `done` once its commit stands. It waits in the queue the settle's commit waits in, so the second of two presses made on one plan reads the commit of the first, and is refused. */
+  endSettleRow(socket: WebSocket, message: Extract<ClientMessage, { type: "endSettleRow" }>): void {
+    const end = async (): Promise<void> => {
+      try {
+        const folder = this.folderOf(message.id);
+        const { directory, branch, commit, answer } = message as { directory: unknown; branch: unknown; commit: unknown; answer?: string };
+        if (typeof directory !== "string" || typeof branch !== "string" || typeof commit !== "string") throw new Error("a press on a kept directory's row carries the directory, and the branch and the commit of the plan the person read");
+        await endKeptRow(folder, { directory, branch, commit, row: message.row, answer }, this.uses.commitBounds());
+        this.uses.send(socket, { type: "done", requestId: message.requestId });
+      } catch (error) {
+        this.uses.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    void this.uses.queueChange({ repository: message.id }, end);
   }
 
   private folderOf(id: number): string {

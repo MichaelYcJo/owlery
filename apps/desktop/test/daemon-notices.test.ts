@@ -9,6 +9,7 @@ import { NoticesSubject, type NoticesOptions } from "../src/daemon/daemon-notice
 import type { HandedNotice, Notifier, NotifierRun } from "../src/daemon/notifier";
 import type { NoticeLists } from "../src/shared/notices";
 import type { Question } from "../src/shared/protocol-decisions";
+import type { PersonHold, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, PROJECT, session } from "./view-fixtures";
 
@@ -21,8 +22,8 @@ const parked = (id: number, fields: Partial<WorkItem> = {}): WorkItem => idle(id
 const lists = (workItems: WorkItem[], fields: Partial<NoticeLists> = {}): NoticeLists => ({ sessions: [], workItems, archived: [], repositories: [], ...fields });
 const waits = (id: number) => ({ title: `Work item ${String(id)}`, body: "Waiting for your answer", opens: `work-item/${String(id)}` });
 
-/** The subject, past the daemon's first read and with lists of three work items in which nothing happened, unless `fresh`. `handed` is what the program was handed at each run, and `answer` ends the oldest run with why. */
-function subject({ window = false, fresh = false, ...options }: Partial<NoticesOptions> & { window?: boolean; fresh?: boolean } = {}) {
+/** The subject, past the daemon's first read and with lists of three work items in which nothing happened, unless `fresh`. `told` is what the store keeps of the holds of merges told. `handed` is what the program was handed at each run, and `answer` ends the oldest run with why. */
+function subject({ window = false, fresh = false, told = new Map(), ...options }: Partial<NoticesOptions> & { window?: boolean; fresh?: boolean; told?: Map<number, string> } = {}) {
   const state = { window };
   const handed: (readonly HandedNotice[])[] = [];
   const answers: ((why: string | null) => void)[] = [];
@@ -32,7 +33,7 @@ function subject({ window = false, fresh = false, ...options }: Partial<NoticesO
     const at = handed.push(notices) - 1;
     return { ended: new Promise((resolve) => answers.push(resolve)), end: () => void ended.push(at) };
   };
-  const notices = new NoticesSubject({ paneKinds: KINDS, runDir: "/run", notifier: PROGRAM, ...options }, { windowStands: () => state.window, run, log: (line) => void logged.push(line) });
+  const notices = new NoticesSubject({ paneKinds: KINDS, runDir: "/run", notifier: PROGRAM, ...options }, { windowStands: () => state.window, run, log: (line) => void logged.push(line), mergesTold: () => told, keepTold: (id, hold) => void told.set(id, hold) });
   if (!fresh) {
     notices.begins();
     notices.take(lists([1, 2, 3, 4, 5].map((id) => idle(id))));
@@ -375,5 +376,42 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(s.notices.forWindow()).toEqual({});
     s.notices.take(withParked(1, 2));
     expect(s.notices.forWindow()).toEqual({ notices: [waits(2)] });
+  });
+});
+
+describe("a hold of a merge told once, over a daemon that starts again (#2016, S3)", () => {
+  const STEP = { id: 3, does: "Publish the page.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter", state: "left" as const, since: null };
+  const DECISION = { id: 4, kind: "local", says: "A file.", grounds: "None.", by: "crafter", state: "decided", heavy: "It is costly.", read: false, since: null } as unknown as WorkItem["decisions"][number];
+  /** What each hold of the person's is judged by beside its sentence. A hold of a later build has no row here, and the table then does not build. */
+  const HOLDS: Record<PersonHold, { pull?: Partial<PullRequest>; item?: Partial<WorkItem> }> = {
+    call: {}, base: {}, read: { item: { decisions: [DECISION] } }, record: { item: { unread: [{ line: 3, why: "No line." }] } }, step: { item: { steps: [STEP] } }, into: {}, draft: {}, local: {}, method: {}, folder: {}, branch: {}, head: {}, several: {}, body: {}, start: {}, check: {}, queue: {},
+    commit: { pull: { refusedCommit: "step 3" } }, unread: { pull: { unreadSince: 5 } },
+  };
+  const PULL: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: HEAD, pushed: HEAD, checks: "passed", list: [], listCount: 0, readAt: 10, failure: null };
+
+  it.each(Object.keys(HOLDS) as PersonHold[])("tells nobody again of the hold %s where the lists of the next daemon hold it only once its own reads found it, and tells of it at another pull request", (personHold) => {
+    const { pull, item } = HOLDS[personHold];
+    const at = (more: Partial<PullRequest> = {}): NoticeLists => lists([idle(1, { ...item, pullRequest: { ...PULL, personHold, held: "The hold.", ...pull, ...more } })]);
+    const none = lists([idle(1, { ...item, pullRequest: { ...PULL, held: "No inspection is cleared." } })]);
+    const told = new Map<number, string>();
+    const over = (...each: NoticeLists[]): number => {
+      const s = subject({ fresh: true, told });
+      s.notices.take(none);
+      s.notices.begins();
+      for (const next of each) s.notices.take(next);
+      vi.advanceTimersByTime(5_000);
+      return s.said().flat().length;
+    };
+    // The store holds what a daemon told, and the one after it starts from that.
+    expect([over(at()), over(at()), over(none, at()), over(at({ url: "https://github.com/o/r/pull/13" }))]).toEqual([1, 0, 0, 1]);
+  });
+
+  it("takes the lists and tells of the hold where the store cannot be written, and says so in the log", () => {
+    const told = Object.assign(new Map<number, string>(), { set: () => { throw new Error("no space left on device"); } });
+    const s = subject({ told });
+    s.notices.take(lists([idle(1, { pullRequest: { ...PULL, personHold: "draft", held: "The hold." } })]));
+    vi.advanceTimersByTime(5_000);
+    expect(s.said().flat()).toEqual([{ title: "Work item 1", body: "The pull request is a draft, so its merge waits for you" }]);
+    expect(s.logged).toEqual(["which merges you were told of was not written: no space left on device"]);
   });
 });

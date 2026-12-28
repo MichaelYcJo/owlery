@@ -166,6 +166,20 @@ the rule of `agents/inspector.md` that opens **A row of the memo that no
 round read**. In local mode the records are never committed, so no diff holds them, and
 nothing reads a row taken out there.
 
+**A part left to a later pull request is named in the records before this
+one merges.** Where the issue, or the person's answer in `decisions.md` or
+`frame/questions.md`, leaves a part of the work item to a later pull request,
+the round reads that the records at the target name it. They name it in one
+of two ways: the phase of `frame/plan.md` *Phases* that brings it has an
+empty Status cell and another phase's Status cell is filled, or an open row
+of `gaps.md` whose `answerer:` opens with `a later part` says in its `item:`
+what the part brings (`skills/implement/SKILL.md` *4. The closing memo — only
+what the diff cannot show*). A part named in neither way is a `must` finding
+of the kind `acted-on record`, located at `gaps.md`, since a settle can then
+remove the directory of work that is not finished. An open row under
+`a later part` whose part the target already holds is a finding of the same
+kind, since the row keeps the directory of work that is finished.
+
 Review beyond the changed files: new code that calls into untouched files
 puts their conditions and boundaries into effect for the first time, so
 follow every call the change introduces.

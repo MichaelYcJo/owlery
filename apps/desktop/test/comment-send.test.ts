@@ -47,7 +47,7 @@ const runsReads = (read: string[], given: { gone?: string | null; chain?: boolea
 /** What a send reads before the worktree's turn, as the subject would read it, with each read asked for noted in `read` by its name and what it was handed. */
 const sendReads = (
   read: string[],
-  given: Parameters<typeof runsReads>[1] & { directory?: string | null; stands?: string | null; loose?: string[]; skeleton?: "rounds-then-inspection" | "inspection-alone" | null; workflowThrows?: Error; open?: number | null; openThrows?: Error } = {},
+  given: Parameters<typeof runsReads>[1] & { directory?: string | null; stands?: string | null; loose?: string[]; skeleton?: "rounds-then-inspection" | "inspection-alone" | null; workflowThrows?: Error; open?: number | null; openThrows?: Error; over?: string | null } = {},
 ): SendReads => ({
   ...runsReads(read, given),
   directory: () => {
@@ -62,6 +62,7 @@ const sendReads = (
     read.push("uncommittedPaths");
     return Promise.resolve(given.loose ?? []);
   },
+  insideSays: (path) => Promise.resolve(path.startsWith("sub/") ? ` Inside, at ${path}.` : ""),
   head: () => {
     read.push("head");
     return Promise.resolve(HEAD);
@@ -76,9 +77,13 @@ const sendReads = (
     if (given.openThrows !== undefined) return Promise.reject(given.openThrows);
     return Promise.resolve(given.open === undefined || given.open === null ? null : { batch: given.open });
   },
+  looseBatch: (head, inside) => {
+    read.push(`looseBatch ${head} ${inside}`);
+    return Promise.resolve(given.over ?? null);
+  },
 });
 
-const EVERY_READ = ["whyNoRun", "chainRuns", "works", "paneStage", "directory", `whyNoCommit ${BRANCH}`, "uncommittedPaths", "head", `workflow ${DIRECTORY} ${HEAD}`, `batchesOwed ${HEAD} ${INSIDE}`];
+const EVERY_READ = ["whyNoRun", "chainRuns", "works", "paneStage", "directory", `whyNoCommit ${BRANCH}`, "uncommittedPaths", "head", `workflow ${DIRECTORY} ${HEAD}`, `batchesOwed ${HEAD} ${INSIDE}`, `looseBatch ${HEAD} ${INSIDE}`];
 
 describe("what runs, as a send reads it", () => {
   it("refuses nothing where nothing runs, after reading each of what runs once", () => {
@@ -169,12 +174,13 @@ describe("why a send is refused before the worktree's turn", () => {
     }
   });
 
-  it("refuses a change or an untracked file outside the work item's directory, naming the first and counting the rest, and takes the directory's own", async () => {
+  it("refuses a change or an untracked file outside the work item's directory, naming the first and counting the rest, with what a path inside a submodule adds, and takes the directory's own", async () => {
     const refused = async (loose: string[]): Promise<string | null> => sendRefused(ITEM, 1, sendReads([], { loose, skeleton: "inspection-alone" }));
     expect(await refused(["stray.txt"])).toBe(looseSays(["stray.txt"]));
     expect(await refused([`${INSIDE}/notes.txt`, "feature.txt"])).toBe(looseSays(["feature.txt"]));
     expect(await refused(["feature.txt", `${INSIDE}-other/notes.txt`, `${INSIDE}/notes.txt`])).toBe("The worktree holds a change no commit holds, at feature.txt and 1 more. Commit it or remove it before you send, so the crafter's pass starts from a committed tree.");
     expect(looseSays(["stray.txt"])).toBe("The worktree holds a change no commit holds, at stray.txt. Commit it or remove it before you send, so the crafter's pass starts from a committed tree.");
+    expect(await refused([`${INSIDE}/notes.txt`, "sub/a.txt", "feature.txt"])).toBe(`${looseSays(["sub/a.txt", "feature.txt"])} Inside, at sub/a.txt.`);
     // The directory's own paths pass on to the workflow's check, which this skeleton refuses.
     expect(await refused([`${INSIDE}/notes.txt`])).toBe(noFixPassSays("inspection-alone"));
   });
@@ -182,12 +188,20 @@ describe("why a send is refused before the worktree's turn", () => {
   it("refuses a workflow whose skeleton holds no fix pass, reading no batch after it", async () => {
     const read: string[] = [];
     expect(await sendRefused(ITEM, 1, sendReads(read, { skeleton: "inspection-alone", open: 1 }))).toBe("The work item's workflow runs the skeleton inspection-alone, which holds no fix pass to run the comments' pass as.");
-    expect(read).toEqual(EVERY_READ.slice(0, -1));
+    expect(read).toEqual(EVERY_READ.slice(0, -2));
   });
 
   it("refuses a batch the head holds open, by its number", async () => {
     expect(await sendRefused(ITEM, 1, sendReads([], { open: 2 }))).toBe(batchOpenSays(2));
     expect(batchOpenSays(2)).toBe("Batch 2 of the work item's comments stands open: its pass has not closed every comment. Send the next batch once it has.");
+  });
+
+  it("refuses a file no commit holds where the next batch's record is written, with the sentence it is given, after a batch the head holds open (L8 of #2054)", async () => {
+    const over = "No commit holds the record trail/comments/batch-1.md as the worktree has it.";
+    expect(await sendRefused(ITEM, 1, sendReads([], { over }))).toBe(over);
+    const read: string[] = [];
+    expect(await sendRefused(ITEM, 1, sendReads(read, { over, open: 2 }))).toBe(batchOpenSays(2));
+    expect(read).toEqual(EVERY_READ.slice(0, -1));
   });
 
   it("refuses with the sentence of a workflow that does not read or of a batch the order's reader refuses, and throws any other failure of a read", async () => {

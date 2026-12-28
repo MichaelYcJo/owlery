@@ -309,10 +309,45 @@ export function owedWords(committed: string | null, written: string): OwedWords 
   };
 }
 
+/**
+ * Whether the written text of a record is its committed text with words of
+ * the person's and nothing else: one word or more (`owedWords`), and every
+ * other byte as the commit holds it. Each word is written into the committed
+ * text again, as the act that took it writes it, and the two are compared. A
+ * text whose words another writer spelt otherwise is not the words alone, and
+ * neither is any text of a record that no commit holds. It does not say who
+ * wrote the words: a session that wrote one in the same bytes reads as the
+ * person here.
+ */
+export function wordsAlone(committed: string | null, written: string): boolean {
+  if (committed === null) return false;
+  const owed = owedWords(committed, written);
+  const { decisions, questions } = readDecisionRecord(written);
+  try {
+    let text = committed;
+    for (const { id, state } of decisions) if (owed.reversed.includes(id) && state.is === "reversed") text = withReversal(text, id, state.message);
+    for (const { id, state } of questions) if (owed.answered.includes(id) && state.is === "answered") text = withAnswer(text, id, state.answer);
+    for (const id of owed.taken) text = withStepTaken(text, id);
+    return text !== committed && text === written;
+  } catch {
+    // The committed text takes no such word: the block is not in it, or stands in a state the word does not follow.
+    return false;
+  }
+}
+
 /** The lines of the decision's block as the text holds them, its opener and its closer among them, each with its own line end. Throws where the record holds no such decision that the reader returns. */
 export function decisionLines(text: string, id: number): string {
-  const block = found(text, DECISION_BLOCK, id);
-  return (text.match(LINES_WITH_ENDS) ?? []).slice(block.line - 1, block.end).join("");
+  return linesOf(text, found(text, DECISION_BLOCK, id));
+}
+
+/** The lines of the block of an open question, or of a stage's, as `decisionLines` gives a decision's. */
+export function questionLines(text: string, { is, id }: { is: "question" | "ask"; id: number }): string {
+  return linesOf(text, found(text, is === "ask" ? STAGE_QUESTION_BLOCK : QUESTION_BLOCK, id));
+}
+
+/** The lines of that block as the text holds them, its opener and its closer among them, each with its own line end. */
+export function linesOf(text: string, { line, end }: Pick<Block, "line" | "end">): string {
+  return (text.match(LINES_WITH_ENDS) ?? []).slice(line - 1, end).join("");
 }
 
 // ---------------------------------------------------------------------------
@@ -322,9 +357,14 @@ export function decisionLines(text: string, id: number): string {
 export const LINES_WITH_ENDS = /[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g;
 export const LINE_END = /\r\n|\r|\n/;
 
-/** A value as a block's line holds it: the white space at its two ends taken off, and each run of line breaks inside it written as one space. */
+/** A value as a block's line holds it: the white space at its two ends taken off, each run of line breaks inside it written as one space, and so is each run of other control characters but a tab, once the sequences that colour a terminal's text are taken out. */
 export function oneLine(value: string): string {
-  return value.trim().replace(/(?:\r\n|\r|\n)+/g, " ");
+  return value
+    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, "")
+    .trim()
+    .replace(/(?:\r\n|\r|\n)+/g, " ")
+    .replace(/[^\P{Cc}\t]+/gu, " ")
+    .trim();
 }
 
 /** The lines `assemble` builds between the opener and the closer, for a block of those kinds. */
@@ -382,7 +422,7 @@ function pairsOf(block: Block): [string, string][] {
 }
 
 /** The block's lines as pairs, in the file's order, with the `state:` line replaced by the new state and the lines given placed directly after it. */
-function moved(block: Block, state: string, after: [string, string][] = []): [string, string][] {
+export function moved(block: Block, state: string, after: [string, string][] = []): [string, string][] {
   return pairsOf(block).flatMap(([key, value]): [string, string][] => (key === "state:" ? [[key, state], ...after] : [[key, value]]));
 }
 
@@ -491,6 +531,18 @@ export function withAnswer(text: string, id: number, answer: string): string {
   const block = found(text, QUESTION_BLOCK, id);
   if (questionOf(block).state.is !== "open") throw new Error(`question ${id} is answered, and only an open question is answered`);
   return rewritten(text, block, moved(block, "answered", [["answer:", oneLine(answer)]]));
+}
+
+/** The text with a new question at its end that stands `answered` as it is written, with the person's answer: the ruling a person gives a stage's question at a settle, whose grounds name that question (`chain/stage-rulings.ts`). */
+export function withAnsweredQuestion(text: string, question: Pick<NewQuestion, "asks" | "grounds">, answer: string): string {
+  const id = nextId(text);
+  return appended(text, id, [
+    ["question:", `${id}`],
+    ["asks:", oneLine(question.asks)],
+    ["grounds:", oneLine(question.grounds)],
+    ["state:", "answered"],
+    ["answer:", oneLine(answer)],
+  ]);
 }
 
 /** The pairs of the block of a question a stage asked. */

@@ -17,6 +17,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pastSettings } from "./git-past-settings";
 import { type GitHubCli, createPullRequest, ghCall, runProcess, whyFailed } from "./github";
 import { isRecord, json } from "./json-values";
 import type { MergedPullRequest, OpenPullRequest } from "./release-close";
@@ -26,10 +27,10 @@ import { namingPointers } from "./submodule-pointers";
 /** The person's git in the repository's folder: it gives what git printed, and throws a sentence where git did not end well. */
 export type ReleaseGit = (args: readonly string[]) => Promise<string>;
 
-/** The person's git in `folder`, run with `gh`'s environment and no prompt, each call ended where the signal of `cli` fires, and given the option on submodules that `submodule-pointers.ts` states for its command. */
+/** The person's git in `folder`, run with `gh`'s environment and no prompt, each call ended where the signal of `cli` fires, and given what `git-past-settings.ts` and `submodule-pointers.ts` state for its command. */
 export function releaseGit(folder: string, cli: GitHubCli): ReleaseGit {
   return async (args) => {
-    const ended = await runProcess("git", namingPointers(args), { cwd: folder, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
+    const ended = await runProcess("git", pastSettings(namingPointers(args)), { cwd: folder, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
     const why = whyFailed(`git ${args[0] ?? ""}`, ended, cli.limitMs);
     if (why !== null) throw new Error(why);
     return ended.out;
@@ -201,7 +202,7 @@ export async function remoteTagCommit(git: ReleaseGit, remote: string, name: str
 }
 
 /** Whether the release reads tagged, or the sentence of a tag of its name on another commit. */
-export type TagEnd = { tagged: true } | { tagged: false; says: string };
+export type TagEnd = { tagged: true } | { tagged: false; says: string; heldForPerson: true };
 
 /**
  * Tags the release's merge commit (`frame/design.md` H4, A7, A11): a remote
@@ -216,11 +217,11 @@ export async function tagRelease(git: ReleaseGit, given: { remote: string; defau
   const { name, message } = releaseTagOf(given.version);
   const remote = await remoteTagCommit(git, given.remote, name);
   if (remote === given.mergeCommit) return { tagged: true };
-  if (remote !== null) return { tagged: false, says: closeSays.tagElsewhere(name, `on the remote ${given.remote}`, remote, given.mergeCommit) };
+  if (remote !== null) return { tagged: false, says: closeSays.tagElsewhere(name, `on the remote ${given.remote}`, remote, given.mergeCommit), heldForPerson: true };
   await fetchTip(git, given.remote, given.defaultBranch);
   const [object = "", peeled = ""] = (await git(["for-each-ref", "--format=%(objectname) %(*objectname)", `refs/tags/${name}`])).trim().split(" ");
   const local = peeled !== "" ? peeled : object;
-  if (local !== "" && local !== given.mergeCommit) return { tagged: false, says: closeSays.tagElsewhere(name, "in the clone", local, given.mergeCommit) };
+  if (local !== "" && local !== given.mergeCommit) return { tagged: false, says: closeSays.tagElsewhere(name, "in the clone", local, given.mergeCommit), heldForPerson: true };
   if (local === "") await git(["tag", "-a", name, "-m", message, given.mergeCommit]);
   await git(["push", given.remote, `refs/tags/${name}:refs/tags/${name}`]);
   return { tagged: true };

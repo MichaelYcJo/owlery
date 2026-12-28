@@ -2,19 +2,22 @@
 // How a chain that rests, or that the daemon's end cut, starts again, decided
 // from what the chain's start reads (`src/daemon/chain-restart.ts`): whether
 // a chain that rests in the state asked is started again, the chain stored
-// where a wait or anything else refuses a start again, and what a stage the daemon's end cut is
+// where a start is refused, which is none while another start runs the chain,
+// and what a stage the daemon's end cut is
 // owed at the next start. Each case gives the functions what the subject
 // reads, notes each read a function asks for, and reads what they answer;
 // none starts a command or signals a process. The cases that start a chain
 // again end to end through a daemon, a cut stage's process group, its ledger
 // entry and the order of its close among them, stand in
 // `chain-route-change.test.ts`, `chain-judgments.test.ts`,
-// `chain-handover-cut.test.ts`, `chain-route-left.test.ts` and `chain-start.test.ts`.
+// `chain-handover-cut.test.ts`, `chain-route-left.test.ts` and
+// `chain-start.test.ts`, and those of two starts at once in
+// `chain-start-beside.test.ts`.
 import { describe, expect, it } from "vitest";
 import { PARKED_SAYS } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
-import { BATCH_WAITS, QUESTIONS_WAIT, StartWaits } from "../src/daemon/chain-start-refusal";
-import { LEDGER_STAGES, type RestartedFrom, cutEnded, cutEntry, cutStage, restartStopped, restartsFrom, withoutCutLive } from "../src/daemon/chain-restart";
+import { BATCH_WAITS, ChainRuns, QUESTIONS_WAIT, StartWaits } from "../src/daemon/chain-start-refusal";
+import { LEDGER_STAGES, type RefusedStart, type RestartedFrom, cutEnded, cutEntry, cutStage, refusalStored, restartStopped, restartsFrom, withoutCutLive } from "../src/daemon/chain-restart";
 import { restingOnHold } from "../src/daemon/request-hold";
 import type { Chain, ChainStage, ChainStageKind } from "../src/shared/protocol-chain";
 import type { LoggedUsage } from "../src/daemon/adapters/adapter";
@@ -103,6 +106,42 @@ describe("the chain stored where a start again is refused", () => {
     const now = () => (read++, NOW);
     expect([restartStopped(null, "parked", new Error("no work item 7"), now), restartStopped(undefined, "cut", new Error("no work item 7"), now)]).toEqual([null, null]);
     expect(read).toBe(0);
+  });
+
+  /** Every start whose refusal is stored, with the chain it finds. */
+  const FOUND: Record<RefusedStart, Chain | null> = { ...LEFT, creation: null, "usage-held": LEFT.usage, "request-away": LEFT.request };
+  const STARTS = Object.keys(FOUND) as RefusedStart[];
+  const GONE = new Error("the folder of work item 7 is gone: /worktrees/cut");
+  const STANDS = { runs: false, closed: false };
+
+  it.each(STARTS)("stores nothing for the refused start `%s` while another start runs the chain, whatever refused it, nor over the rest of a run that refused it and has ended since, nor over a run the daemon's close ended, which the next daemon goes on with (#2026, S11)", (start) => {
+    const none = (stored: Chain | null, refused: Error, daemon: { runs: boolean; closed: boolean }) =>
+      refusalStored(stored, start, refused, daemon, () => {
+        throw new Error("no time is read where nothing is stored");
+      });
+    const running = chain("running");
+    for (const refused of [new ChainRuns("The chain of work item 7 is already running."), GONE, new StartWaits({ waits: "request", says: HELD }), new StartWaits({ waits: "questions", says: QUESTIONS_WAIT })]) expect(none(running, refused, { runs: true, closed: false }), refused.message).toBeNull();
+    expect(none(chain("rested", [stage("round")], { atEnd: true }), new ChainRuns("The chain of work item 7 is already running."), STANDS)).toBeNull();
+    expect(none(running, GONE, { runs: false, closed: true })).toBeNull();
+    // A chain stored `running` that no run of this daemon holds, as where its start could not write the store, would never leave that state.
+    expect(refusalStored(running, start, GONE, STANDS, () => NOW)?.state).toBe(start === "request-away" ? "rested" : "stopped");
+  });
+
+  it("stores the refusal of a start while no chain runs as it stood before: a start again as `restartStopped` gives it, a creation's stop also where no chain stands, the refusal alone where the usage limit still holds the chain, and a rest on the request where nothing runs in the work item for now (#2026, S12)", () => {
+    for (const start of WAYS) expect(refusalStored(LEFT[start], start, GONE, STANDS, () => NOW), start).toEqual(restartStopped(LEFT[start], start, GONE, () => NOW));
+    // The daemon's close keeps no refusal from a chain that did not run.
+    expect(refusalStored(LEFT.rested, "rested", GONE, { runs: false, closed: true }, () => NOW)).toEqual(restartStopped(LEFT.rested, "rested", GONE, () => NOW));
+    const stopped = { state: "stopped", says: "The chain stopped: the folder of work item 7 is gone: /worktrees/cut.", since: NOW };
+    expect(refusalStored(null, "creation", GONE, STANDS, () => NOW)).toEqual({ ...stopped, stages: [] });
+    expect(refusalStored(chain("parked"), "creation", GONE, STANDS, () => NOW)).toEqual({ ...stopped, stages: [stage("round")] });
+    expect(refusalStored(LEFT.usage, "usage-held", GONE, STANDS, () => NOW)).toEqual({ ...LEFT.usage, state: "stopped", says: GONE.message, since: NOW });
+    const says = "The work item waits: the folder of work item 7 is gone: /worktrees/cut.";
+    const away = refusalStored(LEFT.request, "request-away", GONE, STANDS, () => NOW);
+    expect(away).toEqual({ ...LEFT.request, says });
+    expect(refusalStored(LEFT.request, "request-away", `${GONE.message}.`, STANDS, () => NOW)).toEqual(away);
+    expect(refusalStored(away, "request-away", GONE, STANDS, () => NOW)).toBeNull();
+    expect(refusalStored(chain("parked"), "request-away", GONE.message, STANDS, () => NOW)).toEqual({ ...chain("parked"), state: "rested", waits: "request", says, since: NOW });
+    expect((["usage-held", "request-away", "rested"] as const).map((start) => refusalStored(null, start, GONE, STANDS, () => NOW))).toEqual([null, null, null]);
   });
 });
 

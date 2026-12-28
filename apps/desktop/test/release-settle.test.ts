@@ -159,32 +159,35 @@ describe("whether Owlery merges the settle's pull request", () => {
 
   it("holds with no read of GitHub where the view reads the settle's pull request merged or closed, which the list read open, before every other condition (#1107's A10)", () => {
     expect(settleMergeOwed({ ...given, pullRequest: { ...ready, state: "merged" }, settle: false, reads: null })).toEqual({ owed: false, says: "The settle's pull request #91 merged into `release/v0.12.0`, and the close goes on at its next read." });
-    expect(settleMergeOwed({ ...given, pullRequest: { ...ready, state: "closed", draft: true }, settle: false, reads: null })).toEqual({ owed: false, says: settleSays.closed(91) });
+    expect(settleMergeOwed({ ...given, pullRequest: { ...ready, state: "closed", draft: true }, settle: false, reads: null })).toEqual({ owed: false, says: settleSays.closed(91), heldForPerson: true });
   });
 
   it("holds, with the sentence of the first that does not hold, for the base, the draft, each check, the inspection and the head that is no settle's commit of the tip, in that order (#1107's A3, A4, A7)", () => {
     const held = (pullRequest: Partial<ClosePullRequest>, settle = true) => settleMergeOwed({ ...given, pullRequest: { ...ready, ...pullRequest }, settle, reads });
-    expect(held({ base: "main", draft: true }, false)).toEqual({ owed: false, says: "Owlery merges the settle's pull request #91 only into `release/v0.12.0`, the release's branch, and it merges into `main`." });
-    expect(held({ draft: true, checks: "failed" }, false)).toEqual({ owed: false, says: "Owlery merges the settle's pull request #91 once it is no draft." });
+    expect(held({ base: "main", draft: true }, false)).toEqual({ owed: false, says: "Owlery merges the settle's pull request #91 only into `release/v0.12.0`, the release's branch, and it merges into `main`.", heldForPerson: true });
+    expect(held({ draft: true, checks: "failed" }, false)).toEqual({ owed: false, says: "Owlery merges the settle's pull request #91 once it is no draft.", heldForPerson: true });
     expect(held({ checks: "pending" }, false)).toEqual({ owed: false, says: "A check on the head of the settle's pull request #91 still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go." });
-    expect(held({ checks: "failed", list: [{ name: "records", state: "failed", link: null }] }, false)).toEqual({ owed: false, says: "The check records failed on the head of the settle's pull request #91, so Owlery does not merge it." });
+    expect(held({ checks: "failed", list: [{ name: "records", state: "failed", link: null }] }, false)).toEqual({ owed: false, says: "The check records failed on the head of the settle's pull request #91, so Owlery does not merge it.", heldForPerson: true });
     const uninspected = "GitHub lists no check inspection that concluded SUCCESS on the head of the settle's pull request #91, so Owlery does not merge it.";
-    expect(held({ inspected: false }, false)).toEqual({ owed: false, says: uninspected });
-    expect(held({ checks: "none" }, false)).toEqual({ owed: false, says: uninspected });
+    expect(held({ inspected: false }, false)).toEqual({ owed: false, says: uninspected, heldForPerson: true });
+    expect(held({ checks: "none" }, false)).toEqual({ owed: false, says: uninspected, heldForPerson: true });
     expect(held({ inspected: false, inspectionCheck: { state: "passed", link: null } }, false)).toEqual({ owed: false, says: "Owlery could not read from GitHub whether the check inspection on the head of the settle's pull request #91 judged the work, so it does not merge it until a later read does." });
-    expect(held({ inspected: false, inspectionCheck: { state: "failed", link: null } }, false)).toEqual({ owed: false, says: uninspected });
-    expect(held({}, false)).toEqual({ owed: false, says: "The head fedcba9 of the settle's pull request #91 is not the settle Owlery made of the tip 0123456, so Owlery does not merge it, and it waits for your merge into `release/v0.12.0`." });
-    expect(settleMergeOwed({ ...given, settle: false, reads: null })).toEqual({ owed: false, says: settleSays.notSettle(91, HEAD, TIP, BRANCH) });
+    expect(held({ inspected: false, inspectionCheck: { state: "failed", link: null } }, false)).toEqual({ owed: false, says: uninspected, heldForPerson: true });
+    expect(held({}, false)).toEqual({ owed: false, says: "The head fedcba9 of the settle's pull request #91 is not the settle Owlery made of the tip 0123456, so Owlery does not merge it, and it waits for your merge into `release/v0.12.0`.", heldForPerson: true });
+    expect(settleMergeOwed({ ...given, settle: false, reads: null })).toEqual({ owed: false, says: settleSays.notSettle(91, HEAD, TIP, BRANCH), heldForPerson: true });
   });
 
   it("holds for a request for changes before the method, the base's tip and the runs, with the settle's own sentence, for a read of the reviews that failed with that read's sentence, and then for each read's own sentence in that order (#1107's A5)", () => {
     const behind = { holds: false as const, behind: 1, why: "behind" };
     const all: MergeReads = { reviews: { holds: true, changes: ["dana"], why: "the work item's sentence" }, method: { method: null, why: "no method" }, tip: behind, runs: { ended: false, reason: "running", why: "running" } };
-    expect(settleMergeOwed({ ...given, reads: all })).toEqual({ owed: false, says: settleSays.changesHeld(91, ["dana"]) });
+    expect(settleMergeOwed({ ...given, reads: all })).toEqual({ owed: false, says: settleSays.changesHeld(91, ["dana"]), heldForPerson: true });
     expect(settleMergeOwed({ ...given, reads: { ...all, reviews: { holds: true, changes: [], why: "unread" } } })).toEqual({ owed: false, says: "unread" });
     expect(settleMergeOwed({ ...given, reads: { ...reads, method: { method: null, why: "no method" }, tip: behind } })).toEqual({ owed: false, says: "no method" });
     expect(settleMergeOwed({ ...given, reads: { ...reads, tip: behind, runs: { ended: false, reason: "running", why: "running" } } })).toEqual({ owed: false, says: "behind" });
     expect(settleMergeOwed({ ...given, reads: { ...reads, runs: { ended: false, reason: "running", why: "running" } } })).toEqual({ owed: false, says: "running" });
+    // Of one read, what a later read may answer otherwise and what only a person changes (#2017, round 3).
+    expect(settleMergeOwed({ ...given, reads: { ...reads, method: { method: null, why: "no method", disallowed: true } } })).toEqual({ owed: false, says: "no method", heldForPerson: true });
+    expect(settleMergeOwed({ ...given, reads: { ...reads, runs: { ended: false, reason: "failed", why: "failed" } } })).toEqual({ owed: false, says: "failed", heldForPerson: true });
   });
 });
 
@@ -279,6 +282,14 @@ describe("the settle's pull request's body", () => {
         "  - `row G1 of gaps.md is open; closes #12`",
       ].join("\n"),
     );
+  });
+
+  it("says under the directories it keeps where the press of a row stands, on the release's branch, for a row a press ends or a reversed decision's, and says nothing of it where no press ends a row (#2023, S8)", () => {
+    const release = { version: "0.12.0", branch: "release/v0.12.0" };
+    const kept = (row: SettleKept["rows"][number]): string => settleBody(release, [], [{ directory: "agentory/threads/3-y", rows: [{ line: 3, why: "question 2 is open; asks: May the run push?" }, row] }]);
+    const says = "With `release/v0.12.0` checked out in the repository's main checkout and level with the remote, \"Settle the records…\" of its menu in Owlery shows a press beside each row above that still keeps its directory and that a person can end there. Each such press makes one commit in that checkout, which Owlery does not push. A directory goes at the settle after those commits have reached the branch and no row keeps it, and is kept until then.";
+    for (const row of [{ line: 9, why: "step 1", ends: { row: { is: "step" as const, id: 1 }, does: ["take" as const] } }, { line: 9, why: "decision 1 is reversed", decision: 1 }]) expect(kept(row).split("\n").slice(-3)).toEqual([expect.stringContaining(row.why), "", says]);
+    expect(kept({ line: null, why: "row 1 of gaps.md is open" })).not.toContain("Settle the records");
   });
 
   it("holds no heading of the directories it keeps where it keeps none", () => {

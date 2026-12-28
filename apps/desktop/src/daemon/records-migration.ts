@@ -497,7 +497,7 @@ async function planned(folder: string, version: string): Promise<{ plan: Migrati
   else if (refused.length > 0) blocked = `The earlier form's reader refuses ${refused.length === 1 ? "a line" : `${String(refused.length)} lines`} of these records, so Owlery cannot move them as they mean: ${refused.join("; ")}. Fix each line named in a commit, and open this again.`;
   if (blocked !== null) return plan(from, moves, removes, writes, blocked);
 
-  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", ...(moving === null ? [] : [moving]), ROOT, EARLIER_WORKFLOW, WORKFLOW]);
+  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...(moving === null ? [] : [moving]), ROOT, EARLIER_WORKFLOW, WORKFLOW]);
   if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
   const differing = [...new Set(status.stdout.split("\0").filter((entry) => entry !== "").map((entry) => entry.slice(3)))];
   const ignored = await git(folder, ["check-ignore", "--no-index", "--", ...written]);

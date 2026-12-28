@@ -21,6 +21,8 @@ export const ANSWERER_OPENINGS = {
   broadGate: "the broad gate",
   /** An act after the pull request's merge first applies the promise, and phase `<N>` of the plan gives the run to that act. */
   laterAct: "a later act, phase <N>",
+  /** The row names a part of the work item that is to merge in a later pull request and that the plan does not name, and `item:` says what the part brings. */
+  laterPart: "a later part",
   /** The checks of the work item's own pull request run what the item names, from the workflow file `<path>`. */
   pullRequestChecks: "the pull request checks, `<path>`",
   /** The person takes the run after the inspection. */
@@ -37,8 +39,11 @@ export const CLOSURE_OPENINGS = {
   recorded: "recorded in `<path>`",
 } as const;
 
+/** How the `closure:` line of a row opens that a person closes at a settle (issue #2023), before the person's words: who closed it, which names no run and no record, so it is neither of `CLOSURE_OPENINGS`, which a stage's row takes. A row carried to an issue there holds `carried to #<number>` in place of both. */
+export const PERSON_CLOSES = "the person, at a settle: ";
+
 /** The opening of an open row's `answerer:` line, with its coordinate: the phase of `frame/plan.md`, or the workflow file's path from the repository's top. */
-export type AnswererOpening = { kind: "broadGate" | "person" | "beforeInspection" } | { kind: "laterAct"; phase: number } | { kind: "pullRequestChecks"; path: string };
+export type AnswererOpening = { kind: "broadGate" | "laterPart" | "person" | "beforeInspection" } | { kind: "laterAct"; phase: number } | { kind: "pullRequestChecks"; path: string };
 
 /** The opening of a closed row's `closure:` line, with its coordinate: the command and the commit it ran at, or the record's path from the work item's directory. */
 export type ClosureOpening = { kind: "ran"; command: string; commit: string } | { kind: "recorded"; path: string };
@@ -69,7 +74,7 @@ function coordinates(text: string, spelling: string, end: string): Record<string
  */
 export function answererOpening(value: string): AnswererOpening | null {
   const text = stripped(value);
-  for (const kind of ["broadGate", "person", "beforeInspection"] as const) if (coordinates(text, ANSWERER_OPENINGS[kind], ANSWERER_END) !== null) return { kind };
+  for (const kind of ["broadGate", "laterPart", "person", "beforeInspection"] as const) if (coordinates(text, ANSWERER_OPENINGS[kind], ANSWERER_END) !== null) return { kind };
   const phase = coordinates(text, ANSWERER_OPENINGS.laterAct, ANSWERER_END)?.phase;
   if (phase !== undefined) return { kind: "laterAct", phase: Number(phase) };
   const path = coordinates(text, ANSWERER_OPENINGS.pullRequestChecks, ANSWERER_END)?.path;

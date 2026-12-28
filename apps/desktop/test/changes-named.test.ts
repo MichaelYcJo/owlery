@@ -10,7 +10,7 @@
 // `prerequisites-turn.test.ts`, the keeper's in `ready-worktree*.test.ts`, the
 // chain a change of the route starts in `chain-route-change.test.ts`, the one
 // an answer starts in `chain-no-request.test.ts`, and the one a step taken
-// starts in `chain-pull-request.test.ts`.
+// starts in `chain-pull-request-merge.test.ts`.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -79,6 +79,7 @@ describe("the repository each step of the daemon's changes names", () => {
       "the turn of the hold on earlier work": () => parts.prerequisites["turnSoon"](2),
       "a setup of the records place": sent({ type: "setUpRecords", id: 2, broadGate: "", stamp: "read" }),
       "a settle": sent({ type: "settleRecords", id: 2, stamp: "read" }),
+      "a press on a kept directory's row": sent({ type: "endSettleRow", id: 2, directory: "agentory/threads/1-x", branch: "main", commit: "read", row: { is: "step", id: 1 } }),
       "an adoption": sent({ type: "adopt", id: 2, stamp: "read" }),
       "a carry in the main checkout": () => void parts.carry["uses"].places.turn({ id: 2 } as Parameters<(typeof parts.carry)["uses"]["places"]["turn"]>[0], () => Promise.resolve()),
       "the removal of a repository": sent({ type: "removeRepository", id: 2, workItems: [2, 3], running: NONE_RUNNING }),

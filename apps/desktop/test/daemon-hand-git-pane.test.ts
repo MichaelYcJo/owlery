@@ -49,11 +49,11 @@ describe("the index acts while a pane of the work item works", () => {
     await refused();
     release();
     expect(refusals).toEqual([
-      "Nothing was staged: a session of the work item is working. Stage it once that has ended.",
-      "Nothing was unstaged: a session of the work item is working. Unstage it once that has ended.",
+      "Nothing was staged: a session of the work item, or an agent it started, is working. Stage it once that has ended.",
+      "Nothing was unstaged: a session of the work item, or an agent it started, is working. Unstage it once that has ended.",
       "Nothing was staged: a pane of the work item is running a stage of its chain. Stage it once that has ended.",
       "Nothing was staged: the worktree's broad gate is running or waits for its turn. Stage it once that has ended.",
-      "Nothing was staged: a session of the work item is working. Stage it once that has ended.",
+      "Nothing was staged: a session of the work item, or an agent it started, is working. Stage it once that has ended.",
     ]);
     expect(inIndex(a.worktree)).toBe("");
   });
@@ -66,7 +66,7 @@ describe("the commit and the push while a pane of the work item works", () => {
     expect(await changed(c, a.id, "stage", "two.txt", first)).toMatchObject({ type: "indexChanged" });
     const head = git(a.worktree, "rev-parse", "HEAD").trim();
     const pane = await workingPane(d, c, a.id);
-    expect(await committed(c, a.id, "Held")).toBe("Nothing was committed: a session of the work item is working. Commit once that has ended.");
+    expect(await committed(c, a.id, "Held")).toBe("Nothing was committed: a session of the work item, or an agent it started, is working. Commit once that has ended.");
     expect(await pushed(c, a.id)).toMatchObject({ type: "pushed", commit: head, upToDate: false });
     d.agentEvent(pane, "Stop", {});
     const gate = await d.turnGiver().ask({ folder: a.worktree, name: "the broad gate", place: "gate", alone: true }).turn;

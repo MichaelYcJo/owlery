@@ -4,7 +4,7 @@
 // lasted, its words, which follow that row, its marks, its badge and its
 // counts, in the inbox, the sidebar and the summary.
 import { openInBatch } from "../../shared/batch";
-import { NO_LOGIN } from "../../shared/changes-requested";
+import { changesSays } from "../../shared/changes-requested";
 import { mergeLeftSays } from "../../shared/merge-left";
 import { commentsHolding, lineSession, lineStateOf, pullRequestRow, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
@@ -16,7 +16,8 @@ import { APART_LINE, inspectionApart } from "../../shared/inspection-apart";
 import { CLEARED_LINE, checkFailedSays, INSPECTION_LAPSED, stateHeading } from "../../shared/words";
 import { reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
-import { ageOf } from "./words";
+import { buildWaitsSays } from "./wait";
+import { ageOf, counted } from "./words";
 import { chainOf, parkedWith, pullRequestOf, questionsOf, runningStage } from "../../shared/work-item-reads";
 
 /** The words a work item's line carries of its setup, in its second row: "Setting up" while it runs, "Setup failed" where it failed, and nothing where it succeeded or the repository named none. */
@@ -78,21 +79,6 @@ export function wroteSays(holding: readonly Pick<CommentEvent, "author">[]): str
 }
 
 /**
- * What the line's second row says where the merge the person delegated waits
- * for changes a reviewer requested (`changes`), `authors` being the logins
- * its pull request names (`PullRequest.changesHold`), oldest first: the
- * oldest request's author and how many more people requested, as in "The
- * merge waits for the changes dana requested (and 2 more people)". An
- * author GitHub gives none for counts as one person, and is named "a deleted
- * account" (`changes-requested.ts#NO_LOGIN`).
- */
-function changesSays(authors: readonly (string | null)[]): string {
-  const first = authors[0] ?? null;
-  const others = new Set(authors.filter((author) => author !== first)).size;
-  return `The merge waits for the changes ${first ?? NO_LOGIN} requested${others > 0 ? ` (and ${String(others)} more ${others === 1 ? "person" : "people"})` : ""}`;
-}
-
-/**
  * What a line whose inspection is cleared says (`cleared`, "Cleared" or
  * "Cleared again") where the merge the person delegated waits for a release
  * that closes (`release`, the version its pull request names,
@@ -135,15 +121,17 @@ export function checksPassedSays(list: readonly PullRequestCheck[], listCount: n
 }
 
 /**
- * The words a pull request gives a line's second row: "Merged" and
- * "Closed"; for an open one "Checks running" while its checks run, "Check
+ * The words a pull request gives a line's second row: "Closed"; "Merged",
+ * and where `since` counts commits the branch holds past it
+ * (`WorkItem.sinceMerge`), how many, as in "Merged, 2 commits since"; for an open one "Checks running" while its checks run, "Check
  * failed:" with the first failed check's name where one failed
  * (`checkFailedSays`), "Checks passed" where they passed (`checksPassedSays`), and "Pull request
  * open" where it has none. The state it gives the line is the rule's
  * (`line-state.ts#pullRequestRow`).
  */
-export function pullRequestSays(pullRequest: PullRequest): string {
-  if (pullRequest.state !== "open") return pullRequest.state === "merged" ? "Merged" : "Closed";
+export function pullRequestSays(pullRequest: PullRequest, since?: WorkItem["sinceMerge"]): string {
+  if (pullRequest.state === "closed") return "Closed";
+  if (pullRequest.state === "merged") return since?.commits ? `Merged, ${counted(since.commits, "commit", "commits")} since` : "Merged";
   if (pullRequest.checks === "pending") return "Checks running";
   if (pullRequest.checks === "failed") return checkFailedSays(pullRequest.list.find((check) => check.state === "failed")?.name ?? "");
   return pullRequest.checks === "passed" ? checksPassedSays(pullRequest.list, pullRequest.listCount) : "Pull request open";
@@ -318,7 +306,9 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * answers" where none of its own does. Its chain stopped (`stopped`), or
  * rests on its account's usage limit (`usage`): the chain's sentence, which
  * says the stage and why, or the account, the window, its share and when it
- * resets, as the daemon wrote it.
+ * resets, as the daemon wrote it. Its chain rests on the work its build is
+ * built after (`prerequisites`): "Build waits for" and the issues
+ * (`wait.ts#buildWaitsSays`), as in "Build waits for #7 and #9".
  * Its branch took another work item's unmerged commit (`took`): the
  * sentence the daemon sends of it (`TakenWork.says`). Otherwise, where
  * `ahead` says a headless session or a heavy command of the work item waits
@@ -333,10 +323,8 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * wrote the oldest of it and how many more people wrote (`wroteSays`); a
  * merge the person delegated that waits for changes a reviewer requested
  * (`changes`), who requested the oldest of them and how many more people
- * did (`changesSays`); a merge the person delegated that is left to them
- * (`merge`), whether GitHub did not make it, the merge of the base is
- * theirs, a heavy decision waits for their read or a line of its record was not read
- * (`merge-left.ts#mergeLeftSays`); its
+ * did (`changes-requested.ts#changesSays`); a merge the person delegated that is left to them
+ * (`merge`), which hold leaves it to them (`merge-left.ts#mergeLeftSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`), or where GitHub's check `inspection`
  * failed at an open pull request's head that Owlery reads cleared, that the check failed though Owlery
@@ -349,7 +337,7 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * says what its pane says (`paneText`). On a way back, where the daemon sent
  * what came back from the pull request (`WorkItem.cameBack`, #72 W6 and
  * W11), what came back goes before the words of a stopped chain, of a chain
- * that rests on the usage limit, of the wait for the machine, of a stage that
+ * that rests on the usage limit or on the work its build is built after, of the wait for the machine, of a stage that
  * runs, of a lapsed inspection and of a pane's stage or a pane (`pane-stage`,
  * `pane`) (`came-back.ts#wayBackLine`), the lapse then said as the batch
  * waiting for its pass while a handed section stands open and as the
@@ -383,6 +371,7 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   const over = back !== null && back.cleared !== null && (pulled === null || pullRequestRow(pulled).is === "finished");
   const told = (stands: string): string => (back === null || over ? stands : wayBackLine(back, stands));
   if ((why === "stopped" || why === "usage") && chain) return { says: "chain", text: told(chain.says) };
+  if (why === "prerequisites" && chain) return { says: "chain", text: told(buildWaitsSays(chain)) };
   const took = why === "took" ? tookUnmerged(workItem) : null;
   if (took) return { says: "took", text: took.says };
   if (ahead !== null) return { says: "machine", text: told(machineWaits(ahead)) };
@@ -405,7 +394,7 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   const left = why === "merge" ? mergeLeftSays(pulled) : null;
   if (left !== null) return { says: "pull-request", text: left };
   const pullRequest = why === "checks" || why === "check" || why === "merged" || why === "closed" || why === "pull-request" ? pullRequestOf(workItem) : null;
-  if (pullRequest) return { says: "pull-request", text: inspectionApart(workItem) === null ? pullRequestSays(pullRequest) : APART_LINE };
+  if (pullRequest) return { says: "pull-request", text: inspectionApart(workItem) === null ? pullRequestSays(pullRequest, workItem.sinceMerge) : APART_LINE };
   const pane = paneText(workItem, session);
   return why === "pane-stage" || why === "pane" ? { ...pane, text: told(pane.text) } : pane;
 }

@@ -13,7 +13,8 @@
 // ./repository-dialogs; the dialog of its records place is ./records,
 // that of its shared workflows and inspector modules ./adoptions, and that
 // of its settle, which removes the settled work records, ./settle, with the
-// dialog that carries a reversed decision to an issue, ./carry; its
+// dialogs that carry a decision or a row of it to an issue, ./carry, and that
+// take the answer to a row, ./answer-row; its
 // removal, with its two choices to delete from disk, a work item's archive
 // with the dialog that names the sessions it ends, its delete with the
 // dialog that names what would be lost, and the dialog that asks before the
@@ -26,8 +27,9 @@
 // lists several dialogs draw are ./dialog-lists. How a menu is drawn is ./menu. The theme, the appearance
 // and their two controls are ./theme, and the choice of when the Mac is kept awake
 // with its control is ./keep-awake. Who raises a notification, the system or,
-// in an app started in the background, the page itself, is ./notifier. Why a
-// daemon message's draw waits while the mouse's main button is held is ./press. The sidebar, the list with its preview, a
+// in an app started in the background, the page itself, is ./notifier. Which of
+// the daemon's messages wait while the mouse's main button is held is
+// ./answers, and why they do is ./press. The sidebar, the list with its preview, a
 // work item's view and the summary are a module each, the view with its parts
 // in the modules ./work-item-view names, and what each says and decides is a
 // function of a module of ./view/.
@@ -46,13 +48,14 @@ import { drawMachineDialog, initMachine, MACHINE, openMachine, showMachine, show
 import { menuOpen } from "./menu";
 import { chooseNotifier, type Kept } from "./notifier";
 import { initDecisionsInSight, listsTaken, viewOpened } from "./decisions-in-sight";
-import { draws, frontDraws } from "./draws";
+import { type Handlers, intake } from "./answers";
+import { answerDraws, draws, frontDraws } from "./draws";
 import { refresher } from "./refresh";
 import { byId, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
 import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
-import { showSignIn, takeSignInStarted, writeSignIn } from "./sign-in-pane";
+import { joinSignIn, showSignIn, takeSignInStarted, writeSignIn } from "./sign-in-pane";
 import { initTheme } from "./theme";
 import { heldAccounts } from "./view/accounts";
 import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
@@ -61,12 +64,12 @@ import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
 import { noticeOpens } from "./view/notice-opens";
 import { changedSet, changedSetAfter } from "./view/summary";
-import { backToView, enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
+import { backToView, enterView, initView, joinSession, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
 import { takeWorkflowDraft } from "./workflow-edit";
 import { showTerminalColours } from "./screens";
 import { detachUnshown, dropClosed, onStage, showScrollback, write } from "./stage";
 import { findable, finding, openFind, stepFind } from "./find-bar";
-import { closeFront, takeAccountChange, takePaneName } from "./tabs";
+import { closeDialog, closeFront, showClosing, takeAccountChange, takePaneName } from "./tabs";
 import { dropHeadless, requestRefused, takeAnswers, takeGateOutput, takeHeadless } from "./column";
 import { takeCheckOutput, takeCheckOutputRefusal } from "./check-output";
 import { takePullRequestComments, takePullRequestCommentsChanged, takePullRequestCommentsDone, takePullRequestCommentsHanded, takePullRequestCommentsRefusal } from "./pull-request-comments";
@@ -91,7 +94,8 @@ import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecor
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { initRelease, releaseConnectionClosed, releaseDialogElement, showRelease, takeHandOverDone, takeRelease, takeReleaseRefusal } from "./release-dialog";
-import { backToSettle, initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled, tellCarry } from "./settle";
+import { backToSettle, initSettle, settleDialogElement, showSettle, takeMarked, takeSettlePlan, takeSettled, tellEnded } from "./settle";
+import { initAnswerRow, showAnswerRow, takeAnswered, takeAnswerPlan } from "./answer-row";
 import { initCarry, showCarry, takeCarried, takeCarryDraft, takeCarryRefusal } from "./carry";
 import { initPublishDraft, publishDraftDialog, showPublishDraft, takeNoteComposed, takePublishDraftRefusal, takePublished } from "./publish-draft";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
@@ -127,9 +131,6 @@ const refreshing = refresher({
   tell,
   daemonNotice: () => held.daemonNotice,
 });
-
-// A request a daemon of an earlier build has not answered within its wait ends as the daemon's own refusal would end it, in the place where that request's refusal is shown (./view/connection, `answerWaits`).
-whenUnanswered(onMessage);
 
 // The Command key's place is the Control key's where the keyboard has none.
 const MAC = navigator.platform.startsWith("Mac");
@@ -395,12 +396,14 @@ function drawLists(): void {
   if (restoreDialogElement.open) showRestore();
   if (deleteDialog.open) showDelete();
   if (daemonDialog.open) showDaemonEnding();
+  if (closeDialog.open) showClosing();
   if (recordsPlaceDialog.open) showRecords();
   if (conversationsDialog.open) showConversations();
   if (adoptionsDialogElement.open) showAdoptions();
   if (releaseDialogElement.open) showRelease();
   if (settleDialogElement.open) showSettle();
   showCarry();
+  showAnswerRow();
   if (publishDraftDialog.open) showPublishDraft();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
@@ -434,12 +437,9 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
   takeLateRegistration();
 }
 
-/** The handler of each kind of message the daemon sends, which `onMessage` calls. A kind that several parts read has one handler, which calls each part in a fixed order. */
-type Handlers = { [Kind in ServerMessage["type"]]: (message: Extract<ServerMessage, { type: Kind }>) => void };
-
-/** Takes an answer to the "Issue" field's list, read or search of a repository's issues. */
+/** Takes an answer to the "Issue" field's list, read or search of a repository's issues, while the form is open. Each opening asks anew. */
 function takeIssues(message: Extract<ServerMessage, { type: "issues" | "issue" | "foundIssues" }>): void {
-  issues.take(message);
+  if (workItemDialog.open) issues.take(message);
 }
 
 /** Takes a session's output, or the replay of what it printed before. */
@@ -555,37 +555,49 @@ const HANDLERS: Handlers = {
     // This window's add ended: the `accounts` before it carries the account where one came of it.
     takeAddEnded(message.says);
   },
-  started(message) {
-    tell("");
-    // A restore whose setup started a pane closes its dialog.
-    answered(message.requestId, null);
-    // A sign-in pane is drawn in the Accounts dialog, which keeps receiving its output.
-    if (accountsAsked.delete(message.requestId)) {
+  started: {
+    joins(message) {
+      joinSession(message.session);
+      // The output of a sign-in's pane comes at once, and waits for the terminal the rest of this answer gives it.
+      joinSignIn(message.requestId, message.session.id);
+    },
+    takes(message) {
+      tell("");
+      // A restore whose setup started a pane closes its dialog.
+      answered(message.requestId, null);
+      // A sign-in pane is drawn in the Accounts dialog, which keeps receiving its output.
+      if (accountsAsked.delete(message.requestId)) {
+        takeStarted(message.session);
+        takeSignInStarted(message.requestId, message.session);
+        return;
+      }
       takeStarted(message.session);
-      takeSignInStarted(message.requestId, message.session);
-      return;
-    }
-    takeStarted(message.session);
-    // After the pane came in front, which waits for the end of a press: until then no screen shows it, and it is asked for no detach.
-    frontDraws.draw(() => detachUnshown(message.session.id));
-    // A bring-in's answer closes the dialog of the conversations, and the new pane stands in front.
-    answered(message.requestId, null);
+      // After the pane came in front, which waits for the end of a press, a drag among them: until then no screen shows it, and it is asked for no detach.
+      frontDraws.draw(() => detachUnshown(message.session.id));
+      // A bring-in's answer closes the dialog of the conversations, and the new pane stands in front.
+      answered(message.requestId, null);
+    },
   },
-  workItemCreated(message) {
-    // The view is drawn from the list, and the `inbox` that carries the new work item comes after this answer.
-    if (!held.workItems.some((known) => known.id === message.workItem.id)) held.workItems = [...held.workItems, message.workItem];
-    // A base that could not be fetched, where the form said so only after the person pressed Create, is said here: the work item was cut where the clone held that base.
-    tell(message.requestId === formRequest ? createdSays : "");
-    takeCreated(message);
-    // A creation that named no kind of pane carries none.
-    if (message.session !== null) takeStarted(message.session);
-    // The setup pane's output is sent to this window too, and drawn only once its tab is pressed, from the replay.
-    const setupPane = message.workItem.setup?.paneId ?? null;
-    if (setupPane !== null) detachUnshown(setupPane);
-    // The view comes in front once no press is held, where the lists still hold the work item then.
-    frontDraws.draw(() => {
-      if (held.workItems.some((known) => known.id === message.workItem.id)) openView(message.workItem.id);
-    });
+  workItemCreated: {
+    joins(message) {
+      // The view is drawn from the list, and the `inbox` that carries the new work item comes after this answer.
+      if (!held.workItems.some((known) => known.id === message.workItem.id)) held.workItems = [...held.workItems, message.workItem];
+      // A creation that named no kind of pane carries none.
+      if (message.session !== null) joinSession(message.session);
+    },
+    takes(message) {
+      // A base that could not be fetched, where the form said so only after the person pressed Create, is said here: the work item was cut where the clone held that base.
+      tell(message.requestId === formRequest ? createdSays : "");
+      takeCreated(message);
+      if (message.session !== null) takeStarted(message.session);
+      // The setup pane's output is sent to this window too, and drawn only once its tab is pressed, from the replay.
+      const setupPane = message.workItem.setup?.paneId ?? null;
+      if (setupPane !== null) detachUnshown(setupPane);
+      // The view comes in front once no press is held, where the lists still hold the work item then.
+      frontDraws.draw(() => {
+        if (held.workItems.some((known) => known.id === message.workItem.id)) openView(message.workItem.id);
+      });
+    },
   },
   workItemPlan(message) {
     // A daemon of an earlier build names no setup, no disk and no held branches.
@@ -605,9 +617,9 @@ const HANDLERS: Handlers = {
     takeRecordsPlan(message.requestId, message.plan);
   },
   settlePlan(message) {
-    takeSettlePlan(message.requestId, message.plan);
+    if (!takeSettlePlan(message.requestId, message.plan)) takeAnswerPlan(message.requestId, message.plan);
   },
-  // The answers of the dialog that carries a reversed decision to an issue (#139), each its own to take: an answer to a draft of a dialog that closed since is let go, and one to a carry is said wherever the person then is.
+  // The answers of the dialog of a carry (#139), each its own to take: an answer to a draft of a dialog that closed since is let go, and one to a carry is said wherever the person then is.
   carryDraft(message) {
     takeCarryDraft(message.requestId, message.draft);
   },
@@ -637,8 +649,8 @@ const HANDLERS: Handlers = {
     if (takeHandOverDone(message.requestId)) return;
     takeTrashed(message);
     if (takeRegistered(message)) return;
-    // The commit of a settle leaves its dialog open, which reads the plan again.
-    if (takeSettled(message.requestId, null)) return;
+    // The commit of a settle, and a step marked taken in its dialog, leave the dialog open, which reads the plan again. An answer to a row closes its own dialog.
+    if (takeSettled(message.requestId, null) || takeMarked(message.requestId, null) || takeAnswered(message.requestId, null)) return;
     if (answered(message.requestId, null, message.said)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
     // A press of "Retry pull request" started the chain, or one of "Stop" stopped it, which the `inbox` that follows carries.
@@ -776,8 +788,8 @@ const HANDLERS: Handlers = {
     if (takeLedgerExportRefusal(message)) return;
     // The refusal of a list, of the plan or of the ask for a proposal of the dialog "Open a release" is said in its place, and that of a press the dialog waits on in the dialog, or in the status line where the dialog closed since.
     if (takeReleaseRefusal(message)) return;
-    // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
-    if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;
+    // So is a refused plan of the settle, in place of its parts, and a refused commit of it or a refused mark of a step, above the dialog's foot, after which the dialog reads the plan again; and so is a refused answer to a row, in the dialog that took it.
+    if (takeSettlePlan(message.requestId, { refusal: message }) || takeAnswerPlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said) || takeMarked(message.requestId, said) || takeAnswered(message.requestId, said)) return;
     // So is a refused draft of a carry, in place of its fields, and a refused carry, above the foot of its dialog.
     if (takeCarryDraft(message.requestId, { refusal: message }) || takeCarryRefusal(message.requestId, said, message.mayStand === true)) return;
     // So is a refused ask for a draft's note or a refused publish of it, in the dialog that publishes the draft, which keeps the note.
@@ -826,7 +838,7 @@ const HANDLERS: Handlers = {
   publishMark(message) {
     takePublishMark(message.requestId, { mark: message.mark });
   },
-  // The answers of the dialog "Open a release" (#919), its proposal's among them (#1677), each its own to take, once a press held in the window ended: an answer to a request of a dialog that closed since is let go.
+  // The answers of the dialog "Open a release" (#919), its proposal's among them (#1677), each its own to take: an answer to a request of a dialog that closed since is let go.
   milestones: takeRelease,
   milestoneIssues: takeRelease,
   releasePlan: takeRelease,
@@ -837,13 +849,11 @@ const HANDLERS: Handlers = {
   draftReleasePublished: (message) => takePublished(message.requestId),
 };
 
-function onMessage(message: ServerMessage): void {
-  // An answer that names a request ends that request's wait (./view/connection, `answerWaits`).
-  waits.answered(message);
-  // A kind of message this window's build does not know is let go: a daemon of a later build can send one.
-  if (!Object.hasOwn(HANDLERS, message.type)) return;
-  (HANDLERS[message.type] as (message: ServerMessage) => void)(message);
-}
+/** Takes each message of the daemon as it arrives: an answer is handled once no press is held in the window and no menu of a field stands open, and the kinds ./answers names, whole or their first part, at once. */
+const onMessage = intake(HANDLERS, answerDraws, (message) => waits.answered(message));
+
+// A request a daemon of an earlier build has not answered within its wait ends as the daemon's own refusal would end it, in the place where that request's refusal is shown (./view/connection, `answerWaits`).
+whenUnanswered(onMessage);
 
 async function connect(): Promise<void> {
   const answer = await window.owlery.daemon();
@@ -953,9 +963,11 @@ initRelease(draws);
 initSettle(draws);
 // The dialog of a carry gives the person back to the place that opened it: a work item's view, over which the status line says how a carry ended, or the dialog of the settle.
 initCarry(draws, {
-  back: (target, made) => (target.workItemId === undefined ? backToSettle : backToView)(target, made),
-  tell: (target, says, made) => (target.workItemId === undefined ? tellCarry(target, says, made) : tell(says)),
+  back: (target, made) => (target.workItemId === undefined ? backToSettle({ carry: target }, made) : backToView(target, made)),
+  tell: (target, says, made) => (target.workItemId === undefined ? tellEnded(target.repositoryId, says, made) : tell(says)),
 });
+// The dialog of an answer to a row is opened from the dialog of the settle alone.
+initAnswerRow(draws, { back: (target, answered) => backToSettle({ answer: target }, answered), tell: ({ repositoryId }, says, written) => tellEnded(repositoryId, says, written) });
 initPublishDraft();
 refusalsInSight();
 window.owlery.onNoticeClicked(() => {

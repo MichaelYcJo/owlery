@@ -53,7 +53,7 @@ describe("the method of a merge into a base, from the repository's methods and t
   });
 
   it("is no method where the repository and the rules allow none together, with a sentence that names the base", () => {
-    expect(mergeMethodOf("release/v1", repository("merge", ["merge"]), ["squash"])).toEqual({ method: null, why: "No merge method is allowed both by the repository and by the rules on release/v1, so Owlery merges nothing into it." });
+    expect(mergeMethodOf("release/v1", repository("merge", ["merge"]), ["squash"])).toEqual({ method: null, why: "No merge method is allowed both by the repository and by the rules on release/v1, so Owlery merges nothing into it.", disallowed: true });
     expect(mergeMethodOf("main", repository(null, []), ALL).method).toBeNull();
   });
 });

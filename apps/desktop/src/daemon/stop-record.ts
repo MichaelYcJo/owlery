@@ -11,7 +11,7 @@
 export interface StopCounts {
   /** The panes whose process is alive. */
   panesAlive: number;
-  /** The agents that work: a pane alive whose state is `working`, and a headless session that is `working`. */
+  /** The agents that work: each pane that works, its session or an agent that session started, counted once, and each headless session that is `working`. */
   agentsWorking: number;
 }
 

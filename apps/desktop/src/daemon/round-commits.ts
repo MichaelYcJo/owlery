@@ -71,13 +71,15 @@ export function owingRound(merges: readonly MergeAfter[], folder: string): Merge
  * the range a commit of its own (`brought`): the changes of each
  * commit of one parent that `to` holds and neither `from` nor `outside`
  * holds, then the resolution of each merge that can be read. What only the
- * base's commits brought stands in none of them. A merge that cannot be read
+ * base's commits brought stands in none of them. A file a commit moved is both
+ * of its paths among the paths, and one entry that names both in the diff,
+ * whose hunks hold three lines of context. A merge that cannot be read
  * adds nothing, and the round's prompt says so. It throws git's words where a
  * name is no commit.
  */
 export async function roundChanges(worktree: string, from: string, to: string, outside: string | null, merges: readonly MergeAfter[]): Promise<{ paths: string[]; text: string }> {
   const range = [to, `^${from}`, ...outsideOf(outside)];
-  const [named, owns] = await Promise.all([git(worktree, ["log", "--format=", "--name-only", "-z", "--reverse", ...range], BRANCH_OUTPUT_BYTES), git(worktree, ["log", "--format=", "-p", "--reverse", ...range], BRANCH_OUTPUT_BYTES)]);
+  const [named, owns] = await Promise.all([git(worktree, ["log", "--format=", "--name-only", "-z", "--reverse", ...range], BRANCH_OUTPUT_BYTES), git(worktree, ["log", "--format=", "-p", "-U3", "--reverse", ...range], BRANCH_OUTPUT_BYTES)]);
   const paths = new Set(named.split("\0").map((path) => path.replace(/^\n+/u, "")).filter((path) => path !== ""));
   let text = owns;
   for (const each of merges) {

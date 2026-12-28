@@ -21,11 +21,14 @@ const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 const read = (path: string): string => readFileSync(join(BUNDLE, path), "utf8");
 
 describe("what the bundle says of a finding met outside the work", () => {
-  it("tells every role in rule 25 of the contract how to hand over what it met outside the work, with a block the daemon's reader takes whole, the words of its cost as the reader knows them, and where each party writes it (#2015 S11)", () => {
+  it("tells every role in rule 25 of the contract how to hand over what it met outside the work, with the form of a block the daemon's reader takes whole once it is filled in, the words of its cost as the reader knows them, and where each party writes it (#2015 S11)", () => {
     const text = read("skills/agent-contract/SKILL.md");
     const rule = text.slice(text.indexOf("\n## 25 Hand over what you met outside the work\n"));
-    // The rule's one block stands as the rule asks for it, and is the finding it says it is.
-    expect(metFindingsOf(rule, "proofer").steps).toEqual([
+    // The rule's one block stands as the rule asks for it, and with a value in place of each placeholder it is the finding it says it is.
+    const values: Record<string, string> = { met: "Archiving a work item loses the last lines its pane printed.", costs: "loses", how: "Archive a work item while its pane still writes.", where: "`src/archive.ts:12-20`, `src/pane.ts`", shown: "read" };
+    const filled = rule.replace(/^(met|costs|how|where|shown): <.*>$/gmu, (_line, key: string) => `${key}: ${values[key] ?? ""}`);
+    expect(metFindingsOf(rule, "proofer").steps).toEqual([]);
+    expect(metFindingsOf(filled, "proofer").steps).toEqual([
       {
         does: "File an issue for a finding outside this work: Archiving a work item loses the last lines its pane printed.",
         how: "Archive a work item while its pane still writes. Where: `src/archive.ts:12-20`, `src/pane.ts`. Shown: read.",
@@ -48,7 +51,7 @@ describe("what the bundle says of a finding met outside the work", () => {
     const section = pane.slice(pane.indexOf("\n## A role is a subagent of the bundle\n"), pane.indexOf("\n## The fix pass\n")).replace(/\s+/gu, " ");
     for (const said of [
       "**Tell the person each step an answer leaves them.** `route`, `round`, `fix-pass`, `comments` and `inspect` commit, with the record, a step of the work item's `decisions.md` for each `leaves:` block of the answer, an act that is the person's to take, and for each `met:` block, a finding the role met outside the work. What each step asks stands under `left` in what the call prints. Tell the person each of them,",
-      "A refused call names in its sentence each step of the answer that no commit holds. Keep the file, mend what the sentence says, and run the same call again, which records them. Tell the person each step a refusal named that no later call prints under `left`.",
+      "A refused call names in its sentence each step of the answer that no commit holds. Keep the file, mend what the sentence leaves to you, and run the same call again, which records them. Tell the person each step a refusal named that no later call prints under `left`.",
     ]) expect(section, said).toContain(said);
   });
 

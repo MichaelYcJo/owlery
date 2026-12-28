@@ -12,7 +12,7 @@ import type { HoldAwake, WakeDisplay } from "./keep-awake";
 import { workflowReader } from "./workflow-choice";
 import { type RouteLine, type RouteReply, type StageLine, type TurnGiver } from "./turn-socket";
 import type { MachineReader } from "./machine";
-import type { PaneCommand, PaneStart, Session } from "./daemon-panes";
+import { endEventWaits, type PaneCommand, type PaneStart, type Session } from "./daemon-panes";
 import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RecordRead } from "./daemon-record";
 import { COMMIT_CLOSE_WAIT_MS } from "./daemon-word";
@@ -106,6 +106,8 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   listsWaitMs?: number;
   /** How long a pane of a kind that reports state may send no event after its start before it is listed as waiting; 10 seconds when absent. */
   silentStartMs?: number;
+  /** How long an agent that ended while no turn of its pane's session ran counts as at work, for the turn the session begins on its report; `REPORT_WAIT_MS` of `daemon-panes.ts` when absent. */
+  reportWaitMs?: number;
   /** How long the watch of a working pane's session log waits for a log that does not stand yet; `SESSION_LOG_WAIT_MS` of `session-log.ts` when absent. */
   sessionLogWaitMs?: number;
   /** How long the daemon waits for the processes of the panes it ended to exit, and for the headless runs it stopped to end, before it refuses what ended them where a pane's has not, and before it enters a stopped run in the ledger with what its stream reported; 3 seconds when absent. */
@@ -120,9 +122,9 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   refreshLimitMs?: number;
   /** How many of the headless sessions that ended the daemon keeps, apart from the ones still working; `HEADLESS_KEPT` of `daemon-role-sessions.ts` when absent. */
   keptHeadless?: number;
-  /** The round at which a chain's rounds end: each open `should` is settled `follow-up` by the daemon, the round's other open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the chains of findings or the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
+  /** How many rounds a part of a work item runs before its rounds end (`chain/part-bounds.ts#roundBounds`): at the round of that count each open `should` is settled `follow-up` by the daemon, its other open findings are settled with every value offered, and those of each later round with `defer` alone, whatever the chains of findings or the orchestrator would answer of convergence; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
-  /** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling of the kinds of a stage's questions: the ruling on the next one may also carry its question to the person, and each inspection after it offers `cleared` and `withheld` alone (`chain/step.ts#inspectionBefore`); `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
+  /** For how many `undecided` verdicts on one part of a work item (`chain/part-bounds.ts#rulingsCeiling`) the daemon asks the orchestrator for a ruling of the kinds of a stage's questions: the ruling on the next one may also carry its question to the person, and each inspection after it offers `cleared` and `withheld` alone (`chain/step.ts#inspectionBefore`); `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
   undecidedCeiling?: number;
   /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
@@ -142,7 +144,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   githubLimitMs?: number;
   /** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed; `PR_POLL_MS` of `github.ts` when absent. */
   prPollMs?: number;
-  /** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say, and between two looks for the pull requests of a repository's work items; `PR_REST_POLL_MS` of `github.ts` when absent. */
+  /** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say, and between two looks for the pull requests of a repository's work items, and how long the hold of a build on the work it is built after and each issue it asks GitHub of rest between two reads while a chain rests on it; `PR_REST_POLL_MS` of `github.ts` when absent. */
   prRestPollMs?: number;
   /** How long after the watch's first read that found the checks of the work item that holds its base's turn still running at a head a read that finds them so there gives the turn on (`daemon-bring-up.ts#BringUpSubject.onRead`); `CHECKS_LIMIT_MS` of `base-bring-up.ts` when absent. */
   checksLimitMs?: number;
@@ -170,13 +172,13 @@ export class Daemon {
   private readonly parts = {} as DaemonParts;
   // The work items whose chain started a stage in its run, which a later stage of the run waits for the machine as.
   private readonly chainStaged = new Set<number>();
-  // The chains that wait for a session of their work item to stop working, or for its worktree's setup command to end, before their next stage (`daemon-chain-run.ts#ChainRunSubject.sessionsIdle`), each by the check that ends its wait or says its line again.
+  // The chains that wait for a session of their work item, or an agent it started, to stop working, or for its worktree's setup command to end, before their next stage (`daemon-chain-run.ts#ChainRunSubject.sessionsIdle`), each by the check that ends its wait or says its line again.
   private readonly idleWaits = new Set<() => void>();
   // What was last read of each work item's record of decisions, questions and steps, by the work item's id, as a client is sent it. The record is the store: this is what the last read found, and nothing is written from it.
   private readonly recordsRead = new Map<number, RecordRead>();
   // The reads of a shared workflow's source and of a checkout's commit for the adoptions, which the close ends and waits for.
   private readonly sources = new SourceReads();
-  // The changes of folders and branches, in an order of each repository's: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`daemon-reads.ts#ReadsSubject.branchUp`), an archive that removes a work item's folder, a restore that puts one back, a delete, the making and the removal of a ready worktree, a chain's start and a commit in the main checkout. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, a creation never checks out a branch a delete is removing nor takes the folder an archive removed and keeps for its restore, and two restores of one work item restore it once. A repository's removal runs among its changes, so no creation adds a work item to the repository while the removal waits for its sessions to end. The daemon's read of the archives' stores at its start (`daemon-archive.ts#ArchiveSubject`) ends before any of them begins. A plan and a read of a loss change nothing and do not wait behind them. The close waits for the last of every repository.
+  // The changes of folders and branches, in an order of each repository's: a creation, which takes a folder and checks out the branch a person picked, or makes the local branch of a remote's branch they picked, a rename that renames or makes a branch, the branch a read gives a work item with no branch yet (`daemon-reads.ts#ReadsSubject.branchUp`), the follow of a branch renamed outside Owlery (`daemon-branch-follow.ts#BranchFollowSubject`), an archive that removes a work item's folder, a restore that puts one back, a delete, the making and the removal of a ready worktree, a chain's start and a commit in the main checkout. So two creations of one title never pick the same folder, two creations never check out one branch, a rename never takes the name of the branch a creation makes, a rename and a read never both make a work item's branch, a creation never checks out a branch a delete is removing nor takes the folder an archive removed and keeps for its restore, and two restores of one work item restore it once. A repository's removal runs among its changes, so no creation adds a work item to the repository while the removal waits for its sessions to end. The daemon's read of the archives' stores at its start (`daemon-archive.ts#ArchiveSubject`) ends before any of them begins. A plan and a read of a loss change nothing and do not wait behind them. The close waits for the last of every repository.
   private readonly changes = new ChangeQueue({ store: () => this.parts.store, repositoryOf, isClosed: () => this.closed });
   // The new commits last read for each work item, by its id; the list itself does not store them.
   private readonly commitCounts = new Map<number, number | null>();
@@ -194,7 +196,7 @@ export class Daemon {
   private readonly routeHeld = new Set<number>();
   // How many tries to commit a work item's change of the route are queued or run, those made at the person's change and those of the pass, by the work item's id; one with none is not in it.
   private readonly routeRunning = new Map<number, number>();
-  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), what came back on the way back (`daemon-reads.ts#ReadsSubject.cameBackOf`), the route, who plans and who builds, the skeleton and the workflow with its inspector module read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many of its commits are not the records' alone (`daemon-reads.ts#ReadsSubject.builtOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
+  // What was last read of each work item's branch, by the work item's id: the head it was read at, and the commits, the changes, the inspection, the commits the records there name (`daemon-reads.ts#ReadsSubject.marksOf`), what came back on the way back (`daemon-reads.ts#ReadsSubject.cameBackOf`), the route, who plans and who builds, the skeleton and the workflow with its inspector module read there (`inspection-state.ts#routeAt`), the work the head took from another work item's branch (`daemon-reads.ts#ReadsSubject.tookOf`), how many commits of its own change a path outside its records and whether the base took one of them (`daemon-reads.ts#ReadsSubject.buildCommitsOf`), whether it holds a build (`daemon-reads.ts#ReadsSubject.builtOf`), whether it holds a frame and a crafter's build is owed there (`daemon-reads.ts#ReadsSubject.frameOf`), and the base's hotfix prefix (`hotfix-prefix.ts#basePrefix`).
   private readonly branches = new Map<number, BranchReading>();
   // What git did not finish of the making of each work item's branch at its first commit, by the work item's id (`branch-making.ts#BranchOwed`). It lives in memory alone, so a daemon that starts again tries once more to make a branch that was not made.
   private readonly branchOwed = new Map<number, BranchOwed>();
@@ -363,7 +365,9 @@ export class Daemon {
    * its broad gates and its clients, and resolves once each of those has
    * ended, with the entry of each run in the ledger, and so has every git and `gh` it started in the background: the
    * reads of the commits and of a branch, the watch's turn under way, whose
-   * calls of `gh` it ends (`github.ts#runProcess`), the fetches of a base,
+   * calls of `gh` it ends (`github.ts#runProcess`), the turns of the hold of a
+   * build on the work it is built after, whose calls of `gh` it ends
+   * (`daemon-prerequisites.ts#PrerequisitesSubject.close`), the fetches of a base,
    * which it ends (`worktree-bases.ts#BaseFetches`), the reads of a shared
    * workflow's source, which it ends (`source-reads.ts#SourceReads`), the changes of
    * each repository (`change-queue.ts#ChangeQueue`), a creation's read of its
@@ -405,6 +409,7 @@ export class Daemon {
     clearTimeout(this.parts.reads.commitTimer);
     clearInterval(this.parts.word.wordTimer);
     clearTimeout(this.parts.pullRequest.watchTimer);
+    this.parts.prerequisites.close();
     clearTimeout(this.parts.clientsSubject.idleTimer);
     this.parts.notices.close();
     this.parts.machine.endTimers();
@@ -412,7 +417,7 @@ export class Daemon {
     // The snapshots under way are waited for, and a pane's end after this point writes none.
     const snapshotsWritten = this.parts.turns.close();
     for (const session of this.sessions.values()) {
-      clearTimeout(session.silentStart);
+      endEventWaits(session);
       this.parts.panes.endLog(session);
       if (session.info.alive) session.terminal?.kill();
     }

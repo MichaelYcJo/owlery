@@ -39,8 +39,8 @@ export interface MergeAsked<W> {
   inTheWay: () => W | null;
 }
 
-/** How the act ended: GitHub merged the pull request; something is under way or waits in the worktree, and nothing was read; something is in the way; the branch's head is another than the one judged, or null where git gives none; the base is another or was not read; or the call of `gh pr merge` did not end well. Only the first and the last asked GitHub to merge. */
-export type MergeEnd<W> = { is: "merged" } | { is: "busy" } | { is: "in-the-way"; by: W } | { is: "moved"; head: string | null } | { is: "base"; why: string } | { is: "refused"; error: unknown };
+/** How the act ended: GitHub merged the pull request; something is under way or waits in the worktree, and nothing was read; something is in the way; the branch's head is another than the one judged, or null where git gives none; the base is another, or was not read, which `unread` says; or the call of `gh pr merge` did not end well. Only the first and the last asked GitHub to merge. */
+export type MergeEnd<W> = { is: "merged" } | { is: "busy" } | { is: "in-the-way"; by: W } | { is: "moved"; head: string | null } | { is: "base"; why: string; unread?: true } | { is: "refused"; error: unknown };
 
 /** Looks at the pull request's base, the branch's head and the work item once more and merges where all stand as judged, in the worktree's turn where it is free, as the module states. */
 export async function askMerge<W>({ inFreeWorktree, worktree, folder, branch, cli, url, base, head, method, inTheWay }: MergeAsked<W>): Promise<MergeEnd<W>> {
@@ -53,7 +53,7 @@ export async function askMerge<W>({ inFreeWorktree, worktree, folder, branch, cl
     const by = inTheWay();
     if (by !== null) return { is: "in-the-way", by };
     if (now !== head) return { is: "moved", head: now };
-    if (!again.stands) return { is: "base", why: again.why };
+    if (!again.stands) return { is: "base", why: again.why, ...(again.unread === undefined ? {} : { unread: again.unread }) };
     try {
       await mergePullRequest(cli, url, method, head);
     } catch (error) {
