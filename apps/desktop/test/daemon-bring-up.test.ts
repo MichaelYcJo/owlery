@@ -601,7 +601,9 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     // The stage's rewrite of the body waits, so GitHub's answers name the merged head before the stage reads the pull request back.
     await c.until(() => (gh.calls().some(([group, call], index) => group === "pr" && call === "edit" && gh.waits(index + 1)) ? true : undefined));
     const merged = head(a.worktree);
-    expect([pushedHead(stood), c.workItem(a.id)?.pullRequest?.personHold]).toEqual([merged, undefined]);
+    // The lists leave every hold out while a chain runs, so the store says that the start ended this one.
+    const kept = (JSON.parse(readFileSync(stood.file, "utf8")) as { repositories: { workItems: { pullRequest: PullRequest }[] }[] }).repositories[0]!.workItems[0]!.pullRequest;
+    expect([pushedHead(stood), kept.personHold]).toEqual([merged, undefined]);
     gh.answer("view", viewAt(merged));
     gh.answer("compare", { out: JSON.stringify({ behind_by: 0 }) });
     gh.release("edit");
