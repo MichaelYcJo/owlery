@@ -3,10 +3,14 @@
 // under its bounds (`commitPaths`, `bounded-git.ts#commitRunner`). What is
 // under way in a worktree (`underWay`) is read here and by the making of a
 // work item's branch.
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { type CommitBounds, commitRunner } from "./bounded-git";
-import { gitIn } from "./worktree-git";
+import { type GivenBack, indexWrite } from "./given-back";
+import { git, gitIn } from "./worktree-git";
 
 /** What git keeps in a worktree's git folder while each of these is under way there, with the words a refusal names it by. */
 const UNDER_WAY: [marker: string, words: string][] = [
@@ -141,23 +145,59 @@ export async function whyNoCommitFrom(worktree: string, branch: string, stands: 
  * branch's newest commit does, and the commit stands: `commitPaths`
  * returns as after a commit that ended by itself. No `index.lock` is ever
  * removed.
+ *
+ * With `back`, the commit also holds the entry each of those records is given
+ * back (`given-back.ts#GivenBack`), but for one that `paths` names, and
+ * `paths` may then be empty. What the worktree holds of such a record is
+ * neither read nor written, so a change no commit held stays there. A
+ * `git commit` that names a path takes its text from the worktree, so this
+ * one names none: it commits an index of its own, made from the branch's
+ * newest commit with the entries the worktree's index holds of these paths,
+ * and what else is staged there stays out of it as before.
  */
-export async function commitPaths(worktree: string, branch: string, paths: readonly [string, ...string[]], subject: string, trailers: readonly [string, ...string[]], bounds: CommitBounds = {}): Promise<void> {
+export async function commitPaths(worktree: string, branch: string, named: readonly string[], subject: string, trailers: readonly [string, ...string[]], bounds: CommitBounds = {}, back: readonly GivenBack[] = []): Promise<void> {
+  const gives = back.filter(({ path }) => !named.includes(path));
+  const paths = [...named, ...gives.map(({ path }) => path)];
+  // A `git commit` that names no path would take all that is staged.
+  if (paths.length === 0) return;
   const run = (args: string[]) => gitIn(worktree, args);
   const why = await whyNoCommit(worktree, branch);
   if (why !== null) throw new Error(why);
   const bounded = commitRunner(bounds);
+  // The runner of the git that reads an index of the commit's own, whose limit runs from here as the other's does.
+  const folder = join(tmpdir(), `owlery-index-${randomUUID()}`);
+  const own = commitRunner({ ...bounds, env: { ...(bounds.env ?? process.env), GIT_INDEX_FILE: join(folder, "index") } as Record<string, string> });
   const refused = async (said: string): Promise<never> => {
     await run(["reset", "--quiet", "--", ...paths]);
     throw new Error(said);
   };
   // Git exits 0 where the index holds each path as the branch's newest commit does: a commit carried the files as they stand.
   const carried = async (): Promise<boolean> => !(await run(["diff", "--cached", "--quiet", "--", ...paths])).failed;
-  const added = await bounded(worktree, ["add", "--", ...paths]);
-  if (added.ended !== null) return refused(added.ended);
-  if (added.code !== 0) return refused(added.said || "git add failed");
+  const does = async (runs: typeof bounded, args: string[], input?: string): Promise<string | null> => {
+    const { ended, code, said } = await runs(worktree, args, input);
+    return ended ?? (code === 0 ? null : said || `git ${args[0] ?? ""} failed`);
+  };
+  const { args: writes, input } = indexWrite(gives);
+  const unstaged = (named.length === 0 ? null : await does(bounded, ["add", "--", ...named])) ?? (gives.length === 0 ? null : await does(bounded, writes, input));
+  if (unstaged !== null) return refused(unstaged);
   if (await carried()) return;
-  const committed = await bounded(worktree, ["commit", "-m", subject, "-m", trailers.join("\n"), "--", ...paths]);
+  const message = ["-m", subject, "-m", trailers.join("\n")];
+  const commits = async (): Promise<Awaited<ReturnType<typeof bounded>>> => {
+    if (gives.length === 0) return bounded(worktree, ["commit", ...message, "--", ...paths]);
+    try {
+      await mkdir(folder, { mode: 0o700 });
+      const staged = new Map((await git(worktree, ["ls-files", "--stage", "-z", "--", ...paths])).split("\0").filter((line) => line !== "").map((line) => [line.slice(line.indexOf("\t") + 1), line.split(" ")]));
+      const taken = indexWrite(paths.map((path) => {
+        const [mode = "", blob = ""] = staged.get(path) ?? [];
+        return { path, entry: staged.has(path) ? { mode, blob } : null };
+      }));
+      const why = (await does(own, ["read-tree", "HEAD"])) ?? (await does(own, taken.args, taken.input));
+      return why === null ? await own(worktree, ["commit", ...message]) : { code: null, said: why, ended: null };
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  };
+  const committed = await commits();
   if (committed.ended !== null) {
     if (await carried()) return;
     return refused(committed.ended);

@@ -26,6 +26,7 @@ import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { CLOSING_MEMO_FILE, memoUnreadWhy, readClosingMemo } from "./closing-memo";
 import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { withClosed } from "./plan-record";
+import { type GivenBack, stillOwed } from "./given-back";
 import { type MemoStop, stageRowsStop } from "./memo-hold";
 import type { CommitKeeper } from "./stage-commit-kept";
 import { insideSays } from "./submodule-loose";
@@ -39,6 +40,8 @@ export interface Place {
   bounds?: CommitBounds;
   /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person, those that keep what it met outside the work item among them, the questions it asked, the marks of each `.env` file and each file another program runs that differs after it, and the one of its unsigned commits (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
   left?: LeftChange | null;
+  /** The records a commit of the stage's own session changed, with what the head is given back of each, which the next commit made at the place holds (`given-back.ts`), as they stand when it is made. The daemon's chain gives them (`daemon-chain-stage.ts#ChainStageSubject.placeOf`), and the chain command, which runs no session of a role, gives none. */
+  back?: () => readonly GivenBack[];
   /** What keeps the stage's commit until it stands (`stage-commit-kept.ts`): the daemon's chain gives one for a stage whose commit its next run can finish, and the chain command gives none. */
   keep?: CommitKeeper;
   /**
@@ -110,7 +113,7 @@ export function firstWords(error: unknown): string {
  * the file, nothing is kept, the log says why, and the stage commits as it
  * would with no keeper.
  */
-async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: readonly string[]; texts: () => (readonly [file: string, text: string])[]; cell?: StageRecords["cell"]; change: RecordChange | null; subject: string; trailers: string[]; stops: string | null }): Promise<boolean> {
+async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: readonly string[]; texts: () => (readonly [file: string, text: string])[]; cell?: StageRecords["cell"]; change: RecordChange | null; subject: string; trailers: string[]; stops: string | null; back: GivenBack[] }): Promise<boolean> {
   const { worktree, directory } = place;
   const path = (file: string): string => relative(worktree, file).split("\\").join("/");
   try {
@@ -131,6 +134,7 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
       trailers: commit.trailers,
       refused: null,
       then: { asks: null, stops: commit.stops },
+      ...(commit.back.length === 0 ? {} : { back: commit.back }),
     });
     return true;
   } catch (error) {
@@ -155,7 +159,10 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
  * `AICD-Routing:` that names the directory, and below it each trailer the
  * stage gives. Where the record it carries owes the row of an answer of the
  * person's to a framer's question of the batch, the commit first writes the
- * row and carries the frame's `questions.md` too (`frame-answers.ts#writeFrameAnswers`). Where the stage gives
+ * row and carries the frame's `questions.md` too (`frame-answers.ts#writeFrameAnswers`). Each
+ * record a commit of the stage's session changed, and that the head still
+ * holds as that commit left it, is given back in the same commit
+ * (`Place.back`). Where the stage gives
  * `memo`, the commits `memoStops` reads the memo at, it first reads the
  * work item's closing memo, and where the memo or a row of it stops the
  * commit it throws a `ChainStop` with that sentence and writes nothing. It
@@ -192,7 +199,8 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     };
     const whole = [...(stage.texts ?? []), ...(stage.cell === undefined ? [] : [closedPlan(stage.cell, await worktreeHead(worktree))])];
     const texts = (): (readonly [file: string, text: string])[] => [...whole, ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
-    const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, cell: stage.cell, change, subject, trailers, stops: stage.stops ?? null }));
+    const back = await stillOwed(worktree, place.back?.() ?? []);
+    const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, cell: stage.cell, change, subject, trailers, stops: stage.stops ?? null, back }));
     const refuses = (says: string, why: string): never => {
       if (!kept) throw new ChainStop(says);
       keep.refused(why);
@@ -218,7 +226,7 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     }
     const [first, ...others] = [...new Set([...files, ...[record, refusals].filter((file) => existsSync(file)), ...framed, ...corrected])].map((file) => relative(worktree, file));
     try {
-      await commitPaths(worktree, branch, [first ?? "", ...others], subject, trailers, bounds);
+      await commitPaths(worktree, branch, [first ?? "", ...others], subject, trailers, bounds, back);
       keep?.drop();
     } catch (error) {
       const said = firstWords(error);

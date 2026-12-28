@@ -16,6 +16,7 @@ import type { Ask } from "./chain/answers";
 import { stageQuestion } from "./chain/stage-questions";
 import { storedKind } from "./chain/store";
 import { type AddedBlock, type AppliedReversal, type AskingStage, addedStageQuestion } from "./decision-record-text";
+import type { GivenBack, TreeEntry } from "./given-back";
 import { isRecord } from "./json-values";
 import { writeWholeFile } from "./whole-file";
 
@@ -68,6 +69,8 @@ export interface KeptCommit {
   /** Git's first words where the commit was refused once, or null. */
   refused: string | null;
   then: KeptThen;
+  /** The records a commit of the stage's own session changed, with what the commit gives the head back of each, or nothing where it gives none. They stand apart from `paths`, since the worktree may hold another text of one that no commit of Owlery's takes. An earlier build leaves the field unread, and its commit gives none of them back. */
+  back?: GivenBack[];
 }
 
 /** What a commit of a stage's record is kept with, before Owlery writes the first of its files into the worktree, what marks it refused and what lets it go. */
@@ -152,6 +155,9 @@ interface ThenBefore {
 const isAsks = (value: unknown): value is ThenBefore["asks"] => value === null || (isRecord(value) && ASKERS.includes(value.asked as string) && isWhole(value.round) && isList(value.questions, isAsk));
 const isThen = (value: unknown): value is ThenBefore => isRecord(value) && isAsks(value.asks) && isTextOrNull(value.stops);
 
+const isEntry = (value: unknown): value is TreeEntry | null => value === null || (isRecord(value) && isText(value.mode) && isText(value.blob));
+const isGivenBack = (value: unknown): value is GivenBack => isRecord(value) && isText(value.path) && isEntry(value.entry) && isEntry(value.left);
+
 /** The blocks of a commit of the form before with one more for each question it kept beside them, under ids above theirs, so every read of the file gives the same blocks. The finishing gives a block another id where the record holds its own already (`decision-record-text.ts#withAddedBlocks`). */
 function withAsks(blocks: readonly AddedBlock[], { asks }: ThenBefore): AddedBlock[] {
   const above = Math.max(0, ...blocks.map(({ id }) => id ?? 0));
@@ -161,10 +167,10 @@ function withAsks(blocks: readonly AddedBlock[], { asks }: ThenBefore): AddedBlo
 /** The kept commit a value of JSON holds, with the fields of the form alone, or null where the value's `form` is neither this build's nor the one before it, or a field is of another shape. One of the form before gives the questions its stage asked as blocks of the commit, as this build keeps them. */
 export function keptCommitOf(value: unknown): KeptCommit | null {
   if (!isRecord(value) || (value.form !== FORM && value.form !== FORM_BEFORE)) return null;
-  const { stage, directory, head, texts, paths, cell, blocks, applied, subject, trailers, refused, then } = value;
+  const { stage, directory, head, texts, paths, cell, blocks, applied, subject, trailers, refused, then, back = [] } = value;
   if (!isKeptStage(stage) || !isText(directory) || !isText(head) || !isList(texts, isKeptText) || !isList(paths, isText) || !isCell(cell) || !isList(blocks, isBlock) || !isList(applied, isApplied)) return null;
-  if (!isText(subject) || !isList(trailers, isText) || trailers.length === 0 || !isTextOrNull(refused) || !isThen(then) || (value.form === FORM && then.asks !== null)) return null;
-  return { stage, directory, head, texts, paths, cell, blocks: withAsks(blocks, then), applied, subject, trailers, refused, then: { asks: null, stops: then.stops } };
+  if (!isText(subject) || !isList(trailers, isText) || trailers.length === 0 || !isTextOrNull(refused) || !isThen(then) || (value.form === FORM && then.asks !== null) || !isList(back, isGivenBack)) return null;
+  return { stage, directory, head, texts, paths, cell, blocks: withAsks(blocks, then), applied, subject, trailers, refused, then: { asks: null, stops: then.stops }, ...(back.length === 0 ? {} : { back }) };
 }
 
 /** What stands of a work item's kept commit: none, one that does not read, with the ids `notesStood` noted in it, or the commit. */

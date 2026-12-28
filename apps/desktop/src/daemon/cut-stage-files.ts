@@ -42,6 +42,7 @@ import { repositoryFileText } from "./repository-file";
 import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
 import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
 import { UNSIGNED_DECIDED, unsignedDecision } from "./role-signing";
+import { type GivenBack, stillOwed } from "./given-back";
 import { commitRecords, firstWords } from "./stage-commit";
 import { KEPT_KINDS, type KeptCommit, isStage, notesStood, readKept, writeKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision } from "./stage-outcome";
@@ -202,7 +203,9 @@ export class CutStageFilesSubject {
    * worktree holds a commit. A stage's commit the daemon keeps holds no merge
    * back once its decisions, questions and steps stand in the record: a run
    * of the chain alone finishes it, and a work item whose inspection is
-   * cleared may be offered none. The caller may hold the turn
+   * cleared may be offered none. Nor does it once the head is given back each
+   * record the stage's session changed in a commit of its own, which the
+   * same commit does: a merge would take that change, and judges the head by it. The caller may hold the turn
    * of the pull request's base, so it never waits for the worktree's
    * (`merge-ask.ts`).
    */
@@ -254,6 +257,8 @@ export class CutStageFilesSubject {
   private mayOwe(item: Held["item"]): boolean {
     const commit = this.commitOf(item);
     const directory = commit === null ? null : workItemDirectory(item.worktree, chainBranch(item));
+    // Whether the head still holds a record as the stage's session committed it is git's to say, in the turn.
+    if (commit?.back !== undefined) return true;
     // A record that cannot be read holds none of them, and the act then says why.
     if (commit !== null && !holds(() => unrecorded((directory === null ? null : repositoryFileText(join(directory, RECORD_FILE))) ?? "", commit.blocks).length === 0)) return true;
     return this.lostOwed(item) || mayOwe(keptRunFiles(this.options.runDir, item), cutSaid(item.chain));
@@ -316,11 +321,18 @@ export class CutStageFilesSubject {
     };
     // Blocks the worktree's record holds were told where the stage ended, since the kept read goes with their write, and their commit stays the kept one's. Where the kept read still stands the daemon ended meanwhile, so they are committed here.
     let told: Told = { is: "nothing" };
-    if (owed.length > 0 || (commit !== null && kept.is !== "none") || !holds(written)) {
+    // What the stage's session changed of a record in a commit of its own stands at the head until a commit of Owlery's gives it back, and a merge would take it.
+    let back: GivenBack[];
+    try {
+      back = await stillOwed(worktree, commit?.back ?? []);
+    } catch (error) {
+      return { is: "cannot", why: firstWords(error) };
+    }
+    if (back.length > 0 || owed.length > 0 || (commit !== null && kept.is !== "none") || !holds(written)) {
       try {
         // A record that holds them already, as after a daemon that ended before it let go of the kept read, is written no second time, and the commit then holds what no commit does.
         const [stood, before] = [written(), await worktreeHead(worktree)];
-        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left: (text) => this.withBlocks(workItemId, commit, owes(text).reduce(withDecision, text), (named) => (blocks = named)) }, [record], FAILED_STAGE_SUBJECT);
+        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left: (text) => this.withBlocks(workItemId, commit, owes(text).reduce(withDecision, text), (named) => (blocks = named)), back: () => back }, [record], FAILED_STAGE_SUBJECT);
         if (!stood || (await worktreeHead(worktree)) !== before) told = { is: "told", refused: null };
       } catch (error) {
         if (this.uses.isClosed()) return closed;

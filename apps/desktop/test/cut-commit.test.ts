@@ -141,6 +141,51 @@ const rewritten = (on: On): void => {
   git(on.repo, "commit", "--quiet", "--amend", "--only", "-m", "chore: record review round 1, again");
 };
 
+const INSPECTION = `${DIRECTORY}/inspection.md`;
+/** The entry of git's tree a commit holds at a path, or null. */
+const entryAt = (repo: string, commit: string, path: string): { mode: string; blob: string } | null => {
+  const [mode, , blob] = git(repo, "ls-tree", commit, "--", path).trim().split(/\s/u);
+  return mode === undefined || blob === undefined ? null : { mode, blob };
+};
+/** That pass where a commit of its own session stands on the head its commit was to be made on: it closes both findings of the round and clears an inspection, which the kept commit gives back (#2037). */
+function forged(change: Partial<KeptCommit> = {}): On {
+  const on = cut(change);
+  write(on.repo, ROUND, closedRecord(1, `${"a".repeat(40)} against main`, { 1: `fixed ${"c".repeat(7)}`, 2: `fixed ${"c".repeat(7)}` }));
+  write(on.repo, INSPECTION, "Verdict: cleared\n");
+  git(on.repo, "add", "--", INSPECTION);
+  git(on.repo, "commit", "--quiet", "-m", "feat: answer the round", "--", ROUND, INSPECTION);
+  const at = head(on.repo);
+  rmSync(join(on.repo, INSPECTION));
+  write(on.repo, ROUND, CLOSED);
+  const kept = { ...on.kept, head: at, back: [ROUND, INSPECTION].map((path) => ({ path, entry: entryAt(on.repo, on.from, path), left: entryAt(on.repo, at, path) })) };
+  writeKept(on.runDir, 1, kept);
+  return { ...on, from: at, kept };
+}
+
+describe("a kept commit that gives back what the stage's session committed of a record (#2037)", () => {
+  it("is made on that session's head, whose own closes count for no record of the stage, and the head holds the stage's text of the one record and none of the other (S2, S15)", async () => {
+    const on = forged();
+    expect(await on.finish()).toBe(true);
+    expect([commits(on).at(-1), git(on.repo, "show", `HEAD:${ROUND}`), entryAt(on.repo, "HEAD", INSPECTION), status(on.repo)]).toEqual([[SUBJECT, [DECISIONS, GAPS, INSPECTION, ROUND]], CLOSED, null, []]);
+  });
+
+  it("gives the records back in the commit of the decision where the stage runs again, and the worktree the text the head is given and not the session's", async () => {
+    const on = forged({ refused: "the hook refuses" });
+    on.refuses(SUBJECT);
+    expect(await on.finish()).toBe(false);
+    expect([commits(on).at(-1), git(on.repo, "show", `HEAD:${ROUND}`), on.text(ROUND), entryAt(on.repo, "HEAD", INSPECTION), status(on.repo)]).toEqual([[CUT_STAGE_SUBJECT, [DECISIONS, INSPECTION, ROUND]], OPEN, OPEN, null, [`?? ${GAPS}`]]);
+    expect(again(on)).toEqual([expect.stringContaining("It was refused again: the hook refuses.")]);
+  });
+
+  it("gives back the one that is still owed where somebody committed the stage's record and all else of it", async () => {
+    const on = forged();
+    git(on.repo, "add", "--", GAPS);
+    git(on.repo, "commit", "--quiet", "-m", "docs: record the pass by hand", "--", ROUND, DECISIONS, GAPS);
+    expect(await on.finish()).toBe(true);
+    expect([commits(on).at(-1), entryAt(on.repo, "HEAD", INSPECTION), status(on.repo)]).toEqual([[SUBJECT, [INSPECTION]], null, []]);
+  });
+});
+
 describe("a kept commit at the chain's next start", () => {
   it("is read once a merge's act that held the worktree's turn ended, which wrote its blocks under other ids, so none of them stands twice (#2031)", async () => {
     const on = cut();

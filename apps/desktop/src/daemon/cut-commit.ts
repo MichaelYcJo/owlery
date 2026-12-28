@@ -42,6 +42,7 @@ import type { Held } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readRoundRecord } from "./round-record";
 import { dropRunFiles } from "./run-files-kept";
+import { type GivenBack, entryText, isFileEntry, stillOwed } from "./given-back";
 import { type InTurn, type Place, firstWords } from "./stage-commit";
 import { KEPT_KINDS, type KeptCommit, type KeptStage, dropKeptCommit, isStage, markRefused, readKept, writeKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision, afterFailure, stageEnded } from "./stage-outcome";
@@ -257,7 +258,10 @@ function textAt(file: string): string | null | undefined {
  * commit, the kept commit is written with it before the worktree is, so an
  * end of the daemon meanwhile adds the block no second time and leaves no
  * text of the plan that the kept commit does not name: the plan first goes
- * back to the text that stood before the stage.
+ * back to the text that stood before the stage. Each commit made here gives
+ * the head back what the kept one owed it of a record the stage's session
+ * changed in a commit of its own (`KeptCommit.back`), where the head still
+ * holds that change.
  */
 async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: KeptCommit) => void; readsRecord: () => void }): Promise<Unfinished | null> {
   const { worktree, branch, directory } = place;
@@ -324,9 +328,9 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
     if (lands === "record") {
       const committed = (await fileAt(worktree, head, fromTop(RECORD_FILE))) ?? "";
       const nowLoose = await uncommittedPaths(worktree);
-      if (!rest.some((path) => path !== fromTop(RECORD_FILE) && nowLoose.includes(path)) && withAppliedReversals(withAddedBlocks(committed, blocks).text, kept.applied) === committed) return null;
+      if (!rest.some((path) => path !== fromTop(RECORD_FILE) && nowLoose.includes(path)) && withAppliedReversals(withAddedBlocks(committed, blocks).text, kept.applied) === committed && (await stillOwed(worktree, kept.back ?? [])).length === 0) return null;
     }
-    await commitsLoose(place, rest, kept.subject, kept.trailers);
+    await commitsLoose(place, rest, kept.subject, kept.trailers, kept.back);
   } catch (error) {
     return { is: "refused", why: firstWords(error) };
   }
@@ -350,14 +354,15 @@ async function commitsQuestions(place: Place, kept: KeptCommit): Promise<Unfinis
   }
 }
 
-/** Commits those of the paths given, from the worktree's top, that differ from the head, with the work item's record of decisions and each row an answer of the person's owes the frame, on the head as it stands. Where the head holds each of them already, by a commit of another subject, nothing is left to commit. It throws git's words where the commit is refused. */
-async function commitsLoose({ worktree, branch, directory, bounds }: Place, paths: readonly string[], subject: string, given: readonly string[]): Promise<void> {
+/** Commits those of the paths given, from the worktree's top, that differ from the head, with the work item's record of decisions and each row an answer of the person's owes the frame, on the head as it stands. The commit gives the head back each of `back` that it still owes (`given-back.ts#stillOwed`). Where the head holds each of them already, by a commit of another subject, nothing is left to commit. It throws git's words where the commit is refused. */
+async function commitsLoose({ worktree, branch, directory, bounds }: Place, paths: readonly string[], subject: string, given: readonly string[], back: readonly GivenBack[] = []): Promise<void> {
   const framed = (await writeFrameAnswers(worktree, directory, Date.now())) ? [join(directory, FRAME_FOLDER, QUESTIONS_FILE)] : [];
   const loose = new Set(await uncommittedPaths(worktree));
-  const [first, ...others] = [...new Set([...paths, ...[join(directory, RECORD_FILE), ...framed].map((file) => relative(worktree, file).split("\\").join("/"))])].filter((path) => loose.has(path));
-  if (first === undefined) return;
+  const owed = await stillOwed(worktree, back);
+  const named = [...new Set([...paths, ...[join(directory, RECORD_FILE), ...framed].map((file) => relative(worktree, file).split("\\").join("/"))])].filter((path) => loose.has(path));
+  if (named.length === 0 && owed.length === 0) return;
   const [routing = "", ...trailers] = given;
-  await commitPaths(worktree, branch, [first, ...others], subject, [routing, ...trailers], bounds);
+  await commitPaths(worktree, branch, named, subject, [routing, ...trailers], bounds, owed);
 }
 
 /** How the grounds of the decision on a kept commit open: they name the commit it was to be made on, which no other run of the stage was to be made on. */
@@ -407,7 +412,9 @@ async function saysAgain({ worktree, directory }: Place, kept: KeptCommit): Prom
  * Takes a kept commit back in the worktree's turn, writes the decision given
  * into the record of decisions and commits that record alone. A file of
  * `texts` that holds Owlery's text is put back to the head's, or removed
- * where the head holds none, and every kept path is taken out of the index
+ * where the head holds none, and to what the head is given back of it where
+ * the stage's session changed the record in a commit, which the commit made
+ * here does (`KeptCommit.back`); and every kept path is taken out of the index
  * again; any other text and every file a session wrote stay as they stand.
  * Since the stage that runs next writes over such another text at a path of
  * `texts`, it is first copied into the work item's folder of the run folder
@@ -448,10 +455,12 @@ async function takesBack(held: Held, directory: string, kept: KeptCommit | null,
     }
   }
   try {
+    const owed = await stillOwed(worktree, kept?.back ?? []);
     for (const { path, after } of kept?.texts ?? []) {
       const file = join(worktree, path);
       if (textAt(file) !== after) continue;
-      const stood = await fileAt(worktree, head, path);
+      const given = owed.find((each) => each.path === path);
+      const stood = given === undefined ? await fileAt(worktree, head, path) : given.entry === null || !isFileEntry(given.entry) ? null : await entryText(worktree, given.entry);
       if (stood === null) rmSync(file, { force: true });
       else if (stood !== after) writeRecordFile(worktree, file, stood);
     }
@@ -466,7 +475,7 @@ async function takesBack(held: Held, directory: string, kept: KeptCommit | null,
     writeRecordFile(worktree, record, withDecision(text, { ...again, grounds: `${again.grounds}${says.join("")}` }));
     // A block written for this commit alone goes again where git refuses it, since the kept commit does not name the id it took.
     undone = stood;
-    await commitsLoose(place, [], CUT_STAGE_SUBJECT, [`${ROUTING_TRAILER}: ${basename(directory)}`]);
+    await commitsLoose(place, [], CUT_STAGE_SUBJECT, [`${ROUTING_TRAILER}: ${basename(directory)}`], kept?.back);
   } catch (error) {
     if (undone !== null) writeRecordFile(worktree, record, undone);
     for (const copy of copies) await removeCopy(copy).catch(() => undefined);
@@ -537,6 +546,8 @@ function withoutKept(text: string, committed: string, { stage, blocks, applied }
  * changed on the machine (`stage-outcome.ts#failedStageCommit`), are recorded
  * where the head holds each block of their commit. So a person's own commit
  * of the record, in the words they or a hook gave it, counts as the stage's.
+ * One the stage's own session committed does not: where the head still holds
+ * what such a commit left of the record (`KeptCommit.back`), it owes the stage.
  *
  * With no head it reads the worktree's text at `path` in place of the
  * head's: `record` where that text can stand in the kept commit, since it is
@@ -565,6 +576,7 @@ async function landed(worktree: string, kept: KeptCommit, head: string | null, p
   const gives = texts.find((text) => (cell === null ? text.path !== inside(REFUSALS_FILE) : text.path === cell.path));
   const file = gives?.path ?? inside(`${FRAME_FOLDER}/${DESIGN_FILE}`);
   if (head === null && path !== file) return "record";
+  if (head !== null && (await stillOwed(worktree, (kept.back ?? []).filter((each) => each.path === file))).length > 0) return null;
   const text = head === null ? textAt(join(worktree, file)) : await fileAt(worktree, head, file);
   if (typeof text !== "string") return null;
   const reads = <T extends Parameters<typeof firstRefusal>[0]>(read: T): T => {

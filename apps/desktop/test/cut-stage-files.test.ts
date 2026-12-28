@@ -282,6 +282,19 @@ describe("telling what a cut stage left (#2031)", () => {
     expect([await on.merge(), on.commits().at(-1), on.decided().length, on.kept(), await on.merge()]).toEqual([expect.stringMatching(/^Owlery recorded what a stage whose commit still waits/u), COMMIT, 3, "none", null]);
   });
 
+  it("gives the head back, before a merge, what the stage's session committed of a record, though the record of decisions tells all the kept commit holds, and holds no merge back for it again (#2037)", async () => {
+    const on = await cut(() => undefined);
+    const [path, kept] = [`${DIRECTORY}/inspection.md`, { stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, texts: [], paths: [DECISIONS], cell: null, blocks: [], applied: [], subject: COMMIT[0], trailers: ["A: b"], refused: "the hook refuses", then: { asks: null, stops: null } }];
+    write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "The person's.", grounds: "A word.", by: "person" }));
+    write(on.repo, path, "Verdict: cleared\n");
+    const at = commitAll(on.repo, "feat: build the part");
+    const [mode = "", , blob = ""] = git(on.repo, "ls-tree", "HEAD", "--", path).trim().split(/\s/u);
+    rmSync(join(on.repo, path));
+    writeKept(on.runDir, 1, { ...kept, head: at, back: [{ path, entry: null, left: { mode, blob } }] } as unknown as KeptCommit);
+    expect(await on.merge()).toMatch(/^Owlery recorded what a stage whose commit still waits/u);
+    expect([git(on.repo, "ls-tree", "HEAD", "--", path), status(on.repo), await on.merge()]).toEqual(["", [], null]);
+  });
+
   it("tells that the stage's commits are unsigned where git's settings sign, up to the head its session left, or up to the branch's where none was kept, and commits the words an ended daemon left written (#2008)", async () => {
     const on = await cut(() => undefined);
     signs(on.repo);
