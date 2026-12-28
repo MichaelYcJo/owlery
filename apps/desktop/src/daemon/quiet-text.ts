@@ -208,13 +208,10 @@ function scan(text: string, from: number, to: number, { places, doubts, tags }: 
       const end = same.at(-1);
       if (end === undefined) continue;
       at = end + stop.length;
-      if (!crosses(start, end) && sure && own[start - 1] !== "$") {
-        paint(start, at, KEPT);
-        continue;
-      }
       const crossed = crosses(start, end);
       if (crossed) sure = false;
-      doubt(start, crossed && table ? own.length : at);
+      if (sure && own[start - 1] !== "$") paint(start, at, KEPT);
+      else doubt(start, crossed && table ? own.length : at);
     } else if (stop === "\n" || stop === "|") {
       if (stop === "|" && !table) continue;
       brackets = [];
@@ -317,8 +314,8 @@ export function placesOf(text: string): Uint8Array {
       const to = starts[node.sourcepos[1][0]] ?? text.length;
       if (node.type === "paragraph" || node.type === "heading") scan(text, from, to, reading, true);
       else if (node.type === "html_block") {
-        // A script, `<pre>` and what opens with `<?` or `<!`, but for a comment.
-        if ([1, 3, 4, 5].includes(node._htmlBlockType ?? 0)) doubts.push({ from, to });
+        // What opens with `<?` or `<!`, but for a comment, which GitHub does not draw.
+        if ([3, 4, 5].includes(node._htmlBlockType ?? 0)) doubts.push({ from, to });
         for (const { index, 0: tag } of text.slice(from, to).matchAll(HTML)) {
           const start = from + index;
           if (tag === "<!--") {
