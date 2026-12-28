@@ -122,7 +122,9 @@ interface Unfinished {
  * closed meanwhile, where the stage's record does not read as a hook or a
  * person left it (`landed`), where a build's plan holds a person's change that
  * no commit holds, where a text the stage would write over cannot be copied and
- * where the commit of that decision is refused too.
+ * where the commit of that decision is refused too. The stop over a change no
+ * commit holds names each such record that the session had committed too and
+ * the kept commit still gives back, since a commit of the person's settles it.
  */
 export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   const { item } = held;
@@ -136,7 +138,14 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
     if (records === null) throw new ChainStop(unplacedSays(branch, last));
     const read = new HeldRecords(item.worktree, stageRecords(item.worktree, records, last.kind, last.round));
     const loose = (await uncommittedPaths(item.worktree)).filter((path) => read.isRecord(path)).sort();
-    if (loose.length > 0) throw new ChainStop(`${listedWords(loose.map(pathSaid))} ${loose.length === 1 ? "holds a change" : "hold changes"} no commit holds, and ${recordsLeftOf(last)}: commit what is yours, take back the rest, and start the chain again`);
+    if (loose.length > 0) {
+      // A commit of the person's settles a record that the kept commit would give back, and the diff they read shows nothing of what the session committed there, so the stop names it.
+      const left = readKept(acts.runDir, item.id);
+      const back = left.is === "kept" && isStage(last, left.kept) ? await stillOwed(item.worktree, left.kept.back ?? []) : [];
+      const both = back.map(({ path }) => path).filter((path) => loose.includes(path));
+      const also = both.length === 0 ? "" : `. A commit of that stage changed ${listedWords(both.map(pathSaid))} too, and a commit of yours keeps what it wrote there, so take that out before you commit`;
+      throw new ChainStop(`${listedWords(loose.map(pathSaid))} ${loose.length === 1 ? "holds a change" : "hold changes"} no commit holds, and ${recordsLeftOf(last)}: commit what is yours, take back the rest, and start the chain again${also}`);
+    }
     if (acts.closed()) throw new ChainStop("the daemon closed");
     const chain = acts.chainOf(item.id);
     const listed = chain?.stages.at(-1);

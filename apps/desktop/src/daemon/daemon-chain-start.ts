@@ -41,6 +41,7 @@ import type { RecordSubject } from "./daemon-record";
 import { worktreePlace } from "./record-source";
 import type { Ledger } from "./ledger";
 import { whyNoStartOver } from "./loose-records";
+import { overCommitted } from "./session-left";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
@@ -763,8 +764,8 @@ export class ChainStartSubject {
    * `chain-start-refusal.ts#whyNoStart` decides it from the reads this
    * subject hands it: the store, the running chains, an agent a pane's
    * session started, a working session, the
-   * worktree's records, git, the adapter's features, the record, the plan and the
-   * request's hold (`batchHeld`), each taken only where every check before
+   * worktree's records, git, the adapter's features, the record, the plan, the
+   * request's hold (`batchHeld`) and the kept commit (`session-left.ts#overCommitted`), each taken only where every check before
    * it passed. It throws where the record stands and cannot be read
    * (`repository-file.ts#repositoryFileText`). It writes nothing and starts
    * nothing.
@@ -804,6 +805,7 @@ export class ChainStartSubject {
         }
       },
       batchHeld: (id) => this.batchHeld(id),
+      overCommitted: ({ item }) => overCommitted(this.options.runDir, item),
     });
   }
 

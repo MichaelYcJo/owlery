@@ -359,7 +359,8 @@ export class WordSubject {
    * folder an archive removed, whatever stands at the path
    * (`FOLDER_REMOVED_SAYS`), for one whose folder is gone by hand
    * (`word-taken.ts#folderGoneSays`), for one whose records may hold what the
-   * session of the chain's last stage wrote (`session-left.ts`), for one an
+   * session of the chain's last stage wrote (`session-left.ts`), which the
+   * chain's next start ends, for one an
    * archive is under way for, whether it
    * removes the folder or keeps it (`WordUses.archivingSays`), and whatever the change or the writer throws. A word written into a worktree in the
    * middle of a rebase would be lost where the rebase is aborted, and would
@@ -378,12 +379,13 @@ export class WordSubject {
     const { worktree, branch } = asked.item;
     const write = async (): Promise<void> => {
       if (branch === null) throw new Error(NO_BRANCH_TO_WRITE);
-      const why = (await whyNoCommit(worktree, branch)) ?? (await overCommitted(this.options.runDir, asked.item));
+      const why = await whyNoCommit(worktree, branch);
+      const over = why === null ? await overCommitted(this.options.runDir, asked.item) : null;
       // The work item is read again: git answered in a later turn of the daemon's thread than the one that took the message.
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
       // Asked after git answered, since an archive can have begun or removed the folder meanwhile, or a person removed it. The write follows in the same turn of the thread, so no archive begins between the two.
-      const refused = this.folderTakesNoWord(held) ?? (why === null ? null : noCommitSays(why));
+      const refused = this.folderTakesNoWord(held) ?? (why !== null ? noCommitSays(why) : over === null ? null : `Nothing was written: ${over}. Send it again after that start.`);
       if (refused !== null) throw new Error(refused);
       const directory = workItemDirectory(held.item.worktree, held.item.branch);
       if (directory === null) throw new Error(`Work item ${String(workItemId)} has no record of decisions.`);

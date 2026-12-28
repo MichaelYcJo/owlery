@@ -166,6 +166,8 @@ export interface StartReads<H extends RefusedHeld> {
   phaseOpen: (directory: string, phase: number) => boolean;
   /** Why a start of the work item waits for its request, or null (`daemon-chain-start.ts#ChainStartSubject.batchHeld`). */
   batchHeld: (id: number) => string | null;
+  /** Why no word is written over a record that the worktree holds as the chain's last stage committed it, or null where it holds none so (`session-left.ts#overCommitted`). */
+  overCommitted: (held: H) => Promise<string | null>;
 }
 
 /**
@@ -216,7 +218,12 @@ export interface StartReads<H extends RefusedHeld> {
  * its record holds an open question of that batch (`BATCH_WAITS`), or
  * another work item of its request holds an open question of its own batch
  * or holds no batch yet (`StartReads.batchHeld`); or its record holds an
- * open question that parks it (`QUESTIONS_WAIT`). A work item that holds no batch yet is held
+ * open question that parks it (`QUESTIONS_WAIT`). None of these waits on a
+ * question is asked where the start has the records to look at first
+ * (`session-left.ts#recordsLeft`, `StartReads.overCommitted`): no answer is
+ * taken before it has, and the question can be the text of the last stage's
+ * session. The run then reads the record itself once it has looked, and
+ * parks or rests on what still waits (`chain-turn.ts#stepAct`). A work item that holds no batch yet is held
  * by none of the batch's sentences, so the judgment of its route and its
  * frame, whose commits write its batch
  * (`stages-before-build.ts#recordRouteJudgment`, `#recordFrame`), run while
@@ -282,6 +289,7 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   if (ahead === 0) return persons("The branch holds no commit after its base, so a round has nothing to read.");
   const lacks = ROLE_FEATURES.filter((feature) => !reads.adapter.features.includes(feature));
   if (lacks.length > 0) return persons(`the ${reads.adapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`);
+  if (recordsLeft(held.item) || (await reads.overCommitted(held)) !== null) return null;
   const record = directory === undefined ? null : reads.record(directory);
   // Only a work item that holds its batch waits for its request: one that holds none yet runs the step that writes it.
   if (record !== null && (record.noBatch !== null || record.questions.some((question) => question.asked === "batch"))) {
