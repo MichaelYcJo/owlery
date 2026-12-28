@@ -9,12 +9,16 @@
 // took Owlery's text out of it again. A word of the person's committed over
 // either text would make it theirs, so the word, the change of the route and a
 // merge ask here first (`daemon-word.ts`, `daemon-route.ts`,
-// `cut-stage-files.ts`). The module reads git and the run folder and writes
-// nothing.
+// `cut-stage-files.ts`). The chain's next start gives the worktree Owlery's
+// text of such a record first (`givesWorktree`), and so does the act that tells
+// what a stage left once the work merged, after which no start comes.
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
 import type { Chain } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
 import { uncommittedPaths } from "./commit-reads";
-import { type GivenBack, stillOwed } from "./given-back";
+import { type GivenBack, entryText, isFileEntry, stillOwed } from "./given-back";
+import { removeRecordFile, writeRecordFile } from "./record-writer";
 import { isStage, readKept } from "./stage-commit-kept";
 
 /** What the acts that wait read of a work item. */
@@ -42,6 +46,14 @@ export async function asCommitted(worktree: string, back: readonly GivenBack[]):
   if (owed.length === 0) return [];
   const loose = new Set(await uncommittedPaths(worktree));
   return owed.filter(({ path }) => !loose.has(path));
+}
+
+/** Gives the worktree the entry that the head is given back of each of those records it holds as the session committed them, a folder or a file in its place removed, and says whether it gave any. It throws where one cannot be written. */
+export async function givesWorktree(worktree: string, back: readonly GivenBack[]): Promise<boolean> {
+  const owed = (await asCommitted(worktree, back)).map(({ path, entry }) => ({ file: join(worktree, path), entry }));
+  for (const { file, entry } of owed) if (entry === null || lstatSync(file, { throwIfNoEntry: false })?.isFile() === false) removeRecordFile(worktree, file);
+  for (const { file, entry } of owed) if (entry !== null && isFileEntry(entry)) writeRecordFile(worktree, file, await entryText(worktree, entry));
+  return owed.length > 0;
 }
 
 /** Why no word of the person's is written over a record that the worktree holds as the session committed it (`asCommitted`), as the second half of a sentence, or null where it holds none so. A git that cannot say holds nothing back. */

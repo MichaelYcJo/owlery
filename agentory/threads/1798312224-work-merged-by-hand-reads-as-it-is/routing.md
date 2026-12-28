@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2013-work-merged-by-hand-reads-as-it-is |
+| Branch | fix/2013-a-question-stays-a-step-after-a-merge |
 
 Answered 2026-12-27 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 

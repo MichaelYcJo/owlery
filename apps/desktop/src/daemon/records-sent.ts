@@ -18,13 +18,13 @@ import { ROUTING_FILE } from "./decision-record";
 import type { DecisionRecord } from "./decision-record-text";
 
 /** What the reader gave of a work item's record. */
-export type RecordBlocks = Pick<DecisionRecord, "decisions" | "questions" | "noBatch" | "steps" | "refusals" | "notices">;
+export type RecordBlocks = Pick<DecisionRecord, "decisions" | "questions" | "noBatch" | "stageQuestions" | "steps" | "refusals" | "notices">;
 
 /** A work item's record as the subject read it: what the reader gave, or why the record that stands cannot be read. */
 export type RecordTaken = RecordBlocks | { cannotRead: string };
 
 /** The record of a work item with no directory of its own, or whose directory holds no record. */
-export const NO_BLOCKS: RecordBlocks = { decisions: [], questions: [], noBatch: null, steps: [], refusals: [], notices: [] };
+export const NO_BLOCKS: RecordBlocks = { decisions: [], questions: [], noBatch: null, stageQuestions: [], steps: [], refusals: [], notices: [] };
 
 /** What the daemon read of a work item's records, as `recordSent` takes it. */
 export interface RecordsRead {

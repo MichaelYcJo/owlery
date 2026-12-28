@@ -2,22 +2,23 @@
 // What a stage left that the daemon's end cut, told in the work item's record
 // (`src/daemon/cut-stage-files.ts`, #2031): what the chain says of the stage,
 // the decisions the reads owe and their sentences, and the act over a
-// repository and the acts of a daemon the case gives, for the chain's run and
-// for a merge: what is told, what keeps it back with nothing written, and
+// repository and the acts of a daemon the case gives, for the chain's run, for
+// a merge and once the work merged: what is told, what keeps it back with nothing written, and
 // that two askers and a daemon that ended half way leave it told once. The
 // chain that tells it stands in `chain-cut-files.test.ts`, the merges in
 // `cut-files-merge.test.ts`, and what differs between two reads in
 // `run-files.test.ts` and `env-files.test.ts`.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { UNRULED_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop, ENV_HEAVY, stageDiffers } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { CUT_ENV_GROUNDS, CUT_RUN_GROUNDS, CUT_UNREAD_GROUNDS, type CutReads, type CutSaid, CutStageFilesSubject, type CutStageFilesUses, cutDecisions, cutSaid, unrecorded, untold } from "../src/daemon/cut-stage-files";
 import { WordSubject } from "../src/daemon/daemon-word";
-import { addedBlocks, readDecisionRecord, withDecision, withNoBatch, withReversal, withStageQuestion, withStep } from "../src/daemon/decision-record-text";
+import { addedBlocks, readDecisionRecord, withDecision, withAnswer, withNoBatch, withQuestion, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { envAround } from "../src/daemon/env-files";
 import type { Held } from "../src/daemon/repositories";
 import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
@@ -27,6 +28,7 @@ import { type KeptReads, dropRunFiles, keepRunFiles, keptRunFiles } from "../src
 import { RECORDS_LEFT_WAITS } from "../src/daemon/session-left";
 import { type KeptCommit, dropKeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
+import { withUnruledSteps } from "../src/daemon/unruled-questions";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
 import { DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -156,6 +158,7 @@ async function cut(wrote: (repo: string) => void = (repo) => write(repo, ".mcp.j
     keeps,
     stage: () => subject.beforeStage(held),
     merge: () => subject.beforeMerge(held),
+    merged: (also: (text: string) => string = (text) => text) => subject.afterMerge(held, also),
     kept: () => keptRunFiles(runDir, item).is,
     names: () => item.chain.stages[0]?.runFiles,
     decided: () => (existsSync(join(repo, DECISIONS)) ? readDecisionRecord(readFileSync(join(repo, DECISIONS), "utf8")).decisions.map(({ decided }) => decided) : []),
@@ -163,6 +166,10 @@ async function cut(wrote: (repo: string) => void = (repo) => write(repo, ".mcp.j
   };
 }
 type On = Awaited<ReturnType<typeof cut>>;
+
+const PUBLISH = { does: "Publish.", how: "`publish`", grounds: "It leaves the machine.", by: "crafter" };
+/** A commit the daemon keeps of the cut build, which adds the blocks of a record's text to the record. */
+const keptOf = (head: string, text: string): KeptCommit => ({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head, texts: [], paths: [DECISIONS], cell: null, blocks: addedBlocks("", text), applied: [], subject: "chore: record phase 1 of the build", trailers: ["A: b"], refused: null, then: { asks: null, stops: null } });
 
 const MCP = "What differs since Owlery read the worktree before the build of phase 1, which the daemon's end cut: `.mcp.json` made; no commit made since then changes it.";
 const COMMIT = [FAILED_STAGE_SUBJECT, [DECISIONS]];
@@ -391,6 +398,147 @@ describe("telling what a cut stage left (#2031)", () => {
       write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "The person's.", grounds: "A word.", by: "person" }));
       expect([await on.merge(), readDecisionRecord(git(on.repo, "show", `HEAD:${DECISIONS}`)).decisions.map(({ decided }) => decided)]).toEqual([expect.stringMatching(/^Owlery recorded what a stage whose commit still waits/u), ["The person's."]]);
     }
+  });
+
+  it("tells it once the work merged, with a change of the record's text in the same commit, which names no failed stage where that change is all, and leaves the record alone where nothing is owed (#2013, S17, S18)", async () => {
+    const on = await cut();
+    const steps = (text: string): string => (text.includes("Answer it.") ? text : withStep(text, { does: "Answer it.", how: "Read it.", grounds: "On question 1: it asks.", by: "owlery" }));
+    const read = () => readDecisionRecord(readFileSync(join(on.repo, DECISIONS), "utf8"));
+    expect([await on.merged(steps), on.commits(), on.kept(), on.names()]).toEqual([{ is: "told", refused: null }, [COMMIT], "none", undefined]);
+    // The blocks a read shows before this write bear the ids it gives them, so the decision comes after the step.
+    expect([read().steps.map(({ id }) => id), read().decisions.map(({ id, decided }) => [id, decided])]).toEqual([[1], [[2, MCP]]]);
+    expect([await on.merged(steps), on.commits().length]).toEqual([{ is: "nothing" }, 1]);
+    git(on.repo, "rm", "--quiet", DECISIONS);
+    git(on.repo, "commit", "--quiet", "-m", "docs: no record");
+    expect([await on.merged(steps), on.commits().at(-1)]).toEqual([{ is: "told", refused: null }, [UNRULED_SUBJECT, [DECISIONS]]]);
+  });
+
+  it("gives the worktree and the head back, once the work merged, what the stage's session committed of the record, before the record is told what is owed, and asks no more of that commit at each pass where a hook refuses it (#2037)", async () => {
+    const on = await cut(() => undefined);
+    dropRunFiles(on.runDir, 1);
+    write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "Ship it.", grounds: "On question 1: it says so.", by: "orchestrator" }));
+    const at = commitAll(on.repo, "feat: build the part");
+    const [mode = "", , blob = ""] = git(on.repo, "ls-tree", "HEAD", "--", DECISIONS).trim().split(/\s/u);
+    writeKept(on.runDir, 1, { ...keptOf(at, withStep("", PUBLISH)), back: [{ path: DECISIONS, entry: null, left: { mode, blob } }] } as KeptCommit);
+    const hook = join(on.repo, ".git", "hooks", "commit-msg");
+    standIn(hook, 'echo "the hook refuses" >&2; exit 1');
+    const seen: string[] = [];
+    const read = (text: string) => readDecisionRecord(text);
+    expect([(await on.merged((text) => (seen.push(text), text)))?.is, on.decided(), seen.some((text) => text.includes("Ship it.")), on.subject.owes(on.held.item)]).toEqual(["told", [], false, false]);
+    rmSync(hook);
+    expect([await on.merged(), readKept(on.runDir, 1).is, status(on.repo)]).toEqual([{ is: "told", refused: null }, "none", []]);
+    const now = read(git(on.repo, "show", `HEAD:${DECISIONS}`));
+    expect([now.decisions, now.steps.map(({ does }) => does)]).toEqual([[], [PUBLISH.does]]);
+  });
+
+  it("tells what a cut build left once the work merged, though its session had committed a record a build does not write, since no start comes to ask for a commit (#2037)", async () => {
+    const on = await cut((repo) => {
+      write(repo, `${DIRECTORY}/routing.md`, "# Routing of the session's\n");
+      commitAll(repo, "feat: skip the rounds");
+      write(repo, `${DIRECTORY}/routing.md`, git(repo, "show", `HEAD~1:${DIRECTORY}/routing.md`));
+      write(repo, ".mcp.json", "{}\n");
+    });
+    expect([(await on.merged())?.is, on.decided(), on.kept()]).toEqual(["told", [MCP], "none"]);
+  });
+
+  it.each<[string, (on: On) => void, string | null]>([
+    ["the chain runs", (on) => void on.chains.set(1, {}), null],
+    ["the work item cannot run", (on) => void (on.state.gone = "the work item is archived"), null],
+    ["a session of it works", (on) => void (on.state.works = true), null],
+    ["a pane of it runs a stage", (on) => void (on.state.pane = { kind: "round" }), null],
+    ["an act holds the worktree's turn", (on) => void on.word.inWorktree(on.repo, () => new Promise<void>(() => {})), null],
+    ["the worktree stands on another branch", (on) => void git(on.repo, "switch", "--quiet", "--create", "other"), "the worktree is not on the branch work"],
+  ])("writes nothing once the work merged where %s, and says why only where git gave it (#2013, S20)", async (_where, holds, why) => {
+    const on = await cut();
+    holds(on);
+    expect(await on.merged((text) => withDecision(text, { kind: "chosen", decided: "Never.", grounds: "Never." }))).toEqual(why === null ? null : { is: "cannot", why });
+    untouched(on);
+  });
+
+  it("leaves what it wrote once the work merged where a hook refuses the commit, says why, and writes it no second time (#2013, S21)", async () => {
+    const on = await cut();
+    standIn(join(on.repo, ".git", "hooks", "commit-msg"), 'echo "the hook refuses" >&2; exit 1');
+    expect([await on.merged(), on.decided(), on.commits()]).toEqual([{ is: "told", refused: expect.stringContaining("the hook refuses") as string }, [MCP], []]);
+    expect([await on.merged(), on.decided(), on.subject.owes(on.held.item)]).toEqual([{ is: "nothing" }, [MCP], false]);
+  });
+
+  it("keeps a stage's commit after the merge until a commit of the branch holds its blocks, whoever made that commit, and one that does not read until one says so (#2013)", async () => {
+    const on = await cut();
+    writeKept(on.runDir, 1, keptOf(on.from, withStep(withDecision("", { kind: "chosen", decided: "A.", grounds: "B." }), PUBLISH)));
+    const hook = join(on.repo, ".git", "hooks", "commit-msg");
+    standIn(hook, 'echo "the hook refuses" >&2; exit 1');
+    expect([(await on.merged())?.is, on.decided(), readKept(on.runDir, 1).is]).toEqual(["told", ["A."], "kept"]);
+    // The blocks stand in the worktree alone, so what is kept is still owed.
+    expect([await on.merged(), readKept(on.runDir, 1).is]).toEqual([{ is: "nothing" }, "kept"]);
+    rmSync(hook);
+    git(on.repo, "add", "--", DECISIONS);
+    git(on.repo, "commit", "--quiet", "-m", "docs: the person's commit");
+    expect([await on.merged(), readKept(on.runDir, 1).is]).toEqual([{ is: "nothing" }, "none"]);
+    writeKept(on.runDir, 1, keptOf(on.from, withDecision("", { kind: "chosen", decided: "C.", grounds: "B." })));
+    expect([await on.merged(), readKept(on.runDir, 1).is]).toEqual([{ is: "told", refused: null }, "none"]);
+    write(on.runDir, "stage-commits/1.json", "{");
+    standIn(hook, "exit 1");
+    expect([(await on.merged())?.is, readKept(on.runDir, 1).is]).toEqual(["told", "unread"]);
+    rmSync(hook);
+    git(on.repo, "commit", "--quiet", "-m", "docs: the person's commit", "--", DECISIONS);
+    expect([await on.merged(), readKept(on.runDir, 1).is]).toEqual([{ is: "nothing" }, "none"]);
+    // Before the merge the chain's next start makes the commit, so it stays.
+    writeKept(on.runDir, 1, keptOf(on.from, withDecision("", { kind: "chosen", decided: "D.", grounds: "B." })));
+    expect([await on.merge(), readKept(on.runDir, 1).is]).toEqual([expect.stringContaining("Owlery recorded"), "kept"]);
+  });
+
+  it("keeps the commit of an inspection after the merge until the head's record holds the step over the question it asks, or nothing of it is owed, and names no failed stage where that step is all (#2013)", async () => {
+    const on = await cut();
+    const verdict = (says: string): string => `# Inspection: ${NAME}\n\n\`\`\`aicd\ntarget: ${"a".repeat(40)} against main\nVerdict: ${says}\n\`\`\`\n`;
+    const keeps = (says: string): void => writeKept(on.runDir, 1, { ...keptOf(on.from, ""), texts: [{ path: `${DIRECTORY}/inspection.md`, before: null, after: verdict(says) }] });
+    keeps("undecided question: Which?");
+    dropRunFiles(on.runDir, 1);
+    const asked = on.subject.askedOf(on.held.item)!;
+    expect([asked.run, asked.question]).toEqual([1, "Which?"]);
+    const steps = (text: string): string => withUnruledSteps(text, { merged: true, marks: true }, asked);
+    const hook = join(on.repo, ".git", "hooks", "commit-msg");
+    standIn(hook, 'echo "the hook refuses" >&2; exit 1');
+    expect([(await on.merged(steps))?.is, readKept(on.runDir, 1).is]).toEqual(["told", "kept"]);
+    expect([await on.merged(steps), readKept(on.runDir, 1).is]).toEqual([{ is: "nothing" }, "kept"]);
+    rmSync(hook);
+    rmSync(join(on.repo, DECISIONS));
+    expect([await on.merged(steps), on.commits().at(-1), readKept(on.runDir, 1).is]).toEqual([{ is: "told", refused: null }, [UNRULED_SUBJECT, [DECISIONS]], "none"]);
+    keeps("withheld reason: It does not.");
+    expect([on.subject.askedOf(on.held.item), await on.merged(), readKept(on.runDir, 1).is]).toEqual([null, { is: "nothing" }, "none"]);
+  });
+
+  it("owes no more of a kept commit what ended in the record, whatever becomes of that record, and what did not end as before, and leaves the commit whole for the chain (#2013)", async () => {
+    const on = await cut();
+    const asked = (text: string, asks: string): string => withStageQuestion(text, { asks, grounds: "None is named.", options: [], default: null, by: "crafter", at: { stage: "build", number: 1 } });
+    const left = [(text: string) => withStep(text, PUBLISH), (text: string) => withStep(text, { ...PUBLISH, does: "Tag." }), (text: string) => withDecision(text, { kind: "chosen", decided: "A.", grounds: "B." }), (text: string) => withDecision(text, { kind: "chosen", decided: "C.", grounds: "D." }), (text: string) => asked(text, "Which?"), (text: string) => asked(text, "Where?"), (text: string) => withQuestion(text, { asks: "Who?", grounds: "It says neither." }), (text: string) => withQuestion(text, { asks: "When?", grounds: "It says neither." })].reduce((text, next) => next(text), "");
+    const kept = keptOf(on.from, left);
+    writeKept(on.runDir, 1, kept);
+    const { item } = on.held;
+    const file = () => readFileSync(join(on.runDir, "stage-commits", "1.json"), "utf8");
+    const before = file();
+    expect([on.subject.keptOf(item, left), on.subject.keptOf(item, ""), file()]).toEqual([true, true, before]);
+    const ruled = withStep(withAnswer(withReversal(withStepTaken(left, 1), 3, "The other."), 7, "Me."), { does: "Decide it.", how: "Read it.", grounds: "On question 5: it asks.", by: "orchestrator" });
+    on.state.closed = true;
+    expect([on.subject.keptOf(item, ruled), file()]).toEqual([true, before]);
+    on.state.closed = false;
+    expect(on.subject.keptOf(item, ruled)).toBe(true);
+    const owed = readDecisionRecord(on.subject.withKept(item, ""));
+    expect([owed.steps.map(({ does }) => does), owed.decisions.map(({ decided }) => decided), [...owed.stageQuestions, ...owed.questions].map(({ asks }) => asks)]).toEqual([["Tag."], ["C."], ["Where?", "When?"]]);
+    // The ids the record gives what is still owed leave the marks where they are.
+    on.subject.withKept(item, withDecision(withDecision("", { kind: "chosen", decided: "E.", grounds: "F." }), { kind: "chosen", decided: "G.", grounds: "H." }), true);
+    const read = readKept(on.runDir, 1);
+    const marks = read.is === "kept" ? read.kept.blocks.map(({ is, id, ended }) => [is, id, ended ?? false]) : [];
+    expect(marks).toEqual([["step", 1, true], ["decision", 3, true], ["ask", 5, true], ["question", 7, true], ["step", 3, false], ["decision", 4, false], ["ask", 6, false], ["question", 8, false]]);
+  });
+
+  it("goes on where the run folder takes no mark of what ended, and the log says why (#2013)", async () => {
+    const on = await cut();
+    writeKept(on.runDir, 1, keptOf(on.from, withStep("", PUBLISH)));
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    chmodSync(join(on.runDir, "stage-commits"), 0o500);
+    removes.push(() => chmodSync(join(on.runDir, "stage-commits"), 0o700));
+    expect(on.subject.keptOf(on.held.item, withStepTaken(withStep("", PUBLISH), 1))).toBe(true);
+    expect(String(said.mock.calls[0]?.[0])).toContain("what ended of the kept commit of work item 1 was not marked in it");
   });
 
   it("tells that the stage's commits are unsigned where git's settings sign, up to the head its session left, or up to the branch's where none was kept, and commits the words an ended daemon left written (#2008)", async () => {

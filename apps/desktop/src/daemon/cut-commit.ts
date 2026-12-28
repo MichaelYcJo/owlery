@@ -37,12 +37,12 @@ import { readFailureRecord } from "./gate-failure-record";
 import { readInspection } from "./inspection-records";
 import { readMergeRecord } from "./merge-record";
 import { PhasesUnread, readPhases, withClosed } from "./plan-record";
-import { removeRecordFile, writeRecordFile } from "./record-writer";
+import { writeRecordFile } from "./record-writer";
 import type { Held } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readRoundRecord } from "./round-record";
 import { dropRunFiles } from "./run-files-kept";
-import { asCommitted } from "./session-left";
+import { givesWorktree } from "./session-left";
 import { HeldRecords, stageRecords } from "./session-record";
 import { type GivenBack, entryText, isFileEntry, stillOwed } from "./given-back";
 import { type InTurn, type Place, firstWords } from "./stage-commit";
@@ -172,14 +172,13 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
     const place = acts.placeOf(item, directory);
     // A worktree that holds a record as the session's commit left it, as one that was on another branch when the stage ended or that the person put back to the head, gets the entry the head is given back, so what follows writes the stage's blocks into Owlery's text. A text the stage itself writes is left to `finishes`, which writes over the session's text, and would take an entry that lacks a loose change of the person's for a text it does not know.
     if ((kept.back ?? []).length > 0 && (await whyNoCommit(place.worktree, place.branch)) === null) {
-      const owed = (await asCommitted(place.worktree, kept.back ?? [])).filter(({ path }) => kept.texts.every((text) => text.path !== path)).map(({ path, entry }) => ({ file: join(place.worktree, path), entry }));
+      let given: boolean;
       try {
-        for (const { file, entry } of owed) if (entry === null || lstatSync(file, { throwIfNoEntry: false })?.isFile() === false) removeRecordFile(place.worktree, file);
-        for (const { file, entry } of owed) if (entry !== null && isFileEntry(entry)) writeRecordFile(place.worktree, file, await entryText(place.worktree, entry));
+        given = await givesWorktree(place.worktree, (kept.back ?? []).filter(({ path }) => kept.texts.every((text) => text.path !== path)));
       } catch (error) {
         throw new ChainStop(`the worktree holds a record as ${stageName(kind, round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase())} committed it, and Owlery could not put it back there: ${firstWords(error)}`);
       }
-      if (owed.length > 0) acts.readsRecord(held);
+      if (given) acts.readsRecord(held);
     }
     const merges = await tookMerge(item.worktree, kept);
     if (await saysAgain(place, kept)) {
