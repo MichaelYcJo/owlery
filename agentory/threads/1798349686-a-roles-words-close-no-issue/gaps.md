@@ -37,7 +37,8 @@ state: open
 unverified: 5
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 3's change
 answerer: the broad run: phase 3 ran the test files its record names, and the typecheck of the desktop app
-state: open
+state: closed
+closure: ran `agentic gate` at `95a3219cd591b5010c4cd58cc57adfcc2ed4005a`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
