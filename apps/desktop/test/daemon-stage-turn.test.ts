@@ -4,7 +4,8 @@
 // #1081's H2): a work item whose merge Owlery owes takes the turn of its
 // pull request's base once its stage left the pull request open, and holds it
 // while its checks run, so the daemon brings no other work item of that base
-// up beside it; the turn is freed as a work item brought up frees it, and kept
+// up beside it, and takes it as well once Owlery sent marks of steps taken to
+// the open pull request (#2097); the turn is freed as a work item brought up frees it, and kept
 // at one read of its pull request that GitHub does not answer (#1894). Two
 // reads in a row that find no check or get no answer, and checks that do not
 // end, pass the holder over, and its pull request says so (#1903). The
