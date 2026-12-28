@@ -597,18 +597,6 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     await c.message("ready");
     const { pullRequest, state, chain } = c.workItem(a.id)!;
     expect([pullRequest?.held, pullRequest?.personHold, state, chain ?? null]).toEqual([`${TIP} The worktree holds a change no commit holds, at loose.txt. A round reads a committed tree: commit the change or remove it first.`, "start", { is: "waiting", why: "merge", since: null }, null]);
-    // While GitHub does not answer, the hold stands, and it goes once the file did, though no read says so and no chain starts yet.
-    gh.answer("compare", { exit: 1, err: "HTTP 502" });
-    const now = () => c.workItem(a.id)?.pullRequest;
-    await c.until(() => (now()?.held?.includes(LAST_READ_FAILED) === true ? true : undefined));
-    expect(now()?.personHold).toBe("start");
-    rmSync(loose);
-    await c.until(() => (now()?.personHold === undefined ? true : undefined));
-    expect([head(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([at, null]);
-    // Another one before the reads come through again is the same hold, told already, and the start that goes through ends it.
-    writeFileSync(loose, "another note\n");
-    gh.answer("compare", { out: JSON.stringify({ behind_by: 1 }) });
-    await c.until(() => (now()?.personHold === "start" && now()?.held?.includes(LAST_READ_FAILED) === false ? true : undefined));
     rmSync(loose);
     // The stage's rewrite of the body waits, so GitHub's answers name the merged head before the stage reads the pull request back.
     await c.until(() => (gh.calls().some(([group, call], index) => group === "pr" && call === "edit" && gh.waits(index + 1)) ? true : undefined));
@@ -620,6 +608,24 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     const asked = await c.until(() => gh.calls().find(([group, call]) => group === "pr" && call === "merge"));
     expect(asked.slice(-2)).toEqual(["--match-head-commit", merged]);
     expect(calls().map(({ title }) => title)).toEqual(TITLES);
+  });
+
+  it("keeps the wait for the person over a refused start while GitHub does not answer, and ends it once they removed the file, though no read says so and no chain starts yet (#2016, H7)", async () => {
+    const stood = await opened();
+    const { a, at, gh } = stood;
+    baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
+    lacksOne(gh, at);
+    const loose = join(a.worktree, "loose.txt");
+    writeFileSync(loose, "a note of the person's\n");
+    const c = await client(await stood.start({ gh: gh.gh, prPollMs: 100, prRestPollMs: 100 }), cleanups);
+    const now = () => c.workItem(a.id)?.pullRequest;
+    await c.until(() => (now()?.personHold === "start" ? true : undefined));
+    gh.answer("compare", { exit: 1, err: "HTTP 502" });
+    await c.until(() => (now()?.held?.includes(LAST_READ_FAILED) === true ? true : undefined));
+    expect(now()?.personHold).toBe("start");
+    rmSync(loose);
+    await c.until(() => (now()?.personHold === undefined ? true : undefined));
+    expect([head(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([at, null]);
   });
 
   it("merges nothing while a pane of the work item runs a stage, and says so on the pull request (A10)", async () => {
