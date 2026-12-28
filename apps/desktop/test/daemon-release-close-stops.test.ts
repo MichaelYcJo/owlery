@@ -20,7 +20,7 @@ import { READS_FAILED } from "../src/daemon/read-failures";
 import { closeSays } from "../src/daemon/release-close";
 import { settleSays } from "../src/daemon/release-settle";
 import type { ListedRelease, ReleaseClose } from "../src/shared/protocol-release";
-import { BRANCH, OWLERY, RELEASE, named, openInto, refusingGit, reviewsOf, settling, versionTip } from "./release-settle-world";
+import { BRANCH, CLOSING, OWLERY, RELEASE, named, openInto, refusingGit, reviewsOf, settling, versionTip } from "./release-settle-world";
 import { git } from "./repositories";
 import { STATE_MS } from "./waits";
 
@@ -211,6 +211,15 @@ describe("a close that has begun and waits for what no line of a work item says"
     w.closePull(91, false);
     await closed(run);
     expect([kinds(run), places(run)]).toEqual([["none", "held", "none"], ["#91"]]);
+  });
+
+  it("carries the stop of a pull request open into the branch on a release an earlier build left closing, whose close does not say since when it holds the merges (S12)", async () => {
+    const w = await settling({ release: { ...OWLERY, state: CLOSING.state, close: CLOSING.close } });
+    w.set("branch-92", BRANCH);
+    openInto(w, 77);
+    const run = await w.start(OFTEN);
+    expect(await stopped(run, "held")).toMatchObject({ heldForPerson: true, stops: { is: "held", at: "#77" } });
+    expect(run.latest()?.close).not.toHaveProperty("holdsSince");
   });
 
   it("carries none for a pull request open into the branch once the person stopped the close by closing the settle's (S13)", async () => {
