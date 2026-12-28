@@ -98,6 +98,16 @@ agentic mutate: 4 mutants, 4 red, 0 SURVIVED, 0 with no verdict (24.9s)
 
 One pair each, every one with the last line `red: the cases failed against the mutation (exit 1)`: `src/shared/finding-step.ts` (who left the step) over `test/unruled-questions.test.ts` and `test/view-decisions.test.ts`, `src/daemon/chain/record-names.ts` (the subject) over `test/chain-prompts.test.ts`, and over `test/daemon-unruled-questions.test.ts` the calls in `src/daemon/daemon-word.ts` (what is owed goes before a word), `src/daemon/daemon-reads.ts` (the pass asks for the act), `src/daemon/daemon-settle.ts` (an answer at a settle) and `src/daemon/daemon-carry.ts` (a carry).
 
+The units of the inspector's question, added after the inspection of the second pull request, each broken alone:
+
+```
+agentic mutate src/daemon/chain/inspector-ruling.ts <10 pairs> over test/unruled-questions.test.ts: 10 mutants, 10 red
+agentic mutate src/daemon/unruled-questions.ts <8 pairs> over test/unruled-questions.test.ts: 8 mutants, 8 red
+agentic mutate src/daemon/cut-stage-files.ts <6 pairs> over test/cut-stage-files.test.ts and test/unruled-questions.test.ts: 6 mutants, 6 red
+agentic mutate src/daemon/daemon-record.ts <1 pair: the verdict read> over test/daemon-unruled-questions.test.ts: red
+agentic mutate src/renderer/view/decisions.ts <1 pair> over test/view-decisions.test.ts: red
+```
+
 **What ran.** `node apps/desktop/scripts/tests-reading.mjs <the changed paths>` prints 648 files: 141 of the layer `logic`, 197 `process`, 172 `daemon`, 40 `pty` and 98 `app`.
 
 - The 141 `logic` files ran and passed at `225945aef`.
@@ -129,4 +139,4 @@ git grep -cE 'record holds a step|steps? left for (the|a) person' -- docs apps C
 
 Cases that drive another program:
 
-- none in `apps/desktop/test/daemon-unruled-questions.test.ts`: the daemon in the case's own process, each request awaited to its answer; what the daemon commits after an answer is read behind a wait for that commit (lines 77, 84, 150, 173 and 211) or for the text it writes (line 223), and that nothing more was written is read once the daemon closed (lines 85, 90, 152 and 175); `apps/desktop/test/cut-stage-files.test.ts`: the act called as a function and awaited, over a git run to its end; `apps/desktop/test/unruled-questions.test.ts`, `apps/desktop/test/view-decisions.test.ts`, `apps/desktop/test/chain-prompts.test.ts`: functions called with values; `apps/desktop/test/record-source.test.ts`: a stand-in given one more field
+- none in `apps/desktop/test/daemon-unruled-questions.test.ts`: the daemon in the case's own process, each request awaited to its answer; what the daemon commits after an answer is read behind a wait for that commit, for the text it writes or for the removal of the kept commit, and that nothing more was written is read once the daemon closed; `apps/desktop/test/cut-stage-files.test.ts`: the act called as a function and awaited, over a git run to its end; `apps/desktop/test/unruled-questions.test.ts`, `apps/desktop/test/view-decisions.test.ts`, `apps/desktop/test/chain-prompts.test.ts`: functions called with values; `apps/desktop/test/record-source.test.ts`: a stand-in given one more field
