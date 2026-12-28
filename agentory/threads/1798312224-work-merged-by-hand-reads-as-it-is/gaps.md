@@ -14,14 +14,16 @@ closure: ran `node real-path.mjs` at `4e45da7eb2d3518350b7c72137d6644e194e9b10`:
 unverified: 2
 item: Phase 1: the suite, the repository-wide lint, and the files that read a path the phase changed and that trail/phases/phase-1.md does not name as run
 answerer: the broad run: the orchestrator's broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `8f5c0256bd959332daeaa5865dd7c7014699eade`: exit 0, the typecheck and every test file, but the 18 `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ```aicd
 unverified: 3
 item: Phase 2: the suite, the repository-wide lint, and the daemon and pty files that read a path the phase changed and that trail/phases/phase-2.md does not name as run
 answerer: the broad run: the orchestrator's broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `8f5c0256bd959332daeaa5865dd7c7014699eade`: exit 0, the typecheck and every test file, but the 18 `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ```aicd
@@ -36,10 +38,10 @@ state: open
 - A merge by hand that the clone cannot tell stays unfound: the states in the first row of `frame/design.md` *Cases left out*. A build that waits for an archived work item then says that Owlery knows of no merged pull request of it, and a person starts the build. A build that waits for one that is not archived, and a release's close, keep the sentences they had. The row defers it with nothing owed.
 - While an open pull request bears the name of a waited branch that shows no sign of a push, the look adopts neither it nor a merged one of that name. Taking the merged one there would ask GitHub for the merged list at every look for as long as the open one stands, and the look puts an open one before a merged one everywhere else.
 - A base fast-forwarded by hand with no pull request, and a squash that the branch merged back, can still read "Not started", as #590 left them. Ending either takes a second way to tell a merge, which the frame's scope does not hold (`trail/phases/phase-1.md` **For phase 2**).
-- Phase 2 leaves the states of `trail/phases/phase-2.md` *What the count does not tell* as they are. There the line can count commits that the base or the pull request holds in another form, or says "Merged" where the work item stores no commit it started from. The number stands against the pull request the view names, and no commit is lost.
+- Phase 2 leaves the states of `trail/phases/phase-2.md` *What the count does not tell* as they are. There the line can count commits that the base or the pull request holds in another form, or says "Merged" where the work item stores no commit it started from, and where no remote can be told by its address and a push brought the branch to the base's name on one. The number stands against the pull request the view names, and no commit is lost.
 - Phase 3 writes the step into the record only while a window is connected, since the pass over the commits runs only then.
 - An archived work item whose folder was removed keeps showing the step after the person answered the question at a settle, since nothing can be written there. Restoring the work item does not end it by itself: the person marks the step taken then. The same holds where the worktree stood on another branch or had a merge or a rebase under way at the answer, and where the answer was given on another machine or before the step was written. The step then says that this record holds no ruling and that an answer already given stands. Its opening still reads "Answer a question nothing ruled on", which H2 of `frame/design.md` fixes.
 - "Mark taken" on such a step ends no question at a settle, which reads the main checkout's record. The view says so and names the settle.
 - Where the worktree and the branch are both gone, a daemon that starts anew shows only what a kept commit still holds that nothing ended, and what a commit of the merged branch held is not shown. Nothing but an archive or a delete of the work item takes such a step off the line then.
-- The merged branch gains a commit of its records after the merge, which the merged pull request does not hold. The count of phase 2 leaves commits of the records alone out by its own rule; no case runs over the two phases together before this branch takes the base in.
+- The merged branch gains a commit of its records after the merge, which the merged pull request does not hold. The count of the commits since the merge leaves it out, as it does each commit of the records alone.
 - A question of a batch and one that parked the work item stay questions after a merge, as they were: their answer is the person's already.

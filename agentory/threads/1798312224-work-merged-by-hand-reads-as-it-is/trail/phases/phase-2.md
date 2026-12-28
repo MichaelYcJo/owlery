@@ -8,8 +8,8 @@
 
 **Gaps of the frame filled.**
 
-- What the base is. The stored base can be a local branch that stayed behind, can be gone, or can be missing. So the base is also each branch that a remote of the clone holds under the name the pull request merged into. The proofer reads it in the two cases on S11 of the same file.
-- The records' directory once the branch holds it no more, as after a settle. The count keeps the directory it was last read by. Without that, the first pass said 1 and the second said 3 at the same head. The case "leave out the commits of the records alone" of `apps/desktop/test/daemon-since-merge.test.ts` shows it.
+- What the base is. The stored base can be a local branch that stayed behind, can be gone, or can be missing. So the base is also the branch the pull request merged into, as the clone holds it of each remote whose address names the pull request's repository, or of every remote where no address does. The build took every remote's at first, and the inspection found that a push to a deploy remote's branch of that name then hid the commits. The proofer reads it in the two cases on S11 of the same file, and in its cases on more than one remote.
+- The records' directory once the branch holds it no more, as after a settle. The count then leaves out what changes the records of any work item alone (`frame/plan.md` *Alternatives considered*), and stands on no directory an earlier read knew, which a daemon that starts would not know. The build kept the directory it was last read by at first, and round 1's finding 1 replaced that. The case "leave out the commits of the records alone" of `apps/desktop/test/daemon-since-merge.test.ts` shows it.
 
 **Taken from the rows left to the build.**
 
@@ -31,11 +31,12 @@
 | The branch deleted on GitHub and pruned | 1 after one commit of code |
 | The base holds the branch again through a second merge commit | none |
 
-**The processes of git.** A pass over a repository at rest ran one, `for-each-ref`, before this phase, and runs one now, a merged work item among them. A merged work item whose head is the merged one, or is held by the base, starts none. Where something the count is read by moved it starts three, `cat-file`, `for-each-ref` and `log`, and a fourth, `merge-base`, where the last push is another commit than the merged head and the clone holds both. An unknown count starts them once a minute. The numbers are asserted in `apps/desktop/test/since-merge.test.ts` and `apps/desktop/test/daemon-since-merge.test.ts`.
+**The processes of git.** A pass over a repository at rest ran one, `for-each-ref`, before this phase, and runs one now, a merged work item among them. A merged work item whose head is the merged one, or is held by the base, starts none. Where something the count is read by moved it starts three, `config`, `cat-file` and `log`, one more, `for-each-ref`, where no remote's address names the pull request's repository, and one more, `merge-base`, where the last push is another commit than the merged head and the clone holds both. An unknown count starts them once a minute. The numbers are asserted in `apps/desktop/test/since-merge.test.ts` and `apps/desktop/test/daemon-since-merge.test.ts`.
 
 **What the count does not tell.**
 
-- Where the stored base is gone, no remote of the clone holds the pull request's base and the branch took later commits of the base in, those commits count, since nothing tells them from the branch's own.
+- Where neither the stored base nor the pull request's base, as the clone holds it of the repository's remote, holds commits of the base that the branch took in, those commits count, since nothing tells them from the branch's own.
+- Where no remote's address names the repository, a push of the branch to the base's name on any remote hides its commits.
 - A commit counts by its id. A merged commit that the person rewrote on the branch by a rebase or an amend counts again.
 - A fetch that moves only a remote's branch, while the stored base is a local branch that stayed, has the count read again only at the next move of the head. The words stay true of the pull request they name.
 - A second pull request of the branch is not followed (#2145).
@@ -49,6 +50,8 @@
 agentic mutate src/daemon/since-merge.ts <21 pairs: each condition of the count, of the reading and of what the lists carry taken out> --tests "node scripts/test-in-electron.mjs test/since-merge.test.ts --bail 1" --out <scratch>/mutants-since
 agentic mutate: 21 mutants, 21 red, 0 SURVIVED, 0 with no verdict (164.3s)
 ```
+
+Of the next, the line it breaks stood at this phase's commit alone, since round 1's fix took it out:
 
 ```
 agentic mutate src/daemon/since-merge.ts --replace 'at.directory ?? kept?.directory ?? null' 'at.directory' --tests "node scripts/test-in-electron.mjs test/daemon-since-merge.test.ts --bail 1" --out <scratch>/mutants-dir

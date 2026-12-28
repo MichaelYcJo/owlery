@@ -30,7 +30,7 @@ import { DIRECTORY, newest, working } from "./daemon-record-cases";
 import { type Client, NONE_RUNNING, cleanups, itemOf } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { viewed } from "./merged-by-hand";
-import { git } from "./repositories";
+import { commitFile, git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
@@ -189,6 +189,27 @@ describe("a question nothing ruled on, of a work item whose worktree and branch 
     await first.d.close();
     const second = await s.start();
     expect(await s.lists(second.c)).toEqual({ decisions: ["The name stays."], steps: [[3, PORT_STEP, "left"]], line: "1 step for you" });
+  });
+});
+
+describe("the commits Owlery makes for a question after the merge", () => {
+  it("are not counted among those the branch holds past what merged, beside commits of the person's that are (S10, S17)", async () => {
+    const s = await left("merged");
+    const { c } = await s.start();
+    /** What a client's lists say of the branch once a read of them ended. */
+    const since = async () => (await s.lists(c), itemOf(newest(c), s.id)!);
+    await since();
+    await until(() => (head(s.worktree) === s.at ? undefined : true), "the steps' commit after the merge");
+    const told = head(s.worktree);
+    const item = await since();
+    expect([item.branchHead, item.sinceMerge]).toEqual([told, undefined]);
+    commitFile(s.worktree, "more.txt");
+    expect((await since()).sinceMerge).toEqual({ commits: 1 });
+    const before = head(s.worktree);
+    expect(await answerTo(c, { type: "markStepTaken", workItemId: s.id, stepId: 4 })).toMatchObject({ type: "done" });
+    await until(() => (head(s.worktree) === before ? undefined : true), "the mark's commit");
+    const marked = await since();
+    expect([marked.branchHead, marked.sinceMerge]).toEqual([head(s.worktree), { commits: 1 }]);
   });
 });
 

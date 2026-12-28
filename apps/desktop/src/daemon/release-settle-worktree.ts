@@ -138,7 +138,7 @@ export async function judgmentCommit(reach: SettleReach, given: { worktree: stri
     const every = indexed("every");
     await every(["read-tree", given.tip]);
     await every(["add", "--all", "--", ":/"]);
-    const changed = (await every(["diff", "--cached", "--name-only", "--no-renames", "-z", given.tip])).split("\0").filter((path) => path !== "");
+    const changed = (await every(["diff", "--cached", "--name-only", "-z", given.tip])).split("\0").filter((path) => path !== "");
     const { takes, leaves } = judgmentPaths({ changed, policyRoot: given.policyRoot, directories: given.directories });
     if (takes.length === 0) return { commit: null, takes, leaves };
     const taken = indexed("taken");

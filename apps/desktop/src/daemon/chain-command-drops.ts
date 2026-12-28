@@ -7,6 +7,7 @@
 // item's directory, no branch and no base. It writes no ref, no index and no
 // file of the worktree, and asks the daemon nothing.
 import { execFile } from "node:child_process";
+import { pastSettings } from "./git-past-settings";
 import { type DroppedRun, type PathNotRead, mergeDrops } from "./merge-drops";
 import { namingPointers } from "./submodule-pointers";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
@@ -20,8 +21,8 @@ export interface DropsSaid {
   unstaged: string[];
 }
 
-/** The count of the fields before the path in each kind of entry of `git status --porcelain=v2` that names a tracked path out of conflict, which the reading has refused before: a changed one, and a renamed or copied one, whose path is followed by the path it came from. */
-const BEFORE_PATH: Readonly<Record<string, number>> = { "1": 8, "2": 9 };
+/** The count of the fields before the path in the entry of `git status --porcelain=v2` that names a tracked path out of conflict, which the reading has refused before. */
+const BEFORE_PATH = 8;
 
 /**
  * The tracked paths of the worktree whose top is `top` whose file differs
@@ -30,25 +31,21 @@ const BEFORE_PATH: Readonly<Record<string, number>> = { "1": 8, "2": 9 };
  * that would stage them does. It is read from `git status`, which takes no
  * lock under `--no-optional-locks`, so the refresh of the index it makes to
  * tell a file whose time alone moved is not written; `git diff` writes it
- * under that option too. A submodule is among them where its commit moved
+ * under that option too. A file that was moved is both of its paths
+ * (`git-past-settings.ts`). A submodule is among them where its commit moved
  * (`submodule-pointers.ts`).
  */
 function unstagedOf(top: string): Promise<string[] | { why: string }> {
   return new Promise((done) => {
-    execFile("git", namingPointers(["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=no"]), { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execFile("git", pastSettings(namingPointers(["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=no"])), { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
       if (error !== null) {
         const first = (stderr.trim().split("\n")[0] ?? "").trim();
         return done({ why: first !== "" ? first : "`git status` exited with an error" });
       }
       const unstaged: string[] = [];
-      const entries = stdout.split("\0");
-      for (let index = 0; index < entries.length; index += 1) {
-        const fields = (entries[index] ?? "").split(" ");
-        const before = BEFORE_PATH[fields[0] ?? ""];
-        if (before === undefined) continue;
-        // The path a renamed or copied path came from is the next entry.
-        if (fields[0] === "2") index += 1;
-        if (fields[1]?.[1] !== ".") unstaged.push(fields.slice(before).join(" "));
+      for (const entry of stdout.split("\0")) {
+        const fields = entry.split(" ");
+        if (fields[0] === "1" && fields[1]?.[1] !== ".") unstaged.push(fields.slice(BEFORE_PATH).join(" "));
       }
       done(unstaged);
     });

@@ -80,7 +80,7 @@ export async function commitsNamed(worktree: string, names: readonly string[]): 
 
 /** The newest commit on the head's own line that changed the file at `path`, from the worktree's top, whole, or null where none did. It throws git's words where git fails. */
 export async function newestCommitOf(worktree: string, path: string): Promise<string | null> {
-  return (await git(worktree, ["log", "-1", "--first-parent", "--no-show-signature", "--format=%H", "HEAD", "--", `:(literal)${path}`])).trim() || null;
+  return (await git(worktree, ["log", "-1", "--first-parent", "--format=%H", "HEAD", "--", `:(literal)${path}`])).trim() || null;
 }
 
 /** Whether the commit `holder` holds the commit `held`: `held` is `holder` or one of its ancestors. It throws git's words where either names no commit. */
@@ -197,16 +197,8 @@ function nulPaths(printed: string): string[] {
  */
 export async function uncommittedPaths(worktree: string): Promise<string[]> {
   const printed = await git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
-  const paths: string[] = [];
-  const entries = printed.split("\0");
-  for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index] ?? "";
-    if (entry.length < 4) continue;
-    paths.push(entry.slice(3));
-    // A rename's or a copy's entry is followed by the path it came from.
-    if ("RC".includes(entry.charAt(0)) || "RC".includes(entry.charAt(1))) paths.push(entries[++index] ?? "");
-  }
-  return [...new Set([...paths.filter((path) => path !== ""), ...(await looseInside(worktree))])];
+  const paths = printed.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3));
+  return [...new Set([...paths, ...(await looseInside(worktree))])];
 }
 
 /** Whether a path's last part names an environment file: `.env`, or a name that opens with `.env.`. */
@@ -259,7 +251,7 @@ export async function envFileHashes(worktree: string): Promise<Map<string, strin
  */
 export async function sentPaths(worktree: string, from: string, to: string): Promise<string[]> {
   // With an empty format and -z, git separates every path by NUL; nulPaths drops the empty entries, and a path two commits touch is given once.
-  return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES));
+  return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES));
 }
 
 /** The paths given that the repository's ignore rules ignore, as `git check-ignore --no-index --stdin` names them, tracked or not, in the order git names them, and where `untracked` is given only those the index does not hold. It throws git's words where `git check-ignore` fails other than by naming no path. */
@@ -299,7 +291,7 @@ export async function pathsOfCommit(worktree: string, commit: string): Promise<s
  * (`round-commits.ts#owingRound`). With `pathspecs`, only the paths git
  * selects by them are given, as that walk reads the broad gate's input. It
  * throws git's words where a name is no commit and where git refuses a
- * pathspec.
+ * pathspec. A file a commit moved is both of its paths.
  */
 export async function pathsOfCommits(worktree: string, from: string, to: string, outside: string | null = null, pathspecs: readonly string[] = []): Promise<string[]> {
   // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it.
@@ -442,8 +434,8 @@ export type LeftOut = (path: string, commit: string) => boolean | Promise<boolea
  * words where either names no commit.
  */
 export async function lineCommitsOutside(worktree: string, from: string, to: string, leftOut: LeftOut): Promise<{ commit: string; subject: string }[]> {
-  // Under `--first-parent` git prints a merge's paths against its first parent. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens.
-  const printed = await git(worktree, ["log", "-z", "--no-show-signature", "--first-parent", "--reverse", "--no-renames", "--name-status", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
+  // Under `--first-parent` git prints a merge's paths against its first parent.
+  const printed = await git(worktree, ["log", "-z", "--first-parent", "--reverse", "--name-status", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
   // Each commit prints its hash and its subject, then a status of one letter and a path for each path it changed, the first status after a line break; a hash is never one letter, so it tells where the next commit starts.
   const parts = printed.split("\0");
   const commits: { commit: string; subject: string }[] = [];
@@ -477,25 +469,25 @@ export async function firstCommitOutside(worktree: string, from: string, to: str
  * and where git refuses a pathspec.
  */
 export async function pathsBetween(worktree: string, from: string, to: string, pathspecs: readonly string[] = []): Promise<string[]> {
-  return nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", from, to, ...(pathspecs.length === 0 ? [] : ["--", ...pathspecs])], BRANCH_OUTPUT_BYTES));
+  return nulPaths(await git(worktree, ["diff", "--name-only", "-z", from, to, ...(pathspecs.length === 0 ? [] : ["--", ...pathspecs])], BRANCH_OUTPUT_BYTES));
 }
 
 /**
  * The commits of the branch's own after `from` up to `to`, the oldest first,
  * that change a path outside the folder `folder`, from the worktree's top, or
  * any path where `folder` is null: a
- * merge is none of them, and with `outside`, the base's own commit, the
- * commits it holds are left out, as `pathsOfCommits` leaves them out. A
+ * merge is none of them, and with `outside`, the base's own commit or more
+ * than one commit, the commits each holds are left out, as `pathsOfCommits` leaves them out. A
  * commit whose changes lie in the folder alone is none of them, and neither
  * is one that changes no path. With `naming`, only the commits are given that
  * carry a trailer of one of its keys whose value is its `value`, as git reads
  * a trailer (`trailerValues`). It throws
  * git's words where a name names no commit.
  */
-export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string | null, naming: { keys: readonly string[]; value: string } | null = null): Promise<string[]> {
+export async function commitsOutside(worktree: string, from: string, to: string, outside: string | readonly string[] | null, folder: string | null, naming: { keys: readonly string[]; value: string } | null = null): Promise<string[]> {
   const trailers = naming === null ? "" : `%x1f%(trailers:${naming.keys.map((key) => `key=${key},`).join("")}valueonly,separator=%x1f)`;
-  // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its lines would be read as commits. The pathspec of the whole tree leaves out a commit that changes no path, as the one that excludes a folder does.
-  const printed = await git(worktree, ["log", "--no-show-signature", "--full-history", "--no-merges", "--reverse", `--format=%H${trailers}`, `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), "--", folder === null ? ":(top)" : `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
+  // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it. The pathspec of the whole tree leaves out a commit that changes no path, as the one that excludes a folder does.
+  const printed = await git(worktree, ["log", "--full-history", "--no-merges", "--reverse", `--format=%H${trailers}`, `${from}..${to}`, ...[outside ?? []].flat().map((commit) => `^${commit}`), "--", folder === null ? ":(top)" : `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
   const commits = printed.split("\n").filter((line) => line !== "").map((line) => line.split("\x1f"));
   return commits.filter(([, ...values]) => naming === null || values.some((value) => value.trim() === naming.value)).map(([commit = ""]) => commit);
 }
@@ -748,20 +740,22 @@ export async function pathsDroppedSince(worktree: string, from: string, to: stri
  * paths at which those commits conflict, each among the paths too, whether
  * or not the diff's text shows a change there, and none without `forked`.
  * With `at`, paths from the worktree's top, the paths and the text are of
- * those alone. It throws git's words where either names no commit.
+ * those alone. A file that was moved is both of its paths among the paths, and
+ * one entry that names both in the text, whose hunks hold three lines of
+ * context. It throws git's words where either names no commit.
  */
 export async function diffBetween(worktree: string, from: string, to: string, forked: boolean, at: readonly string[] = []): Promise<{ paths: string[]; text: string; conflicts: string[] }> {
   const { range, conflicts: all } = forked ? await sinceFork(worktree, from, to) : { range: [from, to], conflicts: [] };
   const conflicts = at.length === 0 ? all : all.filter((path) => at.includes(path));
   range.push("--", ...at.map((path) => `:(top,literal)${path}`));
-  const [paths, text] = await Promise.all([git(worktree, ["diff", "--name-only", "-z", ...range], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", ...range], BRANCH_OUTPUT_BYTES)]);
+  const [paths, text] = await Promise.all([git(worktree, ["diff", "--name-only", "-z", ...range], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", "-U3", ...range], BRANCH_OUTPUT_BYTES)]);
   return { paths: [...new Set([...nulPaths(paths), ...conflicts])], text, conflicts };
 }
 
 /** The paths `to` changed since the state it last shared with `from` (`sinceFork`), each once, in git's order, a file that was moved as both of its paths; then, of `conflicts`, the paths at which the commits they share conflict, each that git named no change at. It throws git's words where either names no commit, and where the two share no commit, which git refuses with exit code 128; the chain and the chain command reach neither, since a chain's base is refused first where it shares no commit with the head (`chain/standing.ts#whyNoBase`). The reader of an inspection at a head (`inspection-state.ts`) asks no such refusal first, and gives git's words to its caller, which logs them. */
 export async function pathsSinceFork(worktree: string, from: string, to: string): Promise<{ paths: string[]; conflicts: string[] }> {
   const { range, conflicts } = await sinceFork(worktree, from, to);
-  const changed = nulPaths(await git(worktree, ["diff", "--name-only", "--no-renames", "-z", ...range, "--"], BRANCH_OUTPUT_BYTES));
+  const changed = nulPaths(await git(worktree, ["diff", "--name-only", "-z", ...range, "--"], BRANCH_OUTPUT_BYTES));
   return { paths: [...new Set([...changed, ...conflicts])], conflicts };
 }
 
@@ -769,7 +763,8 @@ export async function pathsSinceFork(worktree: string, from: string, to: string)
  * What `to` changed outside `folder`, a folder from the worktree's top,
  * since the state it last shared with `from` (`sinceFork`): each path with
  * the lines it added and removed, as `git diff --numstat` counts them and a
- * binary file as none, and the diff's text of those paths. A path outside
+ * binary file as none, and the diff's text of those paths, whose hunks hold
+ * three lines of context. A path outside
  * the folder at which the commits they share conflict is among them, with no
  * line where the diff shows no change there. It throws git's words where
  * either names no commit.
@@ -777,7 +772,7 @@ export async function pathsSinceFork(worktree: string, from: string, to: string)
 export async function changedOutside(worktree: string, from: string, to: string, folder: string): Promise<{ paths: { path: string; added: number; removed: number }[]; text: string }> {
   const { range, conflicts } = await sinceFork(worktree, from, to);
   const args = ["--no-renames", ...range, "--", ".", `:(exclude)${folder}`];
-  const [counts, text] = await Promise.all([git(worktree, ["diff", "--numstat", "-z", ...args], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", ...args], BRANCH_OUTPUT_BYTES)]);
+  const [counts, text] = await Promise.all([git(worktree, ["diff", "--numstat", "-z", ...args], BRANCH_OUTPUT_BYTES), git(worktree, ["diff", "-U3", ...args], BRANCH_OUTPUT_BYTES)]);
   const paths = counts
     .split("\0")
     .filter((row) => row !== "")

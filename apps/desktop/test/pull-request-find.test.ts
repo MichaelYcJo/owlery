@@ -296,6 +296,21 @@ describe("the look of a repository", () => {
     expect(none.asked.slice(1)).toEqual([`list ${REPO}`, "adopt 1 https://github.com/owner/project/pull/1"]);
   });
 
+  it("asks for the merged pull requests of the branch's own name, by the work item's records, where the clone holds no sign of a push of it and something waits for the work item, archived or not, whose directory Owlery knows; asks nothing for one nothing waits for; and takes no open pull request of that name, beside which it asks for no merged one (#2013, S2, S5, S6, S27)", async () => {
+    const places = Object.fromEntries([1, 2, 3, 5, 6, 7].map((id) => [id, { folder: REPO, directory: `${REPO}/agentory/threads/${String(id)}-work` }]));
+    // 1 is waited for by nothing, 2 to 7 are waited for: 3 is archived, 4 has no known directory, 5 was pushed, 6 has a pruned upstream of another name, and 7 an open pull request of its name.
+    const refs: BranchRefs = { ...pushed(["owlery/5"]), pruned: new Map([["owlery/6", "person-named"]]) };
+    const items = [1, 2, 3, 4, 5, 6, 7].map((id) => held(id, id === 3 ? { archivedAt: 1 } : {}));
+    const { find, asked } = look(items, { places, refs, waited: [2, 3, 4, 5, 6, 7], listed: listing("owlery/7"), own: (ask) => Promise.resolve(ask.branch === "owlery/3" ? MERGED_URL : null) });
+    expect(await find.look()).toBe(true);
+    const by = (id: number, name = `owlery/${String(id)}`) => `${name} by agentory/threads/${String(id)}-work`;
+    expect(asked.slice(1)).toEqual([`list ${REPO}`, `merged ${REPO}`, `own owlery/2 ${by(2)}`, `own owlery/3 ${by(3)}`, "own owlery/5 owlery/5", `own owlery/6 ${by(6, "person-named")}`, `store 3 ${MERGED_URL} true`]);
+    // With nothing waited for, the one with no sign of a push costs no call.
+    const none = look([held(1)], { places });
+    await none.find.look();
+    expect(none.asked).toEqual([`refs ${REPO} owlery/1`]);
+  });
+
   it("gives what tells a branch's own merged work the commit the work item starts from, when it was made, its base and the directory of its records, and answers that it stored one only where it did (#1943)", async () => {
     const asks: LookedBranch[] = [];
     const own = (ask: LookedBranch) => (asks.push(ask), Promise.resolve(MERGED_URL));

@@ -522,7 +522,7 @@ describe("the broad gate of a work item's chain", () => {
       expect(await stood.c.startChain(a.id)).toBe("done");
       await stood.c.chain(a.id, "stopped");
       // The chain's read of the commits after the round is held, which it makes once it has read the head, and the worktree moves before the gate starts. A read of the gate's record would not do: the daemon makes one for its lists too, which can still run when the stopped chain is told, and the worktree would then move before the chain read the head.
-      const held = heldGit(cleanups, stood.made.base, 'case "$*" in "rev-list --reverse --parents "*) true ;; *) false ;; esac');
+      const held = heldGit(cleanups, stood.made.base, 'case "$*" in "rev-list "*" --reverse --parents "*) true ;; *) false ;; esac');
       stood.c.messages.length = 0;
       expect(await stood.c.startChain(a.id)).toBe("done");
       await stood.c.until(() => (held.waiting() ? true : undefined));
