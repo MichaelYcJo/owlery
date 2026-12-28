@@ -166,7 +166,7 @@ describe("a word of the person's before a build's session (#2026)", () => {
     // Every read of the head's routing waits once phase 1's record is committed, and the chain's next turn makes one before it reads the step.
     const work: CrafterWork = (cwd, prompt) => {
       builds(cwd, prompt);
-      if (phaseOf(prompt) === 1) between.held = heldGit(cleanups, base.at ?? "", `[ "$1" = show ] && [ "$3" = "HEAD:${ROUTING}" ] && git log -1 --format=%s | grep -q 'record phase 1 of the build'`);
+      if (phaseOf(prompt) === 1) between.held = heldGit(cleanups, base.at ?? "", `case "$*" in "show "*" HEAD:${ROUTING}") true ;; *) false ;; esac && git log -1 --format=%s | grep -q 'record phase 1 of the build'`);
     };
     const stood = await framed({ [DECISIONS]: REVERSAL.record }, work, { phases: 2 });
     const { a, c, prompts } = stood;
@@ -217,7 +217,7 @@ describe("a word of the person's while another session of the work item works be
     const stood = await framed({ [DECISIONS]: REVERSAL.record }, (cwd, prompt) => (prompt.includes(WORKS) ? ended : builds(cwd, prompt)));
     const { a, c, d, prompts } = stood;
     // The chain runs once its state is stored, and its turn has asked whether a session works before it reads the head's record for the words.
-    const held = heldGit(cleanups, stood.made.base, `[ "$1" = show ] && [ "$3" = "HEAD:${DECISIONS}" ] && ${RUNS(stood.runDir)}`);
+    const held = heldGit(cleanups, stood.made.base, `case "$*" in "show "*" HEAD:${DECISIONS}") true ;; *) false ;; esac && ${RUNS(stood.runDir)}`);
     await duringStart(stood, () => says(c, a.id, REVERSAL));
     await until(() => held.waiting() || undefined, "the read of the head's record, held");
     await c.until(() => (c.workItem(a.id)?.chain?.state === "running" ? true : undefined));
@@ -236,7 +236,7 @@ describe("a word of the person's that still reads as owed after the chain commit
     const stood = await framed({ [DECISIONS]: REVERSAL.record });
     const { a, c } = stood;
     // The read of what is owed is the one that asks git for the record of `HEAD` by that name.
-    heldGit(cleanups, stood.made.base, `[ "$1" = show ] && [ "$3" = "HEAD:${DECISIONS}" ] && exit 128`);
+    heldGit(cleanups, stood.made.base, `case "$*" in "show "*" HEAD:${DECISIONS}") true ;; *) false ;; esac && exit 128`);
     await duringStart(stood, () => says(c, a.id, REVERSAL));
     await roundOne(c, a.id);
     expect(upTo(subjects(a.worktree), "chore: record review round 1")).toEqual([FRAMED, REVERSAL.subject, "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);

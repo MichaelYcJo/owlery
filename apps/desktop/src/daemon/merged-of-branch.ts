@@ -184,7 +184,7 @@ async function recorded(worktree: string, commits: readonly string[], directory:
 async function leftRecords(worktree: string, { commits, mergeCommit }: Pick<ListedMerged, "commits" | "mergeCommit">, directory: string): Promise<boolean> {
   const changes = async (args: readonly string[], asked: readonly string[]): Promise<boolean> => {
     const here = await heldOf(worktree, asked);
-    return here.length > 0 && (await git(worktree, ["log", "--no-walk", "--min-parents=1", ...args, "--no-show-signature", "--format=", "--name-only", ...here, "--", `:(top,literal)${directory}`], BRANCH_OUTPUT_BYTES)).trim() !== "";
+    return here.length > 0 && (await git(worktree, ["log", "--no-walk", "--min-parents=1", ...args, "--format=", "--name-only", ...here, "--", `:(top,literal)${directory}`], BRANCH_OUTPUT_BYTES)).trim() !== "";
   };
   return (mergeCommit !== null && (await changes(["-m", "--first-parent"], [mergeCommit]))) || changes([], commits);
 }

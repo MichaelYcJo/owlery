@@ -79,7 +79,7 @@ function joined(one: Change | null, other: Change): Change {
 /** The paths the worktree changed since `from`, with how each changed: the tracked ones from `git diff`, which counts what is committed, staged and not staged, and each untracked one git does not ignore, a repository of its own as its folder, as added. */
 async function changedPaths(worktree: string, from: string, scope: string[]): Promise<{ path: string; change: Change }[]> {
   const [diff, untracked] = await together([
-    onIndexCopy(worktree, (env) => run(worktree, ["diff", "--raw", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "-z", from, "--", ...scope], env)),
+    onIndexCopy(worktree, (env) => run(worktree, ["diff", "--raw", "-z", from, "--", ...scope], env)),
     run(worktree, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...scope]),
   ]);
   const parts = diff.split("\0");
