@@ -137,15 +137,20 @@ describe("a step marked taken, whose commit the merge waits for (S1 to S3)", () 
   });
 
   it("is no more said to be Owlery's to push once a commit that is no mark lands after it, at once and with no read asked for", async () => {
-    const w = await published(2);
+    const w = await published();
+    // The draft holds the merge, and nothing of the record does, so what the lists say of the marks alone has the pull request read at the next commit.
+    w.gh.set(`draft-${String(w.first.id)}`);
     const c = await w.window();
-    await heldByStep(w, c);
+    await c.until(() => (line(w, c).personHold === "draft" ? true : undefined));
     await take(w, c, 1);
     await c.until(() => (pull(w, c).marksUnsent === true ? true : undefined));
+    // The read the mark had made due has ended, so the commit alone makes the next one due.
+    await readAgain(c, 1);
+    expect(pull(w, c).marksUnsent).toBe(true);
     write(w.first.worktree, join(dirname(w.at.path), "pr.md"), "A report.\n");
     commitAll(w.first.worktree, "docs: a report");
     await c.until(() => (pull(w, c).marksUnsent === undefined ? true : undefined));
-    expect([line(w, c).personHold, w.pushes()]).toEqual(["head", []]);
+    expect([line(w, c).personHold, w.pushes()]).toEqual(["draft", []]);
   });
 });
 
