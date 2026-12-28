@@ -76,6 +76,7 @@ import { findSettlePullRequest } from "./release-settle-github";
 import { SettleJudgments } from "./daemon-release-settle-judgment";
 import type { ReleaseNumberSubject } from "./daemon-release-number";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
+import { closingCommits } from "./closing-commits";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
 import { type HoldMove, heldBack, holds, liftsHold } from "./release-hold";
 import { mayLeaveOut } from "./release-left-out";
@@ -348,7 +349,8 @@ export class ReleaseCloseSubject {
    * H4), or fetches the default branch and opens it with the title and the
    * body of `release-close.ts`, the body listing the pull requests merged
    * into the branch whose merge commit the branch's tip holds and the default
-   * branch's tip does not (`release-close-github.ts#unreleasedOf`), and moves
+   * branch's tip does not (`release-close-github.ts#unreleasedOf`) and naming the commits between the two whose
+   * message closes an issue (`closing-commits.ts#closingCommits`), and moves
    * the release to `closing` with it. It reads the pull requests into the
    * branch before it fetches the branch's tip, so that tip holds the merge of
    * each the list names merged. Where the close is owed, it begins the
@@ -459,7 +461,9 @@ export class ReleaseCloseSubject {
       // The default branch's tip: the body lists the pull requests whose merge commit the release branch's tip holds and that tip does not (#1672's H4).
       const base = await fetchTip(git, release.remote, release.defaultBranch);
       const own = await unreleasedOf(git, { base, tip }, pulls.merged);
-      found = await openReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, title: pullRequestTitle(release.version), body: pullRequestBody(release, pulls.repository ?? "", own, numberParagraph(release)) });
+      const repository = pulls.repository ?? "";
+      const closing = await closingCommits(git, { from: base, to: tip, repository });
+      found = await openReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, title: pullRequestTitle(release.version), body: pullRequestBody(release, repository, own, numberParagraph(release), closing) });
     }
     this.keep(release.id, { pullRequest: { number: found.number, url: found.url }, says: null }, "closing");
     return this.uses.releases.release(release.id) ?? null;

@@ -71,8 +71,8 @@ export class PullRequestStage {
    * none and the links after the back's, taking the links out where the
    * work item's `screenshots/` holds no file, and sends the body with `gh pr
    * edit`; where it keeps none, it opens one with `gh pr create`, ready, with
-   * the work item's title, its base and the body `github.ts#pullRequestBody`
-   * composes. Before it sends either body, it counts the body's links
+   * the title `github.ts#pullRequestTitle` makes of the work item's, its base
+   * and the body `github.ts#pullRequestBody` composes. Before it sends either body, it counts the body's links
    * (`shot-links.ts#refuseUnlinked`), and right before it opens one it reads
    * the pull request the work item stores again, where it stores one, and,
    * whether or not it stores one, lists the merged ones of the branch's name,
