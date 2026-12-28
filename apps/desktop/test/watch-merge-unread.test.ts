@@ -180,6 +180,32 @@ it.each(RECORDS)("makes the hour of a merge the person ended the hold of, %s, wh
   await until(() => (w.stored(w.first.id).personHold === undefined ? true : undefined), "the hour gone at the read that came through");
 });
 
+it("follows a branch renamed while the reads fail and no window is connected, so a head brought to GitHub's ends its hold, and a commit of code after the rename leaves the hour with no hold the line waits on (S21, #1937)", HOUR, async () => {
+  const w = await reading("running-1", "running-2");
+  await w.c.until(() => ([w.first, w.second].every(({ id }) => w.c.workItem(id)?.pullRequest?.held?.startsWith("A check on") === true) ? true : undefined));
+  // The commit of a new name is refused, so each branch stays where the case leaves it.
+  const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
+  const code = (worktree: string): string => (write(worktree, "feature.txt", "Hello again.\n"), commitAll(worktree, "feat: greet again"), git(worktree, "rev-parse", "HEAD").trim());
+  // GitHub stands at a commit the branch does not hold, as one pushed from elsewhere.
+  const pushed = code(w.first.worktree);
+  git(w.first.worktree, "reset", "--quiet", "--hard", "HEAD~1");
+  w.gh.set("head-1", pushed);
+  await until(() => (w.stored(w.first.id).personHold === "head" ? true : undefined), "the hold on the head");
+  for (const flag of ["view-fails-1", "view-fails-2"]) w.gh.set(flag);
+  await w.reads(2);
+  await w.leaves();
+  code(w.second.worktree);
+  mkdirSync(dirname(hook), { recursive: true });
+  standIn(hook, "exit 1");
+  git(w.second.worktree, "branch", "-m", "second-by-hand");
+  git(w.first.worktree, "reset", "--quiet", "--hard", pushed);
+  git(w.first.worktree, "branch", "-m", "first-by-hand");
+  for (const { id } of [w.first, w.second]) {
+    const { personHold, heldForPerson } = await until(() => (w.stored(id).held?.startsWith(SAYS) === true ? w.stored(id) : undefined), `the hour of work item ${String(id)}`, { ms: READS_FAILED * STATE_MS });
+    expect([personHold, heldForPerson]).toEqual([undefined, true]);
+  }
+});
+
 it("lets a request for changes go that its author took back by an approval while another read of the merge fails for good, and makes the hour in its place (S4, S21)", HOUR, async () => {
   const w = await reading("running-1", "running-2");
   w.gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));

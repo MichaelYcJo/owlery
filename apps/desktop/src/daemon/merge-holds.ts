@@ -15,7 +15,6 @@ import { heldBefore } from "../shared/merge-left";
 import type { Chain, Inspection } from "../shared/protocol-chain";
 import type { PersonHold, PullRequest } from "../shared/protocol-github";
 import { type HeadRecord, headRecord } from "./branch-record";
-import { branchHead } from "./branch-since-base";
 import { UNNAMED_BASE_SAYS } from "./chain/pull-request";
 import { type UnreadCounts, recordHoldOf } from "./chain/says";
 import { commitNamed } from "./commit-reads";
@@ -79,14 +78,13 @@ export async function endedHere({ personHold, head, held }: Pick<PullRequest, "p
   return personHold !== undefined && (await ended().catch(() => false)) ? [personHold] : [];
 }
 
-/** What `endedHere` asks of a work item: its record holds the merge where the commit given holds no one directory of it, or a routing that names another party for the merge, and otherwise where `counted`, which counts the record as the merge does, leaves the person something. */
-export function hereReads({ repository, item }: { repository: Pick<Held["repository"], "folder">; item: Pick<Held["item"], "worktree" | "branch" | "baseBranch"> }, counted: (recorded: HeadRecord) => UnreadCounts): HereReads {
-  const asked = { repo: repository.folder, branch: item.branch ?? "" };
+/** What `endedHere` asks of a work item: its record holds the merge where the commit given holds no one directory of it, or a routing that names another party for the merge, and otherwise where `counted`, which counts the record as the merge does, leaves the person something. `head` follows a rename of the branch first (`daemon-branch-follow.ts#BranchFollowSubject.headOf`), so the item is asked for its branch only after it. */
+export function hereReads({ repository, item }: { repository: Pick<Held["repository"], "folder">; item: Pick<Held["item"], "worktree" | "branch" | "baseBranch"> }, head: HereReads["head"], counted: (recorded: HeadRecord) => UnreadCounts): HereReads {
   return {
     folder: () => existsSync(item.worktree),
-    head: () => branchHead(asked.repo, asked.branch),
+    head,
     record: async (at) => {
-      const recorded = await headRecord(asked, at);
+      const recorded = await headRecord({ repo: repository.folder, branch: item.branch ?? "" }, at);
       return recorded === null || routeRows(recorded.routing ?? "")?.merge !== "Owlery" || recordHoldOf(counted(recorded))?.personHold !== undefined;
     },
     named: () => pushTarget(item.worktree, item.baseBranch),

@@ -75,8 +75,8 @@ describe("the pull request as the lists carry it while its merge waits (S6, S7)"
 });
 
 describe("the sentences of a branch, records and a routing that are not where Owlery reads them (S8)", () => {
-  it("names the branch the clone does not hold, and gives both what the person can do", () => {
-    expect(branchGoneSays("owlery/login")).toBe("The clone holds no branch owlery/login, where Owlery reads the work it merges, so it does not merge the pull request. Where the branch has another name now, give it this one back and Owlery judges the merge again. Otherwise merging the pull request on GitHub is left to you.");
+  it("names the branch the clone does not hold, says whose the merge is meanwhile, and leaves the way back to the work item's own sentence", () => {
+    expect(branchGoneSays("owlery/login")).toBe("The clone holds no branch owlery/login, where Owlery reads the work it merges, so it does not merge the pull request. Owlery judges the merge again once the work item has its branch again, and until then merging the pull request on GitHub is left to you.");
     expect(branchGoneSays(null)).toContain("The clone holds no branch of the work item, ");
   });
 

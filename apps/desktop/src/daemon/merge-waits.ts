@@ -30,15 +30,15 @@ export function askedNoneSays(why: MergeWait | "busy" | "moved"): string {
   return since === null ? `Owlery asked for no merge at its last read of the pull request, since nothing starts in the work item: ${(why as { nothingStarts: string }).nothingStarts.replace(/\.+$/u, "")}. It judges the merge again at each read.` : `Owlery asked for no merge at its last read of the pull request, since ${since}. It judges the merge again at its next read.`;
 }
 
-/** Why Owlery does not merge a pull request the person gave it the merge of where the clone holds no branch of the work item's name, and what the person can do. */
+/** Why Owlery does not merge a pull request the person gave it the merge of where the clone holds no branch of the work item's name, and whose the merge is meanwhile. How the work item has its branch again is the sentence of the work item itself (`renamed-branch.ts#branchGoneSays`), which knows what git's log tells of it. */
 export function branchGoneSays(branch: string | null): string {
-  return `The clone holds no branch ${branch ?? "of the work item"}, where Owlery reads the work it merges, so it does not merge the pull request. Where the branch has another name now, give it this one back and Owlery judges the merge again. Otherwise merging the pull request on GitHub is left to you.`;
+  return `The clone holds no branch ${branch ?? "of the work item"}, where Owlery reads the work it merges, so it does not merge the pull request. Owlery judges the merge again once the work item has its branch again, and until then merging the pull request on GitHub is left to you.`;
 }
 
 /** Why Owlery does not merge a pull request the person gave it the merge of where the branch's last commit holds no directory whose `routing.md` names the branch, or more than one, `naming` being the ones it holds, and what ends that. */
 export function headUnplacedSays(branch: string, naming: readonly string[]): string {
   if (naming.length > 0) return `The branch's last commit holds ${String(naming.length)} directories that name the branch ${branch} in their routing.md, ${naming.join(", ")}, so Owlery cannot tell which holds this work item's records and does not merge the pull request. Take the branch out of the routing.md of the others in a commit on the branch, and Owlery judges the merge again.`;
-  return `The branch's last commit holds no directory of the work item's records, since no routing.md under ${THREADS} names the branch ${branch} there, so Owlery reads neither its route nor its inspection and does not merge the pull request. Bring the directory back in a commit on the branch, and Owlery judges the merge again.`;
+  return `The branch's last commit holds no directory of the work item's records, since no routing.md under ${THREADS} names the branch ${branch} there, so Owlery reads neither its route nor its inspection and does not merge the pull request. Bring the directory back, or the name of the branch into its routing.md, in a commit on the branch, and Owlery judges the merge again.`;
 }
 
 /** Why Owlery does not merge a pull request the person gave it the merge of where the routing at the branch's last commit gives that merge to another party, `rows` being its rows, or null where they do not read, and what ends that. */

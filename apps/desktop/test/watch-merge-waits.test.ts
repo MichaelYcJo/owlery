@@ -3,7 +3,7 @@
 // does not merge it, on a daemon over a real clone and worktree (*Scope* item
 // 2 of #2016, #996; S6 to S9): while the work item's chain runs, while the
 // person's change of the route waits for its commit or that commit was
-// refused, where the branch was renamed or its records were moved with git
+// refused, where the branch is gone or its records were moved with git
 // itself, and where git failed or the worktree was busy as the merge was
 // judged. The stand-in for `gh` is `watch-merge-cases.ts`'s, so nothing
 // reaches GitHub. The sentences and what holds first, from values alone, stand
@@ -23,6 +23,7 @@ import { roles } from "./chain-roles";
 import { client } from "./chain-run";
 import { commitAll, head, write } from "./chain-work-item";
 import { onOwlChain } from "./daemon-route-commit-cases";
+import { PROOFER } from "./daemon-run";
 import { noticeStandIn } from "./notice-stand-in";
 import { branchOf, git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -180,20 +181,50 @@ describe("the wait for the route's commit (S7)", () => {
 });
 
 describe("a branch or records that are not where Owlery reads them (S8)", () => {
-  it("names the branch that was renamed with git, as the person's to end, and judges the merge again once it has its name back", async () => {
-    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")));
+  it("names the branch that is gone, as the person's to end once no session works, which can still bring it back, and judges the merge again once the branch stands", async () => {
+    let release = (): void => undefined;
+    const work = new Promise<void>((resolve) => (release = resolve));
+    cleanups.push(() => release());
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { roleAdapter: roles({}, { work: () => work }) });
     const branch = branchOf(w.first);
     await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
-    git(w.made.repo, "branch", "--move", branch, "renamed-by-hand");
+    await w.d.startRoleSession(w.first.id, "Quick?", PROOFER);
+    git(w.first.worktree, "switch", "--quiet", "-c", "beside");
+    git(w.made.repo, "branch", "--quiet", "-D", branch);
     w.gh.unset("running-1");
     await readAgain(w, 1);
     await says(w, branchGoneSays(branch));
-    expect(line(w)).toMatchObject({ personHold: "branch", heldForPerson: true, why: "merge" });
-    noMerge(w);
-    git(w.made.repo, "branch", "--move", "renamed-by-hand", branch);
+    expect(line(w)).toMatchObject({ personHold: undefined, heldForPerson: undefined });
+    release();
+    await w.c.until(() => (w.c.messages.some((m) => m.type === "headless" && m.headless.state !== "working") ? true : undefined));
     await readAgain(w, 2);
+    await w.c.until(() => (shown(w).personHold === "branch" ? true : undefined));
+    expect(line(w)).toMatchObject({ held: branchGoneSays(branch), heldForPerson: true, why: "merge" });
+    noMerge(w);
+    git(w.first.worktree, "switch", "--quiet", "-c", branch);
+    await readAgain(w, 3);
     await w.c.until(() => (shown(w).state === "merged" ? true : undefined));
     expect(shown(w).held).toBeUndefined();
+  });
+
+  it("follows a branch renamed with git, and calls the person to its records only once the commit of the new name was refused (#1937)", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 60_000 });
+    await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
+    const [waits, hook] = [join(w.made.base, "hook-waits"), resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim())];
+    const lets = (): void => rmSync(waits, { force: true });
+    writeFileSync(waits, "");
+    cleanups.push(lets);
+    mkdirSync(dirname(hook), { recursive: true });
+    standIn(hook, `while [ -e '${waits}' ]; do sleep 0.02; done; exit 1`);
+    git(w.first.worktree, "branch", "-m", "renamed-by-hand");
+    await readAgain(w, 1);
+    await says(w, "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.");
+    expect(line(w)).toMatchObject({ personHold: undefined, heldForPerson: undefined });
+    lets();
+    await w.c.until(() => (w.c.workItem(w.first.id)?.wordOwed?.waits === "retry" ? true : undefined));
+    await readAgain(w, 2);
+    await says(w, headUnplacedSays("renamed-by-hand", []));
+    noMerge(w);
   });
 
   // The branch holds commits of its own whose trailers name the work item, and with no directory that says which work item it is the line reads them as another's, so its state is not asked of here.

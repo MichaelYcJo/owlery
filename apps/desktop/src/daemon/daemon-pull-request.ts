@@ -147,7 +147,7 @@ export interface PullRequestUses {
   isClosed: () => boolean;
   /** The acts of other subjects the pull request calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "whatRuns">;
-  word: Pick<WordSubject, "recordText" | "inFreeWorktree">;
+  word: Pick<WordSubject, "recordText" | "inFreeWorktree" | "nameWaits">;
   /** Tells what a stage left that the daemon's end cut or whose commit still waits, before a merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
   cutFiles: Pick<CutStageFilesSubject, "beforeMerge">;
   repositories: Pick<RepositoriesSubject, "personMergesOf">;
@@ -488,7 +488,7 @@ export class PullRequestSubject {
     const now = Date.now();
     const counted = this.readFailures.failed(item.id, now, this.options.prRestPollMs ?? PR_REST_POLL_MS);
     const since = stood ?? counted;
-    const past = came.past === "all" ? came.past : [...came.past, ...(await endedHere(before, hereReads(held, (recorded) => this.mergeStands(item, read.base ?? "", recorded).unread)))];
+    const past = came.past === "all" ? came.past : [...came.past, ...(await endedHere(before, hereReads(held, () => this.headOf(held), (recorded) => this.mergeStands(item, read.base ?? "", recorded).unread)))];
     return withFailedRead(before, read, { ...came, past }, since === null ? null : { since, now, cleared: stood !== undefined || (await this.clearedNow(held, before)) });
   }
 
@@ -500,8 +500,9 @@ export class PullRequestSubject {
    * whether GitHub's head is the one Owlery last sent with the body, which
    * carried a cleared one.
    */
-  private async clearedNow({ repository, item }: Held, before: PullRequest): Promise<boolean> {
-    const at = item.branch === null ? null : await branchHead(repository.folder, item.branch);
+  private async clearedNow(held: Held, before: PullRequest): Promise<boolean> {
+    const { item } = held;
+    const at = await this.headOf(held);
     const reading = this.branches.get(item.id);
     const inspection = reading !== undefined && (at === null || reading.head === at) ? reading.inspection : at === null ? null : await this.inspectionOf(item, at);
     return inspection === null ? before.head === before.pushed && (at === null || at === before.pushed) : inspection.state === "cleared";
@@ -629,7 +630,8 @@ export class PullRequestSubject {
    * then says. Where the head holds no one directory of the work item it holds
    * no inspection either, and `mergeOwed` says that, or what comes before it,
    * but where Owlery sent that pull request by a hotfix press alone, with no
-   * inspection cleared (`merge-holds.ts#sentUncleared`).
+   * inspection cleared (`merge-holds.ts#sentUncleared`), or its routing
+   * waits for Owlery's own commit of the branch's new name.
    * A check GitHub does not list waits for the person only once it has stayed
    * unlisted (`UnlistedChecks`).
    * Where the routing at the head gives the merge to another party than the
@@ -689,7 +691,7 @@ export class PullRequestSubject {
         if (!chosen) return judgedAs(read);
         if (!(await branchGone(repository.folder, item.branch))) throw new Error(`git gave no commit for the branch ${item.branch}`);
         // A name the store took on while git answered is another branch's, which the next read asks for.
-        return this.store.workItem(item.id)?.item.branch === item.branch ? judgedAs(withHold(read, { why: branchGoneSays(item.branch), personHold: "branch", heldForPerson: true })) : askedNone(read, askedNoneSays("moved"));
+        return this.store.workItem(item.id)?.item.branch === item.branch ? judgedAs(withHold(read, { why: branchGoneSays(item.branch), ...(standsStill(this.workItems.whatRuns(item), item.chain) ? { personHold: "branch", heldForPerson: true } : {}) })) : askedNone(read, askedNoneSays("moved"));
       }
       const asked = { repo: repository.folder, branch: item.branch };
       recorded = await headRecord(asked, head);
@@ -706,8 +708,8 @@ export class PullRequestSubject {
         const cleared = (await this.inspectionRead(item, head, place))?.state === "cleared";
         return judgedAs(withHold(read, { why: routedElsewhereSays(rows), ...(cleared ? { personHold: "record" as const } : { heldForPerson: true as const }) }));
       }
-      // A head that no cleared inspection was sent from has lost no records of one, so the merge waits for an inspection there and not for its records.
-      const unplaced = recorded === null && !(await sentUncleared({ repository, item }, item.branch, read, (commit, at) => this.inspectionRead(item, commit, at))) ? { unplaced: headUnplacedSays(item.branch, await directoriesAtHead(asked, head)) } : {};
+      // A head that no cleared inspection was sent from has lost no records of one, so the merge waits for an inspection there and not for its records, and so does one whose branch's new name Owlery itself commits.
+      const unplaced = recorded === null && !(await this.word.nameWaits({ repository, item })) && !(await sentUncleared({ repository, item }, item.branch, read, (commit, at) => this.inspectionRead(item, commit, at))) ? { unplaced: headUnplacedSays(item.branch, await directoriesAtHead(asked, head)) } : {};
       let factsUnread: string | undefined;
       const [inspection, facts, target] = await Promise.all([this.inspectionRead(item, head, place), repositoryFacts(cli).catch((error: unknown) => ((factsUnread = failedLine(error)), null)), chosen ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => ({ chosenBase: base }), unnamedBase) : { chosenBase: null }]);
       // Git throws at a commit the clone does not hold, which is one made elsewhere.

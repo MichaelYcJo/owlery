@@ -563,6 +563,12 @@ export class WordSubject {
     return this.names.get(workItemId)?.owed === true;
   }
 
+  /** Whether the `routing.md` HEAD holds names another branch than the work item's, as after a rename, and Owlery makes the commit of the name itself: no try of it was refused. */
+  async nameWaits(held: Held): Promise<boolean> {
+    await this.readOwed(held, false);
+    return this.owesName(held.item.id) && this.wordTries.get(held.item.id) === undefined;
+  }
+
   /** Whether the work item owes a commit: of a word of the person's, or of its branch's new name. */
   private owes(workItemId: number): boolean {
     return this.owesWord(workItemId) || this.owesName(workItemId);
