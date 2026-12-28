@@ -45,9 +45,9 @@ export interface NoticesUses {
   run: typeof runNotifier;
   /** Writes one line to the daemon's log. */
   log: (line: string) => void;
-  /** The hold of its merge each work item of the store was last told of, by its id, as the daemon before this one left it (`repositories.ts#StoredWorkItem.mergeTold`). */
+  /** The last hold found of the merge of each work item of the store, by its id, as the daemon before this one left it (`repositories.ts#StoredWorkItem.mergeTold`). */
   mergesTold: () => Iterable<readonly [number, string]>;
-  /** Keeps in the store the hold of its merge a work item was told of (`repositories.ts#RepositoryStore.toldMerge`). */
+  /** Keeps in the store the last hold found of a work item's merge (`repositories.ts#RepositoryStore.toldMerge`). */
   keepTold: (workItemId: number, hold: string) => void;
 }
 
@@ -137,7 +137,7 @@ export class NoticesSubject {
     this.timer ??= setTimeout(() => this.handOn(), Math.max(this.options.noticeGatherMs ?? GATHER_MS, this.nextAt - performance.now()));
   }
 
-  /** Keeps in the store which holds of merges were told. The lists go to the clients whether or not that is written, so a write the disk refuses is said on one line of the log, and the store's next write holds what was told. */
+  /** Keeps in the store the last hold found of each merge, before anything is told of it (`repositories.ts#StoredWorkItem.mergeTold`). The lists go to the clients whether or not that is written, so a write the disk refuses is said on one line of the log, and the store's next write holds it. */
   private keepTold(): void {
     try {
       for (const [id, hold] of this.mergesLeftTold) this.uses.keepTold(id, hold);
