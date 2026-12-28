@@ -25,7 +25,7 @@ import { onOwlChain } from "./daemon-route-commit-cases";
 import { type World, committed } from "./heavy-merge-cases";
 import { branchOf, git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { pause, until } from "./waits";
+import { until } from "./waits";
 import { BASE, checkRun, failingGit, urlOf } from "./watch-merge-cases";
 
 type Window = Awaited<ReturnType<World["window"]>>;
@@ -196,9 +196,14 @@ describe("the read a mark has due (S2)", () => {
     w.gh.set("found", JSON.stringify([{ number: w.first.id, url: urlOf(w.first.id), headRefName: w.branch, isCrossRepository: false }]));
     // The look's list waits until the window is ready, whose hello has each read under way followed by another at once.
     w.gh.set("list-held");
+    const sent = vi.spyOn(WatchWaits.prototype, "sent");
     const c = await w.window({ prPollMs: 200 });
     w.gh.set("list-released");
     await c.until(() => (c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    // The look tells what keeps the daemon of its send, as the read does (#2049).
+    const told = [...sent.mock.calls];
+    sent.mockRestore();
+    expect(told).toEqual([[w.first.id]]);
     expect(w.pushes()).toEqual([`${w.at.start} ${mark}`]);
   });
 });
@@ -246,9 +251,9 @@ describe("a branch that marks alone do not part from the pull request (S5)", () 
   });
 });
 
-/** What the hold said, in the lists of the window, in their order, each run of one once. */
+/** What the hold said, in the lists of the window, its first ones (`ready`) among them, in their order, each run of one once. */
 const said = (w: Published, c: Window): { held: string; personHold: string | undefined }[] => {
-  const holds = c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter(({ id }) => id === w.first.id) : [])).flatMap(({ pullRequest }) => (pullRequest?.held?.startsWith("Owlery could not send") === true ? [{ held: pullRequest.held, personHold: pullRequest.personHold }] : []));
+  const holds = c.messages.flatMap((m) => (m.type === "inbox" || m.type === "ready" ? m.workItems.filter(({ id }) => id === w.first.id) : [])).flatMap(({ pullRequest }) => (pullRequest?.held?.startsWith("Owlery could not send") === true ? [{ held: pullRequest.held, personHold: pullRequest.personHold }] : []));
   return holds.filter((each, index) => JSON.stringify(each) !== JSON.stringify(holds[index - 1]));
 };
 
@@ -256,7 +261,10 @@ describe("a send that fails (S7, H2)", () => {
   it("calls nobody at the first failure, is the person's from the second at the same commit, through a daemon that starts again, and ends with the send that goes", async () => {
     const w = await published();
     const refuses = join(w.bare, "hooks", "pre-receive");
-    standIn(refuses, "echo 'the remote is read-only' >&2; exit 1");
+    const tried = join(w.bare, "tried");
+    standIn(refuses, `echo refused >> '${tried}'; echo 'the remote is read-only' >&2; exit 1`);
+    /** How many pushes the remote refused. */
+    const tries = (): number => readFileSync(tried, "utf8").split("\n").length - 1;
     const mark = w.marks(1);
     const opening = `Owlery could not send the branch's commit ${mark.slice(0, 7)}, which marks steps taken, to the pull request: `;
     const c = await w.window(OFTEN);
@@ -270,9 +278,10 @@ describe("a send that fails (S7, H2)", () => {
     expect([w.pushes(), w.merges()]).toEqual([[], []]);
     await w.d.close();
     const again = await w.window(OFTEN);
-    // The next daemon's first try fails as well, and the hold stays the person's.
+    // The next daemon's first try fails as well, and the hold stays the person's: its third try comes once the lists of the first two could be sent.
+    const from = tries();
     await again.until(() => (line(w, again).personHold === "head" ? true : undefined));
-    await pause(2_000, "each try fails, so nothing but time shows that the hold stays the person's");
+    await until(() => (tries() >= from + 3 ? true : undefined), "three more tries");
     expect(said(w, again).map(({ personHold }) => personHold)).toEqual(["head"]);
     rmSync(refuses);
     await merged(w, again);
