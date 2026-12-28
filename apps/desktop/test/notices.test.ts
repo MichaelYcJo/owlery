@@ -7,6 +7,7 @@
 // `view-line-state.test.ts`, `view-questions.test.ts`,
 // `view-inspection.test.ts`, `inspection-apart.test.ts` and `merge-left.test.ts`.
 import { describe, expect, it } from "vitest";
+import { lineState } from "../src/shared/line-state";
 import { type Compared, keptLists, type NoticeLists, noticesBetween, opensText, readOpens } from "../src/shared/notices";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { Question } from "../src/shared/protocol-decisions";
@@ -154,6 +155,21 @@ describe("a merge and a stop of the chain (#2074, S9)", () => {
   it("tells Finished once where a start crossed the read of the merge, so the chain began to run on work already read merged", () => {
     const crossed: Chain = { ...CHAIN, since: 25 };
     expect(bodies({ pullRequest: PULL_REQUEST }, { pullRequest: MERGED }, { chain: crossed, pullRequest: MERGED }, { chain: STOPPED, pullRequest: MERGED })).toEqual([FINISHED, [], []]);
+  });
+
+  it("tells one Finished, of the pane, once the agent a finished session left has ended on work whose merge was read beside it, and nothing at the merge or where the pane's end cut that agent (#2076)", () => {
+    // The daemon sends each line's state with its lists, so the pane's row of the lists before is known once the agent has ended.
+    const at = (chain: Chain, pullRequest: PullRequest, ...pane: Parameters<typeof session>): NoticeLists => {
+      const [workItem, sessions] = [of(1, { chain, pullRequest }), [session(...pane)]];
+      return lists({ workItems: [{ ...workItem, state: lineState(workItem, [workItem], sessions, KINDS) }], sessions });
+    };
+    const beside = { state: "finished", stateSince: 15, agentWorks: true } as const;
+    for (const chain of [CHAIN, STOPPED]) {
+      const states = [at(chain, PASSED, 3, beside), at(chain, MERGED, 3, beside), at(STOPPED, MERGED, 3, beside)];
+      const next = (now: NoticeLists) => [...states, now].slice(1).map((after, place) => told(keptLists(states[place] as NoticeLists), after));
+      expect(next(at(STOPPED, MERGED, 3, { state: "finished", stateSince: 15 }))).toEqual([[], [], [{ title: "Work item 1", body: "Finished", opens: "work-item/1/pane/3" }]]);
+      expect(next(at(STOPPED, MERGED, 3, { state: "finished", stateSince: 15, alive: false }))).toEqual([[], [], []]);
+    }
   });
 
   it("tells of neither for a muted work item, one whose view is in front and one that is archived, and tells of a stop whose pull request is open or closed as before", () => {

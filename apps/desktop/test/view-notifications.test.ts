@@ -3,52 +3,83 @@ import { describe, expect, it } from "vitest";
 import { OFFER_SAYS, lapseNotifications, notificationFor, publishNotifications, pullRequestNotifications } from "../src/shared/notices";
 import type { PublishedDraft, PullRequest } from "../src/shared/protocol-github";
 import type { Repository } from "../src/shared/protocol-repository";
+import type { AgentState, SessionInfo } from "../src/shared/protocol-sessions";
 import type { CameBack, WorkItem } from "../src/shared/protocol-work-item";
 import { noticeOpens, notificationOpens } from "../src/renderer/view/notice-opens";
 import { KINDS, LOGIN, PROJECT, SEARCH, session } from "./view-fixtures";
 
+/** The session of the cases, as the lists before held it in the state given. */
+const was = (state: AgentState | null) => session(3, { state });
+
 describe("notificationFor", () => {
   it("names the work item and says it waits, when a session's state becomes waiting", () => {
-    expect(notificationFor("working", session(3, { state: "waiting" }), false, [LOGIN], KINDS)).toEqual({ title: "Fix the login bug", body: "Needs you" });
+    expect(notificationFor(was("working"), session(3, { state: "waiting" }), false, [LOGIN], KINDS)).toEqual({ title: "Fix the login bug", body: "Needs you" });
   });
 
   it("says a session finished, when its state becomes finished", () => {
-    expect(notificationFor("working", session(3, { state: "finished" }), false, [LOGIN], KINDS)).toEqual({ title: "Fix the login bug", body: "Finished" });
+    expect(notificationFor(was("working"), session(3, { state: "finished" }), false, [LOGIN], KINDS)).toEqual({ title: "Fix the login bug", body: "Finished" });
   });
 
   it("is titled with the tab's label for a pane without a work item", () => {
-    expect(notificationFor(null, session(3, { workItemId: null, state: "waiting" }), false, [LOGIN], KINDS)).toEqual({ title: "Claude Code", body: "Needs you" });
+    expect(notificationFor(undefined, session(3, { workItemId: null, state: "waiting" }), false, [LOGIN], KINDS)).toEqual({ title: "Claude Code", body: "Needs you" });
   });
 
   it("shows nothing when the state becomes working or none", () => {
-    expect(notificationFor("waiting", session(3, { state: "working" }), false, [LOGIN], KINDS)).toBeNull();
-    expect(notificationFor("finished", session(3, { state: null }), false, [LOGIN], KINDS)).toBeNull();
+    expect(notificationFor(was("waiting"), session(3, { state: "working" }), false, [LOGIN], KINDS)).toBeNull();
+    expect(notificationFor(was("finished"), session(3, { state: null }), false, [LOGIN], KINDS)).toBeNull();
   });
 
   it("shows nothing for a session of a muted work item, and the notification for the same session where the work item is not muted", () => {
     const waits = session(3, { state: "waiting" });
-    expect(notificationFor("working", waits, false, [{ ...LOGIN, muted: true }], KINDS)).toBeNull();
-    expect(notificationFor("working", session(3, { state: "finished" }), false, [{ ...LOGIN, muted: true }], KINDS)).toBeNull();
-    expect(notificationFor("working", waits, false, [LOGIN], KINDS)).toEqual({ title: "Fix the login bug", body: "Needs you" });
+    expect(notificationFor(was("working"), waits, false, [{ ...LOGIN, muted: true }], KINDS)).toBeNull();
+    expect(notificationFor(was("working"), session(3, { state: "finished" }), false, [{ ...LOGIN, muted: true }], KINDS)).toBeNull();
+    expect(notificationFor(was("working"), waits, false, [LOGIN], KINDS)).toEqual({ title: "Fix the login bug", body: "Needs you" });
     // Another work item's mute says nothing of this session.
-    expect(notificationFor("working", waits, false, [LOGIN, { ...SEARCH, muted: true }], KINDS)).toEqual({ title: "Fix the login bug", body: "Needs you" });
+    expect(notificationFor(was("working"), waits, false, [LOGIN, { ...SEARCH, muted: true }], KINDS)).toEqual({ title: "Fix the login bug", body: "Needs you" });
   });
 
   it("shows nothing for a session of an archived work item, which the list of work items does not hold, and the notification for a session of another", () => {
     const shelved: WorkItem = { ...LOGIN, archivedAt: 50 };
-    expect(notificationFor("working", session(3, { state: "finished" }), false, [SEARCH], KINDS, [shelved])).toBeNull();
-    expect(notificationFor("working", session(3, { state: "waiting" }), false, [SEARCH], KINDS, [shelved])).toBeNull();
-    expect(notificationFor("working", session(3, { workItemId: 2, state: "finished" }), false, [SEARCH], KINDS, [shelved])).toEqual({ title: "Speed up search", body: "Finished" });
-    expect(notificationFor(null, session(3, { workItemId: null, state: "waiting" }), false, [SEARCH], KINDS, [shelved])).toEqual({ title: "Claude Code", body: "Needs you" });
+    expect(notificationFor(was("working"), session(3, { state: "finished" }), false, [SEARCH], KINDS, [shelved])).toBeNull();
+    expect(notificationFor(was("working"), session(3, { state: "waiting" }), false, [SEARCH], KINDS, [shelved])).toBeNull();
+    expect(notificationFor(was("working"), session(3, { workItemId: 2, state: "finished" }), false, [SEARCH], KINDS, [shelved])).toEqual({ title: "Speed up search", body: "Finished" });
+    expect(notificationFor(undefined, session(3, { workItemId: null, state: "waiting" }), false, [SEARCH], KINDS, [shelved])).toEqual({ title: "Claude Code", body: "Needs you" });
   });
 
   it("shows nothing for a state the session was already in", () => {
-    expect(notificationFor("waiting", session(3, { state: "waiting" }), false, [LOGIN], KINDS)).toBeNull();
-    expect(notificationFor("finished", session(3, { state: "finished" }), false, [LOGIN], KINDS)).toBeNull();
+    expect(notificationFor(was("waiting"), session(3, { state: "waiting" }), false, [LOGIN], KINDS)).toBeNull();
+    expect(notificationFor(was("finished"), session(3, { state: "finished" }), false, [LOGIN], KINDS)).toBeNull();
+  });
+
+  it("says nothing at the end of a turn beside an agent the session started, and that it finished once, when that agent has ended too (#2076, S3)", () => {
+    const beside = session(3, { state: "finished", agentWorks: true });
+    const done = session(3, { state: "finished" });
+    const told = (...lists: SessionInfo[]) => lists.slice(1).map((now, index) => notificationFor(lists[index], now, false, [LOGIN], KINDS)?.body ?? null);
+    expect(told(session(3, { state: "working", agentWorks: true }), beside, done, done)).toEqual([null, "Finished", null]);
+    // The agent ends in a turn the session began by itself, whose end then tells it.
+    expect(told(beside, session(3, { state: "working", agentWorks: true }), session(3, { state: "working" }), done)).toEqual([null, null, "Finished"]);
+    // A wait is told beside an agent as without one, and once.
+    expect(told(beside, session(3, { state: "waiting", agentWorks: true }), session(3, { state: "waiting" }))).toEqual(["Needs you", null]);
+  });
+
+  it("says a wait again where what the pane waits for began later, as what an agent asks beside a turn the person interrupted does, and not where the earlier wait shows again or the pane's process ends (#2076, S7)", () => {
+    const cut = session(3, { state: "waiting", stateSince: 100, agentWorks: true });
+    const asked = session(3, { state: "waiting", stateSince: 200, stateTool: "Bash", agentWorks: true });
+    const told = (before: SessionInfo, now: SessionInfo) => notificationFor(before, now, false, [LOGIN], KINDS)?.body ?? null;
+    expect([told(cut, asked), told(asked, asked), told(asked, cut)]).toEqual(["Needs you", null, null]);
+    expect(told(cut, { ...asked, alive: false })).toBeNull();
+    // A finish is told once, whenever the lists say it began.
+    expect(told(session(3, { state: "finished", stateSince: 100 }), session(3, { state: "finished", stateSince: 200 }))).toBeNull();
+  });
+
+  it("says no finish of a pane whose process ended beside an agent at work, which that end cut, and one of a turn whose end came with the process's (#2076, S3)", () => {
+    const ended = session(3, { alive: false, state: "finished" });
+    expect(notificationFor(session(3, { state: "finished", agentWorks: true }), ended, false, [LOGIN], KINDS)).toBeNull();
+    expect(notificationFor(session(3, { state: "working" }), ended, false, [LOGIN], KINDS)?.body).toBe("Finished");
   });
 
   it("shows nothing for the pane in front of a focused window", () => {
-    expect(notificationFor("working", session(3, { state: "waiting" }), true, [LOGIN], KINDS)).toBeNull();
+    expect(notificationFor(was("working"), session(3, { state: "waiting" }), true, [LOGIN], KINDS)).toBeNull();
   });
 });
 

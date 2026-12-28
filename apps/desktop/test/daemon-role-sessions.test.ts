@@ -5,13 +5,15 @@
 // model it is launched as, and what every client is told of its run and its
 // failure. Each work item is created with no kind of pane, so no case starts
 // one: the ids counted apart from a pane's stand in
-// `daemon-role-sessions-panes.test.ts`. Every daemon runs on the fake
-// adapter, on a temporary repository, and no case starts an agent.
+// `daemon-role-sessions-panes.test.ts`. Every daemon runs on a
+// temporary repository, on the fake adapter but in the case of a signal,
+// whose CLI is a stand-in, and no case starts an agent.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
+import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { CREDENTIAL_NAMES, CREDENTIAL_PLACES } from "../src/daemon/credential-places";
 import { commandPlaces } from "../src/daemon/role-grants";
@@ -22,6 +24,7 @@ import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
 import { cleanups, client, daemon, PROOFER, proofersAnswer, withScratch } from "./daemon-run";
 import { BUNDLE, told, withWorkItem, withFramedWorkItem, watched } from "./daemon-role-sessions-cases";
+import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
 
 describe("headless sessions", () => {
@@ -539,6 +542,17 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     const { headless } = await c.message("headless", (m) => m.headless.state !== "working");
     expect(headless).toMatchObject({ state: "failed", answer: "", error: "the session exited with code 1 and gave no result" });
+  });
+
+  it("says a session failed, with the signal and no exit code, where a signal ended the process of its CLI before a result", async () => {
+    const kept = realpathSync(mkdtempSync(join(tmpdir(), "owlery-role-signal-")));
+    cleanups.push(() => removeFolder(kept));
+    const cli = standIn(join(kept, "cli"), "kill -KILL $$");
+    const shell = standIn(join(kept, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${cli}' '/usr/bin:/bin'`);
+    const { daemon: d, c, workItem } = await withWorkItem({ bundleDir: BUNDLE, roleAdapter: claudeAdapter({ SHELL: shell, HOME: kept }, { bundleDir: BUNDLE, rulesDir: join(kept, "roles") }) });
+    await d.startRoleSession(workItem.id, "Q", PROOFER);
+    const { headless } = await c.message("headless", (m) => m.headless.state !== "working");
+    expect(headless).toMatchObject({ state: "failed", answer: "", error: "the signal SIGKILL ended the session before it gave a result" });
   });
 
   it("tells nobody of the exit that follows a result", async () => {

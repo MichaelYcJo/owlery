@@ -2,7 +2,8 @@ import type { AgentEvent, AgentState, AskedQuestion, SessionInfo } from "../shar
 import { cutText } from "./daemon-text";
 
 /**
- * What a session's agent is doing, judged from its last event: working once
+ * What a session's agent is doing, judged from the last event of its own
+ * (`pane-state.ts` tells it from one of an agent it started): working once
  * it was asked something or used a tool, waiting where it asks the person or
  * notifies them, where the person interrupted its turn or where its turn
  * ended on an error before it finished, finished at the end of a turn that
@@ -39,8 +40,7 @@ export function agentStateAfter(event: AgentEvent, asks = false, interrupted = f
  * text cut to its first `daemon-text.ts#STATE_TEXT_CHARS` characters: the
  * text, the tool as said, and each question's text, each option's label and
  * what each option implies, with whether the question takes several choices.
- * The panes' subject writes them on the pane at a change of its state
- * (`daemon-panes.ts#PanesSubject.deliverEvent`).
+ * `pane-state.ts#PaneState` keeps them with the state they belong to.
  */
 export function stateFields(said: { text: string | null; tool: string | null; questions: AskedQuestion[] | null }): Pick<SessionInfo, "stateText" | "stateTool" | "stateQuestions"> {
   return {

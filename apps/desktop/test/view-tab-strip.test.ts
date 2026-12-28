@@ -55,16 +55,16 @@ describe("the strip of a work item's tabs", () => {
     expect(sidewaysScroll({ deltaX: -40, deltaY: 40, deltaMode: 0 }, 300)).toBe(0);
   });
 
-  it('lists in "More tabs"\' menu the tabs out of sight, in the strip\'s order, by their labels with a colour\'s word, each putting its pane in front', () => {
+  it('lists in "More tabs"\' menu the tabs out of sight, in the strip\'s order, by their labels with the word of a pane at work and a colour\'s word, each putting its pane in front', () => {
     const tabs = [
-      { id: 4, label: "Shell 1", colour: null },
-      { id: 7, label: "build", colour: "blue" as const },
-      { id: 9, label: "Shell 2", colour: null },
-      { id: 12, label: "Claude Code", colour: null },
+      { id: 4, label: "Shell 1", colour: null, atWork: false },
+      { id: 7, label: "build", colour: "blue" as const, atWork: false },
+      { id: 9, label: "Shell 2", colour: null, atWork: false },
+      { id: 12, label: "Claude Code", colour: null, atWork: true },
     ];
     expect(moreTabsMenu(tabs, [3, 1])).toEqual([
       { label: "build, Blue", description: "Put build in front.", action: { do: "frontPane", id: 7 }, divides: false },
-      { label: "Claude Code", description: "Put Claude Code in front.", action: { do: "frontPane", id: 12 }, divides: false },
+      { label: "Claude Code, Working", description: "Put Claude Code in front.", action: { do: "frontPane", id: 12 }, divides: false },
     ]);
     expect(moreTabsMenu(tabs, [])).toEqual([]);
   });

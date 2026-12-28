@@ -80,6 +80,7 @@ export function loginShell(env: NodeJS.ProcessEnv): { command: string; args: str
 /** One process running in a pseudo-terminal, as one terminal pane shows it. */
 export class TerminalSession {
   private readonly input: TerminalInput;
+  private wasKilled = false;
 
   private constructor(private readonly proc: pty.IPty) {
     // Members node-pty's types do not name. The library destroys the socket as it closes the descriptor, on this thread.
@@ -104,6 +105,11 @@ export class TerminalSession {
 
   onData(listener: (data: string) => void): void {
     this.proc.onData(listener);
+  }
+
+  /** Whether `kill` has signalled the process. A program that catches the signal can still exit with a code of its own. A kill that comes once the process has ended by itself, and before its exit is told, reads as true too. */
+  get killed(): boolean {
+    return this.wasKilled;
   }
 
   /** Calls `listener` at the process's end with its exit code and the signal that ended it, 0 where none did. A process a signal ended reports the code 0. */
@@ -136,6 +142,7 @@ export class TerminalSession {
    * byte are dropped.
    */
   kill(): void {
+    this.wasKilled = true;
     this.proc.kill();
     this.input.write("\x11");
   }

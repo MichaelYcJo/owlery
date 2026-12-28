@@ -28,7 +28,7 @@ import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
 import type { MachineSubject } from "./daemon-machine";
-import { END_WAIT_MS, type Session } from "./daemon-panes";
+import { END_WAIT_MS, endEventWaits, type Session } from "./daemon-panes";
 import { NO_RECORD, type RecordRead, type RecordSubject } from "./daemon-record";
 import { type HeavyReads, holdShown } from "./heavy-reads";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
@@ -485,7 +485,7 @@ export class WorkItemsSubject {
   dropWorkItems(ids: ReadonlySet<number>): void {
     for (const [id, session] of this.sessions) {
       if (session.info.workItemId === null || !ids.has(session.info.workItemId)) continue;
-      clearTimeout(session.silentStart);
+      endEventWaits(session);
       this.sessions.delete(id);
     }
     this.dropPaneRecords(ids);

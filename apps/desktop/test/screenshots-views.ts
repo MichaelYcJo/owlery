@@ -46,6 +46,7 @@ import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
 import { commentViews } from "./screenshots-comments";
 import { wayBackViews } from "./screenshots-way-back";
+import { paneAtWorkViews } from "./screenshots-pane-at-work";
 import { adoptionViews } from "./screenshots-adoptions";
 import type { UsageView } from "./screenshots-usage";
 import { hotfixCountSays } from "../src/renderer/view/open-pull-request";
@@ -368,6 +369,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
   ...checkViews.show,
   ...commentViews.show,
   ...wayBackViews.show,
+  ...paneAtWorkViews.show,
   ...adoptions.show,
   lapsed: async () => {
     await openLine(LAPSED_ID);
@@ -491,7 +493,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView | Merg
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && [...document.querySelectorAll("#tabs .tab:not(.back) button.label")].some((label) => label.textContent === "Claude Code")`, `the view of ${QUEUED} with the tab of its Claude Code pane`);
     await app.evaluate(`(() => { for (const label of document.querySelectorAll("#tabs .tab:not(.back) button.label")) label.toggleAttribute("data-pressed-here", label.textContent === "Claude Code"); })()`);
     await app.click(`#tabs button.label[data-pressed-here]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer p")?.textContent === ${JSON.stringify(RESUME_SAYS)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer button")?.textContent === "Resume"`, `the view of ${QUEUED} with its pane listed again from its record, offering its resume and saying its turn was cut`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer p")?.textContent === ${JSON.stringify(RESUME_SAYS)} && document.querySelector("#stage .pane:not([hidden]) .pane-offer button")?.textContent === "Resume"`, `the view of ${QUEUED} with its pane listed again from its record, offering its resume and saying that work was cut`);
   },
   conversations: async () => {
     // The queued work item's view's head opens the list of the repository's conversations, which reads the transcripts of the run's config folder: the work item's own first, then the shown work item's, the main checkout's, and one in a folder and on a branch since gone, with the one that could not be read counted under them.
@@ -776,6 +778,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   ...checkViews.leave,
   ...commentViews.leave,
   ...wayBackViews.leave,
+  ...paneAtWorkViews.leave,
   ...adoptions.leave,
   drafts: async () => {
     // The inbox's list is scrolled back to its top, as every other view draws it.
