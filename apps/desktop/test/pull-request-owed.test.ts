@@ -6,7 +6,7 @@
 // given as values.
 import { describe, expect, it } from "vitest";
 import { OPEN_PULL_REQUEST, type MergeReads, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
-import { heavyUnreadSays, recordRefusedSays, severalSays } from "../src/daemon/chain/says";
+import { bodyRefusedSays, heavyUnreadSays, recordRefusedSays, severalSays } from "../src/daemon/chain/says";
 import type { MergeReviews } from "../src/daemon/merge-reviews";
 import { checksOf } from "../src/daemon/pull-request-checks";
 import type { BaseTestRunner } from "../src/daemon/test-runner";
@@ -62,6 +62,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     ahead: true,
     still: true,
     several: false,
+    bodyRefused: false,
     pushed: HEAD,
     inspection: CLEARED,
     testRunner: { is: "local" },
@@ -217,6 +218,14 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ pushed: "", several: true, reads: null }))).toEqual({ owed: false, why: severalSays, ...waits("several") });
     expect(mergeOwed(given({ several: true }))).toEqual({ owed: true, method: "squash" });
     expect(mergeOwed(given({ pushed: "", several: true, inspection: null }))).not.toHaveProperty("personHold");
+  });
+
+  it("holds such a head as the person's where the write of the inspection into the body was refused for what only they end, with no wait of the line while the work item does not stand still, and names the more than one open pull request first (#2016, H1's body)", () => {
+    expect(mergeOwed(given({ pushed: "", bodyRefused: true, reads: null }))).toEqual({ owed: false, why: bodyRefusedSays, ...waits("body") });
+    expect(mergeOwed(given({ pushed: "", bodyRefused: true, still: false }))).toEqual({ owed: false, why: bodyRefusedSays, ...PERSONS });
+    expect(mergeOwed(given({ pushed: "", bodyRefused: true, several: true }))).toMatchObject({ why: severalSays });
+    expect(mergeOwed(given({ pushed: "", bodyRefused: true, inspection: null }))).not.toHaveProperty("personHold");
+    expect(mergeOwed(given({ bodyRefused: true }))).toEqual({ owed: true, method: "squash" });
   });
 
   it("says of a check that asks for an act on GitHub, such as a sign-off, that it failed, and names no approval, since GitHub does not say what it asks (#2016, H1's check)", () => {

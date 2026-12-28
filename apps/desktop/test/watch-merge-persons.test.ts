@@ -1,9 +1,9 @@
 // layer: daemon
 // The holds of a merge the person gave Owlery that take more than the values
 // of one read (*Scope* items 1 and 3 of #2016; the rows `head`, `several`,
-// `check` and `queue` of H1, S5, S10 and S11), on a daemon over real clones: a
-// pull request at another commit than the branch, a second pull request of the
-// branch, a check that judges nothing or that GitHub does not list, a workflow
+// `body`, `check` and `queue` of H1, S5, S10 and S11), on a daemon over real
+// clones: a pull request at another commit than the branch, a second pull
+// request of the branch, a body Owlery cannot write into, a check that judges nothing or that GitHub does not list, a workflow
 // that waits for an approval, and a merge GitHub took and then let go; and two
 // sentences that said something untrue of such a merge, an inspection git
 // failed to read and the records of a hotfix that never had one. The stand-in
@@ -17,7 +17,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PR_FILE } from "../src/daemon/chain/record-names";
-import { severalSays } from "../src/daemon/chain/says";
+import { bodyRefusedSays, severalSays } from "../src/daemon/chain/says";
+import { SECTION_CLOSE, SECTION_OPEN } from "../src/daemon/github";
 import { approvalSays } from "../src/daemon/head-runs";
 import { LET_GO_SAYS, TOOK_SAYS } from "../src/daemon/merge-end";
 import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
@@ -55,7 +56,7 @@ const merges = (w: World): string[] => w.callsIn(w.first).filter((call) => call.
 /** The answer of the runs of a head whose one run is of the workflow `inspection`, as it stands. */
 const runsOf = (status: string, conclusion: string | null): string => JSON.stringify({ total_count: 1, workflow_runs: [{ id: 1, workflow_id: 1, name: "inspection", event: "pull_request", status, conclusion, run_attempt: 1, created_at: "2026-12-27T10:00:00Z" }] });
 /** The first work item's pull request as `gh pr list` gives it, or another of the branch. */
-const listed = (w: World, number: number): Record<string, unknown> => ({ number, url: urlOf(number), headRefOid: head(w.first.worktree), body: "", isCrossRepository: false });
+const listed = (w: World, number: number, body = ""): Record<string, unknown> => ({ number, url: urlOf(number), headRefOid: head(w.first.worktree), body, isCrossRepository: false });
 /** Commits a closing record of the work item, its report, which leaves its inspection cleared, and gives the commit. */
 function recordCommit(w: World, words: string): string {
   const inspection = git(w.first.worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/inspection.md"))!;
@@ -107,6 +108,26 @@ describe("a second pull request of the branch (H1's several)", () => {
     expect(merges(w)).toEqual([]);
     w.gh.unset("list-fails");
     w.gh.set("list", JSON.stringify([listed(w, 1)]));
+    await merged(w);
+  });
+});
+
+describe("a body whose marker lines the person doubled (H1's body)", () => {
+  it("is the person's, with why the body was not written beside it, through a list that fails, until they put the lines right, and the merge then goes on with no press", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, { ...WHOLE, prPollMs: 50, prRestPollMs: 50 });
+    await firstRead(w);
+    const section = `${SECTION_OPEN}\nThe inspection.\n${SECTION_CLOSE}\n`;
+    w.gh.set("list", JSON.stringify([listed(w, 1, `${section}\n${section}`)]));
+    recordCommit(w, "a note");
+    w.gh.unset("running-1");
+    const refused = { held: bodyRefusedSays, personHold: "body", heldForPerson: true, why: "merge" };
+    expect(await readAgain(w, 1)).toEqual(refused);
+    expect(w.c.workItem(w.first.id)?.pullRequest?.rewriteFailure).toContain(`the body of pull request #1 holds 2 \`${SECTION_OPEN}\` lines, and Owlery replaces one inspection section`);
+    w.gh.set("list-fails");
+    expect(await readAgain(w, 2)).toEqual(refused);
+    expect(merges(w)).toEqual([]);
+    w.gh.unset("list-fails");
+    w.gh.set("list", JSON.stringify([listed(w, 1, section)]));
     await merged(w);
   });
 });

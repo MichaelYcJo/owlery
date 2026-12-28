@@ -23,7 +23,7 @@ import { NO_BRANCH_FOR_CHAIN } from "./daemon-chain-branch";
 import { ROLE_FEATURES } from "./daemon-role-sessions";
 import type { DecisionRecord } from "./decision-record-text";
 import type { StoredRoute } from "./repositories";
-import type { Stands } from "./worktree-stands";
+import type { NoCommit, Stands } from "./worktree-stands";
 
 /** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
 export const DIRECT_NO_CHAIN = "The work item's route makes no AICD records, so no chain runs for it.";
@@ -36,6 +36,34 @@ export const BATCH_WAITS = "The work item waits for the answers of its batch, on
 
 /** Why no chain starts for a work item whose record holds an open question outside its batch. */
 export const QUESTIONS_WAIT = "The work item waits for the answers to its open questions. Answer them first.";
+
+/**
+ * What ends a refusal of a chain's start, which each place that refuses one
+ * decides, and which no reader tells from the sentence. `person`: no stage,
+ * later read or act of Owlery ends it, so only an act of the person does,
+ * though a session they set to work may do it for them. `itself`: it ends
+ * with what the sentence names, as a chain, a session or a pane's agent at
+ * work, a merge Owlery takes back or a pull request that merged. `read`: git
+ * or a file gave no answer, so nothing was judged and a later read judges it
+ * (`read-failures.ts`). A merge of the base whose start is refused calls the
+ * person by it (`daemon-bring-up.ts#BringUpSubject.onTip`). A refusal of
+ * either kind is `itself` where a row of the line that goes before the merge
+ * already names what the person would end, as a stage a pane's session left.
+ */
+export type RefusalEnds = "person" | "itself" | "read";
+
+/** A refusal of a chain's start that is no wait for answers: the sentence a window shows, and what ends it. */
+export interface StartRefusal {
+  says: string;
+  ends: RefusalEnds;
+}
+
+/** What a start that something else than a wait refuses throws (`daemon-chain-start.ts#ChainStartSubject.beginChain`), with the refusal's sentence as its message. */
+export class StartRefused extends Error {
+  constructor(readonly refusal: StartRefusal) {
+    super(refusal.says);
+  }
+}
 
 /**
  * A refusal of a chain's start that is a wait, which the answers end: what
@@ -64,6 +92,12 @@ export class StartWaits extends Error {
 
 /** What a start throws that is refused because a chain of the work item already runs (`daemon-chain-start.ts#ChainStartSubject.beginChain`), with the refusal's sentence as its message: nothing is stored for it (`chain-restart.ts#refusalStored`), also where that run ended before the refusal is read. */
 export class ChainRuns extends Error {}
+
+/** What ends the refusal a start threw: as the refusal says (`StartRefusal`); `itself` for a chain that runs, and for a wait, whose answers the work item's line asks for in a row of its own; and `read` for any other error, which a read of git, of a file or of the store threw. */
+export function refusalEnds(thrown: unknown): RefusalEnds {
+  if (thrown instanceof StartRefused) return thrown.refusal.ends;
+  return thrown instanceof StartWaits || thrown instanceof ChainRuns ? "itself" : "read";
+}
 
 /** A work item as the refusal of its chain's start reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface RefusedItem {
@@ -95,8 +129,8 @@ export interface StartReads<H extends RefusedHeld> {
   directories: (worktree: string, branch: string | null) => string[];
   /** Where the worktree stands, with the commit of the base's name given (`worktree-stands.ts#standsAt`). */
   stands: (worktree: string, base: string | undefined) => Promise<Stands | null>;
-  /** Why the worktree cannot take a commit on the branch, from where it stands (`worktree-stands.ts#whyNoCommitFrom`). */
-  whyNoCommit: (worktree: string, branch: string, stands: Stands | null) => Promise<string | null>;
+  /** Why the worktree cannot take a commit on the branch, from where it stands (`worktree-stands.ts#noCommitFrom`). */
+  whyNoCommit: (worktree: string, branch: string, stands: Stands | null) => Promise<NoCommit | null>;
   /** Why the worktree's records stand in the earlier form, or null (`records-migration.ts#earlierRecordsSays`). */
   earlierRecords: (worktree: string, branch: string) => string | null;
   /** The worktree's records root, or null where it holds none (`records-place.ts#rootOf`). */
@@ -136,7 +170,8 @@ export interface StartReads<H extends RefusedHeld> {
 /**
  * Why a chain cannot start for a work item something can run in
  * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), as a sentence a window
- * shows as it is, or as a `StartWait` with that sentence where the reason is
+ * shows as it is with what ends the refusal (`StartRefusal`), or as a
+ * `StartWait` with that sentence where the reason is
  * a wait, or null where it can. The first of these that holds is
  * the reason: a chain of the work item is running; an agent that a pane's
  * session of it started has not ended (`paneAgentWorksSays`); a session of
@@ -146,7 +181,7 @@ export interface StartReads<H extends RefusedHeld> {
  * of its worktree's records names its branch (`DIRECT_NO_CHAIN`), since a
  * routing that names the branch stands over the person's answer; the work
  * item has no branch yet (`daemon-chain-branch.ts#NO_BRANCH_FOR_CHAIN`); the
- * worktree cannot take a commit (`worktree-stands.ts#whyNoCommitFrom`); its
+ * worktree cannot take a commit (`worktree-stands.ts#noCommitFrom`); its
  * records stand in the earlier form, a root of it in place of the records
  * root, the work item's own directory under one, or records of that form in
  * its directory under the records root
@@ -189,28 +224,30 @@ export interface StartReads<H extends RefusedHeld> {
  * check before it passed, and the head is read on its own only where the
  * read of where the worktree stands gave none.
  */
-export async function whyNoStart<H extends RefusedHeld>(workItemId: number, reads: StartReads<H>): Promise<string | StartWait | null> {
+export async function whyNoStart<H extends RefusedHeld>(workItemId: number, reads: StartReads<H>): Promise<StartRefusal | StartWait | null> {
+  const persons = (says: string): StartRefusal => ({ says, ends: "person" });
+  const passes = (says: string): StartRefusal => ({ says, ends: "itself" });
   const held = reads.workItem(workItemId);
-  if (!held) return `no work item ${String(workItemId)}`;
+  if (!held) return passes(`no work item ${String(workItemId)}`);
   const { worktree, branch } = held.item;
-  if (reads.running(workItemId)) return `The chain of work item ${String(workItemId)} is already running.`;
-  if (reads.paneAgentWorks(workItemId)) return paneAgentWorksSays(workItemId);
-  if (reads.works(workItemId)) return `A session of work item ${String(workItemId)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`;
+  if (reads.running(workItemId)) return passes(`The chain of work item ${String(workItemId)} is already running.`);
+  if (reads.paneAgentWorks(workItemId)) return passes(paneAgentWorksSays(workItemId));
+  if (reads.works(workItemId)) return passes(`A session of work item ${String(workItemId)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`);
   const { pullRequest } = held.item;
-  if (pullRequest?.state === "merged") return `The work item's pull request #${String(pullRequest.number)} merged, so no step of its route is left to run.`;
+  if (pullRequest?.state === "merged") return passes(`The work item's pull request #${String(pullRequest.number)} merged, so no step of its route is left to run.`);
   // A routing that names the branch stands over the person's answer, as the person's step in by an edit of `routing.md`.
-  if (held.item.route?.route === "direct" && reads.directories(worktree, branch).length === 0) return DIRECT_NO_CHAIN;
-  if (branch === null) return NO_BRANCH_FOR_CHAIN;
+  if (held.item.route?.route === "direct" && reads.directories(worktree, branch).length === 0) return persons(DIRECT_NO_CHAIN);
+  if (branch === null) return persons(NO_BRANCH_FOR_CHAIN);
   const stands = await reads.stands(worktree, held.item.baseBranch ?? undefined);
   const why = await reads.whyNoCommit(worktree, branch, stands);
-  if (why !== null) return `Owlery cannot commit a record in the worktree now: ${why}.`;
+  if (why !== null) return { says: `Owlery cannot commit a record in the worktree now: ${why.why}.`, ends: why.unread === true ? "read" : "person" };
   const earlier = reads.earlierRecords(worktree, branch);
-  if (earlier !== null) return earlier;
+  if (earlier !== null) return persons(earlier);
   const root = reads.root(worktree);
-  if (root === null) return "The worktree holds no place for work records, so a round's record has nowhere to stand. Set up the records in the repository, and bring them onto this branch.";
-  if ((reads.broadGate(worktree) ?? "").trim() === "") return `${root}/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository's check there, and commit it.`;
+  if (root === null) return persons("The worktree holds no place for work records, so a round's record has nowhere to stand. Set up the records in the repository, and bring them onto this branch.");
+  if ((reads.broadGate(worktree) ?? "").trim() === "") return persons(`${root}/config.json of the worktree names no command under "Broad gate", so no broad gate can run on this branch and no inspection can be given. Name the repository's check there, and commit it.`);
   const directories = reads.directories(worktree, branch);
-  if (directories.length > 1) return `Two directories of the worktree's records name the branch ${branch}: ${directories.map((directory) => relative(worktree, directory)).join(" and ")}. Owlery cannot tell which is the work item's.`;
+  if (directories.length > 1) return persons(`Two directories of the worktree's records name the branch ${branch}: ${directories.map((directory) => relative(worktree, directory)).join(" and ")}. Owlery cannot tell which is the work item's.`);
   const [directory] = directories;
   const inside = directory === undefined ? null : relative(worktree, directory);
   const uncommitted = await reads.uncommitted(worktree);
@@ -225,23 +262,23 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
     const { stageQuestions, decisions, steps, questions } = reads.record(directory) ?? { stageQuestions: [], decisions: [], steps: [], questions: [] };
     return unruledQuestions({ stageQuestions, decisions, steps, questions }).some(({ at }) => at.stage === "build" && at.number === newest.round);
   };
-  if (loose.length > 0 && !drafted && !asked()) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.${await reads.insideSays(worktree, loose[0] ?? "")}`;
+  if (loose.length > 0 && !drafted && !asked()) return persons(`The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.${await reads.insideSays(worktree, loose[0] ?? "")}`);
   const head = stands?.head ?? (await reads.head(worktree));
   const over = directory === undefined ? null : await reads.looseRecord(held, directory, head, uncommitted);
-  if (over !== null) return over;
+  if (over !== null) return persons(over);
   const baseReads = reads.baseReads(held, stands);
   const recorded = directory === undefined ? null : await reads.recordedBase(worktree, directory, head);
   const base = await reads.chainBase(held, directory ?? null, head, baseReads);
   const left = await reads.whyNoBase(baseReads, head, base, recorded === null ? BASE_NAMED_IN_A_PANE : BASE_RECORDED);
-  if (left !== null) return left;
+  if (left !== null) return persons(left);
   const took = await reads.whyTookUnmerged(worktree, head, base, directory === undefined ? null : basename(directory));
-  if (took !== null) return took;
-  if (base.commit === null) return "The work item records no commit its branch was cut at, so a round has no base to read the branch against.";
+  if (took !== null) return persons(took);
+  if (base.commit === null) return persons("The work item records no commit its branch was cut at, so a round has no base to read the branch against.");
   const ahead = await reads.newCommits(held.repository.folder, branch, base.commit);
-  if (ahead === null) return "Git could not count the commits the branch holds after its base.";
-  if (ahead === 0) return "The branch holds no commit after its base, so a round has nothing to read.";
+  if (ahead === null) return { says: "Git could not count the commits the branch holds after its base.", ends: "read" };
+  if (ahead === 0) return persons("The branch holds no commit after its base, so a round has nothing to read.");
   const lacks = ROLE_FEATURES.filter((feature) => !reads.adapter.features.includes(feature));
-  if (lacks.length > 0) return `the ${reads.adapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`;
+  if (lacks.length > 0) return persons(`the ${reads.adapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`);
   const record = directory === undefined ? null : reads.record(directory);
   // Only a work item that holds its batch waits for its request: one that holds none yet runs the step that writes it.
   if (record !== null && (record.noBatch !== null || record.questions.some((question) => question.asked === "batch"))) {

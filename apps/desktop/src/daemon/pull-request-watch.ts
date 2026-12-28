@@ -327,7 +327,7 @@ type Ended = PersonHold | "changes";
 type Past = readonly Ended[] | "all";
 
 /** The holds that a merge judged beyond the repository's facts has none of (`chain/pull-request.ts#mergeOwed`): each comes before its checks, which are the next it can fail to read. */
-const BEFORE_CHECKS: readonly PersonHold[] = ["into", "draft", "head", "several"];
+const BEFORE_CHECKS: readonly PersonHold[] = ["into", "draft", "head", "several", "body"];
 
 /** The holds that a merge owed on every condition but the reads of GitHub has none of (`chain/pull-request.ts#mergeOwed`'s `read`). */
 const BEFORE_READS: readonly PersonHold[] = [...BEFORE_CHECKS, "read", "record", "step"];
@@ -339,7 +339,7 @@ export function endedBefore({ oneHead, listed, facts, read }: { oneHead: boolean
 
 /** The holds the reads of GitHub for a merge found ended, each by a read of its own that came through, whatever became of the others: the reviews hold nothing, a merge method is allowed, the head holds the base's tip, and every workflow run of the head has ended and passed, which ends a hold on a check, or the one GitHub does not list still holds it (`unlisted`). */
 export function readsEnded({ reviews, method, tip, runs }: MergeReads, unlisted: boolean): readonly Ended[] {
-  return [...(reviews.holds ? [] : ["changes" as const]), ...(method.method === null ? [] : ["method" as const]), ...(tip.holds ? ["local" as const, "base" as const] : []), ...(runs.ended && !unlisted ? ["check" as const] : [])];
+  return [...(reviews.holds ? [] : ["changes" as const]), ...(method.method === null ? [] : ["method" as const]), ...(tip.holds ? ["local" as const, "base" as const, "start" as const] : []), ...(runs.ended && !unlisted ? ["check" as const] : [])];
 }
 
 /** What the hold of a read that failed ends with. */
@@ -373,7 +373,8 @@ function checksStand(before: PullRequest, read: PullRequest): boolean {
  * (`merge-holds.ts#endedHere`), both in `past`: a request for changes, or a hold of the person's that
  * nothing the read gave ends. A merge GitHub refused, a conflict and a head
  * that was not the branch's were found at a head, so another head ends them; a
- * second pull request ends once the body carries the inspection at GitHub's
+ * second pull request, and a body Owlery cannot write into, end once the body
+ * carries the inspection at GitHub's
  * head; a check that will not judge once the checks stand otherwise
  * (`checksStand`); and a merge the queue let go once the head or the checks
  * change, as Owlery asks again there.
@@ -385,18 +386,18 @@ function holdKept(before: PullRequest, read: PullRequest, past: Past): boolean {
   if (personHold === undefined || personHold === "unread" || past.includes(personHold)) return false;
   if (personHold === "draft") return read.draft !== false;
   if (personHold === "head") return read.head === before.head;
-  if (personHold === "several") return read.pushed !== read.head;
+  if (personHold === "several" || personHold === "body") return read.pushed !== read.head;
   if (personHold === "check") return checksStand(before, read);
   if (personHold === "queue") return asksAt(read.head, read) === asksAt(before.head, before) && read.base === before.base;
   if (personHold === "call" || personHold === "base") return read.head === before.head && read.base === before.base;
-  return !(personHold === "into" || personHold === "local" || personHold === "method") || read.base === before.base;
+  return !(personHold === "into" || personHold === "local" || personHold === "method" || personHold === "start") || read.base === before.base;
 }
 
 /** Whether a read that gave no pull request (`why` null) still carries a stored hold that has ended. The lists judge one on the record anew at each send (`heavy-reads.ts#holdShown`), so that one stays. */
 const stale = (before: PullRequest, read: PullRequest, why: string | null, past: Past): boolean => why === null && before.recordHold === undefined && read.personHold !== undefined && past.includes(read.personHold);
 
 /** The pull request without the hold of the person's it carries. */
-function withoutHold({ held: _, personHold: __, heldForPerson: ___, ...rest }: PullRequest): PullRequest {
+export function withoutHold({ held: _, personHold: __, heldForPerson: ___, ...rest }: PullRequest): PullRequest {
   return rest;
 }
 

@@ -40,7 +40,11 @@ interface Told {
  * and says how it stands. For an hour of failed reads it is the hour, by its
  * first failed read. For a commit that was refused it is which commit that is,
  * by what it holds first, and not the reason, since a hook's words can hold a
- * time or a count that each try gives anew.
+ * time or a count that each try gives anew. For a bring-up whose start was
+ * refused it is when the work item's chain last took its state, since a start
+ * that goes through ends the hold and gives the chain another, and nothing
+ * less does: so one such hold is told once, whatever the head, the base's tip
+ * and the reason do meanwhile, and the next after a start is told again.
  */
 const HOLDS: Readonly<Record<PersonHold, Told>> = {
   call: { says: "GitHub did not merge the pull request", standing: false, apart: (_, held) => (held === null ? null : heldBefore(held)) },
@@ -57,6 +61,8 @@ const HOLDS: Readonly<Record<PersonHold, Told>> = {
   head: { says: "The pull request is not at the branch's commit", standing: false },
   several: { says: "The branch has more than one open pull request", standing: true },
   check: { says: "A check the merge needs waits for you", standing: false, apart: (_, held) => (held === null ? null : heldBefore(held)) },
+  body: { says: "Owlery cannot write the inspection into the pull request's body", standing: true },
+  start: { says: "Bringing the branch up to its base waits for you", standing: true, apart: ({ chain }) => chain?.since ?? null },
   queue: { says: "GitHub's merge queue let the pull request go", standing: false },
   commit: { says: "A commit the merge waits for was refused", standing: true, apart: ({ pullRequest }) => pullRequest?.refusedCommit ?? null },
   unread: { says: "For an hour Owlery could not read what the merge needs", standing: true, apart: ({ pullRequest }) => pullRequest?.unreadSince ?? null },

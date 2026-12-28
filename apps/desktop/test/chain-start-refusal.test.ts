@@ -14,13 +14,13 @@ import { describe, expect, it } from "vitest";
 import { BASE_NAMED_IN_A_PANE, BASE_RECORDED, type ChainBase } from "../src/daemon/chain/standing";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
-import { BATCH_WAITS, DIRECT_NO_CHAIN, DIRECT_NO_INSPECTION, PANE_STAGE_RUNS, type PressReads, type RefusedHeld, type RefusedItem, type StartReads, pressOffered, whyNoStart } from "../src/daemon/chain-start-refusal";
+import { BATCH_WAITS, DIRECT_NO_CHAIN, DIRECT_NO_INSPECTION, PANE_STAGE_RUNS, type PressReads, type RefusalEnds, type RefusedHeld, type RefusedItem, type StartReads, type StartWait, ChainRuns, StartRefused, StartWaits, pressOffered, refusalEnds, whyNoStart } from "../src/daemon/chain-start-refusal";
 import type { BaseReads } from "../src/daemon/commit-reads";
 import { NO_BRANCH_FOR_CHAIN } from "../src/daemon/daemon-chain-branch";
 import { type DecisionRecord, readDecisionRecord, withAnswer, withAnsweredQuestion, withBatchQuestion, withDecision, withNoBatch, withQuestion, withStageQuestion } from "../src/daemon/decision-record-text";
 import type { Offered } from "../src/shared/new-inspection";
 import type { ChainStage } from "../src/shared/protocol-chain";
-import type { Stands } from "../src/daemon/worktree-stands";
+import type { NoCommit, Stands } from "../src/daemon/worktree-stands";
 
 const ID = 7;
 const WORKTREE = "/worktrees/started";
@@ -57,7 +57,7 @@ type Given = {
   works?: boolean;
   directories?: string[];
   stands?: Stands | null;
-  whyNoCommit?: string | null;
+  whyNoCommit?: NoCommit | null;
   earlier?: string | null;
   root?: string | null;
   broadGate?: string | null | undefined;
@@ -114,13 +114,50 @@ const startReads = (read: string[], given: Given = {}, handed: Record<string, un
 };
 
 /** What refuses a start: a sentence, or a wait with its sentence, or null where nothing does. */
-type Refused = Awaited<ReturnType<typeof whyNoStart>>;
+type Refused = string | StartWait | null;
+
+/** The refusal given with the sentence of one that is no wait in its place, whose `ends` a case of its own reads. */
+const said = (refused: Awaited<ReturnType<typeof whyNoStart>>): Refused => (refused !== null && "ends" in refused ? refused.says : refused);
 
 /** The refusal of a start with what is given, and the reads it took. */
 const refusal = async (given: Given = {}): Promise<[Refused, string[]]> => {
   const read: string[] = [];
-  return [await whyNoStart(ID, startReads(read, given)), read];
+  return [said(await whyNoStart(ID, startReads(read, given))), read];
 };
+
+describe("what ends a refusal of a chain's start, which the refusal carries as a value (#2016)", () => {
+  const direct = { route: { route: "direct" as const } };
+  it.each<[string, RefusalEnds, Given]>([
+    ["a chain that runs", "itself", { running: true }],
+    ["an agent of a pane's session at work", "itself", { agent: true }],
+    ["a session at work", "itself", { works: true }],
+    ["a pull request that merged", "itself", { item: { pullRequest: { number: 7, state: "merged" } } }],
+    ["the direct route with no directory", "person", { item: direct, directories: [] }],
+    ["no branch", "person", { item: { branch: null } }],
+    ["what stands under way in the worktree, or another branch checked out there", "person", { whyNoCommit: { why: "a rebase is under way in the worktree" } }],
+    ["git that did not say what is under way", "read", { whyNoCommit: { why: "fatal: the disk is gone", unread: true } }],
+    ["records in the earlier form", "person", { earlier: "The records stand in seal/." }],
+    ["no records root", "person", { root: null }],
+    ["no command of the broad gate", "person", { broadGate: "" }],
+    ["two directories of the work item", "person", { directories: [join(WORKTREE, "one"), join(WORKTREE, "two")] }],
+    ["a change no commit holds", "person", { uncommitted: ["feature.txt"] }],
+    ["a record no commit holds", "person", { over: "No commit holds the record." }],
+    ["a branch that left its base", "person", { whyNoBase: "The branch no longer holds its base." }],
+    ["a commit of another work item", "person", { took: "The branch took a commit." }],
+    ["no base commit", "person", { base: { ...BASE, commit: null } }],
+    ["commits git could not count", "read", { ahead: null }],
+    ["no commit after the base", "person", { ahead: 0 }],
+    ["an adapter that cannot launch a role", "person", { features: [] }],
+  ])("%s", async (_, ends, given) => {
+    const refused = await whyNoStart(ID, startReads([], given));
+    expect(refused).toMatchObject({ ends });
+    expect(refusalEnds(new StartRefused(refused as StartRefused["refusal"]))).toBe(ends);
+  });
+
+  it("is a wait's own answers and a run's own end for the two that carry none, and a read that failed for any other error a start throws", () => {
+    expect([new StartWaits({ waits: "questions", says: BATCH_WAITS }), new ChainRuns("It runs."), new Error("EACCES"), "text"].map(refusalEnds)).toEqual(["itself", "itself", "read", "read"]);
+  });
+});
 
 describe("why a work item's chain cannot start", () => {
   it("takes a start with each read once, in the order of its checks, and hands each read what the reads before it gave", async () => {
@@ -183,7 +220,7 @@ describe("why a work item's chain cannot start", () => {
 
   it("reads where the worktree stands with the stored base branch, or with none, and wraps each reason the worktree cannot take a commit, before it reads the records", async () => {
     for (const why of ["the worktree is not on the branch owlery/started", "a merge is under way in the worktree"]) {
-      expect(await refusal({ whyNoCommit: why })).toEqual([`Owlery cannot commit a record in the worktree now: ${why}.`, until("whyNoCommit")]);
+      expect(await refusal({ whyNoCommit: { why } })).toEqual([`Owlery cannot commit a record in the worktree now: ${why}.`, until("whyNoCommit")]);
     }
     const read: string[] = [];
     const handed: Record<string, unknown[]> = {};
@@ -280,12 +317,12 @@ describe("why a work item's chain cannot start", () => {
     const left = "The branch no longer holds bbbbbbb, the commit its chain reads it against, so a round has no base to read the branch against.";
     const handed: Record<string, unknown[]> = {};
     const read: string[] = [];
-    expect(await whyNoStart(ID, startReads(read, { whyNoBase: left }, handed))).toBe(left);
+    expect(said(await whyNoStart(ID, startReads(read, { whyNoBase: left }, handed)))).toBe(left);
     expect([read, handed.whyNoBase?.[3]]).toEqual([until("whyNoBase"), BASE_NAMED_IN_A_PANE]);
     // With no directory, no record of round 1 is read, and the chain's base is read with none.
     const bare: string[] = [];
     const without: Record<string, unknown[]> = {};
-    expect(await whyNoStart(ID, startReads(bare, { directories: [], whyNoBase: left }, without))).toBe(left);
+    expect(said(await whyNoStart(ID, startReads(bare, { directories: [], whyNoBase: left }, without)))).toBe(left);
     expect([bare.includes("recordedBase"), without.chainBase?.[1], without.whyNoBase?.[3]]).toEqual([false, null, BASE_NAMED_IN_A_PANE]);
     const took = "The branch took a commit of another work item.";
     expect(await refusal({ took })).toEqual([took, until("whyTookUnmerged")]);

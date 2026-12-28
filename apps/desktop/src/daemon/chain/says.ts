@@ -315,6 +315,9 @@ export function recordHoldOf({ refused, reversed, marked = 0, apart, heavy, step
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */
 export const bodyUnwrittenSays = "The pull request's body does not carry the inspection cleared at its head, so Owlery does not merge it until it has written that inspection there.";
 
+/** Why Owlery holds such a merge where a write of that inspection was refused for what only the person ends, as a body whose marker lines they removed or doubled, and what ends that. Why it was refused stands beside this sentence (`pull-request-watch.ts#rewriteFailureSays`). */
+export const bodyRefusedSays = "Owlery cannot write the inspection cleared at the pull request's head into its body, for the reason said beside this, so it does not merge it. Put that right, and Owlery writes the inspection there and judges the merge again.";
+
 /** Why Owlery holds such a merge where GitHub lists more than one open pull request of the branch, since it rewrites the body only where GitHub lists one (`pull-request-send.ts#followCleared`), and what ends that. */
 export const severalSays = "The branch has more than one open pull request, and Owlery writes the inspection cleared at its head into the body only where it has one, so it does not merge the pull request. Close the others, and Owlery judges the merge again.";
 

@@ -163,7 +163,7 @@ export interface PullRequestUses {
   inspectionOf: ReadsSubject["inspectionOf"];
   inspectionRead: ReadsSubject["inspectionRead"];
   /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which a read of a pull request tells what it found or that GitHub did not answer, for the turn of a base the work item holds, which says after the hold that a work item no longer holds that turn, which keeps that turn for one whose merge's end no read has said, and which each pull request stage that ended well tells of its end, for the turn the work item takes there (`daemon-bring-up.ts`). */
-  bringUp: Pick<BringUpSubject, "onTip" | "onRead" | "onUnanswered" | "onUnread" | "heldAfter" | "onStage">;
+  bringUp: Pick<BringUpSubject, "onTip" | "onRead" | "onUnanswered" | "onUnread" | "heldAfter" | "onStage" | "refused">;
   /** The head of a work item's branch, once a rename of it made outside Owlery was followed (`daemon-branch-follow.ts#BranchFollowSubject.headOf`), since a merge is judged with no window connected, where nothing else reads the branch. */
   headOf: BranchFollowSubject["headOf"];
 }
@@ -488,7 +488,7 @@ export class PullRequestSubject {
     const now = Date.now();
     const counted = this.readFailures.failed(item.id, now, this.options.prRestPollMs ?? PR_REST_POLL_MS);
     const since = stood ?? counted;
-    const past = came.past === "all" ? came.past : [...came.past, ...(await endedHere(before, hereReads(held, () => this.headOf(held), (recorded) => this.mergeStands(item, read.base ?? "", recorded).unread)))];
+    const past = came.past === "all" ? came.past : [...came.past, ...(await endedHere(before, hereReads(held, () => this.headOf(held), (recorded) => this.mergeStands(item, read.base ?? "", recorded).unread, () => this.bringUp.refused(item.id))))];
     return withFailedRead(before, read, { ...came, past }, since === null ? null : { since, now, cleared: stood !== undefined || (await this.clearedNow(held, before)) });
   }
 
@@ -582,8 +582,10 @@ export class PullRequestSubject {
       const { listed, branch: remote } = await followCleared({ cli, worktree: item.worktree, branches: [first, ...others], url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedRead(item.worktree, directory, read.head, [item.baseBranch]), item.baseBranch, item.baseCommit])), this.unreadOf(item.id)) });
       return { listed, read: listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }), heldForPerson: true } };
     } catch (error) {
-      const says = rewriteFailureSays(read.head, { failed: error });
-      const persons = error instanceof Error && "heldForPerson" in error ? { heldForPerson: true as const } : {};
+      // A try that failed before it met the body says nothing of a refusal only the person ends, so one stored at this head stands.
+      const stood = item.pullRequest?.personHold === "body" && item.pullRequest.head === read.head && !(error instanceof Error && "heldForPerson" in error) ? item.pullRequest.rewriteFailure : undefined;
+      const says = stood ?? rewriteFailureSays(read.head, { failed: error });
+      const persons = stood !== undefined || (error instanceof Error && "heldForPerson" in error) ? { heldForPerson: true as const } : {};
       this.follows.set(item.id, { head: read.head, at: Date.now(), says, ...persons });
       console.error(`the body of pull request #${String(read.number)} was not rewritten for ${read.head.slice(0, 7)}: ${error instanceof Error ? error.message : String(error)}`);
       return { read: { ...read, rewriteFailure: says, ...persons } };
@@ -714,7 +716,7 @@ export class PullRequestSubject {
       const [inspection, facts, target] = await Promise.all([this.inspectionRead(item, head, place), repositoryFacts(cli).catch((error: unknown) => ((factsUnread = failedLine(error)), null)), chosen ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => ({ chosenBase: base }), unnamedBase) : { chosenBase: null }]);
       // Git throws at a commit the clone does not hold, which is one made elsewhere.
       const ahead = viewed.head === head || (await holdsCommit(repository.folder, head, viewed.head).catch(() => false));
-      given = { merge: rows.merge, destination: rows.destination, ...target, pullRequest: viewed, head, ...unplaced, ahead, several: severalOpen(listed, stored), pushed: read.pushed, inspection, testRunner, facts, ...(factsUnread === undefined ? {} : { factsUnread }) };
+      given = { merge: rows.merge, destination: rows.destination, ...target, pullRequest: viewed, head, ...unplaced, ahead, several: severalOpen(listed, stored), bodyRefused: read.heldForPerson === true, pushed: read.pushed, inspection, testRunner, facts, ...(factsUnread === undefined ? {} : { factsUnread }) };
       owed = mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, recorded), reads: null });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);

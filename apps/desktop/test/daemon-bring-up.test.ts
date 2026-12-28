@@ -36,6 +36,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, fetchFailedSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
+import { ChainRuns, StartRefused, StartWaits } from "../src/daemon/chain-start-refusal";
 import { unreadSays } from "../src/daemon/merge-turns";
 import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
@@ -44,14 +45,17 @@ import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up"
 import { handsMergeAt } from "../src/daemon/daemon-merge-pass";
 import { type TakenBase, mergeBase } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
+import { PR_REST_POLL_MS } from "../src/daemon/github";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, GATE_INPUT, STORED_BASE, TIP, baseMoved, broughtCleared, routingOf, turnGh, urlOf } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
 import { PULL_REQUEST_URL, client, standing } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
+import { noticeStandIn } from "./notice-stand-in";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -117,7 +121,8 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
   /**
    * A bring-up on the world's clone, through a keeper of fetches of its own,
    * whose starts of a chain are noted in `started` and answered with the
-   * refusal `refuses` gives for the work item, where it gives one, and which reads each work item a turn's
+   * refusal `refuses` gives for the work item, where it gives one, a
+   * sentence alone being one that only the person ends, and which reads each work item a turn's
    * holder names from `stored`, by its id: one whose chain runs, whose pull
    * request is open and whose merge the person chose, as `holding` gives it.
    * Whether a work item's chain hands a merge git cannot make to its crafter
@@ -125,7 +130,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
    * Its listing of the merges into a base says nothing, which
    * `daemon-merge-leaves.test.ts` holds.
    */
-  const subject = (refuses: (workItemId: number) => string | null = () => null, hands: (workItemId: number) => boolean = () => false) => {
+  const subject = (refuses: (workItemId: number) => string | Error | null = () => null, hands: (workItemId: number) => boolean = () => false) => {
     const started: [number, TakenBase][] = [];
     const asked: [number, string][] = [];
     const stored = new Map<number, Stored>();
@@ -138,11 +143,12 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
       fetches: new BaseFetches(),
       start: (workItemId, base) => {
         const refusal = refuses(workItemId);
-        if (refusal !== null) return Promise.reject(new Error(refusal));
+        if (refusal !== null) return Promise.reject(typeof refusal === "string" ? new StartRefused({ says: refusal, ends: "person" }) : refusal);
         started.push([workItemId, base]);
         stored.set(workItemId, holding(workItemId));
         return Promise.resolve();
       },
+      refused: () => Promise.resolve(null),
       workItem: (workItemId) => stored.get(workItemId),
       listing: () => Promise.resolve(null),
     });
@@ -259,10 +265,62 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
   it("merges nothing, and carries the tip's sentence and then the start's, each once, where the chain's start refuses the work item, and tries again at the next read (H2's first case)", async () => {
     const w = await opened();
     const refusal = "A session of work item 1 is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.";
-    const { onTip } = subject(() => refusal);
+    const { onTip } = subject(() => new StartRefused({ says: refusal, ends: "itself" }));
     baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
-    expect(await onTip(w)).toEqual({ merges: false, held: `${TIP} ${refusal}`, heldForPerson: true });
-    expect(await onTip(w)).toEqual({ merges: false, held: `${TIP} ${refusal}`, heldForPerson: true });
+    for (let read = 0; read < 2; read += 1) expect(await onTip(w)).toEqual({ merges: false, held: `${TIP} ${refusal}` });
+  });
+
+  it("calls the person where only they end the refusal: from the first read at least the watch's rest wait after the one that found it so, over another reason and one that ends by itself between them, and not at a read before it, and once a start went through or the merge is not held on the tip counts anew (#2016, H1's start)", async () => {
+    const w = await opened();
+    let refusal: string | Error | null = "A loose file.";
+    const { bringUp, onTip } = subject(() => refusal);
+    baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    let clock = NOW;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    cleanups.push(() => now.mockRestore());
+    const owed = (says: string, calls: boolean) => ({ merges: false, held: `${TIP} ${says}`, heldForPerson: true, ...(calls ? { personHold: "start" } : {}) });
+    expect(await onTip(w)).toEqual(owed("A loose file.", false));
+    clock += PR_REST_POLL_MS - 1;
+    expect(await onTip(w)).toEqual(owed("A loose file.", false));
+    refusal = new StartRefused({ says: "A session works.", ends: "itself" });
+    expect(await onTip(w)).toEqual({ merges: false, held: `${TIP} A session works.` });
+    clock += 1;
+    refusal = "A rebase is under way.";
+    expect(await onTip(w)).toEqual(owed("A rebase is under way.", true));
+    // A read that finds the merge not held on the tip, and a start that goes through, each end the count.
+    await bringUp.onRead(w.a.id, { given: true, cleared: true, checks: "passed" }, { head: w.at, unended: () => Promise.resolve(false) });
+    expect(await onTip(w)).toEqual(owed("A rebase is under way.", false));
+    clock += PR_REST_POLL_MS;
+    refusal = null;
+    expect((await onTip(w)).merges).toBe(true);
+    bringUp.forgetsStart(w.a.id);
+    refusal = "A loose file.";
+    expect(await onTip(w)).toEqual(owed("A loose file.", false));
+    // A clock set back counts from where it stands.
+    clock -= PR_REST_POLL_MS;
+    expect(await onTip(w)).toEqual(owed("A loose file.", false));
+    clock += PR_REST_POLL_MS;
+    expect(await onTip(w)).toEqual(owed("A loose file.", true));
+  });
+
+  it("calls the person at the first read of a daemon that starts again on that hold, and never while the chain stands stopped, which its own row tells of (#2016, H1's start)", async () => {
+    const w = await opened();
+    baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    const called = async (more: Partial<Stored>): Promise<string | undefined> => {
+      const { stored, onTip } = subject(() => "A loose file.");
+      stored.set(w.a.id, { ...holding(w.a.id), chain: null, pullRequest: { state: "open", personHold: "start" } as PullRequest, ...more });
+      return (await onTip(w)).personHold;
+    };
+    expect(await called({})).toBe("start");
+    expect(await called({ pullRequest: { state: "open" } as PullRequest })).toBeUndefined();
+    expect(await called({ chain: { state: "stopped", says: "", stages: [], since: NOW } })).toBeUndefined();
+  });
+
+  it("marks a refusal that ends with a run or with answers with nothing, and an error of git or a file as a read that failed, whose count towards the hour the watch keeps (#2016, H1's start)", async () => {
+    const w = await opened();
+    baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    const marks = async (error: Error) => (({ merges: _, held: __, ...rest }) => rest)(await subject(() => error).onTip(w));
+    expect([await marks(new ChainRuns("It runs.")), await marks(new StartWaits({ waits: "questions", says: "Answers." })), await marks(new Error("fatal: the disk is gone"))]).toEqual([{}, {}, { readFailed: true }]);
   });
 
   it("starts the chain of a work item into which git cannot merge the base where its chain hands the merge to the crafter, asking that only of a conflict, takes the base's turn so another waits behind it, and at the same head and commit starts nothing again and carries the conflict's sentence (#920's A1, A7, A9)", async () => {
@@ -508,6 +566,36 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     await c.chain(a.id, "rested");
     c.send({ type: "readLists", requestId: 8 });
     await c.until(() => (head(a.worktree) !== at && pushedHead(stood) === head(a.worktree) ? true : undefined));
+  });
+
+  it("waits for the person where a file no commit holds refuses the chain's start at a read after the first, tells them of it once with no window connected, and once they removed the file merges the base, pushes and asks GitHub for the merge with no press (#2016, H1's start)", async () => {
+    const stood = await opened();
+    const { a, at, gh } = stood;
+    baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
+    lacksOne(gh, at);
+    gh.answer("edit", { held: true });
+    const loose = join(a.worktree, "loose.txt");
+    writeFileSync(loose, "a note of the person's\n");
+    const folder = mkdtempSync(join(tmpdir(), "owlery-refused-start-"));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    const program = noticeStandIn(folder);
+    const started = await stood.start({ gh: gh.gh, prPollMs: 100, prRestPollMs: 100, noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier });
+    await until(() => (program.said().flat().length > 0 ? true : undefined), "the notice of the refused start");
+    const c = await client(started, cleanups);
+    await c.message("ready");
+    const { pullRequest, state, chain } = c.workItem(a.id)!;
+    expect([pullRequest?.held, pullRequest?.personHold, state, chain ?? null]).toEqual([`${TIP} The worktree holds a change no commit holds, at loose.txt. A round reads a committed tree: commit the change or remove it first.`, "start", { is: "waiting", why: "merge", since: null }, null]);
+    rmSync(loose);
+    // The stage's rewrite of the body waits, so GitHub's answers name the merged head before the stage reads the pull request back.
+    await c.until(() => (gh.calls().some(([group, call], index) => group === "pr" && call === "edit" && gh.waits(index + 1)) ? true : undefined));
+    const merged = head(a.worktree);
+    expect([pushedHead(stood), c.workItem(a.id)?.pullRequest?.personHold]).toEqual([merged, undefined]);
+    gh.answer("view", viewAt(merged));
+    gh.answer("compare", { out: JSON.stringify({ behind_by: 0 }) });
+    gh.release("edit");
+    const asked = await c.until(() => gh.calls().find(([group, call]) => group === "pr" && call === "merge"));
+    expect(asked.slice(-2)).toEqual(["--match-head-commit", merged]);
+    expect(program.said().flat()).toEqual([{ title: TITLES[0], body: "Bringing the branch up to its base waits for you" }]);
   });
 
   it("merges nothing while a pane of the work item runs a stage, and says so on the pull request (A10)", async () => {

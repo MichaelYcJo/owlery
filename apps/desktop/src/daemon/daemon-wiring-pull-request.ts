@@ -26,6 +26,7 @@ export function wirePullRequest(root: Wiring): void {
   parts.bringUp = new BringUpSubject({
     fetches: parts.fetches,
     start: (workItemId, base) => parts.chainStart.startBringUp(workItemId, base),
+    refused: (workItemId) => parts.chainStart.bringUpRefused(workItemId),
     workItem: (workItemId) => parts.store.workItem(workItemId)?.item,
     hands: async (workItemId, head) => {
       const item = parts.store.workItem(workItemId)?.item;
@@ -37,6 +38,7 @@ export function wirePullRequest(root: Wiring): void {
       parts.clientsSubject.broadcastInbox();
     },
     checksLimitMs: options.checksLimitMs,
+    restMs: options.prRestPollMs,
   });
   parts.cutStageFiles = new CutStageFilesSubject(options, { store: parts.store, chains: root.chains, workItems: parts.workItems, word: parts.word, record: parts.record, commitBounds: root.commitBounds, isClosed: root.isClosed, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.pullRequest = new PullRequestSubject(options, {

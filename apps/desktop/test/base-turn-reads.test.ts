@@ -40,7 +40,7 @@ async function held(checksLimitMs?: number) {
     stores.push(read.held);
     stored.set(id, { ...stored.get(id)!, pullRequest: read });
   };
-  const bringUp = new BringUpSubject({ fetches: new BaseFetches(), start: () => Promise.reject(new Error("no chain starts")), workItem: (id) => stored.get(id), hands: () => Promise.resolve(false), listing: () => Promise.resolve(null), storeHeld, checksLimitMs });
+  const bringUp = new BringUpSubject({ fetches: new BaseFetches(), start: () => Promise.reject(new Error("no chain starts")), refused: () => Promise.resolve(null), workItem: (id) => stored.get(id), hands: () => Promise.resolve(false), listing: () => Promise.resolve(null), storeHeld, checksLimitMs });
   /** The end of the work item's pull request stage: it takes the turn where it is free, and asks for it otherwise. */
   const stage = (id: number, merge = "Owlery"): Promise<void> => bringUp.onStage({ repository: { folder: made.repo }, item: { id, baseBranch: STORED_BASE } }, { ...ROUTING, merge });
   /** The hold the holder's pull request carries after a read whose own hold is "Held.". */

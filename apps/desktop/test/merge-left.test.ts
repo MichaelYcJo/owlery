@@ -83,7 +83,7 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     }
   });
 
-  it.each(["into", "draft", "local", "method", "folder", "branch", "several"] as const)("is raised once for the hold %s, whatever the head, over a push, a check, and the hold gone and back, and again only for another reason (#2016, S3)", (personHold) => {
+  it.each(["into", "draft", "local", "method", "folder", "branch", "several", "body"] as const)("is raised once for the hold %s, whatever the head, over a push, a check, and the hold gone and back, and again only for another reason (#2016, S3)", (personHold) => {
     const holds = (head: string) => on({ personHold, heldForPerson: true, held: "A hold.", head });
     const [first, pushed] = [holds(HEAD), holds("9".repeat(40))];
     const says = { ...CALL_SAYS, body: mergeLeftSays(first.pullRequest) };
@@ -93,6 +93,15 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(first, first, OPEN, pushed)).toEqual([[], [], []]);
     // Another pull request of the work item is another.
     expect(run(OPEN, first, on({ personHold, held: "A hold.", url: "https://github.com/o/r/pull/13" }))).toEqual([[says], [says]]);
+  });
+
+  it("is raised once for a bring-up whose start is refused, whatever the head and over another reason, a gap and another daemon's lists, and again once a chain started after it (#2016, H1's start)", () => {
+    const refused = (since: number | null, more: Partial<PullRequest> = {}) => on({ personHold: "start", heldForPerson: true, held: "A loose file.", ...more }, { chain: since === null ? null : { state: "rested", says: "", stages: [], since } });
+    const says = { ...CALL_SAYS, body: "Bringing the branch up to its base waits for you" };
+    expect(run(OPEN, refused(5), refused(5, { held: "A rebase is under way.", head: "9".repeat(40) }), OPEN, refused(5), OPEN, refused(9))).toEqual([[says], [], [], [], [], [says]]);
+    expect(run(refused(5), OPEN, refused(5))).toEqual([[], []]);
+    // A work item whose chain never ran is told of it once too.
+    expect(run(OPEN, refused(null), OPEN, refused(null), OPEN, refused(5)).map((each) => each.length)).toEqual([1, 0, 0, 0, 1]);
   });
 
   it("is raised once for a commit that was refused, whatever the head and over a try that waits, a reason in other words and another daemon's lists, and again for another commit (#2016, H1's commit)", () => {

@@ -41,7 +41,7 @@ export interface TipReads {
 }
 
 /** What a merge held on the base's tip owes: the merge of the base into the branch, or none; the sentence the pull request carries in `held` meanwhile; and `personHold` only where that sentence is one the person ends (`PullRequest.personHold`), and `heldForPerson` only where nothing merges the base until a person acts, but for a conflict of the base (`PullRequest.heldForPerson`), and `readFailed` only where git did not give what the hold is judged by (`read-failures.ts`). */
-export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base" | "local">; heldForPerson?: true; readFailed?: true };
+export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base" | "local" | "start">; heldForPerson?: true; readFailed?: true };
 
 /** What marks a hold on a base Owlery cannot follow on GitHub, one that is a branch of this clone or that the clone holds no branch of, for the line and for a build that waits. */
 export const LOCAL_BASE = { personHold: "local", heldForPerson: true } as const satisfies Partial<BringUp>;

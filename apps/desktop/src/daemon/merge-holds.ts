@@ -21,6 +21,7 @@ import { commitNamed } from "./commit-reads";
 import type { GhRead } from "./check-output";
 import { pushTarget } from "./github";
 import { readHeadRuns, saysApproval } from "./head-runs";
+import type { RefusalEnds } from "./chain-start-refusal";
 import type { RecordPlace } from "./record-source";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
@@ -53,13 +54,17 @@ export interface HereReads {
   record: (head: string) => Promise<boolean>;
   /** Whether git names a remote to tell the base's name on GitHub by, and otherwise throws. */
   named: () => Promise<unknown>;
+  /** What ends the refusal the start of the chain for the merge of the base would meet now, or null where nothing would refuse it (`daemon-chain-start.ts#ChainStartSubject.bringUpRefused`). */
+  start: () => Promise<RefusalEnds | null>;
 }
 
 /**
  * The stored hold of the person's, where what it waits for has come about on
  * this Mac, which no read of GitHub has to say, and otherwise none: the
  * worktree's folder or the branch stands again, the branch stands at GitHub's
- * head, git names a remote for the base, or the record holds nothing more for
+ * head, git names a remote for the base, the chain's start for the merge of
+ * the base is refused for nothing that only the person ends, as once they
+ * removed a loose file, or the record holds nothing more for
  * the person, as once they read the decision, marked the step taken or put
  * the file right. So a read that failed does not leave the line on a hold the
  * person ended, and the hour of failed reads is told
@@ -70,6 +75,7 @@ export async function endedHere({ personHold, head, held }: Pick<PullRequest, "p
   /** Whether the hold has ended. */
   const ended = async (): Promise<boolean> => {
     if (personHold === "folder") return now.folder();
+    if (personHold === "start") return !["person", "read"].includes((await now.start()) ?? "");
     if (personHold === "local") return held?.startsWith(UNNAMED_BASE_SAYS) === true && (await now.named().then(() => true));
     if (personHold !== "branch" && personHold !== "head" && personHold !== "read" && personHold !== "record" && personHold !== "step") return false;
     const at = await now.head();
@@ -79,7 +85,7 @@ export async function endedHere({ personHold, head, held }: Pick<PullRequest, "p
 }
 
 /** What `endedHere` asks of a work item: its record holds the merge where the commit given holds no one directory of it, or a routing that names another party for the merge, and otherwise where `counted`, which counts the record as the merge does, leaves the person something. `head` follows a rename of the branch first (`daemon-branch-follow.ts#BranchFollowSubject.headOf`), so the item is asked for its branch only after it. */
-export function hereReads({ repository, item }: { repository: Pick<Held["repository"], "folder">; item: Pick<Held["item"], "worktree" | "branch" | "baseBranch"> }, head: HereReads["head"], counted: (recorded: HeadRecord) => UnreadCounts): HereReads {
+export function hereReads({ repository, item }: { repository: Pick<Held["repository"], "folder">; item: Pick<Held["item"], "worktree" | "branch" | "baseBranch"> }, head: HereReads["head"], counted: (recorded: HeadRecord) => UnreadCounts, start: HereReads["start"]): HereReads {
   return {
     folder: () => existsSync(item.worktree),
     head,
@@ -88,6 +94,7 @@ export function hereReads({ repository, item }: { repository: Pick<Held["reposit
       return recorded === null || routeRows(recorded.routing ?? "")?.merge !== "Owlery" || recordHoldOf(counted(recorded))?.personHold !== undefined;
     },
     named: () => pushTarget(item.worktree, item.baseBranch),
+    start,
   };
 }
 

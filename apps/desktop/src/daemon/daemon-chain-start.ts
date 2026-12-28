@@ -30,7 +30,7 @@ import { whyStartStops } from "./planted-gitlinks-kept";
 import { READING_SAYS } from "./chain/says";
 import { type RefusedStart, cutEnded, cutEntry, cutStage, refusalStored, restartsFrom, withoutCutLive } from "./chain-restart";
 import type { Alone } from "./chain-turn";
-import { ChainRuns, type StartWait, StartWaits, pressOffered, whyNoStart } from "./chain-start-refusal";
+import { ChainRuns, type RefusalEnds, type StartRefusal, StartRefused, type StartWait, StartWaits, pressOffered, refusalEnds, whyNoStart } from "./chain-start-refusal";
 import type { QueueChange } from "./change-queue";
 import { type BatchRecord, batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds } from "./request-hold";
 import type { WorkItemsSubject } from "./daemon-work-items";
@@ -54,7 +54,8 @@ import type { TakenBack } from "./merge-take-back";
 import { takenBackFolder } from "./taken-back-copies";
 import { FRAME_FOLDER, PLAN_FILE, ROUTING_TRAILER } from "./chain/record-names";
 import { readPhases } from "./plan-record";
-import { type Stands, standsAt, whyNoCommitFrom } from "./worktree-stands";
+import { type Stands, noCommitFrom, standsAt } from "./worktree-stands";
+import { withoutHold } from "./pull-request-watch";
 import { restsOnLimit } from "./usage-hold";
 
 /** The reads of a work item's chain's base at one head (`commit-reads.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
@@ -331,7 +332,10 @@ export class ChainStartSubject {
    * `takes` is the base the run merges into the branch at its first step
    * `cleared` (`startBringUp`). A start on a person's word has the bring-up
    * of the branch to its base forget its own (`ChainStartUses.forgetsStart`) once
-   * the chain is stored `running`. Where no chain of the work item runs, a
+   * the chain is stored `running`. Whoever made it, a start that goes through
+   * ends the hold of a merge whose start only the person could let go
+   * (`protocol-github.ts#PersonHold`'s `start`), so the write that stores the
+   * chain drops that hold. Where no chain of the work item runs, a
    * merge the run left under way in the worktree for the crafter's pass on it
    * is read before `whyNoChain` reads the worktree (`takeBackHanded`): with
    * `takesBack`, which a start after a rest (`startResting`) and
@@ -354,16 +358,17 @@ export class ChainStartSubject {
       // The take-back of a merge stages what stands, so what a cut stage planted is read before it.
       const item = this.store.workItem(workItemId)?.item;
       const planted = item === undefined || this.chains.has(workItemId) ? null : await whyStartStops(this.options.runDir, item, byPerson);
-      if (planted !== null) throw new Error(planted);
+      if (planted !== null) throw new StartRefused({ says: planted, ends: "person" });
       // A merge the hand-over of a conflict left under way for the crafter's pass, which a daemon's end during the pass leaves, and a take-back that failed, is read before the start reads the worktree, while no chain of the work item runs (#920).
       if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId, takesBack);
       // Whether a chain runs is the first thing `whyNoChain` asks, before it waits for anything, so this is what it refuses by.
       const runs = this.chains.has(workItemId);
       const why = await this.whyNoChain(workItemId);
-      if (why !== null) throw typeof why !== "string" ? new StartWaits(why) : runs ? new ChainRuns(why) : new Error(why);
+      if (why !== null) throw "waits" in why ? new StartWaits(why) : runs ? new ChainRuns(why.says) : new StartRefused(why);
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
-      this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: held.item.chain?.stages ?? [], since: (this.options.now ?? Date.now)() } });
+      const { chain, pullRequest } = held.item;
+      this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() }, ...(pullRequest?.personHold === "start" ? { pullRequest: withoutHold(pullRequest) } : {}) });
       this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, alone, takes)));
       if (byPerson) this.forgetsStart(workItemId);
     });
@@ -389,11 +394,13 @@ export class ChainStartSubject {
       const back = await takeBackHanded(item.worktree, item.branch, item.baseBranch, trailers, takenBackFolder(this.options.runDir, workItemId));
       if (back === null) return;
       const named = this.nameCopy(workItemId, item.baseBranch, back);
-      if (back.failed !== null || (back.copies.length > 0 && !named)) throw new Error(handedBackSays(item.baseBranch, back));
+      if (back.failed !== null || (back.copies.length > 0 && !named)) throw new StartRefused({ says: handedBackSays(item.baseBranch, back), ends: "person" });
     }
-    // While the chain rests on the usage limit the merge is no one's to finish: its start after the rest takes it back.
-    else if (await handedUnderWay(item.worktree, item.branch, item.baseBranch, trailers))
-      throw new Error(`A merge of ${item.baseBranch} that Owlery began stands under way in the worktree, so nothing starts. ${restsOnLimit(item.chain) ? "Owlery takes it back once the usage limit the chain waits for lets the chain go on." : "Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. The abort drops what the merge's files hold now, so first copy what you want to keep. Where git refuses to take it back over a file, run `git add` on each file it names first."}`);
+    else if (await handedUnderWay(item.worktree, item.branch, item.baseBranch, trailers)) {
+      // While the chain rests on the usage limit the merge is no one's to finish: its start after the rest takes it back.
+      const rests = restsOnLimit(item.chain);
+      throw new StartRefused({ ends: rests ? "itself" : "person", says: `A merge of ${item.baseBranch} that Owlery began stands under way in the worktree, so nothing starts. ${rests ? "Owlery takes it back once the usage limit the chain waits for lets the chain go on." : "Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. The abort drops what the merge's files hold now, so first copy what you want to keep. Where git refuses to take it back over a file, run `git add` on each file it names first."}` });
+    }
   }
 
   /**
@@ -552,9 +559,30 @@ export class ChainStartSubject {
   async startBringUp(workItemId: number, base: TakenBase): Promise<void> {
     const held = this.store.workItem(workItemId);
     if (!held) throw new Error(`no work item ${String(workItemId)}`);
-    if (this.workItems.paneStageOf(held.item) !== null) throw new Error(`A pane of work item ${String(workItemId)} runs a stage, so Owlery merges nothing into its branch until the stage ends.`);
+    if (this.workItems.paneStageOf(held.item) !== null) throw new StartRefused({ says: `A pane of work item ${String(workItemId)} runs a stage, so Owlery merges nothing into its branch until the stage ends.`, ends: "itself" });
     await this.beginChain(workItemId, held.item.worktree, false, null, base);
     this.broadcastInbox();
+  }
+
+  /**
+   * What ends the refusal that `startBringUp` would meet now, or null where
+   * nothing would refuse it, for a read of GitHub that failed while the hold
+   * of such a refusal stands (`merge-holds.ts#endedHere`). It starts nothing
+   * and takes back no merge, and asks nothing of a repository that a stage
+   * planted, over which the chain stands stopped and no such hold is set. It
+   * throws where git or a file gives no answer.
+   */
+  async bringUpRefused(workItemId: number): Promise<RefusalEnds | null> {
+    const item = this.store.workItem(workItemId)?.item;
+    if (item !== undefined && this.workItems.paneStageOf(item) !== null) return "itself";
+    try {
+      if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId, false);
+      const why = await this.whyNoChain(workItemId);
+      return why === null ? null : "waits" in why ? "itself" : why.ends;
+    } catch (error) {
+      if (refusalEnds(error) === "read") throw error;
+      return refusalEnds(error);
+    }
   }
 
   /**
@@ -731,7 +759,7 @@ export class ChainStartSubject {
   /**
    * Why a chain cannot start for a work item something can run in
    * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), as a sentence a
-   * window shows as it is, or as a wait with that sentence, or null where it can, as
+   * window shows as it is with what ends the refusal, or as a wait with that sentence, or null where it can, as
    * `chain-start-refusal.ts#whyNoStart` decides it from the reads this
    * subject hands it: the store, the running chains, an agent a pane's
    * session started, a working session, the
@@ -741,7 +769,7 @@ export class ChainStartSubject {
    * (`repository-file.ts#repositoryFileText`). It writes nothing and starts
    * nothing.
    */
-  private async whyNoChain(workItemId: number): Promise<string | StartWait | null> {
+  private async whyNoChain(workItemId: number): Promise<StartRefusal | StartWait | null> {
     return whyNoStart(workItemId, {
       workItem: (id) => this.store.workItem(id),
       running: (id) => this.chains.has(id),
@@ -749,7 +777,7 @@ export class ChainStartSubject {
       works: (id) => this.workItems.works(id),
       directories: workItemDirectories,
       stands: standsAt,
-      whyNoCommit: whyNoCommitFrom,
+      whyNoCommit: noCommitFrom,
       earlierRecords: earlierRecordsSays,
       root: rootOf,
       broadGate: (worktree) => readRecordsPlace(worktree).broadGate,

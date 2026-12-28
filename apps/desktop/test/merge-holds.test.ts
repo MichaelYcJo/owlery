@@ -83,10 +83,15 @@ describe("whether a workflow of the head waits for an approval (#2016, H1's chec
 describe("whether a stored hold ended on this Mac, which a failed read of GitHub does not say (#2016, H7)", () => {
   /** The holds given ended, each at a commit HEAD of GitHub, with what the Mac holds: by default every one of them has ended. */
   const ended = async (personHold: PersonHold | undefined, more: Partial<HereReads> = {}, held = `${UNNAMED_BASE_SAYS}the clone has no remote.`) =>
-    endedHere({ personHold, head: HEAD, held }, { folder: () => true, head: () => Promise.resolve(HEAD), record: () => Promise.resolve(false), named: () => Promise.resolve({}), ...more });
+    endedHere({ personHold, head: HEAD, held }, { folder: () => true, head: () => Promise.resolve(HEAD), record: () => Promise.resolve(false), named: () => Promise.resolve({}), start: () => Promise.resolve(null), ...more });
 
-  it("did where what it waited for stands here: the folder, the branch, the branch at GitHub's head, a remote for the base, and a record that leaves the person nothing", async () => {
-    for (const hold of ["folder", "branch", "head", "local", "read", "record", "step"] as const) expect(await ended(hold), hold).toEqual([hold]);
+  it("did where what it waited for stands here: the folder, the branch, the branch at GitHub's head, a remote for the base, a chain that would start for the merge of the base, and a record that leaves the person nothing", async () => {
+    for (const hold of ["folder", "branch", "head", "local", "start", "read", "record", "step"] as const) expect(await ended(hold), hold).toEqual([hold]);
+  });
+
+  it("did for a start of the bring-up that something else than the person holds now, and did not where only they end what refuses it, or git does not say", async () => {
+    expect(await ended("start", { start: () => Promise.resolve("itself") })).toEqual(["start"]);
+    for (const ends of ["person", "read"] as const) expect(await ended("start", { start: () => Promise.resolve(ends) }), ends).toEqual([]);
   });
 
   it("did not where that does not stand, nor for a base the clone holds alone, nor for a hold GitHub alone ends, nor where none stood", async () => {
@@ -95,12 +100,12 @@ describe("whether a stored hold ended on this Mac, which a failed read of GitHub
     expect(await ended("head", { head: () => Promise.resolve("b".repeat(40)) })).toEqual([]);
     for (const hold of ["read", "record", "step"] as const) expect(await ended(hold, { record: (at) => Promise.resolve(at === HEAD) }), hold).toEqual([]);
     expect(await ended("local", {}, "The base is a branch of this clone.")).toEqual([]);
-    for (const hold of ["call", "base", "into", "draft", "method", "several", "check", "queue", "unread", undefined] as const) expect(await ended(hold), String(hold)).toEqual([]);
+    for (const hold of ["call", "base", "into", "draft", "method", "several", "body", "check", "queue", "unread", undefined] as const) expect(await ended(hold), String(hold)).toEqual([]);
   });
 
   it("stands where git does not say", async () => {
     const fails = () => Promise.reject(new Error("fatal: the disk is gone"));
-    for (const [hold, more] of [["branch", { head: fails }], ["read", { record: fails }], ["local", { named: fails }]] as const) expect(await ended(hold, more), hold).toEqual([]);
+    for (const [hold, more] of [["branch", { head: fails }], ["read", { record: fails }], ["local", { named: fails }], ["start", { start: fails }]] as const) expect(await ended(hold, more), hold).toEqual([]);
   });
 });
 
