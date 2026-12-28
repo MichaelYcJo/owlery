@@ -135,7 +135,8 @@ const DEFINITION = /^\[(?!\^)(?=[^\]]*[^\s\]])(?:[^[\]\\]|\\.)+\]:[ \t]*(?:<[^<>
 const DELIMITERS = /^(?=[^\n]*[|:])[ \t>]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/mu;
 /** What opens a footnote's note, behind the marks of a quote and a list, with its label. */
 const FOOTNOTE = /^[ \t>*+\d.)-]*\[\^([^[\]\n]+)\]:/gmu;
-const LABEL = /\[\^([^[\]\s]+)\]/gu;
+/** Brackets whose words open with a `^`, over the lines of a paragraph, with brackets inside them or none: the renderer reads a footnote's label there. */
+const LABEL = /\[\^((?:[^[\]\n]|\n(?![ \t]*\n)|\[[^[\]\n]*\])+)\]/gu;
 
 /** The text as a reader of Markdown reads its characters outside code, an escape or an entity as what it stands for, with the place in the text of each. */
 function read(text: string): { characters: string; at: number[] } {
@@ -483,11 +484,16 @@ export function quietText(text: string): string {
   const places = placesOf(text);
   const edits = new Map<number, { to: number; by: string }>();
   const place = (index: number): number => at[index] ?? text.length;
-  // A label with no note is drawn as it stands, so it takes the mark of prose.
-  const labels = new Uint8Array(text.length);
-  const notes = new Set([...text.matchAll(FOOTNOTE)].map(([, label]) => label));
-  for (const { index, 0: whole, 1: label } of text.matchAll(LABEL)) if (notes.has(label)) labels.fill(1, index, index + whole.length);
-  const mark = (index: number): void => void edits.set(index, { to: index, by: labels[index] === 1 ? LABEL_MARK : MARK });
+  // -1 in a label that has a note. In one that has none, which is drawn as it stands, the place of its `^`: the renderer drops what stands behind the first tag in what it reads as a label, and reads none where one stands before the `^`.
+  const labels = new Int32Array(text.length);
+  // A label holds no blank, and a note in code is none.
+  const notes = new Set([...text.matchAll(FOOTNOTE)].filter(({ index, 0: opening, 1: label = "" }) => !/\s/u.test(label) && places[index + opening.length - 1] !== KEPT).map(([, label = ""]) => label.toLowerCase()));
+  for (const { index, 0: whole, 1: label = "" } of text.matchAll(LABEL)) labels.fill(notes.has(label.toLowerCase()) ? -1 : index + 1, index, index + whole.length);
+  const mark = (index: number): void => {
+    const label = labels[index] ?? 0;
+    edits.set(index, { to: index, by: label < 0 ? LABEL_MARK : MARK });
+    if (label > 0) edits.set(label, { to: label, by: MARK });
+  };
   openings(characters).forEach((opening) => {
     const stands = places[place(opening - 1)];
     if (stands !== KEPT && stands !== TARGET && stands !== UNSURE_TARGET && stands !== AUTOLINK) mark(place(opening));

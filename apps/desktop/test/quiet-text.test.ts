@@ -113,10 +113,21 @@ describe("a role's text on its way to GitHub", () => {
     expect(quietText(`${signs}${M}${rest}`)).toBe(`${signs}${M}${rest}`);
   });
 
-  it("parts a sign in a footnote's label with a hyphen, at the note and where the text points to it, since GitHub draws a number there and loses the note of a label that holds a tag", () => {
-    const sent = "a[^#-12] and b[^@-octocat], not c[^#<b></b>13]\n\n[^#-12]: the note stands here\n\n- [^@-octocat]: and here";
-    expect(quietText("a[^#12] and b[^@octocat], not c[^#13]\n\n[^#12]: the note stands here\n\n- [^@octocat]: and here")).toBe(sent);
+  it("parts a sign in a footnote's label with a hyphen, at the note and where the text points to it, in any case, since GitHub draws a number there and loses the note of a label that holds a tag", () => {
+    const sent = "a[^#-12] and b[^@-Octocat]\n\n[^#-12]: the note stands here\n\n- [^@-octocat]: and here";
+    expect(quietText("a[^#12] and b[^@Octocat]\n\n[^#12]: the note stands here\n\n- [^@octocat]: and here")).toBe(sent);
     expect(quietText(sent)).toBe(sent);
+  });
+
+  // GitHub's renderer drops what stands behind the first tag of such brackets, unless one parts the `^` from them.
+  it.each([
+    ["with no note", "see [^#12], c", "see [%^#%12], c"],
+    ["with no note, more than one sign and other brackets in them, over lines", "a [^x #12 [b]\n@octocat] c", "a [%^x #%12 [b]\n@%octocat] c"],
+    ["whose note stands in code", "a [^#12]\n\n```\n[^#12]: x\n```", "a [%^#%12]\n\n```\n[^#12]: x\n```"],
+    ["whose words hold a blank, which no label of a note does", "a [^b #12]\n\n[^b #12]: c", "a [%^b #%12]\n\n[%^b #%12]: c"],
+  ])("parts the `^` too in brackets that open with one, %s, so that a person reads what stands in them", (_, text, sent) => {
+    expect(quietText(text)).toBe(sent.replaceAll("%", M));
+    expect(read(quietText(text))).toBe(read(text));
   });
 
   it("gives its own result back", () => {
