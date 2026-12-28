@@ -290,32 +290,30 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([merges(second).split(" ")[1], merges(third).split(" ")[1], merges(second).split("\n").length, merges(third).split("\n").length]).toEqual([merge, merge, 1, 1]);
   });
 
-  it("keeps a daemon with no client and nothing at work while a build waits, starts the build once the work it waits for merged, at the last read of the limit too, and ends once that build's chain is over (#2049, S8, S13)", async () => {
-    for (const at of ["a turn of the hold", "the last read"] as const) {
-      const { adapter } = noted(framesAfterFirst());
-      const { c, daemon, gh, made, runDir, handMany, restart, turned } = await handing(adapter);
-      const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
-      await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
-      await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
-      await until(() => (daemon()["chains"].size === 0 ? true : undefined), "the end of both chains' runs");
-      const exits: string[] = [];
-      const clock = { now: NOW };
-      const reads = gh.issueReads().length;
-      const rest = at === "the last read" ? { prPollMs: 600_000, prRestPollMs: 600_000 } : {};
-      await restart(() => {}, false, { idleExitMs: 50, onIdle: (cause) => exits.push(cause), now: () => clock.now, ...rest });
-      await until(() => (gh.issueReads().length > reads ? true : undefined), "the hold's read at the daemon's start");
-      await turned();
-      // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it, many idle waits after its start.
-      await pause(600, "no exit while the build waits");
-      expect(exits, at).toEqual([]);
-      git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "feat: the first work (#1)");
-      gh.answer("view", mergedView(git(made.repo, "rev-parse", "HEAD").trim()));
-      clock.now += at === "the last read" ? STAY_LIMIT_MS : 0;
-      await until(() => (kinds(storedChain(runDir, second)).includes("build") ? true : undefined), "the build of the second, in the store");
-      await until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
-      // The exit came only once the run was over, and not for the limit.
-      expect([exits, daemon()["chains"].size, storedChain(runDir, second)?.state], at).toEqual([["idle"], 0, "rested"]);
-    }
+  it.each(["a turn of the hold", "the last read at the limit"] as const)("keeps a daemon with no client and nothing at work while a build waits, starts the build at %s once the work it waits for merged, and ends once that build's chain is over (#2049, S8, S13)", async (at) => {
+    const { adapter } = noted(framesAfterFirst());
+    const { c, daemon, gh, made, runDir, handMany, restart, turned } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
+    await until(() => (daemon()["chains"].size === 0 ? true : undefined), "the end of both chains' runs");
+    const exits: string[] = [];
+    const clock = { now: NOW };
+    const reads = gh.issueReads().length;
+    const rest = at === "the last read at the limit" ? { prPollMs: 600_000, prRestPollMs: 600_000 } : {};
+    await restart(() => {}, false, { idleExitMs: 50, onIdle: (cause) => exits.push(cause), now: () => clock.now, ...rest });
+    await until(() => (gh.issueReads().length > reads ? true : undefined), "the hold's read at the daemon's start");
+    await turned();
+    // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it, many idle waits after its start.
+    await pause(600, "no exit while the build waits");
+    expect(exits).toEqual([]);
+    git(made.repo, "commit", "--quiet", "--allow-empty", "-m", "feat: the first work (#1)");
+    gh.answer("view", mergedView(git(made.repo, "rev-parse", "HEAD").trim()));
+    clock.now += at === "the last read at the limit" ? STAY_LIMIT_MS : 0;
+    await until(() => (kinds(storedChain(runDir, second)).includes("build") ? true : undefined), "the build of the second, in the store");
+    await until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    // The exit came only once the run was over, and not for the limit.
+    expect([exits, daemon()["chains"].size, storedChain(runDir, second)?.state]).toEqual([["idle"], 0, "rested"]);
   });
 
   it("builds the second of two work items handed over from a remote's base on a branch that took that base, once the first's pull request reads merged and the remote's base holds its merge commit, after a fetch that failed held it with git's reason and a start fetched again (P20, P2, P3, P4, P14)", async () => {
