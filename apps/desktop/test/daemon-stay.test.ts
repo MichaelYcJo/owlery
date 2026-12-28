@@ -235,6 +235,22 @@ describe("a daemon with no client and nothing it is at work on (#2049)", () => {
     expect(s.exits).toEqual(["idle"]);
   });
 
+  it("lets the read of a failed check's output, which its last look began, end before it ends (S9)", async () => {
+    const s = await stood(openWork, { prRestPollMs: NO_READ }, [["build", "SUCCESS"]]);
+    await until(() => (s.d["parts"].pullRequest.waits.waits().length === 0 ? true : undefined), "the end of the wait for the check that passed");
+    s.gh.answer("checks", { held: true });
+    s.lists([["build", "FAILURE"]]);
+    await s.leaves(s.c);
+    await until(() => (s.gh.calls().some(([, call]) => call?.includes("/check-runs") === true) ? true : undefined), "the read of the output, held");
+    // A wait that measures time on purpose: an exit that waits for no such read would have come within it.
+    await pause(NO_EXIT, "no exit while the output is read");
+    expect(s.exits).toEqual([]);
+    s.gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: "https://github.com/owner/project/runs/build", html_url: null, app: null, output: { title: "Tests failed", summary: null, text: null, annotations_count: 0 } }] }) });
+    s.gh.release("checks");
+    await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect([s.exits, s.stored()?.failedChecks?.map(({ output }) => output), s.program.said()]).toEqual([["idle"], ["kept"], [[FAILED]]]);
+  });
+
   it("ends at the limit where a check still runs, says so, and counts the limit from when a client last left (S10, S11)", async () => {
     const s = await stood(openWork);
     await s.leaves(s.c);
