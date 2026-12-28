@@ -1,6 +1,6 @@
-# Changelog: a build or a release that waits for work you merged on GitHub yourself can now find that merge, and a merged work item says when its branch goes on
+# Changelog: Owlery can now find work you merged on GitHub yourself, a merged work item says when its branch goes on, and a question nobody decided before the merge stays with you as a step
 
-Issue #2013, its first part. Two sentences about work a person merged on GitHub by hand were false. A build that waited for an archived work item said that it "was archived without a merged pull request", though you had merged it, and waited on. And a work item whose branch you went on with after the merge read "Merged", as if nothing were left.
+Issue #2013. Two sentences about work a person merged on GitHub by hand were false, and a question could be lost. A build that waited for an archived work item said that it "was archived without a merged pull request", though you had merged it, and waited on. And a work item whose branch you went on with after the merge read "Merged", as if nothing were left. And where an agent had asked a question that nobody decided before the merge, no later run came to decide it, and nothing told you of it.
 
 ## A build or a release that waits for your merge finds it
 
@@ -39,8 +39,25 @@ A release's close that finds no merge says the same as before.
 - Where the work item's base is a branch of your clone and not a remote's, a fetch alone does not lower the count. It is read again once your base or the work item's branch moves, or once Owlery's background part has restarted.
 - An archived work item says "Merged" alone, and so does one from before Owlery recorded the commit a work item starts from.
 
-## What this part leaves
+## A question nobody decided before the merge stays with you as a step
 
-A question an agent asked, and that nobody had decided when you merged by hand, is not yet kept for you as a step. That is the rest of #2013 and comes in a pull request of its own.
+- **A question an agent asked while it built, reviewed or inspected the work, and that nobody decided before the merge, becomes one step for you**, "Answer a question nothing ruled on: …", whoever merged it. The line counts it, "1 step for you", and the view lists it under "Steps for you" with the question's options and its default, where it has them. "Mark taken" ends it.
+- **What Owlery could not commit of the last stage is kept too.** Where a hook had refused the commit of what a stage decided, asked or left to you, Owlery now adds that to the work item's record after the merge, with the steps, in one commit on the merged branch.
+- **You see the same step while the work item is archived or its worktree is gone, as long as its branch stands.** Owlery writes nothing then. It writes the step once a merged work item's worktree stands again. Where the work did not merge, the step goes once the worktree is back, and the next run decides the question.
+- **An answer you give in "Settle the records…" ends the step as well**, where the work item's worktree still stands on its branch with no merge or rebase under way.
 
-Until the running Owlery has restarted on this build, its older background part looks for merges as before, keeps the old sentence and sends no count, so the line says "Merged".
+**What to know.**
+
+- At the first start of this version, a work item that merged earlier and is not archived gets its step too, where its record holds such a question. So its branch can gain a commit.
+- Owlery writes the step only while its window is open.
+- The questions you are asked before the build, and one the work waits for you to answer, get no step. They stay the questions they were, and you answer them where you did before.
+- "Mark taken" does not answer the question for a settle, which reads the main checkout's record. The view says so.
+- "Settle the records…" does not ask you an inspector's question. You find it as the step of the work item alone, which a settle leaves in place.
+- Where you answered in a settle on another machine, or while the worktree could not take the answer, the step still stands. It says that this record holds no ruling and that your answer stands. You mark it taken.
+- An archived work item offers no "Mark taken". Restore it first.
+- Where you delete both the worktree and the branch after Owlery committed the step, the line keeps it only until Owlery's background part restarts, and then it goes, answered or not. Where you take Owlery's commit off the branch, as with `git reset --hard`, what a hook had refused goes with it. So answer the step first.
+- Where you deleted both before Owlery had committed the step, the step can stay on the line instead. Archive or delete the work item to take it off.
+
+## Until Owlery has restarted
+
+Until the running Owlery has restarted on this build, its older background part looks for merges as before, keeps the old sentence and sends no count, so the line says "Merged". It writes no step for such a question either.

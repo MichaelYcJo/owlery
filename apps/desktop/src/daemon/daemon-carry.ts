@@ -52,6 +52,7 @@ import { readOpenIssue } from "./issues";
 import { checkRowCarry, readRowDraft, writeRowCarried } from "./kept-row-act";
 import { rowCarried } from "./kept-row-ends";
 import { originRepository } from "./origin-repository";
+import type { UnruledQuestionsSubject } from "./unruled-questions";
 
 /** The state of the daemon the carry reads, and the acts of other subjects it calls, each by name. */
 export interface CarryUses {
@@ -59,6 +60,8 @@ export interface CarryUses {
   places: Pick<CarryPlaces, "turn" | "of" | "carried">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Writes a stage's question carried in the main checkout into the work item's own record too (`unruled-questions.ts#UnruledQuestionsSubject.ended`). */
+  askEnded: UnruledQuestionsSubject["ended"];
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The bounds of every commit the daemon makes: its limit, and the signal its close fires, which ends the calls of `gh` too. */
@@ -133,7 +136,11 @@ export class CarrySubject {
         const carried = await this.carry(message, own);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the decision's state.
         this.uses.send(socket, { type: "carried", requestId, ...carried });
-        if (carried.unwritten === null) this.uses.places.carried(message);
+        if (carried.unwritten !== null) return;
+        this.uses.places.carried(message);
+        // The checkout's queue does not wait for the worktree's turn, whose commit may take minutes.
+        const { row, directory } = message;
+        if (row?.is === "ask") void this.uses.askEnded(message.id, directory, { is: "ask", id: row.id, issue: carried.issue });
       } catch (error) {
         // The mark of an issue GitHub holds, or may, which the window says again at each opening of its dialog.
         const mayStand = error instanceof Error && "mayStand" in error && error.mayStand === true;

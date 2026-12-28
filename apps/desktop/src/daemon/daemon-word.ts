@@ -144,6 +144,8 @@ export interface WordUses {
   archivingSays: (workItemId: number) => string | null;
   /** Whether the work item's folder is gone with no archive's store that gives its records (`daemon-record.ts#RecordSubject.goneByHand`). It is asked after `folderRemoved`, whose refusal names the restore. */
   goneByHand: RecordSubject["goneByHand"];
+  /** The record's text with what it owes a merged work item's person, which a word of theirs is written into (`unruled-questions.ts#UnruledQuestionsSubject.owed`). */
+  owed: (workItemId: number, text: string) => string;
   /** The acts of the record the person's word calls. */
   readRecord: RecordSubject["readRecord"];
   flushTimes: RecordSubject["flushTimes"];
@@ -194,6 +196,7 @@ export class WordSubject {
   private readonly folderRemoved: WordUses["folderRemoved"];
   private readonly archivingSays: WordUses["archivingSays"];
   private readonly goneByHand: WordUses["goneByHand"];
+  private readonly withOwed: WordUses["owed"];
   private readonly readRecord: WordUses["readRecord"];
   private readonly flushTimes: WordUses["flushTimes"];
   private readonly routeOwedOf: WordUses["routeOwedOf"];
@@ -226,6 +229,7 @@ export class WordSubject {
     this.folderRemoved = uses.folderRemoved;
     this.archivingSays = uses.archivingSays;
     this.goneByHand = uses.goneByHand;
+    this.withOwed = uses.owed;
     this.readRecord = uses.readRecord;
     this.flushTimes = uses.flushTimes;
     this.routeOwedOf = uses.routeOwedOf;
@@ -359,9 +363,11 @@ export class WordSubject {
    * work item's `routing.md` is written with what it gives of the file as it
    * stands, after the record, and a change of either that throws writes
    * neither; the commit of the words carries the routing then
-   * (`commitOwed`).
+   * (`commitOwed`). The change is given the record with what it owes a merged
+   * work item's person (`WordUses.owed`), so a word on a block the window
+   * shows, and no write holds yet, finds it.
    */
-  private personWrote(workItemId: number, change: (text: string) => string, routing?: (text: string) => string): Promise<void> {
+  personWrote(workItemId: number, change: (text: string) => string, routing?: (text: string) => string): Promise<void> {
     const asked = this.store.workItem(workItemId);
     if (!asked) throw new Error(`no work item ${String(workItemId)}`);
     const { worktree, branch } = asked.item;
@@ -379,7 +385,7 @@ export class WordSubject {
       const routingFile = join(directory, ROUTING_FILE);
       // The routing is read and rewritten before the record is written, so a routing that refuses the change leaves the record as it stood too.
       const routed = routing === undefined ? null : routing(repositoryFileText(routingFile) ?? "");
-      writeRecord(held.item.worktree, directory, change);
+      writeRecord(held.item.worktree, directory, (text) => change(this.withOwed(workItemId, text)));
       if (routed !== null) writeRecordFile(held.item.worktree, routingFile, routed);
       this.readRecord(held);
       this.flushTimes();
