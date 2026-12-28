@@ -42,6 +42,7 @@ async function crossing() {
     store: { workItem: () => held } as unknown as ReadsUses["store"],
     record: { placeOf: () => records.place(), judgeAtHead: () => undefined } as unknown as ReadsUses["record"],
     branchFollow: { read: () => undefined },
+    sinceMerge: { read: () => Promise.resolve(null) },
     renaming,
     branches,
     branchOwed: new Map(),

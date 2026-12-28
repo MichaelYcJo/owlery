@@ -17,7 +17,7 @@ import { CLEARED_LINE, checkFailedSays, INSPECTION_LAPSED, stateHeading } from "
 import { reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
 import { buildWaitsSays } from "./wait";
-import { ageOf } from "./words";
+import { ageOf, counted } from "./words";
 import { chainOf, parkedWith, pullRequestOf, questionsOf, runningStage } from "../../shared/work-item-reads";
 
 /** The words a work item's line carries of its setup, in its second row: "Setting up" while it runs, "Setup failed" where it failed, and nothing where it succeeded or the repository named none. */
@@ -121,15 +121,17 @@ export function checksPassedSays(list: readonly PullRequestCheck[], listCount: n
 }
 
 /**
- * The words a pull request gives a line's second row: "Merged" and
- * "Closed"; for an open one "Checks running" while its checks run, "Check
+ * The words a pull request gives a line's second row: "Closed"; "Merged",
+ * and where `since` counts commits the branch holds past it
+ * (`WorkItem.sinceMerge`), how many, as in "Merged, 2 commits since"; for an open one "Checks running" while its checks run, "Check
  * failed:" with the first failed check's name where one failed
  * (`checkFailedSays`), "Checks passed" where they passed (`checksPassedSays`), and "Pull request
  * open" where it has none. The state it gives the line is the rule's
  * (`line-state.ts#pullRequestRow`).
  */
-export function pullRequestSays(pullRequest: PullRequest): string {
-  if (pullRequest.state !== "open") return pullRequest.state === "merged" ? "Merged" : "Closed";
+export function pullRequestSays(pullRequest: PullRequest, since?: WorkItem["sinceMerge"]): string {
+  if (pullRequest.state === "closed") return "Closed";
+  if (pullRequest.state === "merged") return since?.commits ? `Merged, ${counted(since.commits, "commit", "commits")} since` : "Merged";
   if (pullRequest.checks === "pending") return "Checks running";
   if (pullRequest.checks === "failed") return checkFailedSays(pullRequest.list.find((check) => check.state === "failed")?.name ?? "");
   return pullRequest.checks === "passed" ? checksPassedSays(pullRequest.list, pullRequest.listCount) : "Pull request open";
@@ -392,7 +394,7 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   const left = why === "merge" ? mergeLeftSays(pulled) : null;
   if (left !== null) return { says: "pull-request", text: left };
   const pullRequest = why === "checks" || why === "check" || why === "merged" || why === "closed" || why === "pull-request" ? pullRequestOf(workItem) : null;
-  if (pullRequest) return { says: "pull-request", text: inspectionApart(workItem) === null ? pullRequestSays(pullRequest) : APART_LINE };
+  if (pullRequest) return { says: "pull-request", text: inspectionApart(workItem) === null ? pullRequestSays(pullRequest, workItem.sinceMerge) : APART_LINE };
   const pane = paneText(workItem, session);
   return why === "pane-stage" || why === "pane" ? { ...pane, text: told(pane.text) } : pane;
 }

@@ -15,6 +15,7 @@ import { type GitHubSays, mergeOffer } from "../../shared/merge-offer";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { pullRequestOf } from "../../shared/work-item-reads";
 import { mergeApartSays } from "../../shared/inspection-apart";
+import { counted } from "./words";
 
 /** What the button does at a press: merge the pull request, or open the archive as the work item's menu's "Archive" does. */
 export type MergeAct = "merge" | "archive";
@@ -59,6 +60,14 @@ export function hotfixMergedSays(count: number): string {
   return count === 1 ? "1 pull request has merged that way in this repository." : `${String(count)} pull requests have merged that way in this repository.`;
 }
 
+/** What the section says of a merged pull request, `number` as it is said, `#13`: that it merged, and where the branch goes on past it (`WorkItem.sinceMerge`), how many commits the pull request does not hold and what takes them on, or that Owlery cannot tell. */
+function mergedSays(number: string, since: WorkItem["sinceMerge"]): string {
+  const merged = `Pull request ${number} merged.`;
+  if (since === undefined) return merged;
+  if (since.commits === null) return `${merged} This clone does not hold the commit that merged, so Owlery cannot tell whether the branch goes on.`;
+  return `${merged} It does not hold ${counted(since.commits, "commit", "commits")} of the branch, which a new work item takes on.`;
+}
+
 /**
  * The button of a work item's view, or null where the merge offers nothing.
  * At a cleared head whose chain does not stand stopped where its pull request
@@ -84,7 +93,7 @@ export function hotfixMergedSays(count: number): string {
  * press waits for the daemon it reads "Merging…", disabled. Where the merge
  * is not offered it reads "Merge", disabled, and its sentence is why. Once
  * the pull request merged it reads "Archive", and its sentence says that the
- * pull request merged. The daemon's refusal of the last press stands under it.
+ * pull request merged and what the branch holds past it (`mergedSays`). The daemon's refusal of the last press stands under it.
  * The place of the way back stands beside a refused button and a hotfix
  * branch's, and not beside a cleared head's nor the archive.
  */
@@ -94,7 +103,7 @@ export function mergeShown(workItem: WorkItem, press: MergePress, hotfixMerges =
   if (offer === null || pullRequest === null) return null;
   const refused = press.refusal ?? "";
   const number = `#${String(pullRequest.number)}`;
-  if (offer.is === "archive") return { act: "archive", label: "Archive", disabled: false, says: `Pull request ${number} merged.`, refused: "", wayBack: false };
+  if (offer.is === "archive") return { act: "archive", label: "Archive", disabled: false, says: mergedSays(number, workItem.sinceMerge), refused: "", wayBack: false };
   if (offer.is === "refused") return { act: "merge", label: "Merge", disabled: true, says: offer.why, refused, wayBack: true };
   const into = pullRequest.base === undefined ? "" : ` into ${pullRequest.base}`;
   const github = githubSentence(offer.github, pullRequest.base);
