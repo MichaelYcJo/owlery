@@ -15,6 +15,7 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { clean, roles } from "./chain-roles";
 import { GATE_GIVEN, NO_REVIEWS, NO_WRITING, type StandingWorld, TOKEN, client, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, VERSION, head } from "./chain-work-item";
+import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
 import { git, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -134,8 +135,8 @@ export const urlOf = (number: number): string => `https://github.com/owner/proje
  * holds no such commit yet. A workflow run of the head of the pull request
  * of the folder where it runs is in progress while `running-<number>`
  * stands, and none stands otherwise. No rule, review or written word
- * stands, `repo view` names merge as the person's default, and a failed
- * check holds no output.
+ * stands, `repo view` names merge as the person's default, a failed
+ * check holds no output, and the message of a merge closes no issue.
  */
 export function turnGh(base: string) {
   const folder = join(base, "turn-gh");
@@ -156,7 +157,7 @@ export function turnGh(base: string) {
       '  "pr edit") [ ! -e "$d/edit-fails" ] || { echo "GraphQL: Resource not accessible by integration (updatePullRequest)" >&2; exit 1; } ;;',
       `  "pr merge") n=\${3##*/}; git push --quiet origin "HEAD:refs/heads/${BASE}" || exit 1; touch "$d/merged-$n"; [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"; printf 'merged %s\\n' "$n" >> "$d/calls" ;;`,
       '  "run view") ;;',
-      `  "api graphql") case "$*" in *reviewThreads*) echo '${NO_WRITING}' ;; *"query MergeReviews("*) echo '${NO_REVIEWS}' ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
+      `  "api graphql") case "$*" in *reviewThreads*) echo '${NO_WRITING}' ;; *"query MergeReviews("*) echo '${NO_REVIEWS}' ;; *"query MergeMessage("*) echo '${messageAnswer()}' ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',
       "    */rules/branches/*) echo '[]' ;;",
       '    */actions/runs*) if [ -e "$d/running-$(cat "$d/pr-$(basename "$PWD")")" ]; then echo \'{"total_count":1,"workflow_runs":[{"id":9,"workflow_id":3,"event":"pull_request","name":"check","status":"in_progress","conclusion":null,"run_started_at":"2026-12-16T10:00:00Z"}]}\'; else echo \'{"total_count":0,"workflow_runs":[]}\'; fi ;;',

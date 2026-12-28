@@ -27,7 +27,8 @@
 // request's head, which are `check-output.ts`'s, the reads a merge takes
 // of the rules on a branch, of the workflow runs of a head and of how a head
 // compares with its base, which are `merge-method.ts`'s, `head-runs.ts`'s and
-// `base-tip.ts`'s, the call that reads what logins other than the
+// `base-tip.ts`'s, the call that reads the message GitHub would write into a
+// merge's commit, which is `merge-message.ts`'s, the call that reads what logins other than the
 // person's own wrote on a pull request, which is `pull-request-comments.ts`'s,
 // and the calls that read whether an issue a build waits for is done, which
 // are `issue-done-reads.ts`'s:
@@ -51,6 +52,7 @@ import { isPersonHold } from "../shared/merge-left";
 import { INSPECTION_CHECK, type MergeState, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
 import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
+import type { MergeMessage } from "./merge-message";
 import { METHOD_FIELDS, repositoryMethods } from "./merge-method";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { costsTaken } from "./chain/costs-told";
@@ -410,10 +412,10 @@ export async function writeUpstream(run: Pick<GitHubCli, "cwd" | "env" | "limitM
 // ---------------------------------------------------------------------------
 // The calls of `gh`.
 
-/** Runs `gh <group> <call>` with the arguments, and gives what it printed, its end where `keepEnd` is true (`runProcess`). It throws, with the second half of a sentence, where the call did not end well. */
-export async function ghCall(cli: GitHubCli, group: "pr" | "repo" | "api" | "run", call: string, args: readonly string[], keepEnd = false): Promise<string> {
+/** Runs `gh <group> <call>` with the arguments, and with `input` on its standard input where one is given, and gives what it printed, its end where `keepEnd` is true (`runProcess`). It throws, with the second half of a sentence, where the call did not end well. */
+export async function ghCall(cli: GitHubCli, group: "pr" | "repo" | "api" | "run", call: string, args: readonly string[], keepEnd = false, input?: string): Promise<string> {
   const [command, ...first] = cli.gh;
-  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, keepEnd });
+  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, keepEnd, ...(input === undefined ? {} : { input }) });
   const why = whyFailed(`gh ${group} ${call}`, ended, cli.limitMs);
   if (why !== null) throw new Error(why);
   return ended.out;
@@ -564,11 +566,15 @@ export async function repositoryFacts(cli: GitHubCli): Promise<RepositoryFacts> 
  * Merges a pull request by its address with the method given, through `gh
  * pr merge <url> --<method> --match-head-commit <head>`: GitHub refuses the
  * merge where the pull request's head is no longer `head`, the commit the
- * daemon read the inspection at. It throws, with what `gh` said, where the
+ * daemon read the inspection at. Where `message` is one, the call hands
+ * GitHub the commit's subject and, on its standard input, its body, and where
+ * it is null GitHub writes the message itself (`merge-message.ts`). It throws, with what `gh` said, where the
  * call did not end well, a merge GitHub refused among it.
  */
-export async function mergePullRequest(cli: GitHubCli, url: string, method: MergeMethod, head: string): Promise<void> {
-  await pr(cli, "merge", [url, `--${method}`, "--match-head-commit", head]);
+export async function mergePullRequest(cli: GitHubCli, url: string, method: MergeMethod, head: string, message: MergeMessage | null): Promise<void> {
+  const call = [url, `--${method}`, "--match-head-commit", head];
+  if (message === null) await pr(cli, "merge", call);
+  else await ghCall(cli, "pr", "merge", [...call, "--subject", message.subject, "--body-file", "-"], false, message.body);
 }
 
 // ---------------------------------------------------------------------------

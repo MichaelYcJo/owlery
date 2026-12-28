@@ -467,22 +467,42 @@ export function closingsOf(message: string, repository: string): Closing[] {
   });
 }
 
+/** An issue as one text that is the same however its repository's name is cased: `owner/name#12`. */
+export function issueName({ repository, number }: Pick<Closing, "repository" | "number">): string {
+  return `${repository.toLowerCase()}#${String(number)}`;
+}
+
+/**
+ * A commit's message written so that it closes no issue but those `kept`
+ * names, each as `issueName` gives it (H2): the reference after a closing
+ * word stands in backticks, where GitHub reads none, though the two stand in
+ * backticks already, as a pull request's body quotes a commit's words.
+ * `repository` is the one a reference that names none is of. A reference with
+ * no closing word before it stays, and so does a mention, since GitHub
+ * notifies nobody by a commit. Given its own result, it gives it back.
+ */
+export function quietMessage(message: string, repository: string, kept: ReadonlySet<string>): string {
+  let quiet = "";
+  let from = 0;
+  for (const closing of closingsOf(message, repository)) {
+    if (kept.has(issueName(closing))) continue;
+    const { at, reference } = closing;
+    quiet += `${message.slice(from, at)}\`${reference}\``;
+    from = at + reference.length;
+  }
+  return quiet + message.slice(from);
+}
+
 /**
  * A title written so that it closes nothing once it is a merge's message,
- * and notifies nobody (H2): the reference after a closing word stands in
- * backticks, and so does a mention outside a code span. A reference with no
+ * and notifies nobody (H2): `quietMessage` of it with no issue kept, and each
+ * mention outside a code span in backticks. A reference with no
  * closing word before it stays, as `release-note.ts` reads one at a subject's
  * end. The fence of a mention is longer than any backtick that opens no span
  * before it, which would pair with it. Given its own result, it gives it back.
  */
 export function quietTitle(title: string): string {
-  let quiet = "";
-  let from = 0;
-  for (const { at, reference } of closingsOf(title, "")) {
-    quiet += `${title.slice(from, at)}\`${reference}\``;
-    from = at + reference.length;
-  }
-  quiet += title.slice(from);
+  const quiet = quietMessage(title, "", new Set());
   const prose = quiet.split(SPAN).filter((_, index) => index % 2 === 0);
   const spans = [...quiet.matchAll(SPAN)].map(([span]) => span);
   const fence = "`".repeat(Math.max(0, ...prose.flatMap((text) => [...text.matchAll(/`+/gu)].map(([run]) => run.length))) + 1);

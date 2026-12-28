@@ -15,9 +15,11 @@ import type { MergeReads } from "../src/daemon/chain/pull-request";
 import { type GitHubCli, VIEW_FIELDS } from "../src/daemon/github";
 import { reviewsArgs } from "../src/daemon/merge-reviews";
 import { LET_GO_SAYS, MergeCalls } from "../src/daemon/merge-end";
+import { MESSAGE_QUERY } from "../src/daemon/merge-message";
 import { QUEUE_QUERY } from "../src/daemon/merge-queue";
 import { MergeTurns } from "../src/daemon/merge-turns";
 import { type MergeJudged, delegatedMerge } from "../src/daemon/release-merge";
+import { messageAnswer } from "./merge-message-answer";
 import { runs } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -31,12 +33,13 @@ const URL = "https://github.com/owner/project/pull/80";
 const HEAD = "1".repeat(40);
 const MERGE_COMMIT = "2".repeat(40);
 
-/** The calls of the stand-in, as it notes them: the turn's five reads, the base read again, the merge and the pull request read again. */
+/** The calls of the stand-in, as it notes them: the turn's five reads, the read of the merge's message, the base read again, the merge and the pull request read again. */
 const REPO_VIEW = "repo view --json defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod";
 const REVIEWS = ["api", "graphql", ...reviewsArgs(URL, 80, null)].join(" ");
 const RULES = "api repos/{owner}/{repo}/rules/branches/main";
 const RUNS = `api repos/{owner}/{repo}/actions/runs?head_sha=${HEAD}&per_page=100`;
 const COMPARE = `api repos/{owner}/{repo}/compare/main...${HEAD}`;
+const MESSAGE = `api graphql --hostname github.com -f owner=owner -f name=project -F number=80 -f method=MERGE -f query=${MESSAGE_QUERY}`;
 const BASE_AGAIN = `pr view ${URL} --json baseRefName`;
 const MERGE = `pr merge ${URL} --merge --match-head-commit ${HEAD}`;
 const VIEW = `pr view ${URL} --json ${VIEW_FIELDS}`;
@@ -60,7 +63,9 @@ const owedOnReads = (reads: MergeReads): MergeJudged => {
  * the head; a head that lacks as many commits of the base as `behind` holds,
  * none where it is absent, of a base whose tip is named `tip-of-main`, or a failure where `compare-fails` stands; the base read again as
  * the name `base` holds, `main` where it is absent, or a failure with the
- * words `base-fails` holds; the merge, refused with the words `refuse` holds,
+ * words `base-fails` holds; the merge's message as `message` holds it, one that
+ * closes no issue where it is absent, or a failure where `message-fails`
+ * stands; the merge, whose body on its standard input is kept as `merge-body`, refused with the words `refuse` holds,
  * or noted as made in `merged`, taken with nothing made where `took` stands,
  * not answered while `merge-held` stands,
  * and made though the call fails where `cut` stands; and the pull request, at
@@ -85,14 +90,14 @@ function mergeGh() {
       'case "$1 $2" in',
       '  "repo view") if [ -e "$d/repo-fails" ]; then echo $$ > "$d/pid.new-repo"; mv "$d/pid.new-repo" "$d/pid-repo"; echo "HTTP 502: Bad Gateway" >&2; exit 1; fi',
       '    echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
-      `  "api graphql") case "$*" in *"query MergeQueue("*) cat "$d/queue" 2>/dev/null || echo "{}" ;; *) echo '${reviews}' ;; esac ;;`,
+      `  "api graphql") case "$*" in *"query MergeQueue("*) cat "$d/queue" 2>/dev/null || echo "{}" ;; *"query MergeMessage("*) if [ -e "$d/message-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi; cat "$d/message" 2>/dev/null || echo '${messageAnswer()}' ;; *) echo '${reviews}' ;; esac ;;`,
       '  "pr view") if [ "$5" = baseRefName ]; then',
       '      if [ -e "$d/base-fails" ]; then cat "$d/base-fails" >&2; exit 1; fi',
       '      printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base" 2>/dev/null || echo main)"',
       '    elif [ -e "$d/view-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1',
       `    elif [ -e "$d/closed" ]; then echo '${viewed("CLOSED", "null")}'`,
       `    elif [ -e "$d/merged" ]; then echo '${viewed("MERGED", `{"oid":"${MERGE_COMMIT}"}`)}'; else echo '${viewed("OPEN", "null")}'; fi ;;`,
-      '  "pr merge") if [ -e "$d/refuse" ]; then cat "$d/refuse" >&2; exit 1; fi; while [ -e "$d/merge-held" ] && [ -e "$0" ]; do sleep 0.02; done; [ -e "$d/took" ] || touch "$d/merged"; if [ -e "$d/cut" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
+      '  "pr merge") case "$*" in *"--body-file -") cat > "$d/merge-body" ;; esac; if [ -e "$d/refuse" ]; then cat "$d/refuse" >&2; exit 1; fi; while [ -e "$d/merge-held" ] && [ -e "$0" ]; do sleep 0.02; done; [ -e "$d/took" ] || touch "$d/merged"; if [ -e "$d/cut" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs-held" ]; then echo $$ > "$d/pid.new-runs"; mv "$d/pid.new-runs" "$d/pid-runs"; while [ ! -e "$d/runs-go" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
@@ -135,7 +140,7 @@ const turnEnded = async (turns: MergeTurns, folder: string): Promise<boolean> =>
 };
 
 describe("a delegated merge of a pull request that declares no work item", () => {
-  it("asks GitHub nothing before a turn of its base taken before it has ended, then reads the turn's reads at once, hands them to the judgment, reads the base again last, merges right after it with the method and the head, and reads the pull request again (H1)", async () => {
+  it("asks GitHub nothing before a turn of its base taken before it has ended, then reads the turn's reads at once, hands them to the judgment, reads the merge's message and then the base again last, merges right after it with the method and the head, and reads the pull request again (H1)", async () => {
     const w = mergeGh();
     const before = w.turns.take(w.folder, "main");
     const judged: MergeReads[] = [];
@@ -152,7 +157,7 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     expect(end).toMatchObject({ asked: true, after: { state: "merged", mergeCommit: MERGE_COMMIT } });
     expect(judged).toEqual([{ reviews: { holds: false, why: null }, method: { method: "merge", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } }]);
     const calls = w.calls();
-    expect([calls.slice(0, 5).sort(), calls.slice(5)]).toEqual([[REPO_VIEW, REVIEWS, RULES, RUNS, COMPARE].sort(), [BASE_AGAIN, MERGE, VIEW]]);
+    expect([calls.slice(0, 5).sort(), calls.slice(5)]).toEqual([[REPO_VIEW, REVIEWS, RULES, RUNS, COMPARE].sort(), [MESSAGE, BASE_AGAIN, MERGE, VIEW]]);
     expect(await turnEnded(w.turns, w.folder)).toBe(true);
   });
 
@@ -203,6 +208,20 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads });
     expect(end).toEqual({ asked: false, says: "Owlery could not read the pull request's base again before its merge into main, so it does not merge it: gh pr view exited with code 1: HTTP 502: Bad Gateway." });
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([BASE_AGAIN]);
+  });
+
+  it("hands gh a message that closes no issue the body does not close, and asks no merge where GitHub does not give its own, with the sentence that says so (#2063, S10, S11)", async () => {
+    const w = mergeGh();
+    const merge = () => delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads });
+    w.set("message-fails");
+    expect(await merge()).toEqual({ asked: false, says: "Owlery could not read the message GitHub would write into the merge's commit, so it does not merge the pull request: gh api graphql exited with code 1: HTTP 502: Bad Gateway." });
+    expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
+    expect(await turnEnded(w.turns, w.folder)).toBe(true);
+    unlinkSync(join(w.folder, "gh", "message-fails"));
+    w.set("message", messageAnswer({ description: "Closes #7", subject: "Merge pull request #80 from owner/release", body: "release 0.8.0, closes #7 and fixes #9" }));
+    expect(await merge()).toMatchObject({ asked: true });
+    expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([BASE_AGAIN, `${MERGE} --subject Merge pull request #80 from owner/release --body-file -`, VIEW]);
+    expect(readFileSync(join(w.folder, "gh", "merge-body"), "utf8")).toBe("release 0.8.0, closes #7 and fixes `#9`");
   });
 
   it("gives GitHub's words where GitHub refused the merge and the read after it finds the pull request open, ends its turn, and asks the merge again at the next read, which has read it open (#1641, M2, M8)", async () => {
