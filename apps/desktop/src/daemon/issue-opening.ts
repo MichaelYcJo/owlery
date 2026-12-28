@@ -1,5 +1,5 @@
 // The opening of an issue on GitHub through the person's `gh`, which a carry
-// of a reversed decision makes at a person's press (`daemon-carry.ts`, issue
+// of a decision or of another row of a record makes at a person's press (`daemon-carry.ts`, issue
 // #139). An issue cannot be taken back, so what GitHub would refuse a title
 // or a body for is refused before `gh` starts (`issueToOpen`), and an opening
 // whose end does not say whether GitHub holds the issue is answered with a

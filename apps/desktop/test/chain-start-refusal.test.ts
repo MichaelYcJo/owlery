@@ -17,7 +17,7 @@ import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { BATCH_WAITS, DIRECT_NO_CHAIN, DIRECT_NO_INSPECTION, PANE_STAGE_RUNS, type PressReads, type RefusedHeld, type RefusedItem, type StartReads, pressOffered, whyNoStart } from "../src/daemon/chain-start-refusal";
 import type { BaseReads } from "../src/daemon/commit-reads";
 import { NO_BRANCH_FOR_CHAIN } from "../src/daemon/daemon-chain-branch";
-import { type DecisionRecord, readDecisionRecord, withAnswer, withBatchQuestion, withDecision, withNoBatch, withQuestion, withStageQuestion } from "../src/daemon/decision-record-text";
+import { type DecisionRecord, readDecisionRecord, withAnswer, withAnsweredQuestion, withBatchQuestion, withDecision, withNoBatch, withQuestion, withStageQuestion } from "../src/daemon/decision-record-text";
 import type { Offered } from "../src/shared/new-inspection";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { Stands } from "../src/daemon/worktree-stands";
@@ -245,7 +245,7 @@ describe("why a work item's chain cannot start", () => {
     expect(await after()).toBe(refused);
   });
 
-  it("takes a change no commit holds after a finished build that left its phase open and a question of it with no ruling, and refuses it, as a person's own, where that build closed its phase, where its question has its ruling, where another stage asked, after a round that asked and where the work item has no directory (#1969)", async () => {
+  it("takes a change no commit holds after a finished build that left its phase open and a question of it with no ruling, and refuses it, as a person's own, where that build closed its phase, where its question has its ruling, the orchestrator's or the person's answer at a settle (#2023), where another stage asked, after a round that asked and where the work item has no directory (#1969)", async () => {
     const question = (stage: "build" | "round", number: number): string => withStageQuestion("", { asks: "Which store holds the drafts?", grounds: "The frame names none.", by: stage === "round" ? "proofer" : "crafter", at: { stage, number }, options: [], default: null });
     const after = async (text: string, given: Given = {}, newest: { kind: ChainStage["kind"]; round: number } = { kind: "build", round: 1 }): Promise<Refused> => (await refusal({ item: { chain: { stages: [{ ...newest, state: "finished", failure: null }] } }, uncommitted: ["feature.txt"], record: readDecisionRecord(text), ...given }))[0];
     const refused = "The worktree holds a change no commit holds, at feature.txt. A round reads a committed tree: commit the change or remove it first.";
@@ -253,6 +253,7 @@ describe("why a work item's chain cannot start", () => {
     // The record of a phase is committed over a clean tree, so what stands after it is no draft of the build.
     expect(await after(question("build", 1), { phaseOpen: false })).toBe(refused);
     expect(await after(withDecision(question("build", 1), { kind: "chosen", decided: "The kept file.", grounds: stageRulingGrounds(1, "It is there."), by: "orchestrator" }))).toBe(refused);
+    expect(await after(withAnsweredQuestion(question("build", 1), { asks: "Which store holds the drafts?", grounds: stageRulingGrounds(1, "The person answered it at a settle.") }, "The kept file."))).toBe(refused);
     expect(await after(question("build", 2))).toBe(refused);
     expect(await after(question("round", 1), {}, { kind: "round", round: 1 })).toBe(refused);
     expect(await after(question("round", 1))).toBe(refused);

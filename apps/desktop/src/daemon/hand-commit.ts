@@ -54,7 +54,7 @@ export async function commitStaged(worktree: string, message: string, bounds: Co
   // Exit code 0: the index holds what `HEAD` holds. A git that fails here fails the read of the staged paths after it too, which throws its words.
   const anything = await gitRead(worktree, ["diff", "--cached", "--quiet"], env);
   if (anything.code === 0) throw new Error(`${NOT_COMMITTED}: nothing is staged.`);
-  const staged = await gitRead(worktree, ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=d", "-z"], env);
+  const staged = await gitRead(worktree, ["diff", "--cached", "--name-only", "--diff-filter=d", "-z"], env);
   if (staged.code !== 0) throw new Error(staged.said);
   const ignored = await ignoredAmong(
     worktree,

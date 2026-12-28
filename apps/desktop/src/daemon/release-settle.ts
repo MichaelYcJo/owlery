@@ -20,6 +20,7 @@ import type { SettleKept } from "../shared/protocol-settle";
 import type { MergeReads } from "./chain/pull-request";
 import { joinedWithAnd } from "./daemon-text";
 import { RECORD_FILE } from "./decision-record";
+import { endedByPress } from "./kept-row-ends";
 import { changesStandSays } from "./merge-reviews";
 import { type CloseMergeOwed, type ClosePullRequest, type CloseWorkItem, type OpenPullRequest, codeSpan } from "./release-close";
 import type { SettlePullRequest } from "./release-settle-github";
@@ -69,7 +70,9 @@ export function settleSubject(number: string, { removes, moves }: { removes: rea
  * line under it for each row that keeps it: `Line <n> of decisions.md:` first
  * where the row names a line of the directory's record, then the row's words,
  * without those of a finding or of a line that did not read, which the record
- * holds (`shared/protocol-settle.ts#SettleRow.posts`).
+ * holds (`shared/protocol-settle.ts#SettleRow.posts`), and, where a press of
+ * the window ends one of those rows, the paragraph that names the place
+ * (`endsRowsSays`).
  * Each path and each row's words stand as a code span (`release-close.ts#codeSpan`),
  * so GitHub reads no closing keyword, no reference and no markup in what a
  * record holds.
@@ -81,13 +84,13 @@ export function settleBody(release: { version: string; branch: string }, removes
       : removes.length === 0
         ? `Its one commit writes the release's number ${release.version} into each file below, which names an older version, and removes no work record. It writes no rule change into the policy documents.`
         : `Its one commit removes the work records Owlery's settle reader does not keep, and writes the release's number ${release.version} into each file below that names an older version. It writes no rule change into the policy documents, and each file it removes stays in the repository's history.`;
-  return [settleOpening(release), "", does, "", ...settleLists(release.version, moves, removes, keeps)].join("\n");
+  return [settleOpening(release), "", does, "", ...settleLists(release, moves, removes, keeps)].join("\n");
 }
 
 /** The lines of a settle's body under its paragraphs (H4): the files whose version it moves (`settleMoves`), then the directories it removes and keeps (`settleDirectories`), a blank line between the two where both hold lines. */
-export function settleLists(number: string, moves: readonly VersionMove[], removes: readonly string[], keeps: readonly SettleKept[]): string[] {
-  const moved = settleMoves(number, moves);
-  const directories = settleDirectories(removes, keeps);
+export function settleLists(release: { version: string; branch: string }, moves: readonly VersionMove[], removes: readonly string[], keeps: readonly SettleKept[]): string[] {
+  const moved = settleMoves(release.version, moves);
+  const directories = settleDirectories(release.branch, removes, keeps);
   return [...moved, ...(moved.length > 0 && directories.length > 0 ? [""] : []), ...directories];
 }
 
@@ -102,14 +105,20 @@ export function settleOpening(release: { version: string; branch: string }): str
   return `Owlery opened this pull request to settle release ${release.version}: the repository's setting "Settle a release once its work has merged" is on, and each work item of the release has merged into ${codeSpan(release.branch)}.`;
 }
 
-/** The lines of the body that name the directories the removal takes out and keeps, as `settleBody` states them: the heading `## Directories it removes` where it removes one, and `## Directories it keeps` where it keeps one. */
-export function settleDirectories(removes: readonly string[], keeps: readonly SettleKept[]): string[] {
+/** The paragraph of the body where the settle keeps a directory with a row that a press of the window ends: where that press stands, what it makes, and when the directory goes, since no person is at the daemon's settle (issue #2023). The dialog reads the commit the main checkout stands at, so the press stands there once that checkout holds what the branch holds, and until the row has ended. `branch` is the release's branch. */
+export function endsRowsSays(branch: string): string {
+  return `With ${codeSpan(branch)} checked out in the repository's main checkout and level with the remote, "Settle the records…" of its menu in Owlery shows a press beside each row above that still keeps its directory and that a person can end there. Each such press makes one commit in that checkout, which Owlery does not push. A directory goes at the settle after those commits have reached the branch and no row keeps it, and is kept until then.`;
+}
+
+/** The lines of the body that name the directories the removal takes out and keeps, as `settleBody` states them: the heading `## Directories it removes` where it removes one, and `## Directories it keeps` where it keeps one, with the paragraph under it of the rows a press ends on `branch`, the release's branch, where one stands. */
+export function settleDirectories(branch: string, removes: readonly string[], keeps: readonly SettleKept[]): string[] {
   const lines = removes.length === 0 ? [] : ["## Directories it removes", "", ...removes.map((directory) => `- ${codeSpan(directory)}`)];
   if (keeps.length > 0) {
     lines.push(...(lines.length === 0 ? [] : [""]), "## Directories it keeps", "");
     for (const { directory, rows } of keeps) {
       lines.push(`- ${codeSpan(directory)}`, ...rows.map(({ line, why, posts }) => `  - ${line === null ? "" : `Line ${String(line)} of ${codeSpan(RECORD_FILE)}: `}${codeSpan(posts ?? why)}`));
     }
+    if (keeps.some(({ rows }) => rows.some(endedByPress))) lines.push("", endsRowsSays(branch));
   }
   return lines;
 }

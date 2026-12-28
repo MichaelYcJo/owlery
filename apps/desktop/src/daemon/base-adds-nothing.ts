@@ -69,7 +69,7 @@ export async function baseChangeSays({ folder, cli }: { folder: string; cli: Git
     if (from === undefined || shared.length > 1) return `\`${base}\` holds commits \`${branch}\` lacks, and git cannot tell what they change, since the two share ${from === undefined ? "no commit" : "more than one newest commit"}, so Owlery does not merge the release's pull request. ${ways}`;
     const [tipTree, sharedTree] = (await git(["rev-parse", `${tip}^{tree}`, `${from}^{tree}`])).trim().split("\n");
     if (tipTree === sharedTree) return null;
-    const changed = (await git(["diff", "--name-only", "--no-renames", "-z", from, tip, "--"])).split("\0").filter((path) => path !== "");
+    const changed = (await git(["diff", "--name-only", "-z", from, tip, "--"])).split("\0").filter((path) => path !== "");
     return `\`${base}\` holds commits \`${branch}\` lacks, which changed ${filesNamed(changed)} since the last commit the two share, so Owlery does not merge the release's pull request. ${ways}`;
   } catch (error) {
     return `Owlery could not read what the commits of \`${base}\` that \`${branch}\` lacks change, so it does not merge the release's pull request, and reads it again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`;

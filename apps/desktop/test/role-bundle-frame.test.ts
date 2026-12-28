@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readClosingMemo } from "../src/daemon/closing-memo";
-import { ANSWERER_OPENINGS, CLOSURE_OPENINGS, answererOpening, closureOpening } from "../src/daemon/memo-openings";
+import { ANSWERER_OPENINGS, CLOSURE_OPENINGS, PERSON_CLOSES, answererOpening, closureOpening } from "../src/daemon/memo-openings";
 import { readPrerequisites } from "../src/daemon/prerequisites-record";
 import { ownPath } from "./own-repository";
 
@@ -391,7 +391,7 @@ describe("the role bundle", () => {
     for (const file of texts) expect(flat(file), file).not.toMatch(/whose `answerer:` names|its `answerer:` names/u);
   });
 
-  it("tells the builder when the closing memo owes the row of a later part, who writes it and before what, and who closes it, and lets no memo that owes one hold the block of nothing unverified (S24 of #2010)", () => {
+  it("tells the builder when the closing memo owes the row of a later part, who writes it and before what, and who closes it, the person where the part is given up among them, and lets no memo that owes one hold the block of nothing unverified (S24 of #2010, S11 of #2023)", () => {
     const { laterPart } = ANSWERER_OPENINGS;
     const skill = flat("skills/implement/SKILL.md");
     for (const said of [
@@ -402,6 +402,10 @@ describe("the role bundle", () => {
       "The party that builds the part that merges first writes the row, the crafter or the session that builds, and where the work is cut after its build, the party that cuts it does.",
       "The row stands in the head the inspector reads, and on a route with no inspection in the head the pull request opens on.",
       "The builder of the later part closes the row once the branch holds what its `item:` names, as any row is closed.",
+      "Where the later part is given up, the person closes the row, at a settle.",
+      "They can carry it to an issue there instead.",
+      `Owlery writes its \`closure:\`, which opens with \`${PERSON_CLOSES}\` and goes on with the person's words.`,
+      "Where they carried the row to an issue there, it is `carried to #<number>`.",
       "A row under `before the inspection` does not stand open at the inspection, and a row of each other kind does.",
       "A memo with nothing unverified and no later part to name holds, in place of rows, one block that says why:",
     ])

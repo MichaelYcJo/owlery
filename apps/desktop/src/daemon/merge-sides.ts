@@ -48,7 +48,7 @@ const COMMIT_MARK = "\u0001";
  * git's words where git cannot read either commit.
  */
 export async function mergeSides(worktree: string, onto: string, commit: string, paths: readonly string[], threads: string): Promise<PathSides[]> {
-  const printed = await git(worktree, [...PATHS_AS_THEY_ARE, "log", "--reverse", "--no-renames", "--name-only", `--format=${COMMIT_MARK}%H %s`, `${onto}..${commit}`], BRANCH_OUTPUT_BYTES);
+  const printed = await git(worktree, [...PATHS_AS_THEY_ARE, "log", "--reverse", "--name-only", `--format=${COMMIT_MARK}%H %s`, `${onto}..${commit}`], BRANCH_OUTPUT_BYTES);
   const logged: { commit: SideCommit; changed: string[] }[] = [];
   for (const line of printed.split("\n")) {
     if (line.startsWith(COMMIT_MARK)) {

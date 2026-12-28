@@ -102,7 +102,7 @@ async function unmerged(worktree: string, path: string): Promise<boolean> {
 function sourceDiff(worktree: string, act: IndexAct, path: string): Promise<string | null> {
   // The revisions `diff-reads.ts` reads each source with: the worktree against the index, and the index against the worktree's head.
   const revisions = act === "stage" ? ["-2"] : ["--cached", "HEAD"];
-  const read = (env?: NodeJS.ProcessEnv): Promise<string | null> => gitRead(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...revisions, "--", path], DIFF_FILE_BYTES, env);
+  const read = (env?: NodeJS.ProcessEnv): Promise<string | null> => gitRead(worktree, ["diff", ...DIFF_OPTIONS, "-U3", ...revisions, "--", path], DIFF_FILE_BYTES, env);
   return act === "stage" ? onIndexCopy(worktree, read) : read();
 }
 

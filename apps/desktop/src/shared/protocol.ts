@@ -29,8 +29,8 @@
 // work item offers its stopped pull request stage again in
 // `pull-request-retry.ts`; a release
 // and the dialog that opens one in `protocol-release.ts`; the plan of a
-// repository's settle in `protocol-settle.ts`; the carry of a reversed decision to
-// an issue in `protocol-carry.ts`; the press that publishes a
+// repository's settle in `protocol-settle.ts`; the carry of a reversed decision
+// or another row to an issue in `protocol-carry.ts`; the press that publishes a
 // draft release in `protocol-publish-draft.ts`; and a window's ask for a
 // release's proposal in `protocol-release-proposal.ts`.
 import type { Account } from "./protocol-accounts";
@@ -51,7 +51,7 @@ import type { ProposeRelease, ReleaseProposal, WithdrawProposal } from "./protoc
 import type { BaseFetch, RecordsPlan, Repository } from "./protocol-repository";
 import type { AnswerReleaseMerge, AnswerReleaseNumber, ContinueRelease, ListMilestoneIssues, ListMilestones, ListedRelease, MilestoneIssues, Milestones, OpenRelease, PlanRelease, ReleaseOpened, ReleasePlan, TakeOnIssues } from "./protocol-release";
 import type { RouteChoice } from "./protocol-route";
-import type { SettlePlan } from "./protocol-settle";
+import type { EndSettleRow, SettlePlan } from "./protocol-settle";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
 import type { DropUnsavedEdit, KeepUnsavedEdit, ReadUnsavedEdit, UnsavedEditDropped, UnsavedEditKept, UnsavedEditRead } from "./protocol-unsaved-edits";
 import type { ReadWorkflowDraft, WorkflowDraftRead } from "./protocol-workflow-draft";
@@ -126,7 +126,9 @@ export type ClientMessage =
   | { type: "planSettle"; requestId: number; id: number }
   // Makes the commit a `planSettle` planned: the daemon plans again, and refuses with a sentence, writing nothing, where its stamp is not `stamp`, where it is blocked, and where it removes no directory. It removes those directories alone from the index and the working tree, a file git ignores there staying, and commits those paths alone on the branch the main checkout stands on, with the subject and the trailer `AICD-Routing: no work item`, the person's git identity and the repository's hooks, and pushes nothing. Where the commit fails or is ended, each removed file stands again in the index and the working tree as the planned commit holds it, and the daemon answers with git's words. It waits behind the creations, the renames of a branch and the deletes. The daemon answers with `done`.
   | { type: "settleRecords"; requestId: number; id: number; stamp: string }
-  // The dialog that carries a reversed decision to an issue (#139, `protocol-carry.ts`, `daemon/daemon-carry.ts`). A `draftCarry` has the daemon draft the issue from the decision's block as the commit the checkout stands at holds it, the repository's main checkout or, where the message names a work item that merged, that work item's worktree (#1842), and reads through the person's `gh` the repository the checkout's remote `origin` names, where the issue goes; it writes nothing and sends nothing of the record. A `carryDecision`, a person's press, has the daemon read the checkout again and refuse with a sentence, before it reaches GitHub, where the carry could not be written there; then open one issue in that repository through the person's `gh`, or read the open issue of the number given there; then write the decision's state as `carried #<number>` in one commit of the record alone, which is not pushed. In the main checkout it waits behind the creations, the renames of a branch, the deletes and a settle's commit, and in a worktree behind the commits asked for there before it, after which the daemon sends every client the lists.
+  // Ends one row that keeps a directory at the settle, at a person's press (`protocol-settle.ts#EndSettleRow`), in one commit of the one record on the branch the main checkout stands on, which is not pushed. The daemon answers with `done`.
+  | EndSettleRow
+  // The dialog that carries a reversed decision or another row that keeps a directory to an issue (#139, #2023, `protocol-carry.ts`, `daemon/daemon-carry.ts`). A `draftCarry` has the daemon draft the issue from the record as the commit the checkout stands at holds it, the repository's main checkout or, where the message carries a decision and names a work item that merged, that work item's worktree (#1842), and reads through the person's `gh` the repository the checkout's remote `origin` names, where the issue goes; it writes nothing and sends nothing of the record. A `carryDecision`, a person's press, has the daemon read the checkout again and refuse with a sentence, before it reaches GitHub, where the carry could not be written there; then open one issue in that repository through the person's `gh`, or read the open issue of the number given there; then write that issue into the record in one commit of it alone, a decision's state as `carried #<number>`, which is not pushed. In the main checkout it waits behind the creations, the renames of a branch, the deletes and a settle's commit, and in a worktree behind the commits asked for there before it, after which the daemon sends every client the lists.
   | DraftCarry
   | CarryDecision
   // Asks what the source repository at `address` holds at the commit its `HEAD` names, for the repository `id`: each workflow and inspector module at the paths a repository keeps its own, with what the loaders read of each as its copy would stand in the repository, or why it offers no adoption. The address is `https://<host>/<path>`, `file://` and an absolute path, or `<owner>/<repo>` for GitHub, and any other is refused before git runs. The daemon reads the source with the person's git, with no terminal prompt and in bounded time, writes nothing in the repository, and answers with a `sourceListing`, or an `error` that names the address where the source could not be read.
@@ -389,7 +391,7 @@ export type ServerMessage =
   | { type: "recordsPlan"; requestId: number; id: number; plan: RecordsPlan }
   // Answers a `planSettle` with the plan of the repository `id`'s settle.
   | { type: "settlePlan"; requestId: number; id: number; plan: SettlePlan }
-  // The answers of the dialog that carries a reversed decision (`protocol-carry.ts`): the draft, and the issue that holds the decision once one was opened or read, with why its commit was not made where it was not. A carry that ends before that is answered with an `error`.
+  // The answers of the dialog of a carry (`protocol-carry.ts`): the draft, and the issue that holds what was carried once one was opened or read, with why its commit was not made where it was not. A carry that ends before that is answered with an `error`.
   | CarryDrafted
   | Carried
   // Answers a `listSource` with what the source holds at the commit its `HEAD` names.
@@ -428,7 +430,7 @@ export type ServerMessage =
   | { type: "inspectionStarted"; requestId: number; workItemId: number; offered: InspectionOffer }
   // Answers a request that was carried out and has no other answer, before the `inbox` that carries what it changed. A `readLists`'s `done` follows the `inbox` that answers it, and so does the `done` of a `setRepository` that set `setupOwn.patterns` to a text. `said` is set where a `renameWorkItem`, a `deleteWorkItem` or a `removeRepository` that deletes was carried out and git did not end well, where a branch of the old name stands again beside a renamed one, or where a `setRepository` set `setupOwn.patterns` to a text and a line of it does nothing now or the lines could not be read (`daemon/idle-patterns.ts#idleSays`), unless another `setRepository` has changed the patterns by then: one sentence or more for a person, which the window shows in its status line, and also in a repository's settings where they wait on it, which then stay open.
   | { type: "done"; requestId: number; said?: string }
-  // Answers a request that failed; nothing was created or started. `unknown` is set where the daemon does not know the request's type, and `message` then names the type. `mayStand` is set where a carry of a decision (`carryDecision`) ended with GitHub holding its issue for all the daemon knows, or was refused since the carry it waited behind opened one, as `message` then says.
+  // Answers a request that failed; nothing was created or started. `unknown` is set where the daemon does not know the request's type, and `message` then names the type. `mayStand` is set where a carry (`carryDecision`) ended with GitHub holding its issue for all the daemon knows, or was refused since the carry it waited behind opened one, as `message` then says.
   | { type: "error"; requestId: number; message: string; unknown?: true; mayStand?: true }
   | { type: "output"; id: number; data: string }
   | { type: "replay"; id: number; data: string }

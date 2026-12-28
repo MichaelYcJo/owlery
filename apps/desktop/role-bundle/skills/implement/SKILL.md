@@ -496,7 +496,9 @@ first writes the row, the crafter or the session that builds, and where the
 work is cut after its build, the party that cuts it does. The row stands in
 the head the inspector reads, and on a route with no inspection in the head
 the pull request opens on. The builder of the later part closes the row once
-the branch holds what its `item:` names, as any row is closed.
+the branch holds what its `item:` names, as any row is closed. Where the later
+part is given up, the person closes the row, at a settle. They can carry it to
+an issue there instead.
 
 A memo with nothing unverified and no later part to name holds, in place of
 rows, one block that says why:
@@ -571,9 +573,12 @@ showed of the item, in the writer's words:
 The opening names where to look, and the words after the colon say what
 stood there, so a `closure:` that ends at its opening is not in the form. A
 row the settler closes takes neither opening, since the settler closes a row on
-grounds of its own, which `agents/settler.md` gives. No code judges what a
-`closure:` says after its opening. A `closure:` that says more than its run
-showed, or that names who was to answer in place of what answered, is how a
+grounds of its own, which `agents/settler.md` gives. Neither does a row the
+person closes at a settle: Owlery writes its `closure:`, which opens with
+`the person, at a settle: ` and goes on with the person's words. Where they
+carried the row to an issue there, it is `carried to #<number>`. No code judges
+what a `closure:` says after its opening. A `closure:` that says more than its
+run showed, or that names who was to answer in place of what answered, is how a
 closing goes out unproven, and only a reader catches it.
 
 Nothing is recorded as passing that was not run. Findings from reading and

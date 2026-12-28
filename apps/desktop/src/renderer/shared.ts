@@ -14,11 +14,11 @@ import type { StageModels } from "../shared/stage-models";
 import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
-import { branchOwedSays, decisionLines, DECISIONS_HEAD, routeOwedSays, type StepLine, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { branchOwedSays, decisionLines, DECISIONS_HEAD, routeOwedSays, type StepLine, stepLines, STEPS_HEAD, takenAfterMergeSays, unreadLines, wordOwedSays } from "./view/decisions";
 import { COPY_ISSUE } from "./view/failing-cases";
 import { COPY_FINDING_SAYS, findingIssue, KEPT_HEAD, KEPT_HIDES, KEPT_SHOWS, keptLines } from "./view/kept-findings";
 import type { ProposedIssue } from "./failing-case-issue";
-import { CARRY_OPENS } from "./view/settle";
+import { CARRY_OPENS, offersSettle } from "./view/settle";
 import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
 import { codeParts, litBy, placeShown } from "./view/inspection";
 import { type InspectionShown, inspectionShown } from "./view/inspection-words";
@@ -527,7 +527,7 @@ function askedPart(question: AskedQuestion): HTMLElement {
   return element;
 }
 
-/** The row of a step left for the person, or of a kept finding: what it asks or what happens, "Mark taken" where `take` is given and it is left, how and its grounds, and, where `copyIssue` is given and the step holds one finding met outside the work item, "Copy issue", whose press hands it the issue (./view/kept-findings). */
+/** The row of a step left for the person, or of a kept finding: what it asks or what happens, "Mark taken" where `take` is given and it is left, how and its grounds, by that press the sentence of a mark no settle reads (./view/decisions, `takenAfterMergeSays`), and, where `copyIssue` is given and the step holds one finding met outside the work item, "Copy issue", whose press hands it the issue (./view/kept-findings). */
 function stepElement(workItem: WorkItem, line: StepLine, take: ((stepId: number) => void) | undefined, copyIssue: ((issue: ProposedIssue) => void) | undefined): HTMLElement {
   const head = row(part("does", line.does));
   if (line.taken) head.append(part("taken", "Taken"));
@@ -542,6 +542,8 @@ function stepElement(workItem: WorkItem, line: StepLine, take: ((stepId: number)
   }
   // What the step asks, how and why are the words of the role that left it, plain text, never markup.
   const element = item(line.taken ? "step taken" : "step", head, part("how", line.how), part("grounds", line.grounds));
+  const merged = take === undefined ? "" : takenAfterMergeSays(workItem, line.id, offersSettle(held.repositories.find(({ id }) => id === workItem.repoId)));
+  if (merged !== "") element.append(part("merged", merged));
   element.dataset.step = String(line.id);
   const step = workItem.steps?.find(({ id }) => id === line.id);
   const issue = copyIssue === undefined || step === undefined ? null : findingIssue(step, workItem.branch, [workItem.worktree, held.repositories.find(({ id }) => id === workItem.repoId)?.folder ?? ""]);
