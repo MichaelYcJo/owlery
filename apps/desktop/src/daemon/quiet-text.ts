@@ -144,8 +144,9 @@ function here(pattern: RegExp, text: string, from: number): string | null {
   return pattern.exec(text)?.[0] ?? null;
 }
 
-/** What one reading of a text gathers: the place of each character, the stretches that are in doubt whatever stands in them, and each tag and comment, by where it stands. */
+/** What one reading of a text gathers: the place of each character, the stretches that are in doubt whatever stands in them, and each tag and comment, by where it stands. `defines` says whether the text may define a link's target or a footnote apart from it. */
 interface Reading {
+  defines: boolean;
   places: Uint8Array;
   doubts: { from: number; to: number }[];
   tags: { from: number; tag: string; to: number }[];
@@ -160,10 +161,9 @@ interface Reading {
  * that follow another way. The prose below it is certain where the paragraph
  * can be no table, since a line's end alone parts no code span.
  */
-function scan(text: string, from: number, to: number, { places, doubts, tags }: Reading, sure: boolean): void {
+function scan(text: string, from: number, to: number, { defines, places, doubts, tags }: Reading, sure: boolean): void {
   const own = text.slice(from, to);
   const table = DELIMITERS.test(own);
-  const defines = text.includes("]:");
   const lineEnd = ahead(own, "\n");
   const tagEnd = ahead(own, ">");
   const commentEnd = ahead(own, "-->");
@@ -298,12 +298,13 @@ function inCode(tags: Reading["tags"], end: number): Reading["doubts"] {
  * `UNSURE` for what may be either.
  */
 export function placesOf(text: string): Uint8Array {
-  const reading: Reading = { places: new Uint8Array(text.length + 1), doubts: [], tags: [] };
+  const reading: Reading = { defines: text.includes("]:"), places: new Uint8Array(text.length + 1), doubts: [], tags: [] };
   const { places, doubts, tags } = reading;
   const starts = [0, ...[...text.matchAll(/\r\n|\r|\n/gu)].map((end) => end.index + end[0].length)];
   if (starts.some((start) => containerOf(text.slice(start, start + MARKS + 1)).length > MARKS)) scan(text, 0, text.length, reading, false);
   else {
     const commentEnd = ahead(text, "-->");
+    const footnotes = FOOTNOTE.test(text);
     const parser = new Parser();
     parser.inlineParser = { parse: () => undefined, parseReference: () => 0 };
     const walker = parser.parse(text).walker();
@@ -329,7 +330,7 @@ export function placesOf(text: string): Uint8Array {
           }
         }
       } else if (node.type === "code_block") {
-        if (node._isFenced ? isCode(node) : !FOOTNOTE.test(text)) places.fill(KEPT, from, to);
+        if (node._isFenced ? isCode(node) : !footnotes) places.fill(KEPT, from, to);
         else doubts.push({ from, to });
       }
     }
