@@ -235,18 +235,18 @@ export function archiveAsks(plan: ArchivePlan, named: SessionsNamed): boolean {
   return plan.linked || plan.chain || sessionSections(named).length > 0;
 }
 
-/** The words of the dialog that asks before the daemon ends, for a restart or for a complete quit: its head, what ends and what stays, and the button that ends it. */
+/** The words of the dialog that asks before the daemon ends, for a restart or for a complete quit: its head, what ends, what can be cut and what stays, and the button that ends it. The window is not told whether a change is under way (`../../daemon/acts.ts`), so the words hold whether or not one is. */
 export function daemonEnding(chosen: DaemonEnd): { head: string; says: string; button: string } {
   if (chosen === "restart") {
     return {
       head: "Restart the daemon",
-      says: "A restart ends every running session and starts Owlery's background process again, from this build. The panes' tabs and what the chain's sessions answered go with the old process. Work items, their folders and their branches stay as they are.",
+      says: "A restart ends every running session and starts Owlery's background process again, from this build. The panes' tabs and what the chain's sessions answered go with the old process. If Owlery is in the middle of something, such as making a work item, that can be stopped before it is done, so check it afterwards. Every other work item, its folder and its branch stay as they are.",
       button: "Restart",
     };
   }
   return {
     head: "Quit Owlery completely",
-    says: "This ends every running session, stops Owlery's background process and quits Owlery. The panes' tabs and what the chain's sessions answered go with the process. Work items, their folders and their branches stay as they are.",
+    says: "This ends every running session, stops Owlery's background process and quits Owlery. The panes' tabs and what the chain's sessions answered go with the process. If Owlery is in the middle of something, such as making a work item, that can be stopped before it is done, so check it afterwards. Every other work item, its folder and its branch stay as they are.",
     button: "Quit",
   };
 }
