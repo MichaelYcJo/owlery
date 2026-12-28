@@ -292,6 +292,7 @@ describe("telling what a cut stage left (#2031)", () => {
     rmSync(join(on.repo, path));
     // As an earlier merge's turn leaves them, once it told what the stage left on the machine.
     dropRunFiles(on.runDir, 1);
+    on.item.chain = { ...on.item.chain, stages: [{ ...CUT, runFiles: [] }] } as Chain;
     writeKept(on.runDir, 1, { ...kept, head: at, back: [{ path, entry: null, left: { mode, blob } }] } as unknown as KeptCommit);
     expect(await on.merge()).toMatch(/^Owlery recorded what a stage whose commit still waits/u);
     expect([git(on.repo, "ls-tree", "HEAD", "--", path), status(on.repo), await on.merge()]).toEqual(["", [], null]);

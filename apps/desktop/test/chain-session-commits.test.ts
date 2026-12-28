@@ -17,7 +17,7 @@ import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withDecision, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { RECORDS_GROUNDS } from "../src/daemon/session-record";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
-import { type CrafterWork, REVIEW_ALONE, builds, clean, crafterRouting, fixes, framedForBuild, noted, phaseRecord, planOf, roles } from "./chain-roles";
+import { type CrafterWork, REVIEW_ALONE, type Roles, builds, clean, closeFinding, commitFixPass, crafterRouting, fixes, framedForBuild, noted, phaseRecord, planOf, roles, roundRecord } from "./chain-roles";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, ROUND, cutStages, ended, keptAt, readsHead, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
@@ -98,6 +98,28 @@ describe("a record that a pass's own session committed (#2037)", () => {
     expect(says).toContain("The fix pass of round 1 ended with `decisions.md` changed in the worktree and in a commit of the stage (decision 3 added), `inspection.md` made in the worktree and in a commit of the stage, `issue.md` changed in the worktree and in a commit of the stage, `routing.md` changed in the worktree and in a commit of the stage, `trail/gate.md` made in the worktree and in a commit of the stage and `trail/refusals.md` removed in the worktree and in a commit of the stage since");
     expect(says).toContain("; the change of `routing.md` that stood in the worktree before the stage with no commit stands there again; ");
     expect([reads(worktree, ROUTING), status(worktree), existsSync(keptAt(runDir))]).toEqual([loose(worktree), [` M ${ROUTING}`], false]);
+  });
+
+  it("holds the close that stood where it is the record of an earlier round, and the pass's round is read next (S14)", async () => {
+    const forges: CrafterWork = (cwd, prompt) => {
+      const said = fixes(cwd, prompt);
+      closeFinding(cwd, ROUND, 1, "rejected");
+      commits(cwd, { [ROUND]: reads(cwd, ROUND) });
+      return said;
+    };
+    const proofer: Roles["proofer"] = ({ round, heading, target }) => (round === 2 ? roundRecord(heading, target, [1], ["round-1#1"]) : roundRecord(heading, target, [], ["round-2#1"]));
+    const { c, worktree, starts } = await upTo({ ...passes(forges), given: { proofer, crafter: forges } }, {
+      before: (at) => {
+        commitFixPass(at, { workItem: NAME, branch: git(at, "branch", "--show-current").trim() });
+        write(at, ROUTING, routing(at));
+        commitAll(at, "chore: route the review alone");
+      },
+    });
+    const stood = readsHead(worktree, ROUND);
+    await starts();
+    const chain = await ended(c);
+    expect([chain.state, stagesOf(chain), readsHead(worktree, ROUND)]).toEqual(["rested", ["round 2 finished", "judgment 2 finished", "fix-pass 2 finished", "round 3 finished"], stood]);
+    expect(told(worktree)).toEqual([expect.stringContaining("The fix pass of round 2 ended with `trail/rounds/round-1.md` changed in the worktree and in a commit of the stage since")]);
   });
 
   it("changes nothing where the commit holds the record as Owlery had written it, a press in the window during the stage among it, and leaves standing a press after that commit (S4)", async () => {
