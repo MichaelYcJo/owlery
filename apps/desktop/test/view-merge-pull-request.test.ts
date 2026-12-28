@@ -124,6 +124,15 @@ describe("mergeShown", () => {
     expect(mergeShown(item({ pullRequest: null }), IDLE)).toBeNull();
     expect(mergeShown(item({ archivedAt: 5 }), IDLE)).toBeNull();
   });
+
+  it("says beside Archive how many commits of the branch the merged pull request does not hold and what takes them on, or that Owlery cannot tell, and nothing of them of an open one (S8, S12 of #2013)", () => {
+    const says = (sinceMerge: WorkItem["sinceMerge"], state: PullRequest["state"] = "merged") => mergeShown(item({ pullRequest: { ...OPEN, state }, sinceMerge }), IDLE)?.says;
+    expect(mergeShown(item({ pullRequest: { ...OPEN, state: "merged" }, sinceMerge: { commits: 2 } }), IDLE)).toMatchObject({ act: "archive", label: "Archive", disabled: false });
+    expect(says({ commits: 2 })).toBe("Pull request #12 merged. It does not hold 2 commits of the branch, which a new work item takes on.");
+    expect(says({ commits: 1 })).toBe("Pull request #12 merged. It does not hold 1 commit of the branch, which a new work item takes on.");
+    expect(says({ commits: null })).toBe("Pull request #12 merged. This clone does not hold the commit that merged, so Owlery cannot tell whether the branch goes on.");
+    expect(says({ commits: 2 }, "open")).toBe(MERGES);
+  });
 });
 
 describe("githubSentence", () => {

@@ -466,6 +466,17 @@ describe("a work item whose branch took another work item's unmerged commits (#4
     expect(secondRow({ ...LOGIN, took: null }, finished, false)).toEqual(secondRow(LOGIN, finished, false));
   });
 
+  it("says after Merged how many commits the branch holds past the merge, and Merged alone where the daemon sends none or cannot tell, on a line that is finished either way (S8, S9, S12, S14 of #2013)", () => {
+    const line = (sinceMerge?: WorkItem["sinceMerge"]) => {
+      const workItem = { ...MERGED, ...(sinceMerge === undefined ? {} : { sinceMerge }) };
+      return [inboxLine(workItem, [], KINDS).state, secondRow(workItem, undefined, false).text];
+    };
+    expect(line({ commits: 2 })).toEqual(["finished", "Merged, 2 commits since"]);
+    expect(line({ commits: 1 })).toEqual(["finished", "Merged, 1 commit since"]);
+    expect(line({ commits: null })).toEqual(["finished", "Merged"]);
+    expect(line()).toEqual(["finished", "Merged"]);
+  });
+
   it("gives the line no age of its own, since the daemon keeps no time of the reading, and the age of a parked question or a stopped chain where one comes first", () => {
     for (const pane of [finished, working, undefined]) {
       expect(lineAge(TAKEN, pane)).toBeNull();
