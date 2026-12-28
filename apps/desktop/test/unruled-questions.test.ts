@@ -34,7 +34,7 @@ const STEP = "Answer a question nothing ruled on: Which store holds the drafts?"
 describe("the step a question nothing ruled on owes", () => {
   it("asks the question's words, names it by its id in the grounds with the stage that asked, is by Owlery, and stands once, taken or left (S17, S18, S19, H2)", () => {
     const told = withUnruledSteps(ASKED, MERGED);
-    expect(readDecisionRecord(told).steps).toMatchObject([{ id: 2, does: STEP, by: "owlery", state: "left", grounds: "On question 1: the crafter asked it at `build 1`, and nothing ruled on it. The frame names none." }]);
+    expect(readDecisionRecord(told).steps).toMatchObject([{ id: 2, does: STEP, by: "owlery", state: "left", grounds: "On question 1: the crafter asked it at `build 1`, and this record holds no ruling on it. The frame names none." }]);
     expect([withUnruledSteps(told, MERGED), withUnruledSteps(withStepTaken(told, 2), MERGED)]).toEqual([told, withStepTaken(told, 2)]);
   });
 
@@ -61,7 +61,7 @@ describe("the step a question nothing ruled on owes", () => {
     const offered = "Its options: `yes` (It moves.), `no`. Its default: `no`.";
     const back = "The step can be marked taken once the work item is out of the archive with its folder in place.";
     const how = (says: { merged: boolean; marks: boolean }, of = question): string => unruledStep(of, says).how;
-    const merged = (ends: string): string => `No stage decides it any more, since the work has merged. ${offered} Where your answer asks for a change, give it an issue or a work item of its own. ${ends}`;
+    const merged = (ends: string): string => `No stage decides it any more, since the work has merged. ${offered} Where your answer asks for a change, give it an issue or a work item of its own. Where you answered it already, as at a settle, that answer stands. ${ends}`;
     expect([how(MERGED), how({ merged: true, marks: false }), how({ merged: false, marks: false })]).toEqual([merged('Then press "Mark taken".'), merged(back), `The chain has it decided at its next start, once the work item is out of the archive with its folder in place. ${offered}`]);
     expect(how(MERGED, { ...question, options: [], default: null })).not.toContain("Its ");
     expect(how(MERGED, { ...question, default: null })).not.toContain("default");
@@ -98,13 +98,13 @@ function on(item: { pullRequest?: { state: string } | null; archivedAt?: number 
   const held = { repository: { id: 1, folder: join(base, "repository") }, item: { id: 1, createdAt: 1, worktree, branch: "work", archivedAt: null, pullRequest: null, chain: { stages: [{ kind: "build", round: 1, state: "failed", failure: "The commit was refused.", startedAt: 5, endedAt: 6, refusals: 0 }] }, ...item } } as unknown as Held;
   const items = [held];
   const store = { workItem: (id: number) => items.find((each) => each.item.id === id), workItems: () => items };
-  const cut = new CutStageFilesSubject({ runDir: base }, { store } as unknown as CutStageFilesUses);
+  const cut = new CutStageFilesSubject({ runDir: base }, { store, isClosed: () => state.closed } as unknown as CutStageFilesUses);
   const state = { told: null as unknown, tries: [] as string[], words: [] as [number, string][], texts: new Map<number, string>(), refuses: false, sent: 0, closed: false };
   const branches = new Map([[1, { head: "a" }]]);
   const uses: UnruledQuestionsUses = {
     store,
     branches,
-    cutFiles: { owes: (of) => cut.owes(of), keptOf: (of) => cut.keptOf(of), withKept: (of, text, keeps) => cut.withKept(of, text, keeps), withLost: (of, text) => cut.withLost(of, text), afterMerge: async (_held, also) => (state.tries.push(also(ASKED)), state.told instanceof Error ? Promise.reject(state.told) : (state.told as null)) },
+    cutFiles: { owes: (of) => cut.owes(of), keptOf: (of, text) => cut.keptOf(of, text), withKept: (of, text, keeps) => cut.withKept(of, text, keeps), withLost: (of, text) => cut.withLost(of, text), afterMerge: async (_held, also) => (state.tries.push(also(ASKED)), state.told instanceof Error ? Promise.reject(state.told) : (state.told as null)) },
     word: { recordText: ({ item: { id } }) => state.texts.get(id) ?? null, personWrote: async (id, change) => (state.refuses ? Promise.reject(new Error("a rebase is under way")) : void state.words.push([id, change(state.texts.get(id) ?? "")])) },
     isClosed: () => state.closed,
     broadcastInbox: () => void (state.sent += 1),
@@ -204,6 +204,29 @@ describe("the act that has a merged work item's record hold it", () => {
     clock.mockReturnValue(9000);
     w.state.told = null;
     expect((await Promise.all([w.subject.tell(w.held), w.subject.tell(w.held)]), w.state.tries.length)).toBe(6);
+  });
+
+  it("looks once at each head of the branch whether a commit holds what is kept of a work item that owes nothing more, again where the worktree was busy, and says nothing where it could not look", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+    const w = on(MERGE);
+    const blocks = withDecision("", { kind: "chosen", decided: "A.", grounds: "B." });
+    const directory = join(w.worktree, "agentory/threads/1-work");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "routing.md"), routingText("1-work", "work", "2026-12-28"));
+    writeFileSync(join(directory, "decisions.md"), blocks);
+    writeFileSync(join(w.worktree, "agentory/README.md"), `${MARKER}\n`);
+    writeKept(w.base, 1, kept(blocks));
+    expect(w.shown(blocks)).toBeNull();
+    const tries = async (): Promise<number> => (await w.subject.tell(w.held), w.state.tries.length);
+    expect([await tries(), await tries()]).toEqual([1, 2]);
+    w.state.told = { is: "cannot", why: "a rebase is under way in the worktree" };
+    expect([await tries(), await tries()]).toEqual([3, 3]);
+    clock.mockReturnValue(2000);
+    w.state.told = { is: "nothing" };
+    expect([await tries(), await tries()]).toEqual([4, 4]);
+    w.branches.set(1, { head: "b" });
+    expect([await tries(), await tries(), log.mock.calls.length]).toEqual([5, 5, 0]);
   });
 
   it("says in the log why git refused the commit of what it wrote (S21)", async () => {

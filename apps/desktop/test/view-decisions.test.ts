@@ -90,7 +90,7 @@ describe("the decisions made without asking", () => {
     const asked = step(1, { does: `${UNRULED_OPENS}Which store holds the drafts?`, by: "owlery" });
     const merged = { ...LOGIN, pullRequest: { state: "merged" } as WorkItem["pullRequest"] };
     const says = (steps: LeftStep[], settles = true): string => takenAfterMergeSays({ ...merged, steps }, 1, settles);
-    expect(says([asked])).toBe("No settle reads a mark made here. Where the question still keeps a directory, answer it in \"Settle the records…\" of the repository's menu: an answer there marks this step taken too, where the worktree still stands on its branch.");
+    expect(says([asked])).toBe("No settle reads a mark made here. Where the question still keeps a directory, answer it in \"Settle the records…\" of the repository's menu: an answer there marks this step taken too, where the worktree still stands on its branch with no merge or rebase under way.");
     expect([says([{ ...asked, state: "taken" }]), says([{ ...asked, by: "crafter" }]), says([asked], false), takenAfterMergeSays({ ...LOGIN, steps: [asked] }, 1, true)]).toEqual(["", "", "", ""]);
     expect(decisionMark({ ...merged, steps: [asked] }, null)?.text).toBe("1 step for you");
   });

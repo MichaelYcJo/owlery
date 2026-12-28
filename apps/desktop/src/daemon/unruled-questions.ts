@@ -58,9 +58,9 @@ export function unruledStep({ id, asks, grounds, by, at, options, default: fallb
   const offered = options.length === 0 ? "" : ` Its options: ${options.map(({ label, implies }) => `\`${label}\`${implies === "" ? "" : ` (${implies})`}`).join(", ")}.${fallback === null ? "" : ` Its default: \`${fallback}\`.`}`;
   const ends = marks ? " Then press \"Mark taken\"." : " The step can be marked taken once the work item is out of the archive with its folder in place.";
   const how = merged
-    ? `No stage decides it any more, since the work has merged.${offered} Where your answer asks for a change, give it an issue or a work item of its own.${ends}`
+    ? `No stage decides it any more, since the work has merged.${offered} Where your answer asks for a change, give it an issue or a work item of its own. Where you answered it already, as at a settle, that answer stands.${ends}`
     : `The chain has it decided at its next start, once the work item is out of the archive with its folder in place.${offered}`;
-  return { does: `${UNRULED_OPENS}${asks}`, how, grounds: stageRulingGrounds(id, `the ${by} asked it at \`${at.stage} ${String(at.number)}\`, and nothing ruled on it. ${grounds}`), by: "owlery" };
+  return { does: `${UNRULED_OPENS}${asks}`, how, grounds: stageRulingGrounds(id, `the ${by} asked it at \`${at.stage} ${String(at.number)}\`, and this record holds no ruling on it. ${grounds}`), by: "owlery" };
 }
 
 /** The record's text with the step of each question that owes one at its end, and as it stands where none does. */
@@ -105,6 +105,8 @@ export class UnruledQuestionsSubject {
   private readonly owing = new Set<number>();
   // The failed tries of the act, by the work item's id: each runs git, so it is made again after the wait of an owed commit and not at each pass.
   private readonly tries = new Map<number, WordTries>();
+  // The head of the branch at which the act last looked whether a commit holds what the daemon keeps of a work item that owes nothing more, by the work item's id, so git is asked once at each head.
+  private readonly looked = new Map<number, string | null>();
   // The work items whose act is under way, by their ids.
   private readonly running = new Set<number>();
   // What the log last said of a kept block the record cannot take, by the work item's id.
@@ -124,7 +126,9 @@ export class UnruledQuestionsSubject {
       this.owing.delete(id);
       return null;
     }
-    this.texts.set(id, text() ?? "");
+    const now = text() ?? "";
+    if (kept) this.uses.cutFiles.keptOf(held.item, now);
+    this.texts.set(id, now);
     return this.shownWithoutFiles(held);
   }
 
@@ -160,8 +164,10 @@ export class UnruledQuestionsSubject {
   /**
    * Has the record of a merged work item that is not archived hold what it owes
    * the person, in a commit, and gives the promise of that act's end, which the
-   * pass over the work items does not wait for. It does nothing where nothing is owed, where the
-   * worktree is gone, while the chain, a session, a pane's stage or another act
+   * pass over the work items does not wait for. Where nothing is owed and the
+   * daemon still keeps a commit of the work item, the act looks once at each
+   * head whether the branch holds it, and lets it go then. It does nothing
+   * where nothing is owed and nothing kept, where the worktree is gone, while the chain, a session, a pane's stage or another act
    * holds the worktree, which the next pass asks again, and before the wait
    * after a failed try is over (`word-tries.ts#tryDue`). A commit git or a hook
    * refuses leaves the blocks written, so they are owed no more, and the log
@@ -174,11 +180,14 @@ export class UnruledQuestionsSubject {
     if (!existsSync(held.item.worktree) || !tryDue(this.tries.get(id), { now: Date.now(), released: false, ...at })) return;
     this.running.add(id);
     let failed: string | null = null;
+    let owes = true;
     try {
-      if (!this.owing.has(id) && !this.uses.cutFiles.owes(held.item)) return void this.tries.delete(id);
+      owes = this.owing.has(id) || this.uses.cutFiles.owes(held.item);
+      if (!owes && (!this.uses.cutFiles.keptOf(held.item) || this.looked.get(id) === at.head)) return void this.tries.delete(id);
       const told = await this.uses.cutFiles.afterMerge(held, (text) => withUnruledSteps(text, { merged: true, marks: true }));
       if (told?.is === "told" && told.refused !== null) console.error(`what the stages of work item ${String(id)} left was written into its record after its merge and not committed: ${told.refused}`);
       if (told?.is === "cannot") failed = told.why;
+      else if (told !== null) this.looked.set(id, at.head);
     } catch (error) {
       failed = firstWords(error);
     } finally {
@@ -186,7 +195,7 @@ export class UnruledQuestionsSubject {
     }
     if (failed === null || this.uses.isClosed()) return void this.tries.delete(id);
     const tried = this.tries.get(id);
-    if (failed !== tried?.said) console.error(`what the stages of work item ${String(id)} left was not written into its record after its merge: ${failed}`);
+    if (owes && failed !== tried?.said) console.error(`what the stages of work item ${String(id)} left was not written into its record after its merge: ${failed}`);
     // Each wait is the first one: what holds the worktree off its branch may end at any time, and a try asks git one thing.
     this.tries.set(id, triedAgain(undefined, { said: failed, now: Date.now(), retryMs: this.options.wordRetryMs, ...at }));
   }
@@ -209,6 +218,6 @@ export class UnruledQuestionsSubject {
 
   /** Lets go of what was read of a work item the daemon no longer keeps. */
   drop(workItemId: number): void {
-    for (const kept of [this.texts, this.owing, this.tries, this.said]) kept.delete(workItemId);
+    for (const kept of [this.texts, this.owing, this.looked, this.tries, this.said]) kept.delete(workItemId);
   }
 }

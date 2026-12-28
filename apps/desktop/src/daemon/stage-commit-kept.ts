@@ -7,8 +7,11 @@
 // (`stage-commit.ts#commitRecords`), and the chain's next run finishes the
 // commit from it (`cut-commit.ts#finishCut`). It keeps the commit of what a
 // failed stage left for the person, asked or changed on the machine the same way
-// (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). This module holds the file's
-// form, its write, its read and its removal, and reads no worktree.
+// (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). Once the work
+// merged, no run of the chain finishes it, and it is kept until a commit of
+// the branch holds its blocks
+// (`cut-stage-files.ts#CutStageFilesSubject.afterMerge`). This module holds the
+// file's form, its write, its read and its removal, and reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
@@ -59,8 +62,8 @@ export interface KeptCommit {
   paths: string[];
   /** The plan, one of `texts`, whose Status cell of a build's phase names the head the commit is made on, or null. */
   cell: { path: string; phase: number } | null;
-  /** The blocks the commit adds to the record of decisions. */
-  blocks: AddedBlock[];
+  /** The blocks the commit adds to the record of decisions. `ended` is set on one that the person or a ruling ended in the record while the commit was kept (`cut-stage-files.ts#CutStageFilesSubject.keptOf`): the chain's next run commits it as any other, and it is told to the person no more, whatever becomes of that record. */
+  blocks: (AddedBlock & { ended?: true })[];
   /** The reversals the commit marks `applied`. */
   applied: AppliedReversal[];
   subject: string;

@@ -15,8 +15,8 @@ import { describe, expect, it } from "vitest";
 import { UNRULED_SUBJECT } from "../src/daemon/chain/record-names";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { RECORD_FILE } from "../src/daemon/decision-record";
-import { type NewStageQuestion, addedBlocks, readDecisionRecord, withDecision, withStageQuestion } from "../src/daemon/decision-record-text";
-import { type KeptCommit, writeKept } from "../src/daemon/stage-commit-kept";
+import { type NewStageQuestion, addedBlocks, readDecisionRecord, withDecision, withStageQuestion, withStep } from "../src/daemon/decision-record-text";
+import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { decisionMark, stepLines } from "../src/renderer/view/decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -189,6 +189,81 @@ describe("a question nothing ruled on, of a work item whose worktree and branch 
     await first.d.close();
     const second = await s.start();
     expect(await s.lists(second.c)).toEqual({ decisions: ["The name stays."], steps: [[3, PORT_STEP, "left"]], line: "1 step for you" });
+  });
+});
+
+describe("a question of a kept commit that the person ended", () => {
+  /** Has every commit of the repository refused. */
+  const refuses = (worktree: string): unknown => standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), 'echo "the hook refuses" >&2; exit 1');
+  /** What a person does once the work merged: the worktree and the branch go, whatever is loose in the worktree. */
+  const cleansUp = (s: Awaited<ReturnType<typeof left>>): void => {
+    git(s.repo, "worktree", "remove", "--force", s.worktree);
+    git(s.repo, "branch", "--quiet", "-D", s.branch);
+  };
+  const marks = async (c: Client, id: number, ...steps: number[]): Promise<void> => {
+    for (const stepId of steps) expect(await answerTo(c, { type: "markStepTaken", workItemId: id, stepId })).toMatchObject({ type: "done" });
+  };
+  const waiting = async (s: Awaited<ReturnType<typeof left>>, c: Client): Promise<unknown[]> => ((await s.lists(c)).steps ?? []).filter(([, , state]) => state === "left");
+
+  it.each<[string, boolean]>([
+    ["", false],
+    [", where a hook refuses each commit of the record too", true],
+  ])("stays ended once the worktree and the branch are gone and the daemon started again%s (S19)", async (_what, refused) => {
+    const s = await left("merged");
+    if (refused) refuses(s.worktree);
+    const first = await s.start();
+    expect(await s.lists(first.c)).toEqual(OWED);
+    await marks(first.c, s.id, 4, 5);
+    cleansUp(s);
+    expect(await waiting(s, first.c)).toEqual([]);
+    await first.d.close();
+    const second = await s.start();
+    expect([await waiting(s, second.c), (await s.lists(second.c)).line]).toEqual([[], null]);
+  });
+
+  it("stays ended once the branch lost the records' directory, as after a merge of a base that a settle removed it from (S19)", async () => {
+    const s = await left("merged");
+    const { c, d } = await s.start();
+    expect(await s.lists(c)).toEqual(OWED);
+    await marks(c, s.id, 4, 5);
+    await until(() => (git(s.worktree, "show", `HEAD:${DIRECTORY}/${RECORD_FILE}`).match(/state: taken/gu)?.length === 2 ? true : undefined), "the marks' commit");
+    git(s.worktree, "rm", "-r", "--quiet", DIRECTORY);
+    git(s.worktree, "commit", "--quiet", "-m", "chore: settle the records");
+    expect(await s.lists(c)).toEqual(NOTHING_OWED);
+    await d.close();
+    expect(await s.lists((await s.start()).c)).toEqual(NOTHING_OWED);
+  });
+
+  it("stays ended where the person marked a stage's own step before any daemon read the merge, and removed the worktree and the branch before the next one started (S19)", async () => {
+    const s = await left(null);
+    const text = withStep(s.text, { does: "Publish it.", how: "Press it.", grounds: "It leaves the machine.", by: "crafter" });
+    const kept = readKept(s.runDir, s.id);
+    if (kept.is !== "kept") throw new Error("no kept commit");
+    writeKept(s.runDir, s.id, { ...kept.kept, blocks: addedBlocks(s.text, text) });
+    writeFileSync(join(s.worktree, DIRECTORY, RECORD_FILE), text);
+    const first = await s.start();
+    await marks(first.c, s.id, 2);
+    await first.d.close();
+    cleansUp(s);
+    stores(s.runDir, { pullRequest: pull(s.at, "merged") });
+    expect(await waiting(s, (await s.start()).c)).toEqual([]);
+  });
+
+  it("is still owed where nobody ended it and a hook refused its commit: the worktree gone with it, the step is shown again and written once the worktree stands (S21, S29)", async () => {
+    const s = await left("merged");
+    refuses(s.worktree);
+    const first = await s.start();
+    expect(await s.lists(first.c)).toEqual(OWED);
+    await until(() => (s.written().length === 2 ? true : undefined), "the steps in the worktree's record");
+    await first.d.close();
+    git(s.repo, "worktree", "remove", "--force", s.worktree);
+    const second = await s.start();
+    expect(await s.lists(second.c)).toEqual(OWED);
+    git(s.repo, "worktree", "add", "--quiet", s.worktree, s.branch);
+    expect(await s.lists(second.c)).toEqual(OWED);
+    await until(() => (s.written().length === 2 ? true : undefined), "the steps in the record of the worktree that is back");
+    await second.d.close();
+    expect(s.written()).toEqual(OWED.steps);
   });
 });
 
