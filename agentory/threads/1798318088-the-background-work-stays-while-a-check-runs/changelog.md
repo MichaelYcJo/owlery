@@ -24,7 +24,6 @@ Issue #2049, its first part. Owlery's background process keeps your agents at wo
 - If the background process is ended from outside, crashes, or the Mac restarts, nothing goes on until you open Owlery.
 - The look for a push you made just before you quit is made once. Where GitHub does not answer it, as with no network, the process ends, and you see the checks of that push when you open Owlery.
 - A pull request that you or an agent in a terminal opened outside Owlery is followed only once Owlery has found it. Where you quit before that, the process does not stay for it.
-- Where Owlery pushed to a pull request and that step then failed, the process stays only if it had already seen a check run there.
 - A build that only you can free, as where two builds wait for each other, also keeps the process for the six hours. So does a check that waits for somebody's approval on GitHub.
 - "Quit Owlery Completely…" and "Restart Daemon…" name the sessions they end. For anything else Owlery is in the middle of, they say that it can be stopped before it is done, and do not name it. A commit or a change of a repository gets up to three seconds to finish, and a press that waits on GitHub is cut at once. A work item that was still being made is then gone, and you make it again.
 - Where a check runs only after another has ended, a notification can say that the work has finished between the two, as it can with the window open.

@@ -31,4 +31,4 @@ The four cases `frame/design.md` *Cases left out* defers:
 - The daemon is killed, crashes, or the Mac restarts during the stay. Nothing runs until Owlery is opened, and the daemon that starts then reads each pull request and each build at once. The cell names #2006.
 - A pull request the watch does not follow yet, which a person or a pane's session opened outside Owlery. The daemon ends after the idle wait, and its next start finds the pull request. The cell owes nothing, since the issue names a pull request the daemon watches.
 
-A stage of the chain that sent a head and then failed does not count as one whose checks run. The stage's failure stops the chain for the person, and phase 1 adds no line to `daemon-pull-request.ts` that it can do without.
+A stage of the chain that sent a head and then failed tells the watch of no head. The read the daemon makes before it ends finds that head, as it finds one the person pushed, and the daemon stays where a check of it runs.
