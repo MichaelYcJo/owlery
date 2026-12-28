@@ -5,10 +5,12 @@
 // code. What GitHub reads in each text was run against its renderer
 // (`gh api markdown`) on 2026-12-28. The parts of a pull request's body that
 // carry such a text stand in `pull-request-sections.test.ts`, and the release's
-// in `release-close.test.ts`.
+// in `release-close.test.ts`. A commit's message and a title are no Markdown:
+// which closing words GitHub reads in a message was taken from its own drawing
+// of 982 public commits, whose `issue-keyword` marks them, on the same day.
 import { Parser } from "commonmark";
 import { describe, expect, it } from "vitest";
-import { quietText } from "../src/daemon/quiet-text";
+import { closingsOf, quietText, quietTitle } from "../src/daemon/quiet-text";
 
 const M = "<span></span>";
 const ISSUE = "https://github.com/octocat/Hello-World/issues/12";
@@ -88,5 +90,45 @@ describe("a role's text on its way to GitHub", () => {
 
   it("gives its own result back", () => {
     for (const [, text] of [...FORMS, ...KEPT, ...LIVE]) expect(quietText(quietText(text)), text).toBe(quietText(text));
+  });
+});
+
+describe("the closing words of a commit's message (#2063, H4)", () => {
+  /** Each closing of a message, as its words, its repository and its number. */
+  const closings = (message: string): string[] => closingsOf(message, "owner/project").map(({ words, repository, number }) => `${words} | ${repository}#${String(number)}`);
+
+  it.each([
+    ["each word GitHub names, in any case, with a colon or none", "close #1 closes #2 Closed: #3 FIX #4 fixes:#5 fixed #6 resolve #7 resolves #8 resolved #9", ["close #1", "closes #2", "Closed: #3", "FIX #4", "fixes:#5", "fixed #6", "resolve #7", "resolves #8", "resolved #9"].map((words, index) => `${words} | owner/project#${String(index + 1)}`)],
+    ["another repository's issue and the short form", "fixes other/place#7, resolves gh-8", ["fixes other/place#7 | other/place#7", "resolves gh-8 | owner/project#8"]],
+    ["an address of an issue and of a pull request, with an anchor or a query, on any host", "Fixes: https://github.com/a/b/issues/12. Closes https://github.com/a/b/pull/13#issuecomment-1; fixes https://git.example.com/a/b/issues/14?x=1", ["Fixes: https://github.com/a/b/issues/12 | a/b#12", "Closes https://github.com/a/b/pull/13#issuecomment-1; | a/b#13", "fixes https://git.example.com/a/b/issues/14?x=1 | a/b#14"]],
+    ["a reference below its word, and one between backticks with it", "Closes\n#15 and `fixes #16`", ["Closes\n#15 | owner/project#15", "fixes #16 | owner/project#16"]],
+    ["the first of a list alone", "Closes #17, #18", ["Closes #17 | owner/project#17"]],
+  ])("are read as GitHub reads them: %s", (_form, message, expected) => {
+    expect(closings(message)).toEqual(expected);
+  });
+
+  it("are none before a reference with no closing word right before it, one in backticks, brackets or parentheses, a longer word, a discussion, and a page below a pull request", () => {
+    for (const message of ["feat: greet (#12)", "It closes the gap #12 left", "Part of #12", "fixes `#12`", "closes [#12](https://github.com/a/b/issues/12)", "fix (#12)", "_fixes #12_", "prefix #12", "fix(ui): #12", "closes #0", "fixes #12a", "Closes https://github.com/a/b/discussions/12", "fixes https://github.com/a/b/pull/12/files"]) expect(closings(message), message).toEqual([]);
+  });
+
+  it("say where the reference stands in the message", () => {
+    const message = "fix: greet\n\nCloses other/place#12.";
+    const [closing] = closingsOf(message, "owner/project");
+    expect(closing).toMatchObject({ reference: "other/place#12" });
+    expect(message.slice(closing?.at)).toBe("other/place#12.");
+  });
+});
+
+describe("a title (#2063, S9)", () => {
+  it.each([
+    ["a closing word before a reference, and a mention", "Crash after closes #12 for @name", "Crash after closes `#12` for `@name`"],
+    ["an address after a closing word, a team and a package's scope", "fixes https://github.com/a/b/issues/12 by @org/team, bump @types/node", "fixes `https://github.com/a/b/issues/12` by `@org/team`, bump `@types/node`"],
+    ["a reference with no closing word before it", "Follow #12 up (#13), as me@example.com says", "Follow #12 up (#13), as me@example.com says"],
+    ["code: a closing word in it reaches a merge's message, and a mention in it notifies nobody", "Quote `closes #12` and `@name`", "Quote `closes `#12`` and `@name`"],
+    ["a mention behind a backtick that opens no code", "Press ` as @name does", "Press ` as ``@name`` does"],
+  ])("holds nothing live, and gives itself back: %s", (_form, title, sent) => {
+    expect(quietTitle(title)).toBe(sent);
+    expect(quietTitle(sent)).toBe(sent);
+    expect(closingsOf(sent, "owner/project")).toEqual([]);
   });
 });

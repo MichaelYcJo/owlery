@@ -55,7 +55,7 @@ import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { costsTaken } from "./chain/costs-told";
 import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
-import { quietText } from "./quiet-text";
+import { quietText, quietTitle } from "./quiet-text";
 import { newestRunOf, readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
@@ -320,12 +320,19 @@ async function gitOut(cwd: string, args: readonly string[]): Promise<string> {
 /**
  * The title a work item's pull request is opened with: the work item's
  * title, and where that is empty, the subject of the oldest commit the
- * branch holds after its base commit, cut at `TITLE_LIMIT` characters.
+ * branch holds after its base commit. GitHub writes it into a merge's
+ * message, so it is quieted (`quiet-text.ts#quietTitle`): it closes no issue
+ * there and notifies nobody. Its end is cut until the quieted title holds
+ * no more than `TITLE_LIMIT` characters.
  */
 export async function pullRequestTitle(worktree: string, title: string, baseCommit: string | null, head: string): Promise<string> {
   let chosen = title.trim();
   if (chosen === "" && baseCommit !== null) chosen = firstLine(await gitOut(worktree, ["log", "--reverse", "--format=%s", `${baseCommit}..${head}`])) ?? "";
-  return Array.from(chosen).slice(0, TITLE_LIMIT).join("");
+  const characters = Array.from(chosen);
+  for (let kept = TITLE_LIMIT; ; kept -= 1) {
+    const quiet = quietTitle(characters.slice(0, kept).join(""));
+    if (Array.from(quiet).length <= TITLE_LIMIT) return quiet;
+  }
 }
 
 /**
