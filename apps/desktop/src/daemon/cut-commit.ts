@@ -156,7 +156,7 @@ export async function finishCut(held: Held, acts: CutActs): Promise<boolean> {
   // The finishing and the take-back are one act of the worktree's turn, so no word of the person's is committed between them.
   const ended = await acts.turnOf(item)(async (): Promise<{ is: "stands" } | { is: "said"; merges: boolean } | (Unfinished & { merges: boolean; copies?: KeptCopy[] })> => {
     const place = acts.placeOf(item, directory);
-    // A worktree that holds a record as the session's commit left it, as one that was on another branch when the stage ended or that the person put back to the head, gets the entry the head is given back, so what follows writes the stage's blocks into Owlery's text. A text the stage itself writes is left to `finishes`, which takes the session's for one it writes over and an entry without a change of the person's for another's.
+    // A worktree that holds a record as the session's commit left it, as one that was on another branch when the stage ended or that the person put back to the head, gets the entry the head is given back, so what follows writes the stage's blocks into Owlery's text. A text the stage itself writes is left to `finishes`, which writes over the session's text, and would take an entry that lacks a loose change of the person's for a text it does not know.
     if ((kept.back ?? []).length > 0 && (await whyNoCommit(place.worktree, place.branch)) === null) {
       const loose = new Set(await uncommittedPaths(place.worktree));
       const owed = (await stillOwed(place.worktree, kept.back ?? [])).filter(({ path }) => !loose.has(path) && kept.texts.every((text) => text.path !== path)).map(({ path, entry }) => ({ file: join(place.worktree, path), entry }));
