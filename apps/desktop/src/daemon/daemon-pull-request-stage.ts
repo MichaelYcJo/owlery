@@ -24,6 +24,7 @@ import { clearedBody, sendHead } from "./pull-request-send";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
 import { testRunnerAt } from "./test-runner";
+import type { WatchWaits } from "./watch-waits";
 
 /** What the stage takes of the daemon and of the pull request's subject, each by name, as `daemon-pull-request.ts` states each. */
 export interface PullRequestStageUses extends Pick<PullRequestUses, "store" | "ledger" | "isClosed" | "chainSet" | "pullRequestDue" | "workItems">, Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "pullRequestBodyFile" | "unreadOf" | "storeRead"> {
@@ -31,6 +32,7 @@ export interface PullRequestStageUses extends Pick<PullRequestUses, "store" | "l
   mergedMeanwhile: Pick<MergedMeanwhile, "beforeCreate">;
   replaced: PullRequestCommentsSubject["replaced"];
   bringUp: Pick<BringUpSubject, "onStage">;
+  waits: Pick<WatchWaits, "sent">;
 }
 
 export class PullRequestStage {
@@ -146,6 +148,7 @@ export class PullRequestStage {
       this.uses.replaced(item.id);
       // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait, whatever this read gave.
       this.uses.pullRequestDue.set(item.id, Date.now() + (this.uses.options.prPollMs ?? PR_POLL_MS));
+      this.uses.waits.sent(item.id);
       says = opened ? pullRequestOpenSays(viewed.number) : pullRequestCarriesSays(viewed.number, step.at);
     } catch (error) {
       if (this.uses.isClosed()) throw new ChainStop("the daemon closed");

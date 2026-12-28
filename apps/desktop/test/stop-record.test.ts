@@ -13,6 +13,7 @@ describe("the daemon's log of how a daemon ended", () => {
   it("gives the line of a stop with the daemon's process id, the time, what stopped it and the two counts", () => {
     expect(stopLine(4242, AT, "idle", { panesAlive: 0, agentsWorking: 0 })).toBe("owlery daemon 4242 stopped at 2026-11-26T09:30:00.000Z: idle, panes alive 0, agents working 0");
     expect(stopLine(4242, AT, "signal SIGTERM", { panesAlive: 3, agentsWorking: 2 })).toBe("owlery daemon 4242 stopped at 2026-11-26T09:30:00.000Z: signal SIGTERM, panes alive 3, agents working 2");
+    expect(stopLine(4242, AT, "wait limit", { panesAlive: 0, agentsWorking: 0 })).toBe("owlery daemon 4242 stopped at 2026-11-26T09:30:00.000Z: wait limit, panes alive 0, agents working 0");
   });
 
   it("gives the line of a start on the daemon.json of a daemon that ended without stopping, with both process ids and the time", () => {

@@ -6,6 +6,7 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type CommitBounds, setGitLimit } from "./bounded-git";
+import { Turns } from "./acts";
 import type { BranchOwed } from "./branch-making";
 import { ChangeQueue } from "./change-queue";
 import type { HoldAwake, WakeDisplay } from "./keep-awake";
@@ -24,6 +25,7 @@ import type { ReleaseMilestonesOptions } from "./daemon-release-milestones";
 import type { ReleaseNumberOptions } from "./daemon-release-number";
 import type { BranchReading } from "./daemon-work-items";
 import type { NoticesOptions } from "./daemon-notices";
+import type { IdleCause } from "./stay";
 import type { StopCounts } from "./stop-record";
 import { SourceReads } from "./source-reads";
 import { removeLeftFolders } from "./gate-folders-left";
@@ -76,7 +78,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   worktreesRoot?: string;
   /** The source of randomness a work item nobody named is named from; `Math.random` when absent. */
   random?: () => number;
-  /** The clock a work item's `createdAt`, a headless session's `startedAt`, a look's `at`, a session's `stateSince` and the time a fetch of a base ended at are read from. */
+  /** The clock the stay's limit (`stay.ts#STAY_LIMIT_MS`), a work item's `createdAt`, a headless session's `startedAt`, a look's `at`, a session's `stateSince` and the time a fetch of a base ended at are read from. */
   now?: () => number;
   /** How long one fetch of a base may take before the daemon ends it; `BASE_FETCH_MS` when absent. */
   baseFetchMs?: number;
@@ -88,7 +90,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   commitPollMs?: number;
   /** How long such a read waits for git to give the records the branch of a work item holds whose folder a person removed by hand; `BRANCH_READ_MS` of `daemon-record.ts` when absent. */
   branchReadMs?: number;
-  /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `bounded-git.ts` when absent. */
+  /** How long each commit the daemon makes, and each signature of a release's settle or its tag (`signing-git.ts`), may run before it is ended; `COMMIT_LIMIT_MS` of `bounded-git.ts` when absent. */
   commitLimitMs?: number;
   /** How long each other git of the daemon's may run before it is ended, a removal of a worktree and each read among them; `GIT_LIMIT_MS` of `bounded-git.ts` when absent. */
   gitLimitMs?: number;
@@ -142,7 +144,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   gh?: readonly [string, ...string[]];
   /** How long one call of `gh`, and the push of a branch, may run before the daemon ends it; `GITHUB_LIMIT_MS` of `github.ts` when absent. */
   githubLimitMs?: number;
-  /** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed; `PR_POLL_MS` of `github.ts` when absent. */
+  /** How long the watch waits between two reads of an open pull request where it reads it again soon (`daemon-pull-request.ts#PullRequestSubject.waitAfter`); `PR_POLL_MS` of `github.ts` when absent. */
   prPollMs?: number;
   /** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say, and between two looks for the pull requests of a repository's work items, and how long the hold of a build on the work it is built after and each issue it asks GitHub of rest between two reads while a chain rests on it; `PR_REST_POLL_MS` of `github.ts` when absent. */
   prRestPollMs?: number;
@@ -150,9 +152,10 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   checksLimitMs?: number;
   /** How long a client has to present the token. */
   helloTimeoutMs?: number;
-  /** How long the daemon waits, with no session alive, no headless session working, no chain running and no client connected, before it asks to exit. */
+  /** How long the daemon waits before it asks to exit, once nothing it is at work on (`daemon-clients.ts#ClientsSubject.busy`) and no wait (`stay.ts#Wait`) keeps it; a minute when absent. */
   idleExitMs?: number;
-  onIdle?: () => void;
+  /** Asks for the daemon's end, with why it ends by itself. */
+  onIdle?: (cause: IdleCause) => void;
 }
 
 /**
@@ -185,7 +188,7 @@ export class Daemon {
   // How far each work item's branch was last read to be from its base branch, by the work item's id: the commits it holds that the base does not, and the commits the base holds that it does not.
   private readonly aheadCounts = new Map<number, { ahead: number; behind: number } | null>();
   // The last act that was asked for in each worktree, by the worktree: the worktree's turn. What takes it is every act of the chain's own turn, its commits and its merge of the base among them (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), and its declaration of the routing; a chain's start, for its checks; the commits of a person's words, of a change of the route, of a build's start without work it waits for and of a renamed branch's routing; a person's stop of a chain that waits; a send of line comments; a carry in a work item's worktree; the person's acts of the Changes tab and saves; a press that opens the pull request; and the last look before a merge of the work item's pull request with that merge, the watch's or a person's press of "Merge", which takes the turn only where it is free (`merge-ask.ts`). An act begins once every one before it has ended, so two commits of one worktree never run git at once, an act after a start reads its chain as running, and a start after a press or a merge makes its checks once that has ended. What holds this turn asks for no turn of a base's merges (`merge-turns.ts`), since a start waits for this turn while it holds a base's.
-  private readonly wordCommits = new Map<string, Promise<void>>();
+  private readonly wordCommits = new Turns();
   // The last word of a person that was taken for each worktree, by the worktree: it ends once git has said where the worktree stands and the word is written or refused, after every one before it, so the words of one worktree are written in the order they came.
   private readonly words = new Map<string, Promise<void>>();
   // Fired once the daemon's close has waited for the commits and each repository's change under way: every commit the daemon makes, every making of a worktree, and the making, the rename and the removal of a work item's branch take it, so one still running is ended, and one whose turn comes later starts nothing.
@@ -262,6 +265,7 @@ export class Daemon {
       turnWaits: this.turnWaits,
       isClosed: () => this.closed,
       queueChange: this.changes.queue,
+      changesUnderWay: () => this.changes.underWay(),
       changeFirst: (step) => this.changes.first(step),
       commitBounds: () => this.commitBounds(),
     };

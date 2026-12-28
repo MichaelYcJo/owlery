@@ -57,7 +57,7 @@ export interface OpenPullRequestUses {
   isClosed: () => boolean;
   /** The acts of other subjects the press calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "workItemOf" | "paneStageOf">;
-  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "scheduleWatch" | "storeRead" | "unreadOf">;
+  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "scheduleWatch" | "storeRead" | "unreadOf" | "waits">;
   inspectionOf: ReadsSubject["inspectionOf"];
   /** Runs an act in a worktree's turn, after every act asked for there before it (`daemon-word.ts#WordSubject.inWorktree`). */
   inWorktree: (worktree: string, act: () => Promise<void>) => Promise<void>;
@@ -216,6 +216,7 @@ export class OpenPullRequestSubject {
     this.pullRequest.storeRead(item.id, { ...sent.viewed, pushed: head, readAt: now(), failure: null });
     // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait.
     this.pullRequestDue.set(item.id, Date.now() + (this.options.prPollMs ?? PR_POLL_MS));
+    this.pullRequest.waits.sent(item.id);
     this.pullRequest.scheduleWatch();
     if (under === "hotfix") this.store.addHotfixPullRequest(repository.id, { workItemId: item.id, branch, number: sent.viewed.number, url: sent.viewed.url, at: now() });
     return { workItemId: item.id, number: sent.viewed.number, url: sent.viewed.url, opened: sent.opened, under };

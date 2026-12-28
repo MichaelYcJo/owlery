@@ -96,6 +96,8 @@ describe("the watch of an open pull request", () => {
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
     expect((await c.message("ready")).headless).toEqual([]);
     expect(w.seen.held).toBe(0);
+    // The read after the one that found the last check ended comes as soon as it, for a check GitHub lists only then (#2049).
+    await until(() => (w.d["parts"].pullRequest.waits.waits().length === 0 ? true : undefined), "the one more read after the last check ended");
     // The checks passed at the pushed commit, so the next read waits a minute.
     const calls = w.gh.calls().length;
     // A wait that measures time on purpose: a read that did not wait a minute would have called gh within it.
