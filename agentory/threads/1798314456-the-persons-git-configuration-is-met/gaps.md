@@ -6,7 +6,8 @@
 unverified: 1
 item: the whole suite, the repository-wide lint and the typecheck gate at the branch's head
 answerer: the broad run: the orchestrator, at the work item's first broad gate
-state: open
+state: closed
+closure: ran `agentic gate` at `92664bd9941be22fe80805f916a6d3191f7a059d`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done

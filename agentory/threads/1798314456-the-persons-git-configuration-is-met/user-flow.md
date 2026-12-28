@@ -11,7 +11,7 @@ flowchart TD
     mend["You put right what git names, such as a locked or missing key"]
     off["You turn the setting off for the repository. For a settle, the row warns you to leave it on where the release's branch requires signed commits"]
     tag["For a tag, you push it on the merge commit yourself"]
-    wait["Owlery tries again by itself, after a minute at first and after an hour at most"]
+    wait["Owlery tries again by itself, after about two minutes at first and about an hour at most"]
     next["Owlery's next read goes on with no signature"]
     unread["The row says that git could not read the setting, with git's words, and Owlery reads it again at its next read"]
 
