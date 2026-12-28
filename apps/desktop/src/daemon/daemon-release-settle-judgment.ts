@@ -27,9 +27,10 @@ import { type JudgmentTip, judgmentPrompt, judgmentSays, memosLeftUnread } from 
 import { readJudgmentTip } from "./release-settle-judgment-git";
 import { judgmentCommit, leftSettleWorktrees, makeSettleWorktree, removeSettleWorktree } from "./release-settle-worktree";
 
-/** What a judgment that ended well gave: the judgment's commit, or null where the session changed no path the commit takes (A11), the paths the session changed that the commit left out (A9), and the settler's account, its session's whole answer (H5). */
+/** What a judgment that ended well gave: the judgment's commit, or null where the session changed no path the commit takes (A11), `signed`, that commit as the settle last made it again with the person's signature to push it (#2065's `frame/design.md` H2), or absent where it made none, the paths the session changed that the commit left out (A9), and the settler's account, its session's whole answer (H5). */
 export interface JudgmentMadeEnd {
   commit: string | null;
+  signed?: string;
   leaves: string[];
   account: string;
 }

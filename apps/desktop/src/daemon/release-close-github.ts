@@ -22,6 +22,7 @@ import { type GitHubCli, createPullRequest, ghCall, runProcess, whyFailed } from
 import { isRecord, json } from "./json-values";
 import type { MergedPullRequest, OpenPullRequest } from "./release-close";
 import { releaseTagOf, closeSays } from "./release-close";
+import { SignatureStop, type SigningStep } from "./release-signature-tries";
 import { namingPointers } from "./submodule-pointers";
 
 /** The person's git in the repository's folder: it gives what git printed, and throws a sentence where git did not end well. */
@@ -201,7 +202,7 @@ export async function remoteTagCommit(git: ReleaseGit, remote: string, name: str
   return refs.get(`refs/tags/${name}^{}`) ?? refs.get(`refs/tags/${name}`) ?? null;
 }
 
-/** Whether the release reads tagged, or the sentence of a tag of its name on another commit. */
+/** Whether the release reads tagged, or the sentence of a tag of its name on another commit or of a tag git could not sign. */
 export type TagEnd = { tagged: true } | { tagged: false; says: string; heldForPerson: true };
 
 /**
@@ -211,9 +212,14 @@ export type TagEnd = { tagged: true } | { tagged: false; says: string; heldForPe
  * the clone holds the merge commit, takes a local tag of the name on that
  * commit or makes the annotated tag with the message `Release <version>`,
  * stops at a local tag of the name on another commit, and pushes the tag to
- * the remote as `refs/tags/v<version>`, never forced. It moves no tag.
+ * the remote as `refs/tags/v<version>`, never forced. It moves no tag. The
+ * tag is made in the step `signing` (`release-signature-tries.ts`, #2065),
+ * and git signs it where `tag.gpgSign` is on. Where git could not, or the
+ * next try is not due yet, no tag is made or pushed and the close stops with
+ * the step's sentence, which a tag that stands on the remote or in the clone
+ * by a later read ends.
  */
-export async function tagRelease(git: ReleaseGit, given: { remote: string; defaultBranch: string; version: string; mergeCommit: string }): Promise<TagEnd> {
+export async function tagRelease(git: ReleaseGit, given: { remote: string; defaultBranch: string; version: string; mergeCommit: string; signing: SigningStep }): Promise<TagEnd> {
   const { name, message } = releaseTagOf(given.version);
   const remote = await remoteTagCommit(git, given.remote, name);
   if (remote === given.mergeCommit) return { tagged: true };
@@ -222,7 +228,14 @@ export async function tagRelease(git: ReleaseGit, given: { remote: string; defau
   const [object = "", peeled = ""] = (await git(["for-each-ref", "--format=%(objectname) %(*objectname)", `refs/tags/${name}`])).trim().split(" ");
   const local = peeled !== "" ? peeled : object;
   if (local !== "" && local !== given.mergeCommit) return { tagged: false, says: closeSays.tagElsewhere(name, "in the clone", local, given.mergeCommit), heldForPerson: true };
-  if (local === "") await git(["tag", "-a", name, "-m", message, given.mergeCommit]);
+  if (local === "") {
+    try {
+      await given.signing((sign) => (sign ?? git)(["tag", "-a", name, "-m", message, given.mergeCommit]));
+    } catch (error) {
+      if (error instanceof SignatureStop) return { tagged: false, says: error.says, heldForPerson: true };
+      throw error;
+    }
+  }
   await git(["push", given.remote, `refs/tags/${name}:refs/tags/${name}`]);
   return { tagged: true };
 }

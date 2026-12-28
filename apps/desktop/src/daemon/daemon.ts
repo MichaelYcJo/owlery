@@ -90,7 +90,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   commitPollMs?: number;
   /** How long such a read waits for git to give the records the branch of a work item holds whose folder a person removed by hand; `BRANCH_READ_MS` of `daemon-record.ts` when absent. */
   branchReadMs?: number;
-  /** How long each commit the daemon makes may run before it is ended; `COMMIT_LIMIT_MS` of `bounded-git.ts` when absent. */
+  /** How long each commit the daemon makes, and each signature of a release's settle or its tag (`signing-git.ts`), may run before it is ended; `COMMIT_LIMIT_MS` of `bounded-git.ts` when absent. */
   commitLimitMs?: number;
   /** How long each other git of the daemon's may run before it is ended, a removal of a worktree and each read among them; `GIT_LIMIT_MS` of `bounded-git.ts` when absent. */
   gitLimitMs?: number;
