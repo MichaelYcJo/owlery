@@ -35,6 +35,7 @@ import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, verdictAt, workItemInspection } from "./inspection-state";
 import type { LateReversalsSubject } from "./late-reversals";
+import type { UnruledQuestionsSubject } from "./unruled-questions";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import type { HeldTold } from "./held-told";
@@ -113,6 +114,8 @@ export interface ReadsUses {
   branchFollow: Pick<BranchFollowSubject, "read">;
   /** Reads the merged commit of a work item with a reversed decision, and answers whether its late reversals read otherwise (`late-reversals.ts#LateReversalsSubject.read`). */
   lateReversals: Pick<LateReversalsSubject, "read">;
+  /** Has a merged work item's record hold what it owes the person (`unruled-questions.ts#UnruledQuestionsSubject.tell`). */
+  unruled: Pick<UnruledQuestionsSubject, "tell">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -155,6 +158,7 @@ export class ReadsSubject {
   private readonly startRequest: ReadsUses["startRequest"];
   private readonly readAgain: ReadsUses["readAgain"];
   private readonly lateReversals: ReadsUses["lateReversals"];
+  private readonly unruled: ReadsUses["unruled"];
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
   private readonly queueChange: ReadsUses["queueChange"];
@@ -179,6 +183,7 @@ export class ReadsSubject {
     this.startRequest = uses.startRequest;
     this.readAgain = uses.readAgain;
     this.lateReversals = uses.lateReversals;
+    this.unruled = uses.unruled;
     this.repositories = uses.repositories;
     this.word = uses.word;
     this.send = uses.send;
@@ -276,6 +281,8 @@ export class ReadsSubject {
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
     const held = open.map((each) => this.heldTold.moved(each));
     // An archived work item is read too, until one read of it succeeded, since its preview says that the merged commit does not hold a reversal, or may not.
+    // What a merged work item's record owes the person is written in a commit whose hooks may take minutes, so the pass does not wait for it, and the act sends the lists itself.
+    for (const each of open) void this.unruled.tell(each);
     const late = await Promise.all(this.store.workItems().map((each) => this.lateReversals.read(each)));
     if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true) || late.includes(true)) this.broadcastInbox();
   }

@@ -67,7 +67,7 @@ export function wireWorkItems(root: Wiring): void {
     checkIdle: () => parts.clientsSubject.checkIdle(),
     queueChange: root.queueChange,
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
-    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), dropRunFiles(options.runDir, workItemId), dropsStood(options.runDir, workItemId)),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), dropRunFiles(options.runDir, workItemId), dropsStood(options.runDir, workItemId), parts.unruled.drop(workItemId)),
     comments: parts.comments,
     unsavedEdits: { pathOf: (workItemId) => parts.unsavedEdits.pathOf(workItemId), letGo: (workItemIds) => parts.unsavedEdits.letGo(workItemIds) },
     stopGate: (workItemId, by, why) => parts.gate.stopGate(workItemId, by, why),
@@ -130,9 +130,9 @@ export function wireWorkItems(root: Wiring): void {
     ready: parts.ready,
   });
   parts.adoptions = new AdoptionsSubject(options, { store: parts.store, reads: root.sources, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange });
-  parts.settle = new SettleSubject({ store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange, commitBounds: root.commitBounds });
+  parts.settle = new SettleSubject({ store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange, commitBounds: root.commitBounds, askEnded: (repositoryId, directory, end) => parts.unruled.ended(repositoryId, directory, end) });
   const places = new CarryPlaces({ store: parts.store, lateReversals: parts.lateReversals, whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId), whatRuns: (item) => parts.workItems.whatRuns(item), queueChange: root.queueChange, inWorktree: (worktree, act, stagesRecord) => parts.word.inWorktree(worktree, act, stagesRecord), record: parts.record, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
-  parts.carry = new CarrySubject({ places, send: (socket, message) => parts.clientsSubject.send(socket, message), isClosed: root.isClosed, commitBounds: root.commitBounds, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does) });
+  parts.carry = new CarrySubject({ places, askEnded: (repositoryId, directory, end) => parts.unruled.ended(repositoryId, directory, end), send: (socket, message) => parts.clientsSubject.send(socket, message), isClosed: root.isClosed, commitBounds: root.commitBounds, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does) });
   parts.sharedGitHub = new SharedGitHubSubject(options, { store: parts.store, reads: root.sources, send: (socket, message) => parts.clientsSubject.send(socket, message), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does) });
   parts.creation = new CreationSubject(options, {
     store: parts.store,
@@ -199,6 +199,7 @@ export function wireWorkItems(root: Wiring): void {
     heldTold: parts.heldTold,
     branchFollow: parts.branchFollow,
     lateReversals: parts.lateReversals,
+    unruled: { tell: (held) => parts.unruled.tell(held) },
     startRequest: (request) => parts.chainStart.startRequest(request),
     readAgain: (repositoryId) => parts.prerequisites.readAgain(repositoryId),
     send: (socket, message) => parts.clientsSubject.send(socket, message),

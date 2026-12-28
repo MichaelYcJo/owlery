@@ -19,6 +19,7 @@ export function wireWord(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     // The archive stands before the first record is read: its read of the stores at the daemon's start has the archived work items' records read.
     storedRecord: (workItemId) => parts.archive.storedRecordOf(workItemId),
+    unruled: { shown: (held, record, text) => parts.unruled.shown(held, record, text), shownWithoutFiles: (held) => parts.unruled.shownWithoutFiles(held) },
   });
   parts.route = new RouteSubject(options, {
     store: parts.store,
@@ -76,6 +77,7 @@ export function wireWord(root: Wiring): void {
     // An archive that removes the folder has listed what its store keeps, or is about to, so a restore might not hold the word. One that keeps the folder would lose none, and is not told apart: it runs no longer than the work item's sessions take to end (`daemon-panes.ts#END_WAIT_MS`). The sentence asks for the restore wherever the work item ends up archived: a word on one whose folder was removed needs it, and so does an answer to a batch on one whose folder was kept, since a batch leaves archived work items out (`shared/batch.ts#requestBatch`). A reversal, an answer to a park and a step on one whose folder was kept are taken without it too. It names the work item alone, and asks for what was not written, since a batch cut between two of its writes keeps the answers written before and takes none of them a second time.
     archivingSays: (workItemId) => (root.archiving.has(workItemId) ? "Nothing was written into the work item, since it is being archived. Once the archive has ended, restore the work item if it is archived, then send again what was not written." : null),
     goneByHand: (held) => parts.record.goneByHand(held),
+    owed: (workItemId, text) => parts.unruled.owed(workItemId, text),
     readRecord: (held) => parts.record.readRecord(held),
     flushTimes: () => parts.record.flushTimes(),
     routeOwedOf: (item) => parts.route.routeOwedOf(item),
