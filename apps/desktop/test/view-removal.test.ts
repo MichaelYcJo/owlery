@@ -246,18 +246,18 @@ describe("sameValues", () => {
 });
 
 describe("daemonEnding", () => {
-  it("words the dialog before a restart: its head, what a restart ends and what stays, and its button", () => {
+  it("words the dialog before a restart: its head, what a restart ends, that it can cut what is under way, what stays, and its button", () => {
     expect(daemonEnding("restart")).toEqual({
       head: "Restart the daemon",
-      says: "A restart ends every running session and starts Owlery's background process again, from this build. The panes' tabs and what the chain's sessions answered go with the old process. Work items, their folders and their branches stay as they are.",
+      says: "A restart ends every running session and starts Owlery's background process again, from this build. The panes' tabs and what the chain's sessions answered go with the old process. If Owlery is in the middle of something, such as making a work item, that can be stopped before it is done, so check it afterwards. Every other work item, its folder and its branch stay as they are.",
       button: "Restart",
     });
   });
 
-  it("words the dialog before a complete quit: its head, what the quit ends and what stays, and its button", () => {
+  it("words the dialog before a complete quit: its head, what the quit ends, that it can cut what is under way, what stays, and its button", () => {
     expect(daemonEnding("quit")).toEqual({
       head: "Quit Owlery completely",
-      says: "This ends every running session, stops Owlery's background process and quits Owlery. The panes' tabs and what the chain's sessions answered go with the process. Work items, their folders and their branches stay as they are.",
+      says: "This ends every running session, stops Owlery's background process and quits Owlery. The panes' tabs and what the chain's sessions answered go with the process. If Owlery is in the middle of something, such as making a work item, that can be stopped before it is done, so check it afterwards. Every other work item, its folder and its branch stay as they are.",
       button: "Quit",
     });
   });

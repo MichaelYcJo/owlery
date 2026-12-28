@@ -13,16 +13,21 @@
 // stop of a check GitHub does not list stands in `daemon-release-close.test.ts`,
 // what each judgment names in `release-close.test.ts`, `release-settle.test.ts`
 // and `release-merge.test.ts`, which stop a failed read ends in
-// `release-close-stops.test.ts`, and the stored form in `releases.test.ts`.
+// `release-close-stops.test.ts`, and the stored form in `releases.test.ts`. One
+// case has the daemon tell a stop before it ends by itself (#2049).
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOOK_SAYS } from "../src/daemon/merge-end";
 import { READS_FAILED } from "../src/daemon/read-failures";
 import { closeSays } from "../src/daemon/release-close";
 import { settleSays } from "../src/daemon/release-settle";
 import type { ListedRelease, ReleaseClose } from "../src/shared/protocol-release";
+import { noticeStandIn } from "./notice-stand-in";
 import { BRANCH, CLOSING, OWLERY, RELEASE, named, openInto, refusingGit, reviewsOf, settling, versionTip } from "./release-settle-world";
 import { git } from "./repositories";
-import { STATE_MS } from "./waits";
+import { standIn } from "./stand-ins";
+import { STATE_MS, pause } from "./waits";
 
 type World = Awaited<ReturnType<typeof settling>>;
 type Run = Awaited<ReturnType<World["start"]>>;
@@ -233,6 +238,32 @@ describe("a close that has begun and waits for what no line of a work item says"
     openInto(w, 77);
     expect((await close(run, ({ says }) => says?.includes("#77 (feat: work 77)") === true)).stops).toBeUndefined();
     expect(places(run)).toEqual([w.tip]);
+  });
+});
+
+describe("a daemon with no window that nothing keeps (#2049)", () => {
+  it("waits for the read of a release's close under way, hands on the stop that read found, and only then asks to exit (S16)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("pending-91", "");
+    // The person's `gh`, whose list of the pull requests into the branch waits while the file `hold` stands, and says so in the file `held`.
+    const [gh, hold, held] = ["slow-gh", "hold", "held"].map((name) => join(w.folder, name)) as [string, string, string];
+    standIn(gh, `case "$2" in *"/pulls?"*) if [ -e '${hold}' ]; then : > '${held}'; while [ -e '${hold}' ]; do sleep 0.02; done; fi ;; esac\nexec '${join(w.folder, "gh")}' "$@"`);
+    const program = noticeStandIn(w.base);
+    const exits: string[] = [];
+    // No case waits for the gathering, so only the end of the daemon hands on what it gathered.
+    const run = await w.start({ ...OFTEN, gh: [gh], idleExitMs: 50, onIdle: (cause) => exits.push(cause), notifier: program.notifier, noticeGatherMs: 600_000, noticeApartMs: 0 });
+    await close(run, ({ says }) => says?.startsWith("A check on the head of the settle's pull request #91 still runs") === true);
+    w.set("refuse-91", "GraphQL: Pull Request is not mergeable\n");
+    w.set("hold", "");
+    await run.c.until(() => (existsSync(held) ? true : undefined));
+    w.drop("pending-91");
+    run.c.socket.close();
+    // A wait that measures time on purpose: an exit that waited for no read would have come within it, many idle waits long.
+    await pause(600, "no exit while the close is read");
+    expect([exits, program.said()]).toEqual([[], []]);
+    w.drop("hold");
+    await run.c.until(() => (exits.length > 0 ? true : undefined));
+    expect([exits, program.said().flat().map(({ body }) => body)]).toEqual([["idle"], ["GitHub did not merge the pull request"]]);
   });
 });
 

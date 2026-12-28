@@ -230,7 +230,7 @@ describe("idle exit", () => {
     await until(() => (idle === 1 ? true : undefined), "one call of onIdle once the session ended", { read: () => idle });
   });
 
-  // The judgment of a load (src/main/daemon-client.ts, `runsNothing`) mirrors this exit over the lists a `ready` carries, so its cases read the lists the daemon really sends; those of a live pane stand in `daemon-panes-alive.test.ts`.
+  // The judgment of a load (src/main/daemon-client.ts, `runsNothing`) reads what the daemon is at work on from the lists a `ready` carries, so its cases read the lists the daemon really sends; those of a live pane stand in `daemon-panes-alive.test.ts`.
   it("sends in `ready` lists that a load reads as a daemon that runs something while a chain runs with no session of it working, and as one that runs nothing once the chain rests", async () => {
     const stood = await standing(cleanups, ["Chained work"], { world: chainedWork, gateCommand: "sleep 2", roleAdapter: roles({ proofer: clean }) });
     expect(await stood.c.startChain(1)).toBe("done");

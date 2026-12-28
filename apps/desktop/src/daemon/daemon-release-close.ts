@@ -247,6 +247,11 @@ export class ReleaseCloseSubject {
     await Promise.all([this.tail, this.judgments.close()]);
   }
 
+  /** What settles once each read asked for so far has ended, or nothing where each has (`acts.ts`). */
+  underWay(): Promise<void> | undefined {
+    return this.reading.size === 0 ? undefined : this.tail;
+  }
+
   /** The releases whose close a read may change. */
   private closable(): Release[] {
     return this.uses.releases.releases().filter((release) => release.state === "open" || release.state === "closing");
