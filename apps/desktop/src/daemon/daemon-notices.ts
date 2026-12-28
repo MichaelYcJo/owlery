@@ -8,7 +8,8 @@
 // window is connected it compares too and tells nobody, so the lists it holds
 // are the ones the window was sent last when that window leaves, and it knows
 // which ends of a way back and which merges left to the person were told. The
-// latter stand in the store, so a daemon that starts again knows them too.
+// last hold found of each merge stands in the store too, told or not, so a
+// daemon that starts again tells nobody of it once more.
 import { keptLists, type Notice, noticesBetween, type NoticeLists, opensText, readOpens } from "../shared/notices";
 import type { PaneKindInfo } from "../shared/protocol-sessions";
 import type { ServerMessage } from "../shared/protocol";
