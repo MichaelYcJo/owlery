@@ -196,11 +196,12 @@ describe("a daemon with no client and nothing it is at work on (#2049)", () => {
 
   it("ends where GitHub lists no check of a head the person pushed, though each end is put off for one read (S2)", async () => {
     const s = await stood(openWork, { prRestPollMs: NO_READ }, [["build", "SUCCESS"]]);
+    await until(() => (s.d["parts"].pullRequest.waits.waits().length === 0 ? true : undefined), "the end of the wait for the check that passed");
     const { worktree } = s.workItems[0]!;
     git(worktree, "commit", "--quiet", "--allow-empty", "-m", "fix: by hand");
     git(worktree, "push", "--quiet", "origin", "HEAD");
-    await s.leaves(s.c);
     s.gh.answer("view", { out: viewWith(head(worktree), []) });
+    await s.leaves(s.c);
     await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
     expect([s.exits, s.stored()?.head]).toEqual([["idle"], head(worktree)]);
   });
