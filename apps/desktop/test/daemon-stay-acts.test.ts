@@ -68,8 +68,8 @@ async function staysUntil(exits: IdleCause[], go: () => void): Promise<void> {
   expect(exits).toEqual(["idle"]);
 }
 
-/** A repository whose creation of a worktree waits in its `post-checkout` hook, and a daemon that a client asked for one. */
-async function creating(idleExitMs?: number) {
+/** A repository whose worktrees each wait in its `post-checkout` hook as git makes them, and a daemon with a client. */
+async function repositoryHeld(idleExitMs?: number) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const runDir = join(made.base, "run");
@@ -80,9 +80,15 @@ async function creating(idleExitMs?: number) {
   await c.message("ready");
   const hook = held(made.base);
   standIn(join(made.repo, ".git", "hooks", "post-checkout"), hook.body);
-  c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Begun just before", cols: 80, rows: 24 });
-  await hook.reached();
   return { ...made, ...read, runDir, d, url, c, hook };
+}
+
+/** The same once the client asked for a work item, whose creation waits in the hook. */
+async function creating(idleExitMs?: number) {
+  const made = await repositoryHeld(idleExitMs);
+  made.c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Begun just before", cols: 80, rows: 24 });
+  await made.hook.reached();
+  return made;
 }
 
 /** The work items of a run folder's store, by their titles, each with whether its worktree stands. */
@@ -127,6 +133,20 @@ describe("a daemon with no client and an act under way (#2049, S9)", () => {
     clock.now += 1;
     await until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
     expect(exits).toEqual(["wait limit"]);
+  });
+
+  it("finishes a change of a repository that no press waits for: the making of a ready worktree, whose press was answered before", async () => {
+    const { d, c, repo, hook, exits } = await repositoryHeld();
+    c.send({ type: "addRepository", requestId: 1, folder: repo });
+    await c.message("done", (m) => m.requestId === 1);
+    // The daemon keeps a worktree ready only where a file says what one needs.
+    writeFileSync(join(repo, ".worktreeinclude"), ".env\n");
+    c.send({ type: "setRepository", requestId: 2, id: 1, keepReady: { setupCommand: null } });
+    await c.message("done", (m) => m.requestId === 2);
+    await hook.reached();
+    await leaves(d, c, exits);
+    await staysUntil(exits, hook.go);
+    expect(git(repo, "worktree", "list", "--porcelain").match(/^worktree /gmu)).toHaveLength(2);
   });
 
   it("finishes the commit of a person's word that was answered before the client left", async () => {
