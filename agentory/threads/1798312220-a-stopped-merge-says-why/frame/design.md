@@ -106,7 +106,7 @@ The work changes what a person meets after giving Owlery a merge. They learn tha
 | What refuses the start | What ends it |
 |---|---|
 | the chain already runs, a session of the work item works, or its pull request merged | itself |
-| an agent that a pane's session started has not ended, or a pane runs a stage | itself. One that was left there ends as the person closes the pane, but nothing tells it from one at work, and the line reads "Working" and names it. A call for each stage at work would cost the person more than that wait |
+| an agent that a pane's session started has not ended, or a pane runs a stage | itself. One that was left there ends as the person closes the pane, but nothing tells it from one at work, and the line reads "Working". For an agent it does so only in the newest pane, which is the one the line reads: beside a newer pane the line can say "Cleared", and the pull request alone names the agent. A call for each stage at work would cost the person more than that wait |
 | an open question of the work item, its batch or its request | itself, as the merge goes. The line asks for the answer in a row of its own |
 | a merge of the base that Owlery began stands under way | itself while the chain rests on its usage limit, whose next start takes it back, and otherwise the person |
 | a merge of the base that Owlery could not take back, or a repository a stage planted in the worktree | the person. The chain stands stopped over it, which is its own call |
