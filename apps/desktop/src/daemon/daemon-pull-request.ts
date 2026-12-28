@@ -481,6 +481,8 @@ export class PullRequestSubject {
     const unread = ({ marksUnsent: _, ...pullRequest }: PullRequest): string => JSON.stringify(withComments(withFailures(pullRequest, (pullRequest.failedChecks ?? []).map(({ taken: _, title: __, ...event }) => ({ ...event, output: "unread" as const }))), []));
     if (current == null || unread(current) !== unread(before)) return false;
     read = withComments(withFailures(read, failuresKept(read.failedChecks ?? [], current.failedChecks)), current.comments ?? []);
+    // The mark may have landed after this read judged the branch, so what its commit stored stands until the next read, unless this one sent it or GitHub's head moved.
+    if (current.marksUnsent === true && before.marksUnsent !== true && sent !== true && read.state === "open" && read.head === current.head) read = { ...read, marksUnsent: true };
     this.store.setWorkItem(item.id, { pullRequest: read });
     this.outputs.settleFailures(item.id, read.failedChecks ?? [], owed);
     if (updatedAt !== undefined) this.comments.readStored(item.id, read, ghFolder(held), updatedAt);

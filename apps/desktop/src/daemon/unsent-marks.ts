@@ -11,9 +11,8 @@ import { holdsCommit, pathsOfCommit } from "./commit-reads";
 import { RECORD_FILE } from "./decision-record";
 import { type Commit, changeOf, commitsOf, pathIn } from "./left-steps";
 
-/** Whether the commit has one parent, changes `decisions.md` of the work item's directory and no other path, and does nothing there but mark steps taken. */
+/** Whether the commit has one parent, changes `decisions.md` of the work item's directory and no other path, and does nothing there but mark steps taken (`left-steps.ts#changeOf`, which is null for any other count of parents). */
 async function ofMarks(worktree: string, directory: string, each: Commit): Promise<boolean> {
-  if (each.parents.length !== 1) return false;
   const paths = await pathsOfCommit(worktree, each.commit);
   return paths.length === 1 && paths[0] === pathIn(directory, RECORD_FILE) && (await changeOf(worktree, directory, each)) === "marks";
 }

@@ -10,7 +10,11 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import type { GitHubCli } from "../src/daemon/github";
+import { PullRequestFollow } from "../src/daemon/pull-request-follow";
+import type { Held } from "../src/daemon/repositories";
 import { FailedSends, marksAlone, sendFailedSays } from "../src/daemon/unsent-marks";
+import type { PullRequest } from "../src/shared/protocol-github";
 import { type Cleanups, DIRECTORY, commitAll, head, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 
@@ -85,6 +89,43 @@ describe("the commits that part a branch from GitHub's head", () => {
     m.marked(1);
     expect(await m.alone(undefined, elsewhere)).toBe(false);
     await expect(m.alone(undefined, "d".repeat(40))).rejects.toThrow();
+  });
+});
+
+describe("a hold of the person's on marks that could not be sent, at a read whose send does not go (H2)", () => {
+  /** What `send` gives over a branch with one mark, whose pull request the store keeps with the hold given, where the worktree is busy or `by` stands in the way. */
+  async function sends(stored: Partial<PullRequest>, still: boolean, by: string | null = null) {
+    const m = made();
+    git(m.repo, "checkout", "--quiet", "-b", "feature");
+    const mark = m.marked(1);
+    const read: PullRequest = { number: 1, url: "https://github.com/o/r/pull/1", state: "open", head: m.from, pushed: m.from, checks: "passed", list: [], listCount: 0, readAt: 1, failure: null };
+    const never = (): never => {
+      throw new Error("the send reads this only after the worktree's turn");
+    };
+    const follow = new PullRequestFollow({
+      options: {},
+      store: { workItems: () => [] },
+      ledger: { readSettled: never },
+      branches: new Map(),
+      inspectionOf: never,
+      inFreeWorktree: () => Promise.resolve(by === null ? null : { is: "in-the-way", by }) as never,
+      pullRequestBodyFile: () => ({ file: join(m.repo, "body"), remove: () => undefined }),
+      unreadOf: () => null,
+    });
+    const held = { repository: { id: 1, folder: m.repo }, item: { id: 1, createdAt: 1, worktree: m.repo, branch: "feature", baseBranch: "main", baseCommit: m.from, pullRequest: { ...read, ...stored } } } as unknown as Held;
+    return { says: sendFailedSays(mark, "no host", true), end: () => follow.send(held, { read, head: mark, directory: DIRECTORY, branch: "feature", cli: {} as GitHubCli, testRunner: { is: "none" } as never, still, inTheWay: () => by }), hold: (says: string) => Object.assign(held.item.pullRequest!, { held: says }) };
+  }
+
+  it("stays while the worktree is busy or something else keeps the push back, as the person's in the line where the work item stands still alone, and a send no one waits for says what kept it", async () => {
+    for (const [still, by] of [[true, null], [false, null], [true, "a chain"]] as const) {
+      const w = await sends({ personHold: "head" }, still, by);
+      w.hold(w.says);
+      const end = await w.end();
+      expect(end).toMatchObject({ sent: false, read: { held: w.says, heldForPerson: true } });
+      expect("read" in end && end.read.personHold).toBe(still ? "head" : undefined);
+    }
+    expect(await (await sends({}, true)).end()).toEqual({ by: "busy" });
+    expect(await (await sends({}, true, "a chain")).end()).toEqual({ by: "a chain" });
   });
 });
 
