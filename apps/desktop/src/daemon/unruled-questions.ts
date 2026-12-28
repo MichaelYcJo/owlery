@@ -169,10 +169,10 @@ export class UnruledQuestionsSubject {
     if (held === undefined || !isMerged(held) || held.item.archivedAt !== null || this.running.has(id) || this.uses.isClosed()) return;
     const at = { text: "", head: this.uses.branches.get(id)?.head ?? null };
     if (!existsSync(held.item.worktree) || !tryDue(this.tries.get(id), { now: Date.now(), released: false, ...at })) return;
-    if (!this.owing.has(id) && !this.uses.cutFiles.owes(held.item)) return void this.tries.delete(id);
     this.running.add(id);
     let failed: string | null = null;
     try {
+      if (!this.owing.has(id) && !this.uses.cutFiles.owes(held.item)) return void this.tries.delete(id);
       const told = await this.uses.cutFiles.afterMerge(held, (text) => withUnruledSteps(text, { merged: true, marks: true }));
       if (told?.is === "told" && told.refused !== null) console.error(`what the stages of work item ${String(id)} left was written into its record after its merge and not committed: ${told.refused}`);
       if (told?.is === "cannot") failed = told.why;
@@ -193,10 +193,10 @@ export class UnruledQuestionsSubject {
     for (const held of this.uses.store.workItems()) {
       const { repository, item } = held;
       if (repository.id !== repositoryId || item.worktree === repository.folder || directoryFromTop(item) !== directory) continue;
-      const text = this.uses.word.recordText(held);
-      if (text === null || withQuestionEnded(text, end) === text) continue;
       try {
-        await this.uses.word.personWrote(item.id, (text) => withQuestionEnded(text, end));
+        const text = this.uses.word.recordText(held);
+        if (text === null || withQuestionEnded(text, end) === text) continue;
+        await this.uses.word.personWrote(item.id, (now) => withQuestionEnded(now, end));
       } catch (error) {
         console.error(`what the person said of question ${String(end.id)} at a settle was not written into the record of work item ${String(item.id)}: ${firstWords(error)}`);
       }
