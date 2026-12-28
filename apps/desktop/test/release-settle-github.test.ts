@@ -14,7 +14,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GitHubCli } from "../src/daemon/github";
-import { type JudgmentShape, findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleBranch, readSettleHead, settlePullRequestOf } from "../src/daemon/release-settle-github";
+import { type JudgmentShape, findSettlePullRequest, openSettlePullRequest, pushSettle as pushSettleIn, readSettleBranch, readSettleHead, settlePullRequestOf } from "../src/daemon/release-settle-github";
 import { SETTLE_SUBJECT, readRemoval } from "../src/daemon/settle-removal";
 import type { VersionMove } from "../src/daemon/version-files";
 import { versionAt } from "../src/daemon/version-files-git";
@@ -110,6 +110,9 @@ async function settled() {
 }
 
 const SETTLE = "settle/v0.8.0-tip";
+
+/** The settle pushed where the person's git signs no commit. The cases of one that signs stand in `daemon-release-signature.test.ts`. */
+const pushSettle = (reach: Parameters<typeof pushSettleIn>[0], given: Omit<Parameters<typeof pushSettleIn>[1], "signing">) => pushSettleIn(reach, { ...given, signing: (make) => make(null) });
 const REMOVES = [`${T}/1-x`, `${T}/2-x`, `${T}/4-[x]`];
 
 describe("the settle's commit and its branch", () => {

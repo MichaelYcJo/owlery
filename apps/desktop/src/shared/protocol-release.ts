@@ -63,8 +63,9 @@ export interface OpeningStop {
  * draft or one closed without a merge, or, once the close has begun, another
  * pull request is open into the release's branch or no work item of the release
  * is left that is not archived (`held`); the records or the version
- * files wait for something no settle of Owlery's brings (`settle`); the
- * release's tag stands on another commit (`tag`); or the reads of the close
+ * files wait for something no settle of Owlery's brings, or the person's git
+ * could not sign the settle's commits (`settle`); the release's tag stands on
+ * another commit, or their git could not sign it (`tag`); or the reads of the close
  * have failed for an hour (`unread`). Its words are `release-stops.ts`'s.
  */
 export type ReleaseStopKind = "merge" | "changes" | "check" | "held" | "settle" | "tag" | "unread";

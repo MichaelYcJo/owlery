@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/583-the-persons-git-configuration-is-met |
+| Branch | fix/2065-a-settle-signs-as-the-person-does |
 
 Answered 2026-12-27 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 

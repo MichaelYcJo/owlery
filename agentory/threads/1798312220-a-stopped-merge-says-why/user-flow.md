@@ -29,7 +29,7 @@ flowchart TD
     another{"Is another dialog open in the window?"}
     front["Owlery comes forward with the dialog that is open"]
     dialog["Owlery opens the dialog #quot;Open a release#quot; of the release's repository, whose row says the reason in full"]
-    ends["You end the reason: have the review settled, mend the check, make the pull request ready or put it back in the queue, merge or close another pull request into the branch, restore the work item you archived, mend the version file, move the tag"]
+    ends["You end the reason: have the review settled, mend the check, make the pull request ready or put it back in the queue, merge or close another pull request into the branch, restore the work item you archived, mend the version file, move the tag, put right what your git could not sign with"]
     hour{"Did a read or a write of the close fail at each try for an hour?"}
 
     give --> reads --> held

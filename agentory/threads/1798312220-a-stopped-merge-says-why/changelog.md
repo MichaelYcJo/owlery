@@ -43,8 +43,8 @@ Issues #996 and #2016: a work item's merge you gave Owlery could stand still for
   - a review requests changes
   - a check stops the merge, as where it failed, ended without judging or is not listed by GitHub, or where a workflow waits for an approval
   - the pull request waits for you, as where it is a draft or was closed without a merge, or where, once Owlery has begun the close, another pull request is open into the release's branch or you archived the last work item of the release
-  - the settle waits for you, as where a version file cannot be moved
-  - the release's tag waits for you, as where a tag of its name stands on another commit
+  - the settle waits for you, as where a version file cannot be moved or your git could not sign the settle's commit
+  - the release's tag waits for you, as where a tag of its name stands on another commit or your git could not sign it
   - for an hour Owlery could not go on with the release's close, since each try ended at a read or a write that failed
 - **You are told of a stop once, with a window open or without one.** You are told again of another reason, of the same one at another commit or over another pull request, or of another such hour. None comes while the dialog "Open a release" of that repository is open in the window you have in front.
 - **A click on the notification opens the dialog "Open a release" of the release's repository**, whose row says in full what the close waits for.
