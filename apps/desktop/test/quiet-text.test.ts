@@ -90,6 +90,7 @@ const LIVE: readonly (readonly [why: string, text: string])[] = [
   ["a fence that never closes", "Look:\n\n```\n#12"],
   ["a target of brackets that hold a link already", "[a [b](https://example.com) c](#12)"],
   ["a definition that stands inside a paragraph", "a\n[b]: #12"],
+  ["an image's words that a footnote's note ends", "a[^1] ![b\n[^1]: #12](x)"],
   ["a line behind more marks than are read", `${"> ".repeat(60)}\`#12\``],
 ];
 
