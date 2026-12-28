@@ -80,7 +80,7 @@ The work changes no flow a user follows: every press, dialog and line of the win
 | A merge Owlery makes carries a message that closes no issue the pull request's description does not close, and a commit whose own message closes one is named in the body | the same section of the same two documents |
 | The release's pull request closes the issues GitHub would read the merged descriptions to close, and leaves out one whose reading is not certain | the same section of the same two documents, in the rule that opens "Once every work item of a release that is not archived has merged" and in its Korean twin |
 
-Phase 1 writes the first rule for the body, and phase 3 adds the title to it.
+Phase 1 writes the first rule for the body, and phase 4 adds the title to it.
 
 ## Statements of a rewritten fact
 

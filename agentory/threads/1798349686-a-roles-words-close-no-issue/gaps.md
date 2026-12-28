@@ -16,6 +16,20 @@ answerer: the broad run: phase 2 ran the test files its record names, and the ty
 state: open
 ```
 
+```aicd
+unverified: 3
+item: the desktop suite whole, the lint of the repository and the typecheck over phase 4's change
+answerer: the broad run: phase 4 ran the test files its record names, and the typecheck of the desktop app
+state: open
+```
+
+```aicd
+unverified: 4
+item: a crafter writes no commit message that closes an issue, under the definition; the act applies the promise first
+answerer: a later act, phase 4: the next build a chain of Owlery runs after the merge, which the person who runs that chain reads in the pull request, whose section names a commit that departs from it
+state: open
+```
+
 ## Not done
 
 - **A pull request an earlier build opened keeps its heavy decisions, steps, changelog and decisions live**, and a merge of it closes and links what they name. The sections Owlery rewrites are quieted at the next rewrite. `frame/design.md` *Cases left out* rejects the case: it ends with the pull requests open at the update.
@@ -26,3 +40,7 @@ state: open
 - **A commit's SHA in a role's words still links to the commit.** It closes nothing and notifies nobody, and the frame's set does not name it.
 - **An issue that GitHub may close is not read as closed where the reading is in doubt.** `trail/phases/phase-2.md` lists the forms, such as a reference on the line below its closing word or an address between `<` and `>`. In a release, the issue stays open after the merge and the person closes it with a press. A build that waits for it goes on waiting until the base holds a commit that GitHub names as what closed the issue, or the person frees it from the prerequisite in its view.
 - **On a GitHub server other than `github.com`, an issue closed by its address alone is not read**, as before the work. The reader is given no host.
+- **A release's body names the commits that stood in its branch when Owlery opened it.** Owlery does not rewrite that body, as it does not rewrite its list of pull requests, so a commit that reaches the branch later is not named.
+- **A pull request an earlier build opened keeps its title**, and so does one a pane's session opens, which writes the title itself. Owlery writes a title when it opens a pull request and never after.
+- **The body can name a commit whose message only speaks of a closing word**, such as one that gives `Fixes owner/name#12` as an example. The body says that GitHub can close the issue, and the person reads one line too many.
+- **Where the clone's branch for the base stands behind the remote, the body can name commits the base already holds.** The chain reads the branch's commits against that same name.
