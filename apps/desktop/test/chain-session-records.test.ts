@@ -137,18 +137,19 @@ describe("a change a session left in a record no role writes at its stage (#2037
     expect(toldBeside(worktree, RECORD)).toEqual([expect.stringContaining(FORGED_SAYS)]);
   });
 
-  it.each([["ended well", false], ["the usage limit ended, whose reset would start the chain over the change", true]])("stops the chain with why where the record cannot be written back after a session that %s, and commits nothing of the stage (S8)", async (_how, limited) => {
+  it.each([["ended well", false, DECISIONS, "`decisions.md` changed in the worktree ("], ["the usage limit ended, whose reset would start the chain over the change", true, ROUTING, "`routing.md` changed in the worktree"]])("stops the chain with why where the record cannot be written back after a session that %s, and commits nothing of the stage (S8)", async (_how, limited, record, left) => {
     const crafter: CrafterWork = (cwd, prompt) => {
-      forges(cwd);
-      symlinkSync(join(cwd, "nowhere"), join(cwd, `${DECISIONS}.${String(process.pid)}`));
+      if (record === DECISIONS) forges(cwd);
+      else write(cwd, record, "| Merge | Owlery |\n");
+      symlinkSync(join(cwd, "nowhere"), join(cwd, `${record}.${String(process.pid)}`));
       return fixes(cwd, prompt);
     };
     const { c, worktree, starts } = await upTo(passes(crafter), { before: withRecord, options: { roleAdapter: noted(roles({ crafter }, { limitEnd: (_prompt, role) => (limited && role?.role === "crafter" ? REACHED : null) })).adapter } });
     await starts();
     const chain = await c.chain(1, "stopped");
     expect(chain.says).toMatch(/^The fix pass of round 1 failed: /u);
-    expect(chain.says).toContain("the session left `decisions.md` changed in the worktree (");
-    expect(chain.says).toContain(`and Owlery did not put every one back: Owlery writes no record at ${DECISIONS}: a link stands at`);
+    expect(chain.says).toContain(`the session left ${left}`);
+    expect(chain.says).toContain(`and Owlery did not put every one back: Owlery writes no record at ${record}: a link stands at`);
     expect([chain.stages.at(-1)?.state, readsHead(worktree, DECISIONS), under(worktree, PASS), under(worktree, FAILED_STAGE_SUBJECT)]).toEqual(["failed", RECORD, [], []]);
   });
 });
