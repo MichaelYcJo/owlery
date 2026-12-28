@@ -15,7 +15,8 @@ import { type BatchCommentRead, WHOLE_PULL_REQUEST } from "../comment-batch";
 import { fenced } from "../issue-record";
 import type { MemoStop } from "../memo-hold";
 import { addedSentencesLine } from "./added-sentences";
-import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, closesForm, draftLines, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./prompts";
+import { closesForm } from "./answer-forms";
+import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, draftLines, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./prompts";
 import { COMMENTS_FOLDER, batchFile } from "./record-names";
 import { listed } from "./says";
 
@@ -94,7 +95,7 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * that sentence; that the pass runs the typecheck contract rule 2 of the
  * bundle owes it, as a fix pass does; that the pass hands back one `closes:`
  * block for every comment in its final message, in the form
- * `prompts.ts#closesForm` shows, `fixed <commit>`, or `rejected` with an
+ * `answer-forms.ts#closesForm` shows, `fixed <commit>`, or `rejected` with an
  * `answer:` where the crafter does not make the change asked; and that it
  * edits no line of the record, which Owlery writes and commits only where
  * every comment holds a close block. Then each path no commit holds
@@ -161,7 +162,7 @@ export function commentsPrompt(given: { batch: number; worktree: string; directo
     ...open.flatMap((comment) => [comment.heading, "", ...said(comment)]),
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for every comment of the record, in this form: \`verdict: fixed <commit>\` with the commit that made the change, or \`verdict: rejected\` with an \`answer:\` line that says why, where you do not make the change the person asked. A block may leave out its \`location:\` line, and the \`answer:\` line of a fix.`,
     "",
-    ...closesForm("comment", "`fixed <commit>` or `rejected`"),
+    ...closesForm("comment"),
     "",
     ...(handed ? [checks ? `${NOTHING_ON_GITHUB} ${NO_RERUN}` : NOTHING_ON_GITHUB, ""] : []),
     ...(kept.length === 0 ? [] : [FAILURES_FOLLOW, ""]),

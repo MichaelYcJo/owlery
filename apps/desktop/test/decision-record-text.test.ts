@@ -607,6 +607,15 @@ describe("the writer of a work item's record", () => {
     expect(() => withQuestion(RECORD, { asks: "X?", grounds: "Y.", options: [{ label: "yes", implies: "" }], default: "no" })).toThrow("`default:` names `no`");
   });
 
+  it("writes a value with the control characters of a terminal or a binary file as text: a colour's sequence taken out, a run of the others as one space, a tab kept, and the same value written anew is the same", () => {
+    const step = { does: "\u001b[1;31mPublish\u001b[0m\u0000 the\tpage\u0085.\u0007", how: "\u001b[2K\u001b]0;a\u0007`make`", grounds: "\u000bIt leaves\u001b\u009b\u007f the machine.", by: null };
+    const next = withStep("", step);
+    const [left] = readDecisionRecord(next).steps;
+    expect(left).toMatchObject({ does: "Publish  the\tpage .", how: "]0;a `make`", grounds: "It leaves  the machine." });
+    expect(next).not.toMatch(/[^\P{Cc}\t\n]/u);
+    expect(readDecisionRecord(withStep("", { ...step, ...left })).steps[0]).toEqual(left);
+  });
+
   it("writes a value of several lines as one line, each run of line breaks as one space, with the white space at its two ends taken off", () => {
     const next = withReversal(RECORD, 1, "  Frame it first:\nthe change\r\n\r\nreaches the protocol.\n");
     expect(next.split("\n")).toContain("reversal: Frame it first: the change reaches the protocol.");

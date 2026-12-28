@@ -515,7 +515,9 @@ export async function round(context: CommandContext, args: readonly string[]): P
  * Commits the round record of a fix pass, with a close block placed for each
  * `closes:` block of the answer in the file the call names, the steps the
  * answer leaves, and the pass's
- * session in the commit's trailer (`build-stages.ts#recordFixPass`). The file
+ * session in the commit's trailer (`build-stages.ts#recordFixPass`), and
+ * prints the findings left open and the questions the answer asks under
+ * `asks`, as `round` prints a proofer's. The file
  * holds the answer of the subagent that made the pass, or the blocks the
  * session wrote where it made the pass itself. Where the ceiling of rounds
  * stops the pass (`ceilingStops`) and no `--persons-word` names its round, it
@@ -540,10 +542,10 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
     try {
       const place = answer.at(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), "fix-pass", step.round);
       const committed = await fixPassCommitted(place, standing, step);
-      const { open } = await recordFixPass(place, standing, step, { committed, answer: answer.rest, builtBy: by });
+      const { asks, open } = await recordFixPass(place, standing, step, { committed, answer: answer.rest, builtBy: by });
       const commit = await worktreeHead(at.worktree);
       await tell(context, { is: "stage-ended", folder: at.worktree });
-      return { recorded: "fix-pass", round: step.round, commit, open };
+      return { recorded: "fix-pass", round: step.round, commit, open, asks };
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       throw new Refusal(stoppedSays("fix-pass", step.round, error.message));

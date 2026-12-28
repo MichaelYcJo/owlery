@@ -606,7 +606,7 @@ describe("the frame's commit, its prompt and the reframe (#52, #55)", () => {
     expect(status(torn.worktree)).toEqual(["design.md", "plan.md", "questions.md"].map((file) => `?? ${DIRECTORY}/frame/${file}`));
   });
 
-  it("refuses, with nothing committed and the files left as the next stage's draft, a frame whose plan holds a block of prerequisites that does not read, a second block, or a block that names the issue of the head's issue record, each with the plan's path and the line; and commits a plan whose block names other issues (P1 of #917)", async () => {
+  it("refuses, with nothing committed and the files left as the next stage's draft, a frame whose plan holds a block of prerequisites that does not read, one that names work where the plan's reader passes it by (#2059 S11), a second block, or a block that names the issue of the head's issue record, each with the plan's path and the line; and commits a plan whose block names other issues, or that quotes a block (P1 of #917)", async () => {
     const record = issueRecordText({ number: 52, url: "https://github.com/owner/repo/issues/52", title: "A role session frames the work", state: "open", labels: [], assignees: [], updatedAt: "", body: "", author: null, createdAt: "2026-11-29T10:00:00Z", comments: [] }, NOW);
     const plan = (...lines: string[]): string => ["# Implementation Plan: cleared work", "", "## Overlap with the release", "", ...lines, ""].join("\n");
     const refused = async (text: string): Promise<string> => {
@@ -623,7 +623,9 @@ describe("the frame's commit, its prompt and the reframe (#52, #55)", () => {
     expect(await refused(plan("```iadd", "build-after: 12", "```"))).toBe(says(6, "`build-after: 12` does not read whole as `build-after: <value>`: it is `none`, or one issue or more, each written `#<N>` with `<N>` a whole number from 1 with no leading zero and at most 15 digits, separated by single spaces"));
     expect(await refused(plan("```iadd", "build-after: #12", "```", "", "```iadd", "build-after: #3", "```"))).toBe(says(9, "a second `build-after:` block, where the plan holds one and the first stands at line 5"));
     expect(await refused(plan("```iadd", "build-after: #12 #52", "```"))).toBe(says(6, "the block names #52, the work item's own issue, and a work item is not built after itself"));
+    expect(await refused(plan("- It waits:", "", "  ```aicd", "  build-after: #12", "  ```"))).toMatch(new RegExp(`^${says(7, "the block that names it stands where Owlery does not read it, and the build would start without that work: ")}`, "u"));
     expect(await refused(plan("```iadd", "build-after: #12 #3", "```"))).toBe("committed");
+    expect(await refused(plan("````markdown", "```aicd", "build-after: #12", "```", "````"))).toBe("committed");
   });
 
   it("refuses the frame of a work item whose judged routing holds a `recommends:` line a hand wrote that names no stage after the batch, with a sentence that names the routing and its line, and commits nothing (#129, round 1 finding 4)", async () => {

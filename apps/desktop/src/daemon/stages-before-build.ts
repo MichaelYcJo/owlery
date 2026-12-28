@@ -639,11 +639,13 @@ export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" |
  * whatever the work item's issue, the prompt holds the paragraph of the order
  * the person gave it and its issues, with the description a person wrote on a milestone it took as it stood,
  * built from `release` as the caller reads it at this stage
- * (`release-opening.ts#releaseOrderSays`, #1250). It throws a `ChainStop` before the prompt is
+ * (`release-opening.ts#releaseOrderSays`, #1250). `stopped` is the sentence
+ * the chain's last frame stage failed with (`chain/step.ts#failedPass`), which
+ * the prompt names, so what a check refused is not written again. It throws a `ChainStop` before the prompt is
  * built, so no session starts, where the frame's commit would refuse the
  * worktree as it stands (`outsideFrame`).
  */
-export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string, release: Pick<Release, "version" | "versionMove" | "order" | "issues" | "milestone"> | null = null): Promise<StagePrompt> {
+export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string, release: Pick<Release, "version" | "versionMove" | "order" | "issues" | "milestone"> | null = null, stopped: string | null = null): Promise<StagePrompt> {
   const frame = frameFolder(standing);
   const loose = await uncommittedPaths(place.worktree);
   const outside = await outsideFrame(loose, place, frame);
@@ -652,7 +654,7 @@ export async function frameStage(place: Place, standing: Standing, others: reado
   const text = await fileAt(place.worktree, standing.head, issue);
   const drafts = loose.filter((path) => inFolder(path, frame)).sort();
   const moves = release !== null && text !== null && readIssueRecord(text)?.number === release.versionMove;
-  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: text !== null ? issue : null, name, drafts, others, versionMove: moves ? versionMoveSays(release.version) : null, release: release === null ? null : releaseOrderSays(release) });
+  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: text !== null ? issue : null, name, drafts, others, versionMove: moves ? versionMoveSays(release.version) : null, release: release === null ? null : releaseOrderSays(release), stopped });
 }
 
 /**
@@ -669,14 +671,14 @@ export function frameMarkOf(text: string): { when: string; who: string } | null 
 /**
  * The reframe stage's prompt after a round (`chain/prompts.ts#reframePrompt`),
  * for the fold given, which folded findings of that round's record into the
- * frame. It throws a `ChainStop` before the prompt is built, so no session
+ * frame, and the sentence the last such stage failed with, `stopped`. It throws a `ChainStop` before the prompt is built, so no session
  * starts, where the frame's commit would refuse the worktree as it stands
  * (`outsideFrame`).
  */
-export async function reframeStage(place: Place, standing: Standing, fold: Fold): Promise<StagePrompt> {
+export async function reframeStage(place: Place, standing: Standing, fold: Fold, stopped: string | null = null): Promise<StagePrompt> {
   const outside = await outsideFrame(await uncommittedPaths(place.worktree), place, frameFolder(standing));
   if (outside !== null) throw new ChainStop(outside);
-  return reframePrompt({ round: fold.round, worktree: place.worktree, directory: standing.directory, findings: fold.findings, grounds: fold.grounds });
+  return reframePrompt({ round: fold.round, worktree: place.worktree, directory: standing.directory, findings: fold.findings, grounds: fold.grounds, stopped });
 }
 
 /**
@@ -687,7 +689,8 @@ export async function reframeStage(place: Place, standing: Standing, fold: Fold)
  * prompt named; `frame/design.md`, `frame/plan.md` and `frame/questions.md`
  * each stand as a plain file `repository-file.ts#repositoryFileText` reads; the
  * design ends with the framer's mark (`frameMarkOf`); the plan names the work
- * its build waits for in a block the reader reads, or in none, and not the
+ * its build waits for in a block the reader reads, or in none, stands no block
+ * that names such work where the reader does not look, and does not name the
  * issue of the head's `issue.md`
  * (`prerequisites-record.ts#readPrerequisites`); and the worktree holds
  * no change no commit holds outside that folder, but the work item's record
