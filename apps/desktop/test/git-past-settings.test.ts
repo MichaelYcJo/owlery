@@ -10,10 +10,13 @@
 // `submodule-pointers.test.ts`'s, and what a moved file owes is
 // `pr-check-moved-files.test.ts`'s. No case starts an agent.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { renameBranch } from "../src/daemon/branch-rename";
+import { roundStage } from "../src/daemon/build-stages";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
+import { standingOf } from "../src/daemon/chain/standing";
 import { branchChanges, branchCommits, buildCommits, readBranches } from "../src/daemon/branch-since-base";
 import {
   carriesTrailer,
@@ -21,6 +24,7 @@ import {
   commitsOutside,
   diffBetween,
   fileAt,
+  fileReadAt,
   lineCommits,
   lineCommitsOutside,
   lineSubjects,
@@ -163,6 +167,19 @@ function leavesWork({ repo }: Signed): void {
   write(repo, "src/a.txt", lines(40, "old", [3, 13, 30]));
 }
 
+/** Renames a branch made for it while git's lock on the repository's `config` is held, so git moves the branch and fails after, and the daemon reads in the branch's log whether it moved. It gives what the daemon says of it, and leaves neither branch. */
+async function renamesHalf(repo: string, at: string): Promise<string | null> {
+  const lock = join(repo, ".git", "config.lock");
+  git(repo, "branch", "spare", at);
+  writeFileSync(lock, "");
+  try {
+    return await renameBranch(repo, "spare", "moved-spare");
+  } finally {
+    rmSync(lock);
+    git(repo, "branch", "-D", "--quiet", "moved-spare");
+  }
+}
+
 /** The daemon's readers of the repository, each by its name with what it is asked. */
 const readings = (w: Signed): Record<string, () => unknown> => {
   const { repo, root, first, moves, gained, merge, head } = w;
@@ -187,6 +204,7 @@ const readings = (w: Signed): Record<string, () => unknown> => {
     diffBetween: () => diffBetween(repo, root, head, true),
     changedOutside: () => changedOutside(repo, root, head, DIRECTORY),
     fileAt: () => fileAt(repo, head, "notes.words"),
+    fileReadAt: () => fileReadAt(repo, head, "notes.words"),
     uncommittedPaths: () => uncommittedPaths(repo),
     branchCommits: () => branchCommits(repo, root, head),
     branchChanges: () => branchChanges(repo, root, head),
@@ -223,6 +241,9 @@ const readings = (w: Signed): Record<string, () => unknown> => {
     sourceFile: () => sourceFile(place, { kind: "branch" }, "src/a.txt"),
     convertedFile: () => sourceFile(place, { kind: "branch" }, "notes.words"),
     readFolder: () => readFolder(place, "docs"),
+    // The prompt of round 1 quotes the message of a merge that dropped lines or whose resolution changed a path.
+    roundStage: async () => roundStage({ worktree: repo, branch: "work", directory: join(repo, DIRECTORY) }, await standingOf(repo, join(repo, DIRECTORY), head, "main", "head"), { is: "round", round: 1, target: head, from: null }, { named: "main", commit: null, reads: "main", branch: "main" }),
+    renameBranch: () => renamesHalf(repo, head),
   };
 };
 
@@ -300,7 +321,7 @@ describe("what git is told", () => {
 });
 
 describe("a reading of a repository", () => {
-  it("is the same under each setting of the person's git that changes what git prints: every reader of a log, a show or a diff, over commits an SSH key signed (A1 to A7)", async () => {
+  it("is the same under each setting of the person's git that changes what git prints: every reader of a log or a show, and readers of a diff and of a status, over commits an SSH key signed (A1 to A7)", async () => {
     const w = await signed.copy(cleanups);
     leavesWork(w);
     const program = standIn(join(w.base, "shows"), "echo 'the words of a program'");
@@ -319,6 +340,9 @@ describe("a reading of a repository", () => {
     expect(before.commitsOutside).toEqual([w.first, w.moves]);
     expect([before.signedDecision, own(before.unsignedDecision).decided]).toEqual([null, UNSIGNED_DECIDED]);
     expect(own(before.fetchBase)).toMatchObject({ commit: w.gained, fetch: "kept", since: expect.any(Number) });
+    // The prompt quotes the merge's message from its first line, and the rename is told from the line git logged of it.
+    expect((before.roundStage as { shown: string }).shown).toMatch(/^[>\s`-]*chore: merge main, and move a file$/mu);
+    expect(before.renameBranch).toContain("The branch is now moved-spare, but git did not say that it moved the branch's settings");
     // A5: a list holds both paths of a moved file, and the text of a round or an inspection shows one move.
     const round = before.roundChanges as { paths: string[]; text: string };
     expect(round.paths).toEqual(expect.arrayContaining(["src/moved.ts", MOVED, "src/kept.ts", "lib/kept.ts"]));
