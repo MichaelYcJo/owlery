@@ -22,6 +22,7 @@ import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit
 import { type UnruledQuestionsUses, UnruledQuestionsSubject, questionsOwed, unruledStep, withQuestionEnded, withUnruledSteps } from "../src/daemon/unruled-questions";
 import { recordSent } from "../src/daemon/records-sent";
 import { asksUnruled } from "../src/shared/finding-step";
+import { MARKER } from "../src/shared/protocol-repository";
 import { removeFolder } from "./remove-folder";
 
 const ask = (asks: string, more: Partial<NewStageQuestion> = {}): NewStageQuestion => ({ asks, grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null, ...more });
@@ -231,6 +232,7 @@ describe("a person's word on a merged work item's record", () => {
     const directory = join(w.worktree, "agentory/threads/1-work");
     mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, "routing.md"), routingText("1-work", "work", "2026-12-28"));
+    writeFileSync(join(w.worktree, "agentory/README.md"), `${MARKER}\n`);
     const end = { is: "ask", id: 1, answer: "The file." } as const;
     const ended = (repository = 1, directory = "agentory/threads/1-work"): Promise<void> => w.subject.ended(repository, directory, end);
     w.state.texts.set(1, withUnruledSteps(ASKED, MERGED));
