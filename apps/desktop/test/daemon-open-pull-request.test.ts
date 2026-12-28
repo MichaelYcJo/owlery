@@ -16,6 +16,7 @@ import { chmodSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
+import { branchClosings } from "../src/daemon/closing-commits";
 import { hotfixBody } from "../src/daemon/pull-request-send";
 import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { pullRequestFacts } from "../src/renderer/view/facts";
@@ -158,6 +159,7 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(await stood.c.until(() => stood.c.workItem(a.id)?.hotfix ?? undefined)).toEqual({ prefix: PREFIX });
     // A daemon started on the base that names the prefix reads the branch as a hotfix branch.
     await stood.d.close();
+    git(a.worktree, "commit", "--quiet", "--allow-empty", "-m", "fix: greet the person\n\nFixes #12");
     const second = heldGit(cleanups, stood.made.base, READ_OF_THE_BRANCHES);
     const again = await stood.start({ readyWaitMs: 0 });
     const c = await client(again, cleanups);
@@ -170,7 +172,8 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(branchesOf(stood.remote)).toEqual([`${a.branch} ${at}`]);
     expect(stood.gh.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr list", "pr create", "pr view"]);
     const body = stood.gh.bodies()[2] ?? "";
-    expect(body).toBe(hotfixBody(PREFIX, at));
+    expect(body).toBe(hotfixBody(PREFIX, at, await branchClosings(a.worktree, "main", at)));
+    expect(body).toContain(`\n- \`${at.slice(0, 7)}\` says \`Fixes #12\`.\n`);
     expect(body).toContain(PREFIX);
     expect(body).toContain(at);
     expect(body).not.toContain("owlery:inspection");

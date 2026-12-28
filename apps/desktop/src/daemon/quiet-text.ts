@@ -86,15 +86,16 @@ export const CLOSING = new RegExp(
 
 /**
  * The same in a commit's message, which is no Markdown: a line's end may
- * stand between the word and the reference, an address may be a pull
- * request's and go on with an anchor or a query, and no bracket, no quote and
- * no backtick may stand before it. Run over 982 public commits on 2026-12-28,
- * it finds each closing word that GitHub's own drawing of them marks, and
- * besides them only some before a reference it draws no link for. A host of any
- * name counts, since the server may be another than `github.com`.
+ * stand between the word and the reference, and an address may be a pull
+ * request's and go on with an anchor or a query, up to the punctuation of the
+ * sentence around it. No bracket, no quote and no backtick may stand before
+ * the reference. Run over 982 public commits on 2026-12-28, it finds each
+ * closing word that GitHub's own drawing of them marks, and besides them only
+ * some before a reference it draws no link for. A host of any name counts,
+ * since the server may be another than `github.com`.
  */
 const CLOSING_IN_MESSAGE = new RegExp(
-  `${CLOSING_WORD}(?::\\s*|\\s+)(?<reference>(?:(?<named>${REPOSITORY})?#|GH-)(?<number>${NUMBER})(?![\\p{L}\\p{N}_])|https://[^\\s/]+/(?<of>${REPOSITORY})/(?:issues|pull)/(?<issue>${NUMBER})(?![\\p{L}\\p{N}_]|/[\\p{L}\\p{N}_])(?:[/?#][^\\s<>()\`]*)?)`,
+  `${CLOSING_WORD}(?::\\s*|\\s+)(?<reference>(?:(?<named>${REPOSITORY})?#|GH-)(?<number>${NUMBER})(?![\\p{L}\\p{N}_])|https://[^\\s/]+/(?<of>${REPOSITORY})/(?:issues|pull)/(?<issue>${NUMBER})(?![\\p{L}\\p{N}_]|/[\\p{L}\\p{N}_])(?:[/?#](?:[^\\s<>()\`]*[^\\s<>()\`.,:;!?'"*])?)?)`,
   "giu",
 );
 /** A person or a team named in a title, or a package's scope, which GitHub reads as one. */
