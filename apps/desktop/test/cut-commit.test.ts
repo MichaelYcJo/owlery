@@ -243,7 +243,7 @@ describe("a worktree that holds a record as the session committed it when the ke
   });
 
   it("is looked at first where Owlery put nothing back of the stage, and the stage says so until the worktree is on the branch, no record holds a loose change and the daemon has not closed", async () => {
-    const on = cut({}, { "routing.md": routingText(NAME, "work", TODAY, null) });
+    const on = cut({}, { "routing.md": routingText(NAME, "work", TODAY, null), "../../README.md": `${MARKER}\n` });
     on.state.chain = { stages: [{ ...STAGE, recordsLeft: true }] } as Chain;
     const stops = async (why: RegExp): Promise<void> => {
       await expect(on.finish()).rejects.toThrow(why);
