@@ -53,8 +53,8 @@ export function branchNotPushedSays(branchHead: string, github: string): string 
 /** The sentence of a branch that marks of steps taken alone part from the pull request, which Owlery pushes itself. What keeps it from the push now, where something does, stands beside it (`PullRequest.held`). */
 export const MARKS_UNSENT_SAYS = "The branch holds steps you marked taken that GitHub does not have yet. Owlery pushes them to the pull request once nothing else it judges holds the merge, so the pull request does not merge until then.";
 
-/** The sentence of a branch whose head is not the pull request's head on GitHub: Owlery's push of marks, or, where none is to come or two failed (`PersonHold`'s `head`), the person's of the branch. */
-const unpushedSays = (branchHead: string, { head, marksUnsent, personHold }: PullRequest): string => (marksUnsent === true && personHold !== "head" ? MARKS_UNSENT_SAYS : branchNotPushedSays(branchHead, head));
+/** The sentence of a branch whose head is not the pull request's head on GitHub: Owlery's push of marks, or the person's of the branch, where none of Owlery's is to come alone (`PullRequest.marksUnsent`), as after two that failed, or where the merge into that base came to be the person's (`PersonHold`'s `into`). */
+const unpushedSays = (branchHead: string, { head, marksUnsent, personHold }: PullRequest): string => (marksUnsent === true && personHold !== "into" ? MARKS_UNSENT_SAYS : branchNotPushedSays(branchHead, head));
 
 /** The sentence of a work item whose route takes no inspection (`uninspected-route.ts#uninspectedRoute`), whatever its head holds but a cleared inspection. */
 export const UNINSPECTED_SAYS = "The work item's route takes no inspection, so Owlery does not merge its pull request. Merge it on GitHub.";

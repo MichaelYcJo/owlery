@@ -64,8 +64,8 @@ export interface MarksToSend<W> {
   inTheWay: () => W | null;
 }
 
-/** How `send` ended: with the pull request to store, `sent` where the marks stand on GitHub now; or with nothing sent, since something was under way in the worktree or the caller's `inTheWay` named what kept it back. */
-export type SendEnd<W> = { read: PullRequest; sent: boolean } | { by: W | "busy" };
+/** How `send` ended: with the pull request to store, `sent` where the marks stand on GitHub now; or with nothing sent, since something was under way in the worktree, the branch moved off the commit or the caller's `inTheWay` named what kept it back. */
+export type SendEnd<W> = { read: PullRequest; sent: boolean } | { by: W | "busy" | "moved" };
 
 export class PullRequestFollow {
   // The head on GitHub whose body's rewrite failed, by the work item's id, with the machine's clock when it failed and the sentence that read stored, so the watch asks gh again at that head only once `prRestPollMs` has passed, and each read before then stores that sentence again (`follow`).
@@ -198,7 +198,7 @@ export class PullRequestFollow {
    * `pull-request-send.ts#sendMarks`'s. A send that failed says why in `held`
    * and is tried again only once `prRestPollMs` has passed. The first failure
    * calls nobody; a second at the same commit makes the hold the person's,
-   * `head`, and so it stays while Owlery goes on trying, through a turn that
+   * `head`, and takes `marksUnsent` off, and so it stays while Owlery goes on trying, through a turn that
    * was not free, until a send goes or the head moves (H2). Where the push went
    * and the body's write did not, the marks stand on GitHub, and `follow` writes
    * the body from the next read on.
@@ -206,16 +206,18 @@ export class PullRequestFollow {
   async send<W>({ repository, item }: Held, { read, head, directory, branch, cli, testRunner, still, inTheWay }: MarksToSend<W>): Promise<SendEnd<W>> {
     const stored = item.pullRequest;
     const before = this.sends.stands(item.id, head, stored?.url === read.url && stored.personHold === "head" ? (stored.held ?? null) : null);
-    const held = ({ says, persons }: FailedSend): SendEnd<W> => ({ sent: false, read: withHold(read, { why: says, ...(persons ? { heldForPerson: true as const, ...(still ? { personHold: "head" as const } : {}) } : {}) }) });
+    // From the second failure on the lists no longer say that the push is Owlery's alone, whatever runs in the work item.
+    const { marksUnsent: _marks, ...sent } = read;
+    const held = ({ says, persons }: FailedSend): SendEnd<W> => ({ sent: false, read: withHold(persons ? sent : read, { why: says, ...(persons ? { heldForPerson: true as const, ...(still ? { personHold: "head" as const } : {}) } : {}) }) });
     if (before !== undefined && FailedSends.rests(before, Date.now(), this.restMs)) return held(before);
     const body = this.uses.pullRequestBodyFile(item.id);
     try {
       const { branches, from, composed } = await this.sending({ repository, item }, branch, join(item.worktree, directory), head);
-      const end = await this.uses.inFreeWorktree(item.worktree, () => sendMarks({ cli, worktree: item.worktree, branches, url: read.url, number: read.number, baseBranch: item.baseBranch, from, at: read.head, head, bodyFile: body.file, body: composed, inTheWay }));
+      const end = await this.uses.inFreeWorktree(item.worktree, () => sendMarks({ cli, worktree: item.worktree, branches, url: read.url, number: read.number, local: branch, baseBranch: item.baseBranch, from, at: read.head, head, bodyFile: body.file, body: composed, inTheWay }));
+      if (end?.is === "moved") return { by: "moved" };
       if (end === null || end.is === "in-the-way") return before?.persons === true ? held(before) : { by: end === null ? "busy" : end.by };
       this.sends.drop(item.id);
       // What GitHub gives of the pull request now, its checks among it. Where that read fails, the next one gives it.
-      const { marksUnsent: _marks, ...sent } = read;
       const { inspected: _, ...after } = (await viewPullRequest(cli, read.url, () => Promise.resolve(testRunner)).catch(() => undefined)) ?? { inspected: false };
       if (end.is === "sent") return { sent: true, read: { ...sent, ...after, pushed: head } };
       const says = rewriteFailureSays(head, { failed: end.error });

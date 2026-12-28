@@ -17,6 +17,7 @@ import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import type { PullRequest } from "../src/shared/protocol-github";
+import { branchNotPushedSays, mergeOffer } from "../src/shared/merge-offer";
 import type { RouteChoice } from "../src/shared/protocol-route";
 import { commitAll, head, write } from "./chain-work-item";
 import { onOwlChain } from "./daemon-route-commit-cases";
@@ -24,7 +25,7 @@ import { type World, committed } from "./heavy-merge-cases";
 import { branchOf, git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
-import { BASE, failingGit, urlOf } from "./watch-merge-cases";
+import { BASE, checkRun, failingGit, urlOf } from "./watch-merge-cases";
 
 type Window = Awaited<ReturnType<World["window"]>>;
 
@@ -154,6 +155,40 @@ describe("a step marked taken, whose commit the merge waits for (S1 to S3)", () 
   });
 });
 
+describe("the read a mark has due (S2)", () => {
+  it("comes at once where what holds the merge is no hold of the record, though the branch's new head was read before the marks were judged", async () => {
+    const w = await published();
+    w.gh.set(`checks-${String(w.first.id)}`, JSON.stringify([checkRun("inspection", "SUCCESS"), checkRun("build", "FAILURE")]));
+    const c = await w.window({ prPollMs: 200 });
+    await c.until(() => (pull(w, c).held?.includes("The check build failed") === true ? true : undefined));
+    await readAgain(c, 1);
+    // Git answers which commits part the branch only once the daemon read the branch's new head, which makes no read due by then, since nothing stored says yet that marks wait.
+    const answers = join(w.made.base, "answers");
+    failingGit(w.made.base, `case "$*" in *"^${w.at.start}"*) while [ ! -e '${answers}' ] && [ -d '${w.made.base}' ]; do sleep 0.1; done ;; esac`);
+    await take(w, c, 1);
+    await c.until(() => (c.workItem(w.first.id)?.branchHead !== w.at.start ? true : undefined));
+    expect(pull(w, c).marksUnsent).toBeUndefined();
+    writeFileSync(answers, "");
+    await until(() => (w.pushes().length > 0 ? true : undefined), "the push");
+    expect(w.pushes()).toEqual([`${w.at.start} ${head(w.first.worktree)}`]);
+  });
+
+  it("comes soon again after the look found the pull request and sent the marks in one read, so the merge goes", async () => {
+    const w = await published();
+    const store = JSON.parse(readFileSync(w.file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: unknown }[] }[] };
+    store.repositories[0]!.workItems.find(({ id }) => id === w.first.id)!.pullRequest = null;
+    writeFileSync(w.file, JSON.stringify(store), { mode: 0o600 });
+    const mark = w.marks(1);
+    w.gh.set("found", JSON.stringify([{ number: w.first.id, url: urlOf(w.first.id), headRefName: w.branch, isCrossRepository: false }]));
+    // The look's list waits until the window is ready, whose hello has each read under way followed by another at once.
+    w.gh.set("list-held");
+    const c = await w.window({ prPollMs: 200 });
+    w.gh.set("list-released");
+    await c.until(() => (c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(w.pushes()).toEqual([`${w.at.start} ${mark}`]);
+  });
+});
+
 describe("a mark committed while the pull request is read", () => {
   it("is sent by that read, which stores what it sent, so the body is written once", async () => {
     const w = await published();
@@ -230,6 +265,19 @@ describe("a send that fails (S7, H2)", () => {
     expect(w.pushes()).toEqual([`${w.at.start} ${mark}`]);
   });
 
+  it("has the view ask for the push as its hold does from the second failure on, where a chain stands stopped and the line does not wait for the push", async () => {
+    const w = await published();
+    standIn(join(w.bare, "hooks", "pre-receive"), "exit 1");
+    w.marks(1);
+    const store = JSON.parse(readFileSync(w.file, "utf8")) as { repositories: { workItems: { id: number; chain: unknown }[] }[] };
+    store.repositories[0]!.workItems.find(({ id }) => id === w.first.id)!.chain = { state: "stopped", says: "Stopped. You stopped the chain.", stages: [], since: 5 };
+    writeFileSync(w.file, JSON.stringify(store), { mode: 0o600 });
+    const c = await w.window(OFTEN);
+    await c.until(() => (pull(w, c).held?.includes("push the branch yourself") === true && c.workItem(w.first.id)?.branchHead !== undefined ? true : undefined));
+    expect(line(w, c)).toMatchObject({ personHold: undefined, heldForPerson: true });
+    expect(mergeOffer(c.workItem(w.first.id)!)).toEqual({ is: "refused", why: branchNotPushedSays(head(w.first.worktree), w.at.start) });
+  });
+
   it("asks nothing of the remote again before the rest of a failed try is over", async () => {
     const w = await published();
     const tries = join(w.bare, "tries");
@@ -300,6 +348,31 @@ describe("what moves while Owlery sends (S8 to S10)", () => {
     await merged(w, w.c);
     expect(w.pushes()).toEqual([`${w.at.start} ${w.mark}`]);
     expect(said(w, w.c)).toEqual([]);
+  });
+
+  it("keeps what the person wrote into the description on GitHub while the push ran", async () => {
+    const w = await published();
+    const [own] = JSON.parse(w.gh.holds("list")!) as [Record<string, unknown>];
+    const edited = join(w.bare, "edited.json");
+    writeFileSync(edited, JSON.stringify([{ ...own, body: "Closes #7.\nCloses #8." }]));
+    // The edit lands as the remote takes the push, so after the send's first list.
+    standIn(join(w.bare, "hooks", "pre-receive"), `cat > /dev/null; cp '${edited}' '${join(w.made.base, "merge-gh", "list")}'`);
+    w.marks(1);
+    const c = await w.window({ prPollMs: 200 });
+    await merged(w, c);
+    expect(w.gh.holds(`body-${String(w.first.id)}`)).toContain("Closes #8.");
+  });
+
+  it("pushes no mark the branch holds no more, as after the person amended its commit", async () => {
+    const w = await sending();
+    write(w.first.worktree, "feature.txt", "More.\n");
+    git(w.first.worktree, "add", "feature.txt");
+    git(w.first.worktree, "commit", "--quiet", "--amend", "--no-edit");
+    w.goes();
+    // The read after the send's judges the branch as it now stands.
+    await readAgain(w.c, 1);
+    await w.c.until(() => (pull(w, w.c).held?.includes(`is not the branch's head ${head(w.first.worktree).slice(0, 7)}`) === true ? true : undefined));
+    expect([w.there(), w.pushes(), said(w, w.c)]).toEqual([w.at.start, [], []]);
   });
 
   it("forces no push over a commit another put on the branch meanwhile, and brings back no branch that went", async () => {

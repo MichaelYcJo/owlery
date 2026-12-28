@@ -125,7 +125,8 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
  * stands in its merge queue (`src/daemon/merge-queue.ts`), or in what `queue`
  * holds (`QUEUE`), and that read fails while `queue-fails` stands. `pr list`
  * gives no open pull request of the branch, or those `list` holds, or fails
- * while `list-fails` stands, once the hold of `list-held` ended, which stands until `list-released` does, and no merged one, and `pr edit` keeps the body it was given in
+ * while `list-fails` stands, once the hold of `list-held` ended, which stands until `list-released` does, and no merged one; the look's list of
+ * the repository's open ones is empty, or what `found` holds, once the same hold ended; and `pr edit` keeps the body it was given in
  * `body-<number>`, or fails while `edit-fails` stands. `repo view` gives every method allowed and merge as the
  * person's default, or fails with exit 1 while `repo-fails` stands; the rules on a branch allow a squash alone, or say what
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
@@ -179,7 +180,7 @@ function mergeGh(base: string) {
       '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
       '    if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/took-$n" ] || exit 0',
       '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls"; if [ -e "$d/cut-$n" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
-      '  "pr list") case "$*" in *"--head "*"--state open"*) if [ -e "$d/list-held" ]; then while [ ! -e "$d/list-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi; if [ -e "$d/list-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/list" ]; then cat "$d/list"; else echo "[]"; fi ;; *) echo "[]" ;; esac ;;',
+      '  "pr list") case "$*" in *"--head "*"--state open"*) if [ -e "$d/list-held" ]; then while [ ! -e "$d/list-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi; if [ -e "$d/list-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/list" ]; then cat "$d/list"; else echo "[]"; fi ;; *"--state open"*) if [ -e "$d/list-held" ]; then while [ ! -e "$d/list-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi; if [ -e "$d/found" ]; then cat "$d/found"; else echo "[]"; fi ;; *) echo "[]" ;; esac ;;',
       '  "pr edit") if [ -e "$d/edit-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; cp "$5" "$d/body-${3##*/}" ;;',
       `  "api graphql") case "$*" in *"query MergeQueue("*) if [ -e "$d/queue-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/queue" ]; then cat "$d/queue"; else echo '${QUEUE.holds}'; fi ;; *"query MergeMessage("*) if [ -e "$d/message-fails" ]; then rm -f "$d/message-fails"; echo "HTTP 502" >&2; exit 1; elif [ -e "$d/message" ]; then cat "$d/message"; else echo '${messageAnswer()}'; fi ;; *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',

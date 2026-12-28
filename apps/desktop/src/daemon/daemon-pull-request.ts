@@ -696,7 +696,7 @@ export class PullRequestSubject {
         const last = mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, recorded), reads: null });
         return last.owed === "send" ? null : last;
       } });
-      if ("by" in end) return end.by === "busy" ? askedNone(read, askedNoneSays("busy")) : "wait" in end.by ? askedNone(read, askedNoneSays(end.by.wait)) : end.by.owed === false ? heldBy(end.by) : judgedAs(read);
+      if ("by" in end) return end.by === "busy" ? askedNone(read, askedNoneSays("busy")) : end.by === "moved" ? judgedAs(withHold(read, { why: askedNoneSays("moved") })) : "wait" in end.by ? askedNone(read, askedNoneSays(end.by.wait)) : end.by.owed === false ? heldBy(end.by) : judgedAs(read);
       if (!end.sent) return judgedAs(end.read);
       // The marks start the checks anew, so the work item takes its base's turn for them, as after the stage.
       await this.bringUp.onStage({ repository, item }, { merge: given.merge, destination: given.destination });

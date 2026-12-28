@@ -16,9 +16,10 @@ import { type Back, composeBack } from "../shared/inspection-sheet";
 import type { HeavyRead } from "../shared/protocol-decisions";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { ROOT } from "../shared/protocol-repository";
+import { branchHead } from "./branch-since-base";
 import { ignoredSentSays } from "./chain/says";
 import { branchClosings } from "./closing-commits";
-import { fileAt } from "./commit-reads";
+import { fileAt, holdsCommit } from "./commit-reads";
 import { ROUTING_FILE } from "./decision-record";
 import { envSentSays, unsentPaths } from "./env-files";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
@@ -264,8 +265,8 @@ export async function followCleared(given: { cli: GitHubCli; worktree: string; b
   return { listed: 1, branch };
 }
 
-/** How a send of marks ended: they stand on GitHub with the body written for them; they stand there and the body was not written, with why; or something the caller names kept the push back, and nothing was sent. */
-export type MarksSent<W> = { is: "sent" } | { is: "unwritten"; error: unknown } | { is: "in-the-way"; by: W };
+/** How a send of marks ended: they stand on GitHub with the body written for them; they stand there and the body was not written, with why; or the branch held the commit no more, or something the caller names kept the push back, and nothing was sent. */
+export type MarksSent<W> = { is: "sent" } | { is: "unwritten"; error: unknown } | { is: "moved" } | { is: "in-the-way"; by: W };
 
 /**
  * Pushes `head`, a commit of the branch that holds GitHub's head `at` and
@@ -281,11 +282,14 @@ export type MarksSent<W> = { is: "sent" } | { is: "unwritten"; error: unknown } 
  * no commit another put there. Where that branch stands at `head` already, as
  * after the person's own push, it pushes nothing and writes the body alone.
  * The body is composed before the push, so one Owlery cannot write into keeps
- * the push back. `inTheWay` is asked with nothing awaited between it and the
+ * the push back, and again after it from what GitHub then holds, so an edit
+ * the person made meanwhile stays. A commit the branch `local` of the clone
+ * holds no more, as one the person amended meanwhile, is not pushed, while one
+ * that landed after it leaves the push as it is. `inTheWay` is asked with nothing awaited between it and the
  * push. It throws, with the second half of a sentence, where a step before the
  * push or the push itself fails.
  */
-export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; number: number; baseBranch: string | null; from: string; at: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>>; inTheWay: () => W | null }): Promise<MarksSent<W>> {
+export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; number: number; local: string; baseBranch: string | null; from: string; at: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>>; inTheWay: () => W | null }): Promise<MarksSent<W>> {
   const { cli, worktree, at, head } = given;
   await refuseUnsent(worktree, given.from, head, given.baseBranch);
   const { branch, listed } = await followedOn(cli, given.branches, given.url);
@@ -293,15 +297,21 @@ export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; br
   if (open === undefined) throw new Error(`GitHub lists pull request #${String(given.number)} no more as open from the branch ${branch}`);
   if (listed.length > 1) throw new Error(`the branch has the open pull requests ${listed.map(({ number }) => `#${String(number)}`).join(", ")}, and Owlery updates one`);
   if (open.fromFork) throw new Error(`the branch of pull request #${String(given.number)} stands in a fork, and Owlery pushes to this repository alone`);
-  writeFileSync(given.bodyFile, await replacedBody(worktree, given.from, head, open, await given.body()), { mode: 0o600 });
+  const body = await given.body();
+  await replacedBody(worktree, given.from, head, open, body);
   const { remote } = await pushTarget(worktree, given.baseBranch);
   const there = await remoteBranchHead(cli, remote, branch);
   if (there !== at && there !== head) throw new Error(there === null ? `${remote} holds no branch ${branch} now` : `the branch ${branch} on ${remote} moved to ${there.slice(0, 7)}, and Owlery forces no push`);
+  const stands = await branchHead(worktree, given.local);
+  if (stands === null || !(await holdsCommit(worktree, stands, head))) return { is: "moved" };
   const by = given.inTheWay();
   if (by !== null) return { is: "in-the-way", by };
   if (there !== head) await pushCommit(cli, remote, head, branch);
   try {
-    await editPullRequest(cli, open.url, given.bodyFile);
+    // The person can edit the body on GitHub while the push and its hooks run, so the body written is the one GitHub gives after it.
+    const now = (await followedOn(cli, [branch], given.url)).listed.find(({ url }) => url === given.url);
+    if (now === undefined) throw new Error(`GitHub lists pull request #${String(given.number)} no more as open from the branch ${branch}`);
+    await replaceSections(cli, worktree, given.from, head, now, body, given.bodyFile);
   } catch (error) {
     return { is: "unwritten", error };
   }

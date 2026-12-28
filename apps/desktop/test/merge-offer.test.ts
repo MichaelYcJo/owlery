@@ -93,13 +93,13 @@ describe("mergeOffer", () => {
     expect(why).not.toContain("Retry");
   });
 
-  it("says that Owlery pushes the branch where marks of steps taken alone part it from the pull request, until the hold of the push is the person's, and asks for the person's push on a hotfix branch with no cleared head, where Owlery sends none (#2097, S11)", () => {
+  it("says that Owlery pushes the branch where marks of steps taken alone part it from the pull request, and asks for the person's push where the merge into that base came to be theirs, after two pushes that failed, and on a hotfix branch with no cleared head, where Owlery sends none (#2097, S11)", () => {
     const branch = "d4e5f6a".padEnd(40, "0");
     const why = branchNotPushedSays(branch, OPEN.head);
     const at = (more: Partial<PullRequest>, over: Partial<WorkItem> = {}) => mergeOffer(item({ branchHead: branch, pullRequest: { ...OPEN, marksUnsent: true, ...more }, ...over }));
     for (const more of [{}, { personHold: "step", held: "A step is left." }, { held: "Owlery could not send it." }] as const) expect(at(more)).toEqual({ is: "refused", why: MARKS_UNSENT_SAYS });
     expect(MARKS_UNSENT_SAYS).toBe("The branch holds steps you marked taken that GitHub does not have yet. Owlery pushes them to the pull request once nothing else it judges holds the merge, so the pull request does not merge until then.");
-    expect(at({ personHold: "head" })).toEqual({ is: "refused", why });
+    for (const more of [{ personHold: "into" }, { marksUnsent: undefined, personHold: "head" }] as const) expect(at(more)).toEqual({ is: "refused", why });
     expect(at({}, { hotfix: { prefix: "hotfix/" }, inspection: null })).toEqual({ is: "refused", why });
     // Once the two are one commit, the flag of an older read says nothing.
     expect(at({}, { branchHead: OPEN.head })).toEqual({ is: "cleared", github: null });

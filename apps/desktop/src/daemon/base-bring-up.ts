@@ -2,7 +2,8 @@
 // #683), from values alone: whether the daemon merges the base into the work
 // item's branch now, or which sentence the pull request carries in `held`;
 // and the turn of each base (H4), which one work item holds at a time, whether
-// a work item takes it at the end of its pull request stage (H2 of #1081),
+// a work item takes it at the end of its pull request stage (H2 of #1081)
+// or once it sent marks of steps taken (#2097),
 // when its holder has freed it, when the reads of a holder whose checks do not
 // come or do not end, or for whose pull request GitHub does not answer, pass
 // it over, and the sentence its pull request then carries (H1 to H3 of #1903). The daemon's subject that reads the values
@@ -244,7 +245,8 @@ export interface StageReads {
 
 /**
  * Whether a work item takes the turn of its pull request's base at the end of
- * its pull request stage that ended well (H2 of #1081): its routing answers
+ * its pull request stage that ended well (H2 of #1081), or once the daemon sent
+ * marks of steps taken to that pull request (#2097): its routing answers
  * `Merge` with `Owlery` and `Destination` with `open the pull request`, its
  * stored base is a remote's branch, and no other work item holds the turn. A
  * holder that takes it again holds it still, so the turn of a work item
