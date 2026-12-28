@@ -57,3 +57,4 @@ No migration, no setting and no dependency. A window and a daemon of two builds 
 | | | | |
 | 2026-12-27 | What did the reading of the frame against the issue propose? Proposals 0, agree 0, agree with a change 0, reject 0 | the frame of this commit, as the framer handed it back | `skills/implement/frame-reading.md`, *The frame is read against the issue at the spawn* |
 | 2026-12-27 | Is each part of *What the daemon could do beyond the issue* taken? None is. They are lines of #2006 | none meets a condition of an issue | `docs/roadmap.md` *How a finding becomes an issue* |
+| 2026-12-28 | Which prefix the pull request's title takes: `fix:`. "Settle the records…" named rows that keep a directory and gave no way to end most of them, so a person edited the files by hand at every release | the diff: `apps/desktop/src/`, its cases, the shots and the documents of the policy root it names | the plugin's `skills/commit-pr-convention/SKILL.md`, *Commit messages* |
