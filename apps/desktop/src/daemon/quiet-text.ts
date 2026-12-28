@@ -44,7 +44,7 @@ const MARK = "<b></b>";
 const LABEL_MARK = "-";
 /** The host GitHub names for an address that writes no link back and closes nothing. */
 const REDIRECT = "redirect.github.com";
-/** The longest run of list and quote marks and indentation in front of a line whose text is read for code: the parser's time grows with the depth of its lists times its lines. */
+/** How far into a line the last of the list and quote marks in front of it may stand where the text is read for code: the parser's time grows with the depth of its lists times its lines, and each depth is opened by such a mark. */
 const MARKS = 100;
 
 /** What a character of the text stands in, as far as a reference beside it is concerned. This one is certain prose, where GitHub reads a reference. */
@@ -72,9 +72,10 @@ const NAMED: Readonly<Record<string, string>> = { num: "#", commat: "@", sol: "/
  * signs before what they name: `/issues/`, `/pull/` or `/discussions/` and `#`
  * and `GH-` before a digit, and `@` before a letter or a digit. GitHub reads
  * no `GH-` and no `@` after a letter or a digit of ASCII. After `_` it reads
- * one where the `_` is an emphasis, so it counts here.
+ * one where the `_` is an emphasis, so it counts here. Without the flag `u`,
+ * no sign of another script counts as a letter of ASCII, as `ſ` would for `s`.
  */
-const SIGN = /(?<scheme>(?:https?|ftp):)(?=\/\/)|(?<www>w)(?=ww\.)|\/\/(?<host>[^/@#]+)(?=\/)|(?<address>\/(?:issues|pull|discussions)\/)(?=[0-9])|#(?=[0-9])|(?<![a-z0-9])(?:GH-(?=[0-9])|@(?=[a-z0-9]))/giu;
+const SIGN = /(?<scheme>(?:https?|ftp):)(?=\/\/)|(?<www>w)(?=ww\.)|\/\/(?<host>[^/@#]+)(?=\/)|(?<address>\/(?:issues|pull|discussions)\/)(?=[0-9])|#(?=[0-9])|(?<![a-z0-9])(?:GH-(?=[0-9])|@(?=[a-z0-9]))/gi;
 
 const REPOSITORY = "[\\p{L}\\p{N}_.-]+/[\\p{L}\\p{N}_.-]+";
 /** An issue's number. GitHub has none that begins with a zero. */
@@ -90,7 +91,7 @@ const CLOSING_WORD = "(?<![\\p{L}\\p{N}_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd
  * inside one.
  */
 export const CLOSING = new RegExp(
-  `${CLOSING_WORD}(?::[ \\t]*|[ \\t]+)(?:(?:(?<named>${REPOSITORY})?#|GH-)(?<number>${NUMBER})(?![\\p{L}\\p{N}_])|(?<link>\\[[^[\\]\\n]*\\]\\()?https://github\\.com/(?<of>${REPOSITORY})/issues/(?<issue>${NUMBER}))`,
+  `${CLOSING_WORD}:?[ \\t]+(?:(?:(?<named>${REPOSITORY})?#|GH-)(?<number>${NUMBER})(?![\\p{L}\\p{N}_])|(?<link>\\[[^[\\]\\n]*\\]\\()?https://github\\.com/(?<of>${REPOSITORY})/issues/(?<issue>${NUMBER}))`,
   "giu",
 );
 
@@ -109,7 +110,7 @@ const CLOSING_IN_MESSAGE = new RegExp(
   "giu",
 );
 /** A person or a team named in a title, or a package's scope, which GitHub reads as one. */
-const MENTION = /(?<![a-z0-9])@[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9._-]*)?/giu;
+const MENTION = /(?<![a-z0-9])@[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9._-]*)?/gi;
 /** A code span of a title, from its first backtick to its last. */
 const SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu;
 
@@ -120,11 +121,23 @@ const BARE = /[^\s<]*/uy;
 /** A bare address, up to the punctuation that GitHub leaves behind its link, or a mention or the end of a mail address with whatever stands behind it. */
 const LINKED = /(?:(?:https?|ftp)?:\/\/|www\.)(?:[^\s<]*[^\s<?!.,:;*_~'")])?|@[^\s<]*/giu;
 const LINK_TARGET = /\]\(\s*(?:<(?:[^<>\n\\]|\\.)*>|(?:[^\s()<\\]|\\.)(?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.)*\))*)?(?:\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?\s*\)/uy;
-const ANGLED = /<[a-z][a-z0-9.+-]{1,31}:[^<>\s]*>/iuy;
-const TAG = "<(?:[a-z][a-z0-9-]*(?:\\s+[a-z_:][\\w.:-]*(?:\\s*=\\s*(?:[^\\s\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*\\s*/?|/[a-z][a-z0-9-]*\\s*)>";
-const TAG_HERE = new RegExp(TAG, "iuy");
-/** What a block of HTML is read for: its tags and declarations, what opens a comment, and what opens a tag whose end is not found. */
-const HTML = new RegExp(`<!--|${TAG}|<[!?][^<>]*>|<[a-z/!?]`, "giu");
+const ANGLED = /<[a-zA-Z][a-zA-Z0-9.+-]{1,31}:[^<>\s]*>/uy;
+/** A tag as Markdown reads one, whose blanks are those of ASCII. */
+const TAG = "<(?:[a-zA-Z][a-zA-Z0-9-]*(?:[ \\t\\n\\v\\f\\r]+[a-zA-Z_:][\\w.:-]*(?:[ \\t\\n\\v\\f\\r]*=[ \\t\\n\\v\\f\\r]*(?:[^ \\t\\n\\v\\f\\r\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*[ \\t\\n\\v\\f\\r]*/?|/[a-zA-Z][a-zA-Z0-9-]*[ \\t\\n\\v\\f\\r]*)>";
+const TAG_HERE = new RegExp(TAG, "uy");
+/**
+ * What a block of HTML is read for, each up to the end HTML itself gives it: a
+ * comment, a declaration, which ends at its first `>`, and a tag, which ends
+ * at the first `>` outside a quoted value, whatever its name and its
+ * attributes hold. A value is quoted where its quote stands right behind the
+ * `=`. The last alternative is one of these whose end the block does not hold.
+ * No part of a tag can be read in two ways, so one with no end takes no longer.
+ * HTML knows five blanks, and `\\s` stands for them here.
+ */
+const HTML = new RegExp(
+  "<!--(?:-?>|[^]*?--!?>)|<(?:!(?!--)|\\?|/(?![a-zA-Z]))[^>]*>|</?[a-zA-Z][^\\s/>]*(?![^\\s/>])(?:[\\s/]|[^\\s/>][^\\s/>=]*(?![^\\s/>=])(?:(?![\\s]*=)|[\\s]*=[\\s]*(?:\"[^\"]*\"|'[^']*'|[^\\s\"'>][^\\s>]*(?![^\\s>])|(?=>))))*>|<[a-zA-Z/!?]".replaceAll("\\s", "\\t\\n\\f\\r "),
+  "gu",
+);
 /** What the renderer may link in a formula once it took the markup out: a `#`, an `@`, `//` or `GH-`, with the signs of bold and struck text in it, a tag, an image or a comment, any of which may part a sign from its number. A `MARK` is none. */
 const IN_FORMULA = new RegExp(`${MARK}|(?<named>[#@]|/(?:\\*\\*|__|~)*/|g(?:\\*\\*|__|~)*h(?:\\*\\*|__|~)*-(?:\\*\\*|__|~)*[0-9]|!\\[|<!|${TAG})`, "giu");
 /** The last of a run of `$` that may open a formula, right behind another `$` or behind one that markup follows, which the renderer may take out, but for a `MARK`. The look behind it stands after it, so that it is taken at a `$` alone. */
@@ -194,19 +207,17 @@ interface Reading {
 }
 
 /**
- * Writes into `places` what each character of one paragraph or heading, the
- * text from `from` to `to`, stands in. `sure` is false where nothing in it is
+ * Writes into `places` what each character of one paragraph or heading, whose
+ * text `own` stands at `from`, stands in. `sure` is false where nothing in it is
  * certain. A code span, a tag or a target that crosses the end of a line, or
  * of a cell where the paragraph may be a table, is not certain, and nor is any
  * code below it, since another reading ends it there and pairs the backticks
  * that follow another way. The prose below it is certain where the paragraph
  * can be no table, since a line's end alone parts no code span.
  */
-function scan(text: string, from: number, to: number, { defines, places, doubts, tags }: Reading, sure: boolean): void {
-  const own = text.slice(from, to);
+function scan(own: string, from: number, { defines, places, doubts, tags }: Reading, sure: boolean): void {
   const table = DELIMITERS.test(own);
   const lineEnd = ahead(own, "\n");
-  const tagEnd = ahead(own, ">");
   const commentEnd = ahead(own, "-->");
   // A bar behind a backslash ends no cell.
   const crosses = (start: number, end: number): boolean => (table ? /\n|(?<!\\)\|/u : /\n/u).test(own.slice(start, end));
@@ -271,8 +282,8 @@ function scan(text: string, from: number, to: number, { defines, places, doubts,
       const tag = angled ?? here(TAG_HERE, own, start);
       if (tag === null) {
         const comment = own.startsWith("<!--", start) && commentEnd(start + 4) < own.length;
-        // A comment, a declaration, or a tag whose end is on a line below, behind a quote's mark.
-        if (!/^<[!?]/u.test(own.slice(start, start + 2)) && !(/^<\/?[a-z]/iu.test(own.slice(start, start + 3)) && lineEnd(start) < tagEnd(start))) continue;
+        // In a paragraph, what is no tag of Markdown is text, but for a comment and a declaration.
+        if (!/^<[!?]/u.test(own.slice(start, start + 2))) continue;
         sure = false;
         if (comment) at = commentEnd(start + 4) + 3;
         doubt(start, comment && !(table && crosses(start, at)) ? at : own.length);
@@ -346,38 +357,49 @@ export function placesOf(text: string): Uint8Array {
   const reading: Reading = { defines: text.includes("]:"), places: new Uint8Array(text.length + 1), doubts: [], tags: [] };
   const { places, doubts, tags } = reading;
   const starts = [0, ...[...text.matchAll(/\r\n|\r|\n/gu)].map((end) => end.index + end[0].length)];
-  if (starts.some((start) => containerOf(text.slice(start, start + MARKS + 1)).length > MARKS)) scan(text, 0, text.length, reading, false);
+  // Blanks behind the last mark open nothing.
+  if (starts.some((start, line) => containerOf(text.slice(start, starts[line + 1])).trimEnd().length > MARKS)) scan(text, 0, reading, false);
   else {
-    const commentEnd = ahead(text, "-->");
     const footnotes = text.search(FOOTNOTE) !== -1;
     const parser = new Parser();
     parser.inlineParser = { parse: () => undefined, parseReference: () => 0 };
-    const walker = parser.parse(text).walker();
+    // GitHub reads a declaration of HTML behind a capital alone, and this parser behind any letter.
+    const parsed = text.replace(/<!(?=[a-z])/gu, "<.");
+    const walker = parser.parse(parsed).walker();
     for (let event = walker.next(); event !== null; event = walker.next()) {
       const { node } = event;
       if (!event.entering) continue;
-      const from = starts[node.sourcepos[0][0] - 1] ?? 0;
-      const to = starts[node.sourcepos[1][0]] ?? text.length;
-      if (node.type === "paragraph" || node.type === "heading") scan(text, from, to, reading, true);
+      const [[first], [last]] = node.sourcepos;
+      const from = starts[first - 1] ?? 0;
+      const to = starts[last] ?? text.length;
+      // The lines of the block as the parser read them, with blanks for the marks of the quotes and lists around it, so that no mark ends a tag and each character keeps its place.
+      const lines = (node.literal ?? node._string_content ?? "").split("\n");
+      const own = (): string =>
+        starts
+          .slice(first - 1, last)
+          .map((start, line) => {
+            const end = starts[first + line];
+            const whole = parsed.slice(start, end).replace(/[\r\n]+$/u, "");
+            const kept = lines[line]?.trimStart() ?? whole;
+            const marks = whole.endsWith(kept) ? whole.length - kept.length : 0;
+            return " ".repeat(marks) + text.slice(start + marks, end);
+          })
+          .join("");
+      if (node.type === "paragraph" || node.type === "heading") scan(own(), from, reading, true);
       else if (node.type === "html_block") {
         // What opens with `<?` or `<!`, but for a comment, which GitHub does not draw.
         if ([3, 4, 5].includes(node._htmlBlockType ?? 0)) doubts.push({ from, to });
-        let commented = from;
-        for (const { index, 0: tag } of text.slice(from, to).matchAll(HTML)) {
+        for (const { index, 0: tag } of own().matchAll(HTML)) {
           const start = from + index;
-          if (start < commented) continue;
-          if (tag === "<!--") {
-            // The HTML ends at an empty line, and the comment does not.
-            commented = Math.min(commentEnd(start + 4) + 3, text.length);
-            doubts.push({ from: start, to: commented });
-            tags.push({ from: start, tag, to: commented });
-          } else if (!tag.endsWith(">")) {
-            // A tag whose end is not found takes in what stands below it, whatever block that is.
+          const end = start + tag.length;
+          if (!tag.endsWith(">")) {
+            // What the renderer makes of the blocks below decides where it ends, so nothing below it is certain.
             doubts.push({ from: start, to: text.length });
-          } else {
-            places.fill(TARGET, start, start + tag.length);
-            tags.push({ from: start, tag, to: start + tag.length });
+            break;
           }
+          if (tag.startsWith("<!--")) doubts.push({ from: start, to: end });
+          else places.fill(TARGET, start, end);
+          tags.push({ from: start, tag, to: end });
         }
       } else if (node.type === "code_block") {
         if (node._isFenced ? isCode(node) : !footnotes) places.fill(KEPT, from, to);

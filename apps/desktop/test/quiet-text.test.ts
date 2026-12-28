@@ -68,6 +68,9 @@ const KEPT: readonly (readonly [what: string, text: string])[] = [
   ["lines indented as code", "Run:\n\n    closes #12 @octocat"],
   ["an image's words, another page's address in a target, and an address between < and >", "![fixes #12](https://example.com/a.png) [a](https://example.com/@octocat) [b](#12) <https://example.com/@octocat>"],
   ["an address that leads to an issue and refers to none", `${LED} and [a](${LED})`],
+  ["a tag whose name holds an underscore, with no blank between two attributes", '<div>\n<a_b x="#12"y="@octocat">\n</div>'],
+  ["a tag of a block of HTML over two lines of a quote", '> <div>\n> <img alt\n> title="#12">\n> </div>'],
+  ["code below a line of many blanks", `a\n${" ".repeat(101)}\n\`#12\``],
   ["an entity whose number reads like a reference", "a &#8212; b &#x2014; c"],
   ["a formula that names nothing", "$$E = mc^2$$ and $$\\rho gh + g(h-1) \\cdot a_{i} < b$$"],
   ["two signs in code, before a reference in code", "`kill $$` and `#12`"],
@@ -91,6 +94,7 @@ const LIVE: readonly (readonly [why: string, text: string])[] = [
   ["a target of brackets that hold a link already", "[a [b](https://example.com) c](#12)"],
   ["a definition that stands inside a paragraph", "a\n[b]: #12"],
   ["an image's words that a footnote's note ends", "a[^1] ![b\n[^1]: #12](x)"],
+  ["what stands behind `<!` and a small letter, which is no declaration", "<!x closes #12 @octocat>"],
   ["a line behind more marks than are read", `${"> ".repeat(60)}\`#12\``],
 ];
 
