@@ -10,7 +10,7 @@ import { USAGE_HOLD_DEFAULT } from "../../shared/machine";
 import type { Machine } from "../../shared/protocol-machine";
 import type { Repository } from "../../shared/protocol-repository";
 import type { WorkItem } from "../../shared/protocol-work-item";
-import { chainOf } from "../../shared/work-item-reads";
+import { chainOf, endingMerge } from "../../shared/work-item-reads";
 import type { HeldAccounts } from "./accounts";
 import { fullestLimit } from "./usage";
 
@@ -26,10 +26,10 @@ export const HOLD_DIALOG_HEAD = "Start before the reset?";
 /** What the dialog says of a start before the reset, after the chain's sentence: what happens where a stage reaches the limit. */
 export const PAST_HOLD_SAYS = "A stage that reaches the limit ends. The chain then waits for the reset, and goes on from its last finished stage.";
 
-/** The place at a view's foot while the work item's chain rests on its account's usage limit (`Chain.waits` `usage`): the chain's sentence, which names the account, the window, its share and when it resets. Null for every other chain, for a work item with none, and against a daemon of an earlier build, which sends no such rest, so the place is not drawn. */
+/** The place at a view's foot while the work item's chain rests on its account's usage limit (`Chain.waits` `usage`): the chain's sentence, which names the account, the window, its share and when it resets. Null for every other chain, for a work item with none, for one whose pull request merged, whose start is refused (`work-item-reads.ts#endingMerge`), and against a daemon of an earlier build, which sends no such rest, so the place is not drawn. */
 export function usageHoldPlace(workItem: WorkItem): { says: string } | null {
   const chain = chainOf(workItem);
-  return chain?.state === "rested" && chain.waits === "usage" ? { says: chain.says } : null;
+  return chain?.state === "rested" && chain.waits === "usage" && endingMerge(workItem) === null ? { says: chain.says } : null;
 }
 
 /** The share of a window, as a whole percent, at which the daemon holds a chain's next stage: the one the person set, else the daemon's proposal, and `USAGE_HOLD_DEFAULT` against a daemon that sends no `machine` or no `usageHold`. */

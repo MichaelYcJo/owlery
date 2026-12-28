@@ -23,6 +23,7 @@ import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
 import { type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushCommit, pushTarget, viewPullRequest, withBackSection, withInspectionSection, withShotsSection, writeUpstream } from "./github";
 import { backRecords } from "./inspection-sheet-records";
 import type { SentBranch } from "./merged-meanwhile";
+import type { Earlier } from "./pull-request-find";
 import { pushName } from "./push-name";
 import { routeRows } from "./routing-declaration";
 import { refuseUnlinked } from "./shot-links";
@@ -31,7 +32,7 @@ import { type BaseTestRunner, namedCheck } from "./test-runner";
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
 export type SendBody = { under: "cleared"; records: BodyRecords; back: Back } | { under: "hotfix"; prefix: string };
 
-/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), what is asked right before a pull request is opened, with the head, the branch's names on the remote and the base the pull request would merge into, which throws where none may be (`beforeCreate`, `merged-meanwhile.ts#MergedMeanwhile.beforeCreate`), the work item's base branch and base commit, its title, what the base the chain reads the branch against says under `Test runner`, whose check's state the last read gives (`github.ts#viewPullRequest`) (`testRunner`), the file the body is written to, and what composes the body, asked with that check, or null where the base names none, once the remote is told. */
+/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), what is asked right before a pull request is opened, with the head, the branch's names on the remote and the base the pull request would merge into, which throws where none may be (`beforeCreate`, `merged-meanwhile.ts#MergedMeanwhile.beforeCreate`), the work item's base branch and base commit, what tells the names its branch bore before (`earlier`), its title, what the base the chain reads the branch against says under `Test runner`, whose check's state the last read gives (`github.ts#viewPullRequest`) (`testRunner`), the file the body is written to, and what composes the body, asked with that check, or null where the base names none, once the remote is told. */
 export interface Sending {
   cli: GitHubCli;
   worktree: string;
@@ -42,6 +43,7 @@ export interface Sending {
   beforeCreate: (sent: SentBranch) => Promise<void>;
   baseBranch: string | null;
   baseCommit: string | null;
+  earlier: Earlier;
   title: string;
   testRunner: BaseTestRunner;
   bodyFile: string;
@@ -153,7 +155,7 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const target = await pushTarget(worktree, sending.baseBranch);
   const body = await sending.body(namedCheck(sending.testRunner));
   const named = await pullRequestTitle(worktree, sending.title, sending.baseCommit, head);
-  const { name: sentTo, upstream, pruned, listed: there } = await pushName({ worktree, branch, baseBranch: sending.baseBranch, cli: () => cli });
+  const { name: sentTo, upstream, pruned, listed: there } = await pushName({ worktree, branch, baseBranch: sending.baseBranch, earlier: sending.earlier, cli: () => cli });
   // An upstream of another name whose merged pull requests are asked for, one the clone pruned among them, is written over only right before the pull request is opened or tied, so a sending that fails before then leaves the next one that name to ask for.
   const renames = upstream !== sentTo || pruned !== null;
   if (renames) await pushCommit(cli, target.remote, head, sentTo);
@@ -192,7 +194,9 @@ export async function sendHead(sending: Sending): Promise<Sent> {
  * (`shot-links.ts#refuseUnlinked`), and sends it with `gh pr edit`. Every
  * other line of the body stays as the person wrote it. It throws, with the
  * second half of a sentence, where the body holds the markers of any of
- * those sections otherwise than once each, or where a step fails.
+ * those sections otherwise than once each, or where a step fails; the error of
+ * the first, which only the person's edit of the body ends, holds
+ * `heldForPerson`, as one of `refuseUnlinked` does.
  */
 async function replaceSections(cli: GitHubCli, worktree: string, head: string, open: Listed, body: Extract<SendBody, { under: "cleared" }>, bodyFile: string): Promise<void> {
   let text: string;
@@ -200,7 +204,7 @@ async function replaceSections(cli: GitHubCli, worktree: string, head: string, o
     // The links go in before the back, so the back's findings give way to the body's limit with the links counted.
     text = withBackSection(withShotsSection(withInspectionSection(open.body, inspectionSection(body.records)), body.records.shots), body.back, body.records.directory);
   } catch (error) {
-    throw new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`));
+    throw Object.assign(new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`)), { heldForPerson: true as const });
   }
   await refuseUnlinked(worktree, head, body.records.directory, text);
   writeFileSync(bodyFile, text, { mode: 0o600 });

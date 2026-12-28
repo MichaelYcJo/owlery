@@ -1,8 +1,8 @@
 // layer: daemon
 // A settlement, a weighing or a ruling on an inspector's question the daemon
 // wrote into the work item's record of decisions and did not commit before it
-// ended (#1807, #660): the chain's next run commits it once, with one filing
-// step where it owes one and with what the person wrote on either, and asks
+// ended (#1807, #660): the chain's next run commits it once, with the steps
+// it owes for the findings put off and with what the person wrote on either, and asks
 // nothing again, unless a person rewrote a settlement or a weighing by hand to
 // one the judgment could not have made that still leaves a finding to another
 // value than `fix`, or an earlier build of Owlery wrote
@@ -164,7 +164,7 @@ describe("a settlement cut between its write and its commit", () => {
     expect(closesAt(worktree)).toEqual([[1, "deferred", "decision 3"], [2, "rejected", null], [3, "deferred", "decision 3"]]);
   });
 
-  it("settles no finding of a new round of the same number, where a person took the round's commit off the branch and left the record: the new findings are settled, and their follow-up issue takes a step of its own (#1807 round 1, finding 2)", async () => {
+  it("settles no finding of a new round of the same number, where a person took the round's commit off the branch: the start is refused over the record that leaves loose (#2054), and once the person removed it the new findings are settled, and their follow-up issue takes a step of its own (#1807 round 1, finding 2)", async () => {
     let again = false;
     const base = settlesRoundOne();
     const given: Roles = {
@@ -177,6 +177,9 @@ describe("a settlement cut between its write and its commit", () => {
     const { worktree, id, next } = await cut(given, { ceiling: 1, then: (at) => void git(at, "reset", "--quiet", "HEAD~1") });
     again = true;
     const { c, orchestrators } = await next();
+    const record = `${DIRECTORY}/trail/rounds/round-1.md`;
+    expect(await c.startChain(id)).toContain(`No commit holds the record ${record} as the worktree has it`);
+    rmSync(join(worktree, record));
     expect(await c.startChain(id)).toBe("done");
     expect(await ended(c, id)).toMatchObject({ state: "rested" });
     expect(orchestrators()).toBe(1);
@@ -252,14 +255,37 @@ describe("a weighing cut between its write and its commit", () => {
     expect([orchestrators(), decisions.map(({ id, decided }) => [id, decided]), steps.map(({ id, does, state }) => [id, does, state])]).toEqual([0, [[1, WEIGHING]], [[2, STEP(1), "taken"]]]);
   });
 
-  it("is committed once where Owlery made it itself, which asks nobody (S2)", async () => {
+  it("is committed once where Owlery made it itself, with the cost it was answered, and asks nothing again (S2, #2015 S18)", async () => {
     const { worktree, id, next, orchestrated } = await cut(WEIGHS, { alone: true });
-    expect(orchestrated).toBe(0);
-    const { c } = await next();
+    // The one session is asked what the finding costs, and the next run asks nothing again.
+    expect(orchestrated).toBe(1);
+    const { c, orchestrators } = await next();
     expect(await c.startChain(id)).toBe("done");
     expect(await ended(c, id)).toMatchObject({ state: "rested" });
     const record = atHead(worktree);
     expect([record.decisions.map(({ id, decided, by }) => [id, decided, by]), record.steps.map(({ id }) => id), closesAt(worktree)]).toEqual([[[1, WEIGHING, "owlery"]], [2], [[1, "deferred", "decision 1"]]]);
+    expect([orchestrators(), record.decisions[0]?.grounds.endsWith("costs a person: round-1#1 `stops`.")]).toEqual([0, true]);
+  });
+
+  it.each([
+    ["whole", []],
+    ["before the step that keeps", [3]],
+    ["before the step that files", [3, 2]],
+    ["with the step that files marked taken, before the one that keeps", [3], 2],
+  ] as const)("is committed once with the step that files and the step that keeps, as the costs it was answered sort them, where the cut left it %s, and asks nothing again (#2015 S18)", async (_where, without, taken?: number) => {
+    const both: Roles = {
+      proofer: (given) => (given.round === 1 ? linedRecord(given.heading, given.target, [1, 2], { should: [1, 2] }) : clean(given)),
+      orchestrator: (prompt) => (givenWeighing(prompt) === null ? judges(prompt) : `${settlementBlock(1, "follow-up", "Its fix changes a stored file.", "convenience")}\n${settlementBlock(2, "follow-up", "So does this.", "exposes")}`),
+    };
+    const { worktree, id, next } = await cut(both, { then: rewrites((text) => without.reduce((held, step) => withoutBlock(held, "step", step), taken === undefined ? text : withStepTaken(text, taken))) });
+    expect(readDecisionRecord(inWorktree(worktree)).steps).toHaveLength(2 - without.length);
+    const { c, orchestrators } = await next();
+    expect(await c.startChain(id)).toBe("done");
+    expect(await ended(c, id)).toMatchObject({ state: "rested" });
+    const record = atHead(worktree);
+    expect(record.decisions.map(({ decided }) => decided)).toEqual(["Round 1's open `should` findings are weighed: round-1#1 follow-up and round-1#2 follow-up."]);
+    expect(record.steps.map(({ does, state }) => [does, state])).toEqual([[STEP(2), taken === undefined ? "left" : "taken"], ["Kept in the list, each open `should` of round 1 that costs a convenience: round-1#1.", "left"]]);
+    expect([orchestrators(), judgments(worktree).length, closesAt(worktree)]).toEqual([0, 1, [[1, "deferred", "decision 1"], [2, "deferred", "decision 1"]]]);
   });
 
   it("stands as the worktree holds it where it leaves every finding to fix: nothing is asked or committed for it, and the commit of the fix pass carries the decision (#1807 round 1, finding 3)", async () => {

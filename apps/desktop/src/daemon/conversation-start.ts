@@ -66,7 +66,7 @@ export interface OfferReads {
   folderStands: (folder: string) => boolean;
   /** What was last read of the pane's place, or undefined where nothing was read yet. */
   place: Place | undefined;
-  /** Whether the pane's record says its agent was working at the pane's end, read last. */
+  /** Whether the pane's record says that work was under way at the pane's end (`pane-records.ts#PaneRecord`), read last. */
   working: () => boolean;
 }
 
@@ -78,8 +78,8 @@ export interface OfferReads {
  * way, unless the work item is archived or being archived. Otherwise, in this
  * order, no resume where the work item is archived or an archive is under way
  * for it, its folder is gone, or the place last read found its branch gone or
- * its conversation no longer kept; and a resume, cut where the pane's agent
- * was working at its end.
+ * its conversation no longer kept; and a resume, cut where the pane's record
+ * says that work was under way at its end.
  */
 export function resumeOffer(pane: ConversationPane, kinds: readonly PaneKindInfo[], reads: OfferReads): PaneResume | null {
   const { info } = pane;

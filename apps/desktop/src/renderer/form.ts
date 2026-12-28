@@ -103,8 +103,8 @@ export const issues = issueField({
   },
 });
 const FORM: Asking = { dialog: workItemDialog, error: formError, button: createButton };
-// The registration the form waits on, with the folder it named, and the registration whose repository the lists did not hold when it was answered, with the repositories they held then and the time until which the `inbox` that follows the answer is awaited: that `inbox` lists the repository, and an answer that changed nothing is followed by none.
-let registering: { requestId: number; folder: string } | undefined;
+// The registration the form waits on, with the folder it named and the repositories the lists held when it was sent, since the `inbox` that carries the one it adds can come before its answer is taken, as during a press held in the window (./answers), and the registration whose repository the lists did not hold when it was answered, with the repositories they held then and the time until which the `inbox` that follows the answer is awaited: that `inbox` lists the repository, and an answer that changed nothing is followed by none.
+let registering: { requestId: number; folder: string; before: readonly Repository[] } | undefined;
 let registeredLate: { folder: string; before: readonly Repository[]; until: number } | undefined;
 // How long after a registration's answer an `inbox` is read as the one that follows it. The daemon sends the two one after the other.
 const REGISTERED_WAIT_MS = 1000;
@@ -114,9 +114,9 @@ let destinationChoice: DestinationChoice | null = "pull-request";
 /** The command the person ticked or cleared the form's box of in this opening, or null before a press of it. */
 let commandMark: CommandMark | null = null;
 
-/** Opens the dialog of the records place for the repository a registration was answered for, where it lacks a part of the place. Where the lists hold no repository at the folder typed, the `inbox` that follows the answer lists the one the daemon added, and `takeLateRegistration` opens the dialog then. */
-function afterRegistration(folder: string): void {
-  const found = registered(folder, held.repositories, held.repositories);
+/** Opens the dialog of the records place for the repository a registration was answered for, where it lacks a part of the place: the one the lists gained since `before`, or the one at the folder typed. Where they hold neither, the `inbox` that follows the answer lists the one the daemon added, and `takeLateRegistration` opens the dialog then. */
+function afterRegistration(folder: string, before: readonly Repository[]): void {
+  const found = registered(folder, before, held.repositories);
   if (!found) registeredLate = { folder, before: held.repositories, until: Date.now() + REGISTERED_WAIT_MS };
   else openLacking(found.id);
 }
@@ -389,11 +389,11 @@ function askPlanSoon(): void {
   planTimer = setTimeout(askPlan, PLAN_WAIT_MS);
 }
 
-/** Takes the daemon's answer to a plan, or its refusal, where it answers the form's latest plan. It answers whether the message was of a plan at all. */
+/** Takes the daemon's answer to a plan, or its refusal, where it answers the latest plan of the form while it is open: a closed form draws nothing and asks for no fetch of a base. It answers whether the message was of a plan at all. */
 export function takePlan(requestId: number, answered: PlanAnswered): boolean {
   const of = planAnswer(planRequest, plansAsked, requestId);
   plansAsked.delete(requestId);
-  if (of === "latest") {
+  if (of === "latest" && workItemDialog.open) {
     formPlan = { repo: planRepo, ...answered };
     showPlan();
   }
@@ -457,7 +457,7 @@ function registerRepository(): void {
     return;
   }
   ask(FORM, (requestId) => {
-    registering = { requestId, folder: fields.folder };
+    registering = { requestId, folder: fields.folder, before: held.repositories };
     return { type: "addRepository", requestId, folder: fields.folder };
   });
 }
@@ -496,9 +496,9 @@ export function takeHandedOver(message: { requestId: number }): boolean {
 export function takeRegistered(message: { requestId: number }): boolean {
   if (registering?.requestId === message.requestId) {
     // The form closes first, and the dialog of the records place then opens for a repository that lacks a part of it.
-    const { folder } = registering;
+    const { folder, before } = registering;
     registering = undefined;
-    if (answered(message.requestId, null)) afterRegistration(folder);
+    if (answered(message.requestId, null)) afterRegistration(folder, before);
     return true;
   }
   return false;

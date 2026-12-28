@@ -142,7 +142,11 @@ function framesAfterFirst(built: (cwd: string) => void = () => {}, after: (direc
  * and gives the ids of the work items it made, in the issues' order; and `restart`, which closes the daemon, does what
  * `between` does, and starts another on the same run folder, with a client of
  * its own, or with none where `connected` is false, and with the options given
- * over those; and `connects`, which connects a client to the last one started.
+ * over those; `connects`, which connects a client to the last one started;
+ * `turned`, which settles once the turns of the hold asked for by then have
+ * ended; and `still`, which starts the daemon again with no turn of the hold
+ * that comes by itself while the case lives, and waits for those its start and
+ * the client's hello asked for, so a start of the chain after it is the case's.
  */
 async function handing(adapter: RoleAdapter) {
   const stood = await standing(cleanups, ["Other work"], { world: otherWork, roleAdapter: adapter });
@@ -181,7 +185,12 @@ async function handing(adapter: RoleAdapter) {
     at = await connect(connected, options);
     return at.c;
   };
-  return { ...stood, c: () => at.c, daemon: () => at.d, handMany, restart, connects };
+  const turned = () => at.d["parts"].prerequisites.turning;
+  const still = async (): Promise<void> => {
+    await restart(() => {}, true, { prRestPollMs: 600_000 });
+    await turned();
+  };
+  return { ...stood, c: () => at.c, daemon: () => at.d, handMany, restart, connects, turned, still };
 }
 
 /** The chain of the work item once it rests on the hold of the work it is built after with the sentence given. */
@@ -283,7 +292,7 @@ describe("a build waits for the work it is built after, and starts once that wor
   it("builds the second of two work items handed over from a remote's base on a branch that took that base, once the first's pull request reads merged and the remote's base holds its merge commit, after a fetch that failed held it with git's reason and a start fetched again (P20, P2, P3, P4, P14)", async () => {
     const builds: { cwd: string; holds: boolean }[] = [];
     const { adapter } = noted(framesAfterFirst((cwd) => builds.push({ cwd, holds: existsSync(join(cwd, "first.txt")) })));
-    const { c, gh, made, remote, handMany } = await handing(adapter);
+    const { c, gh, made, remote, daemon, handMany, turned, still } = await handing(adapter);
     git(made.repo, "push", "--quiet", "origin", "main");
     const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number], "origin/main");
     const rested = await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `origin/main`.");
@@ -300,10 +309,14 @@ describe("a build waits for the work it is built after, and starts once that wor
         return chain?.state === "rested" && chain.says.startsWith(failed) && chain.says.includes("does not appear to be a git repository") ? chain : undefined;
       });
     await heldAgain();
+    await still();
     // A start fetches again, and rests again while the remote is out of reach; a turn of the hold that a write queued before it has ended by then, since the start waits for it.
     expect(await c().startChain(second)).toBe("done");
     const held = await heldAgain();
     expect([kinds(held), builds.length]).toEqual([["frame"], 1]);
+    // The turn that run's end asks for reads the hold before the remote is back, so the next start is the person's.
+    await until(() => (daemon()["chains"].has(second) ? undefined : true), "the end of that start's run");
+    await turned();
     renameSync(`${remote}-gone`, remote);
     expect(await c().startChain(second)).toBe("done");
     await c().until(() => (builds.length === 2 ? true : undefined));
@@ -315,7 +328,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(git(worktree, "log", "--merges", "--format=%P").trim().split(" ")[1]).toBe(merge);
   });
 
-  it("writes the second's sentence again when the first rests at the end of a route that opens no pull request, rests it again at a person's start with no build, stops it at a block the reader refuses at the next daemon's start, and builds at the next start once a commit names none (P5, P10, P11, P12)", async () => {
+  it("writes the second's sentence again when the first rests at the end of a route that opens no pull request, rests it again at a person's start with no build, stops it at a block the reader refuses at the next daemon's start and at one it passes by at a person's start, each with what the person does, and builds at the next start once a commit names none (P5, P10, P11, P12, #2059 S11)", async () => {
     const { adapter, started } = noted(framesAfterFirst());
     const { c, handMany, restart } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "stop", [FIRST.number, SECOND.number]);
@@ -329,10 +342,19 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([kinds(again), crafters()]).toEqual([["frame"], 1]);
     const worktree = c().workItem(second)?.worktree ?? "";
     const plan = readFileSync(join(worktree, SECOND_DIRECTORY, "frame/plan.md"), "utf8");
+    const MENDS = ". Correct the plan there, commit it on the work item's branch and start the chain again.";
     // The turn of the hold at the next daemon's start reads the block a commit left unreadable, and the run it starts stops before the build.
     const next = await restart(() => commitPlan(worktree, plan.replace("build-after: #7", "build-after: #7 #7")));
     const stopped = await next.chain(second, "stopped");
-    expect([stopped.says.startsWith(`The chain stopped: ${SECOND_DIRECTORY}/frame/plan.md does not name the work its build waits for: line `), kinds(stopped), crafters()]).toEqual([true, ["frame"], 1]);
+    expect([stopped.says.startsWith(`The chain stopped: ${SECOND_DIRECTORY}/frame/plan.md does not name the work its build waits for: line `), stopped.says.endsWith(MENDS), kinds(stopped), crafters()]).toEqual([true, true, ["frame"], 1]);
+    // The block stands in an item of a list now, where the build of an earlier Owlery started without the work it names.
+    const listed = plan.replace(/```iadd\nbuild-after: #7\n```/u, "- It waits:\n\n  ```aicd\n  build-after: #7\n  ```");
+    commitPlan(worktree, listed);
+    expect(await next.startChain(second)).toBe("done");
+    const line = listed.split("\n").indexOf("  ```aicd") + 1;
+    await next.until(() => (next.workItem(second)?.chain?.says.includes(`line ${String(line)}: the block that names it stands where Owlery does not read it, `) === true ? true : undefined));
+    const passed = await next.chain(second, "stopped");
+    expect([passed.says.endsWith(MENDS), kinds(passed), crafters()]).toEqual([true, ["frame"], 1]);
     commitPlan(worktree, plan.replace("build-after: #7", "build-after: none"));
     expect(await next.startChain(second)).toBe("done");
     await next.until(() => (kinds(next.workItem(second)?.chain).includes("build") ? true : undefined));
@@ -391,7 +413,7 @@ describe("a build waits for the work it is built after, and starts once that wor
 
   it("says that a local base does not hold a merge commit it has not been brought up to and that a start of the chain reads it again, and starts the build at a person's start once that branch holds it (P16, P12)", async () => {
     const { adapter } = noted(framesAfterFirst());
-    const { c, gh, made, handMany } = await handing(adapter);
+    const { c, gh, made, handMany, still } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
     await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
@@ -401,6 +423,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     gh.answer("view", mergedView(merge));
     const chain = await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.`);
     expect(kinds(chain)).toEqual(["frame"]);
+    await still();
     // The person brings `main` up and starts the chain, as the sentence says.
     git(made.repo, "merge", "--quiet", "--ff-only", merge);
     expect(await c().startChain(second)).toBe("done");
@@ -409,7 +432,7 @@ describe("a build waits for the work it is built after, and starts once that wor
 
   it("writes a person's word sent while the chain's merge of the base is under way only once that merge has ended, since the merge takes the order of the commits that stage the record (#1034)", async () => {
     const { adapter } = noted(framesAfterFirst());
-    const { c, gh, made, daemon, handMany } = await handing(adapter);
+    const { c, gh, made, daemon, handMany, still } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
     await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
     await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
@@ -417,6 +440,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "landed", "landed^{tree}").trim();
     gh.answer("view", mergedView(merge));
     await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.`);
+    await still();
     const decision = daemon().decided(second, { kind: "default", says: "Start from main.", grounds: "The default base." });
     // The chain's merge of the base is held before git starts it, so no merge is under way in the worktree while it waits; the case's own merge below runs at once.
     const held = heldGit(cleanups, made.base, '[ "$1" = merge ] && [ "$2" = --no-ff ]');
@@ -455,10 +479,11 @@ describe("a build waits for the work it is built after, and starts once that wor
     const archived = await c().until(() => c().messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 801));
     expect([archived.type, existsSync(worktree)]).toEqual(["done", false]);
     // The daemon starts again once the person brought `main` up, with no record of the first read since, and its turn of the hold lists the first's records at its branch, which git holds until the case releases it.
+    const tip = git(made.repo, "rev-parse", branch).trim();
     let held = { release: () => {}, waiting: () => false };
     await restart(() => {
       git(made.repo, "merge", "--quiet", "--ff-only", merge);
-      held = heldGit(cleanups, made.base, `[ "$1 $2 $3 $4" = "ls-tree -z --name-only ${branch}" ]`);
+      held = heldGit(cleanups, made.base, `[ "$3 $4 $5 $6" = "ls-tree -r -z ${tip}" ]`);
     });
     await until(() => (held.waiting() ? true : undefined), "the hold's listing of the first's records at its branch, held");
     // A close while the turn reads git outside the queue of changes waits for that read.
@@ -477,7 +502,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     let again = { release: () => {}, waiting: () => false };
     let origin = { begun: () => false, release: () => {} };
     const next = await restart(() => {
-      again = heldGit(cleanups, made.base, `[ "$1 $2 $3 $4" = "ls-tree -z --name-only ${branch}" ] && echo >> '${counted}'`);
+      again = heldGit(cleanups, made.base, `[ "$3 $4 $5 $6" = "ls-tree -r -z ${tip}" ] && echo >> '${counted}'`);
       origin = heldOrigin(made, remote);
     });
     await until(() => (again.waiting() ? true : undefined), "the hold's listing of the first's records at its branch, held again");

@@ -11,7 +11,9 @@
 // are (`record-blocks.ts#read`), which decides nothing under a line it cannot
 // place: a block behind an indent, in a list item or under a line of HTML is
 // one, and so is one whose fence bears another word or never closes. A block
-// inside a longer fence, or inside a comment, is a quotation and no finding.
+// inside a longer fence, or inside a comment, is a quotation and no finding,
+// and the form of one, repeated as Owlery's texts show it, is no finding either
+// (`answer-forms.ts#isForm`): its lines are taken out and make no step.
 //
 // A block that stands inside a round's record or an inspection's section is
 // taken out of it too, since neither record holds the kind and the record's
@@ -19,10 +21,12 @@
 import { FILES_OUTSIDE_OPENS, KEPT_OUTSIDE_OPENS } from "../../shared/finding-step";
 import { LINES_WITH_ENDS } from "../decision-record-text";
 import { type Fence, containerOf, fenceCloses, fenceOpener, gfmLines, stripped, walk } from "../markdown-walk";
-import { ACCOUNT_BLOCK, ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, FAILURE_CLOSE_BLOCK, FOLD_BLOCK, type Kind, LEAVES_BLOCK, MET_BLOCK, NO_MERGE_BLOCK, OPENER, RECOMMEND_ANSWER_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, VERDICT_BLOCK, field, read } from "../record-blocks";
+import { ASK_BLOCK, MET_BLOCK, OPENER, field, read } from "../record-blocks";
+import { isForm } from "./answer-forms";
 import type { LeavesStep } from "./answers";
+import { answerKinds, heldLines } from "./unread-blocks";
 
-/** The findings of an answer: a step for each, in the answer's order, and the answer without their blocks, which is the answer itself where it holds none. */
+/** The findings of an answer: a step for each, in the answer's order, and the answer with an empty line in place of each line of their blocks and of a form's, so that every other line keeps its number. It is the answer itself where it holds none. */
 export interface MetFindings {
   steps: LeavesStep[];
   rest: string;
@@ -67,7 +71,7 @@ function extentOf(lines: readonly string[], first: number, opener: Fence): { end
  * block does, one that holds a `met:` line does, whatever stands above it,
  * and so does one that holds a `costs:` line beside a `where:` or a `shown:`
  * line or under a first line that bears a key of the kind. In any other fence
- * one that holds both `met:` and `costs:` does. A block of another kind that
+ * one that holds both `met:` and `costs:` does. A question, and a block of another kind that
  * Owlery reads in the role's answer, which its first line tells, does not,
  * and nor does one with a fence above the first of its keys, which makes the
  * lines a quotation of a block.
@@ -77,19 +81,14 @@ function handsOver(content: readonly string[], word: string, role: string): bool
   const keys = keysOf(content);
   if (!BLOCK_WORDS.includes(word)) return keys.includes("met") && keys.includes("costs");
   const first = content.find((line) => stripped(line) !== "") ?? "";
-  // Such a block is its own reader's, which refuses a line that is none of its kind's. One of a kind Owlery reads in no answer of the role has no reader.
-  const readOf: Readonly<Record<string, readonly Kind[]>> = {
-    crafter: [CLOSING_BLOCK, FAILURE_CLOSE_BLOCK, ACCOUNT_BLOCK, NO_MERGE_BLOCK],
-    proofer: ROUND_RECORD,
-    orchestrator: [CONVERGENCE_BLOCK, FOLD_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, ROUTE_ANSWER_BLOCK, RECOMMEND_ANSWER_BLOCK],
-    inspector: [VERDICT_BLOCK],
-  };
-  if ([ASK_BLOCK, LEAVES_BLOCK, ...(readOf[role] ?? [])].some(({ opener }) => first.startsWith(opener))) return false;
+  // Such a block is its own reader's, which refuses a line that is none of its kind's, or is told of as one no reader takes (`unread-blocks.ts`), as a question of a role whose questions Owlery does not take is.
+  const { takes, record } = answerKinds(role);
+  if ([ASK_BLOCK, ...takes, ...record].some(({ opener }) => first.startsWith(opener))) return false;
   return keys.includes("met") || (keys.includes("costs") && (KEYED.test(first) || keys.includes("where") || keys.includes("shown")));
 }
 
 /** A text as a sentence, with a full stop at its end where it holds no end of its own. */
-const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);
+export const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);
 
 /** The step a finding is kept as, from the lines of its block, handed over by `role`. */
 function stepOf(content: readonly string[], role: string): LeavesStep {
@@ -100,7 +99,7 @@ function stepOf(content: readonly string[], role: string): LeavesStep {
     const met = content.map((line) => KEYED.exec(line)).find((found) => found?.[1]?.toLowerCase() === "met" && stripped(found[2] ?? "") !== "")?.[2];
     return {
       does: `${FILES_OUTSIDE_OPENS}${met ?? "one Owlery could not read."}`,
-      how: `Owlery could not read the block that hands it over. Its lines: ${content.map(stripped).filter((line) => line !== "").join(" / ")}`,
+      how: `Owlery could not read the block that hands it over. Its lines: ${heldLines(content)}`,
       grounds: `Owlery sorted it to an issue, since it could not read what the ${role} says it costs: ${(block === undefined ? got.refusals[0]?.why : undefined) ?? "its lines do not make one block"}.`,
     };
   }
@@ -121,6 +120,7 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
   const { kinds } = walk(lines);
   const steps: LeavesStep[] = [];
   const rest: string[] = [];
+  let taken = false;
   for (let at = 0; at < lines.length; ) {
     const line = bare(lines[at] ?? "");
     const opener = kinds[at] === "comment" ? null : fenceOpener(line);
@@ -143,7 +143,9 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
           from = extent.next;
           while (from < lines.length && fenceOpener(bare(lines[from] ?? "")) === null) from += 1;
         }
-        steps.push(stepOf(content, role));
+        taken = true;
+        if (!isForm(content)) steps.push(stepOf(content, role));
+        rest.push(...raw.slice(at, next).map((each) => /[\r\n]*$/u.exec(each)?.[0] ?? ""));
         at = next;
         continue;
       }
@@ -152,5 +154,5 @@ export function metFindingsOf(answer: string, role: string): MetFindings {
     rest.push(...raw.slice(at, next));
     at = next;
   }
-  return { steps, rest: steps.length === 0 ? answer : rest.join("") };
+  return { steps, rest: taken ? rest.join("") : answer };
 }

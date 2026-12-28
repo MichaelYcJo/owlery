@@ -26,7 +26,7 @@ import type { ServerMessage } from "../shared/protocol";
 import type { DraftNamed } from "../shared/protocol-workflow-draft";
 import type { TextDrawing } from "./diff-editor";
 import { tabDraws } from "./draws";
-import { codeNodes, handHeldNow, held, part, request, send, withCode } from "./shared";
+import { asksAgain, codeNodes, held, type HoldAtAsk, holdAtAsk, part, request, send, withCode } from "./shared";
 import { valueSpan } from "./view/json-places";
 import { answersText, type ChoiceMenu, type ChoicesShown, choicesShown, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine, savesSays } from "./view/workflow-edit";
 
@@ -46,8 +46,8 @@ interface Reading {
   reveal: boolean;
   drawing: TextDrawing | null;
   read: DraftRead | null;
-  asked: { requestId: number; text: string; handHeld: string | null | undefined; moved: boolean } | null;
-  refused: { handHeld: string | null | undefined; moved: boolean } | null;
+  asked: { requestId: number; text: string; hold: HoldAtAsk } | null;
+  refused: HoldAtAsk | null;
   again: boolean;
   pause: ReturnType<typeof setTimeout> | null;
 }
@@ -210,18 +210,16 @@ function ask(current: Reading): void {
   current.again = current.asked !== null;
   if (current.again) return;
   const text = current.drawing.text();
-  current.asked = { requestId: request(), text, handHeld: handHeldNow(current.workItemId), moved: false };
+  current.asked = { requestId: request(), text, hold: holdAtAsk(current.workItemId) };
   current.refused = null;
   asks.set(current.asked.requestId, current);
   send({ type: "readWorkflowDraft", requestId: current.asked.requestId, workItemId: current.workItemId, path: current.path, text });
 }
 
-/** Asks again where the last ask was refused and what holds the work item has changed since it, a change seen while the ask was on its way among them. */
+/** Asks again where the last ask was refused and what holds the work item has changed since it (./shared, `asksAgain`). */
 function askRefusedAgain(current: Reading): void {
-  const last = current.asked ?? current.refused;
-  if (last === null) return;
-  if (last.handHeld !== handHeldNow(current.workItemId)) last.moved = true;
-  if (current.asked === null && last.moved) ask(current);
+  const last = current.asked?.hold ?? current.refused;
+  if (last !== null && asksAgain(current.workItemId, last, current.asked === null)) ask(current);
 }
 
 /** Hosts the reading of the file `drawing` draws at the end of its head, with its menus and what a save changes under it, and asks for it: the reading of the same file goes on, and another file's is let go. `commits` is whether a save of the file commits, as its read says, and `reveal` whether the first answer brings the marked line in sight, left as it stands where it is not given. */
@@ -303,7 +301,7 @@ function takeAnswer(requestId: number, answer: DraftAnswer, refused: boolean): b
     });
   }
   current.asked = null;
-  if (refused && asked !== null) current.refused = { handHeld: asked.handHeld, moved: asked.moved };
+  if (refused && asked !== null) current.refused = asked.hold;
   if (current.again) ask(current);
   else askRefusedAgain(current);
   return true;

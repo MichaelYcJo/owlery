@@ -3,15 +3,18 @@
 // running daemon: their command runs in place of the repository's on each
 // path that begins a setup, under no approval, their patterns join the
 // repository's or keep a path from being copied, only the settings' save sets either, and each is kept with
-// the repository, reaches every client and is forgotten with it. No case
+// the repository, reaches every client and is forgotten with it, and the
+// answer to that save names each line of the patterns that does nothing, as
+// does the setup of a work item each that was to keep a file out
+// (#2036, `idle-patterns.test.ts`). No case
 // starts a pane, a pty or an agent (`daemon-setup-cases.ts`). The two texts'
 // joining stands in `person-setup.test.ts`, git's read of the two in
 // `included-paths.test.ts`, the ready worktree in
 // `ready-worktree-person.test.ts`, and a release's setups in
 // `daemon-releases.test.ts`.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MachineReader } from "../src/daemon/machine";
 import { NO_SETUP_NOW, UNAPPROVED_READY } from "../src/daemon/ready-worktree";
 import { SETUP_OWN_REFUSED } from "../src/daemon/repository-settings";
@@ -20,9 +23,11 @@ import { COMMAND_CHANGED } from "../src/daemon/worktree-setup";
 import { VIEWED, create, picking } from "./creation-issues-cases";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
 import { READING } from "./daemon-machine-cases";
-import { approveSetup, client } from "./daemon-run";
+import { approveSetup, cleanups, client } from "./daemon-run";
 import { COMMAND, CUT, type Made, made, noted, repositoryWithCommand, running } from "./daemon-setup-cases";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 const OWN = "make mine\n";
 type Client = Awaited<ReturnType<typeof client>>;
@@ -211,6 +216,86 @@ describe("the setup a person sets for a repository", () => {
     expect(await listed(next.url)).toEqual([{ command: OWN, patterns: "!.env\n" }]);
     expect((await made(next.c, repo.repo, { setupCommand: OWN })).setup).toMatchObject({ command: OWN, copied: [] });
     expect(next.asked).toEqual([OWN]);
+  });
+
+  it("answers a save whose patterns hold a line that does nothing with the line once the save is kept and told, and any other save with no word (#2036)", async () => {
+    const repo = repositoryWithCommand();
+    const { c, url } = await added(repo);
+    // A mistyped line, one that keeps its file out, and one with a space before its mark.
+    const patterns = "!.env.prdo\n!.env\n !.env\n";
+    const answer = await answerTo(c, { type: "setRepository", id: 1, setupOwn: { patterns } });
+    expect(answer).toMatchObject({ type: "done", said: expect.stringMatching(/^The settings are saved\. [^]*\n"!\.env\.prdo"\n" !\.env"\n/u) as unknown });
+    // The lists came before the answer, which waits for the reading.
+    expect(c.messages.slice(0, c.messages.indexOf(answer)).some((m) => m.type === "inbox" && m.repositories[0]?.setupOwn?.patterns === patterns)).toBe(true);
+    expect([await listed(url), stored(repo.runDir).setupOwn]).toEqual([[{ command: null, patterns }], { patterns }]);
+    for (const setupOwn of [{ patterns: "!.env\n" }, { command: OWN }, { patterns: null }, { patterns: " \n" }]) expect(await answerTo(c, { type: "setRepository", id: 1, setupOwn })).not.toHaveProperty("said");
+    // An answer that sets no patterns names no line, whatever the kept ones hold.
+    await save(c, { patterns });
+    expect(await answerTo(c, { type: "setRepository", id: 1, name: "Renamed" })).not.toHaveProperty("said");
+  });
+
+  it("says nothing of the lines of a save whose patterns a later save changed while they were read, and names them where the later one set only another field (#2036)", async () => {
+    const repo = repositoryWithCommand();
+    // A git that waits, once it was asked for the ignored paths, until the case removes `held`, and first writes the file `held` names.
+    const [bin, held] = [join(repo.base, "bin"), join(repo.base, "held")];
+    mkdirSync(bin);
+    const path = process.env.PATH ?? "";
+    standIn(join(bin, "git"), `case "$*" in *--exclude-standard*) if [ -e '${held}' ]; then : > "$(cat '${held}')"; fi; while [ -e '${held}' ] && [ -e "$0" ]; do sleep 0.05; done ;; esac\nPATH='${path}' exec git "$@"`);
+    vi.stubEnv("PATH", `${bin}:${path}`);
+    cleanups.push(() => void vi.unstubAllEnvs());
+    const { c } = await added(repo);
+    /** Saves a pattern that does nothing, sends `later` while its lines are read, and gives the first save's answer once the daemon has told what the later one set. */
+    const overtaken = async (asked: string, later: object, told: Parameters<typeof c.message<"inbox">>[1]) => {
+      writeFileSync(held, join(repo.base, asked));
+      const first = answerTo(c, { type: "setRepository", id: 1, setupOwn: { patterns: "!.env.prdo\n" } });
+      await until(() => (existsSync(join(repo.base, asked)) ? true : undefined), "the lines of the first save being read");
+      const second = answerTo(c, { type: "setRepository", id: 1, ...later });
+      await c.message("inbox", told);
+      rmSync(held);
+      await second;
+      return first;
+    };
+    const silent = await overtaken("first", { setupOwn: { patterns: "!.env\n" } }, (m) => m.repositories[0]?.setupOwn?.patterns === "!.env\n");
+    expect([silent.type, "said" in silent]).toEqual(["done", false]);
+    expect(await overtaken("second", { name: "Renamed" }, (m) => m.repositories[0]?.customName === "Renamed")).toMatchObject({ type: "done", said: expect.stringContaining('"!.env.prdo"') as unknown });
+  });
+
+  it("names in a work item's setup the keep-out line whose file was renamed since its save, with the setup's state and failure as they are without it, none where each such line keeps something out, and the lines of the last copy after a run again (S13, S14, S15, S17 of #2036)", async () => {
+    const repo = repositoryWithCommand();
+    writeFileSync(join(repo.repo, ".gitignore"), ".env\nlocal.key\nconfig/\n");
+    git(repo.repo, "commit", "--quiet", "-am", "ignore the config folder too");
+    mkdirSync(join(repo.repo, "config"));
+    for (const name of ["dev.env", "prod.env"]) writeFileSync(join(repo.repo, "config", name), `${name}\n`);
+    writeFileSync(join(repo.repo, ".worktreeinclude"), "config/\n");
+    rmSync(join(repo.repo, ".worktreesetup"));
+    const { url, c } = await added(repo);
+    // The second line, which adds, names nothing.
+    await save(c, { patterns: "!config/prod.env\nlocal.key\n" });
+    const create = () => made(c, repo.repo, { setupCommand: null });
+    const before = (await create()).setup!;
+    expect([before.copied, before.state, before.failure]).toEqual([["config/dev.env"], "succeeded", null]);
+    expect(before).not.toHaveProperty("idleKeepOuts");
+    renameSync(join(repo.repo, "config", "prod.env"), join(repo.repo, "config", "production.env"));
+    const item = await create();
+    expect(item.setup).toEqual({ ...before, copied: ["config/"], idleKeepOuts: ["!config/prod.env"] });
+    expect(existsSync(join(item.worktree, "config", "production.env"))).toBe(true);
+    const again = async () => {
+      expect(await answerTo(c, { type: "runSetup", workItemId: item.id, cols: 80, rows: 24, setupCommand: null })).toMatchObject({ type: "done" });
+      return (await (await client(url)).message("ready")).workItems.find(({ id }) => id === item.id)?.setup;
+    };
+    await save(c, { patterns: "!config/production.env\n!config/prod.env\n!nothing\n" });
+    expect((await again())?.idleKeepOuts).toEqual(["!config/prod.env", "!nothing"]);
+    await save(c, { patterns: "!config/production.env\n" });
+    expect(await again()).not.toHaveProperty("idleKeepOuts");
+  });
+
+  it("keeps a save whose lines cannot be read, and says why in the answer (#2036)", async () => {
+    const repo = repositoryWithCommand();
+    const { c, url } = await added(repo);
+    rmSync(join(repo.repo, ".git", "HEAD"));
+    const answer = await answerTo(c, { type: "setRepository", id: 1, setupOwn: { patterns: "!.env\n" } });
+    expect(answer).toMatchObject({ type: "done", said: expect.stringMatching(/^The settings are saved\. Owlery could not tell what .* name: fatal: /u) as unknown });
+    expect([await listed(url), stored(repo.runDir).setupOwn]).toEqual([[{ command: null, patterns: "!.env\n" }], { patterns: "!.env\n" }]);
   });
 
   it("forgets the person's setup with a repository it removes, so the repository added again holds none (S10)", async () => {

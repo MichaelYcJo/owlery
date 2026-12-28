@@ -38,13 +38,14 @@ import { PullRequestCommentsSubject } from "./daemon-pull-request-comments";
 import type { HandedFailure } from "./check-output";
 import { CheckOutputSubject, type OwedOutputs } from "./daemon-check-output";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
-import { type ChainBase, recordedBase } from "./chain/standing";
+import { type ChainBase, recordedRead } from "./chain/standing";
 import { ChainStop, StageStopped, headUnreadSays, pullRequestCarriesSays, pullRequestOpenSays, recordUnplacedSays, runningSays, stoppedSays } from "./chain/says";
 import { type MergeOwed, OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "./chain/pull-request";
 import type { Standing, Step } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
 import type { TurnRead } from "./base-bring-up";
 import type { BringUpSubject } from "./daemon-bring-up";
+import type { BranchFollowSubject } from "./daemon-branch-follow";
 import type { ReadsSubject } from "./daemon-reads";
 import type { RecordRead, RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
@@ -61,7 +62,7 @@ import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import type { MergeHold } from "./release-hold";
-import { PullRequestFind, branchRefs, listOpen, lookedFor, pushedAs } from "./pull-request-find";
+import { PullRequestFind, branchRefs, earlierOf, listOpen, lookedFor, pushedAs } from "./pull-request-find";
 import { askMerge } from "./merge-ask";
 import { PRESS_ASKS, WATCH_ASKS_AGAIN, failedLine, mergeBecame, openAfter } from "./merge-end";
 import { readRunUnended } from "./head-runs";
@@ -79,7 +80,7 @@ import { type RecordPlace, placePath } from "./record-source";
 import { rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
-import { fileAt, worktreeHead } from "./commit-reads";
+import { fileAt, holdsCommit, worktreeHead } from "./commit-reads";
 
 /** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
 const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
@@ -147,6 +148,8 @@ export interface PullRequestUses {
   inspectionOf: ReadsSubject["inspectionOf"];
   /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which a read of a pull request tells what it found or that GitHub did not answer, for the turn of a base the work item holds, which says after the hold that a work item no longer holds that turn, which keeps that turn for one whose merge's end no read has said, and which each pull request stage that ended well tells of its end, for the turn the work item takes there (`daemon-bring-up.ts`). */
   bringUp: Pick<BringUpSubject, "onTip" | "onRead" | "onUnanswered" | "onUnread" | "heldAfter" | "onStage">;
+  /** The head of a work item's branch, once a rename of it made outside Owlery was followed (`daemon-branch-follow.ts#BranchFollowSubject.headOf`), since a merge is judged with no window connected, where nothing else reads the branch. */
+  headOf: BranchFollowSubject["headOf"];
 }
 
 export class PullRequestSubject {
@@ -184,6 +187,7 @@ export class PullRequestSubject {
   private readonly chainSet: PullRequestUses["chainSet"];
   private readonly inspectionOf: PullRequestUses["inspectionOf"];
   private readonly bringUp: PullRequestUses["bringUp"];
+  private readonly headOf: PullRequestUses["headOf"];
   // What the watch's decisions read of the daemon beside the store (`pull-request-watch.ts#WatchReads`).
   private readonly watchReads: WatchReads;
   // The look for the pull request of each work item that stores no open one, among its repository's open pull requests and then its newest merged ones.
@@ -217,6 +221,7 @@ export class PullRequestSubject {
     this.chainSet = uses.chainSet;
     this.inspectionOf = uses.inspectionOf;
     this.bringUp = uses.bringUp;
+    this.headOf = uses.headOf;
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
     this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, placeOf: uses.placeOf, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url) : this.archived.adopt(held, url)), merged: async (folder) => mergedInRepository(this.watchCli(await this.commandEnvironment(), folder)), adoptMerged: (held, url, stands) => (held.item.archivedAt === null ? this.mergedMeanwhile.adopt(held, url, stands) : this.archived.adopt(held, url)), isClosed: () => this.closed });
     this.archived = new ArchivedPullRequest({ store: this.store, waitedFor: uses.waitedFor, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), settle: (id, standing) => this.outputs.settleFailures(id, standing, { events: [], clock: 0 }), asks: uses.pullRequestAsksNow, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
@@ -338,7 +343,7 @@ export class PullRequestSubject {
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.pullRequestBodyFile(item.id);
       // The bases `daemon-chain-run.ts#ChainRunSubject.chainBase` reads in its order, less the head it takes where none stands, since the head names no check.
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, title, testRunner: await testRunnerAt(worktree, [await recordedBase(worktree, directory, head), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.unreadOf(item.id)) });
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, earlier: earlierOf(held, this.store.workItems()), title, testRunner: await testRunnerAt(worktree, [await recordedRead(worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.unreadOf(item.id)) });
       if (this.closed) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
       this.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
@@ -528,8 +533,8 @@ export class PullRequestSubject {
       // The answer ends the wait of the merges into the base where it stood on this pull request, so the watch reads those that waited now.
       const waited = this.mergeTurns.answered(before.url);
       if (waited !== null) this.readBase(held.repository.id, waited);
-      // Why the merge was held, whose request for changes held it, which release held it, what GitHub says of the merge, whether that hold is the person's, why the body was not rewritten, the newest run of the check `inspection`, and the state of the check that runs the suite, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
-      const { held: _, changesHold: ____, releaseHold: ________, personHold: _________, recordHold: __________, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, testRunner: _______, ...kept } = before;
+      // Why the merge was held, whose request for changes held it, which release held it, what GitHub says of the merge, whether that hold is the person's, whether only a person's act ends it, why the body was not rewritten, the newest run of the check `inspection`, and the state of the check that runs the suite, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
+      const { held: _, changesHold: ____, releaseHold: ________, personHold: _________, recordHold: __________, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, testRunner: _______, heldForPerson: ___________, ...kept } = before;
       const { inspected: __, ...shown } = viewed;
       read = { ...kept, ...shown, readAt: now(), failure: null };
       read = await this.followHead(held, read, cli);
@@ -594,6 +599,11 @@ export class PullRequestSubject {
    * the sentence that says why in `rewriteFailure`
    * (`pull-request-watch.ts#rewriteFailureSays`); where none was owed, as at
    * a head the branch no longer stands at, or the body went, it holds none.
+   * Where GitHub lists other than one, it holds `heldForPerson` too, since
+   * only a person closes or opens one there, and where the body as the person
+   * left it refuses the rewrite at each try (`pull-request-send.ts#followCleared`);
+   * any other failed try may go at the next one, and a
+   * worktree with no such directory gives the line no cleared inspection.
    * The inspection section names the check that the base the chain reads the
    * branch against names in `Test runner`, as the stage's does.
    */
@@ -610,7 +620,7 @@ export class PullRequestSubject {
     const rewrite = rewriteOf(read, item.branch, { ...reads, directory: (branch) => workItemDirectory(item.worktree, branch) });
     if (rewrite === null) {
       const says = unrewrittenSays(read, item.branch, reads);
-      return says === undefined ? read : { ...read, rewriteFailure: says };
+      return says === undefined ? read : { ...read, rewriteFailure: says, ...(says === reads.failed?.says && reads.failed.heldForPerson === true ? { heldForPerson: true } : {}) };
     }
     const { branch, directory } = rewrite;
     // A reading at GitHub's head can be older than the branch, as where the stage pushed a later head while GitHub still lists the earlier one: the body is rewritten only for a head the branch still stands at, and git giving no head leaves it, so the next read judges again. Where git was asked above, it named GitHub's head, so a read asks git for the branch's head once. Either way no rewrite is owed at GitHub's head, so the read stores no sentence of one.
@@ -618,14 +628,15 @@ export class PullRequestSubject {
     const body = this.pullRequestBodyFile(item.id);
     try {
       // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`), or is one of two, as where a stage pushed the local name and failed before it wrote the upstream. Where git holds no name of it on a remote, the local name is the one left to ask by.
-      const [first = branch, ...others] = pushedAs(branch, await branchRefs(repository.folder, [{ branch, baseBranch: item.baseBranch, directory: placePath({ folder: item.worktree, directory }) }]), item.baseBranch);
-      const { listed, branch: remote } = await followCleared({ cli, worktree: item.worktree, branches: [first, ...others], url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedBase(item.worktree, directory, read.head), item.baseBranch, item.baseCommit])), this.unreadOf(item.id)) });
-      return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }) };
+      const [first = branch, ...others] = pushedAs(branch, await branchRefs(repository.folder, [{ branch, baseBranch: item.baseBranch, directory: placePath({ folder: item.worktree, directory }), earlier: earlierOf({ repository, item }, this.store.workItems()) }]), item.baseBranch);
+      const { listed, branch: remote } = await followCleared({ cli, worktree: item.worktree, branches: [first, ...others], url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedRead(item.worktree, directory, read.head, [item.baseBranch]), item.baseBranch, item.baseCommit])), this.unreadOf(item.id)) });
+      return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }), heldForPerson: true };
     } catch (error) {
       const says = rewriteFailureSays(read.head, { failed: error });
-      this.follows.set(item.id, { head: read.head, at: Date.now(), says });
+      const persons = error instanceof Error && "heldForPerson" in error ? { heldForPerson: true as const } : {};
+      this.follows.set(item.id, { head: read.head, at: Date.now(), says, ...persons });
       console.error(`the body of pull request #${String(read.number)} was not rewritten for ${read.head.slice(0, 7)}: ${error instanceof Error ? error.message : String(error)}`);
-      return { ...read, rewriteFailure: says };
+      return { ...read, rewriteFailure: says, ...persons };
     } finally {
       body.remove();
     }
@@ -692,7 +703,8 @@ export class PullRequestSubject {
    * in the worktree, the head moved or the merge waits; and
    * in `changesHold` whose request for changes held it, only where one did,
    * in `releaseHold` the version of the release that held it, only where one did, and
-   * `read` in `personHold` where a heavy decision the person has not read held it, or `record` where a line of the record that was not read did, or what the head's record holds and the worktree does not show, and in `recordHold` what the lists need to say such a hold anew. A read of git that
+   * `read` in `personHold` where a heavy decision the person has not read held it, or `record` where a line of the record that was not read did, or what the head's record holds and the worktree does not show, and in `recordHold` what the lists need to say such a hold anew; and
+   * `heldForPerson` where only a person's act ends the hold (`PullRequest.heldForPerson`), what a cut stage left and the folder that is gone among them. A read of git that
    * fails is logged, and the pull request is not merged, as where
    * `pushTarget` names no remote.
    */
@@ -701,14 +713,14 @@ export class PullRequestSubject {
     // The sentence stands under a draft, one no inspection cleared and one whose branch is gone too, so it says whose the merge is and not that the pull request can merge.
     if (!existsSync(item.worktree)) {
       await this.bringUp.onRead(item.id, { given: false });
-      return { ...read, held: "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you." };
+      return { ...read, held: "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you.", heldForPerson: true };
     }
     let head: string | null;
     let given: Omit<MergeAsked, keyof MergeStands | "reads">;
     let recorded: HeadRecord | null;
     let owed: MergeOwed;
     try {
-      head = await branchHead(repository.folder, item.branch);
+      head = await this.headOf({ repository, item });
       recorded = head === null ? null : await headRecord({ repo: repository.folder, branch: item.branch }, head);
       // A head with no one directory of the work item holds no routing and no inspection, so the merge the person chose is judged as their choice has it, and `mergeOwed` says what it waits for first.
       const rows = recorded !== null ? routeRows(recorded.routing ?? "") : mergeChosen(item) ? { merge: "Owlery" as const, destination: OPEN_PULL_REQUEST } : null;
@@ -720,7 +732,9 @@ export class PullRequestSubject {
       // The inspection is the one the merge's own commit holds, whatever the worktree still names.
       const place = recorded === null ? null : { folder: item.worktree, directory: join(item.worktree, recorded.directory) };
       const [inspection, facts, chosenBase] = await Promise.all([this.inspectionOf(item, head, place), repositoryFacts(cli).catch(() => null), mergeChosen(item) ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null]);
-      given = { merge: rows.merge, destination: rows.destination, chosenBase, pullRequest: viewed, head, pushed: read.pushed, inspection, testRunner, facts };
+      // Git throws at a commit the clone does not hold, which is one made elsewhere.
+      const ahead = viewed.head === head || (await holdsCommit(repository.folder, head, viewed.head).catch(() => false));
+      given = { merge: rows.merge, destination: rows.destination, chosenBase, pullRequest: viewed, head, ahead, pushed: read.pushed, inspection, testRunner, facts };
       owed = mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, recorded), reads: null });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -732,7 +746,7 @@ export class PullRequestSubject {
     const asked = mergeTurn(owed, head, viewed, this.askBefore(item.id, viewed));
     if ("holds" in asked) {
       await this.bringUp.onRead(item.id, found, at);
-      return asked.holds === null ? read : { ...read, held: asked.holds, ...(asked.release === undefined ? {} : { releaseHold: asked.release }), ...(asked.personHold === undefined ? {} : { personHold: asked.personHold }), ...(asked.recordHold === undefined ? {} : { recordHold: asked.recordHold }) };
+      return asked.holds === null ? read : { ...read, held: asked.holds, ...(asked.release === undefined ? {} : { releaseHold: asked.release }), ...(asked.personHold === undefined ? {} : { personHold: asked.personHold }), ...(asked.heldForPerson === undefined ? {} : { heldForPerson: asked.heldForPerson }), ...(asked.recordHold === undefined ? {} : { recordHold: asked.recordHold }) };
     }
     // A turn of another base, as where the pull request's base changed on GitHub since the store, holds no merge of this one.
     const mine = turn?.base === viewed.base ? turn : this.mergeTurns.take(repository.folder, viewed.base);
@@ -744,20 +758,20 @@ export class PullRequestSubject {
       // `mergeOwed` answers `read` only where `repositoryFacts` gave the facts.
       const reads = await readForMerge((group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd), viewed, head, (given.facts as RepositoryFacts).methods);
       const judged = (): MergeOwed => mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, recorded), reads });
-      const heldBy = (by: MergeOwed): PullRequest => (by.owed === false && by.tip !== true && by.why !== null ? { ...read, held: by.why, ...(by.changes === undefined ? {} : { changesHold: by.changes }), ...(by.release === undefined ? {} : { releaseHold: by.release }), ...(by.personHold === undefined ? {} : { personHold: by.personHold }), ...(by.recordHold === undefined ? {} : { recordHold: by.recordHold }) } : read);
+      const heldBy = (by: MergeOwed): PullRequest => (by.owed === false && by.tip !== true && by.why !== null ? { ...read, held: by.why, ...(by.changes === undefined ? {} : { changesHold: by.changes }), ...(by.release === undefined ? {} : { releaseHold: by.release }), ...(by.personHold === undefined ? {} : { personHold: by.personHold }), ...(by.heldForPerson === undefined ? {} : { heldForPerson: by.heldForPerson }), ...(by.recordHold === undefined ? {} : { recordHold: by.recordHold }) } : read);
       const owing = judged();
       // In this turn of the base, so a holder held on the tip again takes back at its bring-up a turn this read frees before another work item's read of the base.
       await this.bringUp.onRead(item.id, found, owing.owed === false && owing.tip === true ? null : at);
       // A hold on the base's tip asks the bring-up of the branch to its base, in this turn of the base.
       if (owing.owed === false && owing.tip === true) {
-        const { held, personHold } = await this.bringUp.onTip({ repository, item }, head, viewed.base, owing.why, waits);
-        return { ...read, held, ...(personHold === undefined ? {} : { personHold }) };
+        const { held, personHold, heldForPerson } = await this.bringUp.onTip({ repository, item }, head, viewed.base, owing.why, waits);
+        return { ...read, held, ...(personHold === undefined ? {} : { personHold }), ...(heldForPerson === undefined ? {} : { heldForPerson }) };
       }
       if (owing.owed !== true) return heldBy(owing);
       if (waits !== null) return { ...read, held: `${waits} ${PRESS_ASKS}` };
       // What a cut stage left, or one whose commit still waits, is told before the merge is asked, which then waits for the person's read of it and for an inspection of the head its commit made.
       const untold = await this.cutFiles.beforeMerge({ repository, item });
-      if (untold !== null) return { ...read, held: untold };
+      if (untold !== null) return { ...read, held: untold, heldForPerson: true };
       const end = await askMerge({ inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), worktree: item.worktree, folder: repository.folder, branch: item.branch, cli, url: viewed.url, base: viewed.base, head, method: owing.method, inTheWay: () => {
         if (this.mergeWaits(item.id)) return "waits";
         const last = judged();

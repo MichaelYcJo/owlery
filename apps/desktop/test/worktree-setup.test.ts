@@ -512,6 +512,15 @@ describe("beginSetup", () => {
     expect(await beginSetup(other.repo, other.worktree, clock(7), null, keeping(null))).toMatchObject({ copied: [], failedCopies: [{ path: ".env.secret" }], state: "failed", startedAt: 7, endedAt: 8 });
   });
 
+  it("names the idle keep-out lines of the patterns the files were copied by, where the person saved others during the copy (#2036)", async () => {
+    const { repo, worktree } = repositoryWithIgnoredFiles();
+    writeFileSync(join(repo, ".worktreeinclude"), ".env\n");
+    let reads = 0;
+    const saved = () => keeping(null, { patterns: reads++ === 0 ? "!nothing\n" : "!later\n" })();
+    expect(await beginSetup(repo, worktree, clock(5), null, saved)).toMatchObject({ copied: [".env"], idleKeepOuts: ["!nothing"] });
+    expect(reads).toBeGreaterThan(1);
+  });
+
   it("runs no command but the one shown: a .worktreesetup that holds another, or one where none was shown, or none where one was, gives a setup that ended by the copy, failed, and names the command the file holds", async () => {
     const { repo, worktree } = repositoryWithIgnoredFiles();
     writeFileSync(join(repo, ".worktreeinclude"), ".env\n");

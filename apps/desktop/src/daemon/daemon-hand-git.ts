@@ -33,6 +33,7 @@ import { ACT_WORDS, type HandAct, actTurn, commitMessageTaken, indexRequestTaken
 import { commitStaged } from "./hand-commit";
 import type { GitHubCli } from "./github";
 import { NOT_PUSHED, PUSH_DOES, type PushDoes, pushWorkItem } from "./hand-push";
+import { earlierOf } from "./pull-request-find";
 import { saveFile, saveTaken } from "./hand-save";
 import { changeIndex } from "./index-acts";
 import type { Held, RepositoryStore } from "./repositories";
@@ -42,7 +43,7 @@ import { whyNoCommit } from "./worktree-stands";
 /** The state of the daemon the person's git acts read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface HandGitUses {
   /** The repositories and their work items. */
-  store: Pick<RepositoryStore, "workItem">;
+  store: Pick<RepositoryStore, "workItem" | "workItems">;
   /** The last act that was asked for in each worktree, by the worktree: the worktree's turn, whose takers `daemon.ts#Daemon.wordCommits` lists, and which the daemon's close waits for. */
   turns: Map<string, Promise<void>>;
   /** Why nothing starts in a work item now, or null where something can. */
@@ -53,7 +54,7 @@ export interface HandGitUses {
   commitBounds: () => CommitBounds;
   /** The environment the pull request stage's push runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), which the commit and the push run with. */
   commandEnvironment: () => Promise<Record<string, string>>;
-  /** The person's `gh` in a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`), which the push asks for only where it lists the pull requests of the branch the upstream names. */
+  /** The person's `gh` in a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`), which the push asks for only where it lists the pull requests of a branch of another name. */
   githubCli: (env: Record<string, string>, worktree: string, does: PushDoes) => GitHubCli;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
@@ -130,14 +131,15 @@ export class HandGitSubject {
    */
   pushWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "pushWorkItem" }>): void {
     this.inTurn(socket, message, async () => {
-      const { item } = this.readAgain(message.workItemId, "push");
+      const held = this.readAgain(message.workItemId, "push");
+      const { item } = held;
       const { branch, worktree, baseCommit, baseBranch } = item;
       const { limitMs, ended, holds } = this.commitBounds();
       // The repository's `pre-push` hook may run a git that enters a repository a stage planted.
-      const held = (await holds?.(worktree)) ?? null;
-      if (held !== null) throw new Error(`${NOT_PUSHED}: ${held}`);
+      const planted = (await holds?.(worktree)) ?? null;
+      if (planted !== null) throw new Error(`${NOT_PUSHED}: ${planted}`);
       const env = await this.commandEnvironment();
-      const pushed = await pushWorkItem({ worktree, branch, baseCommit, baseBranch }, { env, limitMs: limitMs ?? COMMIT_LIMIT_MS, ...(ended === undefined ? {} : { ended }), github: () => this.githubCli(env, worktree, PUSH_DOES) });
+      const pushed = await pushWorkItem({ worktree, branch, baseCommit, baseBranch, earlier: earlierOf(held, this.store.workItems()) }, { env, limitMs: limitMs ?? COMMIT_LIMIT_MS, ...(ended === undefined ? {} : { ended }), github: () => this.githubCli(env, worktree, PUSH_DOES) });
       return { type: "pushed", requestId: message.requestId, workItemId: item.id, ...pushed };
     });
   }

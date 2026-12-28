@@ -27,6 +27,7 @@ import { RELEASES_FILE } from "../src/daemon/releases";
 import { stopsSays } from "../src/daemon/version-files";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { BRANCH, CLOSING, NOW, OWLERY, RELEASE, SETTLE_TITLE, T, WORK, addWork, named, openInto, pullLine, refusingGit, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
+import { PHASE_2_ROW, planOf } from "./part-records";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
@@ -115,11 +116,38 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(w.calls().filter((call) => call.startsWith(`pr view ${urlOf(91)}`) || call.startsWith("pr merge") || call.startsWith("repo view"))).toEqual([]);
   });
 
+  it("keeps the directory of a work item with a part still to merge in the settle's commit, names the row in the pull request, and the close goes on to the release's pull request with that directory standing (#2010's S7, S8)", async () => {
+    const w = await settling();
+    git(w.repo, "switch", "--quiet", BRANCH);
+    write(w.repo, `${T}/3-p/routing.md`, routing("feat/part"));
+    write(w.repo, `${T}/3-p/frame/plan.md`, planOf("831c70062", ""));
+    git(w.repo, "add", "--all");
+    git(w.repo, "commit", "--quiet", "-m", "feat: the first part");
+    git(w.repo, "push", "--quiet", "origin", BRANCH);
+    git(w.repo, "switch", "--quiet", "main");
+    const tip = w.remoteAt(BRANCH);
+    const settle = settleBranch(RELEASE.version, tip);
+    const run = await w.start();
+    await run.release((release) => release.close?.says === settleSays.waits(91, BRANCH));
+    const commit = w.remoteAt(settle);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, commit).trim()).toBe(`D\t${T}/1-a/routing.md`);
+    expect(w.body(settle)).toContain(`- \`${T}/3-p\`\n  - \`\` ${PHASE_2_ROW.why} \`\``);
+    // The person merges the settle's pull request, and the close waits for nothing that `3-p` holds.
+    git(w.remote, "update-ref", `refs/heads/${BRANCH}`, commit);
+    w.set(`listed-${named(settle)}`, JSON.stringify([{ number: 91, url: urlOf(91), state: "MERGED" }]));
+    w.closePull(91, true);
+    const closing = await run.release((release) => release.state === "closing" && release.close?.says !== null);
+    expect(closing.close?.says).toBe("The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.");
+    expect(w.opened(BRANCH)).toHaveLength(1);
+    expect(git(w.remote, "ls-tree", "--name-only", BRANCH, `${T}/`).trim().split("\n")).toEqual([`${T}/2-b`, `${T}/3-p`]);
+  });
+
   it("starts no settle with the repository's setting off, and the release says what the close says (A2)", async () => {
     const w = await settling({ settles: false });
     const run = await w.start();
     const waits = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(waits.close?.says).toBe(WAITS_FOR_SETTLE);
+    expect(waits.close?.heldForPerson).toBe(true);
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
     expect(run.latest()?.close?.says).toBe(WAITS_FOR_SETTLE);
@@ -141,6 +169,7 @@ describe("the settle the daemon starts in a release's close", () => {
     const run = await w.start();
     const waits = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(waits.close?.says).toBe(`Waits for the settle of the release: ${T}/1-a stands on \`${BRANCH}\`, and Owlery's settle removes it.`);
+    expect(waits.close).not.toHaveProperty("heldForPerson");
   });
 
   it("says that the settle did not start with the words of a call that failed and tries again, takes the branch it pushed before a gh that failed and opens the pull request, and with the setting turned off leaves that pull request open and says what the close says (A10, A14, A16)", async () => {
@@ -148,10 +177,12 @@ describe("the settle the daemon starts in a release's close", () => {
     w.set("fail-list", "HTTP 502: Bad Gateway\n");
     w.set("fail-create", "HTTP 502: Bad Gateway\n");
     const run = await w.start();
-    await run.release((release) => release.close?.says === "Owlery could not start the settle of release 0.8.0, and tries again at the next read: gh pr list exited with code 1: HTTP 502: Bad Gateway.");
+    const failed = await run.release((release) => release.close?.says === "Owlery could not start the settle of release 0.8.0, and tries again at the next read: gh pr list exited with code 1: HTTP 502: Bad Gateway.");
     await run.release((release) => release.close?.says === "Owlery could not start the settle of release 0.8.0, and tries again at the next read: gh pr create exited with code 1: HTTP 502: Bad Gateway.");
     const opened = await run.release((release) => release.close?.says?.startsWith("Owlery opened the pull request #91") === true);
     expect(opened.state).toBe("open");
+    // The next read tries the settle again, and the pull request it opened waits for the person's merge (#2017, round 3).
+    expect([failed.close?.heldForPerson, opened.close?.heldForPerson]).toEqual([undefined, true]);
     expect(git(w.remote, "rev-list", "--parents", "-n", "1", w.remoteAt(w.settle)).trim()).toBe(`${w.remoteAt(w.settle)} ${w.tip}`);
     // The stand-in notes the opening that failed and the one that opened #91.
     expect(w.opened(w.settle)).toHaveLength(2);
@@ -166,11 +197,11 @@ describe("the settle the daemon starts in a release's close", () => {
     const w = await settling();
     w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
     const run = await w.start();
-    await run.release((release) => release.close?.says === "The settle's pull request #88 was closed without a merge, so the settle stopped: reopen it to settle the release, or settle the records by hand.");
+    await run.release((release) => release.close?.says === "The settle's pull request #88 was closed without a merge, so the settle stopped: reopen it to settle the release, or settle the records by hand." && release.close.heldForPerson === true);
     expect(w.remoteAt(w.settle)).toBe("");
     w.set(`listed-${named(w.settle)}`, "[]");
     git(w.repo, "push", "--quiet", "origin", `${w.tip}:refs/heads/${w.settle}`);
-    await run.release((release) => release.close?.says === `The branch \`${w.settle}\` stands on the remote origin at ${w.tip.slice(0, 7)}, which is no settle of the tip ${w.tip.slice(0, 7)}, so Owlery pushed nothing over it: remove the branch, or settle the records by hand.`);
+    await run.release((release) => release.close?.says === `The branch \`${w.settle}\` stands on the remote origin at ${w.tip.slice(0, 7)}, which is no settle of the tip ${w.tip.slice(0, 7)}, so Owlery pushed nothing over it: remove the branch, or settle the records by hand.` && release.close.heldForPerson === true);
     expect(w.remoteAt(w.settle)).toBe(w.tip);
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
   });
@@ -209,7 +240,7 @@ describe("the settle the daemon starts in a release's close", () => {
     owlery.set("branch-92", BRANCH);
     ownWork(owlery.repo);
     const held = await owlery.start();
-    await held.release((release) => release.close?.says === KEEPS_OWN);
+    expect((await held.release((release) => release.close?.says === KEEPS_OWN)).close?.heldForPerson).toBe(true);
     const before = owlery.reads();
     await held.c.until(() => (owlery.reads() >= before + 2 ? true : undefined));
     expect(held.said()).toEqual([KEEPS_OWN]);
@@ -482,7 +513,7 @@ describe("the settle the daemon starts in a release's close", () => {
           tipOf(w, () => write(w.repo, `${T}/0-old/routing.md`, routing("feat/old")));
           git(w.repo, "tag", "v0.7.0", BRANCH);
         },
-        "describe --tags ",
+        "tag --no-column --sort",
         { others: pullLine(85, "feat: more work", "open") },
       );
       await run.release((release) => release.close?.says?.includes("fatal: refused") === true);
@@ -634,7 +665,8 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     const w = await settling({ release: OWLERY });
     w.set("pending-91", "");
     const run = await w.start();
-    const says = (said: string) => run.release((release) => release.close?.says === said);
+    // Each hold says who ends it (#2017, round 3).
+    const says = async (said: string, person?: true) => expect((await run.release((release) => release.close?.says === said)).close?.heldForPerson, said).toBe(person);
     await says("A check on the head of the settle's pull request #91 still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.");
     expect(w.calls().filter((call) => call.startsWith("repo view") || call.startsWith("api graphql") || call.includes("/compare/") || call.startsWith("pr merge"))).toEqual([]);
     // GitHub lists the status inspection as passed, and its description does not read, so the view does not read the head inspected (#1640).
@@ -644,7 +676,7 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     expect(w.calls().filter((call) => call.startsWith("repo view") || call.startsWith("api graphql") || call.includes("/compare/") || call.startsWith("pr merge"))).toEqual([]);
     w.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
     w.drop("undescribed-91");
-    await says("Owlery holds the merge of the settle's pull request #91 while the changes dana requested stand: it merges once dana approves or the request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over it.");
+    await says("Owlery holds the merge of the settle's pull request #91 while the changes dana requested stand: it merges once dana approves or the request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over it.", true);
     w.set("base-again-fails-91", "HTTP 502: Bad Gateway");
     w.drop("reviews");
     await says("Owlery could not read the pull request's base again before its merge into release/next, so it does not merge it: gh pr view exited with code 1: HTTP 502: Bad Gateway.");
@@ -653,7 +685,7 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     await says("The pull request's base on GitHub is now main, and Owlery judged its merge into release/next, so it does not merge it.");
     w.set("refuse-91", "GraphQL: Base branch was modified. Review and try the merge again.");
     w.drop("base-again-91");
-    await says("Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Base branch was modified. Review and try the merge again. Owlery asks again at each read of the release's close.");
+    await says("Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Base branch was modified. Review and try the merge again. Owlery asks again at each read of the release's close.", true);
     // GitHub takes the merge and does not read the pull request merged after it, as where it queues the merge.
     w.set("accept-91", "");
     w.drop("refuse-91");
@@ -662,7 +694,7 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     const settled = w.remoteAt(w.settle);
     const more = git(w.remote, "commit-tree", `${settled}^{tree}`, "-p", settled, "-m", "one more commit").trim();
     git(w.remote, "update-ref", `refs/heads/${w.settle}`, more);
-    await says(`The head ${more.slice(0, 7)} of the settle's pull request #91 is not the settle Owlery made of the tip ${w.tip.slice(0, 7)}, so Owlery does not merge it, and it waits for your merge into \`release/next\`.`);
+    await says(`The head ${more.slice(0, 7)} of the settle's pull request #91 is not the settle Owlery made of the tip ${w.tip.slice(0, 7)}, so Owlery does not merge it, and it waits for your merge into \`release/next\`.`, true);
     w.drop("accept-91");
     const asked = w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`)).length;
     const reads = w.reads();

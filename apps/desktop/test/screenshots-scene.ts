@@ -192,6 +192,8 @@ export const IGNORED: Record<string, string> = {
 };
 /** What the main checkout's `.worktreeinclude` and `.worktreesetup` hold where a work item is made with a setup. No pane of the run runs the command. */
 export const SETUP_FILES = { ".worktreeinclude": ".env\n**/.env.local\nnode_modules/\n*.pem\n", ".worktreesetup": "pnpm install\n" };
+/** A mistyped line that was to keep the scene's ignored `apps/web/.env.local` out and keeps nothing out: the view `settings-setup` saves it, and the setup of the view `setup-failed` is stored with it. */
+export const MISTYPED = "!.env.lcoal";
 /** The code the command of a setup ends with: the stored setup of the view's work item records it, and so does the stored setup of the work item whose copy failed, and the run types it into the setup pane of a work item it makes with a setup that succeeds. */
 export const SETUP_ENDS_WITH = 0;
 /** The work item whose view and menu are captured, which the run stores with its setup succeeded and a chain that stopped where its broad gate failed. */
@@ -235,8 +237,9 @@ export const QUEUED_RECORDS = "1795396353-rename-the-settings-file";
  * failed setup and the badge of a commit since the look. The run stores it
  * before the app starts. Its setup's copy met `UNREADABLE`, which the main
  * checkout keeps unreadable while that copy runs, so the setup names the
- * path the copy could not copy with the error the copy was given, and its
- * command ended with `SETUP_ENDS_WITH`. Its record, in the folder of the
+ * path the copy could not copy with the error the copy was given, its
+ * command ended with `SETUP_ENDS_WITH`, and it names `MISTYPED` as a line
+ * that kept nothing out. Its record, in the folder of the
  * records this name gives, holds the first of `DECIDED_FOR_UPLOADS` with
  * the person's reversal of it, committed before the app starts, so no word
  * of the person's is owed. Once the look is taken the run commits the other

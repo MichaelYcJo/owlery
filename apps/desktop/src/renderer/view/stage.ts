@@ -6,6 +6,7 @@
 import { PANES_WITHOUT_CAP, SCROLLBACK_WITHOUT_DAEMON } from "../../shared/machine";
 import type { Machine } from "../../shared/protocol-machine";
 import { type PaneKind, type PaneKindInfo, type SessionInfo, TAB_COLOURS, type TabColour } from "../../shared/protocol-sessions";
+import { stateHeading } from "../../shared/words";
 import { type MenuEntry, type MenuItem, type MenuRowItem } from "./menus";
 
 /** The word that names each colour of a tab, in its menu's row, in its tooltip and to a screen reader. */
@@ -13,9 +14,9 @@ export const COLOUR_WORDS: Readonly<Record<TabColour, string>> = { green: "Green
 /** The word of the row's swatch that takes a tab's colour off. */
 export const NO_COLOUR = "No colour";
 
-/** What a pane's tab says to a pointer that rests on it and to a screen reader: its label, followed by its colour's word where it has a colour, as "Shell 2, Blue". */
-export function tabSays(label: string, colour: TabColour | null): string {
-  return colour === null ? label : `${label}, ${COLOUR_WORDS[colour]}`;
+/** What a pane's tab says to a pointer that rests on it and to a screen reader, and what its item in "More tabs" says: its label, then the word of the working mark where the pane is at work (../../shared/pane-at-work), then its colour's word where it has a colour, as "Claude Code, Working, Blue". */
+export function tabSays(label: string, colour: TabColour | null, atWork: boolean): string {
+  return [label, ...(atWork ? [stateHeading("working")] : []), ...(colour === null ? [] : [COLOUR_WORDS[colour]])].join(", ");
 }
 
 /**
@@ -68,7 +69,7 @@ export function paneChoices(paneKinds: readonly PaneKindInfo[]): PaneChoice[] {
  * name and no colour, and would answer no request to set one. An item that
  * would close nothing is left out, since the form of a menu draws no item
  * disabled. Each close item closes its panes through one close, which asks once
- * where any of them is working (../tabs, `closePanes`).
+ * where any of them is at work (../tabs, `closePanes`).
  */
 export function tabMenu(session: SessionInfo, tabs: readonly SessionInfo[]): MenuEntry[] {
   const others = tabs.filter((tab) => tab.id !== session.id).map((tab) => tab.id);
@@ -94,9 +95,9 @@ export function tabMenu(session: SessionInfo, tabs: readonly SessionInfo[]): Men
     : [];
   return [
     ...named,
-    ...close("Close Pane", "End this pane's process and close its tab. Where its session is working, a dialog asks first.", [session.id], marks),
-    ...close("Close Other Panes", "End every other pane of the work item and close their tabs. Where a session among them is working, a dialog asks first.", others),
-    ...close("Close Panes to the Right", "End the panes whose tabs stand after this one and close their tabs. Where a session among them is working, a dialog asks first.", right),
+    ...close("Close Pane", "End this pane's process and close its tab. Where its session or an agent it started is working, a dialog asks first.", [session.id], marks),
+    ...close("Close Other Panes", "End every other pane of the work item and close their tabs. Where a session among them or an agent one started is working, a dialog asks first.", others),
+    ...close("Close Panes to the Right", "End the panes whose tabs stand after this one and close their tabs. Where a session among them or an agent one started is working, a dialog asks first.", right),
   ];
 }
 

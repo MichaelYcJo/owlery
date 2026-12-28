@@ -15,13 +15,18 @@ import type { DraftNamed } from "./protocol-workflow-draft";
  * `deleted` for a file, a link or a repository, `holds` for a folder that
  * holds such a file at any depth, and null for an entry no change touches and
  * for every ignored entry. A deleted file is an entry though the disk holds it
- * no more.
+ * no more. A submodule something changed inside is `modified`, and `added`
+ * where the branch added it. `unread` is true for a submodule whose `change` is null and
+ * that Owlery could not look at whole, so nothing says whether it changed. A
+ * daemon of an earlier build sends no `unread`, and marks no submodule whose
+ * files alone changed.
  */
 export interface FolderEntry {
   name: string;
   kind: "file" | "folder" | "link" | "repository";
   ignored: boolean;
   change: "added" | "modified" | "deleted" | "holds" | null;
+  unread?: true;
 }
 
 /** What a read of a folder holds: the entries, folders and repositories first, each group in the order of the bytes of the names, and the whole hash of the commit the marks are read against, null where none could be read and no entry is marked. */
@@ -73,4 +78,6 @@ export interface WorktreeFileRead {
   edit?: FileEdit | null;
   /** The workflow file or the inspector module file the path is, whose text a client may ask the loaders' reading of (`protocol-workflow-draft.ts#ReadWorkflowDraft`), and null for every other path and where `text` is null. A daemon of an earlier build sends no such field, and a client then asks for no reading. */
   draft?: DraftNamed | null;
+  /** True where a folder stands at the path, which a submodule is, and `text` is then null. A daemon of an earlier build sends no such field, and a client then says that no file stands there. */
+  folder?: true;
 }

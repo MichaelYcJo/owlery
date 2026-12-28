@@ -18,6 +18,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { deferBlock, judges, clean, gateRecord, givenInspection, givenQuestions, inspectionRecord, noted, roles, roundRecord, rulingBlock, runSection, withOwleryLines } from "./chain-roles";
 import { client, standing, stageWorld } from "./chain-run";
 import { A, B, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write, VERSION } from "./chain-work-item";
+import { openLaterPart } from "./later-part";
 import { branchOf, git } from "./repositories";
 import { pause } from "./waits";
 import { world } from "./worlds";
@@ -29,6 +30,8 @@ afterEach(async () => {
 
 /** The same work item once its broad gate passed, so a chain started on it runs the inspection first, and the inspector is the case's first session. */
 const gatedWork = world(() => stageWorld("gated"));
+/** The work item with its build alone, which a case makes the later part of a work item. */
+const builtWork = world(() => stageWorld("built"));
 /** The work items `Cleared work` and `Other work` as `standing` builds them, built once for the file. */
 const pairWork = world(() => stageWorld("built", ["Cleared work", "Other work"]));
 
@@ -228,6 +231,21 @@ describe("the inspection of a work item's chain", () => {
     expect(inspections[2]).not.toContain("Decision ");
     expect(subjects(a.worktree).slice(-3)).toEqual(["chore: record the inspector's verdict", "chore: record the orchestrator's ruling on the inspector's question", "chore: record the inspector's verdict"]);
     expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("rules on the first two undecided verdicts of a later part whatever the part before it was asked, and carries the third's question to the person (S18 of #2010)", async () => {
+    const inspector = (given: Given): string => runSection(given, given.run <= 6 ? `undecided question: Does run ${String(given.run)} read the frame as the build does?` : "cleared");
+    // The part's one round confirms the close the earlier part's last round left, and finds nothing.
+    const proofer = ({ heading, target }: { heading: string; target: string }): string => roundRecord(heading, target, [], ["round-2#1"]);
+    const { adapter, started } = noted(roles({ proofer, inspector, orchestrator: defers }));
+    const { c, workItems, made } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    const sections = ["undecided question: Is the first read so?", "undecided question: Is the second?", "cleared"].map((verdict, index) => runSection({ heading: `## Run ${String(index + 1)}`, target: `${A} against main` }, verdict));
+    openLaterPart(made.repo, a, { "inspection.md": inspectionRecord(NAME, sections) });
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    expect(started.filter(({ role }) => role?.role === "inspector").map(({ prompt }) => givenInspection(prompt).run)).toEqual([4, 5, 6, 7]);
+    expect(started.filter(({ role }) => role?.role === "orchestrator").map(({ prompt }) => prompt.includes("step or defer>"))).toEqual([false, false, true]);
   });
 
   it("fails the stage of an inspector that answers `undecided` where none was offered, writes nothing of that run, and says so; the next start offers it `cleared` and `withheld` alone again (#538, scenario 15)", async () => {

@@ -14,9 +14,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
-import { git, temporaryRepository } from "./repositories";
+import { branchOf, git, temporaryRepository } from "./repositories";
 import { issueRecordText } from "../src/daemon/issue-record";
-import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand, listedAfter } from "./daemon-run";
+import { approvalPlaces } from "../src/renderer/view/approval-line";
+import { NO_RECORD, NOTHING_RECORDED, cleanups, daemon, client, branchedByRename, NONE_RUNNING, silent, withStoredWorkItems, storedWorlds, settled, listsRead, heldGit, watchedGit, READ_OF_THE_BRANCHES, withDirectory, recordIn, bytesIn, logged, itemOf, parkedByHand, listedAfter } from "./daemon-run";
+import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles. */
@@ -229,7 +231,7 @@ describe("the decisions made without asking", () => {
     expect(times()).toEqual({ workItems: { [a.id]: { 1: { state: "reversed", since: 5000 }, 3: { state: "decided", since: 5000 } } } });
   });
 
-  it("lists an archived work item under `archived` with what its record holds, the blocks written since the last pass among them, reads it again at its own start, and takes a work item's times out of `record-times.json` at its delete and at its repository's removal", async () => {
+  it("lists an archived work item under `archived` with what its record holds, the blocks written since the last pass and the verdict of its inspection among them, reads it again at its own start, and takes a work item's times out of `record-times.json` at its delete and at its repository's removal", async () => {
     const { d, c, made: repository, runDir, workItems } = await withStoredWorkItems(stored(["Archived", "Deleted", "Removed"]), { now: () => 9 });
     const [archived, deleted, removed] = workItems as [(typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0]];
     const times = (): { workItems: Record<string, unknown> } => JSON.parse(readFileSync(join(runDir, "record-times.json"), "utf8")) as { workItems: Record<string, unknown> };
@@ -243,10 +245,13 @@ describe("the decisions made without asking", () => {
     // A block a stage wrote after the daemon's last read is read at the archive, since no pass reads an archived work item.
     const file = join(directory, RECORD_FILE);
     writeFileSync(file, withDecision(readFileSync(file, "utf8"), { kind: "scope", decided: "Leave the phone out.", grounds: "docs/roadmap.md." }));
+    // No pass reads its branch either, so its verdict is the one its own records hold.
+    writeFileSync(join(directory, "inspection.md"), `\`\`\`iadd\ntarget: ${"a".repeat(40)} against main\nVerdict: withheld reason: The suite failed.\n\`\`\`\n`);
+    const recorded = { verdict: { is: "withheld", commit: "a".repeat(40), says: "The suite failed." } };
     c.send({ type: "archiveWorkItem", requestId: 1, id: archived.id, running: { panes: [], headless: [] } });
     const inbox = await c.message("inbox", (m) => m.archived.length === 1);
     const late = made(3, { kind: "scope", says: "Leave the phone out.", grounds: "docs/roadmap.md." }, 9);
-    expect(inbox.archived[0]).toMatchObject({ id: archived.id, decisions: [kept, late], questions: [question] });
+    expect(inbox.archived[0]).toMatchObject({ id: archived.id, decisions: [kept, late], questions: [question], recorded });
     expect(inbox.workItems.map(({ id }) => id)).toEqual([deleted.id, removed.id]);
     expect(Object.keys(times().workItems)).toEqual([String(archived.id), String(deleted.id), String(removed.id)]);
 
@@ -263,7 +268,7 @@ describe("the decisions made without asking", () => {
     const later = await daemon({ runDir, worktreesRoot: repository.root, commandFor: silent, now: () => 20 });
     const lc = await client(later.url);
     const ready = await lc.message("ready");
-    expect(ready.archived[0]).toMatchObject({ id: archived.id, decisions: [kept, late, made(4, { kind: "answered", says: "The tree answers it.", grounds: "docs/product.md." }, 20)], questions: [question] });
+    expect(ready.archived[0]).toMatchObject({ id: archived.id, decisions: [kept, late, made(4, { kind: "answered", says: "The tree answers it.", grounds: "docs/product.md." }, 20)], questions: [question], recorded });
 
     lc.send({ type: "removeRepository", requestId: 4, id: 1, workItems: [archived.id, removed.id], running: NONE_RUNNING });
     await lc.message("done", (m) => m.requestId === 4);
@@ -354,7 +359,7 @@ describe("what a work item's records say of its chain", () => {
     expect(itemOf(await c.message("inbox"), a.id)?.recorded).toEqual(NOTHING_RECORDED);
   });
 
-  it("reads the records of a work item's directory at every pass, uncommitted and once committed alike, the last block of the gate's record and of the inspection, and a reason of 2000 characters at most, and sends every client the lists where they read otherwise and nothing where they read the same", async () => {
+  it("reads the rounds and the last block of the gate's record of a work item's directory at every pass, uncommitted and once committed alike, and the frame and the last block of the inspection once the branch's head holds them and never as the worktree alone has them, with a reason of 2000 characters at most, and sends every client the lists where they read otherwise and nothing where they read the same", async () => {
     const { c, url, workItems } = await withStoredWorkItems(stored(["Recorded", "Another"]), { commitPollMs: 30 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
@@ -365,17 +370,17 @@ describe("what a work item's records say of its chain", () => {
     put(directory, "trail/gate.md", `${run(A)}\n${run(B)}`);
     put(directory, "inspection.md", `${verdict(A, "withheld reason: The suite failed.")}\n${verdict(B, "cleared")}`);
     expect(git(a.worktree, "status", "--porcelain", "--", "agentory")).toContain("?? agentory/");
-    const said = { framed: true, rounds: 3, gate: B, verdict: { is: "cleared", commit: B, says: null } };
+    const said = { framed: false, rounds: 3, gate: B, verdict: null };
     for (const told of [c, other]) {
       const inbox = await told.message("inbox", (m) => itemOf(m, a.id)?.recorded?.rounds === 3);
       expect([itemOf(inbox, a.id)?.recorded, itemOf(inbox, b.id)?.recorded]).toEqual([said, NOTHING_RECORDED]);
     }
 
-    // Committed, the records read the same: the inbox the new commit sends carries them as they were.
+    // Committed, the rounds and the gate read the same, and the frame and the verdict are read with the new commit.
     git(a.worktree, "add", "agentory");
     git(a.worktree, "commit", "--quiet", "-m", "records");
-    const committed = await c.message("inbox", (m) => itemOf(m, a.id)?.newCommits === 1);
-    expect(itemOf(committed, a.id)?.recorded).toEqual(said);
+    const committed = await c.message("inbox", (m) => itemOf(m, a.id)?.newCommits === 1 && itemOf(m, a.id)?.recorded?.verdict != null);
+    expect(itemOf(committed, a.id)?.recorded).toEqual({ ...said, framed: true, verdict: { is: "cleared", commit: B, says: null } });
     // A pass that reads the records as it read them last sends nothing.
     await settled(c);
     c.messages.length = 0;
@@ -383,10 +388,103 @@ describe("what a work item's records say of its chain", () => {
     await pause(300, "a pass that sent something");
     expect(c.messages).toEqual([]);
 
-    // A record that reads otherwise is sent, and a reason is cut at 2000 characters.
+    // A round that is gone is sent with the committed frame and verdict beside it, though the worktree holds that frame no more and another verdict, and what the worktree says of both is sent once a commit holds it, the reason cut at 2000 characters.
     put(directory, "inspection.md", verdict(A, `withheld reason: ${"가".repeat(2001)}`));
+    rmSync(join(directory, "frame/design.md"));
+    rmSync(join(directory, "trail/rounds/round-3.md"));
+    const changed = await c.message("inbox", (m) => itemOf(m, a.id)?.recorded?.rounds === 2);
+    expect(itemOf(changed, a.id)?.recorded).toEqual({ ...said, framed: true, rounds: 2, verdict: { is: "cleared", commit: B, says: null } });
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "withhold");
     const withheld = await c.message("inbox", (m) => itemOf(m, a.id)?.recorded?.verdict?.is === "withheld");
-    expect(itemOf(withheld, a.id)?.recorded).toEqual({ ...said, verdict: { is: "withheld", commit: A, says: "가".repeat(2000) } });
+    expect(itemOf(withheld, a.id)?.recorded).toEqual({ ...said, rounds: 2, verdict: { is: "withheld", commit: A, says: "가".repeat(2000) } });
+  });
+
+  /** A daemon whose reads of the branches the case asks for, each to its end. */
+  const ASKED = { commitPollMs: 60_000, readyWaitMs: 60_000, listsWaitMs: 60_000 };
+  /** Whether the lists carry a frame of the work item, and the note of the framer's place the window draws from them. */
+  const framer = (lists: Parameters<typeof itemOf>[0], id: number) => {
+    const item = itemOf(lists, id)!;
+    return [item.recorded?.framed, approvalPlaces(item)?.find(({ role }) => role === "framer")?.note];
+  };
+  const commit = (worktree: string, message: string, ...paths: string[]): string => {
+    git(worktree, "add", "--all", "--", ...paths);
+    git(worktree, "commit", "--quiet", "-m", message);
+    return git(worktree, "rev-parse", "HEAD").trim();
+  };
+
+  it("says Framed at the framer's place once a commit of the branch holds the frame and not before, under a routing that names the framer and one that names none, reads it in the process of git that lists the rounds, and says it still where the frame is then edited or the directory renamed, and not of another work item's frame that came with the base (S14 of #590)", async () => {
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Recorded", "Another"]), ASKED);
+    const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
+    const read = async (id = a.id) => framer(await listsRead(c), id);
+    const directory = withDirectory(a);
+    put(directory, "frame/design.md", "# Design\n");
+    expect(await read()).toEqual([false, "Skipped"]);
+    const routing = join(directory, "routing.md");
+    writeFileSync(routing, readFileSync(routing, "utf8").replace("| Destination |", "| Planning | framer |\n| Implementation | crafter |\n| Destination |"));
+    commit(a.worktree, "chore: declare the routing", "agentory/README.md", routing);
+    expect(await read()).toEqual([false, "Not started"]);
+
+    const head = commit(a.worktree, "docs: frame the work item", "agentory");
+    const watched = watchedGit(made.base);
+    expect(await read()).toEqual([true, "Framed"]);
+    expect(watched.noted().filter((line) => line.includes("/frame/design.md"))).toEqual([`ls-tree -z --name-only ${head} -- agentory/threads/1-item/trail/rounds/ agentory/threads/1-item/frame/design.md`]);
+    watched.stop();
+    put(directory, "frame/design.md", "");
+    expect(await read()).toEqual([true, "Framed"]);
+    git(a.worktree, "mv", "agentory/threads/1-item", "agentory/threads/2-item");
+    commit(a.worktree, "chore: name the directory otherwise", "agentory");
+    expect(await read()).toEqual([true, "Framed"]);
+
+    withDirectory(b, "3-other");
+    commit(b.worktree, "chore: declare the routing", "agentory");
+    git(made.repo, "merge", "--quiet", "--no-edit", branchOf(a));
+    git(b.worktree, "merge", "--quiet", "--no-edit", "-X", "ours", "main");
+    expect(existsSync(join(b.worktree, "agentory/threads/2-item/frame/design.md"))).toBe(true);
+    expect(await read(b.id)).toEqual([false, "Skipped"]);
+  });
+
+  it("says Framed where the records of an archived work item hold the frame, and where a worktree does until the daemon that started has read the branch, committed or not (S15 of #590)", async () => {
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Recorded", "Another"]), ASKED);
+    const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
+    for (const item of [a, b]) put(withDirectory(item), "frame/design.md", "# Design\n");
+    const live = await listsRead(c);
+    expect([framer(live, a.id), framer(live, b.id)]).toEqual([[false, "Skipped"], [false, "Skipped"]]);
+    c.messages.length = 0;
+    c.send({ type: "archiveWorkItem", requestId: 1, id: a.id, running: NONE_RUNNING });
+    await c.message("done", (m) => m.requestId === 1);
+    expect(framer(await listsRead(c), a.id)).toEqual([true, "Framed"]);
+    await d.close();
+
+    const held = heldGit(made.base, READ_OF_THE_BRANCHES);
+    const next = await client((await daemon({ runDir, worktreesRoot: made.root, commandFor: silent, ...ASKED, readyWaitMs: 1 })).url);
+    const ready = await next.message("ready");
+    expect([framer(ready, a.id), framer(ready, b.id)]).toEqual([[true, "Framed"], [true, "Framed"]]);
+    held.release();
+    const lists = await listsRead(next);
+    expect([framer(lists, a.id), framer(lists, b.id)]).toEqual([[true, "Framed"], [false, "Skipped"]]);
+  });
+
+  it("keeps what the worktree says of the frame where git refuses to list it at the head, says why in the log, and reads the head again once it moved (H2 of #590)", async () => {
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Recorded", "Another"]), ASKED);
+    const a = workItems[0]!;
+    const said = logged();
+    const path = process.env.PATH ?? "";
+    const refusal = join(made.base, "refuses");
+    writeFileSync(refusal, "");
+    mkdirSync(join(made.base, "refusing-bin"));
+    standIn(join(made.base, "refusing-bin", "git"), `if [ -e '${refusal}' ] && [ "$1" = ls-tree ] && case "$*" in *"/frame/design.md") true ;; *) false ;; esac; then echo "fatal: the case's git refuses" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${join(made.base, "refusing-bin")}:${path}`;
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    const directory = withDirectory(a);
+    put(directory, "frame/design.md", "# Design\n");
+    expect(framer(await listsRead(c), a.id)).toEqual([true, "Framed"]);
+    expect(said.filter((line) => line.startsWith(`whether work item ${String(a.id)} holds a frame and owes a build was not read:`))).toEqual([expect.stringContaining("the case's git refuses")]);
+    rmSync(refusal);
+    commit(a.worktree, "chore: declare the routing", join(directory, "routing.md"));
+    expect(framer(await listsRead(c), a.id)).toEqual([false, "Skipped"]);
   });
 });
 

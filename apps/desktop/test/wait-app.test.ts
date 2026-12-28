@@ -5,6 +5,8 @@
 // each framed with a plan that waits for issues Owlery holds no work item
 // for, and each chain at rest on that wait. The case presses what a person
 // presses, and a second client of the daemon stands for another window. The
+// stand-in for `gh` answers each read of an issue with an open one that nothing
+// closes, so no wait ends by GitHub. The
 // CLI is a script that fails every session, so a chain that starts stops at
 // its build and no agent runs.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,6 +19,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { crafterRouting, framedFiles } from "./chain-roles";
+import { OPEN_ISSUE } from "./chain-run";
 import { commitAll, write } from "./chain-work-item";
 import { planNaming } from "./daemon-wait-cases";
 import { newest } from "./daemon-route-commit-cases";
@@ -113,7 +116,8 @@ describe("the wait of a chain in the built app", () => {
       for (const item of stored.repositories[0]?.workItems ?? []) item.chain = { state: "rested", says: "The build waits.", stages: [], since: Date.now(), waits: "prerequisites" };
       writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
     };
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun });
+    const gh = standIn(join(made.base, "gh"), `case "$*" in "api graphql "*"query IssueDone("*) echo '${OPEN_ISSUE}' ;; *) echo "the case answers no other call of gh: $*" >&2; exit 1 ;; esac`);
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun, gh });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
   }, 120_000);
 

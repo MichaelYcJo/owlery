@@ -13,7 +13,17 @@
 // the shared commits do not conflict at its path and the reader refuses
 // nothing in it. Two commits are the same where the two records write them the
 // same, so an id written shorter or longer is another commit.
-import { commitNamed, fileAt, holdsCommit } from "./commit-reads";
+//
+// The chain's ceilings count the rounds and the `undecided` verdicts of the
+// part under review alone (`chain/part-bounds.ts`), so the chain also asks how
+// many of each an earlier part had (`earlierRound`, `earlierUndecided`). The
+// check has no ceiling and asks neither. Both read the base at the commit a
+// standing names (`Standing.partHead`), and not at the shared commit.
+import { join } from "node:path";
+import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
+import type { Standing } from "./chain/step";
+import { commitNamed, fileAt, fileReadAt, filesAt, holdsCommit } from "./commit-reads";
+import { INSPECTION_FILE, readInspection } from "./inspection-records";
 import { type Finding, readRoundRecord } from "./round-record";
 import { type SharedState, sharedState } from "./shared-state";
 
@@ -70,4 +80,37 @@ export function mergedRounds(worktree: string, head: string, base: string | null
       return held?.close?.verdict === "fixed" && held.close.commit === commit && same(held.located, finding.located) && same(held.close.located, finding.close?.located ?? []);
     },
   };
+}
+
+/**
+ * The number of the last round an earlier part of the work item ran: the
+ * highest of the round records of the standing that the base's commit
+ * (`Standing.partHead`) holds at the same path with the same target commit,
+ * and 0 where it holds none of them or no base names a commit. It throws
+ * git's words where git cannot read that commit, so a failed read is no
+ * record the base lacks.
+ */
+export async function earlierRound(worktree: string, { partHead, directory, rounds }: Pick<Standing, "partHead" | "directory" | "rounds">): Promise<number> {
+  if (partHead === null || rounds.length === 0) return 0;
+  const folder = join(directory, ROUNDS_FOLDER);
+  const held = new Set(await filesAt(worktree, partHead, folder));
+  for (const { round, target } of rounds.toReversed()) {
+    const path = join(folder, roundFile(round));
+    if (held.has(path) && readRoundRecord((await fileReadAt(worktree, partHead, path)) ?? "").target?.commit === target.commit) return round;
+  }
+  return 0;
+}
+
+/**
+ * How many `undecided` verdicts of the standing's inspection an earlier part
+ * of the work item was given: those among the verdicts the inspection opens
+ * with that the base's commit holds in the same places, each with the same
+ * target and the same word. 0 where the inspection holds no `undecided` or
+ * no base names a commit. It throws git's words as `earlierRound` does.
+ */
+export async function earlierUndecided(worktree: string, { partHead, directory, verdicts }: Pick<Standing, "partHead" | "directory" | "verdicts">): Promise<number> {
+  if (partHead === null || !verdicts.some(({ is }) => is === "undecided")) return 0;
+  const held = readInspection((await fileReadAt(worktree, partHead, join(directory, INSPECTION_FILE))) ?? "").verdicts;
+  const own = verdicts.findIndex(({ target, is }, at) => held[at]?.target !== target || held[at].is !== is);
+  return verdicts.slice(0, own < 0 ? verdicts.length : own).filter(({ is }) => is === "undecided").length;
 }

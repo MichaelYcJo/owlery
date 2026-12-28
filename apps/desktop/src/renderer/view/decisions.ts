@@ -2,7 +2,7 @@
 // person, and a word or a route of the person's that no commit holds yet, as
 // a line, the preview and a view say them. Like every module of this
 // folder, it draws nothing.
-import { filesIssue, isKeptFinding } from "../../shared/finding-step";
+import { isKeptFinding } from "../../shared/finding-step";
 import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
 import { madeButSays, type WorkItem } from "../../shared/protocol-work-item";
@@ -36,10 +36,8 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
  * seen none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
  * neither count. No count where all are zero. A work item whose pull request
- * merged counts the steps left that file an issue alone
- * (`shared/finding-step.ts#filesIssue`), since a merge the person delegated
- * does not wait for one, and no decision and no
- * other step, which its view still lists; `text`
+ * merged counts no decision, which its view still lists, and still counts the
+ * steps left, since a merge made by hand waits for none of them; `text`
  * and `title` are empty where there is no count and no such words. No
  * step and no decision changes the line's state or its group by itself: a
  * merge the person delegated that waits for the read of a heavy one does
@@ -49,8 +47,8 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   const owed = wordOwedMark(workItem);
   const joined = (...words: string[]): string => [...words, owed].filter((word) => word !== "").join(", ");
   if (mergedWorkItem(workItem)) {
-    const file = joined(stepsForYou(stepsOf(workItem).filter(filesIssue)));
-    return { text: file, title: file };
+    const left = joined(stepsForYou(stepsOf(workItem)));
+    return { text: left, title: left };
   }
   const before = lookedAt(workItem, look);
   const seen = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);
@@ -216,22 +214,26 @@ export function routeOwedSays(workItem: WorkItem): { text: string; failed: boole
 
 /**
  * What the preview and a work item's view say, above the sentence of a word
- * of the person's (`wordOwedSays`), where git did not finish making the work
- * item's branch at the first commit. Where the work item has no branch,
+ * of the person's (`wordOwedSays`), of a branch that is gone, or where git
+ * did not finish making the work item's branch at the first commit. A branch
+ * that is gone has the daemon's sentence (`WorkItem.branchGone`), which
+ * stands in place of any word of its making. Where the work item has no branch,
  * because git was ended (`WorkItem.branchOwed`): why, and when Owlery tries
  * again. Where it has one (`WorkItem.branchUnfinished`): that the branch was
  * made, and git's words. Null where neither is so, and for a daemon of an
- * earlier build, which sends neither field. The inbox's line carries no mark
+ * earlier build, which sends none of the fields. The inbox's line carries no mark
  * of it.
  */
 export function branchOwedSays(workItem: WorkItem): string | null {
+  const gone = workItem.branchGone ?? null;
+  if (gone !== null) return gone;
   const unfinished = workItem.branchUnfinished ?? null;
   if (workItem.branch !== null && unfinished !== null) return madeButSays(workItem.branch, unfinished);
   const owed = workItem.branchOwed ?? null;
   return owed === null ? null : `The work item's branch was not made: ${owed}. Owlery tries again at the next commit and when you rename the work item with its branch.`;
 }
 
-/** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session is the usual case and marks no line, and neither does the branch's new name where it is all that waits. */
+/** The words a work item's line carries after the count of its decisions where the commit of a word of the person's failed, and nothing otherwise: a word that waits for a working session, or an agent it started, is the usual case and marks no line, and neither does the branch's new name where it is all that waits. */
 export function wordOwedMark(workItem: WorkItem): string {
   return workItem.wordOwed?.waits === "retry" && workItem.wordOwed.of !== "branch" ? "word not committed" : "";
 }

@@ -16,9 +16,14 @@ describe("finding the user's CLI", () => {
 
   it("reads the CLI's path, the shell's PATH and the shell's config folder from between whatever else the shell printed, and no config folder where the shell holds none or printed no such line", () => {
     const printed = "Welcome back\n\n__owlery_cli=/Users/person/.local/bin/claude\n__owlery_path=/Users/person/.local/bin:/usr/bin\n__owlery_config=/Users/person/.claude-work\nbye\n";
-    expect(parseLookup(printed)).toEqual({ cli: "/Users/person/.local/bin/claude", path: "/Users/person/.local/bin:/usr/bin", configDir: "/Users/person/.claude-work" });
-    expect(parseLookup("\n__owlery_cli=/bin/claude\n__owlery_path=/usr/bin\n__owlery_config=\n")).toEqual({ cli: "/bin/claude", path: "/usr/bin", configDir: null });
-    expect(parseLookup("\n__owlery_cli=/bin/claude\n__owlery_path=/usr/bin\n")).toEqual({ cli: "/bin/claude", path: "/usr/bin", configDir: null });
+    expect(parseLookup(printed)).toEqual({ cli: "/Users/person/.local/bin/claude", path: "/Users/person/.local/bin:/usr/bin", configDir: "/Users/person/.claude-work", names: {} });
+    expect(parseLookup("\n__owlery_cli=/bin/claude\n__owlery_path=/usr/bin\n__owlery_config=\n")).toEqual({ cli: "/bin/claude", path: "/usr/bin", configDir: null, names: {} });
+    expect(parseLookup("\n__owlery_cli=/bin/claude\n__owlery_path=/usr/bin\n")).toEqual({ cli: "/bin/claude", path: "/usr/bin", configDir: null, names: {} });
+  });
+
+  it("reads each name that moves a place of the person's credentials with its value, and leaves out one whose line is empty or missing and one it did not ask for (S6 and H3 of #2011)", () => {
+    const printed = "\n__owlery_cli=/bin/claude\n__owlery_path=/usr/bin\n__owlery_config=\n__owlery_env_CODEX_HOME=/Users/person/a codex=1\n__owlery_env_GNUPGHOME=\n__owlery_env_npm_config_userconfig=/n\n__owlery_env_EDITOR=/vi\nbye\n";
+    expect(parseLookup(printed)?.names).toEqual({ CODEX_HOME: "/Users/person/a codex=1", npm_config_userconfig: "/n" });
   });
 
   it("finds nothing where the shell names no file: an empty answer, an alias, or no answer at all", () => {
