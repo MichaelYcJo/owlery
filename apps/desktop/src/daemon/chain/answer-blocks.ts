@@ -24,10 +24,11 @@
 // opener ends the list or the quote it stands in, its lines at the left edge,
 // holds none of them, and is given as an opening too.
 //
-// A form that Owlery's own texts show, repeated as it stands, is a block that
+// A form of `answer-forms.ts#FORMS`, repeated as it stands, is a block that
 // hands nothing over (`answer-forms.ts#isForm`).
 //
-// The parser is changed in six ways for this reading, all in `parserOf`:
+// The reading changes what the parser gives in six ways, the last in
+// `answerText` and the others in `parserOf`:
 //
 // - An HTML block that would end at a blank line, as below `<details>`, holds
 //   its first line alone, and so does a comment that never closes. What stands
@@ -43,6 +44,8 @@
 //   indented as code whose closing fence stands at the left edge, and that of a
 //   fence which the closing fence of a block it shows closed. It is the first
 //   line below that can close the fence, above the opener of the next block.
+//   Where nothing closes that fence, this can be a bare fence of the text's
+//   own: a block below it is then told or held, and an example in it is read.
 // - No line's inline marks are read.
 // - A line's leading marks are cut at `MARKS` characters, and a fence's run at
 //   `RUN`, and of blank lines one after another the first alone is read.

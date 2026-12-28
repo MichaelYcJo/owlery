@@ -8,8 +8,10 @@
 // readers of an answer pass over one repeated as it stands (`isForm`). Any
 // other block is an agent's own, whatever stands between `<` and `>` in it:
 // one that fills a form in and leaves its marks standing is read with them.
-// The forms of the orchestrator's prompts and of a merge pass's are not here:
-// they hand nothing to the person, and their own readers judge them.
+// The forms of the orchestrator's prompts, of a merge pass's and of the prompt
+// of the pass on a failed check are not here: they hand nothing to the person,
+// and their own readers judge them. One that stands where Markdown shows no
+// block is told as any block is.
 
 /** What a pass's `closes:` block names the close of. */
 export type ClosedItem = "finding" | "comment";

@@ -44,7 +44,7 @@ export type LeavesStep = Omit<LeftStep, "id" | "state" | "by">;
  * the line of the answer and the reader's reason, but for a block whose first
  * line `passes` takes, which stands in neither. A block is read wherever
  * Markdown shows one (`answer-blocks.ts`), and one of another kind is left to
- * that kind's own reader. A form that Owlery's texts show, repeated as it
+ * that kind's own reader. A form of `answer-forms.ts#FORMS`, repeated as it
  * stands, is none (`answer-forms.ts#isForm`).
  */
 export function blocksRead(answer: string, kind: Kind, what: string, passes: (opens: string) => boolean = () => false): { blocks: Block[]; refused: string[] } {

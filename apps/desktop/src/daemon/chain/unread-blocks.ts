@@ -12,8 +12,8 @@
 // question or an act: a block of any other kind that no reader of the role's
 // answers takes, as a copy of a record's decision is; a copy of a question a
 // record holds as answered, or of a step it holds as taken; a copy of
-// a stage's question in an answer that rules on it; and a form Owlery's texts
-// show, repeated as it stands (`answer-forms.ts#isForm`).
+// a stage's question in an answer that rules on it; and a form of
+// `answer-forms.ts#FORMS`, repeated as it stands (`answer-forms.ts#isForm`).
 import { type AnswerBlock, type UnreadPlace, answerText, opensAs } from "./answer-blocks";
 import { isForm } from "./answer-forms";
 import type { LeavesStep } from "./answers";
