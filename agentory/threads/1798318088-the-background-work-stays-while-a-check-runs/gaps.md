@@ -6,14 +6,16 @@
 unverified: 1
 item: the whole suite, the repository's lint and the typecheck over the tree phase 1 leaves, the files of the layer app that read the daemon's exit and its lists among them
 answerer: the broad run: the orchestrator's broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `648468af28a214ffa47869bf6d6ac7469e201992`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 2
 item: the whole suite, the repository's lint and the typecheck over the tree phase 3 leaves, the files of the layer app that read a daemon's replacement at a load among them
 answerer: the broad run: the orchestrator's broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `648468af28a214ffa47869bf6d6ac7469e201992`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
