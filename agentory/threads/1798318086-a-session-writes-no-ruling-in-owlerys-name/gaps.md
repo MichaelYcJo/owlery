@@ -6,14 +6,16 @@
 unverified: 1
 item: The whole suite at the head of phase 1, the test files that read the change through the daemon and that the phase did not run among them
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `71c3d60787fc2864d76de6c5b2d955ec34c19036`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 2
 item: The whole suite at the head of phase 2, the built-app files and the test files that read the change through the daemon and that the phase did not run among them
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `71c3d60787fc2864d76de6c5b2d955ec34c19036`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
