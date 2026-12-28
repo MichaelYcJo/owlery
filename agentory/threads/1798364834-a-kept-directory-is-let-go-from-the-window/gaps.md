@@ -34,7 +34,8 @@ state: open
 unverified: 5
 item: On the real path, for "goes to an issue" (S13, S14): one carry by the daemon's code through the machine's own gh to issue #2023, which exists and which the run reads and does not write. Bound: 10 minutes. Make a scratch repository whose origin names this repository, whose main checkout stands on a branch, and which holds agentory/README.md with its marker and one work item's directory with an open question and a plan that leaves a phase open. Start a daemon on a data folder of its own and register the repository. For the question and then the plan's row, send draftCarry, and carryDecision with the draft's commit, branch and repository and to: issue 2023. Send planSettle and settleRecords. Read git log -p of the repository, and that issue #2023 holds nothing new
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
-state: open
+state: closed
+closure: ran `zsh run.sh` at `911fe5979eb63675ffe478ee9e3c207d522e93ab`: exit 0. It starts the daemon built from that commit on a scratch repository and carries the question and then the plan's open phase to issue #2023 through the machine's own `gh`, which a wrapper let read alone. Both carries were committed, the plan then removed the directory and the settle did, nothing was pushed, and the issue read the same before and after, its comments and the time of its last change among it
 ```
 
 ## Not done
