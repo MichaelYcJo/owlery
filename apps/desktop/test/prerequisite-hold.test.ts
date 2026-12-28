@@ -41,10 +41,10 @@ describe("the hold of a build on the work it is built after", () => {
     expect(hold([12], { 12: [item("Read the plan", merged())] })).toEqual({ waits: false, commits: [MERGE], unnamed: false });
   });
 
-  it("holds a build whose prerequisite stopped, saying which holds: archived without a merged pull request, its pull request closed, its chain stopped with its own sentence, or its chain at the end of a route that opens no pull request, in that order where several hold (P5)", () => {
+  it("holds a build whose prerequisite stopped, saying which holds: archived with no merged pull request Owlery knows of, its pull request closed, its chain stopped with its own sentence, or its chain at the end of a route that opens no pull request, in that order where several hold (P5)", () => {
     const stopped = { state: "stopped" as const, says: "The build failed: the session ended." };
     const cases: [Partial<Prerequisite>, string][] = [
-      [{ archived: true, chain: stopped, pullRequest: { number: 40, state: "closed" } }, "#12 (Read the plan) was archived without a merged pull request"],
+      [{ archived: true, chain: stopped, pullRequest: { number: 40, state: "closed" } }, "#12 (Read the plan) was archived, and Owlery knows of no merged pull request of it"],
       [{ chain: stopped, pullRequest: { number: 40, state: "closed" } }, "#12 (Read the plan)'s pull request #40 was closed without a merge"],
       [{ chain: stopped, pullRequest: { number: 40, state: "open" } }, "#12 (Read the plan) stopped: The build failed: the session ended"],
       [{ chain: { state: "rested", says: "Reviewed.", atEnd: true }, opensPullRequest: false }, "#12 (Read the plan) rests at the end of a route that opens no pull request"],
@@ -54,15 +54,15 @@ describe("the hold of a build on the work it is built after", () => {
     expect(says(hold([12], { 12: [item("Read the plan", merged({ archived: true, chain: stopped }))] }))).toEqual([MERGE]);
   });
 
-  it("names the open pull request of an archived work item it speaks of, reads as before where that one stores none open, and speaks of the first archived one of several (#1884, M6)", () => {
+  it("names the open pull request of an archived work item it speaks of, says that Owlery knows of no merged one where that one stores none open, and speaks of the first archived one of several (#1884, M6)", () => {
     const open = item("Read the plan", { archived: true, pullRequest: { number: 40, state: "open" } });
     const said = (items: Prerequisite[]) => says(hold([12], { 12: items }));
     expect(said([open])).toBe("The build waits for the work it is built after: #12 (Read the plan) was archived, and its pull request #40 is still open.");
-    expect(said([item("Old try", { archived: true }), open])).toBe("The build waits for the work it is built after: #12 (Old try) was archived without a merged pull request.");
+    expect(said([item("Old try", { archived: true }), open])).toBe("The build waits for the work it is built after: #12 (Old try) was archived, and Owlery knows of no merged pull request of it.");
     expect(said([open, item("New try")])).toBe("The build waits for the work it is built after: #12 (New try) has not merged into `origin/main`.");
   });
 
-  it("gives the archived work items a wait is for: of each named issue that has not merged, one on a ring among them, each archived one that stores no merged pull request, and none of an issue whose other work item merged (#1884, M3)", () => {
+  it("gives the work items a wait is for: of each named issue that has not merged, one on a ring among them, each one, archived or not, that stores no merged pull request, and none of an issue whose other work item merged (#1884, M3; #2013, S27)", () => {
     const archived = (id: number, facts: Partial<Prerequisite> = {}) => item("Old try", { id, archived: true, ...facts });
     const items = {
       3: [archived(31, { after: [917] })],
@@ -70,7 +70,7 @@ describe("the hold of a build on the work it is built after", () => {
       34: [archived(341, { pullRequest: { number: 41, state: "closed" } }), item("New try", { id: 342 }), archived(343, { pullRequest: { number: 42, state: "open" } }), archived(344, merged({ baseHolds: false }))],
     };
     const judged = hold([3, 12, 34], items);
-    expect(judged.waits ? judged.archived : null).toEqual([31, 341, 343]);
+    expect(judged.waits ? judged.unmerged : null).toEqual([31, 341, 342, 343]);
   });
 
   it("holds a build on an issue the daemon holds no work item for on the base, and of an issue's work items reads a merged one first, then one still waiting, then one that stopped (P6)", () => {
@@ -78,7 +78,7 @@ describe("the hold of a build on the work it is built after", () => {
     const archived = item("Old try", { archived: true });
     expect(says(hold([12], { 12: [archived, item("New try", merged())] }))).toEqual([MERGE]);
     expect(says(hold([12], { 12: [archived, item("New try")] }))).toBe("The build waits for the work it is built after: #12 (New try) has not merged into `origin/main`.");
-    expect(says(hold([12], { 12: [archived, item("Closed try", { pullRequest: { number: 41, state: "closed" } })] }))).toBe("The build waits for the work it is built after: #12 (Old try) was archived without a merged pull request.");
+    expect(says(hold([12], { 12: [archived, item("Closed try", { pullRequest: { number: 41, state: "closed" } })] }))).toBe("The build waits for the work it is built after: #12 (Old try) was archived, and Owlery knows of no merged pull request of it.");
   });
 
   it("holds a build until every named issue has merged, naming each that has not in the block's order, and starts it with each merge commit in that order (P7)", () => {

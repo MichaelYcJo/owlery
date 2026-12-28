@@ -35,6 +35,7 @@ import { GATE_OUTPUT_CHARS } from "./gate";
 import { backRecords, commitMarks, noBackRecords } from "./inspection-sheet-records";
 import { routeAt, verdictAt, workItemInspection } from "./inspection-state";
 import type { LateReversalsSubject } from "./late-reversals";
+import type { SinceMergeReading, SinceMergeSubject } from "./since-merge";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import type { HeldTold } from "./held-told";
@@ -113,6 +114,8 @@ export interface ReadsUses {
   branchFollow: Pick<BranchFollowSubject, "read">;
   /** Reads the merged commit of a work item with a reversed decision, and answers whether its late reversals read otherwise (`late-reversals.ts#LateReversalsSubject.read`). */
   lateReversals: Pick<LateReversalsSubject, "read">;
+  /** Reads how many commits of a merged work item's branch its pull request and the base do not hold, where what that is read by moved (`since-merge.ts#SinceMergeSubject.read`). */
+  sinceMerge: Pick<SinceMergeSubject, "read">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -155,6 +158,7 @@ export class ReadsSubject {
   private readonly startRequest: ReadsUses["startRequest"];
   private readonly readAgain: ReadsUses["readAgain"];
   private readonly lateReversals: ReadsUses["lateReversals"];
+  private readonly sinceMerge: ReadsUses["sinceMerge"];
   private readonly send: ReadsUses["send"];
   private readonly broadcastInbox: ReadsUses["broadcastInbox"];
   private readonly queueChange: ReadsUses["queueChange"];
@@ -179,6 +183,7 @@ export class ReadsSubject {
     this.startRequest = uses.startRequest;
     this.readAgain = uses.readAgain;
     this.lateReversals = uses.lateReversals;
+    this.sinceMerge = uses.sinceMerge;
     this.repositories = uses.repositories;
     this.word = uses.word;
     this.send = uses.send;
@@ -307,7 +312,12 @@ export class ReadsSubject {
    * distance from the base changed while the head stayed (`changesOf`), and an
    * inspection that stands there, with the marks and what came back, where the
    * count ahead did, since the base gained commits of the branch then and the
-   * inspection can lapse at them (`base-gained.ts`). Where the head moved, the count of every commit
+   * inspection can lapse at them (`base-gained.ts`). How many commits of a
+   * merged work item's branch its pull request and the base do not hold is
+   * read where the head, the base, the pull request or the records' directory
+   * is another than it was read by (`since-merge.ts#SinceMergeSubject.read`),
+   * so a merge stored while the head stayed has it read, and a count that
+   * reads otherwise is a change. Where the head moved, the count of every commit
    * at the new head is kept only once those facts are read at it, beside
    * them, so no client is sent the count of one head beside the facts of
    * another. The inspection is kept in memory alone, and the copy a
@@ -363,6 +373,8 @@ export class ReadsSubject {
     // What was read at this head without a directory, or by another one, is read again by the one the place names now. Where there is no place now, what was read stays.
     const again = head !== null && held !== undefined && place !== null && placePath(place) !== held.directory;
     const change = branchReadChange({ head: again ? null : (held?.head ?? null), count: this.commitCounts.get(item.id) ?? null, distance: this.aheadCounts.get(item.id) ?? null }, { head, count, distance });
+    /** How far the head goes past what merged. */
+    const sinceMergeAt = (at: string): Promise<SinceMergeReading | null> => this.sinceMerge.read({ repository, item }, { baseCommit, head: at, ...stands, directory: place === null ? null : placePath(place) }, held?.sinceMerge ?? null);
     /** Writes what the read gives, the reading where the branch has one, and answers whether the read was taken. */
     const take = (reading: BranchReading | undefined): boolean => {
       if (turn < (this.taken.get(item.id) ?? 0)) return false;
@@ -382,15 +394,18 @@ export class ReadsSubject {
       // What was read by a directory that is found no more stays, as where the head stayed.
       const lost = place === null && held !== undefined && held.directory !== null;
       const based = change.distance && held !== undefined ? await Promise.all([this.changesOf(item, repo, baseCommit, held.head), basePrefix(repo, item.baseBranch), inspected, lost ? held.built : this.builtOf(item, repo, baseCommit, held.head, distance !== null, place), lost ? { buildCommits: held.buildCommits, buildTaken: held.buildTaken } : this.buildCommitsOf(item, repo, baseCommit, held.head, { count, ...stands }, place)]) : null;
-      return take(held === undefined || based === null ? held : { ...held, changes: based[0], prefix: based[1], built: based[3], ...based[4], ...based[2] }) && (change.distance || change.head.kind === "count");
+      const sinceMerge = held === undefined ? null : await sinceMergeAt(held.head);
+      const since = sinceMerge?.commits !== held?.sinceMerge?.commits;
+      // What nothing read again stays the reading itself.
+      return take(held === undefined || (based === null && sinceMerge === held.sinceMerge) ? held : { ...held, ...(based === null ? {} : { changes: based[0], prefix: based[1], built: based[3], ...based[4], ...based[2] }), sinceMerge }) && (change.distance || change.head.kind === "count" || since);
     }
     // A branch that is gone takes what was read of it with it, and where the look finds the name a rename gave it, the read after that brings each back.
     if (change.head.kind === "gone") return take(undefined);
     const moved = change.head.head;
     // Read at the commit and not at the branch, so what is kept is what that head holds though the branch moves meanwhile.
-    const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, committed, prefix, rootless, built, frame] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.buildCommitsOf(item, repo, baseCommit, moved, { count, ...stands }, place), basePrefix(repo, item.baseBranch), rootlessAt(repo, moved), this.builtOf(item, repo, baseCommit, moved, distance !== null, place), this.frameOf(item, moved, place)]);
+    const [commits, changes, inspected, { route, reviewed, roles, skeleton, workflow }, took, committed, prefix, rootless, built, frame, sinceMerge] = await Promise.all([branchCommits(repo, baseCommit, moved), this.changesOf(item, repo, baseCommit, moved), this.inspectedOf(item, moved, place), this.routeOf(item, moved, place), this.tookOf(item, baseCommit, moved, item.baseBranch !== null && distance !== null, place), this.buildCommitsOf(item, repo, baseCommit, moved, { count, ...stands }, place), basePrefix(repo, item.baseBranch), rootlessAt(repo, moved), this.builtOf(item, repo, baseCommit, moved, distance !== null, place), this.frameOf(item, moved, place), sinceMergeAt(moved)]);
     // The counts are kept here, with what was read at their head, and not before the reading: a client told of another change while git answered is sent the counts and the reading of one head.
-    if (!take({ head: moved, commits, changes, ...inspected, route, reviewed, rootless, roles, skeleton, workflow, took, ...committed, built, ...frame, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
+    if (!take({ head: moved, commits, changes, ...inspected, route, reviewed, rootless, roles, skeleton, workflow, took, ...committed, built, ...frame, sinceMerge, prefix, directory: place !== null && placeStood(place, item) ? placePath(place) : null })) return false;
     // A commit can change the block of the plan the hold reads, and no write of the store tells of it.
     if (held !== undefined && held.head !== moved && restsOnWork(item)) this.readAgain(repository.id);
     if (inspected.inspection?.state === "cleared") this.noteCleared(item, repo, inspected.inspection.commit);

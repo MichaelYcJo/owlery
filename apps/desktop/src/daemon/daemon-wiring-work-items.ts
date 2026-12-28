@@ -12,6 +12,7 @@ import { SettleSubject } from "./daemon-settle";
 import { CarryPlaces } from "./carry-place";
 import { CarrySubject } from "./daemon-carry";
 import { LateReversalsSubject } from "./late-reversals";
+import { SinceMergeSubject } from "./since-merge";
 import { SharedGitHubSubject } from "./daemon-shared-github";
 import { DraftsSubject } from "./daemon-drafts";
 import { PublishDraftSubject } from "./daemon-publish-draft";
@@ -35,6 +36,7 @@ import { dropCopies, keptTexts, setCopiesAside } from "./taken-back-copies";
 export function wireWorkItems(root: Wiring): void {
   const { options, parts } = root;
   parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead, placeOf: (held) => parts.record.placeOf(held) });
+  parts.sinceMerge = new SinceMergeSubject(options.now ?? Date.now);
   parts.workItems = new WorkItemsSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
@@ -62,6 +64,7 @@ export function wireWorkItems(root: Wiring): void {
     word: parts.word,
     route: parts.route,
     lateReversals: parts.lateReversals,
+    sinceMerge: parts.sinceMerge,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     checkIdle: () => parts.clientsSubject.checkIdle(),
@@ -199,6 +202,7 @@ export function wireWorkItems(root: Wiring): void {
     heldTold: parts.heldTold,
     branchFollow: parts.branchFollow,
     lateReversals: parts.lateReversals,
+    sinceMerge: parts.sinceMerge,
     startRequest: (request) => parts.chainStart.startRequest(request),
     readAgain: (repositoryId) => parts.prerequisites.readAgain(repositoryId),
     send: (socket, message) => parts.clientsSubject.send(socket, message),
