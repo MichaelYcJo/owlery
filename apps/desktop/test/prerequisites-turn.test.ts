@@ -37,7 +37,7 @@ afterEach(async () => {
 });
 
 /** The issues of the cases' work items, by id: the first is waited for, and the plans of the others name it. */
-const ISSUES = new Map([[1, 7], [2, 8], [3, 9], [11, 7], [12, 8]]);
+const ISSUES = new Map([[1, 7], [2, 8], [3, 9], [4, 10], [11, 7], [12, 8]]);
 
 const WAITS = "The build waits for the work it is built after: #7 (Issue 7) ";
 const OPEN = `${WAITS}has not merged into \`main\`.`;
@@ -140,6 +140,28 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     // With the third archived, the second alone waits for the first.
     set(3, { archivedAt: 6 });
     expect([...subject.waitedFor()]).toEqual([1]);
+  });
+
+  it("says each build that waits, which keeps the daemon, and none whose chain runs, which a person stopped or which was archived, and a read of all of them is over once each build whose wait ended has started (#2049, S8, S13)", async () => {
+    const { repo, item, set, chains, started, subject, settled } = holding(2, 3, 4);
+    await settled();
+    expect(subject.waits()).toEqual([{ is: "build", workItemId: 2 }, { is: "build", workItemId: 3 }, { is: "build", workItemId: 4 }]);
+    const [merge, waited] = [git(repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "feat: the first work").trim(), item(4).chain];
+    set(1, { pullRequest: { ...item(1).pullRequest, state: "merged", mergeCommit: merge } as PullRequest });
+    set(3, { chain: { ...rested(OPEN), state: "stopped" } });
+    set(4, { archivedAt: 5 });
+    await settled();
+    expect(subject.waits()).toEqual([{ is: "build", workItemId: 2 }]);
+    chains.set(2, Promise.resolve());
+    expect(subject.waits()).toEqual([]);
+    chains.delete(2);
+    set(4, { archivedAt: null, chain: waited });
+    await settled();
+    // The base takes the merge with no write of the store, so only the read asked for finds it.
+    git(repo, "update-ref", "refs/heads/main", merge);
+    expect(started).toEqual([]);
+    await subject.readAll();
+    expect(started).toEqual([2, 4]);
   });
 
   it("marks the issue it waits for as the person's where that one stands on a ring of plans through a work item the block does not name, also for a work item whose records name no issue (#2017, H1)", async () => {

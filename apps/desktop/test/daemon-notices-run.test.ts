@@ -22,10 +22,10 @@ import type { PullRequest } from "../src/shared/protocol-github";
 import { withCloses } from "./batch-closes";
 import { inspectionWith, roles, roundRecord } from "./chain-roles";
 import { alive } from "./built-app";
-import { client, PULL_REQUEST_URL, stageWorld, standing, type StandingWorld, TOKEN } from "./chain-run";
+import { client, PULL_REQUEST_URL, stageWorld, standing, TOKEN } from "./chain-run";
 import { type Cleanups, commitAll, DIRECTORY, head, NAME, TODAY, write } from "./chain-work-item";
 import { answersEach, noticeStandIn } from "./notice-stand-in";
-import { writeStore } from "./repositories";
+import { type Check, viewWith, withPullRequest } from "./open-pull-request-world";
 import { leastSpan } from "./timer-bounds";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
@@ -34,19 +34,6 @@ const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
-
-/** Has the store of a world hold an open pull request, whose checks run, for each of its first `count` work items. */
-function withPullRequest(built: StandingWorld, count = 1): StandingWorld {
-  writeStore(built.runDir, built.made.repo, built.workItems);
-  const file = join(built.runDir, "repositories.json");
-  const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { worktree: string; pullRequest: PullRequest | null }[] }[] };
-  for (const item of stored.repositories[0]!.workItems.slice(0, count)) {
-    const at = head(item.worktree);
-    item.pullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "pending", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
-  }
-  writeFileSync(file, JSON.stringify(stored));
-  return built;
-}
 
 /** The work item `Cleared work` as built, with its open pull request. */
 const openWork = world(async () => withPullRequest(await stageWorld("built")));
@@ -78,7 +65,6 @@ const backWork = world(async () => {
   return withPullRequest(built);
 });
 
-type Check = readonly [name: string, conclusion: "SUCCESS" | "FAILURE" | null];
 type Window = Awaited<ReturnType<typeof client>>;
 /** The gathering of the daemons here, short enough that a case waits for what it hands on. */
 const GATHER = 100;
@@ -103,7 +89,7 @@ async function stood(from: typeof openWork, options: Partial<DaemonOptions> = {}
   const answer = (list: readonly Check[], held = false): void =>
     s.gh.answer("view", {
       ...(held ? { held } : {}),
-      out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: list.map(([name, conclusion]) => ({ __typename: "CheckRun", name, status: conclusion === null ? "IN_PROGRESS" : "COMPLETED", conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "check" })) }),
+      out: viewWith(at, list),
     });
   /** The state of each work item's checks, as the store holds it after the watch's last read. */
   const stored = (): (PullRequest["checks"] | undefined)[] => (JSON.parse(readFileSync(join(s.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.map(({ pullRequest }) => pullRequest?.checks);
