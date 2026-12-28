@@ -15,6 +15,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { answerTo } from "./daemon-archive-cases";
 import { type Client, NONE_RUNNING, cleanups, client, daemon, itemOf, listsRead, silent, storedWorkItemsWorld, watchedGit, withDirectory } from "./daemon-run";
 import { commitFile, git } from "./repositories";
+import { until } from "./waits";
 import { world } from "./worlds";
 
 const storeFile = (runDir: string): string => join(runDir, "repositories.json");
@@ -62,12 +63,12 @@ describe("the commits past the merge in the lists", () => {
     expect(await readNow((await started(copy)).c)).toMatchObject({ sinceMerge: { commits: 2 } });
   });
 
-  it("leave out the commits of the records alone, also once the branch holds the records' directory no more (S10)", async () => {
+  it("leave out the commits of the records alone, also once the branch holds the records' directory no more, and in a daemon that starts then (S10)", async () => {
     const copy = await made.copy(cleanups);
     const directory = withDirectory(copy);
     git(copy.worktree, "add", directory);
     git(copy.worktree, "commit", "--quiet", "-m", "chore: record the person's reversal");
-    const { c } = await started(copy);
+    const { d, c } = await started(copy);
     expect(await readNow(c)).not.toHaveProperty("sinceMerge");
     commitFile(copy.worktree, "two.txt");
     expect(await readNow(c)).toMatchObject({ sinceMerge: { commits: 1 } });
@@ -77,6 +78,8 @@ describe("the commits past the merge in the lists", () => {
     expect(await readNow(c)).toMatchObject({ sinceMerge: { commits: 1 } });
     // The next pass reads the head that stayed, whose facts hold no directory now.
     expect(await readNow(c)).toMatchObject({ sinceMerge: { commits: 1 } });
+    await d.close();
+    expect(await readNow((await started(copy)).c)).toMatchObject({ sinceMerge: { commits: 1 } });
   });
 
   it("are read once the store holds the merge, though the head stayed, and then cost no process of git until something moves", async () => {
@@ -86,8 +89,11 @@ describe("the commits past the merge in the lists", () => {
     const merged = store.repositories[0]!.workItems[0]!.pullRequest!;
     store.repositories[0]!.workItems[0]!.pullRequest = { ...merged, state: "closed" };
     writeFileSync(storeFile(copy.runDir), JSON.stringify(store));
-    const { d, c } = await started(copy);
     const watched = watchedGit(copy.base);
+    const { d, c } = await started(copy);
+    // The daemon looks once, in its own time, for the pull request of a work item that stores a closed one, and this is the last git of that look. A pass that ends after it leaves none under way of those the start began.
+    await until(() => (watched.noted().some((line) => line.includes("%(upstream:remoteref)")) ? true : undefined), "the last git of the look for a pull request");
+    await readNow(c);
     /** Work item 1 once a pass read, and the names of the git commands that pass ran, in order of the alphabet. */
     const passed = async (): Promise<[WorkItem["sinceMerge"], string[]]> => {
       const from = watched.noted().length;

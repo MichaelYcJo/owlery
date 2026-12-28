@@ -4,7 +4,8 @@
 // (`sinceMerge`), and when that is read (`SinceMergeSubject`). The commits
 // are the ones `commit-reads.ts#commitsOutside` gives, which also counts a
 // build's (`branch-since-base.ts#buildCommits`): no merge, and none that
-// changes the work item's records alone.
+// changes the work item's records alone. Where the work item's directory is not
+// known at the head, the records are those of every work item (`sinceMerge`).
 //
 // The read of a work item's branch (`daemon-reads.ts#ReadsSubject.readBranch`)
 // asks for it, and keeps it with the other facts of the head, so the lists
@@ -15,23 +16,23 @@ import type { PullRequest } from "../shared/protocol-github";
 import type { BaseStands } from "./branch-since-base";
 import { commitsNamed, commitsOutside, holdsCommit } from "./commit-reads";
 import type { Held } from "./repositories";
+import { THREADS } from "./record-at-commit";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** How long, in milliseconds, a count the clone could not give is not asked for again while nothing it is read by moved: only a fetch that brings the merged head can change it. */
 export const UNKNOWN_REST_MS = 60_000;
 
-/** The head of a work item's branch the count is read at, as the read of the branch gave it: the commit the work item starts from, the head, the base's commit and how far the head stands from it, and the directory of the work item's records from the repository's top, or null where none is known. */
+/** The head of a work item's branch the count is read at, as the read of the branch gave it: the commit the work item starts from, the head, the base's commit and how far the head stands from it, and the directory of the work item's records from the repository's top, or null where none is known there. */
 export interface SinceMergeAt extends BaseStands {
   baseCommit: string;
   head: string;
   directory: string | null;
 }
 
-/** What the count was read by and when, the records' directory and the pull request's head it was read against, and the count, null where the clone could not give it. */
+/** What the count was read by and when, the pull request's head it was read against, and the count, null where the clone could not give it. */
 export interface SinceMergeReading {
   by: string;
   at: number;
-  directory: string | null;
   merged: string;
   commits: number | null;
 }
@@ -52,6 +53,13 @@ type Merged = Pick<PullRequest, "head" | "pushed" | "mergeCommit" | "base">;
  * clone does not hold the merged head and such commits are left, which that
  * head may hold.
  *
+ * With no directory, a commit that changes nothing outside the folder of all
+ * the work items' records is left out. The branch loses the directory once it
+ * took a base in that a settle took it off, and the work item's routing can
+ * name an earlier name of the branch, while the commits of its records stay
+ * on the branch. So the count is read by what stands at the head and by no
+ * directory an earlier read knew, and a daemon that starts reads the same one.
+ *
  * No git is asked where the head is the merged one or the base holds it, and
  * otherwise three processes are, and one more where the commit last pushed is
  * another than the merged head and the clone holds both. It throws git's
@@ -67,7 +75,7 @@ export async function sinceMerge(repo: string, { baseCommit, head, base, distanc
   const [ofHead, pushed, mergeCommit] = [merged.head, merged.pushed, merged.mergeCommit ?? ""].map((commit) => named.get(commit) ?? null) as [string | null, string | null, string | null];
   const late = ofHead !== null && pushed !== null && pushed !== ofHead && (await holdsCommit(repo, pushed, ofHead));
   const outside = [ofHead, late ? null : pushed, mergeCommit, base, ...bases.split("\n")].filter((commit) => commit !== null && commit !== "") as string[];
-  const { length } = await commitsOutside(repo, baseCommit, head, outside, directory);
+  const { length } = await commitsOutside(repo, baseCommit, head, outside, directory ?? THREADS);
   return length > 0 && ofHead === null ? null : length;
 }
 
@@ -81,8 +89,7 @@ export class SinceMergeSubject {
    * The count at a head of the work item's branch, or null where its stored
    * pull request does not read merged. `kept` is the reading the daemon holds
    * of it, which stays with no git asked where nothing it was read by moved:
-   * the head, the pull request, the base and the records' directory, which
-   * stays the one `kept` was read by where `at` names none. One the
+   * the head, the pull request, the base and the records' directory. One the
    * clone could not give is asked for again after `UNKNOWN_REST_MS`. Where
    * git fails, `kept` stays and the log says why.
    */
@@ -90,15 +97,13 @@ export class SinceMergeSubject {
     const { pullRequest } = item;
     if (pullRequest?.state !== "merged") return null;
     const { head, pushed, mergeCommit, base } = pullRequest;
-    // A directory that is found no more, as once a settle took it off the base and the branch took the base in, leaves the commits it held what they were.
-    const directory = at.directory ?? kept?.directory ?? null;
-    const by = JSON.stringify([at.head, at.base, directory, head, pushed, mergeCommit, base]);
+    const by = JSON.stringify([at.head, at.base, at.directory, head, pushed, mergeCommit, base]);
     const now = this.now();
     if (kept?.by === by && (kept.commits !== null || now - kept.at < UNKNOWN_REST_MS)) return kept;
     try {
-      const commits = await sinceMerge(repository.folder, { ...at, directory }, pullRequest);
+      const commits = await sinceMerge(repository.folder, at, pullRequest);
       this.failed.delete(item.id);
-      return { by, at: now, directory, merged: head, commits };
+      return { by, at: now, merged: head, commits };
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
       if (this.failed.get(item.id) !== said) console.error(`the commits since the merge of work item ${String(item.id)} were not read: ${said}`);

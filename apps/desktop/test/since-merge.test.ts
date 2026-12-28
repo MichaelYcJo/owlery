@@ -84,13 +84,17 @@ describe("how far a merged work item's branch goes past what merged", () => {
     expect(await count()).toBe(2);
   });
 
-  it("leaves out a commit of the records alone, and counts it where no directory of the work item is known (S10)", async () => {
+  it("leaves out a commit of the records alone, also where the head tells no directory of the work item, and then one of another work item's records too, while a commit that changes a file beside the records counts (S10)", async () => {
     const { worktree, merges, count, fetch } = await stood();
     merges("squash");
     fetch();
     committed(worktree, "chore: record the person's reversal", { [`${DIRECTORY}/decisions.md`]: "reversed\n" });
     expect(await count()).toBe(0);
-    expect(await count("origin/main", null)).toBe(1);
+    expect(await count("origin/main", null)).toBe(0);
+    committed(worktree, "docs: another work item's records", { "agentory/threads/2-other/routing.md": "routing\n" });
+    expect([await count(), await count("origin/main", null)]).toEqual([1, 0]);
+    committed(worktree, "chore: code and records", { [`${DIRECTORY}/decisions.md`]: "again\n", "src/two.ts": "two\n" });
+    expect([await count(), await count("origin/main", null)]).toEqual([2, 1]);
   });
 
   it("leaves out the merge that took the base and the squash back, and the base's own commits, also where the stored base is a local branch that stayed behind, is gone or was never stored, while the branch's own commits count (S11)", async () => {
@@ -241,8 +245,9 @@ describe("the daemon's reading of it", () => {
     const first = await read.read(held, ask, null);
     expect(read.of(item, first)).toEqual({ commits: 1 });
     expect(await traced(async () => expect(await read.read(held, ask, first)).toBe(first))).toEqual([]);
-    // A directory found no more is still the records' own; another one is read by.
-    expect(await read.read(held, { ...ask, directory: null }, first)).toBe(first);
+    // A head that tells no directory is read as a daemon that starts reads it, and another directory is read by.
+    const none = await read.read(held, { ...ask, directory: null }, first);
+    expect([none === first, none]).toEqual([false, await read.read(held, { ...ask, directory: null }, null)]);
     expect(read.of(item, await read.read(held, { ...ask, directory: "src" }, first))).toBeNull();
     expect(await read.read(held, { ...ask, base: baseCommit }, first)).not.toBe(first);
     code(worktree, "three");
