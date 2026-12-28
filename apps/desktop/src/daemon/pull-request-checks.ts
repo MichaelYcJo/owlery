@@ -46,8 +46,7 @@ const startOf = (entry: Record<string, unknown>): Pick<PullRequestCheck, "starte
  * `detailsUrl`; it is pending until its `status` is `COMPLETED`, then passed
  * for the conclusion `SUCCESS`, neutral for `NEUTRAL`, a run that ran and gave
  * no verdict, skipped for `SKIPPED`, a job GitHub left out and that ran
- * nothing, and failed for every other, `ACTION_REQUIRED` among them, which
- * `approval` marks. A `StatusContext` is named by its `context` and links to its
+ * nothing, and failed for every other. A `StatusContext` is named by its `context` and links to its
  * `targetUrl`; it is pending for the state `PENDING` or `EXPECTED`, passed
  * for `SUCCESS`, and failed for every other, except that the status
  * `INSPECTION_CHECK` in the state `SUCCESS` whose `description` is one of
@@ -62,7 +61,7 @@ const startOf = (entry: Record<string, unknown>): Pick<PullRequestCheck, "starte
  */
 function checkOf(entry: unknown, place: number): PullRequestCheck {
   if (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" && typeof entry.status === "string") {
-    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : (CONCLUDED[String(entry.conclusion)] ?? "failed"), link: textOr(entry.detailsUrl), ...startOf(entry), ...(entry.status === "COMPLETED" && entry.conclusion === "ACTION_REQUIRED" ? { approval: textOr(entry.workflowName) ?? "" } : {}) };
+    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : (CONCLUDED[String(entry.conclusion)] ?? "failed"), link: textOr(entry.detailsUrl), ...startOf(entry) };
   }
   if (isRecord(entry) && entry.__typename === "StatusContext" && typeof entry.context === "string" && typeof entry.state === "string") {
     const passed = entry.context === INSPECTION_CHECK && NEUTRAL_TITLES.has(String(entry.description)) ? "neutral" : "passed";

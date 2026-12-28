@@ -19,8 +19,14 @@ const PASSING: ReadonlySet<unknown> = new Set(["success", "neutral", "skipped"])
 /** Whether every run read has ended and passed, or the first that holds the merge, with why: it `running`, it ended without passing (`failed`), one GitHub starts only once a person approved it among those, marked `approval`, or the answer `unread`. */
 export type HeadRuns = { ended: true; why: null } | { ended: false; why: string; reason: "running" | "failed" | "unread"; approval?: true };
 
-/** Why a merge waits where GitHub waits for a person's approval of what `named` names, as "The workflow check", and what ends that. */
-export const approvalSays = (named: string): string => `${named} has not judged the pull request's head, since GitHub waits for an approval of it, so Owlery does not merge the pull request until it has passed there. Give that approval on GitHub, and Owlery judges the merge again.`;
+/** What the sentence of a workflow that waits for an approval holds, by which it is told from another hold on a check (`merge-holds.ts#Approvals`). */
+const APPROVAL_SAYS = "since GitHub waits for an approval of it";
+
+/** Whether a hold says that a workflow waits for an approval. */
+export const saysApproval = (held: string): boolean => held.includes(APPROVAL_SAYS);
+
+/** Why a merge waits where GitHub waits for a person's approval of the workflow named, and what ends that. */
+export const approvalSays = (workflow: string): string => `The workflow ${workflow} has not judged the pull request's head, ${APPROVAL_SAYS}, so Owlery does not merge the pull request until it has passed there. Give that approval on GitHub, and Owlery judges the merge again.`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -74,7 +80,7 @@ export function headRunsOf(answer: unknown): HeadRuns {
     if (kept === undefined || run.at > kept.at || (run.at === kept.at && run.id > kept.id)) newest.set(run.key, run);
   }
   const approved = [...newest.values()].find(({ status, conclusion }) => status === "action_required" || conclusion === "action_required");
-  if (approved !== undefined) return { ended: false, reason: "failed", approval: true, why: approvalSays(`The workflow ${approved.name}`) };
+  if (approved !== undefined) return { ended: false, reason: "failed", approval: true, why: approvalSays(approved.name) };
   for (const run of newest.values()) {
     if (run.status !== "completed") return { ended: false, reason: "running", why: `The workflow ${run.name} is ${run.status} on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.` };
     if (!PASSING.has(run.conclusion)) return { ended: false, reason: "failed", why: `The workflow ${run.name} concluded ${run.conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it until that workflow passes there.` };

@@ -726,9 +726,10 @@ export class PullRequestSubject {
     // What a hold of the merge leaves to store, a read of GitHub or of git that failed among them, with the holds `ended` before that.
     const heldBy = async ({ why, readFailed, unlisted, running, ...hold }: { why: string | null; readFailed?: true; unlisted?: string; running?: true } & Omit<Parameters<typeof withHold>[1], "why">, ended: Parameters<typeof failedAs>[2] = past): Promise<MergeRead> => {
       if (why === null) return judgedAs(read);
-      const approval = running === true || unlisted !== undefined ? await this.approvals.waits(item.id, ghRead, viewed.head, unlisted === undefined ? asksAt(viewed.head, viewed) : null) : null;
+      const before = stored?.url === read.url && stored.personHold === "check" && stored.head === viewed.head ? (stored.held ?? null) : null;
+      const approval = running === true || unlisted !== undefined ? await this.approvals.waits(item.id, ghRead, viewed.head, unlisted === undefined ? asksAt(viewed.head, viewed) : null, before) : null;
       if (approval !== null) return judgedAs(withHold(read, { why: approval, personHold: "check", heldForPerson: true }));
-      const stood = stored?.url === read.url && stored.personHold === "check" && stored.head === viewed.head && stored.held?.startsWith(why) === true;
+      const stood = before?.startsWith(why) === true;
       const waits = unlisted === undefined ? false : await this.unlisted.waits(item.id, { head: viewed.head, check: unlisted, stood, now: Date.now(), restMs: this.options.prRestPollMs ?? PR_REST_POLL_MS, unended: () => runUnended(ghRead, viewed.head) });
       if (readFailed === true || waits === null) return failedAs(read, { why, ...hold }, ended);
       return judgedAs(withHold(read, { why, ...hold, ...(waits ? { personHold: "check" as const } : {}) }));

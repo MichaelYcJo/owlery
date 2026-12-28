@@ -124,16 +124,19 @@ describe("a check the merge needs that will not judge (H1's check)", () => {
   it.each([
     ["still runs, which a workflow that waits for an approval may never end", (gh) => gh.set("running-1")],
     ["is not listed, at the first read that finds it so", (gh) => gh.set("checks-1", JSON.stringify([checkRun("lint", "SUCCESS")]))],
-  ] as [string, (gh: World["gh"]) => void][])("is the person's where the check inspection %s, and GitHub waits for an approval of its workflow, until that is given", async (_, sets) => {
+  ] as [string, (gh: World["gh"]) => void][])("is the person's where the check inspection %s, and GitHub waits for an approval of its workflow, through a read of the runs that says nothing (S9), until that is given", async (_, sets) => {
     const w = await watching((gh) => (sets(gh), gh.set("runs", runsOf("completed", "action_required")), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, WHOLE);
     await firstRead(w);
-    expect(line(w)).toEqual({ held: approvalSays("The workflow inspection"), personHold: "check", heldForPerson: true, why: "merge" });
+    const asks = { held: approvalSays("inspection"), personHold: "check", heldForPerson: true, why: "merge" };
+    expect(line(w)).toEqual(asks);
+    w.gh.set("runs", "no JSON");
+    expect(await readAgain(w, 1)).toEqual(asks);
     // Once approved, the workflow runs, which ends by itself.
     w.gh.set("runs", runsOf("in_progress", null));
-    expect(await readAgain(w, 1)).toMatchObject({ personHold: undefined });
+    expect(await readAgain(w, 2)).toMatchObject({ personHold: undefined });
     expect(merges(w)).toEqual([]);
     for (const flag of ["runs", "running-1", "checks-1"]) w.gh.unset(flag);
-    w.c.send({ type: "readLists", requestId: 2 });
+    w.c.send({ type: "readLists", requestId: 3 });
     await merged(w);
   });
 

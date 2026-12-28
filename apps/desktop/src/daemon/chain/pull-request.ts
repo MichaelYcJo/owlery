@@ -7,7 +7,7 @@ import { INSPECTION_CHECK, type PersonHold, type PullRequest, type RecordHold } 
 import { matchesBranch, mergesInto } from "../../shared/protocol-route";
 import { testRunnerHeldSays } from "../../shared/test-runner-says";
 import type { BaseTip } from "../base-tip";
-import { type HeadRuns, approvalSays } from "../head-runs";
+import type { HeadRuns } from "../head-runs";
 import type { MergeMethodRead } from "../merge-method";
 import type { MergeReviews } from "../merge-reviews";
 import type { MergeHold } from "../release-hold";
@@ -176,8 +176,7 @@ export const UNNAMED_BASE_SAYS = "Owlery cannot tell how GitHub names the base t
  * more than one open pull request, and otherwise Owlery's next try ends it. A
  * check that failed is marked and names nothing, since the line says that check
  * itself. One that ended without judging names `check`, and so do two bases that
- * name different checks, a workflow that failed, and a workflow or a check GitHub
- * waits for an approval of, which comes before what the other checks say. A check GitHub does not list
+ * name different checks, and a workflow that failed. A check GitHub does not list
  * is marked, since a repository that runs no
  * such check never lists it, though GitHub lists the check of a new push a
  * moment after it and the read between them is marked too, and `unlisted` names
@@ -247,9 +246,6 @@ export function mergeOwed(given: {
   let missing: { why: string; check: string } | null = null;
   const runs = (why: string): MergeOwed => ({ ...held(why, "itself"), running: true });
   const unlisted = (why: string, check: string): MergeOwed => ({ ...held(why, "person"), unlisted: check });
-  // Before what the checks say, since a check that waits for an approval fails or holds each of them.
-  const asked = pullRequest.list.find(({ approval }) => approval !== undefined);
-  if (asked !== undefined) return held(approvalSays(asked.approval === "" ? `The check ${asked.name}` : `The workflow ${asked.approval ?? ""}`), "check");
   if (given.testRunner.is === "unreadable") return given.testRunner.differ === true ? held(given.testRunner.says, "check") : unread(given.testRunner.says, "person");
   if (given.testRunner.is === "named") {
     const { name } = given.testRunner;

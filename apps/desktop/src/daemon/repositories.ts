@@ -316,7 +316,7 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
   head: true,
   pushed: true,
   checks: true,
-  list: { name: true, state: true, link: true, startedAt: true, approval: true },
+  list: { name: true, state: true, link: true, startedAt: true },
   listCount: true,
   readAt: true,
   failure: true,

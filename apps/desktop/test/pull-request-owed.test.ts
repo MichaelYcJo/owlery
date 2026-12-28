@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { OPEN_PULL_REQUEST, type MergeReads, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
 import { heavyUnreadSays, recordRefusedSays, severalSays } from "../src/daemon/chain/says";
 import type { MergeReviews } from "../src/daemon/merge-reviews";
+import { checksOf } from "../src/daemon/pull-request-checks";
 import type { BaseTestRunner } from "../src/daemon/test-runner";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { PersonHold, PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
@@ -218,12 +219,9 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ pushed: "", several: true, inspection: null }))).not.toHaveProperty("personHold");
   });
 
-  it("waits for the person where a check waits for an approval, naming its workflow, or itself where it is of none, before what the other checks and the named one say (#2016, H1's check)", () => {
-    const says = (named: string) => `${named} has not judged the pull request's head, since GitHub waits for an approval of it, so Owlery does not merge the pull request until it has passed there. Give that approval on GitHub, and Owlery judges the merge again.`;
-    const asked = (approval: string): PullRequestCheck => ({ name: "build", state: "failed", link: null, approval });
-    const suite: BaseTestRunner = { is: "named", name: "suite" };
-    for (const checks of ["failed", "pending"] as const) for (const testRunner of [{ is: "local" } as const, suite]) expect(mergeOwed(given({ testRunner }, { checks, list: [{ name: "lint", state: "failed", link: null }, asked("check")], testRunner: { name: "suite", state: "failed" } }))).toEqual({ owed: false, why: says("The workflow check"), ...waits("check") });
-    expect(mergeOwed(given({}, { checks: "failed", list: [asked("")] }))).toMatchObject({ why: says("The check build"), personHold: "check" });
+  it("says of a check that asks for an act on GitHub, such as a sign-off, that it failed, and names no approval, since GitHub does not say what it asks (#2016, H1's check)", () => {
+    const { checks, list } = checksOf([{ __typename: "CheckRun", name: "DCO", status: "COMPLETED", conclusion: "ACTION_REQUIRED", detailsUrl: "https://github.com/owner/project/runs/1", workflowName: "" }], new Map());
+    expect(mergeOwed(given({}, { checks, list }))).toEqual({ owed: false, why: "The check DCO failed on the pull request's head, so Owlery does not merge it until that check passes.", ...PERSONS });
   });
 
   it("owes none while a check runs, where a check failed, where GitHub lists no check, where none of the checks it lists is inspection, and where the check inspection concluded other than SUCCESS, and says why", () => {

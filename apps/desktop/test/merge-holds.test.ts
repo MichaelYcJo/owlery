@@ -13,6 +13,7 @@ import type { GhRead } from "../src/daemon/check-output";
 import { approvalSays } from "../src/daemon/head-runs";
 import { Approvals, type HereReads, UnlistedChecks, type UnlistedRead, endedHere, severalOpen, standsStill } from "../src/daemon/merge-holds";
 import type { WhatRuns } from "../src/daemon/word-tries";
+import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PersonHold } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
@@ -36,19 +37,19 @@ describe("whether the branch has more than one open pull request (#2016, H1's se
 
 describe("whether a workflow of the head waits for an approval (#2016, H1's check)", () => {
   const runs = (status: string, conclusion: string | null): string => JSON.stringify({ total_count: 1, workflow_runs: [{ id: 1, workflow_id: 1, name: "check", event: "pull_request", status, conclusion, created_at: "2026-12-27T10:00:00Z" }] });
-  /** What each of a run of reads of one work item gave, with the answer of the runs and the checks as they stood at each, and how often GitHub was asked. */
-  const run = async (...reads: [string | Error, string | null][]) => {
+  /** What each of a run of reads of one work item gave, with the answer of the runs, the checks as they stood and the stored hold on a check at each, and how often GitHub was asked. */
+  const run = async (...reads: [string | Error, string | null, string?][]) => {
     const approvals = new Approvals();
     const gave: (string | null)[] = [];
     let asked = 0;
-    for (const [answer, at] of reads) {
+    for (const [answer, at, stood = null] of reads) {
       const read: GhRead = () => ((asked += 1), answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer));
-      gave.push(await approvals.waits(1, read, HEAD, at));
+      gave.push(await approvals.waits(1, read, HEAD, at, stood));
     }
     return { gave, asked };
   };
   const [WAITS, RUNS] = [runs("completed", "action_required"), runs("in_progress", null)];
-  const SAYS = approvalSays("The workflow check");
+  const SAYS = approvalSays("check");
 
   it("is read at each read while one does, and again only once the checks changed where none did", async () => {
     expect(await run([WAITS, "a"], [WAITS, "a"], [RUNS, "a"], [WAITS, "a"], [WAITS, "b"])).toEqual({ gave: [SAYS, SAYS, null, null, SAYS], asked: 4 });
@@ -60,9 +61,19 @@ describe("whether a workflow of the head waits for an approval (#2016, H1's chec
     expect(await run([new Error("HTTP 502"), "a"], ["no JSON", "a"], [WAITS, "a"])).toEqual({ gave: [null, null, SAYS], asked: 3 });
   });
 
+  it("stands through a read that did not say, as it was stored before it or with the words of another that failed, and ends at the first that says none does, and no such read makes one of another hold on a check", async () => {
+    const failed: [string | Error, string | null][] = [[new Error("HTTP 502"), "a"], ["no JSON", null]];
+    for (const stood of [SAYS, `${SAYS}${LAST_READ_FAILED}gh failed.`]) for (const read of failed) expect((await run([...read, stood], [RUNS, "a", stood])).gave).toEqual([SAYS, null]);
+    for (const read of failed) expect((await run([...read, "The workflow check is in_progress on the pull request's head."])).gave).toEqual([null]);
+  });
+
+  it("is read again at the checks that had none, once one was found at others", async () => {
+    expect(await run([RUNS, "a"], [WAITS, "b"], [WAITS, "a"])).toEqual({ gave: [null, SAYS, SAYS], asked: 3 });
+  });
+
   it("is read again of a work item that was dropped", async () => {
     const approvals = new Approvals();
-    const read = (answer: string) => approvals.waits(1, () => Promise.resolve(answer), HEAD, "a");
+    const read = (answer: string) => approvals.waits(1, () => Promise.resolve(answer), HEAD, "a", null);
     await read(RUNS);
     approvals.drop(1);
     expect(await read(WAITS)).toBe(SAYS);

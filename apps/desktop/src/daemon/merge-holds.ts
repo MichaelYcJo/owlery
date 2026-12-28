@@ -11,6 +11,7 @@
 // waited for an approval, are kept in memory alone.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { heldBefore } from "../shared/merge-left";
 import type { Chain, Inspection } from "../shared/protocol-chain";
 import type { PersonHold, PullRequest } from "../shared/protocol-github";
 import { type HeadRecord, headRecord } from "./branch-record";
@@ -20,7 +21,7 @@ import { type UnreadCounts, recordHoldOf } from "./chain/says";
 import { commitNamed } from "./commit-reads";
 import type { GhRead } from "./check-output";
 import { pushTarget } from "./github";
-import { readHeadRuns } from "./head-runs";
+import { readHeadRuns, saysApproval } from "./head-runs";
 import type { RecordPlace } from "./record-source";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
@@ -102,12 +103,23 @@ export function hereReads({ repository, item }: { repository: Pick<Held["reposit
 export class Approvals {
   private readonly none = new Map<number, string>();
 
-  /** The sentence of a run of `head` that waits for an approval, or null where none does or the read did not say. `at` names the checks as they stand (`merge-end.ts#asksAt`), or is null where each read asks. */
-  async waits(workItemId: number, read: GhRead, head: string, at: string | null): Promise<string | null> {
+  /**
+   * The sentence of a run of `head` that waits for an approval, or null where
+   * none does. A read that did not say ends no such wait: it gives the hold on
+   * a check that the store keeps at this head (`stood`, or null) where that is
+   * one, and null otherwise. `at` names the checks as they stand
+   * (`merge-end.ts#asksAt`), or is null where each read asks.
+   */
+  async waits(workItemId: number, read: GhRead, head: string, at: string | null, stood: string | null): Promise<string | null> {
     if (at !== null && this.none.get(workItemId) === at) return null;
     const runs = await readHeadRuns(read, head);
-    if (!runs.ended && runs.approval === true) return runs.why;
-    if (at !== null && (runs.ended || runs.reason !== "unread")) this.none.set(workItemId, at);
+    if (!runs.ended && runs.reason === "unread") return stood !== null && saysApproval(stood) ? heldBefore(stood) : null;
+    if (!runs.ended && runs.approval === true) {
+      // The list can come back to the checks that had none.
+      this.none.delete(workItemId);
+      return runs.why;
+    }
+    if (at !== null) this.none.set(workItemId, at);
     return null;
   }
 
