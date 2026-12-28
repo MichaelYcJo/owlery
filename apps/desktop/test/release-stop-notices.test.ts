@@ -23,7 +23,7 @@ function over(lists: NoticeRelease[][], { inFront, told = new Map<number, string
 
 describe("a release that stopped for the person (S15)", () => {
   it.each(Object.entries(RELEASE_STOPS))("is told of at the stop %s with its words, by the release's number and its repository", (is, says) => {
-    expect(releaseStopNotifications(at(), at({ is, at: HEAD }), [PROJECT], undefined, new Map())).toEqual([{ release: 3, title: "Release 0.22.0 of project", body: says }]);
+    expect(releaseStopNotifications(at(), at({ is, at: HEAD }), [{ id: 9, name: "another" }, PROJECT], undefined, new Map())).toEqual([{ release: 3, title: "Release 0.22.0 of project", body: says }]);
   });
 
   it("is told of once at the same stop, at later reads and after the stop went and came back, and again at another kind or another place", () => {

@@ -256,7 +256,7 @@ describe("RepositoryStore", () => {
     }
   });
 
-  it("keeps the last hold found of a work item's merge, writes the store where it is another, and refuses one that is no text (#2016, S3)", () => {
+  it("keeps the last hold told of a work item's merge, writes the store where it is another, and refuses one that is no text (#2016, S3)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir);
     const { item } = store.addWorkItem(PLACE);
