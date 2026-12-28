@@ -5,8 +5,9 @@
 // apart, through the person's `gh` in a work item's worktree, with one `gh
 // api` of the runs of the commit. `headRunsOf` decides from the answer alone;
 // `readHeadRuns` makes the call, never throws, and stores nothing.
-// `readRunUnended` makes the same call for the turn of a base, whose holder
-// lists no check (#1903): whether a run of the head has still to end.
+// `runUnended` makes the same call to say whether a run of the head has still
+// to end, for a check GitHub does not list (`merge-holds.ts`), and
+// `readRunUnended` for the turn of a base, whose holder lists no check (#1903).
 import type { GhRead } from "./check-output";
 
 /** How many runs one page of the answer holds at most. */
@@ -15,8 +16,17 @@ const PAGE = 100;
 /** The states of a run that has ended and passed its workflow: it is `completed`, and concluded as one of these. */
 const PASSING: ReadonlySet<unknown> = new Set(["success", "neutral", "skipped"]);
 
-/** Whether every run read has ended and passed, or the first that holds the merge, with why: it `running`, it ended without passing (`failed`), or the answer `unread`. */
-export type HeadRuns = { ended: true; why: null } | { ended: false; why: string; reason: "running" | "failed" | "unread" };
+/** Whether every run read has ended and passed, or the first that holds the merge, with why: it `running`, it ended without passing (`failed`), one GitHub starts only once a person approved it among those, marked `approval`, or the answer `unread`. */
+export type HeadRuns = { ended: true; why: null } | { ended: false; why: string; reason: "running" | "failed" | "unread"; approval?: true };
+
+/** What the sentence of a workflow that waits for an approval holds, by which it is told from another hold on a check (`merge-holds.ts#Approvals`). */
+const APPROVAL_SAYS = "since GitHub waits for an approval of it";
+
+/** Whether a hold says that a workflow waits for an approval. */
+export const saysApproval = (held: string): boolean => held.includes(APPROVAL_SAYS);
+
+/** Why a merge waits where GitHub waits for a person's approval of the workflow named, and what ends that. */
+export const approvalSays = (workflow: string): string => `The workflow ${workflow} has not judged the pull request's head, ${APPROVAL_SAYS}, so Owlery does not merge the pull request until it has passed there. Give that approval on GitHub, and Owlery judges the merge again.`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -47,8 +57,12 @@ function runOf(entry: unknown): Run | null {
  * where two began together. A run has ended and passed where it is
  * `completed` and its conclusion is `success`, `neutral` or `skipped`. It
  * holds the merge where a run read has not, naming the workflow, its status
- * and its conclusion, where the answer lists fewer runs than its
- * `total_count` says stand, and where it is no list of runs.
+ * and its conclusion, and before any other the one whose status or conclusion
+ * is `action_required`, which GitHub starts only once a person approved it
+ * (H1 of #2016). A run that is `waiting` counts as one that runs, since GitHub
+ * gives that status to a wait for a timer too, which ends by itself. An answer
+ * holds the merge too where it lists fewer runs than its `total_count` says
+ * stand, and where it is no list of runs.
  */
 export function headRunsOf(answer: unknown): HeadRuns {
   const unread = (detail: string): HeadRuns => ({ ended: false, reason: "unread", why: `Owlery could not read the workflow runs of the pull request's head, so it does not merge it: ${detail}.` });
@@ -65,9 +79,11 @@ export function headRunsOf(answer: unknown): HeadRuns {
     const kept = newest.get(run.key);
     if (kept === undefined || run.at > kept.at || (run.at === kept.at && run.id > kept.id)) newest.set(run.key, run);
   }
+  const approved = [...newest.values()].find(({ status, conclusion }) => status === "action_required" || conclusion === "action_required");
+  if (approved !== undefined) return { ended: false, reason: "failed", approval: true, why: approvalSays(approved.name) };
   for (const run of newest.values()) {
     if (run.status !== "completed") return { ended: false, reason: "running", why: `The workflow ${run.name} is ${run.status} on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.` };
-    if (!PASSING.has(run.conclusion)) return { ended: false, reason: "failed", why: `The workflow ${run.name} concluded ${run.conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it.` };
+    if (!PASSING.has(run.conclusion)) return { ended: false, reason: "failed", why: `The workflow ${run.name} concluded ${run.conclusion ?? "with none"} on the pull request's head, so Owlery does not merge it until that workflow passes there.` };
   }
   return { ended: true, why: null };
 }
@@ -75,16 +91,20 @@ export function headRunsOf(answer: unknown): HeadRuns {
 /** What `gh api` prints of the runs of GitHub's Actions on `head`, the newest page of them. It throws where the call fails. */
 const runsText = (read: GhRead, head: string): Promise<string> => read("api", `repos/{owner}/{repo}/actions/runs?head_sha=${encodeURIComponent(head)}&per_page=${String(PAGE)}`, []);
 
-/** Whether a workflow run of `head` has not ended, whichever workflow and attempt it is of: a run listed with a status other than `completed`. A call that fails, and an answer that is no whole list of runs, count as such a run, since neither says that none stands. */
-export async function readRunUnended(read: GhRead, head: string): Promise<boolean> {
+/** Whether a workflow run of `head` has not ended, whichever workflow and attempt it is of: a run listed with a status other than `completed`. Null where the call fails and where the answer is no whole list of runs, since neither says. */
+export async function runUnended(read: GhRead, head: string): Promise<boolean | null> {
   try {
     const answer = JSON.parse(await runsText(read, head)) as unknown;
-    if (!isRecord(answer) || !Array.isArray(answer.workflow_runs) || typeof answer.total_count !== "number" || answer.total_count > answer.workflow_runs.length) return true;
-    return (answer.workflow_runs as unknown[]).some((run) => !isRecord(run) || run.status !== "completed");
+    if (!isRecord(answer) || !Array.isArray(answer.workflow_runs) || typeof answer.total_count !== "number" || answer.total_count > answer.workflow_runs.length) return null;
+    const runs = answer.workflow_runs as unknown[];
+    return runs.every(isRecord) ? runs.some(({ status }) => status !== "completed") : null;
   } catch {
-    return true;
+    return null;
   }
 }
+
+/** Whether a workflow run of `head` has not ended (`runUnended`), an answer that does not say counting as such a run. */
+export const readRunUnended = async (read: GhRead, head: string): Promise<boolean> => (await runUnended(read, head)) ?? true;
 
 /** Reads the runs of GitHub's Actions on `head` through the person's `gh`, and judges them (`headRunsOf`). A call that fails gives a hold with its sentence. */
 export async function readHeadRuns(read: GhRead, head: string): Promise<HeadRuns> {

@@ -225,18 +225,21 @@ export function lineStateOf(workItem: WorkItem, workItems: readonly WorkItem[], 
  * the build or marks the issue itself; and where its line is cleared, its pull
  * request is open, `merges`, the ids of the work items whose merge the person
  * and the routing gave Owlery, holds it, and nothing only the person ends
- * keeps Owlery from that merge (`PullRequest.heldForPerson`). One whose line
+ * keeps Owlery from that merge (`PullRequest.heldForPerson`). A hold that
+ * carries that mark leaves the build with the person whether or not the work
+ * item's own line waits on it too, as at a draft, so its line is read here as
+ * it stands without the hold (`PullRequest.personHold`). One whose line
  * is asleep or lapsed, finished with no merge, or cleared with a merge Owlery
- * does not make by itself, moves only by the person, and no line under "Needs
- * you" is its own.
+ * does not make by itself, moves only by the person.
  */
 export function withLineStates(workItems: readonly WorkItem[], sessions: readonly SessionInfo[], paneKinds: readonly PaneKindInfo[], merges: ReadonlySet<number> = new Set()): WorkItem[] {
   const lined = workItems.map((workItem) => ({ ...workItem, state: lineState(workItem, workItems, sessions, paneKinds) }));
   const goesOn = (id: number): boolean =>
     lined.some((workItem) => {
       if (workItem.id !== id) return false;
-      const { is } = workItem.state;
       const pullRequest = pullRequestOf(workItem);
+      const apart = pullRequest?.heldForPerson === true && pullRequest.personHold !== undefined ? { ...workItem, pullRequest: { ...pullRequest, personHold: undefined } } : null;
+      const { is } = apart === null ? workItem.state : lineState(apart, workItems, sessions, paneKinds);
       return is === "working" || is === "waiting" || chainOf(workItem)?.waits !== undefined || pullRequest?.state === "merged" || (is === "cleared" && merges.has(id) && pullRequest?.state === "open" && pullRequest.heldForPerson !== true);
     });
   return lined.map((workItem) => {

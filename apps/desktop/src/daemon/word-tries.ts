@@ -102,7 +102,7 @@ export function triedAgain(tried: WordTries | undefined, failed: FailedTry): Wor
  * (`daemon-word.ts#WordSubject.commitWords`), so a failed try of them is said
  * while it runs. The caller gives null itself where nothing is owed.
  */
-export function owedWaits(kind: OwedKind, runs: WhatRuns, tried: WordTries | undefined): WordOwed | null {
+export function owedWaits(kind: OwedKind, runs: WhatRuns, tried: Pick<WordTries, "why"> | undefined): WordOwed | null {
   if (runs.chain && kind === "words" && tried !== undefined) return { waits: "retry", why: tried.why };
   if (runs.chain) return { waits: "session", why: kind === "route" ? "a stage of the work item's chain is running" : "the work item's chain is running" };
   if (runs.works) return { waits: "session", why: "a session of the work item, or an agent it started, is working" };

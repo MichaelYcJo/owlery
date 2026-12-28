@@ -14,7 +14,8 @@
 // judgment at a close, which the reader takes (D2), in
 // `role-bundle-texts.test.ts`.
 import { describe, expect, it } from "vitest";
-import { type CloseWorkItem, closingIssues, codeSpan, pullRequestBody } from "../src/daemon/release-close";
+import { closingIssues } from "../src/daemon/closing-issues";
+import { type CloseWorkItem, codeSpan, pullRequestBody } from "../src/daemon/release-close";
 import { NUMBER_SAYS, TEXT_LEFT_OUT, WORD_REFUSED, closeChangesOf, closeNumberOf, numberOwed, numberParagraph, numberPrompt, renameLine, renameOwed, renamedDescription, tagsRefusal, wordRefusal } from "../src/daemon/release-number";
 import { type Release, type ReleaseAnswers, type TakenNumber, releaseMergeWords, takesWord, waitsForWord } from "../src/shared/protocol-release";
 import { BODY_BYTES, PROPOSAL_ISSUES, changesShown } from "../src/daemon/release-proposal";

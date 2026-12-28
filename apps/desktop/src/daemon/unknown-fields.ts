@@ -85,8 +85,10 @@ export class UnknownFields {
    * gone, where it holds an unknown field at any depth, for as long as the
    * store holds the object `value` it made of it. It is written whole and
    * not as the store holds it, so each field reads to another build as it
-   * did beside the unknown one. The store changes no inner value in place.
-   * One that the store read as none is not kept.
+   * did beside the unknown one. The store changes one inner value in place,
+   * the reason a change of the route was refused
+   * (`repositories.ts#RepositoryStore.routeRefused`), which is so not written
+   * beside an unknown field. One that the store read as none is not kept.
    */
   keepValue(value: object | null | undefined, written: object | null | undefined, known: Fields): void {
     if (value && written && holdsUnknown(written, known)) this.ofValues.set(value, withoutGone(written, known));
