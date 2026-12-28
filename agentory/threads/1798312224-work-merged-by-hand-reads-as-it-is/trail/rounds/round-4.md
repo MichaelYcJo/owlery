@@ -91,6 +91,11 @@ location: `apps/desktop/src/daemon/unruled-questions.ts`, `apps/desktop/src/rend
 
 ## Confirmations
 
+```aicd
+confirms: round-3#1
+```
+What holds: added by the orchestrator after the first pull request (#2150) was merged in, since this round read a branch that did not hold round 3 yet. The inspection of #2150 confirmed the close at `6c3f631f1`, and round 5 read the mend at its own target, `merged-of-branch.ts:189` and `merged-of-branch.test.ts:360`.
+
 What matched: the change does what the issue's comment asks. A question of a kept commit, and one the record held with no ruling, each becomes one step after a merge, by whoever made it (the first case of `daemon-unruled-questions.test.ts`, and probes P1 to P10). It is shown with nothing written while the work item is archived, with its folder kept or removed, and while its worktree is gone. Finding 1 is where an ended one comes back.
 
 What matched: the ids shown are the ids written. That holds for marks pressed while a slow hook held the write's commit: two marks on two steps of one stage and a second press on one of them gave each step once, and the second press was refused as "Step 5 is taken already" (P6). It holds across an archive that removes the folder, a restart and a restore (P8), and after a refused commit, whose blocks are written once and go with the next word (P10).
