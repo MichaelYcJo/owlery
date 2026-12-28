@@ -28,7 +28,7 @@ unverified: 4
 item: S13 on the real path: a Claude Code session on the branch's role bundle, with a fix pass owed and its answer written, runs fix-pass and rules on the question the call prints or puts it to the person before the next stage
 answerer: before the preflight: one session in a scratch repository, bound 20 minutes, by the commands the crafter of phase 3 handed back
 state: closed
-closure: three sessions of Claude Code (Opus) on a scratch repository, 2026-12-28. The first, before `745dfc505`, put the question to the person only after the broad gate. The two on the bundle of `745dfc505` settled it before the next call of the chain command: one put it to the person and waited, and the one whose run does not stop for questions took the default and wrote it into `frame/questions.md`
+closure: ran `run.sh` at `745dfc50535748322ab893789e6f8843b5d32d20`: it starts one session of Claude Code (Opus) on the built role bundle in a scratch repository, and both sessions there ended with the result `success`. Three sessions ran on 2026-12-28. The first, before `745dfc505`, put the question to the person only after the broad gate. The two on the bundle of `745dfc505` settled it before the next call of the chain command: one put it to the person and waited, and the one whose run does not stop for questions took the default and wrote it into `frame/questions.md`
 ```
 
 ## Not done
