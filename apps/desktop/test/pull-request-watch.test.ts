@@ -21,7 +21,7 @@ import type { PersonHold, PullRequest, PullRequestCheck } from "../src/shared/pr
 import { readDecisionRecord, withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import type { MergeReads } from "../src/daemon/chain/pull-request";
 import { type HeadBeside, headApartSays } from "../src/daemon/chain/says";
-import { LET_GO_SAYS, TOOK_SAYS, UNKNOWN_SAYS } from "../src/daemon/merge-end";
+import { ASKED_OPEN_SAYS, LET_GO_SAYS, TOOK_SAYS, UNKNOWN_SAYS } from "../src/daemon/merge-end";
 import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, READS_AGAIN, askInQueue, endedBefore, mergeChosen, mergeTurn, owesMerge, readsEnded, rewriteFailureSays, rewriteOf, tookBefore, unreadBeforeMerge, unreadHourSays, unreadStands, unrewrittenSays, watches, withFailedRead, withNoJudgment } from "../src/daemon/pull-request-watch";
 
 const BRANCH = "owlery/login";
@@ -512,7 +512,16 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
       expect(first).toEqual({ ...silent, held: says, personHold: "unread", unreadSince: 5, heldForPerson: true });
       expect(withFailedRead(first, first, SILENT, { ...hour, now: 5 + 3 * 3_600_000 }).held).toBe(says.replace("an hour", "3 hours"));
     }
-    expect(unreadHourSays(5, 5 + 3_600_000, WHY, true)).toBe(says.replace(" Owlery goes on", ` ${WHY} Owlery goes on`));
+  });
+
+  it("says after the hour that the pull request Owlery asked GitHub to merge was found open, where that was read and another read failed, at each later one too, but for the read after the call, which leaves the end unknown (S21)", () => {
+    const hour = { since: 5, now: 5 + 3_600_000, cleared: true };
+    const ends = "Owlery goes on reading. Look at the pull request on GitHub, and where the reads fail for something on this Mac, such as GitHub's CLI being signed out, put that right.";
+    const says = `For an hour Owlery could not read what the merge needs. ${ASKED_OPEN_SAYS}. ${WHY} ${ends}`;
+    for (const before of [TOOK_SAYS, `${UNKNOWN_SAYS}, since its read after the merge failed, and reads it again: no.`, says]) expect(withFailedRead({ ...OPEN, held: before }, READ, failed(), hour).held, before).toBe(says);
+    const unknown = `${UNKNOWN_SAYS}, since its read after the merge failed, and reads it again: no.`;
+    // The reads failed for an hour before the call too, so the stored hold says nothing of it.
+    for (const before of [SAID, TOOK_SAYS]) expect(withFailedRead({ ...OPEN, held: before }, READ, { is: "failed", why: unknown, past: "all" }, hour).held, before).toBe(`For an hour Owlery could not read what the merge needs. ${unknown} ${ends}`);
   });
 
   it("leaves the hour's hold standing at a read that judged nothing and failed at nothing, and takes that read as it is where no hour stood", () => {

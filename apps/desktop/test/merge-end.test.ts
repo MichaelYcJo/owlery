@@ -7,7 +7,7 @@
 // `watch-merge-end.test.ts`, and a release's in `release-merge.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { Viewed } from "../src/daemon/github";
-import { CLOSE_ASKS_AGAIN, LET_GO_SAYS, type MergeCall, MergeCalls, TOOK_SAYS, WATCH_ASKS_AGAIN, askedBefore, failedLine, mergeBecame, openAfter } from "../src/daemon/merge-end";
+import { ASKED_OPEN_SAYS, CLOSE_ASKS_AGAIN, LET_GO_SAYS, type MergeCall, MergeCalls, TOOK_SAYS, WATCH_ASKS_AGAIN, askedBefore, failedLine, mergeBecame, openAfter } from "../src/daemon/merge-end";
 import { unreadHourSays } from "../src/daemon/pull-request-watch";
 import type { PullRequestCheck } from "../src/shared/protocol-github";
 
@@ -80,7 +80,8 @@ describe("what became of a merge Owlery asked for (#1641)", () => {
   it("tells the holds that follow a merge Owlery asked for, one GitHub took and one whose end no read gave, over a later failure and the hour, from every other (#2016, H7)", async () => {
     const unread = await mergeBecame(() => Promise.reject(new Error("HTTP 502")), call(), WATCH_ASKS_AGAIN);
     if (unread.is !== "unread") throw new Error("The read after the call failed.");
-    expect([TOOK_SAYS, `${TOOK_SAYS} It gave its turn away.`, unread.held, unreadHourSays(0, 3_600_000, null, true)].map(askedBefore)).toEqual([true, true, true, true]);
+    expect([TOOK_SAYS, `${TOOK_SAYS} It gave its turn away.`, unread.held, unreadHourSays(0, 3_600_000, null, true), unreadHourSays(0, 3_600_000, "GitHub did not answer.", true)].map(askedBefore)).toEqual([true, true, true, true, true]);
+    expect(ASKED_OPEN_SAYS).toBe("Owlery asked GitHub to merge the pull request, which its last read found still open");
     expect([LET_GO_SAYS, openAfter(call(), view(), WATCH_ASKS_AGAIN).held, "", unreadHourSays(0, 3_600_000, null, false)].map(askedBefore)).toEqual([false, false, false, false]);
   });
 

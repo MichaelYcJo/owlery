@@ -47,8 +47,11 @@ export const LET_GO_SAYS = "GitHub took Owlery's merge, and the pull request is 
 /** What the hold of a merge Owlery asked for says while no read since tells what became of it, in that read's sentence and in the one after an hour of failed reads. */
 export const UNKNOWN_SAYS = "Owlery does not know whether GitHub merged the pull request";
 
-/** Whether a stored hold follows a merge Owlery asked for that GitHub may have made since: one GitHub took, or one no read tells the end of. */
-export const askedBefore = (held: string): boolean => held.startsWith(TOOK_SAYS) || held.includes(UNKNOWN_SAYS);
+/** What the hour of failed reads says of such a merge where the pull request itself was read, and open, and another read failed. */
+export const ASKED_OPEN_SAYS = "Owlery asked GitHub to merge the pull request, which its last read found still open";
+
+/** Whether a stored hold, or the reason of a read that failed, follows a merge Owlery asked for that GitHub may have made since: one GitHub took, one no read tells the end of, or one found open within an hour of failed reads. */
+export const askedBefore = (held: string): boolean => held.startsWith(TOOK_SAYS) || held.includes(UNKNOWN_SAYS) || held.includes(ASKED_OPEN_SAYS);
 
 /** The first line of a thrown value, with no full stop at its end. */
 export const failedLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");

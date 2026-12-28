@@ -19,7 +19,7 @@ import type { PersonHold, PullRequest, RecordHold } from "../shared/protocol-git
 import type { RouteChoice } from "../shared/protocol-route";
 import type { MergeOwed, MergeReads } from "./chain/pull-request";
 import { type HeadBeside, type UnreadCounts, headApartSays } from "./chain/says";
-import { LET_GO_SAYS, type MergeCall, type OpenAfter, TOOK_SAYS, UNKNOWN_SAYS, askedBefore, asksAt } from "./merge-end";
+import { ASKED_OPEN_SAYS, LET_GO_SAYS, type MergeCall, type OpenAfter, TOOK_SAYS, UNKNOWN_SAYS, askedBefore, asksAt } from "./merge-end";
 import type { QueueRead } from "./merge-queue";
 import type { BranchReading } from "./daemon-work-items";
 import { owedWords, readDecisionRecord } from "./decision-record-text";
@@ -400,12 +400,13 @@ function withoutHold({ held: _, personHold: __, heldForPerson: ___, ...rest }: P
   return rest;
 }
 
-/** The sentence of a merge whose reads have failed since `since`, for an hour at least, at `now`: how long, the last failure's own words where the pull request's `failure` does not say them, and what ends it. Where Owlery `asked` GitHub for the merge before (`merge-end.ts#askedBefore`), GitHub may have made it, and the sentence says so. */
+/** The sentence of a merge whose reads have failed since `since`, for an hour at least, at `now`: how long, the last failure's own words where the pull request's `failure` does not say them, and what ends it. Where Owlery `asked` GitHub for the merge before (`merge-end.ts#askedBefore`), GitHub may have made it, and the sentence says so; but a failure with words of its own (`ReadCame`) comes after the pull request was read open, unless it is the read after that very call. */
 export function unreadHourSays(since: number, now: number, why: string | null, asked: boolean): string {
   const hours = Math.floor((now - since) / 3_600_000);
   const span = hours > 1 ? `${String(hours)} hours` : "an hour";
   const words = why === null ? "" : ` ${why}`;
-  if (asked) return `For ${span} Owlery could not read the pull request, whose merge it asked GitHub for. ${UNKNOWN_SAYS}.${words} Owlery goes on reading. Look at the pull request on GitHub, and where the reads fail for something on this Mac, such as GitHub's CLI being signed out, put that right.`;
+  const became = why === null ? `${UNKNOWN_SAYS}.` : askedBefore(why) ? why : `${ASKED_OPEN_SAYS}.${words}`;
+  if (asked) return `For ${span} Owlery could not read ${why === null ? "the pull request, whose merge it asked GitHub for" : "what the merge needs"}. ${became} Owlery goes on reading. Look at the pull request on GitHub, and where the reads fail for something on this Mac, such as GitHub's CLI being signed out, put that right.`;
   return `For ${span} Owlery could not read what the merge needs, so it does not merge the pull request.${words} Owlery goes on reading, and judges the merge at the first read that comes through. Where the reads fail for something on this Mac, such as GitHub's CLI being signed out, put that right, or merge the pull request on GitHub yourself.`;
 }
 
@@ -434,5 +435,5 @@ export function withFailedRead(before: PullRequest, read: PullRequest, { why, pa
   }
   if (hour === null) return stale(before, read, why, past) ? withoutHold(read) : read;
   const { held: _, changesHold: __, releaseHold: ___, personHold: ____, unreadSince: _____, recordHold: ______, ...rest } = read;
-  return { ...rest, held: unreadHourSays(hour.since, hour.now, why, askedBefore(before.held ?? "")), ...(hour.cleared ? { personHold: "unread" as const, unreadSince: hour.since } : {}), heldForPerson: true };
+  return { ...rest, held: unreadHourSays(hour.since, hour.now, why, askedBefore(before.held ?? "") || askedBefore(why ?? "")), ...(hour.cleared ? { personHold: "unread" as const, unreadSince: hour.since } : {}), heldForPerson: true };
 }
