@@ -1,10 +1,11 @@
 // layer: daemon
 // How long a running daemon stays once nothing it is at work on keeps it
 // (`src/daemon/daemon-clients.ts#ClientsSubject.checkIdle`, #2049 S1, S2, S5,
-// S10 to S13 and S15): the daemon follows a pull request through the stand-in
+// S9 to S13 and S15): the daemon follows a pull request through the stand-in
 // for `gh`, over real git, and a case reads whether and why it asks to exit.
 // What it owes from values is `stay.test.ts`'s, a build that waits is in
-// `daemon-prerequisites.test.ts`, and the exit of a daemon that waits for
+// `daemon-prerequisites.test.ts`, an act of a person's or of Owlery's in
+// `daemon-stay-acts.test.ts`, and the exit of a daemon that waits for
 // nothing in `daemon.test.ts` and `daemon-notices-run.test.ts`.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -141,6 +142,20 @@ describe("a daemon with no client and nothing it is at work on (#2049)", () => {
     await s.readsOn();
     expect(s.exits).toEqual([]);
     s.lists([["build", "SUCCESS"]]);
+    await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect(s.exits).toEqual(["idle"]);
+  });
+
+  it("lets a read of the watch that is under way end before it ends, where no check runs (S9)", async () => {
+    const s = await stood(openWork, {}, [["build", "SUCCESS"]]);
+    const call = s.gh.calls().length + 1;
+    s.lists([["build", "SUCCESS"]], true);
+    await until(() => (s.gh.waits(call) ? true : undefined), "a read of the watch, held");
+    await s.leaves(s.c);
+    // A wait that measures time on purpose: an exit that waits for no read would have come within it.
+    await pause(NO_EXIT, "no exit while a read is under way");
+    expect(s.exits).toEqual([]);
+    s.gh.release("view");
     await until(() => (s.exits.length > 0 ? true : undefined), "the daemon's own request to exit");
     expect(s.exits).toEqual(["idle"]);
   });

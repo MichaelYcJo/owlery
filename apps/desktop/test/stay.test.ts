@@ -21,6 +21,11 @@ describe("what a daemon that is not at work owes", () => {
     expect([owes(one), owes(other)]).toEqual([owed, owed]);
   });
 
+  it("stays for an act under way as for a check, and ends at the limit with one that has no end (S9)", () => {
+    const waits: Wait[] = [{ is: "act" }];
+    expect([owes({ waits }), owes({ waits, now: SINCE + STAY_LIMIT_MS }), owes({ waits, now: SINCE + STAY_LIMIT_MS, readAgain: true })]).toEqual(["stays", "reads", { ends: "wait limit" }]);
+  });
+
   it("holds the limit at six hours", () => {
     expect(STAY_LIMIT_MS).toBe(21_600_000);
   });

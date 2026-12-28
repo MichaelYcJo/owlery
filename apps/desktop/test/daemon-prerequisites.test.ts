@@ -316,6 +316,26 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect([exits, daemon()["chains"].size, storedChain(runDir, second)?.state]).toEqual([["idle"], 0, "rested"]);
   });
 
+  it("ends at the limit a daemon whose build waits behind a change of its repository that never ends, once the last read has had as long as a git may run (#2049, S9, S10)", async () => {
+    const { adapter } = noted(framesAfterFirst());
+    const { c, daemon, handMany, restart, turned } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
+    await until(() => (daemon()["chains"].size === 0 ? true : undefined), "the end of both chains' runs");
+    const exits: string[] = [];
+    const clock = { now: NOW };
+    await restart(() => {}, false, { idleExitMs: 50, gitLimitMs: 3_000, onIdle: (cause) => exits.push(cause), now: () => clock.now, prPollMs: 600_000, prRestPollMs: 600_000 });
+    await turned();
+    let end = (): void => undefined;
+    void daemon()["changes"].queue({ repository: 1 }, () => new Promise<void>((resolve) => (end = resolve)));
+    // The daemon's close waits for the change.
+    cleanups.push(() => end());
+    clock.now += STAY_LIMIT_MS;
+    await until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect(exits).toEqual(["wait limit"]);
+  });
+
   it("builds the second of two work items handed over from a remote's base on a branch that took that base, once the first's pull request reads merged and the remote's base holds its merge commit, after a fetch that failed held it with git's reason and a start fetched again (P20, P2, P3, P4, P14)", async () => {
     const builds: { cwd: string; holds: boolean }[] = [];
     const { adapter } = noted(framesAfterFirst((cwd) => builds.push({ cwd, holds: existsSync(join(cwd, "first.txt")) })));
