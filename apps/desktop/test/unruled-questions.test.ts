@@ -14,14 +14,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NOTHING_RECORDED, lastVerdict } from "../src/daemon/chain-records";
-import { rulingGrounds } from "../src/daemon/chain/inspector-ruling";
+import { inspectorQuestion, rulingGrounds } from "../src/daemon/chain/inspector-ruling";
 import { routingText } from "../src/daemon/chain/routing";
 import { stageRulingGrounds, unruledQuestions } from "../src/daemon/chain/stage-rulings";
 import { CutStageFilesSubject, type CutStageFilesUses } from "../src/daemon/cut-stage-files";
 import { type NewStageQuestion, addedBlocks, readDecisionRecord, withAnsweredQuestion, withDecision, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import type { Held } from "../src/daemon/repositories";
 import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
-import { type UnruledQuestionsUses, UnruledQuestionsSubject, questionsOwed, unruledStep, withQuestionEnded, withUnruledSteps } from "../src/daemon/unruled-questions";
+import { type UnruledQuestionsUses, UnruledQuestionsSubject, questionsOwed, undecidedStep, unruledStep, withQuestionEnded, withUnruledSteps } from "../src/daemon/unruled-questions";
 import { recordSent } from "../src/daemon/records-sent";
 import { asksUnruled } from "../src/shared/finding-step";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -212,10 +212,14 @@ describe("the question of an inspector's undecided verdict", () => {
     const again = inspection(`undecided question: ${DOT}`, `undecided question: ${DOT}`);
     const blob = (text: string, hash: string): string => createHash(hash).update(`blob ${String(Buffer.byteLength(text))}\0${text}`).digest("hex").slice(0, 12);
     const ruled = (text: string, run: number, hash = "sha1", by = "orchestrator"): string => withDecision("", { kind: "chosen", decided: "It does.", grounds: rulingGrounds({ run, blob: blob(text, hash) }, "The frame."), by });
-    const taken = withStepTaken(withUnruledSteps("", MERGED, { run: 1, question: DOT, blobs: [] }), 1);
-    const none: [string, string][] = [["", inspection(`undecided question: ${DOT}`, "cleared")], ["", inspection("withheld reason: It does not.")], ["", `${UNDECIDED}\n\`\`\`aicd\ntarget: none\nVerdict: cleared\n\`\`\`\n`], [ruled(UNDECIDED, 1), UNDECIDED], [ruled(UNDECIDED, 1, "sha256"), UNDECIDED], [taken, UNDECIDED]];
+    const left = withUnruledSteps("", MERGED, { run: 1, question: DOT, blobs: [] });
+    const taken = withStepTaken(left, 1);
+    const crafters = withStep("", { ...undecidedStep({ run: 1, question: DOT, blobs: [] }, MERGED), by: "crafter" });
+    const none: [string, string][] = [["", inspection(`undecided question: ${DOT}`, "cleared")], ["", inspection("withheld reason: It does not.")], ["", `${UNDECIDED}\n\`\`\`aicd\ntarget: none\nVerdict: cleared\n\`\`\`\n`], [ruled(UNDECIDED, 1), UNDECIDED], [ruled(UNDECIDED, 1, "sha256"), UNDECIDED], [left, UNDECIDED], [taken, UNDECIDED]];
     expect(none.map(([text, inspected]) => w.shown(text, inspected))).toEqual(none.map(() => null));
-    const owes: [string, string][] = [[ruled(UNDECIDED, 1, "sha1", "crafter"), UNDECIDED], [ruled(UNDECIDED, 1), again], [ruled(again, 1), UNDECIDED], [taken, again], [taken, inspection("undecided question: Another?")]];
+    // The kept text of an inspection is read whatever its verdict.
+    expect(none.slice(0, 3).map(([, inspected]) => inspectorQuestion(inspected))).toEqual([null, null, null]);
+    const owes: [string, string][] = [[crafters, UNDECIDED], [ruled(UNDECIDED, 1, "sha1", "crafter"), UNDECIDED], [ruled(UNDECIDED, 1), again], [ruled(again, 1), UNDECIDED], [taken, again], [taken, inspection("undecided question: Another?")]];
     expect(owes.map(([text, inspected]) => w.shown(text, inspected)?.steps.at(-1)?.state)).toEqual(owes.map(() => "left"));
   });
 
