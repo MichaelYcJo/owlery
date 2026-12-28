@@ -15,7 +15,8 @@
 // request watch while a chain rests on the hold, and the one a window's
 // connection asks for (`look`), since what is awaited can happen on GitHub
 // alone; and which archived work items the resting chains wait for,
-// from each read of the hold (`waitedFor`). The pull request of a work item a chain rests on is read
+// from each read of the hold (`waitedFor`); and the builds that wait, which
+// keep the daemon for a time (`waits`). The pull request of a work item a chain rests on is read
 // whether or not a client is connected: by the watch where it follows the work
 // item (`pull-request-watch.ts#watches`), and, where the work item is archived,
 // by the reads of `archived-pull-request.ts`, which take `waitedFor`. The root
@@ -34,6 +35,7 @@ import type { QueueChange } from "./change-queue";
 import { type GitHubCli, PR_REST_POLL_MS } from "./github";
 import type { IssueDone } from "./issue-done";
 import { IssueDoneReads } from "./issue-done-reads";
+import type { Wait } from "./stay";
 import { commitNamed, fileAt, holdsCommit, worktreeHead } from "./commit-reads";
 import type { RecordRead } from "./daemon-record";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
@@ -256,6 +258,19 @@ export class PrerequisitesSubject {
   look(): void {
     this.issues.forget();
     for (const id of new Set(this.resting().map(({ repository }) => repository.id))) this.turnSoon(id);
+  }
+
+  /** The builds that wait for the work they are built after, each of which keeps the daemon for a time (`stay.ts`): this subject's own turn starts one once its hold passes, and no window is needed for it. */
+  waits(): Wait[] {
+    return this.resting().map(({ item }) => ({ is: "build", workItemId: item.id }));
+  }
+
+  /** Reads the hold of each chain that rests on it again as `look` does, and settles once the turn it asked for in each repository has ended, with the start of each chain whose hold passed. */
+  async readAll(): Promise<void> {
+    const repositories = new Set(this.resting().map(({ repository }) => repository.id));
+    this.look();
+    // The turn's own step stands before this one in the repository's queue, so the turn is the last one of the repository by the time this step runs.
+    await Promise.all([...repositories].map((id) => this.queueChange({ repository: id }, async () => undefined).then(() => this.turns.get(id))));
   }
 
   /** Has the hold of each chain of one repository that rests on it read again, after a commit that can change the block of a plan, which no write of the store tells of: the commit of a person's word (`daemon-wait-word.ts#WaitWordSubject.startWithout`), or one the read of a branch found as its new head (`daemon-reads.ts#ReadsSubject.readBranch`): one turn of the repository (`turnSoon`), which starts the chain where the hold passes, so a merge that ended the wait beside the commit starts it once. */

@@ -24,6 +24,7 @@ import type { ReleaseMilestonesOptions } from "./daemon-release-milestones";
 import type { ReleaseNumberOptions } from "./daemon-release-number";
 import type { BranchReading } from "./daemon-work-items";
 import type { NoticesOptions } from "./daemon-notices";
+import type { IdleCause } from "./stay";
 import type { StopCounts } from "./stop-record";
 import { SourceReads } from "./source-reads";
 import { removeLeftFolders } from "./gate-folders-left";
@@ -76,7 +77,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   worktreesRoot?: string;
   /** The source of randomness a work item nobody named is named from; `Math.random` when absent. */
   random?: () => number;
-  /** The clock a work item's `createdAt`, a headless session's `startedAt`, a look's `at`, a session's `stateSince` and the time a fetch of a base ended at are read from. */
+  /** The clock the stay's limit (`stay.ts#STAY_LIMIT_MS`), a work item's `createdAt`, a headless session's `startedAt`, a look's `at`, a session's `stateSince` and the time a fetch of a base ended at are read from. */
   now?: () => number;
   /** How long one fetch of a base may take before the daemon ends it; `BASE_FETCH_MS` when absent. */
   baseFetchMs?: number;
@@ -150,9 +151,10 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   checksLimitMs?: number;
   /** How long a client has to present the token. */
   helloTimeoutMs?: number;
-  /** How long the daemon waits, with no session alive, no headless session working, no chain running and no client connected, before it asks to exit. */
+  /** How long the daemon waits before it asks to exit, once nothing it is at work on (`daemon-clients.ts#ClientsSubject.busy`) and no wait (`stay.ts#Wait`) keeps it; a minute when absent. */
   idleExitMs?: number;
-  onIdle?: () => void;
+  /** Asks for the daemon's end, with why it ends by itself. */
+  onIdle?: (cause: IdleCause) => void;
 }
 
 /**

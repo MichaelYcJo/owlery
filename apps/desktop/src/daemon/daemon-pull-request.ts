@@ -81,6 +81,7 @@ import { rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
 import { fileAt, holdsCommit, worktreeHead } from "./commit-reads";
+import { WatchWaits } from "./watch-waits";
 
 /** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
 const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
@@ -164,6 +165,8 @@ export class PullRequestSubject {
   readonly mergedMeanwhile: MergedMeanwhile;
   // The head on GitHub whose body's rewrite failed, by the work item's id, with the machine's clock when it failed and the sentence that read stored, so the watch asks gh again at that head only once `prRestPollMs` has passed, and each read before then stores that sentence again (`followHead`).
   private readonly follows = new Map<number, SaidRewrite>();
+  /** What the watch waits for, which keeps the daemon for a time, told of each head sent to a pull request and of each read stored (`watch-waits.ts`). */
+  readonly waits = new WatchWaits(() => this.watched());
   // The watch's reads under way: one turn of reads runs at a time.
   private turn: Promise<void> | undefined;
   private readonly store: PullRequestUses["store"];
@@ -350,6 +353,7 @@ export class PullRequestSubject {
       this.comments.replaced(item.id);
       // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait, whatever this read gave.
       this.pullRequestDue.set(item.id, Date.now() + (this.options.prPollMs ?? PR_POLL_MS));
+      this.waits.sent(item.id);
       says = opened ? pullRequestOpenSays(viewed.number) : pullRequestCarriesSays(viewed.number, step.at);
     } catch (error) {
       if (this.closed) throw new ChainStop("the daemon closed");
@@ -405,8 +409,8 @@ export class PullRequestSubject {
    * such read, that is due, whether or not a client is connected, and a daemon
    * with none of them arranges no turn. The daemon arranges a turn once it listens, so each
    * followed pull request is read from the daemon's start, before any client
-   * connects. A daemon that closed arranges none, and nothing the watch does
-   * holds the daemon or the Mac. The daemon arranges it again each time it
+   * connects. A daemon that closed arranges none. Checks that run keep the
+   * daemon for a time (`waits`), and nothing the watch does holds the Mac. The daemon arranges it again each time it
    * sends the lists (`daemon-clients.ts#ClientsSubject.broadcastInbox`), so a
    * work item that a change made while the daemon runs followed or looked
    * for, such as one created on a branch a person pushed, is read or looked
@@ -555,6 +559,7 @@ export class PullRequestSubject {
     if (current == null || unread(current) !== unread(before)) return false;
     read = withComments(withFailures(read, failuresKept(read.failedChecks ?? [], current.failedChecks)), current.comments ?? []);
     this.store.setWorkItem(item.id, { pullRequest: read });
+    this.waits.read(item.id, read);
     this.outputs.settleFailures(item.id, read.failedChecks ?? [], owed);
     if (updatedAt !== undefined) this.comments.readStored(item.id, read, ghFolder(held), updatedAt);
     return JSON.stringify({ ...read, readAt: 0 }) !== JSON.stringify({ ...before, readAt: 0 });
