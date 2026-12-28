@@ -38,7 +38,7 @@ export async function closingCommits(run: (args: string[]) => Promise<string>, {
   if (from === to) return null;
   let printed: string;
   try {
-    printed = await run(["log", "-z", "--reverse", "--no-show-signature", "--encoding=UTF-8", "--regexp-ignore-case", "--extended-regexp", `--grep=${ANY_WORD}`, "--format=%H%x00%B", `${from}..${to}`, "--"]);
+    printed = await run(["log", "-z", "--reverse", "--regexp-ignore-case", "--extended-regexp", `--grep=${ANY_WORD}`, "--format=%H%x00%B", `${from}..${to}`, "--"]);
   } catch {
     return null;
   }
