@@ -240,6 +240,8 @@ describe("what a session's commit can put at a record's path, or in place of a f
     const gives = (await committedEdits(on.repo, ITEM, on.records, on.from, commitOf(on.repo, "HEAD"))).map((edit) => edit.gives);
     const owed = await stillOwed(on.repo, gives);
     expect([owed, owed.some(({ path }) => path.startsWith(`${ITEM}/${record}`))]).toEqual([gives, true]);
+    // Each is owed asked alone too, as once a later commit settled the others: git then names the folder and not what stands in it.
+    for (const give of gives) expect(await stillOwed(on.repo, [give])).toEqual([give]);
     await commitPaths(on.repo, "main", [], "chore: record the pass", [TRAILER], {}, owed);
     expect([entries(), await stillOwed(on.repo, gives), git(on.repo, "diff", "--cached", "--name-only")]).toEqual([before, [], ""]);
   });
