@@ -48,13 +48,13 @@ describe("the commits of a branch whose message closes an issue", () => {
     git(repo, "switch", "--quiet", "main");
     commit("fix: the base's own\n\nCloses #99");
     git(repo, "switch", "--quiet", "work");
-    git(repo, "merge", "--quiet", "--no-ff", "-m", "Merge the base\n\nresolves\n#16", "main");
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "Merge the base\n\nRESOLVES\n#16", "main");
     const merge = git(repo, "rev-parse", "HEAD").trim();
     let found: ClosingCommit[] | null = null;
     expect(await traced(async () => void (found = await read()))).toHaveLength(1);
     expect(found).toEqual([
       { commit: first, closings: [expect.objectContaining({ words: "Fixes #12", repository: "owner/project", number: 12 }), expect.objectContaining({ words: "closes: other/place#7", repository: "other/place", number: 7 })] },
-      { commit: merge, closings: [expect.objectContaining({ words: "resolves\n#16", number: 16 })] },
+      { commit: merge, closings: [expect.objectContaining({ words: "RESOLVES\n#16", number: 16 })] },
     ]);
   });
 
