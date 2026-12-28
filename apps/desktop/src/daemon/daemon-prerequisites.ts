@@ -370,7 +370,7 @@ export class PrerequisitesSubject {
    * after the hold's fetch, or null where it names none, and the issues GitHub was asked of. The plan's block is
    * read at the head with the issue of the head's `issue.md` as the work
    * item's own (`prerequisites-record.ts#readPrerequisites`), whose refusal
-   * throws a `ChainStop` with `planUnreadSays`; a head that holds no plan, and
+   * throws a `ChainStop` with `planUnreadSays` and what the person does; a head that holds no plan, and
    * a plan that names none, hold nothing. Otherwise each issue is looked up
    * among the work items `prerequisite-hold.ts#besideOn` gives, by the issue its record names
    * (`issueOf`), and each is read as `prerequisiteOf` reads it,
@@ -400,7 +400,7 @@ export class PrerequisitesSubject {
       named = plan === null ? [] : readPrerequisites(plan, own);
     } catch (error) {
       if (!(error instanceof PrerequisitesUnread)) throw error;
-      throw new ChainStop(planUnreadSays(`${inside}/${FRAME_FOLDER}/${PLAN_FILE}`, error));
+      throw new ChainStop(`${planUnreadSays(`${inside}/${FRAME_FOLDER}/${PLAN_FILE}`, error)}. Correct the plan there, commit it on the work item's branch and start the chain again`);
     }
     if (named.length === 0) return { hold: { waits: false, commits: [], unnamed: false }, base: null, asked: [] };
     const { baseBranch } = item;
