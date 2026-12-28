@@ -12,10 +12,11 @@
 // cleared at such a commit in `left-steps.test.ts`.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
 import type { DaemonOptions } from "../src/daemon/daemon";
+import { WatchWaits } from "../src/daemon/watch-waits";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { branchNotPushedSays, mergeOffer } from "../src/shared/merge-offer";
 import type { RouteChoice } from "../src/shared/protocol-route";
@@ -90,6 +91,19 @@ describe("a step marked taken, whose commit the merge waits for (S1 to S3)", () 
     expect(c.workItem(w.first.id)?.inspection?.state).toBe("cleared");
     // It opened none.
     expect(w.gh.calls().filter((call) => call.includes(" pr create"))).toEqual([]);
+  });
+
+  it("is told to what keeps the daemon, as a head the chain sent is, so a check GitHub lists later finds it running (#2049)", async () => {
+    const w = await published();
+    const c = await w.window({ prPollMs: 200 });
+    await heldByStep(w, c);
+    // What a sent head keeps, and for how many reads, is `stay.test.ts`'s.
+    const sent = vi.spyOn(WatchWaits.prototype, "sent");
+    await take(w, c, 1);
+    await merged(w, c);
+    const told = [...sent.mock.calls];
+    sent.mockRestore();
+    expect(told).toEqual([[w.first.id]]);
   });
 
   it("is sent by the first read of a daemon that starts over the commit, and after a chain that stopped, whose stage never runs (S2)", async () => {

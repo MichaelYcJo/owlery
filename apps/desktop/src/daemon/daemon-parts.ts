@@ -9,6 +9,7 @@
 // `DaemonParts`, and its construction into its group's builder
 // (docs/architecture.md *Overall layout*).
 import type { WebSocket } from "ws";
+import type { Turns } from "./acts";
 import type { CommitBounds } from "./bounded-git";
 import type { BranchOwed } from "./branch-making";
 import type { QueueChange } from "./change-queue";
@@ -210,7 +211,7 @@ export interface DaemonParts {
   chainStage: ChainStageSubject;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
-  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, and which work items the resting chains wait for. */
+  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, which work items the resting chains wait for, and the builds that wait, which keep the daemon. */
   prerequisites: PrerequisitesSubject;
   /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
   chainRun: ChainRunSubject;
@@ -220,7 +221,7 @@ export interface DaemonParts {
   waitWord: WaitWordSubject;
   /** The handler of each kind of message a client sends after its hello. */
   handlers: Handlers;
-  /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look and their read of a heavy decision, the adapter's notice, the send to one client and to every client, and the idle exit. */
+  /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look and their read of a heavy decision, the adapter's notice, the send to one client and to every client, and the idle exit, with the waits that put it off (`stay.ts`). */
   clientsSubject: ClientsSubject;
   /** What happens while no window is connected: the comparison of the daemon's lists, the notices it gathers, and their hand to the program that shows them or to the window that connects. */
   notices: NoticesSubject;
@@ -245,7 +246,7 @@ export interface Wiring {
   readonly sources: SourceReads;
   readonly commitCounts: Map<number, number | null>;
   readonly aheadCounts: Map<number, { ahead: number; behind: number } | null>;
-  readonly wordCommits: Map<string, Promise<void>>;
+  readonly wordCommits: Turns;
   readonly words: Map<string, Promise<void>>;
   readonly ending: AbortController;
   readonly routeTries: Map<number, WordTries>;
@@ -266,6 +267,8 @@ export interface Wiring {
   readonly isClosed: () => boolean;
   /** Queues a change of a folder or a branch in the order of its repository's changes (`change-queue.ts#ChangeQueue.queue`). */
   readonly queueChange: QueueChange;
+  /** What settles once every change queued so far has ended, or nothing where each has (`change-queue.ts#ChangeQueue.underWay`). */
+  readonly changesUnderWay: () => Promise<void> | undefined;
   /** Runs a step before every change queued after it (`change-queue.ts#ChangeQueue.first`). */
   readonly changeFirst: (step: () => Promise<void>) => Promise<void>;
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */

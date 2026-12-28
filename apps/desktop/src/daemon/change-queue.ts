@@ -58,13 +58,15 @@ export class ChangeQueue {
   private readonly orders = new Map<string | symbol, Promise<void>>();
   /** Settles once every step asked for so far stands in its order: once `first` has ended and git has answered for each folder. It never rejects. */
   private placing: Promise<void> = Promise.resolve();
+  /** How many steps asked for do not stand in their order yet, a step of no repository among them until it has ended. */
+  private unplaced = 0;
 
   constructor(private readonly uses: ChangeQueueUses) {}
 
   /** Runs a step of no repository before every step queued after it, as the daemon's read of the archives' stores at its start, and gives the promise of its end. One that rejects holds back nothing. */
   first(step: () => Promise<void>): Promise<void> {
     const ran = this.placing.then(() => (this.uses.isClosed() ? undefined : step()));
-    this.placing = ran.catch(() => undefined);
+    this.places(ran);
     return ran;
   }
 
@@ -76,9 +78,21 @@ export class ChangeQueue {
       const { order, unread } = await place;
       return { end: this.inOrder(order, () => step(unread)) };
     });
-    this.placing = placed.then(() => undefined);
+    this.places(placed);
     return placed.then(({ end }) => end);
   };
+
+  /** What settles once every step queued so far has ended, or nothing where each has (`acts.ts`). */
+  underWay(): Promise<void> | undefined {
+    return this.unplaced === 0 && this.orders.size === 0 ? undefined : this.ended();
+  }
+
+  /** Has every step asked for later wait until this one stands in its order. */
+  private places(placed: Promise<unknown>): void {
+    this.unplaced += 1;
+    const stands = (): void => void (this.unplaced -= 1);
+    this.placing = placed.then(stands, stands);
+  }
 
   /** Settles once every step queued before this call has ended or, after the daemon's close, was passed over. */
   async ended(): Promise<void> {

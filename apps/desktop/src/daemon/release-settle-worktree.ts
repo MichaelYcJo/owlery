@@ -20,6 +20,7 @@ import { releaseGit } from "./release-close-github";
 import { type ReleaseDirectory, judgmentPaths, judgmentSubject } from "./release-settle-judgment";
 import type { SettleReach } from "./release-settle-github";
 import { SETTLE_TRAILER } from "./settle-removal";
+import { treeCommit } from "./signed-tree-commit";
 import { pathSaid } from "./taken-back-copies";
 
 /** The reason git's lock of a settle's worktree gives, which `git worktree list --porcelain` prints as `locked owlery settle worktree`. */
@@ -121,10 +122,12 @@ export interface JudgmentMade {
  * release's directories at the tip, each as the worktree holds it: git reads
  * the tip's tree into a second index of its own and adds those paths alone,
  * each as itself and no pattern. The commit's one parent is `tip`, its
- * subject `judgmentSubject(version)` and its one trailer `SETTLE_TRAILER`,
- * made with the person's git identity in the repository's folder, and with no
- * hook. No commit is made where it takes no path. It writes no ref, and
- * changes no file of the worktree and no index of the repository's own.
+ * subject `judgmentSubject(version)` and its one trailer `SETTLE_TRAILER`.
+ * It is unsigned whatever the person's settings say, since the settle makes
+ * it again with a signature as it is about to push it
+ * (`signed-tree-commit.ts`). No commit is made where it takes no path. It
+ * writes no ref, and changes no file of the worktree and no index of the
+ * repository's own.
  * Before any of it, it throws where a repository stands inside the worktree:
  * git made the worktree with none, so the session left it, and the adding of
  * every path could enter it.
@@ -145,7 +148,7 @@ export async function judgmentCommit(reach: SettleReach, given: { worktree: stri
     await taken(["read-tree", given.tip]);
     for (let at = 0; at < takes.length; at += PATHS_A_CALL) await taken(["add", "--all", "--", ...takes.slice(at, at + PATHS_A_CALL).map((path) => `:(literal)${path}`)]);
     const tree = (await taken(["write-tree"])).trim();
-    const commit = (await releaseGit(reach.folder, reach.cli)(["commit-tree", tree, "-p", given.tip, "-m", judgmentSubject(given.version), "-m", SETTLE_TRAILER])).trim();
+    const commit = await treeCommit(releaseGit(reach.folder, reach.cli), null, { tree, parent: given.tip, message: `${judgmentSubject(given.version)}\n\n${SETTLE_TRAILER}` });
     return { commit, takes, leaves };
   } finally {
     rmSync(made, { recursive: true, force: true });
