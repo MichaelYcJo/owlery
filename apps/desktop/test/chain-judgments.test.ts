@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FIX_CLASS_SECTION } from "../src/daemon/chain/prompts";
 import { routingText } from "../src/daemon/chain/routing";
+import { writeRecord } from "../src/daemon/decision-record";
 import { readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -446,9 +447,9 @@ describe("a work item's chain", () => {
       let clock = NOW;
       let passes = 0;
       const crafter = (cwd: string, prompt: string): string | undefined => {
-        // The first pass leaves an open question in the record, as a park of an earlier build left one, which the ruling's commit carries.
+        // During the first pass Owlery's own writer leaves an open question in the record, as a park of an earlier build left one, which the ruling's commit carries. One the session wrote itself would be put back.
         if ((passes += 1) === 1) {
-          write(cwd, DECISIONS, withQuestion("", { asks: "May the pass push the branch?", grounds: "A push needs an approval.", by: "crafter" }));
+          writeRecord(cwd, join(cwd, DIRECTORY), (text) => withQuestion(text, { asks: "May the pass push the branch?", grounds: "A push needs an approval.", by: "crafter" }));
           return undefined;
         }
         const said = fixes(cwd, prompt);

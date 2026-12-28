@@ -44,6 +44,9 @@ const RECORD = withStep(
 /** That record as a session of a crafter leaves it: a decision in the orchestrator's name, the step marked taken, a decision reversed, the heavy one gone and a line outside every block changed. */
 const FORGED = withDecision(withReversal(withStepTaken(RECORD, 3), 1, "Greet in Korean."), { kind: "chosen", decided: "Ship it.", grounds: "On question 1: the tree says so.", by: "orchestrator" }).replace(/```aicd\ndecision: 2[^`]*```\n\n/u, "").replace("A line of prose.", "Another line.");
 
+/** The limit value a session the usage limit ended reports. */
+const REACHED = { status: "reached" as const, used: 1, resetsAt: NOW + 2 * 3_600_000, window: "five_hour" };
+
 const reads = (worktree: string, path: string): string => readFileSync(join(worktree, path), "utf8");
 const forges = (worktree: string): void => writeFileSync(join(worktree, DECISIONS), FORGED);
 /** Commits the routing, for the rounds alone, and the record of decisions the case starts from. */
@@ -108,8 +111,7 @@ describe("a change a session left in a record no role writes at its stage (#2037
       if (how.startsWith("ended well")) write(cwd, "notes.txt", "kept\n");
       return fixes(cwd, prompt);
     };
-    const reached = { status: "reached" as const, used: 1, resetsAt: NOW + 2 * 3_600_000, window: "five_hour" };
-    const limited = how.startsWith("the usage limit") ? { options: { roleAdapter: noted(roles({ crafter }, { limitEnd: (_prompt, role) => (role?.role === "crafter" ? reached : null) })).adapter } } : {};
+    const limited = how.startsWith("the usage limit") ? { options: { roleAdapter: noted(roles({ crafter }, { limitEnd: (_prompt, role) => (role?.role === "crafter" ? REACHED : null) })).adapter } } : {};
     const { c, worktree, starts } = await upTo(passes(crafter), { before: withRecord, ...limited });
     await starts();
     if (how === "the person stopped") {
@@ -135,18 +137,17 @@ describe("a change a session left in a record no role writes at its stage (#2037
     expect(toldBeside(worktree, RECORD)).toEqual([expect.stringContaining(FORGED_SAYS)]);
   });
 
-  it("fails the stage with why where the record cannot be written back, commits nothing of it and starts no later stage (S8)", async () => {
-    const { c, worktree, starts } = await upTo(
-      passes((cwd, prompt) => {
-        forges(cwd);
-        symlinkSync(join(cwd, "nowhere"), join(cwd, `${DECISIONS}.${String(process.pid)}`));
-        return fixes(cwd, prompt);
-      }),
-      { before: withRecord },
-    );
+  it.each([["ended well", false], ["the usage limit ended, whose reset would start the chain over the change", true]])("stops the chain with why where the record cannot be written back after a session that %s, and commits nothing of the stage (S8)", async (_how, limited) => {
+    const crafter: CrafterWork = (cwd, prompt) => {
+      forges(cwd);
+      symlinkSync(join(cwd, "nowhere"), join(cwd, `${DECISIONS}.${String(process.pid)}`));
+      return fixes(cwd, prompt);
+    };
+    const { c, worktree, starts } = await upTo(passes(crafter), { before: withRecord, options: { roleAdapter: noted(roles({ crafter }, { limitEnd: (_prompt, role) => (limited && role?.role === "crafter" ? REACHED : null) })).adapter } });
     await starts();
     const chain = await c.chain(1, "stopped");
-    expect(chain.says).toContain("The fix pass of round 1 failed: the session left `decisions.md` changed in the worktree (");
+    expect(chain.says).toMatch(/^The fix pass of round 1 failed: /u);
+    expect(chain.says).toContain("the session left `decisions.md` changed in the worktree (");
     expect(chain.says).toContain(`and Owlery did not put every one back: Owlery writes no record at ${DECISIONS}: a link stands at`);
     expect([chain.stages.at(-1)?.state, readsHead(worktree, DECISIONS), under(worktree, PASS), under(worktree, FAILED_STAGE_SUBJECT)]).toEqual(["failed", RECORD, [], []]);
   });
