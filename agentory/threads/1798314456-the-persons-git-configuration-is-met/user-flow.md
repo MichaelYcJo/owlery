@@ -9,7 +9,7 @@ flowchart TD
     row["The release's row in the dialog Open a release says that the settle or the tag stopped, with every line git printed. Nothing was pushed"]
     does{"What do you do?"}
     mend["You put right what git names, such as a locked or missing key"]
-    off["You turn the setting off for the repository"]
+    off["You turn the setting off for the repository. For a settle, the row warns you to leave it on where the release's branch requires signed commits"]
     tag["For a tag, you push it on the merge commit yourself"]
     wait["Owlery tries again by itself, after a minute at first and after an hour at most"]
     next["Owlery's next read goes on with no signature"]

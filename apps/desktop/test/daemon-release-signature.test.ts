@@ -36,7 +36,7 @@ const REFUSES = "Couldn't load the key.\nThe agent refused operation.";
 const REFUSED = ["error: Couldn't load the key.", "The agent refused operation."];
 /** The sentence of a settle whose signature that program refused, as the release's row shows it. */
 const UNSIGNED =
-  "The settle of the release stopped before it pushed anything: your git signs commits here, and git could not make the signed commit. Git printed: `error: Couldn't load the key.`, `The agent refused operation.`. Put right what git names, such as a locked or missing signing key, and Owlery tries again by itself in about an hour at most. Or turn `commit.gpgsign` off for this repository, and Owlery goes on without a signature at its next read.";
+  "The settle of the release stopped before it pushed anything: your git signs commits here, and git could not make the signed commit. Git printed: `error: Couldn't load the key.`, `The agent refused operation.`. Put right what git names, such as a locked or missing signing key, and Owlery tries again by itself in about an hour at most. Or turn `commit.gpgsign` off for this repository, and Owlery goes on without a signature at its next read. Leave it on where the release's branch requires signed commits: that branch may refuse a settle pushed unsigned, and Owlery adds no signature to one it has pushed.";
 
 /**
  * Turns the setting `setting` on in the repository's own configuration, with
@@ -149,7 +149,8 @@ describe("a settle of a release where the person's git signs commits", () => {
     const s = signer(w);
     const run = await w.start({ roleAdapter: settler(`${T}/1-a/gaps.md`, OPEN_MEMO) });
     const branch = settleBranch("0.8.0", tip);
-    await run.c.until(() => (w.opened(branch).length === 1 ? true : undefined));
+    // The sentence is kept once `pr create` has ended, and with it the stand-in's copy of the body.
+    await run.release((release) => release.close?.says === settleSays.waits(91, BRANCH));
     const commit = w.remoteAt(branch);
     expect([partsOf(w, commit)[0], s.grade(commit), s.starts()]).toEqual([tip, "G", 1]);
     expect(w.body(branch)).toContain(ACCOUNT);

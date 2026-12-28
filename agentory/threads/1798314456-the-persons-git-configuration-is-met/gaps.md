@@ -11,5 +11,5 @@ state: open
 
 ## Not done
 
-- A settle's branch that already stands on the remote with an unsigned commit is taken as the settle, and Owlery signs nothing on it again. `frame/design.md` *Cases left out* defers the case to #2006, and the person can delete the branch where no pull request was opened from it.
+- A settle's branch that already stands on the remote with an unsigned commit is taken as the settle, and Owlery signs nothing on it again. `frame/design.md` *Cases left out* defers the case to #2006. Where no pull request was opened from the branch, deleting it has the next read make a signed one. Where one was, the settle stops for that tip, and a new commit on the release's branch, with that pull request closed, has Owlery make a signed one.
 - `merge-drops.ts#commitDrops` runs the listing of a merge's paths that `mergeResolution` ran just before it. The two now take the same options, so one run would do. It costs one git process and changes no answer, and the frame asks for no change there.

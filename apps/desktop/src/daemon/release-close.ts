@@ -129,10 +129,12 @@ export function codeSpan(text: string): string {
  * (`release-signature-tries.ts`), and a setting turned off waits for none.
  * Git gives a failed signature no code of its own, so the sentence names the
  * key as what is wrong most often, and leaves the rest to git's lines.
+ * `offCosts` is what turning the setting off costs there, as a sentence after
+ * a space.
  */
-export function signatureSays(setting: string, { ended, lines }: { ended: string | null; lines: readonly string[] }): string {
+export function signatureSays(setting: string, { ended, lines }: { ended: string | null; lines: readonly string[] }, offCosts = ""): string {
   const printed = lines.length === 0 ? "Git printed nothing." : `Git printed: ${lines.map(codeSpan).join(", ")}.`;
-  return `${ended === null ? "" : `, since ${ended}`}. ${printed} Put right what git names, such as a locked or missing signing key, and Owlery tries again by itself in about an hour at most. Or turn ${codeSpan(setting)} off for this repository, and Owlery goes on without a signature at its next read.`;
+  return `${ended === null ? "" : `, since ${ended}`}. ${printed} Put right what git names, such as a locked or missing signing key, and Owlery tries again by itself in about an hour at most. Or turn ${codeSpan(setting)} off for this repository, and Owlery goes on without a signature at its next read.${offCosts}`;
 }
 
 /**
