@@ -415,6 +415,8 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     gh.answer("issue create", { out: `${address(14)}\n` });
     await closedMeanwhile(FOURTH, press(FIRST));
     await keeps(FIRST, FIFTH, SIXTH);
+    // The plan asked as the dialog opened can be read after the carry's commit, and come before its answer.
+    await app.until(`document.getElementById("settle-made").textContent !== ""`, "the carry's answer");
     expect(await said()).toEqual([expect.stringMatching(new RegExp(`^Decision 1 of ${FOURTH} was carried to #14 of owner/project, `, "u")), ""]);
     expect(await value(`document.activeElement === document.querySelector(${JSON.stringify(press(FIRST))})`)).toBe(true);
     await closedMeanwhile(FIFTH, press(FIFTH));
