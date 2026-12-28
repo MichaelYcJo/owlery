@@ -533,9 +533,9 @@ export class ClientsSubject {
     return [...this.pullRequest.waits.waits(), ...this.prerequisites.waits()];
   }
 
-  /** The waits that keep the daemon for a time while it is not at work: those for what goes on elsewhere, and an act under way (`acts.ts`). */
+  /** The waits that keep the daemon for a time while it is not at work: those for what goes on elsewhere, and a change under way (`acts.ts`). */
   private waits(): Wait[] {
-    return [...this.waitsElsewhere(), ...((this.acts.changing() ?? this.acts.reading()) === undefined ? [] : [{ is: "act" as const }])];
+    return [...this.waitsElsewhere(), ...(this.acts.changing() === undefined ? [] : [{ is: "act" as const }])];
   }
 
   /**
@@ -572,19 +572,27 @@ export class ClientsSubject {
    * while a wait stands, or the end of the acts where they alone stand
    * (`actsEnd`); once waits alone have kept the daemon for
    * `STAY_LIMIT_MS`, the last read of each (`readsLast`); and otherwise the daemon's exit.
+   * The reads of GitHub under way end before the exit, since one can find
+   * work, and what stands then is judged once more. That is so once for an
+   * exit (`readsEnded`), since the watch reads again and again.
    * What happened with no window and was not told yet is handed on before
    * the exit, which waits for the program that shows it. A client that says
    * hello, and whatever else begins the idle wait anew, takes the timer from
    * here (`idleTimer`), and a chain that began by itself takes none, so what
    * the daemon is at work on is read again after each wait here.
    */
-  private async idled(timer: NodeJS.Timeout, readAgain = false): Promise<void> {
+  private async idled(timer: NodeJS.Timeout, readAgain = false, readsEnded = false): Promise<void> {
     if (this.busy()) return this.checkIdle();
     const owed = stayOwes({ waits: this.waits(), since: this.workedAt, now: this.now(), readAgain });
     if (owed === "stays") return this.waitsElsewhere().length > 0 ? this.arrangeExit() : this.actsEnd(timer);
     if (owed === "reads") {
       await this.readsLast();
       return this.idleTimer === timer && !this.closed ? this.idled(timer, true) : undefined;
+    }
+    const reading = readsEnded ? undefined : this.acts.reading();
+    if (reading !== undefined) {
+      await within(reading, gitLimitMs());
+      return this.idleTimer === timer && !this.closed ? this.idled(timer, readAgain, true) : undefined;
     }
     const shown = this.notices.handOnNow();
     if (shown !== undefined) {
@@ -599,18 +607,15 @@ export class ClientsSubject {
   }
 
   /**
-   * Waits for the acts under way, which alone keep the daemon, and decides
-   * again. A change that ended begins a whole idle wait, since what follows
-   * from it can begin a moment later. A read alone does not: the watch reads
-   * again and again, and an idle wait after each of its turns could meet the
-   * next one for as long as the limit. Where neither has ended within an idle
-   * wait, `idled` reads the limit again.
+   * Waits for the changes under way, which alone keep the daemon, and begins
+   * a whole idle wait once they have ended, since what follows from one can
+   * begin a moment later. Where they have not ended within an idle wait,
+   * `idled` reads the limit again.
    */
   private async actsEnd(timer: NodeJS.Timeout): Promise<void> {
-    const changing = this.acts.changing();
-    const ended = await within(changing ?? this.acts.reading(), this.options.idleExitMs ?? 60_000);
+    const ended = await within(this.acts.changing(), this.options.idleExitMs ?? 60_000);
     if (this.idleTimer !== timer || this.closed) return;
-    return ended && changing !== undefined ? this.arrangeExit() : this.idled(timer);
+    return ended ? this.arrangeExit() : this.idled(timer);
   }
 
   /** The last read of each wait at the limit: the pull requests first, since what a build waits for can be one of them, and then the builds. It waits no longer than one git of the daemon's may run: a build is read behind the changes of its repository, and one that never ends would otherwise keep the daemon for good. */

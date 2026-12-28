@@ -144,7 +144,7 @@ export class Acts {
     return together([...presses, this.uses.changes(), this.uses.worktrees(), this.uses.numberWords()]);
   }
 
-  /** What settles once each read of GitHub that can lead to a change has ended: a turn of the watch and a read of a release's close; nothing where none is. The next daemon makes one that was cut again from its start. */
+  /** What settles once each read of GitHub that can lead to a change has ended: a turn of the watch and a read of a release's close; nothing where none is. No limit of the stay counts one: each ends by itself, and the daemon lets it end before its own exit. The next daemon makes one that was cut again from its start. */
   reading(): UnderWay {
     return together([this.uses.watch(), this.uses.releaseCloses()]);
   }
