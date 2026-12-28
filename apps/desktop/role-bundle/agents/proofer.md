@@ -289,7 +289,7 @@ item or a decision of the issue does not hold until a finding is fixed,
 write `severity: must`, whichever rule here or in
 `skills/code-review/SKILL.md` calls a finding of its kind a `should`. Where
 you doubt whether the issue is met without the fix, write `must` too: where
-Owlery's daemon runs the chain, a `should` goes to a follow-up issue unless
+Owlery's daemon runs the chain, a `should` is put off to the person unless
 its fix is small, and in a pane the fix pass takes it.
 `docs/forms/the-round-record.md` *The round record* says what each word is.
 

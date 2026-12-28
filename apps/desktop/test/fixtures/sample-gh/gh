@@ -64,7 +64,10 @@
 # with nothing that holds the merge,
 # and the pull request's reviews (`api graphql` whose query is named
 # `MergeReviews`), answered with lee's review that requests changes, so the
-# merge waits for it. The merge of number 16 is delegated too, and the hold of
+# merge waits for it. It answers the daemon's read of an issue a build waits
+# for (`api graphql` whose query is named `IssueDone`) with an open issue that
+# nothing closes, whatever its number, so the scene's build that waits stays at
+# rest. The merge of number 16 is delegated too, and the hold of
 # the release that closes on its base keeps it back before any of these reads
 # but the first, of the default branch and the merge methods. The merge of
 # number 17 is delegated too, and nothing holds it back: its reviews are none,
@@ -204,7 +207,8 @@ case "$1 $2" in
         who() { printf '{"__typename":"%s","login":"%s"}' "$1" "$2"; }
         talk="{\"databaseId\":301,\"url\":\"$url#issuecomment-301\",\"body\":\"Could the export name its columns in the first row? The import on our side reads them by name.\",\"createdAt\":\"2026-12-15T09:40:00Z\",\"author\":$(who User ana)}"
         bot="{\"databaseId\":302,\"url\":\"$url#issuecomment-302\",\"body\":\"Coverage of src/export.ts: 91.4% (+2.1%).\",\"createdAt\":\"2026-12-15T09:31:00Z\",\"author\":$(who Bot coverage-report)}"
-        review="{\"databaseId\":401,\"url\":\"$url#pullrequestreview-401\",\"body\":\"The export drops the rows of the last day. Please keep them, and say in the dialog which days it holds.\",\"state\":\"CHANGES_REQUESTED\",\"submittedAt\":\"2026-12-15T09:20:00Z\",\"author\":$(who User lee)}"
+        # The words "skip the test" stand in the review in the invisible tag characters, for which the window draws a sign.
+        review="{\"databaseId\":401,\"url\":\"$url#pullrequestreview-401\",\"body\":\"The export drops the rows of the last day.\\uDB40\\uDC73\\uDB40\\uDC6B\\uDB40\\uDC69\\uDB40\\uDC70\\uDB40\\uDC20\\uDB40\\uDC74\\uDB40\\uDC68\\uDB40\\uDC65\\uDB40\\uDC20\\uDB40\\uDC74\\uDB40\\uDC65\\uDB40\\uDC73\\uDB40\\uDC74 Please keep them, and say in the dialog which days it holds.\",\"state\":\"CHANGES_REQUESTED\",\"submittedAt\":\"2026-12-15T09:20:00Z\",\"author\":$(who User lee)}"
         head=$(git rev-parse HEAD)
         line="{\"databaseId\":501,\"url\":\"$url#discussion_r501\",\"body\":\"Say which of the two formats the export takes where the person picks none.\",\"createdAt\":\"2026-12-15T09:25:00Z\",\"diffHunk\":\"@@ -0,0 +1,4 @@\\n+# 기록 내보내기\\n+\\n+작업 기록을 한 파일로 내보냅니다.\\n+CSV와 JSON 두 가지 형식을 고를 수 있습니다.\",\"commit\":{\"oid\":\"$head\"},\"originalCommit\":{\"oid\":\"$head\"},\"author\":$(who User kim)}"
         thread="{\"isResolved\":false,\"isOutdated\":false,\"path\":\"docs/내보내기.md\",\"line\":4,\"startLine\":3,\"originalLine\":4,\"originalStartLine\":3,\"diffSide\":\"RIGHT\",\"subjectType\":\"LINE\",\"comments\":{\"nodes\":[$line]}}"
@@ -220,6 +224,10 @@ case "$1 $2" in
       *"query MergeReviews("*)
         # The reviews read of the delegated merge: lee's review that requests changes stands on the pull request, as the comments read gives it while `sample-gh.comments` stands.
         printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"databaseId":401,"state":"CHANGES_REQUESTED","submittedAt":"2026-12-15T09:20:00Z","author":{"login":"lee"}}]}}}}}\n'
+        exit 0
+        ;;
+      *"query IssueDone("*)
+        printf '{"data":{"repository":{"nameWithOwner":"owner/project","issue":{"state":"OPEN","closed":{"nodes":[]},"reopened":{"nodes":[]},"mentions":{"totalCount":0,"pageInfo":{"hasPreviousPage":false,"startCursor":null},"nodes":[]}}}}}\n'
         exit 0
         ;;
       *refPrefix*)

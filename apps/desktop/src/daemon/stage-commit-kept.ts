@@ -6,7 +6,7 @@
 // commit holds, the head it is made on and what follows it
 // (`stage-commit.ts#commitRecords`), and the chain's next run finishes the
 // commit from it (`cut-commit.ts#finishCut`). It keeps the commit of what a
-// failed stage asked or changed on the machine the same way
+// failed stage left for the person, asked or changed on the machine the same way
 // (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). This module holds the file's
 // form, its write, its read and its removal, and reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -28,8 +28,8 @@ const FORM = 2;
 /** The form an earlier build wrote, which is still read: the questions the stage asked stand in `then.asks`, and in no block. */
 const FORM_BEFORE = 1;
 
-/** The kinds of the stages whose answer comes from a framer, a crafter, a proofer or an inspector. No stage of another kind keeps its commit. */
-export const KEPT_KINDS: readonly ChainStageKind[] = ["frame", "build", "round", "fix-pass", "inspection"];
+/** The kinds of the stages that a session answers, whose commit the daemon keeps: a framer's, a crafter's, a proofer's and an inspector's their record's, and each of them, a judgment of the orchestrator's among them, that of what it left where it failed. The gate and the pull request stage run no session and keep none. */
+export const KEPT_KINDS: readonly ChainStageKind[] = ["route", "frame", "build", "round", "fix-pass", "judgment", "ruling", "inspection"];
 
 /** The stage a kept commit records, as the stored chain lists it. */
 export type KeptStage = Pick<ChainStage, "kind" | "round" | "startedAt" | "refusals">;
@@ -126,12 +126,17 @@ export function commitKeeper(runDir: string | undefined, workItemId: number, sta
   };
 }
 
+/** Whether a listed stage is the one a kept commit records. */
+export function isStage(listed: ChainStage | undefined, { stage }: KeptCommit): listed is ChainStage {
+  return listed !== undefined && listed.kind === stage.kind && listed.round === stage.round && listed.startedAt === stage.startedAt;
+}
+
 const isText = (value: unknown): value is string => typeof value === "string";
 const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value);
 const isWhole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const isList = <T>(value: unknown, is: (each: unknown) => each is T): value is T[] => Array.isArray(value) && value.every(is);
 
-const isStage = (value: unknown): value is KeptStage => isRecord(value) && isText(value.kind) && storedKind(value.kind) === (value.kind as ChainStageKind) && isWhole(value.round) && typeof value.startedAt === "number" && isWhole(value.refusals);
+const isKeptStage = (value: unknown): value is KeptStage => isRecord(value) && isText(value.kind) && storedKind(value.kind) === (value.kind as ChainStageKind) && isWhole(value.round) && typeof value.startedAt === "number" && isWhole(value.refusals);
 const isKeptText = (value: unknown): value is KeptText => isRecord(value) && isText(value.path) && isTextOrNull(value.before) && isTextOrNull(value.after);
 const isCell = (value: unknown): value is KeptCommit["cell"] => value === null || (isRecord(value) && isText(value.path) && isWhole(value.phase));
 const isBlock = (value: unknown): value is AddedBlock => isRecord(value) && isText(value.text) && (value.is === "batch" ? value.id === null : ["step", "decision", "question", "ask"].includes(value.is as string) && isWhole(value.id));
@@ -157,7 +162,7 @@ function withAsks(blocks: readonly AddedBlock[], { asks }: ThenBefore): AddedBlo
 export function keptCommitOf(value: unknown): KeptCommit | null {
   if (!isRecord(value) || (value.form !== FORM && value.form !== FORM_BEFORE)) return null;
   const { stage, directory, head, texts, paths, cell, blocks, applied, subject, trailers, refused, then } = value;
-  if (!isStage(stage) || !isText(directory) || !isText(head) || !isList(texts, isKeptText) || !isList(paths, isText) || !isCell(cell) || !isList(blocks, isBlock) || !isList(applied, isApplied)) return null;
+  if (!isKeptStage(stage) || !isText(directory) || !isText(head) || !isList(texts, isKeptText) || !isList(paths, isText) || !isCell(cell) || !isList(blocks, isBlock) || !isList(applied, isApplied)) return null;
   if (!isText(subject) || !isList(trailers, isText) || trailers.length === 0 || !isTextOrNull(refused) || !isThen(then) || (value.form === FORM && then.asks !== null)) return null;
   return { stage, directory, head, texts, paths, cell, blocks: withAsks(blocks, then), applied, subject, trailers, refused, then: { asks: null, stops: then.stops } };
 }

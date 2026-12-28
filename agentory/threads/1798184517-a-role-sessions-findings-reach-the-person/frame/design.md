@@ -17,7 +17,7 @@ In, the first part:
 
 In, the second part:
 
-7. **The orchestrator says what each `should` it puts off costs, and Owlery leaves the step that files an issue for those that cost more than a convenience and one step that keeps the others** (S14 to S19), in `apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts` and `apps/desktop/src/daemon/judgment-records.ts`. Where Owlery puts a `should` off with no judgment asked, it asks the judgment for the cost alone (S16).
+7. **The orchestrator says what each `should` it puts off costs, and Owlery leaves one step that files an issue for each but those that cost a `convenience`, and one step that keeps those** (S14 to S19), in `apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts` and `apps/desktop/src/daemon/judgment-records.ts`. Where Owlery puts a `should` off with no judgment asked, it asks the judgment for the cost alone (S16).
 8. **The orchestrator's and the inspector's definitions say so** (S20): the rules of `apps/desktop/role-bundle/agents/orchestrator.md` that open "An open `should` is fixed where its fix is small" and "A round's open findings are settled from the code and the policy", its *The seven forms of an answer*, and the rule of `apps/desktop/role-bundle/agents/inspector.md` that opens "A finding the orchestrator carried to the person is no ground for".
 
 In, the first part, after the items above:
@@ -27,9 +27,9 @@ In, the first part, after the items above:
 Out:
 
 - **A new kind of block in `decisions.md`, and any change of the pull request check.** `frame/plan.md` *Alternatives considered* row 1 says why a finding is a step.
-- **The chain command in a pane records no finding.** It records no `leaves:` block of a stage's answer either, and the pane's session, which the person sits at, reads the answer. Item 6 has that session show the block.
+- **This work has the chain command in a pane record no finding.** #2100 has it write each `leaves:` and `met:` block of an answer as a step, as the daemon does. Item 6 has the pane's session show the person each `met:` block.
 - **Owlery files no issue and writes no issue's number into the record.** The issue says nothing is filed without the person, as today. "Copy issue" is the surface the inbox's group "Failing on this machine" already has.
-- **A stage that failed leaves no finding**, as it leaves no `leaves:` step today. The commit of a failed stage holds the questions its answer asked and Owlery's decisions of the kind `local`, and no step. The stage runs again over the same code. One whose own commit git or a hook held back is listed as failed too, and leaves its findings once the chain's next start makes that commit.
+- **This work keeps nothing of a stage that failed.** #2100 has the failed stage's commit hold the steps of its answer, findings among them, each signed.
 - **A kept finding at a settle.** It leaves the tree with its work item's directory, as every step does today.
 - **A press in the settle's plan that marks a step taken.** The person's mark is written in the work item's worktree, so a mark made after the merge is not in the record the settle reads. S25 says what the person does then; *What the daemon could do beyond the issue* names the press.
 - **A finding in the pull request's body.** A new body lists each step that stands `left` but those that hold a finding, of either kind and the step that files follow-up issues among them. A finding holds no merge, so it is nothing to read before one, and one that costs `exposes` would tell a public repository of a hole nobody has mended. The check that reads the body (`pr-check/skills/code-review/scripts/chain_check.py`) asks for no step in it. The body of a settle's pull request names a step that keeps a directory by its id, its line and its record, and gives none of its words. The findings of a review round stand in a work item's body by their titles, as before.
@@ -51,11 +51,11 @@ Out:
 | S10 copy an issue | On a step that holds one finding met outside the work, of either kind, "Copy issue" puts on the clipboard a title, what happens, and a body that holds how a person comes to it, where it stands, whether it was run or read, and the work item's branch. Owlery files nothing. The person files it and marks the step taken. So the person files a kept finding, or leaves one sorted to an issue unfiled, and the record holds their mark. | cases of the new module's test file |
 | S11 the rule reaches every role | `apps/desktop/role-bundle/skills/agent-contract/SKILL.md` holds rule 25, and the reader of item 1 takes the block the rule shows as its example. | a case of `apps/desktop/test/role-bundle-texts.test.ts` that reads the file in the tree |
 | S12 a role hands a planted defect over | Given a repository with a defect planted in code that a small change calls and does not touch. When a proofer of the built bundle reviews the change. Then its answer holds, before the record's heading, a block of H1 that names the planted file, and the round record below it reads whole. | the run `frame/plan.md` *Phases* gives the orchestrator in phase 3 |
-| S13 a pane | The sentence of `apps/desktop/role-bundle/skills/inspection/SKILL.md` has the pane's session show the person each `met:` block of a role's answer. | a case that reads the file in the tree |
+| S13 a pane | The sentence of `apps/desktop/role-bundle/skills/inspection/SKILL.md` has the pane's session show the person each `met:` block of a role's answer, and since #2100 the chain command writes its step. | a case that reads the file in the tree |
 | S14 a put-off `should` is sorted | Given a weighing or a settlement whose answer sends `should` findings on as `follow-up`, each with the `costs:` line of H5. Then the step that files follow-up issues names those whose word is not `convenience`, and one kept step by `owlery` names the others, as H3 gives it. The decision's `decided:` line and each close block are what they are today. | cases of `apps/desktop/test/judgment-records.test.ts`, `apps/desktop/test/should-weighing.test.ts` and `apps/desktop/test/chain-settlement.test.ts` |
-| S15 none of a kind | Where no finding sent on costs more than a convenience, no step that files follow-up issues is written. Where each does, no kept step is written. | cases of `apps/desktop/test/judgment-records.test.ts` |
-| S16 Owlery puts a `should` off alone | Where Owlery sends a `should` on with no judgment of the orchestrator's asked, a round that leaves `should` findings alone open on a route with no inspection and a settlement that leaves no other finding open among the cases, it asks the orchestrator for the cost of each, in a judgment whose prompt offers `follow-up` alone. | cases of the suite of the layer `daemon` |
-| S17 no cost said | A `follow-up` whose block holds no `costs:` line, or `unsettled`, goes to the step that files follow-up issues. An answer of an orchestrator under an earlier bundle holds no such line, so each finding it sends on is filed as today. | cases of `apps/desktop/test/should-weighing.test.ts` and `apps/desktop/test/chain-settlement.test.ts` |
+| S15 none of a kind | Where each finding sent on costs a `convenience`, no step that files follow-up issues is written. Where none does, no kept step is written. | cases of `apps/desktop/test/judgment-records.test.ts` |
+| S16 Owlery puts a `should` off alone | Where Owlery sends a `should` on with no judgment of the orchestrator's asked, a round that leaves `should` findings alone open on a route with no inspection and a settlement that leaves no other finding open among the cases, it asks the orchestrator for the cost of each, in a judgment whose prompt offers `follow-up` alone. Where that session fails by itself, it is read as one that said no cost, so each finding goes to the step that files follow-up issues. Where a person, its time limit or its budget stops it, or it ends at the usage limit, the chain ends as it does for any judgment. | cases of the suite of the layer `daemon` |
+| S17 no cost said | A `follow-up` whose cost Owlery cannot read goes to the step that files follow-up issues: its block holds no `costs:` line, an empty one, more than one or another word, or, where Owlery put the finding off itself, two blocks say what it costs or the block does not read. So does one whose cost is `unsettled`. No chain stops over the cost of a finding Owlery put off itself, nor over the word on a `costs:` line. A weighing's block that does not read, or a finding it names twice, is refused, since the block holds the word on the fix too. An answer of an orchestrator under an earlier bundle holds no `costs:` line, so each finding it sends on is filed as today. | cases of `apps/desktop/test/should-weighing.test.ts`, `apps/desktop/test/put-off-costs.test.ts` and `apps/desktop/test/chain-settlement.test.ts` |
 | S18 a daemon that ended between the write and the commit | The chain's next run finds the decision, the step that files and the kept step in the worktree, writes the one that is owed and not there, and asks the orchestrator nothing again. | cases of `apps/desktop/test/chain-judgment-cut.test.ts` and `apps/desktop/test/judgment-left.test.ts` |
 | S19 a record of an earlier build | A step that files follow-up issues written before this work, naming each finding sent on, reads as it does today, and no kept step is owed for it. | a case of `apps/desktop/test/filing-step.test.ts` |
 | S20 the definitions | The orchestrator's definition gives the `costs:` line and the words of H2 in its weighing and its settlement. The inspector's rule says that a finding sent on is the person's by the step that files it or by the work item's list. | cases of `apps/desktop/test/role-bundle-texts.test.ts` that read the files in the tree; the run `frame/plan.md` *Phases* gives the orchestrator in phase 6 |
@@ -87,7 +87,7 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
 | H2 | **The words of `costs:` and what each sorts to.** `loses`: work, data or an answer a person gave is lost. `stops`: a run or a flow a person started stops and does not go on by itself. `misstates`: something shown or recorded says what is not so. `exposes`: a secret is exposed, or a permission or an approval is passed by. `convenience`: none of those four, and the cost is time or effort. `unsettled`: the stage could not tell which. `convenience` sorts to a kept step, and each other word to a step that files an issue. The person is whoever uses the repository's software or works in the repository. | the reader and the sorter (phase 1); rule 25 (phase 3); the orchestrator's `costs:` line of H5 (phase 5) |
 | H3 | **The step a finding is kept as**, a step block of `decisions.md` in the form the record has today, written `left`. For a finding met outside the work: `does:` is the opener and the block's `met:` text, the opener being `File an issue for a finding outside this work: ` or `Kept in the list, a finding outside this work: `; `how:` holds the block's `how:` text, its places and its `shown:` value; `grounds:` names Owlery as the sorter, the role and the word of H2 between backticks; `by:` is the role. For the `should` findings of a round that a judgment sent on and that cost a convenience: one step by `owlery` whose `does:` opens with ``Kept in the list, each open `should` of round `` and names the round and each finding as `round-<N>#<n>`, and whose `how:` names the round's record and each finding's heading, as the step that files follow-up issues does. | the stage's commit and the judgment's commit; the predicates of H4; the window; the inspector, which reads each step that stands `left`; a build before this work, as S21 says |
 | H4 | **Which step holds a finding.** A step *files an issue* where `shared/filing-step.ts` says it is a filing step, or where its `does:` opens with `File an issue for a finding outside this work: `, whoever left it. A step is *kept* where its `does:` opens with `Kept in the list, `, whoever left it. A step that is either holds no delegated merge. | `apps/desktop/src/daemon/pull-request-watch.ts`, `apps/desktop/src/renderer/view/decisions.ts` and the view's list (phases 1 and 2); the settle's reader (phase 4); the judgment's steps (phase 5) |
-| H5 | **The orchestrator's word on a `should` it sends on.** The block that weighs or settles a finding as `follow-up` holds at most one `costs:` line after its `grounds:` line, with one word of H2. A judgment whose prompt offers `follow-up` alone answers one such block for each finding it names. | `apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts` and the orchestrator under its definition (phases 5 and 6) |
+| H5 | **The orchestrator's word on a `should` it sends on.** The block that weighs or settles a finding as `follow-up` holds at most one `costs:` line after its `grounds:` line, with one word of H2. A judgment whose prompt offers `follow-up` alone answers one such block for each finding it names. Owlery refuses nothing for the word on a `costs:` line: one it cannot read is one nobody said (S17). | `apps/desktop/src/daemon/chain/should-weighing.ts`, `apps/desktop/src/daemon/chain/settlement.ts` and the orchestrator under its definition (phases 5 and 6) |
 | H6 | **The test files the new rule's `check:` line names**: `apps/desktop/test/met-findings.test.ts` and `apps/desktop/test/finding-step.test.ts`. | the phase that writes the rule into the documents, and the check of the documents |
 
 ## Rule changes
@@ -95,12 +95,12 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
 - add
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  to: **A stage hands over what it met outside its work item in a `met:` block of its answer, and the daemon keeps each as a step of `decisions.md`, sorted by what the stage says it costs a person.** The block says what happens, which of `loses`, `stops`, `misstates`, `exposes`, `convenience` and `unsettled` it costs, how a person comes to it, where in the tree it stands and whether the stage ran it or read it. A `convenience` is kept in the work item's list, and each other one is a step that files an issue, as is a block the daemon cannot read. The step names the role, and its grounds say that Owlery sorted it and on whose word, or that it could not read the block. No such step holds a merge the person delegated, and Owlery files nothing: the person copies the issue from the work item's view, files it and marks the step taken, whichever way it was sorted. In a pane the session shows the block to the person, and the chain command records none.
+  to: **A stage hands over what it met outside its work item in a `met:` block of its answer, and the daemon keeps each as a step of `decisions.md`, sorted by what the stage says it costs a person.** The block says what happens, which of `loses`, `stops`, `misstates`, `exposes`, `convenience` and `unsettled` it costs, how a person comes to it, where in the tree it stands and whether the stage ran it or read it. A `convenience` is kept in the work item's list, and each other one is a step that files an issue, as is a block the daemon cannot read. The step names the role, and its grounds say that Owlery sorted it and on whose word, or that it could not read the block. No such step holds a merge the person delegated, and Owlery files nothing: the person copies the issue from the work item's view, files it and marks the step taken, whichever way it was sorted. In a pane the chain command writes the same step from the answer it is handed, and the session tells the person of it.
     check: apps/desktop/test/met-findings.test.ts apps/desktop/test/finding-step.test.ts apps/desktop/test/finding-step-merge.test.ts apps/desktop/test/kept-findings.test.ts apps/desktop/test/kept-findings-view.test.ts
 - add
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  to: **단계는 자기 작업 밖에서 만난 것을 답의 `met:` 블록으로 넘기고, 데몬은 그것을 하나하나 `decisions.md`의 단계로 남기되 단계가 말한 사람의 손해에 따라 가릅니다.** 블록은 무슨 일이 생기는지, 그 손해가 `loses`, `stops`, `misstates`, `exposes`, `convenience`, `unsettled` 가운데 무엇인지, 사람이 어떻게 거기에 이르는지, 트리의 어디에 있는지, 단계가 돌려 보았는지 읽기만 했는지를 말합니다. `convenience`는 작업의 목록에 두고, 나머지는 이슈를 올리는 단계가 됩니다. 데몬이 읽지 못한 블록도 이슈를 올리는 단계가 됩니다. 단계는 역할의 이름을 적고, 근거는 Owlery가 누구의 말에 따라 갈랐는지, 읽지 못했다면 그 사실을 말합니다. 이런 단계는 맡긴 머지를 붙잡지 않고, Owlery는 아무것도 올리지 않습니다. 어느 쪽으로 갈렸든 사람이 작업 화면에서 이슈를 복사해 올리고 단계를 끝냈다고 표시합니다. 칸에서는 세션이 그 블록을 사람에게 보이고, 체인 명령은 기록하지 않습니다.
+  to: **단계는 자기 작업 밖에서 만난 것을 답의 `met:` 블록으로 넘기고, 데몬은 그것을 하나하나 `decisions.md`의 단계로 남기되 단계가 말한 사람의 손해에 따라 가릅니다.** 블록은 무슨 일이 생기는지, 그 손해가 `loses`, `stops`, `misstates`, `exposes`, `convenience`, `unsettled` 가운데 무엇인지, 사람이 어떻게 거기에 이르는지, 트리의 어디에 있는지, 단계가 돌려 보았는지 읽기만 했는지를 말합니다. `convenience`는 작업의 목록에 두고, 나머지는 이슈를 올리는 단계가 됩니다. 데몬이 읽지 못한 블록도 이슈를 올리는 단계가 됩니다. 단계는 역할의 이름을 적고, 근거는 Owlery가 누구의 말에 따라 갈랐는지, 읽지 못했다면 그 사실을 말합니다. 이런 단계는 맡긴 머지를 붙잡지 않고, Owlery는 아무것도 올리지 않습니다. 어느 쪽으로 갈렸든 사람이 작업 화면에서 이슈를 복사해 올리고 단계를 끝냈다고 표시합니다. 칸에서는 체인 명령이 건네받은 답에서 같은 단계를 쓰고, 세션이 사람에게 알립니다.
     check: apps/desktop/test/met-findings.test.ts apps/desktop/test/finding-step.test.ts apps/desktop/test/finding-step-merge.test.ts apps/desktop/test/kept-findings.test.ts apps/desktop/test/kept-findings-view.test.ts
 - change
   file: docs/aicd.md
@@ -176,12 +176,12 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The pull request's body lists the step, and the work item's line shows it after the merge until the person marks it taken.
-  to: The pull request's body lists no step that holds a finding, since such a step holds no merge and its text may tell of a defect nobody has mended, and the work item's line shows this one after the merge until the person marks it taken.
+  to: The pull request's body lists no step that holds a finding, since such a step holds no merge and its text may tell of a defect nobody has mended, and the work item's line shows the one that files after the merge until the person marks it taken, and the work item's view lists the one that keeps.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: PR의 본문이 그 단계를 보이고, 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 그것을 보입니다.
-  to: PR의 본문은 발견한 것을 담은 단계를 보이지 않습니다. 그런 단계는 머지를 붙들지 않고, 그 글이 아무도 고치지 않은 결함을 말할 수 있기 때문입니다. 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 이 단계를 보입니다.
+  to: PR의 본문은 발견한 것을 담은 단계를 보이지 않습니다. 그런 단계는 머지를 붙들지 않고, 그 글이 아무도 고치지 않은 결함을 말할 수 있기 때문입니다. 작업의 줄은 머지 뒤에도 사람이 끝냈다고 표시할 때까지 이슈를 올리는 단계를 보이고, 목록에 두는 단계는 작업 화면이 보입니다.
 - change
   file: docs/aicd.md
   section: The inspection and its check
@@ -236,12 +236,12 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The daemon records the weighing as one decision, closes each finding sent on `deferred decision <id>`, and leaves the person one step that files the issues.
-  to: The daemon records the weighing as one decision and closes each finding sent on `deferred decision <id>`. The orchestrator says what each finding sent on costs a person, in the words a stage's `met:` block takes: the daemon leaves the person one step that files an issue for each that costs more than a convenience or whose cost nobody said, and one step that keeps the others in the work item's list.
+  to: The daemon records the weighing as one decision and closes each finding sent on `deferred decision <id>`. The orchestrator says what each finding sent on costs a person, in the words a stage's `met:` block takes: the daemon leaves the person one step that files an issue for each but those the orchestrator said cost a `convenience`, and one step that keeps those in the work item's list.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 데몬은 저울질을 결정 하나로 기록하고, 보낸 지적을 `deferred decision <id>`로 닫고, 이슈를 올리는 단계 하나를 사람에게 남깁니다.
-  to: 데몬은 저울질을 결정 하나로 기록하고, 보낸 지적을 `deferred decision <id>`로 닫습니다. orchestrator는 보낸 지적마다 사람의 손해를 단계의 `met:` 블록이 쓰는 낱말로 말합니다. 데몬은 손해가 불편보다 크거나 아무도 손해를 말하지 않은 지적마다 이슈를 올리는 단계 하나를 사람에게 남기고, 나머지를 작업의 목록에 두는 단계 하나를 남깁니다.
+  to: 데몬은 저울질을 결정 하나로 기록하고, 보낸 지적을 `deferred decision <id>`로 닫습니다. orchestrator는 보낸 지적마다 사람의 손해를 단계의 `met:` 블록이 쓰는 낱말로 말합니다. 데몬은 orchestrator가 손해를 `convenience`라고 말한 것을 뺀 지적마다 이슈를 올리는 단계 하나를 사람에게 남기고, 뺀 것들을 작업의 목록에 두는 단계 하나를 남깁니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -266,12 +266,137 @@ The work changes a flow a user follows, and owes `user-flow.md`. The user is the
   file: docs/aicd.md
   section: The record blocks
   from: and so does a weighing or a settlement that sends a finding to a `follow-up`, whose one step files a follow-up issue for each such finding
-  to: and so does a weighing or a settlement that sends a finding to a `follow-up`: one step files an issue for each such finding that costs a person more than a convenience, and one keeps the others in the work item's list
+  to: and so does a weighing or a settlement that sends a finding to a `follow-up`: one step files an issue for each such finding but those the orchestrator said cost a `convenience`, and one keeps those in the work item's list
 - change
   file: docs/aicd.ko.md
   section: 기록의 블록
   from: 그 단계는 그런 지적마다 후속 이슈를 하나씩 올립니다
-  to: 단계 하나는 그런 지적 가운데 사람의 손해가 불편보다 큰 것마다 이슈를 올리고, 다른 하나는 나머지를 작업의 목록에 둡니다
+  to: 단계 하나는 orchestrator가 손해를 `convenience`라고 말한 것을 뺀 그런 지적마다 이슈를 올리고, 다른 하나는 뺀 것들을 작업의 목록에 둡니다
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: an open `should` of a round goes to a follow-up issue unless its fix is small, so
+  to: an open `should` of a round is put off to the person unless its fix is small, so
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 회차의 열린 `should` 지적은 고치는 일이 작은 변경이 아니면 후속 이슈로 갑니다.
+  to: 회차의 열린 `should` 지적은 고치는 일이 작은 변경이 아니면 사람에게 넘어갑니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: so where such a round leaves only `should` findings open, Owlery sends each to a follow-up itself.
+  to: so where such a round leaves only `should` findings open, Owlery puts each off as a `follow-up` itself and asks the orchestrator only what each costs.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 그 회차에 `should`만 열려 있으면 Owlery가 모두 직접 후속 이슈로 보냅니다.
+  to: 그 회차에 `should`만 열려 있으면 Owlery가 모두 직접 `follow-up`으로 정하고, orchestrator에게는 저마다의 손해만 묻습니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 후속 이슈로 보낸 지적은 수렴 판단이
+  to: `follow-up`으로 보낸 지적은 수렴 판단이
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Where the round leaves no other finding open, no orchestrator session starts.
+  to: The same answer says what each `follow-up` finding costs a person, and where the round leaves no other finding open, that is all the orchestrator is asked. A cost the daemon cannot read is one nobody said, and so is each cost where a session asked for the costs alone fails by itself.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 그 회차에 다른 열린 지적이 없으면 orchestrator 세션은 뜨지 않습니다.
+  to: 같은 답이 `follow-up` 지적마다 사람의 손해를 말하고, 그 회차에 다른 열린 지적이 없으면 orchestrator에게는 그것만 묻습니다. 데몬이 읽지 못한 손해는 아무도 말하지 않은 것으로 읽고, 손해만 묻는 세션이 스스로 실패하면 모든 손해를 그렇게 읽습니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The daemon records the settlement as one decision with each finding's grounds.
+  to: The daemon records the settlement as one decision with each finding's grounds, whose end says what each `follow-up` finding costs, as a weighing's does, and which the pull request's body and a release's list of decisions give without that end.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 데몬은 정리를 지적마다 근거를 단 결정 하나로 기록합니다.
+  to: 데몬은 정리를 지적마다 근거를 단 결정 하나로 기록합니다. 근거의 끝은 저울질의 결정에서처럼 `follow-up` 지적마다의 손해를 말하고, PR의 본문과 릴리스의 결정 목록은 그 끝을 빼고 근거를 옮깁니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A stage that fails, an answer the daemon refuses and a `withheld` verdict still stop the chain, since none of them is a question.
+  to: A stage that fails, an answer the daemon refuses and a `withheld` verdict still stop the chain, since none of them is a question. A session asked for the costs alone that fails by itself is no such stage.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 실패한 단계, 데몬이 받지 않은 답, `withheld` 판정은 질문이 아니므로 여전히 체인을 멈춥니다.
+  to: 실패한 단계, 데몬이 받지 않은 답, `withheld` 판정은 질문이 아니므로 여전히 체인을 멈춥니다. 손해만 묻는 세션이 스스로 실패한 것은 그런 단계가 아닙니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: No `heavy:` line names a `follow-up` finding, and its step holds no delegated merge: the issue it files changes nothing of the pull request.
+  to: No `heavy:` line names a `follow-up` finding, and neither of its steps holds a delegated merge, since what becomes of the finding changes nothing of the pull request.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 어떤 `heavy:` 줄도 `follow-up` 지적을 이름 대지 않고, 그 단계는 맡긴 머지를 붙들지 않습니다. 그 단계가 올리는 이슈는 PR을 바꾸지 않기 때문입니다.
+  to: 어떤 `heavy:` 줄도 `follow-up` 지적을 이름 대지 않고, 그 두 단계는 맡긴 머지를 붙들지 않습니다. 그 지적을 어떻게 하든 PR은 바뀌지 않기 때문입니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The daemon writes the decision and its step into `decisions.md` before the commit that carries them, so a daemon that ends between the two leaves them in the worktree.
+  to: The daemon writes the decision and its steps into `decisions.md` before the commit that carries them, so a daemon that ends before that commit leaves what it wrote in the worktree.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 데몬은 결정과 그 단계를 `decisions.md`에 쓴 다음 커밋하므로, 그 사이에 끝난 데몬은 둘을 워크트리에 남깁니다.
+  to: 데몬은 결정과 그 단계들을 `decisions.md`에 쓴 다음 커밋하므로, 커밋 전에 끝난 데몬은 쓴 것을 워크트리에 남깁니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: with what the person wrote on either block.
+  to: with what the person wrote on each block.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 사람이 두 블록에 남긴 말과
+  to: 사람이 그 블록들에 남긴 말과
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: its decision and its step stay in `decisions.md`
+  to: its decision and its steps stay in `decisions.md`
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 판단의 커밋이 실패하면 그 결정과 단계는
+  to: 판단의 커밋이 실패하면 그 결정과 단계들은
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: the fix pass fixes, and which go to a follow-up issue (the weighing)
+  to: the fix pass fixes, which are put off to the person, and what each of those costs (the weighing)
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 수정 단계가 고치고 무엇을 후속 이슈로 보낼지(저울질)
+  to: 수정 단계가 고치고 무엇을 사람에게 넘길지, 넘긴 것마다 사람의 손해가 무엇인지(저울질)
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: the fix pass fixes and which go to a follow-up issue, whether
+  to: the fix pass fixes and which are put off to the person, whether
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 수정 단계가 고치고 무엇을 후속 이슈로 보낼지, 리뷰
+  to: 수정 단계가 고치고 무엇을 사람에게 넘길지, 리뷰
+- change
+  file: docs/aicd.md
+  section: What is the Owl Chain's alone
+  from: and each open `should` goes to a follow-up issue. Before that round, the daemon's chain weighs each open `should`, and one whose fix is not small goes to a follow-up issue too,
+  to: and each open `should` is put off to the person, as an issue to file or a line of the work item's list. Before that round, the daemon's chain weighs each open `should`, and one whose fix is not small is put off so too,
+- change
+  file: docs/aicd.ko.md
+  section: Owl Chain에만 있는 것
+  from: 열린 `should`는 저마다 후속 이슈로 갑니다. 그 앞의 회차에서는 데몬의 체인이 열린 `should`를 하나하나 따져, 고치는 일이 작지 않은 것을 역시 후속 이슈로 보냅니다.
+  to: 열린 `should`는 저마다 올릴 이슈나 작업의 목록에 있는 한 줄로 사람에게 넘어갑니다. 그 앞의 회차에서는 데몬의 체인이 열린 `should`를 하나하나 따져, 고치는 일이 작지 않은 것을 역시 그렇게 넘깁니다.
 
 ## Statements of a rewritten fact
 
@@ -308,7 +433,7 @@ git grep -n -w -E 'leftStepsOf|stageChange' -- apps/desktop/src docs apps/deskto
 |---|---|
 | `apps/desktop/src/daemon/stage-outcome.ts`, "The change of the record of decisions a stage's commit carries", with the function under it | rewritten |
 | `apps/desktop/src/daemon/daemon-chain-stage.ts`, "Runs one stage of a chain: a headless session launched as the role", where it lists what the change carries, with the call under it | rewritten |
-| `apps/desktop/src/daemon/stage-outcome.ts`, "the stage failed (`taken`, which `stageChange` notes)" | stands: a failed stage's commit carries its mark alone, as *Scope* says |
+| `apps/desktop/src/daemon/stage-outcome.ts`, "the stage failed (`taken`, which `stageChange` notes)" | stands: at this work a failed stage's commit carried its mark alone; #2100 has it carry the steps too |
 | `apps/desktop/src/daemon/stage-commit.ts`, "A change of the work item's record of decisions that the stage's commit carries", which the search does not print | rewritten |
 | `apps/desktop/src/daemon/cut-commit.ts`, "same words (`stage-outcome.ts#stageChange`)" | stands: a finding's step is told from one that stands by the same words |
 | `apps/desktop/src/daemon/chain/answers.ts`, the head comment and `leftStepsOf` | stands: the reading of a `leaves:` block does not change |
@@ -317,7 +442,7 @@ git grep -n -w -E 'leftStepsOf|stageChange' -- apps/desktop/src docs apps/deskto
 
 ### R3 What becomes of a `should` that a judgment sends on
 
-*Scope* items 7 and 8 and H5 change it: the step that files follow-up issues names the findings that cost more than a convenience, and a kept step names the others.
+*Scope* items 7 and 8 and H5 change it: the step that files follow-up issues names each finding but those that cost a `convenience`, and a kept step names those.
 
 ```
 git grep -n -i -E 'files (a|the|one) follow-up|files the issues?|file one follow-up|follow-up issues? for each|step that files' -- apps/desktop/src apps/desktop/role-bundle docs apps/desktop/test

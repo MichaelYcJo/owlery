@@ -220,17 +220,20 @@ A write not named here is a write you do not make.
     Owlery leaves it to the person as a step, and the work goes on:
 
     ```aicd
-    leaves: Publish the page.
-    how: `pnpm run deploy` after the merge.
-    grounds: A publication leaves the machine.
+    leaves: <what the action is>
+    how: <the command or the instructions that take it>
+    grounds: <why it is the person's>
     ```
 
     That step is the one record of the act, as `skills/implement/framing.md`
     *A phase is verified by its suites, and each promise by a run on the real
-    path* states: write no row of `gaps.md` for the act, except in a pane,
-    where no step is written and a row whose `answerer:` opens with
-    `the person` holds it. A run that step 7 has you give as a `leaves:` block
-    is no such act, and keeps its row beside its step.
+    path* states: write no row of `gaps.md` for the act, in a pane either,
+    whose chain command writes the step from your answer. Only a build that a
+    pane's session makes itself, which hands Owlery no answer, keeps a row for
+    it, whose `answerer:` opens with `the person`. Give no `leaves:` block for
+    an act that a step of `decisions.md` which stands `left` already asks for,
+    in whatever words. A run that step 7 has you give as a `leaves:` block is
+    no such act, and keeps its row beside its step.
 
     A pass that leaves a
     finding open and asks nothing stops the work item's chain. The pass

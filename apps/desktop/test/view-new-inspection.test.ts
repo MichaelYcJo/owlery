@@ -11,7 +11,7 @@ import { CONTINUE_CHAIN, FIRST_INSPECTION, NEW_INSPECTION, newInspectionShown, w
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { ownFile, ownPath } from "./own-repository";
+import { ownFile } from "./own-repository";
 import { LOGIN } from "./view-fixtures";
 
 const COMMIT = "3f2a9c1d0e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c";
@@ -35,7 +35,7 @@ describe("the control that starts a work item's chain", () => {
     const quoted = (text: string): Set<string> => new Set([...text.matchAll(/"([^"]+)"/gu)].map(([, words]) => words ?? ""));
     const WORDS = [NEW_INSPECTION, FIRST_INSPECTION, CONTINUE_CHAIN];
     for (const [file, opens] of [["docs/architecture.md", "**A work item whose chain does not run has one way on"], ["docs/architecture.ko.md", "**체인이 돌지 않는 작업에는 그 체인이 나아갈 길이"]] as const) {
-      const rules = readFileSync(ownPath(file, __filename), "utf8").split("\n").filter((line) => line.startsWith(opens));
+      const rules = readFileSync(ownFile(file, __filename), "utf8").split("\n").filter((line) => line.startsWith(opens));
       expect(rules, file).toHaveLength(1);
       expect(quoted(rules[0] ?? ""), file).toEqual(new Set([...WORDS, "Retry pull request", "Merge"]));
     }

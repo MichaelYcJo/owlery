@@ -12,6 +12,7 @@ import { type TakenWork } from "../shared/protocol-chain";
 import { takenFromGained } from "./base-gained";
 import { mergeResolution } from "./merge-resolution";
 import { type SharedState, sameShared, sharedState } from "./shared-state";
+import { looseInside } from "./submodule-loose";
 import { baseRef } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 
@@ -187,7 +188,12 @@ function nulPaths(printed: string): string[] {
  * The paths of a worktree that hold a change no commit holds, a staged one
  * and one not staged alike, and its untracked files, each by its own path
  * from the worktree's top. A file that was moved is both of its paths. The
- * files git ignores are none. It throws git's words where git cannot say.
+ * files git ignores are none. After them stands each file changed or new
+ * inside an initialized submodule, which this git does not name
+ * (`submodule-pointers.ts`), but for those git's configuration of the
+ * repository has it ignore (`submodule-loose.ts#looseInside`). A submodule that read could not look inside, and a file it could not compare,
+ * give no path: whether they changed is not known. It throws git's words where
+ * git cannot say.
  */
 export async function uncommittedPaths(worktree: string): Promise<string[]> {
   const printed = await git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
@@ -200,7 +206,7 @@ export async function uncommittedPaths(worktree: string): Promise<string[]> {
     // A rename's or a copy's entry is followed by the path it came from.
     if ("RC".includes(entry.charAt(0)) || "RC".includes(entry.charAt(1))) paths.push(entries[++index] ?? "");
   }
-  return [...new Set(paths.filter((path) => path !== ""))];
+  return [...new Set([...paths.filter((path) => path !== ""), ...(await looseInside(worktree))])];
 }
 
 /** Whether a path's last part names an environment file: `.env`, or a name that opens with `.env.`. */
@@ -436,7 +442,7 @@ export type LeftOut = (path: string, commit: string) => boolean | Promise<boolea
  * words where either names no commit.
  */
 export async function lineCommitsOutside(worktree: string, from: string, to: string, leftOut: LeftOut): Promise<{ commit: string; subject: string }[]> {
-  // Under `--first-parent` git prints a merge's paths against its first parent. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens (`branch-since-base.ts#buildCommits`).
+  // Under `--first-parent` git prints a merge's paths against its first parent. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens.
   const printed = await git(worktree, ["log", "-z", "--no-show-signature", "--first-parent", "--reverse", "--no-renames", "--name-status", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
   // Each commit prints its hash and its subject, then a status of one letter and a path for each path it changed, the first status after a line break; a hash is never one letter, so it tells where the next commit starts.
   const parts = printed.split("\0");
@@ -476,16 +482,22 @@ export async function pathsBetween(worktree: string, from: string, to: string, p
 
 /**
  * The commits of the branch's own after `from` up to `to`, the oldest first,
- * that change a path outside the folder `folder`, from the worktree's top: a
+ * that change a path outside the folder `folder`, from the worktree's top, or
+ * any path where `folder` is null: a
  * merge is none of them, and with `outside`, the base's own commit, the
  * commits it holds are left out, as `pathsOfCommits` leaves them out. A
- * commit whose changes lie in the folder alone is none of them. It throws
+ * commit whose changes lie in the folder alone is none of them, and neither
+ * is one that changes no path. With `naming`, only the commits are given that
+ * carry a trailer of one of its keys whose value is its `value`, as git reads
+ * a trailer (`trailerValues`). It throws
  * git's words where a name names no commit.
  */
-export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string): Promise<string[]> {
-  // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it.
-  const printed = await git(worktree, ["log", "--full-history", "--no-merges", "--reverse", "--format=%H", `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), "--", `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
-  return printed.split("\n").filter((line) => line !== "");
+export async function commitsOutside(worktree: string, from: string, to: string, outside: string | null, folder: string | null, naming: { keys: readonly string[]; value: string } | null = null): Promise<string[]> {
+  const trailers = naming === null ? "" : `%x1f%(trailers:${naming.keys.map((key) => `key=${key},`).join("")}valueonly,separator=%x1f)`;
+  // `--full-history` keeps git from pruning a side line whose merge left the tree as one parent's, so each commit is read as the walk reads it. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its lines would be read as commits. The pathspec of the whole tree leaves out a commit that changes no path, as the one that excludes a folder does.
+  const printed = await git(worktree, ["log", "--no-show-signature", "--full-history", "--no-merges", "--reverse", `--format=%H${trailers}`, `${from}..${to}`, ...(outside === null ? [] : [`^${outside}`]), "--", folder === null ? ":(top)" : `:(top,exclude,literal)${folder}`], BRANCH_OUTPUT_BYTES);
+  const commits = printed.split("\n").filter((line) => line !== "").map((line) => line.split("\x1f"));
+  return commits.filter(([, ...values]) => naming === null || values.some((value) => value.trim() === naming.value)).map(([commit = ""]) => commit);
 }
 
 /**
@@ -812,7 +824,7 @@ export async function blobAt(worktree: string, commit: string, path: string): Pr
   }
 }
 
-/** The files a commit holds directly in a folder, each by its path from the worktree's top, in git's order. None where the commit holds no such folder. It throws git's words where the commit is none. */
-export async function filesAt(worktree: string, commit: string, folder: string): Promise<string[]> {
-  return nulPaths(await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", `${folder.replace(/\/+$/u, "")}/`], BRANCH_OUTPUT_BYTES));
+/** The files a commit holds directly in a folder, and what it holds at each path of `beside`, each by its path from the worktree's top, in git's order. None where the commit holds none of them. It throws git's words where the commit is none. */
+export async function filesAt(worktree: string, commit: string, folder: string, ...beside: string[]): Promise<string[]> {
+  return nulPaths(await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", `${folder.replace(/\/+$/u, "")}/`, ...beside], BRANCH_OUTPUT_BYTES));
 }

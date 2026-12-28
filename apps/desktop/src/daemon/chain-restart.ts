@@ -1,7 +1,8 @@
 // How a chain that rests, or that the daemon's end cut, starts again, decided
 // from what the chain's start (`daemon-chain-start.ts#ChainStartSubject`)
 // reads: whether a chain that rests in the state asked is started again, the
-// chain stored where a start again is refused, which goes on waiting where a
+// chain stored where a start is refused, which is none while the work item's
+// chain runs, goes on waiting where a
 // wait refused it, for its request or for the answers to its own questions,
 // and is `stopped` otherwise, and what a stage the daemon's end cut is owed at the next
 // start: whether its process is ended, which
@@ -16,11 +17,12 @@
 import type { Chain, ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { DAEMON_ENDED } from "./chain/store";
-import { StartWaits } from "./chain-start-refusal";
+import { ChainRuns, StartWaits } from "./chain-start-refusal";
 import { failureAlone } from "./chain/taken-back";
 import type { LoggedUsage } from "./adapters/adapter";
-import { PARKED_SAYS, cutNotResumedSays, notResumedSays, notRestartedSays, usageNotResumedSays } from "./chain/says";
+import { PARKED_SAYS, chainStoppedSays, cutNotResumedSays, notResumedSays, notRestartedSays, usageNotResumedSays } from "./chain/says";
 import { notStartedSays } from "./prerequisite-hold";
+import { REQUEST_WAITS, restingOnHold } from "./request-hold";
 import { cutUsage } from "./stopped-usage";
 
 /** A work item as the start again of its chain reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
@@ -42,7 +44,7 @@ export function restartsFrom(item: RestartedItem | undefined, from: "parked" | "
   return from !== "rested" || (item.chain.atEnd === true && item.pullRequest?.state !== "merged");
 }
 
-/** How a chain was started again: from a park, from a rest at the end of its route, after the daemon's end cut it, from a rest on its account's usage limit once nothing held it, from a rest on the work it is built after once that merged, at its request's turn, from a park or from a rest on the request, or at a person's press on a chain that stopped, which its request held. */
+/** How a chain was started again: from a park, from a rest at the end of its route, after the daemon's end cut it, from a rest on its account's usage limit once nothing held it, from a rest on the work it is built after once that was in the base, at its request's turn, from a park or from a rest on the request, or at a person's press on a chain that stopped, which its request held. */
 export type RestartedFrom = "parked" | "rested" | "cut" | "usage" | "prerequisites" | "request";
 
 /** The sentence of a chain that did not start again, from what refused the start, by how it was started again. */
@@ -85,6 +87,42 @@ export function restartStopped(chain: Chain | null | undefined, from: RestartedF
   }
   const { waitsFor: _waitsFor, ...stands } = chain;
   return { ...stands, state: "stopped", says: STOPPED_SAYS[from](refused instanceof Error ? refused.message : String(refused)), since: now() };
+}
+
+/** The start whose refusal is stored: a start again (`RestartedFrom`), the first start after a creation (`creation`), the start of a chain whose pull request merged while a value of its account's usage limit still holds it (`usage-held`), or the start at its request's turn of a chain whose work item nothing runs in for now, as while its folder is gone (`request-away`). */
+export type RefusedStart = RestartedFrom | "creation" | "usage-held" | "request-away";
+
+/**
+ * The chain stored where a start of the work item's chain is refused, or
+ * null where nothing is, which `daemon-chain-start.ts#ChainStartSubject.storeRefusal`
+ * writes, the one act that stores a refusal. Nothing is stored where the
+ * chain runs, whatever refused the start, since another start began that run
+ * and the stored chain is that run's: it does what the refused start asked
+ * for, as it reads the route, the marks and the answers at its turns. Nothing
+ * is stored either where the refusal is that a chain runs (`ChainRuns`),
+ * though the run has ended since, whose own rest then stands, and where the
+ * daemon closed over a chain stored `running`, whose run the close ended and
+ * which the next daemon goes on with. A chain stored `running` that does not
+ * run while the daemon lives, as after a write of the store that failed at
+ * its start, is stored as any other. Otherwise a start again is stored as
+ * `restartStopped` gives it; a creation's as `stopped` with the refusal, also
+ * where the work item holds no chain yet; one the usage limit still holds as
+ * `stopped` with the refusal's sentence alone, since the limit did not let it
+ * go; and one nothing runs for now at rest on its request's hold with why,
+ * since the time it came to rest, so a later turn starts it, and null where
+ * it says so already.
+ */
+export function refusalStored(chain: Chain | null | undefined, start: RefusedStart, refused: unknown, daemon: { runs: boolean; closed: boolean }, now: () => number): Chain | null {
+  if (daemon.runs || refused instanceof ChainRuns || (daemon.closed && chain?.state === "running")) return null;
+  const why = refused instanceof Error ? refused.message : String(refused);
+  if (start === "creation") return { state: "stopped", says: chainStoppedSays(why), stages: chain?.stages ?? [], since: now() };
+  if (start === "usage-held") return chain ? { ...chain, state: "stopped", says: why, since: now() } : null;
+  if (start === "request-away") {
+    const says = `${REQUEST_WAITS}: ${why.replace(/\.*$/u, "")}.`;
+    if (!chain || restingOnHold(chain)?.says === says) return null;
+    return { ...chain, state: "rested", waits: "request", says, since: chain.state === "rested" ? chain.since : now() };
+  }
+  return restartStopped(chain, start, refused, now);
 }
 
 /** The stage a chain stored `stopped` was cut in by the daemon's end: its newest, where the store's load read it as failed with `chain/store.ts#DAEMON_ENDED`, whether or not a clause that names a copy follows it (`chain/taken-back.ts#failureAlone`), and it has no end; undefined otherwise. */

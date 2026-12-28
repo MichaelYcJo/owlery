@@ -104,10 +104,10 @@ export function isChain(value: unknown): value is WrittenChain {
   );
 }
 
-/** The issues a stored chain's build waits for, each its own fields alone, as the member of the chain, or no member where the value lists no issues as this build writes them: the hold's next turn then writes them again. */
+/** The issues a stored chain's build waits for, each its own fields alone, with `person` where it is true and `workItems` where they are ids, as the member of the chain, or no member where the value lists no issues as this build writes them: the hold's next turn then writes them again. */
 function waitsForOf(value: unknown): Pick<Chain, "waitsFor"> {
   if (!Array.isArray(value)) return {};
-  const issues = value.flatMap((each): WaitedIssue[] => (isRecord(each) && Number.isSafeInteger(each.issue) && (each.issue as number) > 0 && typeof each.says === "string" ? [{ issue: each.issue as number, says: each.says }] : []));
+  const issues = value.flatMap((each): WaitedIssue[] => (isRecord(each) && Number.isSafeInteger(each.issue) && (each.issue as number) > 0 && typeof each.says === "string" ? [{ issue: each.issue as number, says: each.says, ...(each.person === true ? { person: true } : {}), ...(Array.isArray(each.workItems) && each.workItems.every((id) => Number.isSafeInteger(id)) ? { workItems: [...(each.workItems as number[])] } : {}) }] : []));
   return issues.length === 0 || issues.length !== value.length ? {} : { waitsFor: issues };
 }
 

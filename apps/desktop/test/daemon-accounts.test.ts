@@ -10,12 +10,14 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
+import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { AccountStore } from "../src/daemon/accounts";
 import { REFRESH_PROMPT } from "../src/daemon/daemon-accounts";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { type Client, accountsAfter, authStandIn, cleanups, client, contents, daemon, ended, firstListing, folder, handedFolder, loginsOf, noted, ownFolder, PROOFER, SYSTEM_DEFAULT, workItemIn } from "./accounts-cases";
+import { standIn } from "./stand-ins";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -436,6 +438,16 @@ describe("a refresh of an account's usage", () => {
       expect(await failing.c.request({ type: "refreshUsage", id: SYSTEM_DEFAULT_ID })).toMatchObject({ type: "done" });
       expect((await accountsAfter(failing.c, at, SYSTEM_DEFAULT_ID, (account) => account.refresh?.state === "ended")).accounts[0]?.refresh).toMatchObject({ handed: 0, error });
     }
+  });
+
+  it("says that a refresh failed by the signal, and names no exit code, where a signal ended the process of its CLI before a result", async () => {
+    const kept = folder("signalled");
+    const cli = standIn(join(kept, "cli"), "kill -KILL $$");
+    const shell = standIn(join(kept, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${cli}' '/usr/bin:/bin'`);
+    const { c } = await daemon({ roleAdapter: claudeAdapter({ SHELL: shell, HOME: kept }) });
+    const from = c.messages.length;
+    expect(await c.request({ type: "refreshUsage", id: SYSTEM_DEFAULT_ID })).toMatchObject({ type: "done" });
+    expect((await accountsAfter(c, from, SYSTEM_DEFAULT_ID, (account) => account.refresh?.state === "ended")).accounts[0]?.refresh).toMatchObject({ handed: 0, error: "The signal SIGKILL ended the refresh's session before it gave a result." });
   });
 
   it("keeps the values every headless session of an account hands over, so the account shows them with no refresh, and keeps them for the account the session started under (scope item 13)", async () => {

@@ -165,9 +165,11 @@ export async function renameTo(id: number, name: string): Promise<void> {
  * on the temporary clone with its two work items, "First item" and "Second
  * item", whose view is in front, and stops it after them, removing every
  * temporary repository. After a case that failed, it closes the dialog or
- * the menu that case left open (./built-app.ts, `atRestAfterFailure`).
+ * the menu that case left open (./built-app.ts, `atRestAfterFailure`). A
+ * file whose cases reach the main process asks for its inspector with
+ * `inspectMain`.
  */
-export function startApp(): void {
+export function startApp({ inspectMain = false }: { inspectMain?: boolean } = {}): void {
   beforeAll(async () => {
     clone = temporaryClone();
     second = temporaryRepository("second");
@@ -179,7 +181,7 @@ export function startApp(): void {
     lone = temporaryRepository("lone");
     aside = temporaryRepository("aside");
     // The pane's process is the receiver, so no shell of the person's and no agent starts.
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received") });
+    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received") }, { inspectMain });
     // The app starts in the background, and the page of a window without the system's focus reports none.
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");

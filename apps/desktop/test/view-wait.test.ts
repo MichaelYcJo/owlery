@@ -9,6 +9,7 @@ import { chainSays } from "../src/renderer/view/facts";
 import { newInspectionShown } from "../src/renderer/view/new-inspection";
 import { type StopPress, WAIT_OVER_SAYS, type WithoutState, waitPlace, waitShown, withoutIssues, withoutReady, withoutSays, withoutState } from "../src/renderer/view/wait";
 import type { Chain } from "../src/shared/protocol-chain";
+import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LOGIN, NOW } from "./view-fixtures";
 
@@ -54,6 +55,33 @@ describe("the place of a chain's wait", () => {
     expect(waitShown(RUNNING, pressed)).toBeNull();
     expect(waitShown(RUNNING, refused)).toEqual({ place: null, stopping: false, refusal: "Nothing was stopped." });
     expect(waitShown(item({ waits: "request", since: NOW + 1 }), refused)).toEqual({ place, stopping: false, refusal: "" });
+  });
+});
+
+describe("the place of a chain's wait once the work item's pull request merged (#2074, S6, S8)", () => {
+  const at = (workItem: WorkItem, state: PullRequest["state"]): WorkItem => ({ ...workItem, pullRequest: { number: 12, url: "https://github.com/o/r/pull/12", state, head: "3f2a9c1", pushed: "3f2a9c1", checks: "passed", list: [], listCount: 0, readAt: 10, failure: null }, state: { is: "waiting", why: "prerequisites", since: NOW } });
+
+  it("is not drawn, whatever state an earlier daemon sent for the line, the foot says nothing of the wait, with a list or with none, and no control starts the chain; an open and a closed pull request leave it", () => {
+    for (const workItem of [waits(7), REQUEST, item({ waits: "prerequisites" })]) {
+      const merged = at(workItem, "merged");
+      expect([waitPlace(merged), waitShown(merged, null), withoutState(merged, null), chainSays(merged), newInspectionShown({ ...merged, inspection: null, built: true }, null)]).toEqual([null, null, null, "", null]);
+      for (const state of ["open", "closed"] as const) expect(waitPlace(at(workItem, state)), state).toEqual(waitPlace(workItem));
+    }
+  });
+
+  it("leaves the foot its sentence where the chain stopped or came to the end of its route, and offers no start of it (S6)", () => {
+    for (const chain of [item({ state: "stopped", says: "The build failed." }), item({ says: "The review found nothing." })]) {
+      const merged = { ...at(chain, "merged"), inspection: null, built: true };
+      expect([chainSays(merged), newInspectionShown(merged, null)]).toEqual([chain.chain?.says, null]);
+    }
+  });
+
+  it("holds the refusal of a Stop pressed as the merge was read, with no button, and an open dialog says that the wait is over with Start off", () => {
+    const merged = at(waits(7), "merged");
+    const says = "Nothing was stopped: the work item's pull request #12 merged, so no chain of it waits to start.";
+    expect(waitShown(merged, { requestId: null, refusal: says, since: NOW })).toEqual({ place: null, stopping: false, refusal: says });
+    const over = withoutState(merged, withoutState(waits(7), null))!;
+    expect([withoutSays(over), withoutReady(over, "why")]).toEqual([WAIT_OVER_SAYS, false]);
   });
 });
 

@@ -3,7 +3,7 @@
 // in the work item's worktree. Here stand the prompt it is handed
 // (`mergeStage`, `mergePrompt`), which names both sides' records
 // (`merge-sides.ts`), the reading of its answer (`mergeAccountOf`,
-// `noMergeOf`), the judgment of the branch once the pass has ended, however
+// `noMergeSays`), the judgment of the branch once the pass has ended, however
 // its session ended (`afterMergePass`, H2 of #920), and the commit of the
 // merge record for a merge it made (`recordMerge`, `merge-record.ts`).
 //
@@ -13,7 +13,7 @@
 // over, and what it does with the judgment, is the chain's.
 import { readFileSync, rmSync } from "node:fs";
 import { basename, join, posix, relative, resolve } from "node:path";
-import { type StageRefusals, blocksOf } from "./chain/answers";
+import { type StageRefusals, blocksOf, blocksRead } from "./chain/answers";
 import { type StagePrompt, TAKES_NO_UNMERGED_WORK, openingLine, stoppedLine } from "./chain/prompts";
 import { BUILT_BY_TRAILER, MERGES_FOLDER, mergeFile, mergeNumber, mergePassSubject } from "./chain/record-names";
 import { ChainStop, listedWords } from "./chain/says";
@@ -178,15 +178,12 @@ export function mergeAccountOf(answer: string, merge: Pick<HandedMerge, "number"
   return account;
 }
 
-/** The reason a pass's answer gives that it made no merge: the `no-merge:` line of its first such block (`record-blocks.ts#NO_MERGE_BLOCK`), with any full stop at its end taken off, or null where it gives none that reads. */
-export function noMergeOf(answer: string): string | null {
-  try {
-    const [block] = blocksOf(answer, NO_MERGE_BLOCK, "its answer's reason");
-    return block === undefined ? null : (field(block, "no-merge:")?.value.replace(/\.+$/u, "") ?? null);
-  } catch (error) {
-    if (error instanceof ChainStop) return null;
-    throw error;
-  }
+/** The clause that gives the reason a pass's answer says it made no merge for: the `no-merge:` line of its first such block that reads (`record-blocks.ts#NO_MERGE_BLOCK`), with any full stop at its end taken off, else that its reason did not read, with the line of the answer and why. It is empty where the answer holds no such block. */
+export function noMergeSays(answer: string): string {
+  const { blocks: [block], refused: [refused] } = blocksRead(answer, NO_MERGE_BLOCK, "its answer's reason");
+  const reason = block === undefined ? undefined : field(block, "no-merge:")?.value.replace(/\.+$/u, "");
+  if (reason !== undefined) return `; the crafter's answer gives as its reason: ${reason}`;
+  return refused === undefined ? "" : `; the crafter's answer gives a reason that did not read: ${refused}`;
 }
 
 /** Each commit the merge under way in the worktree merges, in git's order, or null where no merge stands under way. The merge the chain handed over merges the base's commit alone. It throws where that cannot be read. */
@@ -235,16 +232,15 @@ export type MergeJudgment =
  * 6. `made`: the merge commit is the one case 3 looks for, with the account.
  *
  * In cases 2 and 3, and where another merge stands and the branch holds no
- * merge commit, the sentence carries the reason the answer gives
- * (`noMergeOf`), where it gives one. It throws where git cannot read the head
+ * merge commit, the sentence carries the reason the answer gives, or
+ * that it did not read (`noMergeSays`), where it gives one. It throws where git cannot read the head
  * or the merge under way.
  */
 export async function afterMergePass(place: Pick<Place, "worktree" | "directory">, merge: HandedMerge, answer: string, kept: string | null): Promise<MergeJudgment> {
   const { worktree, directory } = place;
   const short = (commit: string): string => commit.slice(0, 7);
   const said = (why: string): string => `the crafter's pass on the merge of \`${merge.base.name}\` at ${short(merge.base.commit)}, which stopped in conflict at ${pathsSaid(merge.paths)}, ended so: ${why}`;
-  const reason = noMergeOf(answer);
-  const because = reason === null ? "" : `; the crafter's answer gives as its reason: ${reason}`;
+  const because = noMergeSays(answer);
   const head = await worktreeHead(worktree);
   if (!(await holdsCommit(worktree, head, merge.onto))) return { case: "rewritten", says: said(`the branch's head ${short(head)} no longer holds ${short(merge.onto)}, the head before the merge, so a commit of the branch was rewritten, and Owlery changed nothing`) };
   const merges = await mergesNow(worktree);

@@ -19,6 +19,7 @@ import { leftStepsOf } from "../src/daemon/chain/answers";
 import { routeJudgmentOf, rulingsOf } from "../src/daemon/chain/judgments";
 import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { settlementOf } from "../src/daemon/chain/settlement";
+import { passOverAsked, passOverSays } from "../src/daemon/chain/says";
 import { WEIGHS, weighingOf } from "../src/daemon/chain/should-weighing";
 import { SUBCOMMANDS } from "../src/daemon/chain-command";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
@@ -429,12 +430,14 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     // The pass hands its close blocks back in its answer, and the command places them, from the answer's file (#869 H3, S14).
     expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `aicd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass \"<file>\"` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
-    expect(flat("skills/inspection/SKILL.md")).toContain("run `fix-pass \"<file>\" --by <id>`. |");
+    // Each call that prints questions under `asks` has the session decide each, by one rule for them all, before it calls the chain command again (#2059 S13).
+    for (const [call, role] of [['round "<file>"', "proofer"], ['fix-pass "<file>" --by <id>', "crafter"], ['comments "<file>" --by <id>', "crafter"]]) expect(flat("skills/inspection/SKILL.md")).toContain(`run \`${call}\`. The answer's \`asks\` holds each question the ${role} asked: decide each as *What you judge* says. |`);
+    expect(flat("skills/inspection/SKILL.md")).toContain("- For each question a stage asks, rule by *A question is first decided from the code and the policy*, before your next call of the chain command: an answer can change the tree that call reads. A question only the person can answer, a permission, a credential, an approval, a choice of what the product should be that no document makes, or a value somebody has to be accountable for, goes to the person in the pane, and you call the chain command again once they answered. *A run under `Automation` `yes`* below says where the run takes the question's default instead.");
     expect(flat("skills/inspection/SKILL.md")).not.toMatch(/`(?:fix-pass|comments) --by/u);
     // No place that once had a pass append its close blocks to the record has it append one now (#869 Scope item 9, S14).
     for (const file of ["skills/implement/fix-pass.md", "docs/forms/the-round-record.md", "skills/inspection/SKILL.md", "agents/crafter.md", "agents/proofer.md", "skills/code-review/SKILL.md", "skills/implement/SKILL.md", "templates/records/sdd-gaps.md", "README.md"]) expect(flat(file), file).not.toMatch(/\bappend(?:s|ed|ing)?\b(?:(?!\. ).)*close block|close blocks? (?:it|you) appends?\b/u);
     // A finding no fix pass answers is still closed by the settlement, whose close block Owlery writes (round 1's finding 5).
-    expect(flat("docs/forms/the-round-record.md")).toContain("A finding stays open until a fix pass's answer closes it, or the orchestrator's settlement rejects or defers it, or a settlement or a weighing sends it to a follow-up issue, whose close block Owlery writes at the end of the finding's section too.");
+    expect(flat("docs/forms/the-round-record.md")).toContain("A finding stays open until a fix pass's answer closes it, or the orchestrator's settlement rejects or defers it, or a settlement or a weighing puts it off to the person as `follow-up`. Owlery writes the close block of such a judgment at the end of the finding's section too.");
     expect(flat("docs/forms/the-round-record.md")).not.toContain("Owlery writes no close");
     // The closing memo is refused where a fix pass's record commit reads it (#1626 Scope item 3), and so is a row of it that is out of its form (S2 to S5 of #1792).
     expect(flat("skills/inspection/SKILL.md")).toContain("It refuses, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks close one finding, where a block closes a finding the record does not hold open, where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed, and where an open row of the memo, or a row closed since the round's record was last committed, does not open as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it, or names a phase, a commit or a path that is not there; its refusal says which, and you mend the answer, undo the record's edit or mend the memo, and run it again.");
@@ -538,10 +541,15 @@ describe("the role bundle", () => {
       expect(loop, said).toContain(said);
   });
 
+  it("has a pane's session do what a refusal of the chain command names, but for what the refusal says is the person's to decide (C1 of #2066)", () => {
+    expect(read("skills/inspection/SKILL.md").replace(/\s+/gu, " ")).toContain("Do what it names, but for what it says is the person's to decide, and do not work around it.");
+    expect(passOverAsked(`at sub/x.o.${passOverSays("sub", "sub")}`)).toContain("is the person's to decide");
+  });
+
   it("tells a pane's session what the step `reviewed` means: the route takes no inspection, so the loop ends there, after a round that left nothing open or, at round 0, with no review round, a judged direct leaves the person's look as the step the view lists, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372, scenario 12 of #453)", () => {
     const flat = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
     for (const said of [
-      "3. Run `owed` again after each step, until it prints `cleared` or `reviewed`.",
+      "3. Settle each question the step's call printed under `asks`, as *What you judge* says. Then run `owed` again, until it prints `cleared` or `reviewed`.",
       "| `reviewed` | The work item's route takes no inspection, so the chain ends here. At a round of 1 or more, round `round` left nothing open. At round 0, the route takes no review round either.",
       "Where the orchestrator judged the route `direct`, as `route` printed it and as `choose-route` prints it, the step of the person's look is left: tell the person that their look decides whether the work is done, and that the work item's view in Owlery lists the step, which they mark taken there.",
       "Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |",
@@ -637,7 +645,7 @@ describe("the role bundle", () => {
   it("holds the orchestrator's definition for its seven judgments: what decides the route of a work item left to it, the two signals that say the rounds are not converging, a chain's third finding and a round that leaves no less to do, neither held by a finding located in the work item's records alone, that Owlery counts the chains where the daemon runs the Owl Chain and `owed` names them in a pane, that a no ends the rounds in the settlement and stops nothing, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
     const asks = definition.replace(/\s+/gu, " ");
-    for (const named of ["You write no file and run no command", "Your prompt asks one of seven judgments", "which route a work item the person left to you takes, which open `should` findings of a round the fix pass fixes and which go to a follow-up issue, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, a ruling on each question a stage asked, or a release's proposal"]) expect(asks, named).toContain(named);
+    for (const named of ["You write no file and run no command", "Your prompt asks one of seven judgments", "which route a work item the person left to you takes, which open `should` findings of a round the fix pass fixes and which are put off to the person, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, a ruling on each question a stage asked, or a release's proposal"]) expect(asks, named).toContain(named);
     // The route's rule on the issue's three grounds, for every repository, and its answer's block with `look:` under `direct` (issue #453), and that a pane's session starts the orchestrator's subagent for it (issue #51).
     for (const said of [
       "which route a work item the person left to it takes",
@@ -745,7 +753,7 @@ describe("the role bundle", () => {
     // The README no longer says that the bundle holds no definition of the orchestrator.
     const readme = read("README.md").replace(/\s+/gu, " ");
     expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the seven judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
-    expect(readme).toContain("which open `should` findings of a round the fix pass fixes and which go to a follow-up issue, the settlement of a round's open findings once the rounds end, and whether a round's open findings change the design of a work item a framer framed, which the daemon alone asks, in the chain it runs;");
+    expect(readme).toContain("which open `should` findings of a round the fix pass fixes and which are put off to the person, with what each of those costs, the settlement of a round's open findings once the rounds end, and whether a round's open findings change the design of a work item a framer framed, which the daemon alone asks, in the chain it runs;");
     expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
     expect(readme).not.toMatch(/\btwo judg/u);
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
@@ -761,7 +769,7 @@ describe("the role bundle", () => {
     expect(pane).toContain("Where `owed` prints `left`, the orchestrator already judged the route, as `left` names it, and the commit of that judgment was cut or refused: start no subagent, and run `route` with no file, which commits that judgment as it stands.");
     expect(pane).toContain("Where the command refuses because `routing.md` holds a change no commit holds, that change is a person's: tell the person, and run `owed` again once they committed it or took it back. |");
     // The pass of a batch of the person's line comments is a row of the loop, handed as the crafter's fix pass (#65, design H5).
-    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments \"<file>\" --by <id>`. |");
+    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments \"<file>\" --by <id>`. The answer's `asks` holds each question the crafter asked: decide each as *What you judge* says. |");
     expect(pane).toContain("`comments \"<file>\" --by <id>` places them and commits the record once every comment holds one.");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
@@ -825,13 +833,13 @@ describe("the role bundle", () => {
     const flat = definition.replace(/\s+/gu, " ");
     for (const said of [
       "how a round's open findings are settled once the rounds end",
-      "The settlement is one block for each open finding your prompt names, in any order, whose first line holds the finding's number and one of the values your prompt offers, `fix`, `reject` or `defer`:",
-      "Owlery refuses a finding your prompt does not name as open, a finding named twice, an open finding no block names, another value, and a value your prompt does not offer. Among them is `follow-up`, which in a settlement Owlery alone writes, and a `should` your prompt names as settled `follow-up`.",
+      "The settlement is one block for each open finding your prompt asks you to settle, in any order, whose first line holds the finding's number and one of the values your prompt offers, `fix`, `reject` or `defer`:",
+      "Owlery refuses a finding your prompt does not name as open, a finding named twice, a finding you are asked to settle that no block names, another value, and a value your prompt does not offer. In both of these judgments `follow-up` is Owlery's own: it refuses that value for any other finding, and another value for a finding it gave that one. It refuses none of these in an answer to the prompt that asks the cost alone.",
       "**A round's open findings are settled from the code and the policy, by what each one more fix costs.**",
       // Every settlement splits each open `should` from the rest (#801 H3, H4).
-      "From that round on the rounds stop fixing every finding, and each open finding whose `severity:` reads `should` goes to a follow-up issue: Owlery settles it `follow-up` itself, closes it `deferred decision <id>` to the settlement's decision, and leaves the person one step that files the issue.",
-      "Your prompt names those findings apart, and asks you to settle each other open finding, offering `fix`, `reject` and `defer`.",
-      "Where the round leaves no other finding open, Owlery asks you nothing.",
+      "From that round on the rounds stop fixing every finding, and each open finding whose `severity:` reads `should` is put off to the person: Owlery settles it `follow-up` itself, closes it `deferred decision <id>` to the settlement's decision, and sorts it by what you say it costs.",
+      "Your prompt names those findings apart, asks you what each costs, and asks you to settle each other open finding, offering `fix`, `reject` and `defer`.",
+      "Where the round leaves no other finding open, it asks you those costs and nothing else.",
       "After a round past the ceiling your prompt offers `defer` alone, since no round after it would read a fix or a rejection.",
       "- `fix`: the code or a policy says what holds, and one more fix pass can make it hold.",
       "- `reject`: the finding does not hold, since the code or a policy says otherwise or its evidence does not show what it claims.",
@@ -840,13 +848,13 @@ describe("the role bundle", () => {
       "Defer only what no source settles",
       "No pane asks the settlement: there a `no` and the ceiling of rounds stop the chain for the person's word.",
     ]) expect(flat, said).toContain(said);
-    expect([...SETTLEMENT_BLOCK.keys.keys()]).toEqual(["settles:", "grounds:"]);
+    expect([...SETTLEMENT_BLOCK.keys.keys()]).toEqual(["settles:", "grounds:", "costs:"]);
     const blocks = [...definition.matchAll(/```aicd\n(settles: \d+ defer\n[\s\S]*?)\n```/gu)].map(([block]) => block);
     expect(settlementOf(blocks.join("\n"), [2], ["fix", "reject", "defer"]).map(({ finding, settles }) => [finding, settles])).toEqual([[2, "defer"]]);
     const inspector = read("agents/inspector.md").replace(/\s+/gu, " ");
     expect(inspector).toContain("**A finding the orchestrator carried to the person is no ground for `undecided`.** A finding closed `deferred decision <id>`, where `<id>` is a decision of `decisions.md` that holds a `heavy:` line, is already the person's to read before the merge");
     expect(inspector).toContain("Whether such a finding leaves a promise of the issue unkept, and so is a `withheld` reason, stays your judgment.");
-    expect(inspector).toContain("So is a finding closed `deferred decision <id>` whose decision weighs or settles it `follow-up`: a `should` that went to a follow-up issue after any round, which the person files by the step that decision's commit left. That step holds no merge the person delegated, since the issue it files changes nothing of the pull request, whose body does not list the step: the work item's line in Owlery shows it until the person marks it taken, after the merge too.");
+    expect(inspector).toContain("So is a finding closed `deferred decision <id>` whose decision weighs or settles it `follow-up`: a `should` that was put off after any round is the person's by a step that decision's commit left. One step files an issue for each such finding, but for those the orchestrator said cost a `convenience`, which a step of their own keeps in the work item's list. Neither step holds a merge the person delegated, since what becomes of the finding changes nothing of the pull request, whose body lists neither. The work item's line in Owlery counts the step that files until the person marks it taken, after the merge too, and the work item's view lists the one that keeps.");
     // A pane's session reads `owed`'s `chains` and judges `no` on any it names (#801 Scope item 11, H7).
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
     expect(pane).toContain("| `fix-pass` | The round left open the findings `open` lists. `chains` lists each open finding that stands at a chain's third finding, as the chain's findings oldest first, the open finding last, and is empty where none does.");
@@ -865,15 +873,15 @@ describe("the role bundle", () => {
     expect(crafter).not.toContain("one that only the person can answer goes to the person");
     expect(crafter).toContain("Each question is then decided from the code and the policy, and none waits for the person.");
     expect(crafter).toContain("An action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, you do not take: you prepare it and give it in your answer as one `aicd` block: `leaves:` what the action is, `how:` the command or the instructions that take it, and `grounds:` why it is the person's.");
-    // S6 of #1995: the act has one record, and a run left as a block keeps the row step 7 gives it.
-    expect(crafter).toContain("That step is the one record of the act, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: write no row of `gaps.md` for the act, except in a pane, where no step is written and a row whose `answerer:` opens with `the person` holds it. A run that step 7 has you give as a `leaves:` block is no such act, and keeps its row beside its step.");
+    // S6 of #1995, and #2022 S16 and S17: the act has one record, in a pane too, and no second block where a step asks for it, and a run left as a block keeps the row step 7 gives it.
+    expect(crafter).toContain("That step is the one record of the act, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: write no row of `gaps.md` for the act, in a pane either, whose chain command writes the step from your answer. Only a build that a pane's session makes itself, which hands Owlery no answer, keeps a row for it, whose `answerer:` opens with `the person`. Give no `leaves:` block for an act that a step of `decisions.md` which stands `left` already asks for, in whatever words. A run that step 7 has you give as a `leaves:` block is no such act, and keeps its row beside its step.");
     expect(flat("agents/framer.md")).toContain("Those rows are the work item's batch, the one time the person is asked: no question reaches the person after it.");
     const core = flat("skills/core/SKILL.md");
     expect(core).toContain("**A role session takes no action that leaves the machine.**");
     expect(core).toContain("A deployment, a publication, a write to an outside service, a message sent and a push are prepared and left for the person as a `leaves:` block of the session's answer, which Owlery writes as a step of the work item while the work goes on.");
-    // The example of a leaves block, which stands in a list item of the hand-back, reads as the daemon takes it.
-    const leaves = [...read("agents/crafter.md").replace(/^ {4}/gmu, "").matchAll(/```aicd\n(leaves:[\s\S]*?)\n```/gu)].map(([block]) => block);
-    expect(leftStepsOf(leaves.join("\n"))).toEqual([{ does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." }]);
+    // The form of a leaves block, which stands in a list item of the hand-back, reads as the daemon takes it once each placeholder holds a value.
+    const leaves = [...read("agents/crafter.md").replace(/^ {4}/gmu, "").matchAll(/```aicd\n(leaves:[\s\S]*?)\n```/gu)].map(([block]) => block.replace("<what the action is>", "Publish the page.").replace("<the command or the instructions that take it>", "`pnpm run deploy`").replace("<why it is the person's>", "It leaves the machine."));
+    expect(leftStepsOf(leaves.join("\n")).steps).toEqual([{ does: "Publish the page.", how: "`pnpm run deploy`", grounds: "It leaves the machine." }]);
   });
 
   it("tells the crafter which tests it leaves to the broad gate: in a role session of the daemon its commands run in the sandbox, which refuses them a terminal device, every host but the loopback, a Unix socket outside the scratch folder and the reading of other processes; it runs each file of its narrow set in the prompt's `TMPDIR` form, which is the prompt's own and reaches past nothing, and runs a file again in that form where a run without it met a socket refusal; only a file whose run in that form is still refused goes to the broad gate, and is not worked around; each file it leaves is a row of `gaps.md` *Not verified* with the file, the line of its run in that form that shows the refusal and the broad gate as who answers it; the tests a repository's testing document names are left without a run; and a pane's session is not bound by it (scenario 6 of #310)", () => {
@@ -917,27 +925,29 @@ describe("the orchestrator's definition on the weighing of `should` findings (#1
   const flat = definition.replace(/\s+/gu, " ");
 
   it("holds the form, whose examples read as the daemon's reader takes them, and what Owlery refuses", () => {
-    expect(flat).toContain("The weighing of a round's open `should` findings is one block for each finding your prompt asks you to weigh, in any order, whose first line holds the finding's number and `fix` or `follow-up`:");
+    expect(flat).toContain("The weighing of a round's open `should` findings is one block for each finding your prompt asks you to weigh, in any order, whose first line holds the finding's number and `fix` or `follow-up`. A block of `follow-up` holds a `costs:` line after its `grounds:` line, one word for what the finding costs a person, and a block of `fix` holds none:");
     expect(flat).toContain("Owlery refuses another value, a finding your prompt does not ask you to weigh, a finding named twice, and an asked finding no block names.");
-    const examples = [...definition.matchAll(/```aicd\n(settles: \d+ (?:fix|follow-up)\n[\s\S]*?)\n```/gu)].map(([found]) => found);
-    expect(weighingOf(examples.join("\n"), [1, 3]).map(({ settles }) => settles)).toEqual(WEIGHS);
+    const form = definition.slice(definition.indexOf("\nThe weighing of a round's open"), definition.indexOf("\nThe judgment of convergence is one block"));
+    const weighed = weighingOf(form, [1, 3]);
+    expect(weighed.map(({ settles }) => settles)).toEqual(WEIGHS);
+    expect(weighed.map(({ costs }) => costs)).toEqual([undefined, "convenience"]);
   });
 
-  it("holds the rule: a small fix by three clauses, the count over the whole pass, a round that is owed anyway, a doubt that goes to an issue, and a finding sent on that counts in neither round of the second signal", () => {
+  it("holds the rule: a small fix by three clauses, the count over the whole pass, a round that is owed anyway, a doubt that puts the finding off, and a finding put off that counts in neither round of the second signal", () => {
     for (const said of [
-      "**An open `should` is fixed where its fix is small, and goes to a follow-up issue otherwise.**",
+      "**An open `should` is fixed where its fix is small, and is put off to the person otherwise.**",
       "The count reads the whole pass, so add up what the fixes you answer `fix` change with what the fixes of the round's other open findings change, and not each fix alone.",
       "a round is owed for them anyway: the fix of a `should` then meets the count where it would by itself.",
       "Where no other finding is open, or each other one is a `should` your prompt says Owlery gives the fix pass itself, a fix your prompt says owes a round is not small.",
       // What Owlery decides alone, and the judgment it does not ask (S5).
-      "Where the route takes an inspection, a `should` whose every `location:` path stands in the work item's directory goes to the fix pass, since its fix owes no round. Where the route takes none and the round leaves `should` findings alone open, each goes to a follow-up issue, since every fix there owes one.",
+      "Where the route takes an inspection, a `should` whose every `location:` path stands in the work item's directory goes to the fix pass, since its fix owes no round. Where the route takes none and the round leaves `should` findings alone open, each is put off, since every fix there owes one, and your prompt asks what each costs and nothing else.",
       "Where each finding then left open is a `should`, your prompt asks no judgment of convergence, since no fix left to make buys a round of its own.",
       "gives the fix pass each finding you answered `fix` with your grounds.",
       "- A case fails with the fix taken out, or the fix changes the work item's records alone.",
       "- The fix alters no format another program reads, such as a message between processes, a stored file or a field a check reads.",
       "Answer `follow-up` where one of them does not hold, or where you cannot tell that it does:",
       "A finding with a `regression:` or a `reopens:` line is weighed as any other is.",
-      "**A finding a weighing sent to a follow-up issue counts among neither round's findings in the second signal.**",
+      "**A finding a weighing put off counts among neither round's findings in the second signal.**",
       "Nor does one ask the weighing of the `should` findings: there the fix pass takes each open finding.",
     ]) expect(flat, said).toContain(said);
   });

@@ -6,29 +6,19 @@
 // client sends back is always the text as the daemon gave it. Like every
 // module of this folder, it draws nothing.
 import type { SetupCommandFrom } from "../../shared/protocol-work-item";
+import { UNSEEN, signOf } from "../../shared/unseen-text";
 
-/**
- * The characters a page draws as nothing, as an empty space or by turning the
- * order of the text beside them: the controls, the marks of direction and of
- * no width, the characters with no glyph of their own, every space but the
- * plain one, and the blank Braille cell. A line break and a tab are drawn as
- * themselves.
- */
-const UNSEEN = /(?![\n\t ])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}⠀]/gu;
+/** Each character of a setup's text that is signed: one a person cannot see (`shared/unseen-text.ts#UNSEEN`), and every space but the plain one, which a page draws as an empty space. A line break and a tab are drawn as themselves. */
+const SIGNED = new RegExp(`${UNSEEN}|(?! )\\p{Zs}`, "gu");
 
-/** The sign of a character a person could not see: its code point, as `⟨U+202E⟩`. */
-function signOf(character: string): string {
-  return `⟨U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`;
-}
-
-/** A setup's text, or a gate's command, as the window shows it: without the spaces, tabs and line breaks at its ends, and with a sign in the place of each character a person could not see (`UNSEEN`), at its ends too. */
+/** A setup's text, or a gate's command, as the window shows it: without the spaces, tabs and line breaks at its ends, and with a sign in the place of each character a person could not see (`SIGNED`), at its ends too. */
 export function shownText(text: string): string {
-  return text.replace(/^[\n\t ]+|[\n\t ]+$/gu, "").replace(UNSEEN, signOf);
+  return text.replace(/^[\n\t ]+|[\n\t ]+$/gu, "").replace(SIGNED, (character) => signOf(character));
 }
 
 /** Whether a setup's text holds a character a person could not see, so its showing differs from it by more than the white space at its ends. */
 export function holdsUnseen(text: string): boolean {
-  return text.search(UNSEEN) !== -1;
+  return text.search(SIGNED) !== -1;
 }
 
 /** What the form and the restore dialog say of a setup that names files to copy, whoever's patterns name them. */
