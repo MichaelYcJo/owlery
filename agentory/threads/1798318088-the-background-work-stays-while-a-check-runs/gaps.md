@@ -18,7 +18,7 @@ state: open
 
 ## Not done
 
-The first pull request holds phases 1 and 3 of `frame/plan.md`. The second holds the rest of the work and closes the issue:
+The first pull request holds phases 1 and 3 of `frame/plan.md`. The second comes in release 0.23.0, holds the rest of the work and closes the issue:
 
 - Phase 2: the daemon stays for a merge given to Owlery that is on its way, and for a release that closes.
 - Phase 4: a notification where six hours end the wait of a merge.

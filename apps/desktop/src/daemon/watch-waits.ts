@@ -1,9 +1,10 @@
 // What the watch of the pull requests (`daemon-pull-request.ts`) waits for,
 // each wait of which keeps the daemon for a time (`stay.ts`): a followed pull
 // request of which a check runs, as the watch last read it; one whose head
-// Owlery sent with no read of the watch answered since; and one the last read
+// the chain's stage or the press that opens a pull request sent with no read
+// of the watch answered since; and one the last read
 // that answered found with nothing running where a check ran before, whose
-// head Owlery had just sent or whose head another one took the place of.
+// head one of them had just sent or whose head another one took the place of.
 // GitHub lists the checks a push starts some seconds after it, and a job that
 // needs another once that one has ended, so what such a read found can be
 // short of the next check, and one more read says whether it was. It lives in

@@ -144,7 +144,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   gh?: readonly [string, ...string[]];
   /** How long one call of `gh`, and the push of a branch, may run before the daemon ends it; `GITHUB_LIMIT_MS` of `github.ts` when absent. */
   githubLimitMs?: number;
-  /** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed; `PR_POLL_MS` of `github.ts` when absent. */
+  /** How long the watch waits between two reads of an open pull request where it reads it again soon (`daemon-pull-request.ts#PullRequestSubject.waitAfter`); `PR_POLL_MS` of `github.ts` when absent. */
   prPollMs?: number;
   /** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say, and between two looks for the pull requests of a repository's work items, and how long the hold of a build on the work it is built after and each issue it asks GitHub of rest between two reads while a chain rests on it; `PR_REST_POLL_MS` of `github.ts` when absent. */
   prRestPollMs?: number;

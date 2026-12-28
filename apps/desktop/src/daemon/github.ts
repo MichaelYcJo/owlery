@@ -78,7 +78,7 @@ import { readUnplaced } from "./unplaced-checks";
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
 export const GITHUB_LIMIT_MS = 60_000;
 
-/** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed, where the options name no time. */
+/** How long the watch waits between two reads of an open pull request while a check of it runs, once more after a read found none for the first time (`watch-waits.ts#WatchWaits.soon`), while GitHub's head is not the commit the stage pushed, or while no read has said what became of a merge Owlery asked, where the options name no time. */
 export const PR_POLL_MS = 30_000;
 
 /** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say (`archived-pull-request.ts#ArchivedPullRequest`), and between two looks for the pull requests of a repository's work items (`pull-request-find.ts#PullRequestFind`), and how long the hold of a build on the work it is built after and each issue it asks GitHub of rest between two reads while a chain rests on it (`daemon-prerequisites.ts#PrerequisitesSubject`), where the options name no time. */
