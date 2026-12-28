@@ -13,7 +13,8 @@
 // ./repository-dialogs; the dialog of its records place is ./records,
 // that of its shared workflows and inspector modules ./adoptions, and that
 // of its settle, which removes the settled work records, ./settle, with the
-// dialog that carries a reversed decision to an issue, ./carry; its
+// dialogs that carry a decision or a row of it to an issue, ./carry, and that
+// take the answer to a row, ./answer-row; its
 // removal, with its two choices to delete from disk, a work item's archive
 // with the dialog that names the sessions it ends, its delete with the
 // dialog that names what would be lost, and the dialog that asks before the
@@ -93,7 +94,8 @@ import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecor
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { initRelease, releaseConnectionClosed, releaseDialogElement, showRelease, takeHandOverDone, takeRelease, takeReleaseRefusal } from "./release-dialog";
-import { backToSettle, initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled, tellCarry } from "./settle";
+import { backToSettle, initSettle, settleDialogElement, showSettle, takeMarked, takeSettlePlan, takeSettled, tellEnded } from "./settle";
+import { initAnswerRow, showAnswerRow, takeAnswered, takeAnswerPlan } from "./answer-row";
 import { initCarry, showCarry, takeCarried, takeCarryDraft, takeCarryRefusal } from "./carry";
 import { initPublishDraft, publishDraftDialog, showPublishDraft, takeNoteComposed, takePublishDraftRefusal, takePublished } from "./publish-draft";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
@@ -401,6 +403,7 @@ function drawLists(): void {
   if (releaseDialogElement.open) showRelease();
   if (settleDialogElement.open) showSettle();
   showCarry();
+  showAnswerRow();
   if (publishDraftDialog.open) showPublishDraft();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
@@ -614,9 +617,9 @@ const HANDLERS: Handlers = {
     takeRecordsPlan(message.requestId, message.plan);
   },
   settlePlan(message) {
-    takeSettlePlan(message.requestId, message.plan);
+    if (!takeSettlePlan(message.requestId, message.plan)) takeAnswerPlan(message.requestId, message.plan);
   },
-  // The answers of the dialog that carries a reversed decision to an issue (#139), each its own to take: an answer to a draft of a dialog that closed since is let go, and one to a carry is said wherever the person then is.
+  // The answers of the dialog of a carry (#139), each its own to take: an answer to a draft of a dialog that closed since is let go, and one to a carry is said wherever the person then is.
   carryDraft(message) {
     takeCarryDraft(message.requestId, message.draft);
   },
@@ -646,8 +649,8 @@ const HANDLERS: Handlers = {
     if (takeHandOverDone(message.requestId)) return;
     takeTrashed(message);
     if (takeRegistered(message)) return;
-    // The commit of a settle leaves its dialog open, which reads the plan again.
-    if (takeSettled(message.requestId, null)) return;
+    // The commit of a settle, and a step marked taken in its dialog, leave the dialog open, which reads the plan again. An answer to a row closes its own dialog.
+    if (takeSettled(message.requestId, null) || takeMarked(message.requestId, null) || takeAnswered(message.requestId, null)) return;
     if (answered(message.requestId, null, message.said)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
     // A press of "Retry pull request" started the chain, or one of "Stop" stopped it, which the `inbox` that follows carries.
@@ -785,8 +788,8 @@ const HANDLERS: Handlers = {
     if (takeLedgerExportRefusal(message)) return;
     // The refusal of a list, of the plan or of the ask for a proposal of the dialog "Open a release" is said in its place, and that of a press the dialog waits on in the dialog, or in the status line where the dialog closed since.
     if (takeReleaseRefusal(message)) return;
-    // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
-    if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;
+    // So is a refused plan of the settle, in place of its parts, and a refused commit of it or a refused mark of a step, above the dialog's foot, after which the dialog reads the plan again; and so is a refused answer to a row, in the dialog that took it.
+    if (takeSettlePlan(message.requestId, { refusal: message }) || takeAnswerPlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said) || takeMarked(message.requestId, said) || takeAnswered(message.requestId, said)) return;
     // So is a refused draft of a carry, in place of its fields, and a refused carry, above the foot of its dialog.
     if (takeCarryDraft(message.requestId, { refusal: message }) || takeCarryRefusal(message.requestId, said, message.mayStand === true)) return;
     // So is a refused ask for a draft's note or a refused publish of it, in the dialog that publishes the draft, which keeps the note.
@@ -960,9 +963,11 @@ initRelease(draws);
 initSettle(draws);
 // The dialog of a carry gives the person back to the place that opened it: a work item's view, over which the status line says how a carry ended, or the dialog of the settle.
 initCarry(draws, {
-  back: (target, made) => (target.workItemId === undefined ? backToSettle : backToView)(target, made),
-  tell: (target, says, made) => (target.workItemId === undefined ? tellCarry(target, says, made) : tell(says)),
+  back: (target, made) => (target.workItemId === undefined ? backToSettle({ carry: target }, made) : backToView(target, made)),
+  tell: (target, says, made) => (target.workItemId === undefined ? tellEnded(target.repositoryId, says, made) : tell(says)),
 });
+// The dialog of an answer to a row is opened from the dialog of the settle alone.
+initAnswerRow(draws, { back: (target, answered) => backToSettle({ answer: target }, answered), tell: ({ repositoryId }, says, written) => tellEnded(repositoryId, says, written) });
 initPublishDraft();
 refusalsInSight();
 window.owlery.onNoticeClicked(() => {

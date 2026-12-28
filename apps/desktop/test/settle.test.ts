@@ -32,17 +32,21 @@ const REVERSED = [
   "reversal: Frame it first: the change reaches the protocol.",
 ];
 const OPEN = ["question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open"];
+/** The row an open question of the records below gives. */
+const OPEN_ROW = { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?", ends: { row: { is: "question", id: 2 }, does: ["answer", "carry"], asks: "May the run push the branch to `origin`?", options: [], default: null } };
 /** A stage's question, which holds no state: a ruling of the orchestrator that names its id is the mark. */
 const ASKED = ["ask: 1", "asks: Which store holds the drafts?", "grounds: The frame names none.", "by: crafter", "at: fix-pass 1"];
-const ASKED_ROW = { line: 3, why: "question 1, which a stage asked, has no ruling; asks: Which store holds the drafts?" };
+const ASKED_ROW = { line: 3, why: "question 1, which a stage asked, has no ruling; asks: Which store holds the drafts?", ends: { row: { is: "ask", id: 1 }, does: ["answer", "carry"], asks: "Which store holds the drafts?", options: [], default: null } };
 /** The orchestrator's ruling on it, a decision in the state given. */
 const ruledBy = (...state: string[]): string[] => ["decision: 2 chosen", "decided: The kept file.", "grounds: On question 1: It is there.", "by: orchestrator", ...state];
 
 /** Steps that file an issue: one for a finding a stage met outside its work, and the one an earlier build left for a round's follow-up issues. */
 const FILES = ["step: 1", "does: File an issue for a finding outside this work: The archive loses a line.", "how: Archive a work item while its pane writes.", "grounds: Owlery sorted it to an issue.", "by: proofer"];
 const FOLLOWS = ["step: 2", "does: File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", "how: File it.", "grounds: Its fix is not small.", "by: owlery"];
-const FILES_ROW = { line: 3, why: "step 1, which files an issue, is not marked taken; does: File an issue for a finding outside this work: The archive loses a line.", posts: "step 1, which files an issue, is not marked taken" };
-const FOLLOWS_ROW = { line: 12, why: "step 2, which files an issue, is not marked taken; does: File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", posts: "step 2, which files an issue, is not marked taken" };
+const FILES_ROW = { line: 3, why: "step 1, which files an issue, is not marked taken; does: File an issue for a finding outside this work: The archive loses a line.", posts: "step 1, which files an issue, is not marked taken", ends: { row: { is: "step", id: 1 }, does: ["take"] } };
+/** What ends a row whose line the reader refuses, as its words close (#2023, S6). */
+const MENDED = "; the directory goes at the settle after a commit that mends decisions.md, once no other row keeps it, or in a commit that removes the directory";
+const FOLLOWS_ROW = { line: 12, why: "step 2, which files an issue, is not marked taken; does: File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", posts: "step 2, which files an issue, is not marked taken", ends: { row: { is: "step", id: 2 }, does: ["take"] } };
 /** A finding kept in the list, and an action left for the person, neither of which files an issue. */
 const KEPT = ["step: 3", "does: Kept in the list, a finding outside this work: The list scrolls to its top.", "how: Press a row twice.", "grounds: Owlery sorted it to the list.", "by: crafter", "state: left"];
 const PUBLISHES = ["step: 4", "does: Publish the page.", "how: `make`", "grounds: It leaves the machine.", "by: crafter", "state: left"];
@@ -117,7 +121,7 @@ describe("the directories a settle keeps", () => {
       {
         directory: "agentory/threads/1-a",
         rows: [
-          { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?" },
+          OPEN_ROW,
           { line: 10, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 },
         ],
       },
@@ -167,7 +171,7 @@ describe("the directories a settle keeps", () => {
   it("keeps a directory whose step that files an issue does not read, by the refusal, and names the steps beside it that do (#2015 S23)", () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record([...FILES, "state: filed"], [...FOLLOWS, "state: left"]));
-    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 9, why: expect.stringContaining("the reader refuses the line: `state: filed`") as string, posts: "the reader refuses the line" }, FOLLOWS_ROW] }]);
+    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 9, why: expect.stringContaining("the reader refuses the line: `state: filed`") as string, posts: `the reader refuses the line${MENDED}` }, FOLLOWS_ROW] }]);
   });
 
   it("keeps a directory whose record holds a block the reader refuses, and names the refusal's line and reason", () => {
@@ -179,13 +183,15 @@ describe("the directories a settle keeps", () => {
         rows: [
           {
             line: 7,
-            why: "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, or `carried <home>`",
-            posts: "the reader refuses the line",
+            why: "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, or `carried <home>`" + MENDED,
+            posts: `the reader refuses the line${MENDED}`,
           },
         ],
       },
     ]);
-    expect(run(repo).code).toBe(1);
+    const { code, out } = run(repo);
+    // The command says what ends the row, as the dialog does (#2023, S6).
+    expect([code, out]).toEqual([1, expect.stringContaining(MENDED)]);
   });
 
   it("stops with exit 2 and names the record where a `decisions.md` cannot be read, and keeps reading nothing as a record with nothing open", () => {
@@ -244,7 +250,7 @@ describe("the directories a settle keeps", () => {
     write(repo, "agentory/threads/2-b/decisions.md", record(["batch: none", 'grounds: The person chose the route in the "New work item" form, and the route runs no design stage.']));
     write(repo, "agentory/threads/3-c/decisions.md", record([...asked, "state: answered", "answer: Inspection only"]));
     const reading = readSettle(repo);
-    expect([reading.kept, reading.notices]).toEqual([[{ directory: "agentory/threads/1-a", rows: [{ line: 3, why: "question 1 is open; asks: Which route does this work item take?" }] }], []]);
+    expect([reading.kept, reading.notices]).toEqual([[{ directory: "agentory/threads/1-a", rows: [{ line: 3, why: "question 1 is open; asks: Which route does this work item take?", ends: { row: { is: "question", id: 1 }, does: ["answer", "carry"], asks: "Which route does this work item take?", options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" } }] }], []]);
   });
 
   it("keeps no directory whose decisions are decided, applied or carried and whose questions are answered, nor one without a record", () => {
@@ -282,7 +288,7 @@ describe("the directories a settle keeps", () => {
           directory: "agentory/threads/1-a",
           rows: [{ line: 3, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 }],
         },
-        { directory: "agentory/threads/2-b", rows: [{ line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?" }] },
+        { directory: "agentory/threads/2-b", rows: [OPEN_ROW] },
       ]);
       const got = run(repo);
       expect(got.code, removed).toBe(1);

@@ -6,7 +6,7 @@
 // openings is a case of `role-bundle-frame.test.ts`.
 import { describe, expect, it } from "vitest";
 import { readClosingMemo } from "../src/daemon/closing-memo";
-import { answererOpening, closureOpening } from "../src/daemon/memo-openings";
+import { answererOpening, closureOpening, PERSON_CLOSES } from "../src/daemon/memo-openings";
 
 describe("the opening of a closing memo's row", () => {
   it("reads each kind of open row with its coordinate, where the `answerer:` ends at its opening or goes on with a colon and any text, and drops the white space at its ends (H1 of #1792, S23 of #2010)", () => {
@@ -80,6 +80,7 @@ describe("the opening of a closing memo's row", () => {
       ["a path between two backticks", "recorded in ``trail/gate.md``: passed"],
       ["a second backtick after the path", "recorded in `trail/gate.md``: passed"],
       ["a kind of open row", "the person"],
+      ["a close by the person at a settle, whatever the person's words (#2023)", `${PERSON_CLOSES}ran \`make\` at \`0123abc\`: passed`],
     ];
     for (const [shape, value] of none) expect(closureOpening(value ?? ""), shape).toBeNull();
   });
