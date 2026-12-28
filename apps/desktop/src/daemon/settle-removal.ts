@@ -23,9 +23,10 @@ import { existsSync } from "node:fs";
 import type { SettleKept, SettlePlan, SettleRow } from "../shared/protocol-settle";
 import { type CommitBounds, commitRunner } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
+import { untilMerged, untilRead } from "./kept-row-ends";
 import { git } from "./records-place";
 import { declaredBranch } from "./routing-declaration";
-import { readCommit } from "./settle";
+import { memoRows, readCommit } from "./settle";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 import { underWay } from "./worktree-stands";
 
@@ -156,7 +157,10 @@ export interface SettleRemoval {
  * row that names each open phase, and where its `gaps.md` keeps it as `closing-memo.ts#memoKeeps` reads
  * it, with each reason in its words: each open row with its id, line, item
  * and answerer, and a memo that does not read, is of the form before this
- * one or holds no block, with why; every other
+ * one or holds no block, with why. A row that no press of the dialog ends
+ * says what does, for a record that does not read and for that branch's own
+ * work (`kept-row-ends.ts`), and no row of that branch's own work holds a
+ * press but a reversed decision's carry, since the work still runs. Every other
  * directory is removed, one the newest release tag holds among them. An entry there that is a file is neither. With `own` null, no directory is kept for the branch it declares.
  * It throws with git's words where git cannot read the commit.
  */
@@ -166,8 +170,13 @@ export async function readRemoval(folder: string, revision: string, own: OwnBran
   const declared = await declaredAt(folder, reading.commit, `${reading.root}/threads`);
   const removes: string[] = [];
   const keeps: SettleKept[] = [];
-  for (const { directory, unread, rows, gaps } of [...reading.directories].sort((a, b) => byPath(a.directory, b.directory))) {
-    const keeping: SettleRow[] = [...(own !== null && declared.get(directory) === own.name ? [ownWork(own)] : []), ...(unread === null ? [] : [{ line: null, why: unread }]), ...rows, ...gaps.map((why) => ({ line: null, why }))];
+  for (const { directory, unread, rows, memo } of [...reading.directories].sort((a, b) => byPath(a.directory, b.directory))) {
+    const owns = own !== null && declared.get(directory) === own.name ? own : null;
+    const keeping: SettleRow[] = [
+      ...(owns === null ? [] : [{ line: null, why: untilMerged(ownWork(owns).why, owns.name) }]),
+      ...(unread === null ? [] : [{ line: null, why: untilRead(unread) }]),
+      ...[...rows, ...(memo === null ? [] : memoRows(memo))].map(({ ends, ...row }) => (owns === null && ends !== undefined ? { ...row, ends } : row)),
+    ];
     if (keeping.length > 0) keeps.push({ directory, rows: keeping });
     else removes.push(directory);
   }

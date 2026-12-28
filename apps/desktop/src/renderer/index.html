@@ -223,7 +223,8 @@
       .step .row { display: flex; align-items: flex-start; gap: var(--space-4); min-height: var(--detail-line); }
       .step .does { flex: 1; font-weight: 500; color: var(--ink-strong); }
       .step .does, .step .how, .step .grounds { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      .step .grounds, .step .taken { color: var(--ink-muted); }
+      .step .grounds, .step .taken, .step .merged { color: var(--ink-muted); }
+      .step .merged { overflow-wrap: anywhere; user-select: text; }
       .step .taken { font-size: var(--size-caption); }
       .step.taken .does { color: var(--ink-muted); }
       /* "Copy issue" stands under a finding's texts, so its words keep the row's width. */
@@ -803,25 +804,27 @@
       #questions.waiting, #batch.waiting { box-shadow: var(--said-edge-waiting); }
       #questions[hidden], #batch[hidden] { display: none; }
       #questions-form, #questions-list { display: flex; flex-direction: column; gap: var(--space-5); }
+      #questions-merged { margin: 0; overflow-wrap: anywhere; user-select: text; }
+      #questions-merged:empty { display: none; }
       #questions-submit { align-self: flex-end; }
       #questions-submit[hidden] { display: none; }
-      :is(#questions, #batch, #questions-screen) .question { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
-      :is(#questions, #batch, #questions-screen) .asks { padding: 0; font-family: var(--font-said); font-size: var(--size-head); font-weight: var(--weight-said); color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      :is(#questions, #batch, #questions-screen) .by { font-size: var(--size-caption); color: var(--ink-muted); }
-      :is(#questions, #batch, #questions-screen) .by:empty { display: none; }
-      :is(#questions, #batch, #questions-screen) .grounds { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      :is(#questions, #batch, #questions-screen) .grounds:empty { display: none; }
-      :is(#questions, #batch, #questions-screen) .option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; }
-      :is(#questions, #batch, #questions-screen) .option .label { overflow-wrap: anywhere; }
-      :is(#questions, #batch, #questions-screen) .option .default { font-size: var(--size-caption); color: var(--ink-faint); }
-      :is(#questions, #batch, #questions-screen) .option .default:empty { display: none; }
-      :is(#questions, #batch, #questions-screen) .option .implies { grid-column: 2 / -1; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-      :is(#questions, #batch, #questions-screen) .option .implies:empty { display: none; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .question { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .asks { padding: 0; font-family: var(--font-said); font-size: var(--size-head); font-weight: var(--weight-said); color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .by { font-size: var(--size-caption); color: var(--ink-muted); }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .by:empty { display: none; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .grounds { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .grounds:empty { display: none; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .option .label { overflow-wrap: anywhere; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .option .default { font-size: var(--size-caption); color: var(--ink-faint); }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .option .default:empty { display: none; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .option .implies { grid-column: 2 / -1; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .option .implies:empty { display: none; }
       /* The chosen option is marked in the strong ink, and never in the system's own accent: a theme has one signal, and a choice is not it. */
-      :is(#questions, #questions-screen) input[type="radio"] { flex: none; width: var(--icon); height: var(--icon); margin: 0; padding: 0; box-shadow: none; accent-color: var(--ink-strong); }
-      :is(#questions, #batch, #questions-screen) .answer { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-      :is(#questions, #batch, #questions-screen) .refusal { color: var(--state-failed); overflow-wrap: anywhere; }
-      :is(#questions, #batch, #questions-screen) .refusal:empty { display: none; }
+      :is(#questions, #questions-screen, #answer-dialog) input[type="radio"] { flex: none; width: var(--icon); height: var(--icon); margin: 0; padding: 0; box-shadow: none; accent-color: var(--ink-strong); }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .answer { color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .refusal { color: var(--state-failed); overflow-wrap: anywhere; }
+      :is(#questions, #batch, #questions-screen, #answer-dialog) .refusal:empty { display: none; }
       /* The section of a work item's view that lists the questions of its batch, without fields, and "Answer the questions", which opens the question screen at its request. */
       #batch-list { display: flex; flex-direction: column; gap: var(--space-3); }
       #batch-open { align-self: flex-end; }
@@ -1064,7 +1067,7 @@
       #records-unread .why { font-size: var(--size-second); color: var(--ink-muted); }
       #records-unread .says { margin-bottom: 0; }
       #records-gate-says { margin-top: calc(-1 * var(--space-3)); font-size: var(--size-second); }
-      /* The dialog of a repository's settle, as wide as the dialog of the records place: the commit's subject and branch in the face of facts, the sentence of a blocked plan in the ink of what is read, and under "Removes" and "Keeps" each directory in the face of facts, a kept one with each row that keeps it under it in the secondary colour, all read whole, and at the end of a row that a reversed decision gives the press that carries it to an issue. */
+      /* The dialog of a repository's settle, as wide as the dialog of the records place: the commit's subject and branch in the face of facts, the sentence of a blocked plan in the ink of what is read, and under "Removes" and "Keeps" each directory in the face of facts, a kept one with each row that keeps it under it in the secondary colour, all read whole, and at the end of a row that a press ends its presses, side by side: the one that marks a step taken, the one that opens the dialog of an answer, and the one that opens the dialog of a carry. */
       #settle-dialog { width: min(720px, 92vw); }
       #settle-dialog .fact { margin-bottom: var(--space-2); font-family: var(--font-fact); color: var(--ink); overflow-wrap: anywhere; }
       #settle-branch { margin-bottom: var(--space-5); }
@@ -1075,10 +1078,11 @@
       #settle-parts .path { font-family: var(--font-fact); color: var(--ink); white-space: normal; }
       #settle-parts .why { font-size: var(--size-second); color: var(--ink-muted); }
       #settle-parts .says { margin-bottom: 0; }
-      #settle-parts .carries { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
-      #settle-parts .carries .why { min-width: 0; overflow-wrap: anywhere; }
-      #settle-carried { overflow-wrap: anywhere; }
-      /* The dialog that carries a reversed decision to an issue (./carry.ts), as wide as the dialog of the settle: under its heading what the carry does, in the secondary colour, the sentence of a blocked draft in the ink of what is read, then the title and the body of the issue in the form of a field, the body in the face of facts and scrolling inside its own box, and the number of an issue that exists with its sentence beside it. Until the draft is read its sentence stands where the fields will, which keep their room, so the draft moves no button. */
+      #settle-parts .pressed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+      #settle-parts .pressed .why { min-width: 0; overflow-wrap: anywhere; }
+      #settle-parts .presses { display: flex; flex: none; gap: var(--space-3); }
+      #settle-made { overflow-wrap: anywhere; }
+      /* The dialog that carries a reversed decision or another row to an issue (./carry.ts), as wide as the dialog of the settle: under its heading what the carry does, in the secondary colour, the sentence of a blocked draft in the ink of what is read, then the title and the body of the issue in the form of a field, the body in the face of facts and scrolling inside its own box, and the number of an issue that exists with its sentence beside it. Until the draft is read its sentence stands where the fields will, which keep their room, so the draft moves no button. */
       #carry-dialog { width: min(720px, 92vw); }
       #carry-head, #carry-reading { overflow-wrap: anywhere; }
       #carry-above { margin-bottom: var(--space-5); color: var(--ink); overflow-wrap: anywhere; }
@@ -1095,6 +1099,19 @@
       #carry-issue { flex: none; width: 14rem; }
       #carry-issue-says { min-width: 0; }
       #carry-fields input:read-only, #carry-body:read-only { color: var(--ink-faint); }
+      /* The dialog that takes the answer to a row of the dialog of the settle (./answer-row.ts), as wide as that one: under its heading what the press writes, in the secondary colour, the sentence of what keeps the answer from being sent in the ink of what is read, what the row asks and its options in the form of a question of a work item's view, and a field of several lines for the person's own words. The sentence of an answer under way and the refusal share one place above the foot, which keeps the room of the sentence's two lines. */
+      #answer-dialog { width: min(720px, 92vw); }
+      #answer-head { overflow-wrap: anywhere; }
+      #answer-above { margin-bottom: var(--space-5); color: var(--ink); overflow-wrap: anywhere; }
+      #answer-options { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0; }
+      #answer-options:empty { display: none; }
+      #answer-dialog .own { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0 var(--space-5); }
+      #answer-words { display: block; box-sizing: border-box; width: 100%; height: 6rem; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font: inherit; font-size: var(--size-text); overflow-y: auto; resize: none; user-select: text; }
+      #answer-words:focus { outline: none; }
+      #answer-words:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+      #answer-words:read-only { color: var(--ink-faint); }
+      #answer-ends { display: grid; min-height: 2.8em; margin-bottom: var(--space-4); }
+      #answer-ends > * { grid-area: 1 / 1; min-width: 0; min-height: 0; margin-bottom: 0; line-height: 1.4; }
       /* The dialog that publishes a draft release (./publish-draft.ts), as wide as the dialog of the settle: under its heading the repository's name in the secondary colour and the tag in the fixed-width face, the sentence of the note's range wrapped, the note in a field of several lines in the form of a field, which scrolls inside its own box, and the box that marks the release latest in the form of a dialog's choice. */
       #publish-draft-dialog { width: min(720px, 92vw); }
       #publish-draft-repository { margin-bottom: var(--space-1); color: var(--ink-muted); overflow-wrap: anywhere; }
@@ -1467,6 +1484,7 @@
             <p id="questions-age" class="hint"></p>
             <form id="questions-form">
               <div id="questions-list"></div>
+              <p id="questions-merged" class="hint"></p>
               <p id="questions-error" class="refusal" role="alert"></p>
               <button type="submit" id="questions-submit" class="primary">Send answers</button>
             </form>
@@ -2047,7 +2065,7 @@
     <dialog id="settle-dialog">
       <form id="settle-form">
         <h2 id="settle-head" class="head"></h2>
-        <p id="settle-carried" class="says" aria-live="polite" hidden></p>
+        <p id="settle-made" class="says" aria-live="polite" hidden></p>
         <p id="settle-scope" class="says"></p>
         <p id="settle-reading" class="says" aria-live="polite" hidden></p>
         <p id="settle-commit" class="fact" hidden></p>
@@ -2061,7 +2079,7 @@
         </div>
       </form>
     </dialog>
-    <!-- The dialog that carries a reversed decision to an issue (./carry.ts): what the carry does, why it is blocked, the title and the body of the issue, the number of an issue that exists, and the carry. -->
+    <!-- The dialog that carries a reversed decision or another row to an issue (./carry.ts): what the carry does, why it is blocked, the title and the body of the issue, the number of an issue that exists, and the carry. -->
     <dialog id="carry-dialog">
       <form id="carry-form">
         <h2 id="carry-head" class="head"></h2>
@@ -2082,6 +2100,27 @@
         <div class="row end">
           <button type="button" id="carry-cancel" class="quiet">Cancel</button>
           <button type="submit" id="carry-submit" class="primary">Open the issue and carry</button>
+        </div>
+      </form>
+    </dialog>
+    <!-- The dialog that takes the answer to a row of the dialog of the settle (./answer-row.ts): what the press writes, why no answer can be sent, what the row asks with its options, the field for the person's own words, and the press. -->
+    <dialog id="answer-dialog">
+      <form id="answer-form">
+        <h2 id="answer-head" class="head"></h2>
+        <p id="answer-scope" class="says"></p>
+        <p id="answer-above" aria-live="polite" hidden></p>
+        <fieldset class="question">
+          <legend id="answer-asks" class="asks"></legend>
+          <div id="answer-options"></div>
+          <label class="own"><span id="answer-own"></span><textarea id="answer-words" spellcheck="false" aria-describedby="answer-line-says"></textarea><span id="answer-line-says" class="by"></span></label>
+        </fieldset>
+        <div id="answer-ends">
+          <p id="answer-waits" class="says" aria-live="polite"></p>
+          <p id="answer-error" class="refusal" role="alert"></p>
+        </div>
+        <div class="row end">
+          <button type="button" id="answer-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="answer-submit" class="primary">Send the answer</button>
         </div>
       </form>
     </dialog>

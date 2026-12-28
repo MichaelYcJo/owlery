@@ -25,7 +25,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type FakeAdapter, type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
-import { settleBranch, settleSays } from "../src/daemon/release-settle";
+import { endsRowsSays, settleBranch, settleSays } from "../src/daemon/release-settle";
 import { NO_ACCOUNT_SAYS, judgmentSays } from "../src/daemon/release-settle-judgment";
 import { SETTLE_WORKTREE_PREFIX } from "../src/daemon/release-settle-worktree";
 import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
@@ -198,6 +198,8 @@ describe("the settler's judgment of a release's settle", () => {
         "",
         `- \`${T}/2-b\``,
         "  - Line 3 of `decisions.md`: ``question 2 is open; asks: May the run push the branch to `origin`?``",
+        "",
+        endsRowsSays("release/next"),
       ].join("\n"),
     );
     // Later reads find the pull request open, and start no second session.
