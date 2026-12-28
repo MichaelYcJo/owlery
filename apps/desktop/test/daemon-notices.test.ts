@@ -405,4 +405,13 @@ describe("a hold of a merge told once, over a daemon that starts again (#2016, S
     // The store holds what a daemon told, and the one after it starts from that.
     expect([over(at()), over(at()), over(none, at()), over(at({ url: "https://github.com/o/r/pull/13" }))]).toEqual([1, 0, 0, 1]);
   });
+
+  it("takes the lists and tells of the hold where the store cannot be written, and says so in the log", () => {
+    const told = Object.assign(new Map<number, string>(), { set: () => { throw new Error("no space left on device"); } });
+    const s = subject({ told });
+    s.notices.take(lists([idle(1, { pullRequest: { ...PULL, personHold: "draft", held: "The hold." } })]));
+    vi.advanceTimersByTime(5_000);
+    expect(s.said().flat()).toEqual([{ title: "Work item 1", body: "The pull request is a draft, so its merge waits for you" }]);
+    expect(s.logged).toEqual(["which merges you were told of was not written: no space left on device"]);
+  });
 });

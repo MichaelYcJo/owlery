@@ -131,10 +131,19 @@ export class NoticesSubject {
     this.last = keptLists(lists);
     const ids = new Set([...lists.workItems, ...lists.archived].map(({ id }) => id));
     for (const told of [this.endsTold, this.mergesLeftTold]) for (const id of told.keys()) if (!ids.has(id)) told.delete(id);
-    for (const [id, hold] of this.mergesLeftTold) this.uses.keepTold(id, hold);
+    this.keepTold();
     if (found.length === 0 || !this.begun || this.closed || this.uses.windowStands()) return;
     this.gathered.push(...found.map((notice) => ({ ...notice, of: workItemsOf(notice, lists) })));
     this.timer ??= setTimeout(() => this.handOn(), Math.max(this.options.noticeGatherMs ?? GATHER_MS, this.nextAt - performance.now()));
+  }
+
+  /** Keeps in the store which holds of merges were told. The lists go to the clients whether or not that is written, so a write the disk refuses is said on one line of the log, and the store's next write holds what was told. */
+  private keepTold(): void {
+    try {
+      for (const [id, hold] of this.mergesLeftTold) this.uses.keepTold(id, hold);
+    } catch (error) {
+      this.uses.log(`which merges you were told of was not written: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   /** What the `ready` of a window that connects carries: the gathered notices, which that window raises and nobody else then tells, and the ends of ways back and the merges left to the person already told. A field with nothing to say is absent. */
