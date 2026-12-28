@@ -139,13 +139,16 @@ describe("a change a session left in a record no role writes at its stage (#2037
   });
 
   it.each([["ended well", false, DECISIONS, "`decisions.md` changed in the worktree ("], ["the usage limit ended, whose reset would start the chain over the change", true, ROUTING, "`routing.md` changed in the worktree"]])("stops the chain with why where the record cannot be written back after a session that %s, and commits nothing of the stage (S8)", async (_how, limited, record, left) => {
+    let first = true;
     const crafter: CrafterWork = (cwd, prompt) => {
-      if (record === DECISIONS) forges(cwd);
-      else write(cwd, record, "| Merge | Owlery |\n");
-      symlinkSync(join(cwd, "nowhere"), join(cwd, `${record}.${String(process.pid)}`));
+      if (first && record === DECISIONS) forges(cwd);
+      else if (first) write(cwd, record, "| Merge | Owlery |\n");
+      if (first) symlinkSync(join(cwd, "nowhere"), join(cwd, `${record}.${String(process.pid)}`));
+      first = false;
       return fixes(cwd, prompt);
     };
     const { c, worktree, starts } = await upTo(passes(crafter), { before: withRecord, options: { roleAdapter: noted(roles({ crafter }, { limitEnd: (_prompt, role) => (limited && role?.role === "crafter" ? REACHED : null) })).adapter } });
+    const branch = git(worktree, "branch", "--show-current").trim();
     await starts();
     const chain = await c.chain(1, "stopped");
     expect(chain.says).toMatch(/^The fix pass of round 1 failed: /u);
@@ -154,8 +157,15 @@ describe("a change a session left in a record no role writes at its stage (#2037
     expect([chain.stages.at(-1)?.state, readsHead(worktree, DECISIONS), under(worktree, PASS), under(worktree, FAILED_STAGE_SUBJECT)]).toEqual(["failed", RECORD, [], []]);
     // The next start looks at the records first, also where the session took the branch's name out of the routing.
     expect(chain.stages.at(-1)?.recordsLeft).toBe(true);
+    if (limited) {
+      expect(await c.startChain(1)).toBe(`The worktree holds no one directory of records that names the branch ${branch}, and Owlery did not put back what the fix pass of round 1 left in the work item's records: put the work item's routing.md right, and start the chain again.`);
+      git(worktree, "checkout", "--quiet", "HEAD", "--", ROUTING);
+      rmSync(join(worktree, `${ROUTING}.${String(process.pid)}`));
+      expect(await c.startChain(1)).toBe("done");
+      return void expect((await ended(c)).stages.map(({ recordsLeft }) => recordsLeft).slice(-2)).toEqual([undefined, undefined]);
+    }
     expect(await c.startChain(1)).toBe("done");
-    expect([(await ended(c)).says, readsHead(worktree, DECISIONS), under(worktree, FAILED_STAGE_SUBJECT)]).toEqual([expect.stringMatching(limited ? /no one directory of the worktree's records names the branch .*: put its routing\.md right, and start the chain again/u : /holds a change no commit holds, and Owlery did not put back what the fix pass of round 1 left/u), RECORD, []]);
+    expect([(await ended(c)).says, readsHead(worktree, DECISIONS), under(worktree, FAILED_STAGE_SUBJECT)]).toEqual([expect.stringMatching(/holds a change no commit holds, and Owlery did not put back what the fix pass of round 1 left/u), RECORD, []]);
   });
 });
 

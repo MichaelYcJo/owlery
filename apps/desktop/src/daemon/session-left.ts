@@ -14,9 +14,11 @@
 // what a stage left once the work merged, after which no start comes.
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import type { Chain } from "../shared/protocol-chain";
+import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
+import { stageName } from "./chain/says";
 import { uncommittedPaths } from "./commit-reads";
+import { ROUTING_FILE } from "./decision-record";
 import { type GivenBack, entryText, isFileEntry, stillOwed } from "./given-back";
 import { removeRecordFile, writeRecordFile } from "./record-writer";
 import { isStage, readKept } from "./stage-commit-kept";
@@ -36,6 +38,16 @@ export function recordsLeft({ chain, pullRequest }: Pick<LeftItem, "chain" | "pu
 
 /** Why a commit of the person's word or of their change of the route waits then, as the second half of a sentence. */
 export const RECORDS_LEFT_WAITS = "Owlery did not put back what the chain's last stage left in the work item's records, which the chain looks at first when you start it again";
+
+/** What of the stage nothing was put back of, in the words the chain's stop and the refusal of its start say it in. */
+export function recordsLeftOf({ kind, round }: Pick<ChainStage, "kind" | "round">): string {
+  return `Owlery did not put back what ${stageName(kind, round).replace(/^[A-Z]/u, (letter) => letter.toLowerCase())} left in the work item's records`;
+}
+
+/** Why the chain does not start where such a stage left no directory that names the branch, as where its session took the name out of the routing: no read then finds the records to look at. */
+export function unplacedSays(branch: string, stage: Pick<ChainStage, "kind" | "round">): string {
+  return `The worktree holds no one directory of records that names the branch ${branch}, and ${recordsLeftOf(stage)}: put the work item's ${ROUTING_FILE} right, and start the chain again`;
+}
 
 /** What a word of the person's is refused with then, with nothing written. */
 export const RECORDS_LEFT_REFUSED = "Nothing was written: Owlery did not put back what the chain's last stage left in the work item's records. Start the chain again, which looks at them first, and then send this again.";
