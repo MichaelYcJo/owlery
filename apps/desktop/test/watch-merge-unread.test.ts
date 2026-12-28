@@ -191,15 +191,21 @@ it("follows a branch renamed while the reads fail and no window is connected, so
   git(w.first.worktree, "reset", "--quiet", "--hard", "HEAD~1");
   w.gh.set("head-1", pushed);
   await until(() => (w.stored(w.first.id).personHold === "head" ? true : undefined), "the hold on the head");
-  for (const flag of ["view-fails-1", "view-fails-2"]) w.gh.set(flag);
+  w.gh.set("view-fails-1");
   await w.reads(2);
   await w.leaves();
+  // A read of the second waits at GitHub until its branch has the new name, so none that comes through follows the rename, and the first that fails after it does.
+  for (const flag of ["view-fails-2", "view-held-2"]) w.gh.set(flag);
+  const views = (): number => w.callsIn(w.second).filter((call) => call.startsWith("pr view")).length;
+  const from = views();
+  await until(() => (views() > from ? true : undefined), "a read of the second that waits");
   code(w.second.worktree);
   mkdirSync(dirname(hook), { recursive: true });
   standIn(hook, "exit 1");
   git(w.second.worktree, "branch", "-m", "second-by-hand");
   git(w.first.worktree, "reset", "--quiet", "--hard", pushed);
   git(w.first.worktree, "branch", "-m", "first-by-hand");
+  w.gh.set("view-released-2");
   for (const { id } of [w.first, w.second]) {
     const { personHold, heldForPerson } = await until(() => (w.stored(id).held?.startsWith(SAYS) === true ? w.stored(id) : undefined), `the hour of work item ${String(id)}`, { ms: READS_FAILED * STATE_MS });
     expect([personHold, heldForPerson]).toEqual([undefined, true]);
