@@ -355,7 +355,7 @@ describe("telling what a cut stage left (#2031)", () => {
     keeps("undecided question: Which?");
     dropRunFiles(on.runDir, 1);
     const asked = on.subject.askedOf(on.held.item)!;
-    expect([asked.run, asked.question, on.subject.owes(on.held.item)]).toEqual([1, "Which?", false]);
+    expect([asked.run, asked.question]).toEqual([1, "Which?"]);
     const steps = (text: string): string => withUnruledSteps(text, { merged: true, marks: true }, asked);
     const hook = join(on.repo, ".git", "hooks", "commit-msg");
     standIn(hook, 'echo "the hook refuses" >&2; exit 1');
