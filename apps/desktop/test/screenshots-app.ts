@@ -364,6 +364,8 @@ export function startApp(): void {
     // The person reversed the decision after the merge, and Owlery's commit of the reversal stands on the branch alone.
     write(mergedAt.worktree, mergedRecord, withReversal(withDecision("", MERGED_DECISION), 1, MERGED_REVERSAL));
     commitAll(mergedAt.worktree, "chore: record the person's reversal of decision 1");
+    // The branch goes on by one commit of code, which the merged pull request does not hold.
+    commitFile(mergedAt.worktree, "progress-share.ts");
     // The work item whose pull request stage failed at a cleared head: one commit and the records of a cleared inspection, committed with git, and its chain stored stopped at that stage with no pull request, as the daemon stores a chain whose first `gh pr create` was refused.
     const retryableAt = await branchedWorktree({ folder: made.repo, title: RETRYABLE, root: made.root });
     commitFile(retryableAt.worktree, "digest.ts");

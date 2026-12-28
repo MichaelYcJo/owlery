@@ -6,7 +6,10 @@
 // with a merged pull request, and one whose chain stopped with none. The
 // record of the first holds a step left for the person. The case
 // reads the lines, the bell and the views, and presses nothing that starts a
-// chain, so no agent runs. No case reaches GitHub: the daemon reads a merged
+// chain, so no agent runs. Its last case commits code in the worktrees of the
+// two merged ones, as a person who goes on in them does (#2013, S8 and S12,
+// the run on the real path): the clone holds the head that merged of one of
+// them alone. No case reaches GitHub: the daemon reads a merged
 // pull request no more, and the stand-in for `gh` answers each other read with
 // an error.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,7 +24,7 @@ import { BuiltApp, STOP_MS } from "./built-app";
 import { crafterRouting, framedFiles } from "./chain-roles";
 import { commitAll, write } from "./chain-work-item";
 import { planNaming } from "./daemon-wait-cases";
-import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
+import { branchedWorktree, commitFile, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
@@ -33,6 +36,7 @@ const STOP_SAYS = "The build ended with an error.";
 describe("a work item whose pull request merged after its chain stopped or waited, in the built app", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
+  const places: Parameters<typeof writeStore>[2][number][] = [];
 
   /** What the work item's line in the inbox draws: the heading it stands under and its second row. */
   const line = (id: number): Promise<{ heading: string | null; text: string }> =>
@@ -76,7 +80,6 @@ describe("a work item whose pull request merged after its chain stopped or waite
     write(made.repo, "agentory/README.md", `${MARKER}\n`);
     write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true" }, null, 2)}\n`);
     commitAll(made.repo, "chore: add the place for work records");
-    const places: Parameters<typeof writeStore>[2][number][] = [];
     for (const { id, title, records } of [STOPPED, WAITING, UNMERGED]) {
       const at = await branchedWorktree({ folder: made.repo, title, root: made.root });
       for (const [file, text] of Object.entries({ ...framedFiles(planNaming("#7")), "routing.md": crafterRouting(at.branch) })) write(at.worktree, `agentory/threads/${records}/${file}`, text);
@@ -87,13 +90,15 @@ describe("a work item whose pull request merged after its chain stopped or waite
     const since = Date.now() - 60_000;
     const stopped: Chain = { state: "stopped", says: STOP_SAYS, stages: [], since };
     const chains = new Map<number, Chain>([[STOPPED.id, stopped], [WAITING.id, { state: "rested", says: "The build waits.", stages: [], since, waits: "prerequisites" }], [UNMERGED.id, stopped]]);
-    const merged = (number: number): PullRequest => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state: "merged", head: "a".repeat(40), pushed: "a".repeat(40), checks: "passed", list: [], listCount: 0, readAt: since, failure: null });
+    // The clone holds the merged head of the waiting work item, and that of the stopped one, a commit GitHub made, it does not.
+    const heads = new Map([[WAITING.id, git(places[1]!.worktree, "rev-parse", "HEAD").trim()]]);
+    const merged = (number: number, head = "a".repeat(40)): PullRequest => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state: "merged", head, pushed: head, checks: "passed", list: [], listCount: 0, readAt: since, failure: null });
     const writeRun = (runDir: string): void => {
       mkdirSync(runDir, { recursive: true });
       writeStore(runDir, made.repo, places);
       const file = join(runDir, "repositories.json");
       const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number }[] }[] };
-      for (const item of stored.repositories[0]?.workItems ?? []) Object.assign(item, { chain: chains.get(item.id), pullRequest: item.id === UNMERGED.id ? null : merged(10 + item.id) });
+      for (const item of stored.repositories[0]?.workItems ?? []) Object.assign(item, { chain: chains.get(item.id), pullRequest: item.id === UNMERGED.id ? null : merged(10 + item.id, heads.get(item.id)) });
       writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
     };
     const gh = standIn(join(made.base, "gh"), `echo "the case answers no call of gh: $*" >&2; exit 1`);
@@ -129,5 +134,22 @@ describe("a work item whose pull request merged after its chain stopped or waite
     expect(await foot(UNMERGED)).toEqual({ says: STOP_SAYS, places: [], buttons: ["Continue chain"] });
     expect(await foot(STOPPED)).toEqual({ says: STOP_SAYS, places: [], buttons: [] });
     expect(await foot(WAITING)).toEqual({ says: "", places: [], buttons: [] });
+  });
+
+  it("says on the line and in the view how many commits the branch of merged work gained, and that Owlery cannot tell where the clone does not hold the head that merged (S8, S12 of #2013)", async () => {
+    const says = (id: number): string => `document.querySelector('#inbox-lines button[data-work-item="${String(id)}"] .says').textContent`;
+    const section = `[document.getElementById("pull-request-act").textContent, document.querySelector("#pull-request-offer [data-pull-request-says]").textContent].join("|")`;
+    await app.click("#nav-inbox");
+    await app.until(`${says(WAITING.id)} === "Merged" && ${says(STOPPED.id)} === "Merged"`, "both lines saying Merged alone");
+    for (const id of [WAITING.id, STOPPED.id]) for (const file of ["noon.ts", "evening.ts"]) commitFile(places[id - 1]!.worktree, file);
+    await app.until(`${says(WAITING.id)} === "Merged, 2 commits since"`, "the line that counts the two commits");
+    await app.click(`#repositories button[data-work-item="${String(WAITING.id)}"]`);
+    await app.until(`document.getElementById("view-title").textContent === ${JSON.stringify(WAITING.title)} && ${section} === "Archive|Pull request #12 merged. It does not hold 2 commits of the branch, which a new work item takes on."`, "the section that counts them beside Archive");
+    await app.click(`#repositories button[data-work-item="${String(STOPPED.id)}"]`);
+    await app.until(`document.getElementById("view-title").textContent === ${JSON.stringify(STOPPED.title)} && ${section} === "Archive|Pull request #11 merged. This clone does not hold the commit that merged, so Owlery cannot tell whether the branch goes on."`, "the section that says Owlery cannot tell");
+    await app.click("#nav-inbox");
+    await app.until(`document.getElementById("inbox-screen").hidden === false`, "the inbox in front");
+    expect([await line(WAITING.id), await line(STOPPED.id)].map(({ heading }) => heading)).toEqual(["Finished", "Finished"]);
+    expect(await app.evaluate(says(STOPPED.id))).toBe("Merged");
   });
 });
