@@ -2,13 +2,14 @@
 // without a read of GitHub (*Scope* item 2 of #2016, #996): the work item's
 // chain, the commit of the person's change of its route, and whatever keeps
 // anything from starting in the work item. The watch asks no merge while one
-// of these stands (`daemon-pull-request.ts#PullRequestSubject.mergeRead`), and the lists say the first
-// two in place of the sentence the watch stored (`waitShown`), since the watch
-// reads no pull request while the chain runs and either can begin between two
-// reads. A commit that Owlery owes the work item, and that git refuses, is
-// said here as the person's hold, whichever commit it is (`RefusedCommit`). The sentences of a merge the read cannot judge stand here too, since
-// the branch, its records or the route the person chose are not where Owlery
-// reads them.
+// of these stands (`daemon-pull-request.ts#PullRequestSubject.mergeRead`), and
+// the lists say the first two in place of the sentence the watch stored
+// (`waitShown`), since the watch reads no pull request while the chain runs
+// and either can begin between two reads. A commit that Owlery owes the work
+// item, and that git refuses, is said here as the person's hold, whichever
+// commit it is (`RefusedCommit`). The sentences of a merge the read cannot
+// judge stand here too, since the branch, its records or the route the person
+// chose are not where Owlery reads them.
 import type { PullRequest, RecordHold } from "../shared/protocol-github";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import { COMMIT_LAPSES, waitingWords } from "./chain/says";
