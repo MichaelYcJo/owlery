@@ -1,0 +1,21 @@
+# Closing memo: 1798318088-the-background-work-stays-while-a-check-runs
+
+## Not verified
+
+```aicd
+unverified: 1
+item: the whole suite, the repository's lint and the typecheck over the tree phase 1 leaves, the files of the layer app that read the daemon's exit and its lists among them
+answerer: the broad run: the orchestrator's broad run
+state: open
+```
+
+## Not done
+
+The four cases `frame/design.md` *Cases left out* defers:
+
+- The Mac sleeps during the stay. The daemon does nothing while the Mac sleeps and reads what is due at the wake. The cell names #2006.
+- The person refused Owlery's notifications, or the daemon has no program that shows them. The daemon's log and its stop line say what happened, and the person is shown nothing. The cell names #2006.
+- The daemon is killed, crashes, or the Mac restarts during the stay. Nothing runs until Owlery is opened, and the daemon that starts then reads each pull request and each build at once. The cell names #2006.
+- A pull request the watch does not follow yet, which a person or a pane's session opened outside Owlery. The daemon ends after the idle wait, and its next start finds the pull request. The cell owes nothing, since the issue names a pull request the daemon watches.
+
+A stage of the chain that sent a head and then failed does not count as one whose checks run. The stage's failure stops the chain for the person, and phase 1 adds no line to `daemon-pull-request.ts` that it can do without.
