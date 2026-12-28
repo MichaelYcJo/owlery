@@ -48,6 +48,10 @@
 // requests (`release-hold.ts#heldBack`), since each of the two would
 // otherwise wait for the other.
 //
+// Which work items the closes wait for is told here too (`waitedFor`), so the
+// look for a repository's pull requests finds the merge of one whose branch
+// left no sign of a push (#2013).
+//
 // It reads each release that reads `open` or `closing` at the daemon's start
 // (`start`), after the store records a merge of one of a release's work items
 // (`storeChanged`, which the lists' send calls), and every
@@ -218,6 +222,11 @@ export class ReleaseCloseSubject {
   /** The releases whose close a read may change. */
   private closable(): Release[] {
     return this.uses.releases.releases().filter((release) => release.state === "open" || release.state === "closing");
+  }
+
+  /** The work items the closes wait for, by their ids: each work item that is not archived of each release that reads `open` or `closing`, since a close waits until each of these has merged (`release-close.ts#closeOwed`). The look for a pull request reads it (`pull-request-find.ts#FindUses.waitedFor`, #2013), which passes over one whose stored pull request is open or merged. A daemon that runs no close waits for none. */
+  waitedFor(): ReadonlySet<number> {
+    return new Set(this.on ? this.closable().flatMap((release) => this.workItemsOf(release).filter(({ item }) => item.archivedAt === null).map(({ item }) => item.id)) : []);
   }
 
   /** The ids of the release's work items whose stored pull request reads merged, as one key. */

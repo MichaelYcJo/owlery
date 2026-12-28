@@ -48,8 +48,8 @@ export interface HoldBase {
   fetchFailed?: string;
 }
 
-/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says, each issue that holds the build with what the sentence says of it, in the block's order, one the sentence names on a ring among them (`Chain.waitsFor`), the ids of the archived work items it waits for: of each named issue that has not merged, those that store no merged pull request, each of which lets its issue pass once it merged, and the issues GitHub's answer can move the judgment by (`asks`): each that holds the build, and each other than the work item's own on the ring the sentence names or on a ring that marks an issue as the person's. */
-export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string; waitsFor: WaitedIssue[]; archived: number[]; asks: number[] };
+/** Whether the build starts, with the merge commit of each prerequisite that names one, in the block's order, and whether a prerequisite it passed on named none (`unnamed`), or waits, with the sentence the rest says, each issue that holds the build with what the sentence says of it, in the block's order, one the sentence names on a ring among them (`Chain.waitsFor`), the ids of the work items it waits for, archived or not (`unmerged`): of each named issue that has not merged, those that store no merged pull request, each of which lets its issue pass once it merged, and the issues GitHub's answer can move the judgment by (`asks`): each that holds the build, and each other than the work item's own on the ring the sentence names or on a ring that marks an issue as the person's. */
+export type Hold = { waits: false; commits: string[]; unnamed: boolean } | { waits: true; says: string; waitsFor: WaitedIssue[]; unmerged: number[]; asks: number[] };
 
 /** Where one work item of a named issue stands, the first passing the hold and each after it holding the build, in the order the hold prefers one of an issue's work items over another. */
 type Standing = "merged" | "unheld" | "waiting" | "archived" | "closed" | "stopped" | "ended";
@@ -110,7 +110,7 @@ function heldSays(issue: number, found: { item: Prerequisite; standing: Standing
     case "unheld":
       return unheldSays(`${named} merged as`, pull?.mergeCommit ?? "", base);
     case "archived":
-      return pull?.state === "open" ? `${named} was archived, and its pull request #${String(pull.number)} is still open` : `${named} was archived without a merged pull request`;
+      return pull?.state === "open" ? `${named} was archived, and its pull request #${String(pull.number)} is still open` : `${named} was archived, and Owlery knows of no merged pull request of it`;
     case "closed":
       return `${named}'s pull request #${String(pull?.number ?? 0)} was closed without a merge`;
     case "stopped":
@@ -176,8 +176,10 @@ export function notStartedSays(why: string): string {
  * GitHub gave of it (`elsewhereSays`); one that
  * merged and whose merge commit the base does not hold, with what a local
  * base waits for; one that has not merged and is none of those after it; one
- * archived without a merged pull request, with its stored pull request's
- * number where that one is open; one whose pull request was closed; one whose
+ * archived that stores no merged pull request, with its stored pull request's
+ * number where that one is open, and otherwise with the words that Owlery
+ * knows of no merged one, since a merge a person made on GitHub may have left
+ * nothing the daemon can tell it by (#2013); one whose pull request was closed; one whose
  * chain stopped, with its sentence; and one whose chain rests at the end of a
  * route that opens no pull request. Of an issue's work items, it reads the one
  * whose standing stands first in that order (`PREFERRED`), after a merged one. Where the work item stands
@@ -218,8 +220,8 @@ export function prerequisiteHold(named: readonly number[], own: number | null, b
   const rest = holding.filter(({ issue }) => issue !== ring?.[1]);
   const ringSays = ring === null ? "" : `This work item is built after ${ring.slice(1).map((issue) => `#${String(issue)}`).join(", which is built after ")}, which is built after this work item's #${String(own)}, so none of ${joinedWithAnd(ring.map((issue) => `#${String(issue)}`))} can start.`;
   const restSays = rest.length === 0 ? "" : `${WAITS_FOR_WORK}: ${rest.map(({ issue, found }) => heldSays(issue, found, done.get(issue), base)).join("; ")}.`;
-  const archived = holding.flatMap(({ issue }) => held(issue).filter((item) => item.archived && item.pullRequest?.state !== "merged").map(({ id }) => id));
+  const unmerged = holding.flatMap(({ issue }) => held(issue).filter((item) => item.pullRequest?.state !== "merged").map(({ id }) => id));
   const waitsFor = holding.map(({ issue, found }): WaitedIssue => ({ issue, says: heldSays(issue, found, done.get(issue), base), ...(rings.get(issue) === null ? { workItems: held(issue).filter((item) => standingOf(item) === "waiting").map(({ id }) => id) } : { person: true }) }));
   const asks = [...new Set([...holding.map(({ issue }) => issue), ...(ring ?? []), ...[...rings.values()].flatMap((each) => each ?? [])])].filter((issue) => issue !== own);
-  return { waits: true, waitsFor, says: [ringSays, restSays].filter((said) => said !== "").join(" "), archived, asks };
+  return { waits: true, waitsFor, says: [ringSays, restSays].filter((said) => said !== "").join(" "), unmerged, asks };
 }
