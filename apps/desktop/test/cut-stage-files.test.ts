@@ -16,12 +16,13 @@ import { UNRULED_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop, ENV_HEAVY, stageDiffers } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
-import { CUT_ENV_GROUNDS, CUT_RUN_GROUNDS, CUT_UNREAD_GROUNDS, type CutReads, type CutSaid, CutStageFilesSubject, type CutStageFilesUses, cutDecisions, cutSaid, unrecorded, untold } from "../src/daemon/cut-stage-files";
+import { CUT_ENV_GROUNDS, CUT_RUN_GROUNDS, CUT_UNREAD_GROUNDS, type CutReads, type CutSaid, CutStageFilesSubject, type CutStageFilesUses, MERGES, OPENS, REWRITES, cutDecisions, cutSaid, unrecorded, untold } from "../src/daemon/cut-stage-files";
 import { WordSubject } from "../src/daemon/daemon-word";
 import { addedBlocks, readDecisionRecord, withDecision, withAnswer, withNoBatch, withQuestion, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { envAround } from "../src/daemon/env-files";
 import type { Held } from "../src/daemon/repositories";
 import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
+import { noMergeSays } from "../src/daemon/planted-gitlinks";
 import { keepsStood, standsBefore } from "../src/daemon/planted-gitlinks-kept";
 import { RUN_HEAVY, readRunFiles } from "../src/daemon/run-files";
 import { type KeptReads, dropRunFiles, keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
@@ -371,6 +372,30 @@ describe("telling what a cut stage left (#2031)", () => {
     writeKept(on.runDir, 1, { ...kept, head: at, back: [{ path, entry: null, left: { mode, blob } }] } as unknown as KeptCommit);
     expect(await on.merge()).toMatch(/^Owlery recorded what a stage whose commit still waits/u);
     expect([git(on.repo, "ls-tree", "HEAD", "--", path), status(on.repo), await on.merge()]).toEqual(["", [], null]);
+  });
+
+  it("says of each act that takes the head what holds it: the running chain, the records nothing put back, and a repository a stage planted, in that act's words (#2037)", async () => {
+    const on = await cut(() => undefined);
+    const waits = (): Promise<(string | null)[]> => Promise.all([MERGES, OPENS, REWRITES].map((act) => on.subject.beforeTaking(on.held, act)));
+    on.chains.set(1, {});
+    expect(await waits()).toEqual(["merge its pull request", "open its pull request", "rewrite its pull request's body"].map((does) => `The daemon's chain runs in work item 1, so Owlery does not ${does} until the chain rests.`));
+    on.chains.delete(1);
+    on.item.chain = { ...on.item.chain, stages: [{ ...CUT, runFiles: [], recordsLeft: true }] } as Chain;
+    expect([on.subject.holdsTaking(on.item as unknown as Held["item"]), await waits()]).toEqual([true, ["merge the pull request", "open the pull request", "rewrite the pull request's body"].map((does) => `Owlery does not ${does}: ${RECORDS_LEFT_WAITS}.`)]);
+    expect(noMergeSays({ unread: "git failed" }, OPENS.waits)).toBe("Owlery could not read which repositories stand inside the worktree: git failed. The pull request waits until Owlery can");
+  });
+
+  it("has a press wait for the worktree's turn, where a merge says that something is under way there and waits for nothing (#2037)", async () => {
+    const on = await cut();
+    let ends = (): void => undefined;
+    const busy = on.word.inWorktree(on.repo, () => new Promise<void>((resolve) => (ends = resolve)));
+    expect(await on.merge()).toContain("and could not now: something is under way in the worktree, such as a commit.");
+    const press = on.subject.beforeTaking(on.held, OPENS);
+    expect([on.commits(), on.decided()]).toEqual([[], []]);
+    ends();
+    await busy;
+    expect(await press).toMatch(/^Owlery recorded what a stage that the daemon's end cut left .* so it did not open the pull request\. .* Then press again, where the work item still offers it\.$/u);
+    expect(on.decided()).toEqual([MCP]);
   });
 
   it("writes and commits nothing before a merge, and says why it waits, where the worktree may hold the session's text of a record: after a stage whose records Owlery left as they stood, with a commit kept and with none, and where the record of decisions stands as the session committed it (#2037)", async () => {

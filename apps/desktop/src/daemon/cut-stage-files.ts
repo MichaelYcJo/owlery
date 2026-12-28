@@ -153,8 +153,19 @@ const CUT_WORDS = { left: "what a stage that the daemon's end cut left", as: " a
 const KEPT_WORDS = { left: "what a stage whose commit still waits decided, asked or left to you", as: "", read: "Read it among the work item's decisions, questions and steps." } as const;
 const LOST_WORDS = { left: "that it cannot read the commit it kept of a stage", as: ", as a heavy decision of the work item", read: "Read it among the work item's decisions." } as const;
 
-/** Why no merge is asked while the work item's chain runs. */
-export const chainRunsSays = (workItemId: number): string => `The daemon's chain runs in work item ${String(workItemId)}, so Owlery does not merge its pull request until the chain rests.`;
+/** An act of Owlery's outside the chain that takes the branch's head, or what its records say, to GitHub, and so waits for what a stage left (`CutStageFilesSubject.beforeTaking`), in the words the wait is told in: what Owlery does not do, that act as a sentence's subject, what the person does once Owlery recorded what was left, where the act does not come again by itself, and whether it waits for the worktree's turn rather than ask for a free one. */
+export interface TakingAct {
+  does: string;
+  waits: string;
+  next: string;
+  queues: boolean;
+}
+export const MERGES: TakingAct = { does: "merge the pull request", waits: "The merge", next: "", queues: false };
+export const OPENS: TakingAct = { does: "open the pull request", waits: "The pull request", next: " Then press again, where the work item still offers it.", queues: true };
+export const REWRITES: TakingAct = { does: "rewrite the pull request's body", waits: "The rewrite of the pull request's body", next: "", queues: false };
+
+/** Why the act is not made while the work item's chain runs. */
+export const chainRunsSays = (workItemId: number, { does }: TakingAct = MERGES): string => `The daemon's chain runs in work item ${String(workItemId)}, so Owlery does not ${does.replace("the pull request", "its pull request")} until the chain rests.`;
 
 /** What the act came to: nothing was owed, or nothing differs, and the caller goes on; it wrote the decisions and committed them, or git or a hook refused the commit, with why; or it could not tell them now, with why, and keeps the read. */
 export type Told = { is: "nothing" } | { is: "told"; refused: string | null } | { is: "cannot"; why: string };
@@ -211,11 +222,24 @@ export class CutStageFilesSubject {
     return told.is === "told";
   }
 
+  /** `beforeTaking` before Owlery asks a merge of the work item's pull request. */
+  beforeMerge(held: Held): Promise<string | null> {
+    return this.beforeTaking(held, MERGES);
+  }
+
+  /** Whether `beforeTaking` may hold an act back, read before any turn is asked for. A commit the daemon keeps says so until the chain's next start, also once the head was given back what that commit owed. */
+  holdsTaking(item: Held["item"]): boolean {
+    return recordsLeft(item) || this.mayOwe(item);
+  }
+
   /**
-   * Tells what a cut stage left before Owlery asks a merge of the work item's
-   * pull request, in the worktree's turn where that turn is free, and gives
-   * why the merge is not asked now, as a sentence, or null where nothing had
-   * to be told and the merge goes on. It reads the work item again, since the
+   * Tells what a cut stage left before Owlery takes the work item's head, or
+   * what its records say, to GitHub outside the chain: before a merge, before a
+   * person's press opens the pull request, and before the watch rewrites its
+   * body (`TakingAct`). It does so in the worktree's turn, where that turn is
+   * free or, for the press, once it is, and gives
+   * why the act is not made now, as a sentence, or null where nothing had
+   * to be told and the act goes on. It reads the work item again, since the
    * caller read it before it waited for its turn of the base. It touches
    * nothing while the chain's next start still has the records of its last stage
    * to look at (`session-left.ts#recordsLeft`), and while the work item's chain
@@ -229,24 +253,26 @@ export class CutStageFilesSubject {
    * cleared may be offered none. Nor does it once the head is given back each
    * record the stage's session changed in a commit of its own, which the
    * same commit does: a merge would take that change, and judges the head by it. The caller may hold the turn
-   * of the pull request's base, so it never waits for the worktree's
+   * of the pull request's base, so a merge never waits for the worktree's
    * (`merge-ask.ts`).
    */
-  async beforeMerge({ item: asked }: Held): Promise<string | null> {
+  async beforeTaking({ item: asked }: Held, act: TakingAct): Promise<string | null> {
     const item = this.itemNow(asked);
-    if (this.uses.chains.has(item.id)) return chainRunsSays(item.id);
-    if (recordsLeft(item)) return `Owlery does not merge the pull request: ${RECORDS_LEFT_WAITS}.`;
+    if (this.uses.chains.has(item.id)) return chainRunsSays(item.id, act);
+    if (recordsLeft(item)) return `Owlery does not ${act.does}: ${RECORDS_LEFT_WAITS}.`;
     if (!this.mayOwe(item)) return null;
     const words = this.commitOf(item) !== null ? KEPT_WORDS : this.lostOwed(item) ? LOST_WORDS : CUT_WORDS;
-    const told = (await this.uses.word.inFreeWorktree(item.worktree, async (): Promise<Told | { is: "runs" }> => {
+    const tell = async (): Promise<Told | { is: "runs" }> => {
       if (this.uses.chains.has(item.id)) return { is: "runs" };
       const why = this.heldBy(item);
-      return why === null ? this.tells(item.id, noMergeSays) : { is: "cannot", why };
-    }, true)) ?? { is: "cannot", why: "something is under way in the worktree, such as a commit" };
+      return why === null ? this.tells(item.id, (planted) => noMergeSays(planted, act.waits)) : { is: "cannot", why };
+    };
+    const { word } = this.uses;
+    const told = (await (act.queues ? word.inWorktree(item.worktree, tell, true) : word.inFreeWorktree(item.worktree, tell, true))) ?? { is: "cannot", why: "something is under way in the worktree, such as a commit" };
     if (told.is === "nothing") return null;
-    if (told.is === "runs") return chainRunsSays(item.id);
-    if (told.is === "cannot") return `Owlery does not merge the pull request, since it first records ${words.left}, and could not now: ${told.why.replace(/\.+$/u, "")}.`;
-    return `Owlery ${told.refused === null ? "recorded" : "wrote"} ${words.left}${words.as}, ${told.refused === null ? "in a commit on its branch" : `and git did not commit it: ${told.refused.replace(/\.+$/u, "")}`}, so it did not merge the pull request. ${words.read}`;
+    if (told.is === "runs") return chainRunsSays(item.id, act);
+    if (told.is === "cannot") return `Owlery does not ${act.does}, since it first records ${words.left}, and could not now: ${told.why.replace(/\.+$/u, "")}.`;
+    return `Owlery ${told.refused === null ? "recorded" : "wrote"} ${words.left}${words.as}, ${told.refused === null ? "in a commit on its branch" : `and git did not commit it: ${told.refused.replace(/\.+$/u, "")}`}, so it did not ${act.does}. ${words.read}${act.next}`;
   }
 
   /**
