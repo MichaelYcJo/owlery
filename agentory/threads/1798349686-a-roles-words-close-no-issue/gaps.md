@@ -7,7 +7,7 @@ unverified: 1
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 1's change
 answerer: the broad run: phase 1 ran the test files its record names, and the typecheck of the desktop app
 state: closed
-closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
+closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those the gate record of #2151 names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ```aicd
@@ -15,7 +15,7 @@ unverified: 2
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 2's change
 answerer: the broad run: phase 2 ran the test files its record names, and the typecheck of the desktop app
 state: closed
-closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
+closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those the gate record of #2151 names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ```aicd
@@ -23,7 +23,7 @@ unverified: 3
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 4's change
 answerer: the broad run: phase 4 ran the test files its record names, and the typecheck of the desktop app
 state: closed
-closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those `trail/gate.md` names as skipped whole, which measurement and other hosts' runs take
+closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 0, the typecheck and every test file, but those the gate record of #2151 names as skipped whole, which measurement and other hosts' runs take
 ```
 
 ```aicd
@@ -42,7 +42,7 @@ state: open
 
 ```aicd
 unverified: 6
-item: GitHub writes the message Owlery hands gh into the merge's commit as it stands, and closes no issue it holds in backticks; the act applies the promise first
+item: GitHub closes no issue that a merge's message holds in backticks, where Owlery handed that message to gh; that GitHub writes such a message as it stands is read in the commit of #2014; the act applies the promise first
 answerer: a later act, phase 3: the first merge a person hands to Owlery after the release whose message would close an issue the description does not, which that person reads in the merge's commit and in the issue
 state: open
 ```
