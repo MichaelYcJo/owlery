@@ -32,12 +32,14 @@ import type { MergeTurns } from "./merge-turns";
 import type { CloseWorkItem, OpenPullRequest } from "./release-close";
 import { type HoldMove, settleHold } from "./release-hold";
 import { delegatedMerge } from "./release-merge";
+import { type SignatureTries, SignatureStop, type SigningStep } from "./release-signature-tries";
 import { movesOf, settleBody, settleBranch, settleMergeOwed, settleSays, settleStep, settleSubject, settleTitle, workMerged } from "./release-settle";
 import { type JudgmentShape, type SettleBranchEnd, type SettlePullRequest, type SettleReach, findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleBranch, readSettleHead } from "./release-settle-github";
 import { type JudgmentTip, judgedBody, judgmentOwed, judgmentPaths, judgmentRead, judgmentSays } from "./release-settle-judgment";
 import { readJudgmentTip } from "./release-settle-judgment-git";
 import type { UnsettledDirectory } from "./settle";
 import { type SettleRemoval, readRemoval } from "./settle-removal";
+import { SignatureFailed, signingIn } from "./signing-git";
 import type { VersionMove, VersionOwed } from "./version-files";
 import { versionAt } from "./version-files-git";
 
@@ -51,9 +53,11 @@ export interface SettleFacts {
   personMerges: string | null;
 }
 
-/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), `calls`, the calls of the close's merges that no read has found merged (`merge-end.ts`, #1641), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it waits for something that settle would bring (`release-hold.ts#liftsHold`, #1837's H2). */
+/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), `signatures`, the tries to sign the settles' commits where the person's git signs them (`release-signature-tries.ts`, #2065), with `commitLimitMs`, how long one signature may take where it is not five minutes, `calls`, the calls of the close's merges that no read has found merged (`merge-end.ts`, #1641), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it waits for something that settle would bring (`release-hold.ts#liftsHold`, #1837's H2). */
 export interface SettleMergeReach extends SettleReach {
   turns: MergeTurns;
+  signatures: SignatureTries;
+  commitLimitMs?: number;
   calls: MergeCalls;
   hold: (move: HoldMove) => void;
 }
@@ -100,6 +104,9 @@ export type SettledRelease = Pick<Release, "id" | "repositoryId" | "version" | "
  * opened. A branch of the name that holds another commit stops the settle
  * with its sentence. A call that fails gives the sentence of a settle that
  * did not start, with the call's words, and the next read tries again (A14).
+ * Where the person's git signs commits, a signature that fails stops the
+ * settle with a sentence of its own, nothing is pushed, and Owlery tries again
+ * at the next read by which its wait is over (`signingOf`, #2065).
  * Where it judges Owlery's merge of the open pull request, it merges it as
  * `mergeSettle` states, and a call of that merge that throws throws out of
  * it, so the close keeps its sentence of a read that failed.
@@ -109,7 +116,10 @@ export async function startSettle(release: SettledRelease, reach: SettleMergeRea
   if (!workMerged(facts.workItems)) return null;
   const branch = settleBranch(release.version, facts.tip);
   const owlery = releaseMergeOf(release) === "owlery";
-  const failed = (error: unknown): { says: string } => ({ says: settleSays.failed(release.version, error instanceof Error ? error.message : String(error)) });
+  const failed = (error: unknown): { says: string; heldForPerson?: true } => {
+    if (error instanceof SignatureStop) return { says: error.says, ...(error.heldForPerson ? { heldForPerson: true } : {}) };
+    return { says: settleSays.failed(release.version, wordsOf(error)) };
+  };
   let atTip: JudgmentTip;
   let found: SettlePullRequest | null;
   let removal: SettleRemoval;
@@ -140,17 +150,25 @@ export async function startSettle(release: SettledRelease, reach: SettleMergeRea
   if (step.does === "merge") return mergeSettle(release, reach, { found: step.found, branch, tip: facts.tip, removes: removal.removes, moves });
   try {
     if (step.does === "judge") return await judgeSettle(judged, judgments);
-    const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: facts.tip, removes: removal.removes, moves, subject: settleSubject(release.version, { removes: removal.removes, moves }), judgment: shapeOf(judged) });
+    const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: facts.tip, removes: removal.removes, moves, subject: settleSubject(release.version, { removes: removal.removes, moves }), judgment: shapeOf(judged), signing: signingOf(release, reach) });
     return await openSettle(judged, pushed);
   } catch (error) {
     return failed(error);
   }
 }
 
+/** The words of what was thrown. */
+const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** The settle's step that makes and pushes its commits, signed where `commit.gpgsign` is on for the repository's folder (#2065's `frame/design.md` *Scope* item 5, H3, H4). A signature that failed stops it with the sentence of git's lines and of what the person does, and any other failure of a settle that signs with the failure's words, and each has the next try wait. */
+function signingOf(release: SettledRelease, reach: SettleMergeReach): SigningStep {
+  return reach.signatures.step(release.id, signingIn(reach, "commit.gpgsign", reach.commitLimitMs), (error) => (error instanceof SignatureFailed ? new SignatureStop(settleSays.unsigned(error), true) : new SignatureStop(settleSays.failedSigned(release.version, wordsOf(error)), false)));
+}
+
 /** What the settle of a release reads at a read where a settler's judgment may stand: the release, the reach, the settle's branch of the tip, the tip as the judgment reads it, the removal at the tip, what the version files owe at the tip (#1698's `frame/design.md` H4), and the release's last judgment (`daemon-release-settle-judgment.ts#SettleJudgments.of`). */
 interface JudgedFacts {
   release: SettledRelease;
-  reach: SettleReach;
+  reach: SettleMergeReach;
   branch: string;
   atTip: JudgmentTip;
   removal: SettleRemoval;
@@ -185,14 +203,15 @@ function shapeOf(facts: JudgedFacts): JudgmentShape {
  * settle a settler wrote into (`release-settle-judgment.ts#judgedBody`), with
  * the removal and the move at `judged`, and
  * with the account and the paths left out of the release's judgment where it
- * ended with that commit, and with no account where it did not, as where
+ * ended with that commit, or the settle made that commit of it with a
+ * signature, and with no account where it did not, as where
  * another daemon pushed the branch (#1633's A12).
  */
 async function bodyOf(facts: JudgedFacts, judged: string | null): Promise<string> {
   const { release, removal, atTip } = facts;
   if (judged === null) return settleBody(release, removal.removes, removal.keeps, movesOf(facts.version));
   const made = madeOf(facts.judgment);
-  const own = made?.commit === judged ? made : null;
+  const own = made !== null && (made.commit === judged || made.signed === judged) ? made : null;
   const at = await settleAt(facts, judged);
   return judgedBody({ release, account: own?.account ?? null, left: own?.leaves ?? [], policyRoot: atTip.policyRoot, removes: at.removal.removes, keeps: at.removal.keeps, moves: movesOf(at.version) });
 }
@@ -238,7 +257,7 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
   const end = judgment?.tip === atTip.commit ? (judgment.end ?? null) : null;
   if (end !== null && "stopped" in end) return { says: end.stopped, heldForPerson: true };
   const commit = end?.commit ?? null;
-  if (commit === null) {
+  if (end === null || commit === null) {
     const standing = await readSettleBranch(reach, { remote: release.remote, branch, tip: atTip.commit, shape: shapeOf(facts) });
     if (standing !== null) return openSettle(facts, standing);
     judgments.begin(release, reach, atTip);
@@ -248,7 +267,7 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
   if (at.version.is === "refused") return { says: settleSays.stopped(at.version.says, release.branch), heldForPerson: true };
   const { removes } = at.removal;
   const moves = movesOf(at.version);
-  const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: atTip.commit, removes, moves, subject: settleSubject(release.version, { removes, moves }), judged: commit, judgment: shapeOf(facts) });
+  const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: atTip.commit, removes, moves, subject: settleSubject(release.version, { removes, moves }), judged: commit, judgment: shapeOf(facts), signing: signingOf(release, reach), onSigned: (signed) => (end.signed = signed) });
   return openSettle(facts, pushed);
 }
 
