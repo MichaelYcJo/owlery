@@ -112,13 +112,13 @@ describe("the commits past the merge in the lists", () => {
     d["parts"].store.setWorkItem(1, { pullRequest: { ...merged, state: "closed" } });
     expect([await read(), await read()]).toEqual([true, false]);
     d["parts"].store.setWorkItem(1, { pullRequest: merged });
-    expect(await passed()).toEqual([{ commits: 1 }, ["cat-file", "for-each-ref", "for-each-ref", "log"]]);
+    expect(await passed()).toEqual([{ commits: 1 }, ["cat-file", "config", "for-each-ref", "for-each-ref", "log"]]);
     expect(await passed()).toEqual([{ commits: 1 }, ["for-each-ref"]]);
     // The merged head is the branch's own again: the count is none, with no process beyond the read of the head.
     git(copy.worktree, "reset", "--quiet", "--hard", copy.head);
     const back = watched.noted().length;
     expect(await readNow(c)).not.toHaveProperty("sinceMerge");
-    expect(watched.noted().slice(back).filter((line) => line.startsWith("cat-file --batch-check") || line.includes("refs/remotes/*/"))).toEqual([]);
+    expect(watched.noted().slice(back).filter((line) => line.startsWith("cat-file --batch-check") || line.startsWith("config --get-regexp") || line.includes("refs/remotes/*/"))).toEqual([]);
   });
 
   it("go with the branch where it is gone, and with an archive, whose branch no read asks for (S15)", async () => {

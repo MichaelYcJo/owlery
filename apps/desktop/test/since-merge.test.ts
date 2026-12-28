@@ -50,7 +50,7 @@ const pushed = world(async () => {
 async function stood() {
   const copy = await pushed.copy(cleanups);
   const { origin, repo, worktree, branch, baseCommit, head } = copy;
-  const pull: Pick<PullRequest, "head" | "pushed" | "mergeCommit" | "base"> = { head, pushed: head, base: "main" };
+  const pull: Pick<PullRequest, "url" | "head" | "pushed" | "mergeCommit" | "base"> = { url: "https://github.com/owner/project/pull/7", head, pushed: head, base: "main" };
   /** GitHub's merge of the branch as `origin` holds it, by a squash, a merge commit or a rebase, and the commit it merged as. */
   const merges = (method: "squash" | "merge" | "rebase"): void => {
     pull.head = commitOf(origin, branch);
@@ -124,6 +124,70 @@ describe("how far a merged work item's branch goes past what merged", () => {
     expect(await count("origin/main")).toBe(0);
     // Nothing tells the base's later commit from the branch's own then.
     expect(await count(null)).toBe(1);
+  });
+
+  /**
+   * The clone after a squash of the branch it fetched and one commit of code
+   * past it, with a second remote whose `main` a push of the branch moved to
+   * that commit. `called` names the remote the pull request merged on and the
+   * other, and the first's address is `address`, which git reads as the folder
+   * `origin` stands in, so a fetch works.
+   */
+  async function deployed(address: string, [called, other]: readonly [string, string] = ["origin", "staging"], otherAddress?: string) {
+    const made = await stood();
+    const { base, origin, repo, worktree, branch, merges, fetch } = made;
+    merges("squash");
+    fetch();
+    code(worktree, "two");
+    if (called !== "origin") git(repo, "remote", "rename", "origin", called);
+    git(repo, "config", `url.${origin}.insteadOf`, address);
+    git(repo, "remote", "set-url", called, address);
+    const deploys = join(base, "deploys.git");
+    git(base, "clone", "--quiet", "--bare", origin, deploys);
+    if (otherAddress !== undefined) git(repo, "config", `url.${deploys}.insteadOf`, otherAddress);
+    git(repo, "remote", "add", other, otherAddress ?? deploys);
+    /** Every commit the branch holds, the one past the merge among them, on the other remote's `main`. */
+    const deploy = (): void => void git(repo, "push", "--quiet", "--force", other, `${branch}:main`);
+    return { ...made, deploy, fetchFrom: (remote: string) => git(repo, "fetch", "--quiet", remote) };
+  }
+
+  it.each([
+    ["https://github.com/owner/project.git", ["origin", "staging"], undefined],
+    ["https://someone@github.com/Owner/Project", ["upstream", "origin"], "git@github.com:someone/project.git"],
+    ["git@github.com:owner/project.git", ["team/project", "deploys"], "https://git.example.com/owner/project"],
+    ["ssh://git@github.com/owner/project", ["github", "origin"], "https://github.com/owner/project-site"],
+  ] as const)("takes the base from the remote at %s that the pull request merged on, and from no other a push brought the branch to, whatever the two are called (#2013)", async (address, called, otherAddress) => {
+    const { origin, worktree, count, deploy, fetchFrom } = await deployed(address, called, otherAddress);
+    // The work item's stored base is the clone's own `main`, which stays at the first commit.
+    expect(await count("main")).toBe(1);
+    deploy();
+    expect(await count("main")).toBe(1);
+    // What the branch takes from the base of that remote is the base's own.
+    code(origin, "others-after");
+    fetchFrom(called[0]);
+    git(worktree, "merge", "--quiet", "--no-edit", `refs/remotes/${called[0]}/main`);
+    expect(await count("main")).toBe(1);
+  });
+
+  it("takes the base from each of two remotes of one repository, so one that no fetch brought up to date hides none of the other's (#2013)", async () => {
+    const { origin, repo, worktree, count, fetchFrom } = await deployed("https://github.com/owner/project.git");
+    git(repo, "remote", "add", "over-ssh", "git@github.com:owner/project.git");
+    git(repo, "config", "--add", `url.${origin}.insteadOf`, "git@github.com:owner/project.git");
+    code(origin, "others-after");
+    fetchFrom("over-ssh");
+    git(worktree, "merge", "--quiet", "--no-edit", "refs/remotes/over-ssh/main");
+    expect(await count("main")).toBe(1);
+  });
+
+  it("takes every remote's branch of the base's name for the base where no remote's address names the pull request's repository, as an alias of the person's SSH configuration does not (#2013)", async () => {
+    const { origin, worktree, count, deploy, fetchFrom } = await deployed("git@work:owner/project.git");
+    code(origin, "others-after");
+    fetchFrom("origin");
+    git(worktree, "merge", "--quiet", "--no-edit", "refs/remotes/origin/main");
+    expect(await count("main")).toBe(1);
+    // Nothing tells the remote the person deploys from the one the pull request merged on.
+    deploy();
+    expect(await count("main")).toBe(0);
   });
 
   it("counts none where the base holds the branch again, as after a second merge commit of it", async () => {
@@ -203,7 +267,7 @@ describe("how far a merged work item's branch goes past what merged", () => {
     expect(await shallowCount()).toBe(1);
   });
 
-  it("starts no git at the merged head and where the base holds the head, three processes otherwise, and one more where the last push is another commit than the merged head", async () => {
+  it("starts no git at the merged head and where the base holds the head, three processes otherwise, one more where no remote's address names the repository, and one more where the last push is another commit than the merged head", async () => {
     const { repo, worktree, pull, merges, at, fetch } = await stood();
     const started = async (asked: SinceMergeAt): Promise<string[]> => (await traced(async () => void (await sinceMerge(repo, asked, pull)))).map((args) => args[0]!).sort();
     merges("squash");
@@ -213,9 +277,11 @@ describe("how far a merged work item's branch goes past what merged", () => {
     code(worktree, "two");
     const past = await at();
     expect(await started({ ...past, distance: { ahead: 0, behind: 1 } })).toEqual([]);
-    expect(await started(past)).toEqual(["cat-file", "for-each-ref", "log"]);
+    expect(await started(past)).toEqual(["cat-file", "config", "for-each-ref", "log"]);
     pull.pushed = past.head;
-    expect(await started(past)).toEqual(["cat-file", "for-each-ref", "log", "merge-base"]);
+    expect(await started(past)).toEqual(["cat-file", "config", "for-each-ref", "log", "merge-base"]);
+    git(repo, "remote", "set-url", "origin", "https://github.com/owner/project.git");
+    expect(await started(past)).toEqual(["cat-file", "config", "log", "merge-base"]);
   });
 
   it("throws where git cannot give the commits", async () => {

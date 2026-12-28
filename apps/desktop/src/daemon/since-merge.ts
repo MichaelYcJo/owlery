@@ -15,6 +15,7 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import type { PullRequest } from "../shared/protocol-github";
 import type { BaseStands } from "./branch-since-base";
 import { commitsNamed, commitsOutside, holdsCommit } from "./commit-reads";
+import { gitHubRepositoryOf, remotesOf } from "./daemon-publish-draft";
 import type { Held } from "./repositories";
 import { THREADS } from "./record-at-commit";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
@@ -38,7 +39,16 @@ export interface SinceMergeReading {
 }
 
 /** The facts of a merged pull request the count is read against, as the daemon stored them. */
-type Merged = Pick<PullRequest, "head" | "pushed" | "mergeCommit" | "base">;
+type Merged = Pick<PullRequest, "url" | "head" | "pushed" | "mergeCommit" | "base">;
+
+/** The remotes of the clone whose address names the repository on GitHub that the pull request at `url` stands in, as the clone's configuration holds each address, before any `insteadOf`. None where no address does, as where each names a host alias of the person's SSH configuration, a repository that was renamed since, or a fork. */
+async function remotesOfPullRequest(repo: string, url: string): Promise<string[]> {
+  const wanted = gitHubRepositoryOf(url.replace(/\/pull\/\d+\/?$/u, ""))?.toLowerCase();
+  if (wanted === undefined) return [];
+  // git config exits 1 where no remote stands.
+  const remotes = await git(repo, ["config", "--get-regexp", "^remote\\..*\\.url$"], BRANCH_OUTPUT_BYTES).then(remotesOf, () => []);
+  return remotes.filter(({ url: address }) => gitHubRepositoryOf(address)?.toLowerCase() === wanted).map(({ remote }) => remote);
+}
 
 /**
  * How many commits of code `head` holds that neither the merged pull request
@@ -47,9 +57,15 @@ type Merged = Pick<PullRequest, "head" | "pushed" | "mergeCommit" | "base">;
  * branch before the merge, and what its merge commit holds. A push that
  * reached GitHub after the merge goes past the merged head, so the commits it
  * sent count. The base is the commit the work item's stored base stands at,
- * and each branch that a remote of the clone holds under the name of the base
- * the pull request merged into, since a stored local base can lag behind it,
- * a work item can store none, and a stored base can be gone. Null where the
+ * and the branch under the name of the base the pull request merged into, as
+ * the clone holds it of each remote whose address names the pull request's
+ * repository (`remotesOfPullRequest`), since a stored local base can lag
+ * behind it, a work item can store none, and a stored base can be gone.
+ * Another remote's branch of that name, as one the person deploys from, is no
+ * base. Where no address names the repository, each remote's branch of that
+ * name stands for the base: `github.ts#pushTarget` tells where Owlery pushes,
+ * which in a fork's clone is not where the pull request merged, and a base
+ * left out would have others' commits counted as the branch's. Null where the
  * clone does not hold the merged head and such commits are left, which that
  * head may hold.
  *
@@ -61,20 +77,23 @@ type Merged = Pick<PullRequest, "head" | "pushed" | "mergeCommit" | "base">;
  * directory an earlier read knew, and a daemon that starts gives the same.
  *
  * No git is asked where the head is the merged one or the base holds it, and
- * otherwise three processes are, and one more where the commit last pushed is
- * another than the merged head and the clone holds both. It throws git's
+ * otherwise three processes are, one more where no remote's address names the
+ * repository, and one more where the commit last pushed is another than the
+ * merged head and the clone holds both. It throws git's
  * words where git fails.
  */
 export async function sinceMerge(repo: string, { baseCommit, head, base, distance, directory }: SinceMergeAt, merged: Merged): Promise<number | null> {
   if (head === merged.head || distance?.ahead === 0) return 0;
-  const [named, bases] = await Promise.all([
-    commitsNamed(repo, [merged.head, merged.pushed, merged.mergeCommit ?? ""]),
+  const { base: into } = merged;
+  const tracked = into === undefined ? [] : (await remotesOfPullRequest(repo, merged.url)).map((remote) => `refs/remotes/${remote}/${into}`);
+  const [named, every] = await Promise.all([
+    commitsNamed(repo, [merged.head, merged.pushed, merged.mergeCommit ?? "", ...tracked]),
     // One `*` matches one part of a ref's name, a remote's.
-    merged.base === undefined ? "" : git(repo, ["for-each-ref", "--format=%(objectname)", `refs/remotes/*/${merged.base}`], BRANCH_OUTPUT_BYTES),
+    into === undefined || tracked.length > 0 ? "" : git(repo, ["for-each-ref", "--format=%(objectname)", `refs/remotes/*/${into}`], BRANCH_OUTPUT_BYTES),
   ]);
   const [ofHead, pushed, mergeCommit] = [merged.head, merged.pushed, merged.mergeCommit ?? ""].map((commit) => named.get(commit) ?? null) as [string | null, string | null, string | null];
   const late = ofHead !== null && pushed !== null && pushed !== ofHead && (await holdsCommit(repo, pushed, ofHead));
-  const outside = [ofHead, late ? null : pushed, mergeCommit, base, ...bases.split("\n")].filter((commit) => commit !== null && commit !== "") as string[];
+  const outside = [ofHead, late ? null : pushed, mergeCommit, base, ...tracked.map((ref) => named.get(ref) ?? null), ...every.split("\n")].filter((commit) => commit !== null && commit !== "") as string[];
   const { length } = await commitsOutside(repo, baseCommit, head, outside, directory ?? THREADS);
   return length > 0 && ofHead === null ? null : length;
 }
