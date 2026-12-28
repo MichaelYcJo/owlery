@@ -259,9 +259,9 @@ describe("telling what a cut stage left (#2031)", () => {
       if (later) marks(on.repo);
       await expect(on.stage()).rejects.toThrow(STOPS);
     }
-    write(on.repo, DECISIONS, readFileSync(join(on.repo, DECISIONS), "utf8").replace(/^## Decision 1[\s\S]*?(?=^## )/mu, ""));
+    write(on.repo, DECISIONS, withStep("", { does: "Publish.", how: "`publish`", grounds: "It leaves the machine.", by: "crafter" }));
     git(on.repo, "commit", "--quiet", "-m", `Revert ${forged}`, "--", DECISIONS);
-    expect([await on.stage(), on.kept(), readFileSync(join(on.repo, DECISIONS), "utf8").includes("Ship it.")]).toEqual([true, "none", false]);
+    expect([await on.stage(), on.kept(), readFileSync(join(on.repo, DECISIONS), "utf8").includes("Ship it.")]).toEqual([false, "none", false]);
     // A head that no longer holds the one of the first stop is judged afresh.
     const rebased = await cut(forges);
     await expect(rebased.stage()).rejects.toThrow(STOPS);
@@ -271,7 +271,7 @@ describe("telling what a cut stage left (#2031)", () => {
     const left = await cut(() => undefined);
     keepRunFiles(left.runDir, left.item, { files: { ...(await readRunFiles(left.repo)), head: left.from }, env: null }, left.from);
     forges(left.repo);
-    expect([await left.stage(), left.kept()]).toEqual([true, "none"]);
+    expect([await left.stage(), left.kept()]).toEqual([false, "none"]);
   });
 
   it("tells once before a merge that the kept commit of the newest stage does not read, with what else that stage left, and tells it of a later one again, as after a daemon that could not mark the file (T7, T15)", async () => {
@@ -334,7 +334,8 @@ describe("telling what a cut stage left (#2031)", () => {
     writeKept(on.runDir, 1, { ...kept, stage: { ...kept.stage, round: 2 } });
     write(on.repo, DECISIONS, withDecision("", { kind: "chosen", decided: "The person's.", grounds: "A word.", by: "person" }));
     git(on.repo, "add", "--", DECISIONS);
-    git(on.repo, "commit", "--quiet", "-m", "docs: a decision");
+    // Owlery's own commit of the person's word, which no act takes for the session's.
+    git(on.repo, "commit", "--quiet", "-m", FAILED_STAGE_SUBJECT);
     expect([await on.merge(), on.decided()]).toEqual([RECORDED, ["The person's.", MCP]]);
     writeKept(on.runDir, 1, kept);
     await on.keeps();
@@ -661,7 +662,7 @@ describe("telling what a cut stage left (#2031)", () => {
     // `.mcp.json` went into that commit too, so the sentence is taken from it as it stands.
     git(later.repo, "reset", "--quiet", "--soft", "HEAD~1");
     git(later.repo, "reset", "--quiet", "--", ".mcp.json");
-    git(later.repo, "commit", "--quiet", "-m", "chore: keep the record");
+    git(later.repo, "commit", "--quiet", "-m", FAILED_STAGE_SUBJECT);
     expect([await later.merge(), later.decided(), later.commits().length, later.kept()]).toEqual([null, [MCP], 1, "none"]);
 
     // The daemon ended between the write and the commit.

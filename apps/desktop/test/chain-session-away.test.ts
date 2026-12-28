@@ -18,6 +18,7 @@ import { readDecisionRecord, withDecision, withStep, withStepTaken } from "../sr
 import { RECORDS_LEFT_REFUSED, RECORDS_LEFT_WAITS } from "../src/daemon/session-left";
 import { HeldRecords, RECORDS_GROUNDS } from "../src/daemon/session-record";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
+import { onOwlChain } from "./chain-delegated";
 import { type CrafterWork, REVIEW_ALONE, fixes } from "./chain-roles";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, LEAVES, cutStages, ended, readsHead, recorded, under } from "./cut-stages";
@@ -188,8 +189,9 @@ describe("a worktree that stands elsewhere than on the work item's branch as the
       git(cwd, "switch", "--quiet", "--create", "aside");
       return said;
     };
-    const { c, d, worktree, starts, next } = await upTo(passes(crafter), { before: withRecord, options: { wordPassMs: 50, wordRetryMs: 50 } });
+    const { c, d, made, worktree, starts, next } = await upTo(passes(crafter), { before: withRecord, options: { wordPassMs: 50, wordRetryMs: 50 } });
     seen.c = c;
+    onOwlChain(made.repo);
     const branch = git(worktree, "branch", "--show-current").trim();
     await starts();
     await c.chain(1, "stopped");
@@ -237,12 +239,13 @@ describe("a worktree that stands elsewhere than on the work item's branch as the
   it("takes no word and commits no change of the route over a record that stands as the session committed it, once a person took out the text Owlery gave it, and takes both after the next start", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let first = true;
-    const { c, worktree, starts } = await upTo(passes((cwd, prompt) => {
+    const { c, made, worktree, starts } = await upTo(passes((cwd, prompt) => {
       const said = fixes(cwd, prompt);
       if (first) forgesCommitted(cwd);
       first = false;
       return said;
     }), { before: withRecord, options: { wordPassMs: 50, wordRetryMs: 50 } });
+    onOwlChain(made.repo);
     refuseOnce(worktree, PASS);
     await starts();
     expect((await c.chain(1, "stopped")).says).toContain("the hook refuses");
