@@ -13,7 +13,7 @@ In:
 5. **What a stage asked is told to the person where no start of the chain will have it ruled on** (S17 to S26, S29). A new subject, in a module of its own: `apps/desktop/src/daemon/unruled-questions.ts`. It has two ways:
    - **The work merged and its worktree stands.** The record comes to hold what a kept commit of a stage holds, through the act of `apps/desktop/src/daemon/cut-stage-files.ts` that runs before a merge Owlery asks for, and then a step for the person for each question with no ruling (H2).
    - **The work item is archived, or its worktree is gone.** Nothing is written. The daemon adds the same blocks and the same steps to what it read of the record, where it reads the record for the lists (`apps/desktop/src/daemon/daemon-record.ts`), so the window shows them.
-6. **The line of a merged work item counts such a step** (S17), in `apps/desktop/src/renderer/view/decisions.ts`, by the opening H2 gives, which stands in `apps/desktop/src/shared/finding-step.ts` beside the other openings of a step.
+6. **The line of a merged work item counts such a step** (S17), as it counts every step left but a kept finding: `apps/desktop/src/renderer/view/decisions.ts#decisionMark` has done so since #2127, so this item changes nothing there. The opening H2 gives stands in `apps/desktop/src/shared/finding-step.ts` beside the other openings of a step, by which the daemon finds a step it wrote before.
 
 Out:
 
@@ -73,7 +73,7 @@ The work changes no flow a user follows. The line and the view say more at a sta
 | # | Handover | Read by |
 |---|---|---|
 | H1 | `WorkItem.sinceMerge?: { commits: number \| null }`, an optional field of `apps/desktop/src/shared/protocol-work-item.ts`. `commits` is how many commits the branch's head holds that its merged pull request, as far as the clone shows it, and the base do not, merges and commits of the records alone left out; null where the clone does not hold the merged head and such commits may stand. The field is absent where the pull request did not merge, where the count is zero, where nothing was read yet, and from a daemon of an earlier build | The window, whose build can be another than the daemon's |
-| H2 | A step block of `decisions.md`. Its `does:` opens with `Answer a question nothing ruled on: ` and goes on with the question's `asks:` text. Its `grounds:` opens with `On question <id>: `, `<id>` the question's id in that record. Its `by:` is `owlery`. Its state is `left`, then `taken`. It is no ruling of the question, which only a block by `orchestrator` is. For an archived work item, or one whose worktree is gone, the same step stands in `WorkItem.steps` alone and in no file, under the id the record would give it | The window's line and view, the daemon at its next read of the record, and a settle where a later part of the work carries the record into the base |
+| H2 | A step block of `decisions.md`. Its `does:` opens with `Answer a question nothing ruled on: ` and goes on with the question's `asks:` text. Its `grounds:` opens with `On question <id>: `, `<id>` the question's id in that record. Its `by:` is `owlery`. Its state is `left`, then `taken`. While it stands `left` it is no ruling of the question. A block by `orchestrator`, a person's answer or carry at a settle (`apps/desktop/src/daemon/chain/stage-rulings.ts`, #2023) and this step once `taken` each are. For an archived work item, or one whose worktree is gone, the same step stands in `WorkItem.steps` alone and in no file, under the id the record would give it | The window's line and view, the daemon at its next read of the record, and a settle where a later part of the work carries the record into the base |
 
 ## Rule changes
 
@@ -84,7 +84,6 @@ The work changes no flow a user follows. The line and the view say more at a sta
 | A merged work item whose branch goes on says how many commits the merge does not hold, or that Owlery cannot tell | `docs/product.md` and `docs/product.ko.md`, *The inspection* |
 | The line and the section of the merged pull request draw those words | `docs/design.md` and `docs/design.ko.md`, *Components and their states* |
 | A question of a stage that nothing ruled on becomes a step for the person once the work merged, and is shown as one while the work item is archived or its worktree is gone | `docs/architecture.md` and `docs/architecture.ko.md`, *Code runs the order, the orchestrator judges* |
-| The line of a merged work item counts that step beside those that file an issue | `docs/product.md` and `docs/product.ko.md`, *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call* |
 
 ## Statements of a rewritten fact
 
@@ -147,9 +146,8 @@ git grep -lE 'step that files an issue stays|counts the steps left that file an 
 
 | Statement | The build |
 |---|---|
-| `apps/desktop/src/renderer/view/decisions.ts`, the comment of the mark | rewritten |
-| `docs/product.md`, `docs/product.ko.md`, the paragraph on a merged work item's decisions | rewritten |
-| `apps/desktop/test/kept-findings.test.ts` | stands: a step that files an issue counts and another does not |
+| `apps/desktop/src/renderer/view/decisions.ts`, `docs/product.md`, `docs/product.ko.md` | rewritten by #2127, after this frame was drawn: the line of a merged work item counts every step left but a kept finding, and no statement of the old fact is left |
+| `apps/desktop/test/kept-findings.test.ts` | stands: it holds the count of #2127 |
 
 ### R5 When what a kept commit holds is told
 
