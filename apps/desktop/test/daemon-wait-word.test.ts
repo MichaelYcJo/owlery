@@ -8,18 +8,18 @@
 // Every stage runs on the fake adapter, so no case starts an agent or reaches
 // GitHub. What the word decides from values stands in `wait-word.test.ts`,
 // and a person's stop of the chain in `daemon-wait-stop.test.ts`.
-import { chmodSync, readFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { START_WITHOUT_SUBJECT } from "../src/daemon/chain/record-names";
 import { NOT_WAITING_SAYS } from "../src/daemon/wait-word";
-import { builds } from "./chain-roles";
+import { builds, commitInspection } from "./chain-roles";
 import { heldGit } from "./chain-run";
 import { type Cleanups, TODAY, TRAILER, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { commitsIn, newest } from "./daemon-route-commit-cases";
 import { heldGit as heldAnswer } from "./daemon-run";
 import { GROUNDS, MERGED, PLAN, ROUTING, planNaming, waitOn, waiting } from "./daemon-wait-cases";
-import { git } from "./repositories";
+import { branchOf, git } from "./repositories";
 import { until } from "./waits";
 
 const cleanups: Cleanups = [];
@@ -71,22 +71,35 @@ describe("a person's word that a build starts without work it waits for (#1248)"
   });
 
   it("starts the chain once where the work left in the block merges after the word (S7)", async () => {
-    const { c, made, gh, word, started } = await waiting(cleanups, { pullRequest: { ...MERGED, state: "open" } });
+    const { c, made, gh, word, started } = await waiting(cleanups, { pullRequest: { ...MERGED, state: "open" }, restMs: 100 });
     await c.until(() => (c.workItem(1)?.chain?.waitsFor?.length === 3 ? true : undefined));
+    expect(c.workItem(1)?.state).toMatchObject({ is: "waiting", why: "prerequisites" });
     expect(await word([7, 8])).toMatchObject({ type: "done" });
     await c.until(() => (JSON.stringify(c.workItem(1)?.chain?.waitsFor?.map(({ issue }) => issue)) === "[9]" ? true : undefined));
+    // Once the word took out the issues no work item is of, the line waits on for the one whose pull request only the person merges (#2017, S13).
+    expect([c.workItem(1)?.state, c.workItem(1)?.chain?.waitsFor, c.workItem(2)?.state?.is]).toMatchObject([{ is: "waiting", why: "prerequisites" }, [{ issue: 9, workItems: [2], person: true }], "finished"]);
     expect(started).toEqual([]);
     gh.answer("view", { out: JSON.stringify({ number: 1, url: MERGED.url, state: "MERGED", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: git(made.repo, "rev-parse", "main").trim() }, statusCheckRollup: [] }) });
     await c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
     expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "proofer"]);
   });
 
-  it("refuses a word with no grounds, with an issue the block does not name or the build does not wait for, and on a work item whose chain waits for nothing, and writes nothing (S5)", async () => {
+  it("waits for the person where the work item the build waits for is cleared and its routing gives Owlery a merge the person did not choose in the window (#2017, H1, S13)", async () => {
+    const { c, workItems, word } = await waiting(cleanups, { pullRequest: { ...MERGED, state: "open" } });
+    const other = workItems[1]!;
+    expect(await word([7, 8])).toMatchObject({ type: "done" });
+    await c.until(() => (c.workItem(1)?.chain?.waitsFor?.length === 1 ? true : undefined));
+    commitInspection(other.worktree, { workItem: "1795388700-merged-work", branch: branchOf(other), base: other.baseCommit, route: { route: "whole", destination: "merge", answered: "Answered in the case." } });
+    await c.until(() => (c.workItem(2)?.state?.is === "cleared" ? true : undefined));
+    expect([c.workItem(2)?.route?.destination, c.workItem(1)]).toMatchObject(["merge", { state: { is: "waiting", why: "prerequisites" }, chain: { waitsFor: [{ issue: 9, person: true }] } }]);
+  });
+
+  it("refuses a word with no grounds, with an issue the block does not name or the build does not wait for, and on a work item with no chain whose pull request merged, and writes nothing (S5)", async () => {
     const stood = await waiting(cleanups);
     await refused(stood, () => stood.word([7], "  "), "Nothing was written: say why the build starts without that work.");
     await refused(stood, () => stood.word([7, 12]), `Nothing was written: ${PLAN} does not name #12 among the work its build is built after.`);
     await refused(stood, () => stood.word([9]), "Nothing was written: the build does not wait for #9.");
-    await refused(stood, () => stood.word([7], GROUNDS, 2), NOT_WAITING_SAYS);
+    await refused(stood, () => stood.word([7], GROUNDS, 2), "Nothing was written: the work item's pull request #1 merged, so no build of it is left to start.");
     await refused(stood, () => stood.word([7], GROUNDS, 99), "no work item 99");
   });
 
@@ -101,6 +114,22 @@ describe("a person's word that a build starts without work it waits for (#1248)"
     }
     git(stood.worktree, "checkout", "--quiet", "--detach");
     await refused(stood, () => stood.word([7]), `Nothing was written: the worktree is not on the branch ${stood.workItems[0]?.branch ?? ""}.`);
+  });
+
+  it("refuses a word on work whose pull request merged while its chain waited, with the merge, also where the merge is read while git answers what the word asked (#2074, S7)", async () => {
+    const says = "Nothing was written: the work item's pull request #1 merged, so no build of it is left to start.";
+    const merged = await waiting(cleanups, { own: MERGED });
+    await merged.turned();
+    await refused(merged, () => merged.word([7]), says);
+
+    const stood = await waiting(cleanups, { own: { ...MERGED, state: "open" }, restMs: 100 });
+    await stood.turned();
+    const held = heldGit(cleanups, stood.made.base, 'case "$*" in "--no-optional-locks status "*" -z --untracked-files=all") true;; *) false;; esac');
+    const first = stood.word([7]);
+    await until(() => (held.waiting() ? true : undefined), "the word's read of the paths no commit holds, held");
+    stood.gh.answer("view", { out: JSON.stringify({ number: 1, url: MERGED.url, state: "MERGED", isDraft: false, headRefOid: MERGED.head, baseRefName: "main", mergedAt: "2026-12-15T00:00:00Z", mergeCommit: { oid: git(stood.made.repo, "rev-parse", "main").trim() }, statusCheckRollup: [] }) });
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.state === "merged" ? true : undefined));
+    await refused(stood, () => (held.release(), first), says);
   });
 
   it("refuses a word whose plan a person edited, or whose work item an archive took, while git answered what the word asked (S5)", async () => {

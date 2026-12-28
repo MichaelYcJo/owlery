@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { forecastsOf } from "../src/daemon/usage-forecast";
 import type { HistoryValue } from "../src/daemon/usage-history";
 import type { AccountLimit } from "../src/shared/protocol-accounts";
-import { ownPath } from "./own-repository";
+import { ownFile } from "./own-repository";
 
 const HOUR = 60 * 60_000;
 const RESETS = 5 * HOUR;
@@ -57,7 +57,7 @@ describe("the forecast of a window", () => {
 
 describe("the rule in the document", () => {
   it("states the forecast in the section Reading usage limits of docs/architecture.md, with this file on the check line that follows it (the issue's third Done when item)", () => {
-    const text = readFileSync(ownPath("docs/architecture.md", __filename), "utf8");
+    const text = readFileSync(ownFile("docs/architecture.md", __filename), "utf8");
     const section = text.split("\n### ").find((part) => part.startsWith("Reading usage limits"));
     const lines = (section ?? "").split("\n");
     const at = lines.findIndex((line) => line.startsWith("**The usage panel says when a window of an account would reach its limit"));

@@ -58,7 +58,7 @@
 // route a work item takes where the person left it to the orchestrator,
 // owed as the step `route` before the first stage that route changes
 // (`stepOwed`); which open `should` findings of a round the fix pass fixes
-// and which go to a follow-up issue, asked before a fix pass where the
+// and which are put off to the person, asked before a fix pass where the
 // rounds go on (`gateBefore`, `should-weighing.ts`); whether the rounds are
 // converging, asked after that and before a fix pass
 // on the record of round 2 or a later round below the ceiling that leaves a
@@ -67,8 +67,8 @@
 // decides itself (`finding-chains.ts`, `gateBefore`); how a round's open
 // findings other than a `should` are settled, fixed, rejected or carried to
 // the person, where the rounds are not converging or reach the ceiling,
-// before the fix pass on its record, each open `should` going to a
-// follow-up issue (`gateBefore`, `settlement.ts`); whether a round's open findings change the design of a
+// before the fix pass on its record, each open `should` being put off to
+// the person (`gateBefore`, `settlement.ts`); whether a round's open findings change the design of a
 // work item a framer framed, asked before the fix pass on its record after
 // those, and followed by the framer's reframe where it folds findings
 // (`gateBefore`); and what a stage's question is decided as, from the code
@@ -111,17 +111,19 @@ import type { Phase } from "../plan-record";
 import type { LapsedPath } from "../commit-reads";
 import type { MergeAfter } from "../round-commits";
 import type { SmallChange } from "../small-change";
+import type { Cost } from "../record-blocks";
 import type { Failure, FailureClose } from "../gate-failure-record";
 import type { AskingStage, StageQuestion } from "../decision-record-text";
 import { BROAD_GATE_CHECK, type Check } from "../workflow";
 import type { FindingChain } from "./finding-chains";
+import { settledBefore } from "./part-bounds";
 import { closingRecordName } from "./record-names";
 import { failureForAgent } from "./taken-back";
 
-/** The round at which the rounds end, where the daemon's options, or the chain command's context in a pane, name no other. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
+/** How many rounds a part of a work item runs before its rounds end, where the daemon's options, or the chain command's context in a pane, name no other number. The part's round of that count is its ceiling (`part-bounds.ts#roundBounds`), which in a work item merged in one pull request is the round of that number. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
 export const ROUNDS_CEILING = 6;
 
-/** For how many `undecided` verdicts of one inspection the daemon asks the orchestrator for a ruling of the kinds of a stage's questions, where the daemon's options name no other number. The ruling on the next one may also carry its question to the person (`carried.ts`), and each inspection after it offers `cleared` and `withheld` alone (`inspectionBefore`), so the inspector's `undecided` ends no chain. It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
+/** For how many `undecided` verdicts on one part of a work item (`part-bounds.ts#rulingsCeiling`) the daemon asks the orchestrator for a ruling of the kinds of a stage's questions, where the daemon's options name no other number. The ruling on the next one may also carry its question to the person (`carried.ts`), and each inspection after it offers `cleared` and `withheld` alone (`inspectionBefore`), so the inspector's `undecided` ends no chain. It bounds the gates and the sessions an inspector that keeps asking spends with nobody watching. */
 export const UNDECIDED_CEILING = 2;
 
 /** One round's record as the order reads it: the round, its target, and its findings. */
@@ -151,7 +153,7 @@ export interface Fold {
   grounds: string;
 }
 
-/** A value an open finding of a round is settled with: fixed by the fix pass, rejected as not holding, or deferred to the person under a heavy decision, each the orchestrator's, or, for a `should`, sent to a follow-up issue the person files, which Owlery alone writes in a settlement (`settlement.ts#followUpsOf`) and the orchestrator answers in a weighing (`should-weighing.ts`). */
+/** A value an open finding of a round is settled with: fixed by the fix pass, rejected as not holding, or deferred to the person under a heavy decision, each the orchestrator's, or, for a `should`, put off to the person, who files an issue for it or finds it in the work item's list, which Owlery alone writes in a settlement (`settlement.ts#followUpsOf`) and the orchestrator answers in a weighing (`should-weighing.ts`). */
 export type Settles = "fix" | "reject" | "defer" | "follow-up";
 
 /** An inspector's question the orchestrator carried to the person, as the record of decisions holds it (`carried.ts#carriedOf`): the id of its decision and the question. */
@@ -160,11 +162,13 @@ export interface Carried {
   question: string;
 }
 
-/** One open finding the orchestrator settled: its number in the round's record, its value and its grounds. */
+/** One open finding the orchestrator settled: its number in the round's record, its value and its grounds, and for a `follow-up` what it costs a person, where the orchestrator said it, and why, where its answer gave the cost apart from the value (`put-off-costs.ts`). */
 export interface Settled {
   finding: number;
   settles: Settles;
   grounds: string;
+  costs?: Cost;
+  costsWhy?: string;
 }
 
 /** The settlement of a round's open findings, the orchestrator's and Owlery's `follow-up` of each `should`, as the record of decisions holds it (`settlement.ts#settlementsOf`): the id of its decision, the round, and each finding it settled, the lowest first. */
@@ -173,6 +177,9 @@ export interface Settlement {
   round: number;
   settled: Settled[];
 }
+
+/** The word a record's `target:` line names the base by: the commit it names in place of the base's name, where it does, and otherwise the base. */
+export const baseWritten = ({ base, named }: Pick<Standing, "base" | "named">): string => named ?? base;
 
 /** The weighing of a round's open `should` findings before a fix pass, as the record of decisions holds it (`should-weighing.ts#weighingsOf`), in a settlement's shape: each finding it names is `fix` or `follow-up`. It is no settlement, and ends no round. */
 export type Weighing = Settlement;
@@ -188,10 +195,14 @@ export interface Standing {
   reversals: Reversal[];
   /** The branch's head, whole. */
   head: string;
-  /** What round 1's target names the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`). */
+  /** What git reads the branch against: the base round 1's record names where the head holds that record, and otherwise the base the reader was given (`roundBase`), and the base branch where either is a commit in place of its name (`odd-base.ts#readFor`). */
   base: string;
+  /** That commit, which a record's `target:` line names in place of `base`, and left out where the line names `base` itself (`baseWritten`). */
+  named?: string;
   /** The commit `base` names, whole, read once for the standing (`standing.ts#standingOf`), and null where it names none. `changed`, `resolved`, the walk of each check's input, a verifying round's changes (`build-stages.ts#roundStage`) and the commits the inspector is told no round read (`stage-records.ts#inspectionStage`) leave out the commits it holds, and none where it is null, so these read the base at one moment. */
   baseHead: string | null;
+  /** The commit an earlier part's records are read at (`merged-rounds.ts#earlierRound`, `#earlierUndecided`): `baseHead`, or, where that is null, as once the branch round 1's record names is gone, the commit of the first base the reader was given as stored that names one. Null where none does. */
+  partHead: string | null;
   /** The paths the branch's own commits after the last record's target changed, from the worktree's top: the commits the base does not hold, a merge's own change left out (`commit-reads.ts#pathsOfCommits`), which `resolved` completes with each merge's resolution, as the pull request check's rounds arm walks them. */
   changed: string[];
   /** The merges after the last record's target, the oldest first, that owe a verifying round: each whose resolution changed a path outside the work item's directory, with those paths, and each whose resolution cannot be read, with why and no path (`round-commits.ts#owingRound`). The commits of the base a merge brought are not read, and a merge git made is none of them. */
@@ -250,11 +261,11 @@ export interface Standing {
   converged: number[];
   /** The rounds after which the record of decisions holds the decision that the review rounds are not converging, the orchestrator's judgment or Owlery's own at a chain's third finding, which write one sentence, read as `converged` is, which the settlement of that round follows. */
   unconverged: number[];
-  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement that rejects, defers or sends on a finding and whose commit a cut kept from the head does not stand, and is owed: the chain's run then looks for it in the record before it asks (`record-judgment.ts#closingFound`). */
+  /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or puts off as `follow-up` `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement that rejects, defers or puts off a finding and whose commit a cut kept from the head does not stand, and is owed: the chain's run then looks for it in the record before it asks (`record-judgment.ts#closingFound`). */
   settlements: Settlement[];
   /** The numbers of the last round's open findings whose `severity:` reads `should`, the lowest first (`settlement.ts#followUpsOf`), and none where no round record stands. */
   shoulds: number[];
-  /** The weighings that stand, in the record's order: each that the record of decisions holds (`should-weighing.ts#weighingsOf`) whose round's record, as the branch's head holds it, closes each finding it sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a weighing that sends a finding there and whose commit a cut kept from the head does not stand, and is owed as such a settlement is. */
+  /** The weighings that stand, in the record's order: each that the record of decisions holds (`should-weighing.ts#weighingsOf`) whose round's record, as the branch's head holds it, closes each finding it puts off as `follow-up` `deferred decision <id>` (`settlement.ts#settlementStands`), so a weighing that puts a finding off and whose commit a cut kept from the head does not stand, and is owed as such a settlement is. */
   weighings: Weighing[];
   /** The chains of the last round's open findings that are at their third finding (`finding-chains.ts#chainsOf`, `#atThird`), read from `rounds`, in the order of the findings' numbers, and none where no round record stands. */
   atThird: FindingChain[];
@@ -262,7 +273,7 @@ export interface Standing {
   unruled: boolean;
   /** The inspector's questions the orchestrator carried to the person, from the record of decisions (`carried.ts#carriedOf`), in the record's order. */
   carried: Carried[];
-  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`): the base round 1's record names, or the first of the bases the caller stores that names a commit where no such record stands or its name is gone (`standing.ts#buildAt`), and not `base`, which can be the commit of a branch the `target:` line does not take. True where none names one. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
+  /** Whether the branch changed a path outside the work item's directory since the commit it last shared with its base, as the judgment's prompt reads it (`commit-reads.ts#changedOutside`): the base git reads for round 1's record (`standing.ts#recordedRead`), or the first of the bases the caller stores that names a commit where no such record stands or its name is gone (`standing.ts#buildAt`), and not `base`, whose name can be gone. True where none names one. It is read only where `left` stands, `planning` is `framer` or `implementation` is `crafter`, and is false otherwise. */
   built: boolean;
   /** The lowest batch of the person's line comments the branch's head holds in the work item's `trail/comments/` that holds a comment with no close block, with the numbers of its open comments in the record's order (`comment-batch.ts#readBatchRecord`), and null where no batch holds one. */
   comments: { batch: number; open: number[] } | null;
@@ -516,7 +527,7 @@ export function stepOwed(standing: Standing): Step {
   if (judged !== undefined && judged.read === null && standing.review === "straight to the PR" && standing.built) return { is: "route", built: standing.built };
   const reviewing = standing.review !== "straight to the PR";
   const last = reviewing ? standing.rounds.at(-1) : undefined;
-  if (reviewing && last === undefined) return { is: "round", round: 1, target: `${standing.head} against ${standing.base}`, from: null };
+  if (reviewing && last === undefined) return { is: "round", round: 1, target: `${standing.head} against ${baseWritten(standing)}`, from: null };
   if (last !== undefined) {
     const open = last.findings.filter((finding) => finding.close === null).map((finding) => finding.number);
     if (open.length > 0 || standing.reversals.length > 0) return { is: "fix-pass", round: last.round, open, reversals: standing.reversals };
@@ -586,7 +597,7 @@ export function passedBefore(stages: readonly ChainStage[], round: number): bool
   return sinceRound(stages, round).some((stage) => stage.kind === "fix-pass" && stage.state === "finished");
 }
 
-/** The sentence the newest stage of the kind `fix-pass` on the round's record failed with, by the chain's stored stages, a stage of an earlier start of the chain among them, and null where none stands or the newest did not fail. It is the sentence without the clause that names a copy of what was written in a merge (`chain/taken-back.ts#failureForAgent`), since the copy stands where no agent's command reads. The pass of a batch of line comments runs as such a stage too (`comment-stages.ts#commentsRound`). A judgment the restart runs before the pass stands between them, so the newest stage of every kind would not name it. */
+/** The sentence the newest stage of the kind `fix-pass` on the round's record failed with, by the chain's stored stages, a stage of an earlier start of the chain among them, and null where none stands or the newest did not fail. It is the sentence without the clause that names a copy of what was written in a merge (`chain/taken-back.ts#failureForAgent`), since the copy stands where no agent's command reads. Nor does it hold the command that has the chain pass over files of a submodule, which is the person's to run (`chain/says.ts#withoutPassOver`). The pass of a batch of line comments runs as such a stage too (`comment-stages.ts#commentsRound`). A judgment the restart runs before the pass stands between them, so the newest stage of every kind would not name it. */
 export function failedPass(stages: readonly ChainStage[], round: number): string | null {
   const pass = sinceRound(stages, round).findLast((stage) => stage.kind === "fix-pass");
   return pass?.state === "failed" ? failureForAgent(pass.failure) : null;
@@ -595,7 +606,10 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
 /**
  * What a chain does before the fix pass on a round's record, from its
  * stored stages, from its run and, where `frame` is given, from the records
- * of the work item: the first of these that holds decides.
+ * of the work item: the first of these that holds decides. `ceiling` is the
+ * number of the round the ceiling of the part under review falls on, and
+ * `run.earlier` the last round an earlier part of the work item ran, 0 where
+ * none did (`part-bounds.ts#roundBounds`).
  *
  * - The record holds no open finding: nothing. The pass takes in a reversal
  *   alone, and the round left nothing to converge on.
@@ -604,10 +618,10 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
  * - Where the run settles (`run.settles`), as the daemon's chain does, and
  *   the record of decisions holds no settlement of that round that stands
  *   (`Standing.settlements`): the settlement of the round's open findings,
- *   where the round is the ceiling or a later one, where a settlement stands
- *   after an earlier round, or where the record holds the decision that the
- *   rounds are not converging after that round (`Standing.unconverged`),
- *   the orchestrator's or Owlery's own. So the ceiling and a `no` stop
+ *   where the round is the ceiling or a later one, where a settlement of the
+ *   same part stands after an earlier round (`part-bounds.ts#settledBefore`),
+ *   or where the record holds the decision that the rounds are not
+ *   converging after that round (`Standing.unconverged`), the orchestrator's or Owlery's own. So the ceiling and a `no` stop
  *   nothing, and no person's start is needed.
  * - Where the run does not settle, as in a pane, the round is the ceiling
  *   or a later one, and the step is not the first of a run a person's word
@@ -621,8 +635,8 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
  *   (`should-weighing.ts#weighingSplit`), before the judgment of convergence, the fold
  *   and the fix pass, so each reads the findings the weighing left open. An
  *   open finding at a chain's third finding, which owes `chained` below,
- *   comes first, since the settlement that follows sends each open `should`
- *   to a follow-up issue itself. A fold of that round says that a build
+ *   comes first, since the settlement that follows puts each open `should`
+ *   off to the person itself. A fold of that round says that a build
  *   without the weighing went past this point, and none is owed.
  * - The round is round 2 or a later one below the ceiling, and nothing
  *   answers the judgment of convergence after it: the orchestrator's
@@ -664,14 +678,14 @@ export function gateBefore(
   { round, open }: { round: number; open: readonly number[] },
   stages: readonly ChainStage[],
   ceiling: number,
-  run: { judged: boolean; first: boolean; settles: boolean },
+  run: { judged: boolean; first: boolean; settles: boolean; earlier: number },
   frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "shoulds" | "weighings" | "atThird">,
 ): Gate {
   if (open.length === 0 || passedBefore(stages, round)) return "none";
   const settled = frame?.settlements.some((each) => each.round === round) === true;
   if (!run.settles) {
     if (round >= ceiling && !run.first) return "ceiling";
-  } else if (!settled && (round >= ceiling || frame?.unconverged.includes(round) === true || frame?.settlements.some((each) => each.round < round) === true)) return "settlement";
+  } else if (!settled && (round >= ceiling || frame?.unconverged.includes(round) === true || settledBefore(frame?.settlements ?? [], round, run.earlier))) return "settlement";
   const fold = frame?.folds.find((each) => each.round === round);
   const answered = run.judged || settled || fold !== undefined || frame?.converged.includes(round) === true;
   const judging = round >= 2 && round < ceiling && !answered;
@@ -689,9 +703,11 @@ export function gateBefore(
 export type InspectionAt = { is: "ruling"; run: number; question: string; defers: boolean } | { is: "inspect"; carried: Carried[] | null };
 
 /**
- * What a chain does at the step `inspection`, from the standing and the
- * ceiling of rulings, where `run.settles` says that the daemon's chain runs
- * it, as in `gateBefore`: the first of these that holds decides.
+ * What a chain does at the step `inspection`, from the standing and
+ * `ceiling`, the number of `undecided` verdicts the inspection holds at the
+ * ceiling of rulings of the part under review, an earlier part's among them
+ * (`part-bounds.ts#rulingsCeiling`), where `run.settles` says that the
+ * daemon's chain runs it, as in `gateBefore`: the first of these that holds decides.
  *
  * - The run does not settle, as in a pane: the inspector's run, which offers
  *   all three verdicts, as before the ceiling.

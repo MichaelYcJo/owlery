@@ -28,6 +28,7 @@ import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-r
 import { withClosed } from "./plan-record";
 import { type MemoStop, stageRowsStop } from "./memo-hold";
 import type { CommitKeeper } from "./stage-commit-kept";
+import { insideSays } from "./submodule-loose";
 import { commitPaths } from "./worktree-stands";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
@@ -37,7 +38,7 @@ export interface Place {
   directory: string;
   bounds?: CommitBounds;
   /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person, those that keep what it met outside the work item among them, the questions it asked, the marks of each `.env` file and each file another program runs that differs after it, and the one of its unsigned commits (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
-  left?: RecordChange | null;
+  left?: LeftChange | null;
   /** What keeps the stage's commit until it stands (`stage-commit-kept.ts`): the daemon's chain gives one for a stage whose commit its next run can finish, and the chain command gives none. */
   keep?: CommitKeeper;
   /**
@@ -56,6 +57,9 @@ export interface MemoReads {
 
 /** A change of the text of a work item's record of decisions. */
 export type RecordChange = (text: string) => string;
+
+/** What a stage's answer and its run leave in the record of decisions, as a change of its text. `owed` says that the stage stays owed once the commit stands (`StageRecords.owed`), and each step then says so (`stage-outcome.ts#stageChange`). */
+export type LeftChange = (text: string, owed: boolean) => string;
 
 /**
  * Runs what writes or commits in a worktree in its turn. The daemon gives its
@@ -77,6 +81,8 @@ export interface StageRecords {
   cell?: { plan: string; phase: number };
   /** The change of the record of decisions the stage itself makes, before the place's `left`. */
   change?: RecordChange;
+  /** Whether the stage stays owed once the commit stands: a build that asked and wrote no phase record, and a fix pass that left a finding open. */
+  owed?: boolean;
   /** Runs once the texts and the record are written, before the commit. */
   written?: () => void;
   /** The sentence the stage fails or the chain stops with once the commit stands, which the kept commit names, or null or none where the chain goes on. */
@@ -180,7 +186,10 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     const corrected = stage.corrected === true ? (await uncommittedPaths(worktree)).filter(passWrites).map((path) => join(worktree, path)) : [];
     const trailers: [string, ...string[]] = [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])];
     const { change: changes, refused } = stage;
-    const change: RecordChange | null = changes === undefined && !left ? null : (text) => [changes, left].reduce((next, each) => each?.(next) ?? next, text);
+    const change: RecordChange | null = changes === undefined && !left ? null : (text) => {
+      const changed = changes?.(text) ?? text;
+      return left?.(changed, stage.owed === true) ?? changed;
+    };
     const whole = [...(stage.texts ?? []), ...(stage.cell === undefined ? [] : [closedPlan(stage.cell, await worktreeHead(worktree))])];
     const texts = (): (readonly [file: string, text: string])[] => [...whole, ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
     const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, cell: stage.cell, change, subject, trailers, stops: stage.stops ?? null }));
@@ -289,11 +298,18 @@ export async function memoStops(worktree: string, directory: string, { held, sta
   return why === null ? null : { why: `the closing memo ${path} does not read: ${why}`, until: READS };
 }
 
-/** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */
+/** Why a stage's commit refuses the worktree over the changes no commit holds at `loose`, at least one, which stand outside `where`: the first of them, how many more there are, and what ends it where the first stands inside a submodule (`submodule-loose.ts#insideSays`), with no full stop at its end, as a `ChainStop` has none. */
+export async function outsideSays(worktree: string, where: string, loose: readonly string[]): Promise<string> {
+  const [first = "", ...more] = loose;
+  const ends = (await insideSays(worktree, first)).replace(/\.$/u, "");
+  return `the worktree holds a change no commit holds outside ${where}, at ${first}${more.length > 0 ? ` and ${String(more.length)} more` : ""}${ends === "" ? "" : `.${ends}`}`;
+}
+
+/** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory (`outsideSays`). */
 export async function noChangeOutside(worktree: string, directory: string): Promise<void> {
   const inside = relative(worktree, directory);
   const loose = (await uncommittedPaths(worktree)).filter((path) => !inFolder(path, inside));
-  if (loose.length > 0) throw new ChainStop(`the worktree holds a change no commit holds outside the work item's directory, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}`);
+  if (loose.length > 0) throw new ChainStop(await outsideSays(worktree, "the work item's directory", loose));
 }
 
 /** Why a broad gate cannot run on the worktree as the head's tree, as the second half of a sentence, or null where it can: the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */

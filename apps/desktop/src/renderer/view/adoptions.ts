@@ -7,10 +7,12 @@
 // leaves out its module, of the repository's own files with the address
 // another person adopts them by and whether the repository carries the mark,
 // and of the commit an adoption or an update would make, with each line
-// that commit removes and adds. Like every module of this folder, it draws
+// that commit removes and adds, a sign in the place of what a person cannot
+// see in one. Like every module of this folder, it draws
 // nothing.
 import type { AcceptedNote, AdoptionFile, AdoptionPlan, Adoptions, CopyState, FoundSource, GivenAt, ListedCopy, OwnShared, PublishMark, SharedKind, SharedListed, SharedRead, SharedSearch, SourceListing, SourceUsers } from "../../shared/protocol-adoption";
 import type { Repository } from "../../shared/protocol-repository";
+import { seenText, signOf } from "../../shared/unseen-text";
 import { NOT_ANSWERED_SAYS, UNKNOWN_REQUEST_SAYS } from "./connection";
 import { counted } from "./words";
 
@@ -319,13 +321,29 @@ export function lineChanges(before: string, after: string): MarkedLine[] {
   return [...head, ...middle, ...tail];
 }
 
-/** What the dialog shows of one path the plan writes: what the commit does there, and its lines marked, or null for a file that is no text. */
+/**
+ * The marked lines as the person reads them before they approve the commit,
+ * each with a sign in the place of what a person cannot see
+ * (`shared/unseen-text.ts#seenText`). A carriage return inside a line is
+ * signed too, since a line drawn as two would show its second part under no
+ * mark. One that ends a line is the line's end, and is signed only on a line
+ * a change removes or adds, where it can be all that parts the two.
+ */
+function shownLines(lines: readonly MarkedLine[], changes: boolean): MarkedLine[] {
+  return lines.map(({ mark, text }) => {
+    const parts = text.split("\r");
+    if (parts.length > 1 && parts.at(-1) === "" && !(changes && mark !== " ")) parts.pop();
+    return { mark, text: parts.map(seenText).join(signOf("\r")) };
+  });
+}
+
+/** What the dialog shows of one path the plan writes: what the commit does there, and its lines marked and as `shownLines` shows them, or null for a file that is no text. The commit writes the source's file as it is. */
 export function fileWords(file: AdoptionFile): PlanWords["files"][number] {
   const text = file.action === "remove" ? file.before : file.after;
   if (text === null || (file.action === "change" && file.before === null)) return { path: file.path, says: `The commit ${file.action === "add" ? "adds" : file.action === "change" ? "changes" : "removes"} this file, which is no text, so its lines are not shown.`, lines: null };
-  if (file.action === "add") return { path: file.path, says: "The commit adds this file.", lines: lineChanges("", text) };
-  if (file.action === "remove") return { path: file.path, says: "The commit removes this file.", lines: lineChanges(text, "") };
-  return { path: file.path, says: "The commit changes this file: - marks each line it removes, and + each line it adds.", lines: lineChanges(file.before ?? "", text) };
+  if (file.action === "add") return { path: file.path, says: "The commit adds this file.", lines: shownLines(lineChanges("", text), false) };
+  if (file.action === "remove") return { path: file.path, says: "The commit removes this file.", lines: shownLines(lineChanges(text, ""), false) };
+  return { path: file.path, says: "The commit changes this file: - marks each line it removes, and + each line it adds.", lines: shownLines(lineChanges(file.before ?? "", text), true) };
 }
 
 /** What the dialog shows of the plan the person asked to read, or of its refusal, and its button, which commits where the plan is not blocked and writes a path. Until the daemon answers it shows the head alone, with the button off. */

@@ -10,8 +10,10 @@ import type { DiffHunk } from "../src/shared/protocol-diff";
 const HUNK: DiffHunk = { header: "@@ -8,5 +8,5 @@ line 7", oldStart: 8, oldLines: 5, newStart: 8, newLines: 5, lines: [] };
 
 describe("the staging controls' words", () => {
-  it("offers staging on the changes not staged and unstaging on the staged changes, and no act on the branch, a turn or a commit (scenario 1)", () => {
+  it("offers staging on the changes not staged and unstaging on the staged changes, and no act on the branch, a turn or a commit, nor on a submodule whose commit did not move (scenario 1)", () => {
     expect([indexActOf({ kind: "unstaged" }), indexActOf({ kind: "staged" }), indexActOf({ kind: "branch" }), indexActOf({ kind: "turn" }), indexActOf({ kind: "commit", commit: "abcdef0" })]).toEqual(["stage", "unstage", null, null, null]);
+    // A file, a submodule whose commit moved among them, and a submodule whose files alone changed or that was not looked inside (W5).
+    expect([indexActOf({ kind: "unstaged" }, {}), indexActOf({ kind: "unstaged" }, { submodule: "changed" }), indexActOf({ kind: "unstaged" }, { submodule: "unread" })]).toEqual(["stage", null, null]);
   });
 
   it("names each control by its act and what it acts on, a whole file or the hunk at its line, so a control reached by keyboard says which it is (scenario 2)", () => {

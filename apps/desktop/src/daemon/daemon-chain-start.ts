@@ -15,7 +15,7 @@
 // (`ChainStartUses`). What it alone reads and writes stands here.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import type { WebSocket } from "ws";
 import { inspectionOffer } from "../shared/new-inspection";
 import { pullRequestRetry } from "../shared/pull-request-retry";
@@ -39,12 +39,14 @@ import type { AccountsSubject } from "./daemon-accounts";
 import type { RecordSubject } from "./daemon-record";
 import { worktreePlace } from "./record-source";
 import type { Ledger } from "./ledger";
+import { whyNoStartOver } from "./loose-records";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type BaseReads, readsAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { newCommits } from "./branch-since-base";
+import { insideSays } from "./submodule-loose";
 import { type TakenBase, handedBackSays, handedUnderWay, takeBackHanded } from "./take-base";
 import { withCopyNamed } from "./chain/taken-back";
 import type { TakenBack } from "./merge-take-back";
@@ -101,7 +103,7 @@ export interface ChainStartUses {
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the chain's start calls, by the name the root holds each subject under. */
-  workItems: Pick<WorkItemsSubject, "whyNoRun" | "works" | "workItemOf" | "paneStageOf">;
+  workItems: Pick<WorkItemsSubject, "whyNoRun" | "works" | "paneAgentWorks" | "workItemOf" | "paneStageOf">;
   accountsSubject: Pick<AccountsSubject, "loggedUsage">;
   /** What the daemon holds of the records of a work item whose folder is gone by hand (`daemon-record.ts#RecordSubject.heldWithoutFolder`). */
   heldWithoutFolder: RecordSubject["heldWithoutFolder"];
@@ -737,7 +739,8 @@ export class ChainStartSubject {
    * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), as a sentence a
    * window shows as it is, or as a wait with that sentence, or null where it can, as
    * `chain-start-refusal.ts#whyNoStart` decides it from the reads this
-   * subject hands it: the store, the running chains, a working session, the
+   * subject hands it: the store, the running chains, an agent a pane's
+   * session started, a working session, the
    * worktree's records, git, the adapter's features, the record, the plan and the
    * request's hold (`batchHeld`), each taken only where every check before
    * it passed. It throws where the record stands and cannot be read
@@ -748,6 +751,7 @@ export class ChainStartSubject {
     return whyNoStart(workItemId, {
       workItem: (id) => this.store.workItem(id),
       running: (id) => this.chains.has(id),
+      paneAgentWorks: (id) => this.workItems.paneAgentWorks(id),
       works: (id) => this.workItems.works(id),
       directories: workItemDirectories,
       stands: standsAt,
@@ -756,7 +760,9 @@ export class ChainStartSubject {
       root: rootOf,
       broadGate: (worktree) => readRecordsPlace(worktree).broadGate,
       uncommitted: uncommittedPaths,
+      insideSays,
       head: worktreeHead,
+      looseRecord: ({ item }, directory, head, paths) => whyNoStartOver(this.options.runDir, item, item.worktree, relative(item.worktree, directory), head, paths),
       baseReads: (held, stands) => baseReads(held.item, stands),
       recordedBase,
       chainBase: (held, directory, head, reads) => this.chainBase(held.item, directory, head, reads),

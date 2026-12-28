@@ -15,8 +15,9 @@ export const PANES_FILE = "panes.json";
  * the store gives and never gives again within the file; its work item; its
  * kind; the latest id of its conversation; the account it runs under, or
  * null; the name and the colour of its tab, as `SessionInfo` holds them;
- * whether its agent was working at its last event; and the daemon's clock
- * when its process ended, or null while it runs or where its daemon ended
+ * whether work was under way at its last event, its session's own turn or an
+ * agent the session started, which its process's end then cuts; and the
+ * daemon's clock when its process ended, or null while it runs or where its daemon ended
  * first.
  */
 export interface PaneRecord {

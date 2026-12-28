@@ -16,7 +16,13 @@ import { paneCommands, shellQuote, writeHookSettings } from "../src/daemon/hooks
 import { ISSUE_FILE, issueRecordSays, issueRecordText } from "../src/daemon/issue-record";
 import { carriedIn, paneHead, writePaneChain } from "../src/daemon/pane-chain";
 import { interruptToolCall, lines, SECOND_PROMPT, sessionLog } from "./interrupted-turn";
+import { chainCommand } from "../src/daemon/chain-command";
+import { routingText } from "../src/daemon/chain/routing";
 import { type ServerMessage } from "../src/shared/protocol";
+import { MARKER } from "../src/shared/protocol-repository";
+import { BUNDLE } from "./chain-command-run";
+import { roundRecord } from "./chain-roles";
+import { NOW, TODAY, VERSION, commitAll, head, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { NO_MARKS, cleanups, daemon, client, PROOFER, withDirectory, logged, settled } from "./daemon-run";
 import { standIn } from "./stand-ins";
@@ -165,6 +171,39 @@ describe("a Claude Code pane and the owl chain", () => {
     const shell = await given((await c.message("started", (m) => m.requestId === 3)).session.id);
     expect(shell.args).toEqual(["-l"]);
     expect([shell.env.OWLERY_CHAIN, shell.env.OWLERY_BASE]).toEqual([undefined, undefined]);
+  });
+
+  it("names in a pane's environment a base branch whose name no `target:` line takes, and the chain command run there finds no build in a merge of that branch, before round 1's record, which names a commit, and after it (#2055)", async () => {
+    const made = repositoryWith(".github/workflows/owlery-inspection.yml");
+    const odd = "release/1.0+rc";
+    write(made.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+    write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true" }, null, 2)}\n`);
+    const cut = commitAll(made.repo, "chore: add the place for work records");
+    git(made.repo, "branch", "-m", "main", odd);
+    const { c, given } = await launching(made);
+    c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "On an odd base", kind: "claude", cols: 80, rows: 24 });
+    const { workItem, session } = await c.message("workItemCreated");
+    const { env } = await given(session.id);
+    expect(env.OWLERY_BASE).toBe(odd);
+    const { worktree } = workItem;
+    const name = "1798312226-on-an-odd-base";
+    git(worktree, "checkout", "--quiet", "-b", "feat/odd");
+    write(worktree, `agentory/threads/${name}/routing.md`, routingText(name, "feat/odd", TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }));
+    commitAll(worktree, "chore: declare the work item's routing");
+    write(made.repo, "base.txt", "The base's own\n");
+    commitAll(made.repo, "feat: the base moves");
+    git(worktree, "merge", "--quiet", "--no-edit", odd);
+    const owed = async (): Promise<unknown> => {
+      const end = await chainCommand(["owed"], { cwd: worktree, env, bundleDir: BUNDLE, version: VERSION, now: () => NOW, input: () => Promise.resolve(""), say: () => undefined });
+      return end.code === 0 ? JSON.parse(end.out.split("\n")[0] ?? "") : end.err;
+    };
+    expect(await owed()).toMatchObject({ step: "route", built: false });
+    write(worktree, `agentory/threads/${name}/trail/rounds/round-1.md`, roundRecord(`# Review round 1: ${name}`, `${head(worktree)} against ${cut}`));
+    commitAll(worktree, "chore: record review round 1");
+    expect(await owed()).toMatchObject({ step: "route", built: false });
+    write(worktree, "feature.txt", "A greeting\n");
+    commitAll(worktree, "feat: greet");
+    expect(await owed()).toMatchObject({ step: "route", built: true });
   });
 
   it("gives a pane none of the pane variables of a daemon started in an Owlery pane: a pane on the owl chain carries its own, a shell carries none of the chain's, no runner where its daemon wrote none, and its own id and socket, and each keeps the daemon's run folder", async () => {
@@ -375,7 +414,7 @@ describe("a Claude Code pane and the owl chain", () => {
     expect((await launches(pane.id, 3))[2]).toBe(`start exec env CLAUDE_CONFIG_DIR='${second}' ${memory} claude --settings '${settings}' ${carried} ${told} --resume '${CONVERSATION}'`);
   });
 
-  it("drops the stage a changed pane's session told at the exit of the process the change ends, though the pane stays, and sends the drop in the lists the change sends (issue #223)", async () => {
+  it("drops the stage a changed pane's session told and the agents it started at the exit of the process the change ends, though the pane stays, and sends the drop in the lists the change sends (issue #223, A4 of #2050)", async () => {
     const made = repositoryWith(".github/workflows/owlery-inspection.yml");
     const projects = join(made.base, "projects");
     mkdirSync(projects);
@@ -393,6 +432,8 @@ describe("a Claude Code pane and the owl chain", () => {
     d.stageTold({ is: "stage", folder: workItem.worktree, pane: pane.id, kind: "round", round: 1, model: null });
     const listed = () => c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems : [])).filter((item) => item.id === workItem.id).at(-1);
     await c.until(() => (listed()?.paneStage ? true : undefined));
+    d.agentEvent(pane.id, "SubagentStart", { agent_id: "a1", agent_type: "general-purpose" });
+    expect(d.stopCounts()).toMatchObject({ agentsWorking: 1 });
     const from = c.messages.length;
     c.send({ type: "changeAccount", requestId: 5, id: pane.id, accountId: 2 });
     expect(await answer(5)).toEqual({ type: "done", requestId: 5 });
@@ -401,6 +442,7 @@ describe("a Claude Code pane and the owl chain", () => {
     const inbox = await c.until(() => c.messages.slice(from).find((m): m is Extract<ServerMessage, { type: "inbox" }> => m.type === "inbox" && m.sessions.some((listed) => listed.id === pane.id && listed.accountId === 2)));
     expect(inbox.sessions.find((listed) => listed.id === pane.id)?.alive).toBe(true);
     expect(inbox.workItems.find((item) => item.id === workItem.id)?.paneStage).toBeNull();
+    expect(d.stopCounts()).toMatchObject({ agentsWorking: 0 });
   });
 
   it("keeps the name and the colour `setPane` gave a pane through a change of its account, and refuses `setPane` of a sign-in pane, which has no tab, setting nothing", async () => {
@@ -626,5 +668,8 @@ describe("a Claude Code pane and the owl chain", () => {
     // A wait that measures time on purpose: a launch of the new account after the exit would have come within it.
     await pause(300, "a launch of the new account after the exit");
     expect(await launches(pane.id, 2)).toEqual([expect.stringMatching(/^start /), "end"]);
+    // The stand-in catches the hangup the change sent, so its line says that the code came after it.
+    c.send({ type: "attach", id: pane.id });
+    expect((await c.message("replay", (m) => m.id === pane.id)).data).toMatch(/\r\n\[process exited with code 0 after Owlery ended it\]\r\n$/u);
   });
 });

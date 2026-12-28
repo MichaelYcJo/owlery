@@ -11,6 +11,7 @@ import { setGitLimit } from "../src/daemon/bounded-git";
 import { branchHead } from "../src/daemon/branch-since-base";
 import { readLoss, removeBranch, removeWorktree } from "../src/daemon/worktree-loss";
 import { createWorktree } from "../src/daemon/worktrees";
+import { losesWork } from "../src/shared/protocol-work-item";
 import { at, hangingHook, hangingProgram, NOT_ENDED, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { branchedWorktree, commitFile, git } from "./repositories";
 import { cleanups, clone, commitOf, repository, upstreamOf, worktrees } from "./worktrees-cases";
@@ -31,7 +32,7 @@ describe("what a delete would lose", () => {
     return place;
   }
   const short = (repo: string, commit: string): string => git(repo, "rev-parse", "--short", commit).trim();
-  const NOTHING = { archive: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null, unreachable: false };
+  const NOTHING = { archive: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, submodules: [], submoduleCount: 0, blocked: null, unreachable: false };
 
   it("names the branch, the folder, the one commit no other branch holds, the changed tracked file, the untracked file by its own path and the ignored file and folder; no commit once the branch is pushed or a tag holds it; and the commit of the worktree's detached HEAD", async () => {
     const made = clone();
@@ -121,6 +122,30 @@ describe("what a delete would lose", () => {
     writeFileSync(join(worktree, ".env"), "SECRET=1\n");
     stamps.push((await readLoss(made.repo, branch, worktree)).stamp);
     expect(new Set(stamps).size).toBe(5);
+  });
+
+  it("says of a folder git cannot open that Owlery did not look inside it, which counts as work the delete loses, and names its files once git can open it", async () => {
+    const made = repository();
+    const { branch, worktree } = await workItem(made);
+    const closed = join(worktree, "closed");
+    mkdirSync(closed);
+    writeFileSync(join(closed, "notes.txt"), "kept nowhere\n");
+    const open = await readLoss(made.repo, branch, worktree);
+    expect([open.uncommitted, open.untracked]).toEqual([[], ["closed/notes.txt"]]);
+    chmodSync(closed, 0o000);
+    cleanups.push(() => existsSync(closed) && chmodSync(closed, 0o755));
+    const shut = await readLoss(made.repo, branch, worktree);
+    expect([shut.uncommitted, shut.uncommittedCount, shut.untracked]).toEqual([["Owlery did not look inside closed: Permission denied."], 1, []]);
+    expect([losesWork(shut), shut.stamp === open.stamp]).toEqual([true, false]);
+    // An empty folder is in no list of git's, so its closing alone gives another stamp.
+    const empty = join(worktree, "empty");
+    mkdirSync(empty);
+    const before = await readLoss(made.repo, branch, worktree);
+    expect(before).toEqual(shut);
+    chmodSync(empty, 0o000);
+    cleanups.push(() => existsSync(empty) && chmodSync(empty, 0o755));
+    const after = await readLoss(made.repo, branch, worktree);
+    expect([after.uncommittedCount, after.stamp === before.stamp]).toEqual([2, false]);
   });
 
   it("names no branch that is gone, names a folder removed by hand while git still lists it, names no folder git lists no worktree at, though one stands there, and says where git reads nothing in the repository's folder", async () => {

@@ -28,6 +28,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { OWL_CHAIN_SKELETON } from "../src/shared/protocol-skeletons";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
+import { adds, library, put } from "./submodule-worktrees";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -573,7 +574,7 @@ describe("the orchestrator's judgment of a route left to it", () => {
 
 describe("the frame's commit, its prompt and the reframe (#52, #55)", () => {
   const HEAD = "c".repeat(40);
-  const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+  const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, partHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
   /** The routing a first start writes, with `Planning` `framer`, as the handover to the daemon's chain writes it. */
   const framerRouting = (branch: string): string => routingText(NAME, branch, TODAY).replace("| Planning | the session |", "| Planning | framer |");
   /** The design a framer writes, with its mark as its last line unless `mark` gives another. */
@@ -722,5 +723,10 @@ describe("the frame's commit, its prompt and the reframe (#52, #55)", () => {
     expect((await reframeStage(place, given, fold)).shown).toBe(reframePrompt({ round: 2, worktree, directory: DIRECTORY, findings: [1], grounds: fold.grounds }).shown);
     write(worktree, "src/a.ts", "export {};\n");
     await expect(reframeStage(place, given, fold)).rejects.toThrow("the worktree holds a change no commit holds outside the frame/ folder, at src/a.ts");
+    // Of a new file in a submodule the sentence gives the command that has the chain pass over it (C1 of #2066).
+    rmSync(join(worktree, "src"), { recursive: true });
+    adds(worktree, library(cleanups));
+    put(worktree, "sub/x.o");
+    await expect(reframeStage(place, given, fold)).rejects.toThrow("outside the frame/ folder, at sub/x.o. It stands in the submodule sub: commit it there. Or run `git config submodule.sub.ignore untracked`, and ");
   });
 });

@@ -296,7 +296,7 @@ const SETUP_OWN_FIELDS: Known<StoredPersonSetup> = { command: true, patterns: tr
 const GROUP_FIELDS: Names<Group> = { id: true, name: true };
 const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, ports: true };
 /** The fields this build knows of each inner value, a value the store replaces whole. */
-const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, failedCopies: { path: true, why: true }, command: true, paneId: true, state: true, exitCode: true, failure: true, startedAt: true, endedAt: true, takenReady: true, unapproved: true };
+const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, failedCopies: { path: true, why: true }, command: true, paneId: true, state: true, exitCode: true, failure: true, startedAt: true, endedAt: true, takenReady: true, unapproved: true, idleKeepOuts: true };
 const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged: Gone } } = {
   state: true,
   says: true,
@@ -305,7 +305,7 @@ const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged
   atEnd: true,
   waits: true,
   resumesAt: true,
-  waitsFor: { issue: true, says: true },
+  waitsFor: { issue: true, says: true, person: true, workItems: true },
   stoppedByPerson: true,
   reviewedAt: "gone",
 };
@@ -327,6 +327,7 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
   changesHold: true,
   releaseHold: true,
   personHold: true,
+  heldForPerson: true,
   recordHold: { marked: true, reversed: true, apart: true },
   mergeState: { mergeable: true, status: true },
   failedChecks: { name: true, link: true, startedAt: true, head: true, since: true, output: true, title: true, taken: true },

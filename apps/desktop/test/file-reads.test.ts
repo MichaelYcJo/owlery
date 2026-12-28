@@ -171,7 +171,7 @@ describe("the file the worktree holds", () => {
     expect(await readWorktreeFile(place, "owl.bin", null)).toEqual({ ...none, binary: true });
     expect((await readWorktreeFile(place, "exact.txt", null)).text).toHaveLength(DIFF_FILE_BYTES);
     expect(await readWorktreeFile(place, "large.txt", null)).toEqual({ ...none, tooLarge: true });
-    expect(await readWorktreeFile(place, "dir", null)).toEqual(none);
+    expect(await readWorktreeFile(place, "dir", null)).toEqual({ ...none, folder: true });
     expect(await readWorktreeFile(place, "missing.txt", null)).toEqual(none);
   });
 

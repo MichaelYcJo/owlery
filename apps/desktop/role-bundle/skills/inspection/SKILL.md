@@ -65,8 +65,8 @@ unasked, whether the run stops for a question, *A run under `Automation`
 Run each call in the work item's worktree, as `"$OWLERY_CHAIN" <subcommand>`.
 A call prints one JSON object on its first line and exits with 0, or prints
 a sentence on its error output, exits with 1 and has committed nothing. That
-sentence says what the command refused and why. Do what it names, and do not
-work around it.
+sentence says what the command refused and why. Do what it names, but for
+what it says is the person's to decide, and do not work around it.
 
 1. Commit what you built. The chain reads a committed tree.
 2. Run `owed`, and do what the table below says for the `step` it prints.
@@ -211,9 +211,16 @@ nothing of the chain until it arrives. Where your harness hands you the
 answer inside a frame that indents each line, the answer is the text inside
 the frame, without that indentation.
 
-**Show the person each `met:` block of a role's answer**, a finding the role
-met outside the work: the command records none of them, so what you do not
-show is lost.
+**Tell the person each step an answer leaves them.** `route`, `round`,
+`fix-pass`, `comments` and `inspect` commit, with the record, a step of the
+work item's `decisions.md` for each `leaves:` block of the answer, an act that
+is the person's to take, and for each `met:` block, a finding the role met
+outside the work. What each step asks stands under `left` in what the call
+prints. Tell the person each of them, and that the work item's view in Owlery
+lists the steps, where they mark one taken. A refused call names in its
+sentence each step of the answer that no commit holds. Keep the file, mend
+what the sentence leaves to you, and run the same call again, which records them. Tell
+the person each step a refusal named that no later call prints under `left`.
 
 The id that `--by` and `--inspected-by` take is the `agentId` your subagent
 tool's result names for that subagent. Passing it to the command is no

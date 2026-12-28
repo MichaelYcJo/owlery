@@ -90,9 +90,8 @@ describe("the pass of a batch of line comments in a pane", () => {
     // A draft an earlier stage left in the work item's directory is named to the crafter; the record of decisions, where the person's words wait for their commit, is not.
     write(on.repo, `${DIRECTORY}/draft.md`, "A draft.\n");
     write(on.repo, `${DIRECTORY}/decisions.md`, "# Decisions\n");
-    // A close block an earlier pass appended to the batch's record by hand, which no commit holds, and which the index holds too, as a cut between the `git add` of a record and its commit leaves it, is written back in both before the pass and is no draft of it (#869 S12, S13).
-    writeFileSync(join(on.repo, RECORD), `${text}\n\`\`\`iadd\nverdict: rejected\nanswer: Appended by hand.\n\`\`\`\n`);
-    git(on.repo, "add", "--", RECORD);
+    // A record neither the worktree nor the index holds is written back in both before the pass and is no draft of it (#869 S12, S13). One that stands there with a text no commit holds refuses `owed` (`chain-command-loose-records.test.ts`).
+    git(on.repo, "rm", "--quiet", "--", RECORD);
     const owed = await on.said(["owed"]);
     expect(status(on.repo)).toEqual([`?? ${DIRECTORY}/decisions.md`, `?? ${DIRECTORY}/draft.md`]);
     expect(owed).toMatchObject({ step: "comments", batch: 1, open: [1, 2], agent: "owlery:crafter", model: "opus", from: "workflow" });
@@ -103,7 +102,7 @@ describe("the pass of a batch of line comments in a pane", () => {
     expect(prompt).not.toContain(`- \`${RECORD}\``);
     expect(prompt).toContain("\n- The worktree did not hold the batch's record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each comment you answer.\n");
     expect(read(join(on.repo, RECORD))).toBe(text);
-    // A record the worktree no longer holds is written back too.
+    // A record the worktree alone lacks is written back too.
     rmSync(join(on.repo, RECORD));
     expect(read((await on.said(["owed"])).prompt)).toContain("so Owlery wrote it back before the pass");
     expect(read(join(on.repo, RECORD))).toBe(text);
@@ -179,7 +178,7 @@ describe("the pass of a batch of line comments in a pane", () => {
     // A record of the work item's directory the pass corrected and left, as its definition gives it to, is committed with the batch's record (round 4 of #147).
     write(on.repo, `${DIRECTORY}/gaps.md`, READING_MEMO);
     const recorded = await on.said<{ recorded: string; batch: number; commit: string }>(["comments", full, "--by", "agent-crafter"]);
-    expect(recorded).toEqual({ recorded: "comments", batch: 1, commit: head(on.repo) });
+    expect(recorded).toEqual({ recorded: "comments", batch: 1, commit: head(on.repo), left: [] });
     expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record the fix pass of line comments, batch 1", body: "AICD-Routing: 1795388700-greet\nAICD-Built-By: agent-crafter", paths: [`${DIRECTORY}/gaps.md`, RECORD] });
     expect(readBatchRecord(readFileSync(file, "utf8")).comments.map(({ number, close }) => [number, close?.verdict, close?.commit, close?.answer])).toEqual([
       [1, "fixed", fix, null],

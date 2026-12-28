@@ -9,12 +9,20 @@
 // reaches GitHub and no shell of the person's starts.
 import { copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
-import { BuiltApp } from "./built-app";
+import { BuiltApp, STOP_MS } from "./built-app";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
-import { cleanups, delegated, urlOf } from "./watch-merge-cases";
+import { delegated, urlOf } from "./watch-merge-cases";
+
+/** The app of the case. It has a hook of its own, since the one of `watch-merge-cases.ts` has Vitest's 10 s and the stop takes up to `STOP_MS`. The hooks run in the reverse order of their registration, so the app ends before that one removes the world. */
+let running: BuiltApp | undefined;
+afterEach(async () => {
+  const app = running;
+  running = undefined;
+  await app?.stop();
+}, STOP_MS);
 
 const SAYS = "GitHub did not merge the pull request";
 const HELD = `Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Required status check "check" is expected. ${WATCH_ASKS_AGAIN}`;
@@ -30,9 +38,7 @@ describe("a delegated merge GitHub did not make, in the built app", () => {
     const shell = join(made.base, "login-shell");
     standIn(shell, `if [ ! -t 0 ]; then printf '\\n__owlery_path=%s\\n' '${dirname(gh.gh[0])}:/usr/bin:/bin'; exit 0; fi\nexec sleep 3600`);
     const app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { gh: gh.gh[0], writeRun: (runDir) => copyFileSync(file, join(runDir, "repositories.json")) });
-    cleanups.push(async () => {
-      await app.stop();
-    });
+    running = app;
     const LINE = '#inbox-lines button[data-work-item="1"]';
     await app.click("#nav-inbox");
     await app.until(`document.querySelector('${LINE}') !== null`, "the work item's line");
