@@ -13,7 +13,7 @@ Issue #2023: "Settle the records…" keeps a work item's directory while somethi
 
 What to know:
 
-- An answer or a carry changes nothing that has merged. Once the directory is gone, an answer stands in the repository's history alone, so open an issue for what you want built.
+- An answer or a carry changes nothing that has merged. Once the directory is gone, an answer stands in the repository's history alone, and where you take the settle to its base by a squashed pull request, that base's history does not hold it either. So open an issue for what you want built.
 - "Settle the records…" reads the commit your main checkout stands at. Where that commit does not hold a merged work item's records, as before you pull the merge, its rows are not listed there.
 - Ending a row at the settle changes the main checkout's record alone. The merged work item's own view still shows its step or question as open until you mark or answer it there too.
 - A later part of a work item is built from its records. Carry the plan's phases only where the issue is enough to go on, since the settle then removes those records. The dialog says so.
