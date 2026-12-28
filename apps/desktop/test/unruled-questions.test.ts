@@ -158,6 +158,18 @@ describe("what a read of a record shows of what it owes", () => {
     expect(w.subject.shownWithoutFiles(w.held)?.steps.map(({ does }) => does)).toEqual([STEP]);
   });
 
+  it("shows a kept block that a read found ended no more, once nothing of that record is left and the daemon started again (S19)", () => {
+    const w = on(MERGE);
+    writeKept(w.base, 1, kept(ASKED));
+    const told = withUnruledSteps(ASKED, MERGED);
+    w.shown(told);
+    w.subject.drop(1);
+    expect(w.subject.shownWithoutFiles(w.held)?.steps.map(({ does }) => does)).toEqual([STEP]);
+    w.shown(withStepTaken(told, 2));
+    w.subject.drop(1);
+    expect(w.subject.shownWithoutFiles(w.held)).toBeNull();
+  });
+
   it("holds the decision that a kept commit does not read, and shows a record that cannot be read as it is (S22)", () => {
     const w = on(MERGE);
     mkdirSync(join(w.base, "stage-commits"));

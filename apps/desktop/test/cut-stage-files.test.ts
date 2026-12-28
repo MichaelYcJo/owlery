@@ -18,7 +18,7 @@ import { ENV_HEAVY, stageDiffers } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { CUT_ENV_GROUNDS, CUT_RUN_GROUNDS, CUT_UNREAD_GROUNDS, type CutReads, type CutSaid, CutStageFilesSubject, type CutStageFilesUses, cutDecisions, cutSaid, unrecorded, untold } from "../src/daemon/cut-stage-files";
 import { WordSubject } from "../src/daemon/daemon-word";
-import { addedBlocks, readDecisionRecord, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { addedBlocks, readDecisionRecord, withDecision, withAnswer, withNoBatch, withQuestion, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { envAround } from "../src/daemon/env-files";
 import type { Held } from "../src/daemon/repositories";
 import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
@@ -350,25 +350,25 @@ describe("telling what a cut stage left (#2031)", () => {
   it("owes no more of a kept commit what ended in the record, whatever becomes of that record, and what did not end as before, and leaves the commit whole for the chain (#2013)", async () => {
     const on = await cut();
     const asked = (text: string, asks: string): string => withStageQuestion(text, { asks, grounds: "None is named.", options: [], default: null, by: "crafter", at: { stage: "build", number: 1 } });
-    const left = [(text: string) => withStep(text, PUBLISH), (text: string) => withStep(text, { ...PUBLISH, does: "Tag." }), (text: string) => withDecision(text, { kind: "chosen", decided: "A.", grounds: "B." }), (text: string) => withDecision(text, { kind: "chosen", decided: "C.", grounds: "D." }), (text: string) => asked(text, "Which?"), (text: string) => asked(text, "Where?")].reduce((text, next) => next(text), "");
+    const left = [(text: string) => withStep(text, PUBLISH), (text: string) => withStep(text, { ...PUBLISH, does: "Tag." }), (text: string) => withDecision(text, { kind: "chosen", decided: "A.", grounds: "B." }), (text: string) => withDecision(text, { kind: "chosen", decided: "C.", grounds: "D." }), (text: string) => asked(text, "Which?"), (text: string) => asked(text, "Where?"), (text: string) => withQuestion(text, { asks: "Who?", grounds: "It says neither." }), (text: string) => withQuestion(text, { asks: "When?", grounds: "It says neither." })].reduce((text, next) => next(text), "");
     const kept = keptOf(on.from, left);
     writeKept(on.runDir, 1, kept);
     const { item } = on.held;
     const file = () => readFileSync(join(on.runDir, "stage-commits", "1.json"), "utf8");
     const before = file();
     expect([on.subject.keptOf(item, left), on.subject.keptOf(item, ""), file()]).toEqual([true, true, before]);
-    const ruled = withStep(withReversal(withStepTaken(left, 1), 3, "The other."), { does: "Decide it.", how: "Read it.", grounds: "On question 5: it asks.", by: "orchestrator" });
+    const ruled = withStep(withAnswer(withReversal(withStepTaken(left, 1), 3, "The other."), 7, "Me."), { does: "Decide it.", how: "Read it.", grounds: "On question 5: it asks.", by: "orchestrator" });
     on.state.closed = true;
     expect([on.subject.keptOf(item, ruled), file()]).toEqual([true, before]);
     on.state.closed = false;
     expect(on.subject.keptOf(item, ruled)).toBe(true);
     const owed = readDecisionRecord(on.subject.withKept(item, ""));
-    expect([owed.steps.map(({ does }) => does), owed.decisions.map(({ decided }) => decided), owed.stageQuestions.map(({ asks }) => asks)]).toEqual([["Tag."], ["C."], ["Where?"]]);
+    expect([owed.steps.map(({ does }) => does), owed.decisions.map(({ decided }) => decided), [...owed.stageQuestions, ...owed.questions].map(({ asks }) => asks)]).toEqual([["Tag."], ["C."], ["Where?", "When?"]]);
     // The ids the record gives what is still owed leave the marks where they are.
     on.subject.withKept(item, withDecision(withDecision("", { kind: "chosen", decided: "E.", grounds: "F." }), { kind: "chosen", decided: "G.", grounds: "H." }), true);
     const read = readKept(on.runDir, 1);
     const marks = read.is === "kept" ? read.kept.blocks.map(({ is, id, ended }) => [is, id, ended ?? false]) : [];
-    expect(marks).toEqual([["step", 1, true], ["decision", 3, true], ["ask", 5, true], ["step", 3, false], ["decision", 4, false], ["ask", 6, false]]);
+    expect(marks).toEqual([["step", 1, true], ["decision", 3, true], ["ask", 5, true], ["question", 7, true], ["step", 3, false], ["decision", 4, false], ["ask", 6, false], ["question", 8, false]]);
   });
 
   it("goes on where the run folder takes no mark of what ended, and the log says why (#2013)", async () => {
