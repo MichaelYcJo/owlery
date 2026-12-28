@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2063-a-roles-words-close-no-issue |
+| Branch | fix/2063-owlerys-merge-closes-no-other-issue |
 
 Answered 2026-12-27 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 

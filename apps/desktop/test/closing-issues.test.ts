@@ -4,7 +4,7 @@
 // comment or a link's words was read off GitHub's renderer (`gh api markdown`,
 // 2026-12-28), which draws a reference there as no link.
 import { describe, expect, it } from "vitest";
-import { closingIssues } from "../src/daemon/closing-issues";
+import { closingIssues, issuesClosed } from "../src/daemon/closing-issues";
 
 describe("the issues a description closes", () => {
   it("reads each keyword GitHub names, in any case and with a colon, before #<number>, and each issue once, ascending", () => {
@@ -15,6 +15,10 @@ describe("the issues a description closes", () => {
 
   it("reads an issue of another repository as none, and one of this repository named in full, whatever its case", () => {
     expect(closingIssues("Closes other/place#5, closes Owner/Project#6, fixes owner/project#7 and resolves owner/project-two#8", "owner/project")).toEqual([6, 7]);
+  });
+
+  it("gives the issues of every repository by name, one that names none of the repository given, and each once (S10)", () => {
+    expect([...issuesClosed("Closes Other/Place#5, closes #6, fixes [it](https://github.com/other/place/issues/5) and `closes other/place#8`", "Owner/Project")]).toEqual(["other/place#5", "owner/project#6"]);
   });
 
   it("reads no keyword inside a code span or a fenced code block, as GitHub reads none there, and reads one after either", () => {
