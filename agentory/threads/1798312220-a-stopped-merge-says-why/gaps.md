@@ -74,6 +74,13 @@ state: closed
 closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 0, after its first run at `0043d63eb60c77ff4807cc6fdf86d3e145921d01` ran every test file and `trail/gate.md` names what failed there
 ```
 
+```aicd
+unverified: 10
+item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 4
+answerer: the broad run: the files run in their place stand in trail/phases/phase-4.md
+state: open
+```
+
 ## Not done
 
 - **An open pull request whose head never held a cleared inspection, with nothing at work.** Its line reads finished, with the sentence that no inspection is cleared at the head. A pane or a chain still ends it. `frame/design.md` *Cases left out* gives the route that takes no inspection to #2064.
@@ -99,5 +106,9 @@ closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 
 - **An hour of failed reads after GitHub took a merge can say nothing of it.** Where another read failed first, its sentence stands in place of the one that GitHub took the merge, so the hour no longer knows of that call.
 - **A person's own push can put the line under "Needs you" for one read.** Where GitHub still names the older commit at that read, and Owlery did not send the new one, the hold is `head`. The next read ends it.
 - **A draft marked ready and read within seconds can meet the draft's own check.** Its `inspection` concluded neutral, so the merge waits for the person as `check` until GitHub lists the new run. The next read ends it.
-- **A merge of a release that GitHub took is known in memory alone.** A daemon that starts again asks for it once more. Phase 4 can judge it, as it stores what a close stopped for.
+- **A merge of a release that GitHub took is known in memory alone.** A daemon that starts again asks for it once more. The close now stores that such a merge stopped, as `merge`, and not that GitHub took it.
 - **A daemon that ends right after a failed read of a merge GitHub took can ask that merge a second time.** What it took is read back from the stored sentence, and a read that failed for another reason can stand in that place.
+- **A release's stop can outlive its reason while the close's reads fail.** A read that failed takes a stop away only by what it learnt before it failed. So a tag the person took away, or a pull request they opened again, stays the stop until a read gets that far. The sentence beside it is the failed read's.
+- **The hour of a release's failed reads takes about 72 minutes.** The close is read every two minutes, and a failed read counts five minutes after the last counted one at the earliest, so one is counted every six minutes.
+- **An hour of refused writes of the close reads as `unread` too.** A settle's branch that the remote refuses, or a pull request GitHub does not take, ends the read with a call that failed, and the close cannot tell it from a read that failed. The sentence in the dialog gives the refusal's own words.
+- **A release's pull request in conflict with its default branch stops as `check` where GitHub starts no workflow for it.** The check `inspection` then stays unlisted, and the close names that before it compares the branches. This was read in the code, and no run met it.
