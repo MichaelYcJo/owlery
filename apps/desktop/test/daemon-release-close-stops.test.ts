@@ -14,6 +14,7 @@
 // and `release-merge.test.ts`, which stop a failed read ends in
 // `release-close-stops.test.ts`, and the stored form in `releases.test.ts`.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TOOK_SAYS } from "../src/daemon/merge-end";
 import { READS_FAILED } from "../src/daemon/read-failures";
 import { closeSays } from "../src/daemon/release-close";
 import { settleSays } from "../src/daemon/release-settle";
@@ -186,12 +187,13 @@ describe("a close that did not stop for the person", () => {
 });
 
 describe("a close no read could judge for an hour", () => {
-  it("carries the stop `unread` with the failed read's own sentence once the reads failed for the hour, keeps it over later failures and another daemon's start, and none from the read that comes through on (S22)", HOUR, async () => {
+  it("carries the stop `unread` with the failed read's own sentence once the reads failed for the hour, keeps it over a read of the merge queue that failed, over later failures and another daemon's start, and none from the read that comes through on (S22)", HOUR, async () => {
     const w = await settling({ release: OWLERY });
-    w.set("pending-91", "");
+    // GitHub takes the merge into its queue, so each read of the close that comes through ends at the read of that queue.
+    w.set("accept-91", "");
     const { fail, answers, refused } = refusingGit(w);
     const run = await w.start(OFTEN);
-    await close(run, ({ says }) => says?.startsWith("A check on") === true);
+    await close(run, ({ says }) => says === TOOK_SAYS);
     const from = Date.now();
     fail("fetch");
     await readsMore(w, run, READS_FAILED - 2);
@@ -200,12 +202,20 @@ describe("a close no read could judge for an hour", () => {
     expect(hour).toMatchObject({ heldForPerson: true, says: expect.stringMatching(/^Owlery could not read the close of release 0\.8\.0, and reads it again: git fetch exited with code 128: /u) as string });
     expect(Number(hour.stops?.at)).toBeGreaterThanOrEqual(from);
     expect(refused()).toBeGreaterThanOrEqual(READS_FAILED);
+    // A read of the queue that failed says neither that the close was judged nor that it was not, so the stop stays (H7).
+    w.set("queue-fails", "");
+    answers();
+    expect(await close(run, ({ says }) => says === TOOK_SAYS)).toMatchObject({ heldForPerson: true, stops: hour.stops });
+    fail("fetch");
+    await close(run, ({ says }) => says?.startsWith("Owlery could not read") === true);
+    w.drop("queue-fails");
     await run.d.close();
     const again = await w.start(OFTEN);
     await readsMore(w, again, READS_FAILED + 2);
     expect(again.latest()?.close).toMatchObject({ heldForPerson: true, stops: hour.stops });
     answers();
-    expect(await close(again, ({ says }) => says?.startsWith("A check on") === true)).not.toHaveProperty("stops");
+    const judged = await close(again, ({ says }) => says === TOOK_SAYS);
+    expect([judged.stops, judged.heldForPerson]).toEqual([undefined, undefined]);
     // The read that came through ended the count, so the next hour begins after it.
     fail("fetch");
     await readsMore(w, again, READS_FAILED - 2);
