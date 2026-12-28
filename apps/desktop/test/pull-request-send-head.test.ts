@@ -58,7 +58,7 @@ const branchesOf = (remote: string): string[] => git(remote, "for-each-ref", "--
  * and a stand-in for gh: the remote, the stand-in, and `send`, which sends
  * the worktree's head as the pull request stage does, for a work item that
  * stores the pull request of the address `follows` or none, and gives the
- * sentence it throws, or `sent` where it threw none. `asked` holds what was
+ * sentence it throws, or `sent` where it threw none, under the title given. `asked` holds what was
  * asked before each create (`Sending.beforeCreate`), which throws `refuses`
  * where the case gives it.
  */
@@ -78,10 +78,10 @@ async function cleared() {
   };
   const upstream = (): string => git(repo, "config", `branch.${BRANCH}.merge`).trim();
   const asked: SentBranch[] = [];
-  const send = async (baseBranch = "main", follows: string | null = null, refuses: string | null = null): Promise<string> => {
+  const send = async (baseBranch = "main", follows: string | null = null, refuses: string | null = null, title = "Cleared work"): Promise<string> => {
     const at = head(repo);
     try {
-      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: (sent) => (asked.push(sent), refuses === null ? Promise.resolve() : Promise.reject(new Error(refuses))), baseBranch, baseCommit: main, earlier: OWN, title: "Cleared work", testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner, null) });
+      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: (sent) => (asked.push(sent), refuses === null ? Promise.resolve() : Promise.reject(new Error(refuses))), baseBranch, baseCommit: main, earlier: OWN, title, testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner, null) });
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
@@ -138,6 +138,26 @@ describe("the sending of a cleared head", () => {
     git(on.repo, "reset", "--quiet", "--hard", exampleOnly);
     expect(await on.send()).toBe("sent");
     expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${exampleOnly}`, `main ${on.main}`]);
+  });
+
+  it("opens the pull request with a title that closes no issue and names nobody, and names the commit of the branch whose message closes one in the body it opens, in the one it ties and in the one the watch rewrites (#2063, S9 and S13)", async () => {
+    const on = await cleared();
+    git(on.repo, "commit", "--quiet", "--allow-empty", "-m", "fix: greet the person\n\nFixes #12");
+    const names = `\n\n- \`${head(on.repo).slice(0, 7)}\` says \`Fixes #12\`.\n\n`;
+    expect(await on.send("main", null, null, "Crash after closes #12 for @name")).toBe("sent");
+    const created = on.gh.calls().findIndex((call) => call[1] === "create");
+    const call = on.gh.calls()[created] ?? [];
+    expect(call[call.indexOf("--title") + 1]).toBe("Crash after closes `#12` for `@name`");
+    const body = on.gh.bodies()[created] ?? "";
+    expect(body).toContain(names);
+    // The body of a pull request opened before Owlery named such a commit gains it when it is tied, and when the watch follows a head.
+    const listed = { number: 1, url: PULL_REQUEST_URL, headRefOid: on.main, body: body.replace(names, "\n\n"), isCrossRepository: false };
+    on.gh.answer("list", { out: JSON.stringify([listed]) });
+    expect(await on.send()).toBe("sent");
+    const at = head(on.repo);
+    await followCleared({ cli: on.cli, worktree: on.repo, branches: [BRANCH], url: PULL_REQUEST_URL, from: on.main, head: at, bodyFile: join(on.base, "body.md"), body: () => clearedBody(on.repo, join(on.repo, DIRECTORY), at, { entries: [], unread: 0 }, null, null) });
+    const edits = on.gh.calls().flatMap((each, index) => (each[1] === "edit" ? [on.gh.bodies()[index]] : []));
+    expect(edits).toEqual([body, body]);
   });
 
   it("pushes the head to the branch the remote holds the work item's branch under and ties the pull request listed there, where the person pushed it under another name, and makes no branch of the local name or second pull request (#1473)", async () => {
@@ -493,7 +513,7 @@ describe("the rewrite of a followed pull request's body", () => {
     ] as const) {
       writeFileSync(calls, "");
       standIn(gh, `echo "$4" >> '${calls}'; case "$4" in person-named) echo '${JSON.stringify(first.map(pull))}' ;; *) echo '${JSON.stringify(second.map(pull))}' ;; esac`);
-      expect(await followCleared({ cli: { ...on.cli, gh: [gh] }, worktree: on.repo, branches: ["person-named", BRANCH], url: pull(1).url, head: head(on.repo), bodyFile: join(on.base, "body.md"), body: () => Promise.reject(new Error("no body is owed")) })).toEqual({ listed: 2, branch: gives });
+      expect(await followCleared({ cli: { ...on.cli, gh: [gh] }, worktree: on.repo, branches: ["person-named", BRANCH], url: pull(1).url, from: on.main, head: head(on.repo), bodyFile: join(on.base, "body.md"), body: () => Promise.reject(new Error("no body is owed")) })).toEqual({ listed: 2, branch: gives });
       expect(readFileSync(calls, "utf8")).toBe(asked);
     }
   });
