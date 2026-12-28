@@ -55,6 +55,7 @@ import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { costsTaken } from "./chain/costs-told";
 import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
+import { quietText, quietTitle } from "./quiet-text";
 import { newestRunOf, readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
@@ -67,6 +68,7 @@ import { inConfigTurn } from "./config-turns";
 import { pastSettings } from "./git-past-settings";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
+import { asCode } from "../shared/code-span";
 import { testRunnerBodySays } from "../shared/test-runner-says";
 import type { BaseTestRunner } from "./test-runner";
 import { isTestRunnerCheck, readRunnerRuns, testRunnerCheckOf } from "./test-runner-check";
@@ -319,12 +321,19 @@ async function gitOut(cwd: string, args: readonly string[]): Promise<string> {
 /**
  * The title a work item's pull request is opened with: the work item's
  * title, and where that is empty, the subject of the oldest commit the
- * branch holds after its base commit, cut at `TITLE_LIMIT` characters.
+ * branch holds after its base commit. GitHub writes it into a merge's
+ * message, so it is quieted (`quiet-text.ts#quietTitle`): it closes no issue
+ * there and notifies nobody. Its end is cut until the quieted title holds
+ * no more than `TITLE_LIMIT` characters.
  */
 export async function pullRequestTitle(worktree: string, title: string, baseCommit: string | null, head: string): Promise<string> {
   let chosen = title.trim();
   if (chosen === "" && baseCommit !== null) chosen = firstLine(await gitOut(worktree, ["log", "--reverse", "--format=%s", `${baseCommit}..${head}`])) ?? "";
-  return Array.from(chosen).slice(0, TITLE_LIMIT).join("");
+  const characters = Array.from(chosen);
+  for (let kept = TITLE_LIMIT; ; kept -= 1) {
+    const quiet = quietTitle(characters.slice(0, kept).join(""));
+    if (Array.from(quiet).length <= TITLE_LIMIT) return quiet;
+  }
 }
 
 /**
@@ -625,11 +634,11 @@ export function inspectionSection(records: Pick<BodyRecords, "directory" | "bloc
   return [SECTION_OPEN, "## Inspection", "", `The newest verdict of \`${under(records.directory, "inspection.md")}\`. An inspection binds the commit it names, and the check \`inspection\` says whether it holds at this pull request's head commit:`, "", ...records.block, ...(records.testRunner === null ? [] : ["", testRunnerBodySays(records.testRunner)]), SECTION_CLOSE].join("\n");
 }
 
-/** One finding's line of a round's list: its number, its symptom as a sentence, each place in code, its severity, its close, and the earlier finding or round it names. */
+/** One finding's line of a round's list: its number, its symptom as a sentence, each place in code, its severity, its close, and the earlier finding or round it names. The line is quieted whole (`quiet-text.ts#quietText`), since a backtick in the symptom pairs with one of a place. */
 function findingText(line: FindingLine): string {
   const says = /[.!?]$/u.test(line.says) ? line.says : `${line.says}.`;
-  const places = line.places.length === 0 ? "" : ` ${line.places.map((place) => `\`${place}\``).join(", ")}.`;
-  return `- ${String(line.number)}. ${says}${places} ${line.severity}. ${line.close}.${line.names === null ? "" : ` ${line.names}`}`;
+  const places = line.places.length === 0 ? "" : ` ${line.places.map(asCode).join(", ")}.`;
+  return quietText(`- ${String(line.number)}. ${says}${places} ${line.severity}. ${line.close}.${line.names === null ? "" : ` ${line.names}`}`);
 }
 
 /** One row of a Markdown table, an empty cell written as one space. */
@@ -650,8 +659,10 @@ function listedRounds(back: Back): number {
 
 /**
  * The back's section of a body, as Markdown between its two marker lines:
+ * `closings`, what the body says of the commits whose message closes an
+ * issue (`closing-commits.ts#closingCommitsSays`), where it says anything,
  * the head's sentences, each round under its title with one line for each
- * finding, the sentence of a round with none and the lines of its record not
+ * finding, in which nothing a role wrote acts on GitHub (`findingText`), the sentence of a round with none and the lines of its record not
  * read, one table of every stage the ledger holds, the frame's, each phase's
  * build's and a ruling during the build's first, as the window's sheet
  * stands them before the rounds, then the rounds' stages and those after
@@ -662,11 +673,11 @@ function listedRounds(back: Back): number {
  * sessions outside the chain, the refused calls and the lines not read. It holds no inspection
  * and no inspection's record, which the inspection section above it carries. The last `held`
  * rounds that hold findings have their list given way to one line that
- * names the round's record. Every line it writes opens with `#`, `-` or `|`,
+ * names the round's record, and `closings` never gives way. Every line it writes opens with `#`, `-` or `|`,
  * or is a sentence of the composition's own, so none is a marker line.
  */
-export function backSection(back: Back, directory: string, held = 0): string {
-  return `${[`${BACK_OPEN}\n## Inspection sheet`, ...backBlocks(back, directory, held)].join("\n\n")}\n${BACK_CLOSE}`;
+export function backSection(back: Back, directory: string, held = 0, closings: string | null = null): string {
+  return `${[`${BACK_OPEN}\n## Inspection sheet`, ...(closings === null ? [] : [closings]), ...backBlocks(back, directory, held)].join("\n\n")}\n${BACK_CLOSE}`;
 }
 
 /** The blocks of the back's section under its heading, as `backSection` writes them, with no head where the back holds no sentence there: the part a section of the ledger's export holds too (`ledger-export.ts#ledgerDocument`). */
@@ -700,15 +711,17 @@ const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands as 
  * stands decided, with why it is costly to undo, its grounds and, where the
  * merge given to Owlery waits for its read, where that is, then each
  * step left for the person that holds no finding (`BodyRecords.steps`),
- * with how they take it and why, under `## Read before merging`. Null where
+ * with how they take it and why, under `## Read before merging`. Each reads
+ * as its role wrote it and acts on nothing on GitHub (`quiet-text.ts#quietText`),
+ * its lines quieted as one text, since they are one paragraph. Null where
  * neither stands. Every line it writes opens with `#` or `-`, is two spaces
  * and a word, or is empty, so none is a marker line.
  */
 export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">): string | null {
   if (records.heavy.length === 0 && records.steps.length === 0) return null;
   const parts = ["## Read before merging"];
-  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds, waits }) => `- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}${waits === true ? `\n  Merge: ${READ_IN_OWLERY}` : ""}`).join("\n"));
-  if (records.steps.length > 0) parts.push("### Steps left for you", records.steps.map(({ does, how, grounds }) => `- ${does}\n  How: ${how}\n  Grounds: ${grounds}`).join("\n"));
+  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds, waits }) => quietText(`- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}${waits === true ? `\n  Merge: ${READ_IN_OWLERY}` : ""}`)).join("\n"));
+  if (records.steps.length > 0) parts.push("### Steps left for you", records.steps.map(({ does, how, grounds }) => quietText(`- ${does}\n  How: ${how}\n  Grounds: ${grounds}`)).join("\n"));
   return parts.join("\n\n");
 }
 
@@ -718,7 +731,9 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
  * (`backSection`), the section of the screenshots' links where the work
  * item committed screenshots, then, each under its own heading and each only
  * where its record stands, the changelog whole, the newest run of the broad
- * gate and each decision made without asking. Where the body would pass
+ * gate and each decision made without asking. The changelog and each decision
+ * are quieted (`quiet-text.ts#quietText`), and the length counted is that of
+ * the quieted text. Where the body would pass
  * `limit` UTF-16 code units, the parts below the section of the links are
  * replaced, the last first, by a line under the part's heading that names
  * its record, and then each round's list of findings gives way, the last
@@ -727,24 +742,25 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
  * a marker line (`markerOf`) of any of Owlery's sections is replaced so
  * whatever the body's length, since neither the replacing of a section nor
  * the check reads a fence when it counts marker lines: the body holds each
- * marker once. Read before merging, the inspection section and the links are
+ * marker once. What `closings` says stands in the back's section, as
+ * `backSection` states. Read before merging, the inspection section and the links are
  * never cut, since a body that lacks a link is refused
  * (`shot-links.ts#refuseUnlinked`).
  */
-export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_LIMIT): string {
+export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_LIMIT, closings: string | null = null): string {
   const held = (heading: string, path: string): string => `${heading}\n\n\`${under(records.directory, path)}\` holds this part.`;
   const parts: { whole: string; held: string }[] = [];
-  if (records.changelog !== null) parts.push({ whole: `## What changed\n\n${records.changelog.trimEnd()}`, held: held("## What changed", "changelog.md") });
+  if (records.changelog !== null) parts.push({ whole: `## What changed\n\n${quietText(records.changelog.trimEnd())}`, held: held("## What changed", "changelog.md") });
   if (records.gate !== null) parts.push({ whole: `## Broad gate\n\n${records.gate.join("\n")}`, held: held("## Broad gate", "trail/gate.md") });
   if (records.decisions.length > 0) {
-    const listed = records.decisions.map(({ decided, grounds, state }) => `- Decided: ${decided}\n  Grounds: ${grounds}\n  State: ${state}`);
+    const listed = records.decisions.map(({ decided, grounds, state }) => quietText(`- Decided: ${decided}\n  Grounds: ${grounds}\n  State: ${state}`));
     parts.push({ whole: `## Decided without asking\n\n${listed.join("\n")}`, held: held("## Decided without asking", "decisions.md") });
   }
   const marked = (text: string): boolean => gfmLines(text).some((line) => markerOf(line) !== null);
   const texts = parts.map(({ whole, held: line }) => (marked(whole) ? line : whole));
   let given = 0;
   const first = readFirstSection(records);
-  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
+  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given, closings), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
   for (let index = parts.length - 1; index >= 0 && body().length > limit; index -= 1) texts[index] = parts[index]?.held ?? "";
   while (given < listedRounds(back) && body().length > limit) given += 1;
   return body();
@@ -828,14 +844,14 @@ export function withInspectionSection(body: string, section: string): string {
  * is put after the inspection section, or before the body's first line where
  * it holds no inspection section. Where the body would pass `limit` UTF-16 code units,
  * each round's list of findings gives way, the last round first, as in a new
- * body, and no line outside the section changes.
+ * body, and no line outside the section changes. `closings` is `backSection`'s.
  */
-export function withBackSection(body: string, back: Back, directory: string, limit = BODY_LIMIT): string {
+export function withBackSection(body: string, back: Back, directory: string, limit = BODY_LIMIT, closings: string | null = null): string {
   let given = 0;
-  let text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
+  let text = withSection(body, backSection(back, directory, given, closings), BACK, [SECTION_CLOSE]);
   while (given < listedRounds(back) && text.length > limit) {
     given += 1;
-    text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
+    text = withSection(body, backSection(back, directory, given, closings), BACK, [SECTION_CLOSE]);
   }
   return text;
 }

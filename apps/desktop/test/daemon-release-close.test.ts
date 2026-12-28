@@ -339,7 +339,7 @@ describe("the daemon's close of a release", () => {
     expect(w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr merge") || call.startsWith("merged") || call.startsWith("api graphql"))).toEqual([]);
   });
 
-  it("waits with the sentence of the version and opens nothing while the version file at the tip does not hold the release's number, with the repository's setting off, and opens, merges and tags once a change into the branch moved it, so the tag's tree names the tag's version (#1698's C1, C3)", async () => {
+  it("waits with the sentence of the version and opens nothing while the version file at the tip does not hold the release's number, with the repository's setting off, and opens, merges and tags once a change into the branch moved it, so the tag's tree names the tag's version (#1698's C1, C3), and names in the body that commit, whose message closes an issue (#2063, S14)", async () => {
     const w = await closing([releaseOf(1, "0.8.0", "owlery")], { version: "0.7.1-next", everyMs: 200 });
     const waits = await w.release("0.8.0", (release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(waits.state).toBe("open");
@@ -349,12 +349,15 @@ describe("the daemon's close of a release", () => {
     // A change into the release's branch moves the version to the number, and the close goes on.
     git(w.repo, "switch", "--quiet", "release/v0.8.0");
     writeFileSync(join(w.repo, "VERSION"), "0.8.0\n");
-    git(w.repo, "commit", "--quiet", "-am", "chore: move the version to 0.8.0");
+    git(w.repo, "commit", "--quiet", "-am", "chore: move the version to 0.8.0\n\nCloses #7 and fixes #12");
+    const moved = git(w.repo, "rev-parse", "--short=7", "HEAD").trim();
     git(w.repo, "push", "--quiet", "origin", "release/v0.8.0");
     git(w.repo, "switch", "--quiet", "main");
     const closed = await w.release("0.8.0", (release) => release.state === "closed");
     expect(closed.close?.mergeCommit).toBe(w.remoteAt("refs/heads/main"));
     expect(git(w.remote, "show", "refs/tags/v0.8.0:VERSION")).toBe("0.8.0\n");
+    // The body names the commit for the issue that no description of the release closes, and not for #7.
+    expect(w.gh.body()).toMatch(new RegExp(`\\n\\nCloses #7\\n\\n## Commits that close an issue\\n\\n[^\\n]+\\n\\n- \`${moved}\` says \`fixes #12\`\\.$`, "u"));
   });
 
   it("asks no merge where the version file at the head GitHub names for the release's pull request does not hold the release's number, though the branch's tip holds it, and says which file names what (#1698's C2)", async () => {
