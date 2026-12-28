@@ -13,7 +13,8 @@ state: open
 unverified: 2
 item: The branch's own reads of an open pull request of this repository into its default branch, judged as a merge the person chose into another base; none was open, so the run took one into release/next with main as the chosen base
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path
-state: open
+state: closed
+closure: ran `zsh run.sh` at `72f6412cc5b41f71d55d586276bc7d1d54611a0c`: exit 0. The branch's own reads, by the machine's `gh`, took #2091 of this repository, which goes into its default branch `main` and has merged, with its state set to open for the judgment, and an open pull request of the repository of `gh` into its default branch, as GitHub gives it. Each, judged as a merge the person chose into `release/next`, answered `into` and asked no merge
 ```
 
 ```aicd
