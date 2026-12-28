@@ -15,7 +15,6 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
-import type { PullRequest } from "../shared/protocol-github";
 import { stageName } from "./chain/says";
 import { uncommittedPaths } from "./commit-reads";
 import { ROUTING_FILE } from "./decision-record";
@@ -28,7 +27,7 @@ interface LeftItem {
   id: number;
   worktree: string;
   chain?: Chain | null;
-  pullRequest?: Pick<PullRequest, "state"> | null;
+  pullRequest?: { state: string } | null;
 }
 
 /** Whether the chain's next start still has the records to look at, as its newest stage left them. A merged pull request ends it: no start of the chain follows one, and no settle of the records reads the worktree. */
