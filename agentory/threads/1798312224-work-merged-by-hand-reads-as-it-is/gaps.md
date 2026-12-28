@@ -1,0 +1,23 @@
+# Closing memo: 1798312224-work-merged-by-hand-reads-as-it-is
+
+## Not verified
+
+```aicd
+unverified: 1
+item: Phase 1 on the real path, the issue's first state: a built daemon with the person's gh stores the pull request, merged on GitHub, of an archived work item that a build waits for and of whose branch the clone holds no trace, and the wait ends
+answerer: before the preflight: the orchestrator, who takes the run as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states; it reads GitHub only, and its bound is 15 minutes
+state: open
+```
+
+```aicd
+unverified: 2
+item: Phase 1: the suite, the repository-wide lint, and the files that read a path the phase changed and that trail/phases/phase-1.md does not name as run
+answerer: the broad run: the orchestrator's broad run
+state: open
+```
+
+## Not done
+
+- A merge by hand that the clone cannot tell stays unfound: the states in the first row of `frame/design.md` *Cases left out*. A build that waits for an archived work item then says that Owlery knows of no merged pull request of it, and a person starts the build. A build that waits for one that is not archived, and a release's close, keep the sentences they had. The row defers it with nothing owed.
+- While an open pull request bears the name of a waited branch that shows no sign of a push, the look adopts neither it nor a merged one of that name. Taking the merged one there would ask GitHub for the merged list at every look for as long as the open one stands, and the look puts an open one before a merged one everywhere else.
+- A base fast-forwarded by hand with no pull request, and a squash that the branch merged back, can still read "Not started", as #590 left them. Ending either takes a second way to tell a merge, which the frame's scope does not hold (`trail/phases/phase-1.md` **For phase 2**).
