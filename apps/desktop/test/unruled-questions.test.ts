@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
+import { routingText } from "../src/daemon/chain/routing";
 import { stageRulingGrounds, unruledQuestions } from "../src/daemon/chain/stage-rulings";
 import { CutStageFilesSubject, type CutStageFilesUses } from "../src/daemon/cut-stage-files";
 import { type NewStageQuestion, addedBlocks, readDecisionRecord, withAnsweredQuestion, withDecision, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
@@ -21,7 +22,6 @@ import { type KeptCommit, readKept, writeKept } from "../src/daemon/stage-commit
 import { type UnruledQuestionsUses, UnruledQuestionsSubject, questionsOwed, unruledStep, withQuestionEnded, withUnruledSteps } from "../src/daemon/unruled-questions";
 import { recordSent } from "../src/daemon/records-sent";
 import { asksUnruled } from "../src/shared/finding-step";
-import { withDirectory } from "./daemon-run";
 import { removeFolder } from "./remove-folder";
 
 const ask = (asks: string, more: Partial<NewStageQuestion> = {}): NewStageQuestion => ({ asks, grounds: "The frame names none.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null, ...more });
@@ -128,10 +128,14 @@ describe("what a read of a record shows of what it owes", () => {
     expect(read.is === "kept" && read.kept.blocks.map(({ id }) => id)).toEqual([1, 2]);
   });
 
-  it("is nothing of a work item whose chain has the question ruled on at its next start, neither merged nor archived and with its worktree in place (S24)", () => {
-    const w = on();
-    writeKept(w.base, 1, kept(ASKED));
-    expect([w.shown(ASKED), w.subject.shownWithoutFiles(w.held)]).toEqual([null, null]);
+  it("is nothing of a work item whose chain has the question ruled on, at its next start before a merge, or in its run where the merge came during it (S24)", async () => {
+    for (const w of [on(), on(MERGE)]) {
+      if (w.held.item.pullRequest !== null) w.held.item.chain!.state = "running";
+      writeKept(w.base, 1, kept(ASKED));
+      expect([w.shown(ASKED), w.subject.shownWithoutFiles(w.held), w.subject.owed(1, ASKED)]).toEqual([null, null, ASKED]);
+      await w.subject.tell(w.held);
+      expect(w.state.tries).toEqual([]);
+    }
   });
 
   it("is nothing where the record owes nothing, and the step alone is what the window is sent, since it lists no question of a stage", () => {
@@ -224,7 +228,9 @@ describe("a person's word on a merged work item's record", () => {
   it("at a settle is written into the record of the work item whose directory it names, where that holds the question unended, and a refusal is logged", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const w = on(MERGE);
-    withDirectory({ worktree: w.worktree, branch: "work" }, "1-work");
+    const directory = join(w.worktree, "agentory/threads/1-work");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "routing.md"), routingText("1-work", "work", "2026-12-28"));
     const end = { is: "ask", id: 1, answer: "The file." } as const;
     const ended = (repository = 1, directory = "agentory/threads/1-work"): Promise<void> => w.subject.ended(repository, directory, end);
     w.state.texts.set(1, withUnruledSteps(ASKED, MERGED));

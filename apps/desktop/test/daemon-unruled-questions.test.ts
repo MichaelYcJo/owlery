@@ -149,7 +149,7 @@ describe("a question nothing ruled on, of a work item whose record nothing can b
     expect(await s.lists(c)).toEqual(OWED);
   });
 
-  it("is shown on the line of a work item whose worktree a person removed, whose step cannot be marked taken, also after a start, and is told in the record once the worktree of a merged one stands again (S26, S29)", async () => {
+  it("is shown on the line of a work item whose worktree a person removed, whose step cannot be marked taken, also after a start; once the worktree of a merged one stands again the mark is taken before any pass wrote the step, and the record then holds each block once (S26, S29)", async () => {
     const s = await left("merged");
     rmSync(s.worktree, { recursive: true });
     const first = await s.start();
@@ -161,9 +161,14 @@ describe("a question nothing ruled on, of a work item whose record nothing can b
     expect(git(s.repo, "rev-parse", s.branch).trim()).toBe(s.at);
     git(s.repo, "worktree", "prune");
     git(s.repo, "worktree", "add", "--quiet", s.worktree, s.branch);
-    expect(await answerTo(second.c, { type: "readLists" })).toMatchObject({ type: "done" });
-    await until(() => (head(s.worktree) === s.at ? undefined : true), "the record's commit once the worktree is back");
-    expect(s.written()).toEqual(OWED.steps);
+    // The passes of this daemon stand a minute apart, so the mark comes before the one the read of the lists takes.
+    expect(await answerTo(second.c, { type: "markStepTaken", workItemId: s.id, stepId: 4 })).toMatchObject({ type: "done" });
+    const marked = [[4, STEP, "taken"], [5, PORT_STEP, "left"]];
+    expect(s.written()).toEqual(marked);
+    expect(await s.lists(second.c)).toEqual({ ...OWED, steps: marked, line: "1 step for you" });
+    await until(() => (head(s.worktree) === s.at ? undefined : true), "the mark's commit");
+    expect(await s.lists(second.c)).toEqual({ ...OWED, steps: marked, line: "1 step for you" });
+    expect([s.written(), git(s.worktree, "rev-list", "--count", `${s.at}..`).trim(), git(s.worktree, "status", "--porcelain")]).toEqual([marked, "1", ""]);
   });
 });
 

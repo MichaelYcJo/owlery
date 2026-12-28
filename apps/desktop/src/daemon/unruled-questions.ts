@@ -95,6 +95,9 @@ export interface UnruledQuestionsUses {
 
 const isMerged = ({ item }: Held): boolean => item.pullRequest?.state === "merged";
 
+/** Whether the work item merged and no chain of it runs, which may still have a question ruled on: its worktree's record is then what holds the steps. */
+const tellable = (held: Held): boolean => isMerged(held) && held.item.chain?.state !== "running";
+
 export class UnruledQuestionsSubject {
   // The text of each work item's record as last read, by its id, while it holds a question that owes a step or the daemon keeps a commit of the work item: what is shown once the folder and the branch are gone and nothing gives the record any more.
   private readonly texts = new Map<number, string>();
@@ -112,7 +115,7 @@ export class UnruledQuestionsSubject {
     private readonly uses: UnruledQuestionsUses,
   ) {}
 
-  /** What the record read, `record`, whose text `text` gives, holds with what it owes the person, or null where it owes nothing: where the work item neither merged nor is archived and its worktree stands, since the chain's next start has each question ruled on, and where the record cannot be read. */
+  /** What the record read, `record`, whose text `text` gives, holds with what it owes the person, or null where it owes nothing: where the work item is not archived, its worktree stands and either it did not merge or its chain runs, since the chain has each question ruled on, and where the record cannot be read. */
   shown(held: Held, record: RecordTaken, text: () => string | null): DecisionRecord | null {
     const { id } = held.item;
     const kept = this.uses.cutFiles.keptOf(held.item);
@@ -130,7 +133,7 @@ export class UnruledQuestionsSubject {
     const { item } = held;
     const stands = existsSync(item.worktree);
     this.owing.delete(item.id);
-    if (!isMerged(held) && item.archivedAt === null && stands) return null;
+    if (!tellable(held) && item.archivedAt === null && stands) return null;
     const text = this.texts.get(item.id) ?? "";
     let owed: string;
     try {
@@ -147,10 +150,10 @@ export class UnruledQuestionsSubject {
     return readDecisionRecord(owed);
   }
 
-  /** The record's text with what it owes a merged work item's person, which a word of theirs is then written into, under the ids `shown` gave the blocks, and as it stands for any other work item. */
+  /** The record's text with what it owes a merged work item's person, which a word of theirs is then written into, under the ids `shown` gave the blocks, and as it stands for any other work item and while the chain runs. */
   owed(workItemId: number, text: string): string {
     const held = this.uses.store.workItem(workItemId);
-    if (held === undefined || !isMerged(held)) return text;
+    if (held === undefined || !tellable(held)) return text;
     return withUnruledSteps(this.uses.cutFiles.withKept(held.item, text, true), { merged: true, marks: true });
   }
 
@@ -166,7 +169,7 @@ export class UnruledQuestionsSubject {
    */
   async tell({ item: { id } }: Held): Promise<void> {
     const held = this.uses.store.workItem(id);
-    if (held === undefined || !isMerged(held) || held.item.archivedAt !== null || this.running.has(id) || this.uses.isClosed()) return;
+    if (held === undefined || !tellable(held) || held.item.archivedAt !== null || this.running.has(id) || this.uses.isClosed()) return;
     const at = { text: "", head: this.uses.branches.get(id)?.head ?? null };
     if (!existsSync(held.item.worktree) || !tryDue(this.tries.get(id), { now: Date.now(), released: false, ...at })) return;
     this.running.add(id);

@@ -22,7 +22,7 @@ export const KEPT_OUTSIDE_OPENS = `${KEPT_OPENS}a finding outside this work: `;
 /** What the `does:` opens with of the step Owlery leaves over a question a stage asked that nothing ruled on before the work merged (`daemon/unruled-questions.ts`), which goes on with the question. */
 export const UNRULED_OPENS = "Answer a question nothing ruled on: ";
 
-/** Whether a step is that one, by `owlery`, left or taken. It holds no finding, and a merge made by hand is what brings it, so no merge waits for it. */
+/** Whether a step is that one, by `owlery`, left or taken. It holds no finding. */
 export function asksUnruled(step: Pick<LeftStep, "does" | "by">): boolean {
   return step.by === "owlery" && step.does.startsWith(UNRULED_OPENS);
 }
