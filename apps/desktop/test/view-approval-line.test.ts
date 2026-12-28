@@ -71,8 +71,6 @@ describe("the approval line", () => {
     ]);
     expect(read(EMPTY)).toEqual(UNSAID);
     expect(under(EMPTY)).toEqual([]);
-    // A count of commits the daemon has not read leaves the crafter's place not started.
-    expect(read({ ...EMPTY, newCommits: null })).toEqual(UNSAID);
   });
 
   it("makes a button of each place that has started, the inspector's that says a gate's run among them, and of no place not started or skipped (#425)", () => {
@@ -341,8 +339,6 @@ describe("the approval line", () => {
       expect(places?.map(placeStarted), String(route)).toEqual(line.map(() => false));
     }
     expect(read(rowsDirect(EMPTY, SESSION_ROWS))).toEqual([SKIPPED[0], YOUR_SESSION, SKIPPED[2], SKIPPED[3]]);
-    // A count of commits the daemon has not read says nothing of the place either.
-    expect(read(roled({ ...EMPTY, newCommits: null }, "whole", SESSION_ROWS))?.[1]).toEqual(YOUR_SESSION);
     const session = roled(EMPTY, "whole", SESSION_ROWS);
     expect(read({ ...session, newCommits: 1 })?.[1]).toEqual(CRAFTED);
     expect(read({ ...session, questions: [{ ...ASKS, by: "crafter" }] })?.[1]).toEqual(["crafter", "waiting", "Needs you", "Crafter: Needs you, 12 min"]);
@@ -351,24 +347,87 @@ describe("the approval line", () => {
     expect(read({ ...session, paneStage: { kind: "fix-pass", round: 1, since: NOW - 4 * MINUTE } })?.[1]).toEqual(["crafter", "working", "Fix pass", "Crafter: Fix pass on round 1, 4 min"]);
   });
 
-  it("reads the crafter's place by the count of the build's commits, which leaves out the commits of the records alone: not started, or the session's, on a branch of records alone, and that count beside the records' commits; and by the count of every commit where the daemon sent no count of the build's commits or a null one (#570 S1, S2, S3, S6)", () => {
-    // A hand-over before its frame: the hand-over's commit and the route judgment's, each of the records alone.
-    const handed = roled({ ...EMPTY, newCommits: 2, buildCommits: 0 }, "whole", HANDED_ROWS);
-    expect(read(handed)).toEqual(NONE_STARTED);
-    expect(approvalPlaces(handed)?.map(placeStarted)).toEqual([false, false, false, false]);
-    // A pane's work item before its build: its routing's commit alone, or that and other commits of the records.
-    for (const newCommits of [1, 3]) expect(read(roled({ ...EMPTY, newCommits, buildCommits: 0 }, "whole", SESSION_ROWS))?.[1], String(newCommits)).toEqual(YOUR_SESSION);
-    // A build beside the records: the note counts the build's commits alone, and a commit of the records after the build changes neither the note nor the mark.
-    const THREE = ["crafter", "finished", "3 commits", "Crafter: 3 commits"];
-    expect(read({ ...handed, newCommits: 4, buildCommits: 1 })?.[1]).toEqual(CRAFTED);
-    expect(read({ ...handed, newCommits: 5, buildCommits: 3 })?.[1]).toEqual(THREE);
-    expect(read({ ...handed, newCommits: 6, buildCommits: 3 })?.[1]).toEqual(THREE);
-    expect(approvalPlaces({ ...handed, newCommits: 4, buildCommits: 1 })?.map(placeStarted)).toEqual([false, true, false, false]);
-    // A daemon of an earlier build, a branch the daemon has not read since it started, and a head whose commits' paths git could not give: the count of every commit says the place, as before #570.
-    const { buildCommits: _absent, ...earlier } = handed;
-    for (const unread of [earlier as WorkItem, { ...handed, buildCommits: null }]) {
-      expect(read(unread)?.[1]).toEqual(["crafter", "finished", "2 commits", "Crafter: 2 commits"]);
-      expect(read({ ...unread, newCommits: 0 })?.[1]).toEqual(NONE_STARTED[1]);
+  /** What a daemon of this build sends of a head it read, with no build and no commit of the branch's own, on a base the head stands apart from. */
+  const READ: WorkItem = { ...EMPTY, newCommits: 4, buildCommits: 0, buildTaken: false, built: false, buildOwed: false, aheadOfBase: 2, behindBase: 0 };
+  /** The crafter's place as a person reads it, on the whole Owl Chain and with the rows a hand-over writes. */
+  const crafterOf = (fields: Partial<WorkItem>, rows: WorkItem["roles"] = HANDED_ROWS): string[] | undefined => read(roled({ ...READ, ...fields }, "whole", rows))?.[1]?.slice(1);
+  const commitsRead = (count: number): string[] => ["finished", `${String(count)} commit${count === 1 ? "" : "s"}`, `Crafter: ${String(count)} commit${count === 1 ? "" : "s"}`];
+  const BUILT = ["finished", "Built", "Crafter: Built"];
+  const UNBUILT = NONE_STARTED[1]!.slice(1);
+  const NOT_READ = ["no-agent", "Not read", "Crafter: Not read"];
+  const MERGED_PULL_REQUEST: NonNullable<WorkItem["pullRequest"]> = { number: 7, url: "https://github.com/owner/project/pull/7", state: "merged", head: TARGET, pushed: TARGET, checks: "passed", list: [], listCount: 0, readAt: 1, failure: null };
+  /** Each thing that is known of work that was reviewed or merged, alone. */
+  const KNOWN: [string, Partial<WorkItem>][] = [
+    ["a round", { recorded: { ...NOTHING, rounds: 1 } }],
+    ["a gate's run", { recorded: { ...NOTHING, gate: GATE } }],
+    ["a verdict", { recorded: { ...NOTHING, verdict: { is: "withheld", commit: TARGET, says: null } } }],
+    ["a merged pull request", { pullRequest: MERGED_PULL_REQUEST }],
+  ];
+
+  it("starts the crafter's place where the head holds a build by the chain's reading, with the count of the branch's own commits, or Built where a merge alone holds it; and leaves it not started, or the session's, on records and a merge of the base, whatever every commit counts, and on code that was taken back (S1, S2, S3, S8 of #590)", () => {
+    expect(crafterOf({ newCommits: 40 })).toEqual(UNBUILT);
+    expect(crafterOf({}, SESSION_ROWS)).toEqual(YOUR_SESSION.slice(1));
+    expect(approvalPlaces(roled(READ, "whole", HANDED_ROWS))?.map(placeStarted)).toEqual([false, false, false, false]);
+    for (const count of [1, 2]) expect(crafterOf({ built: true, buildCommits: count, newCommits: 40 })).toEqual(commitsRead(count));
+    expect(crafterOf({ built: true }, SESSION_ROWS)).toEqual(BUILT);
+    // The commit and its revert stand on the branch, and the tree holds neither.
+    expect(crafterOf({ buildCommits: 2 })).toEqual(UNBUILT);
+    // The count could not be read, and the build could: no count decides, on a head apart from its base with nothing known.
+    expect(crafterOf({ built: true, buildCommits: null })).toEqual(BUILT);
+    expect(crafterOf({ buildCommits: null })).toEqual(UNBUILT);
+  });
+
+  it("keeps the crafter's place started once the base took the work, where the chain reads no build any more: by the count where the base holds the head or took commits that count, and, where a round, a gate's run, a verdict or a merged pull request is known, by the count after a squash that the branch merged back, and as Built where the base holds the head and no count tells; a branch only brought up to its base and a review of records alone start none (S4 to S7 of #590)", () => {
+    expect(crafterOf({ aheadOfBase: 0, buildCommits: 2 })).toEqual(commitsRead(2));
+    expect(crafterOf({ buildTaken: true, buildCommits: 2 })).toEqual(commitsRead(2));
+    expect(crafterOf({ buildTaken: true, buildCommits: 2 }, SESSION_ROWS)).toEqual(commitsRead(2));
+    expect(crafterOf({ aheadOfBase: 0, behindBase: 3 })).toEqual(UNBUILT);
+    for (const [what, known] of KNOWN) {
+      expect(crafterOf({ ...known, buildCommits: 2 }), what).toEqual(commitsRead(2));
+      expect(crafterOf({ ...known, aheadOfBase: 0 }), what).toEqual(BUILT);
+      expect(crafterOf(known), what).toEqual(UNBUILT);
+    }
+    expect(crafterOf({ pullRequest: { ...MERGED_PULL_REQUEST, state: "open" }, buildCommits: 2 })).toEqual(UNBUILT);
+  });
+
+  it("gives the crafter's place the mark of a place asleep and the words not finished, as a button, while the plan a named crafter builds to has a phase left, and the finished mark once none is left or the pull request merged; a session's plan and a branch with no build change nothing there (S10 of #590)", () => {
+    const left: Partial<WorkItem> = { built: true, buildCommits: 2, buildOwed: true };
+    expect(crafterOf(left)).toEqual(["no-agent", "2 commits", "Crafter: 2 commits, not finished"]);
+    expect(crafterOf({ ...left, buildCommits: 0 })).toEqual(["no-agent", "Not finished", "Crafter: Built, not finished"]);
+    expect(approvalPlaces(roled({ ...READ, ...left }, "whole", HANDED_ROWS))?.map(placeStarted)).toEqual([false, true, false, false]);
+    expect(crafterOf({ ...left, buildOwed: false })).toEqual(commitsRead(2));
+    expect(crafterOf({ ...left, pullRequest: MERGED_PULL_REQUEST })).toEqual(commitsRead(2));
+    expect(crafterOf(left, SESSION_ROWS)).toEqual(commitsRead(2));
+    expect(crafterOf({ buildOwed: true })).toEqual(UNBUILT);
+    // A stage of the crafter's that runs says the place over it.
+    expect(crafterOf({ ...left, chain: { state: "running", says: "", stages: [stage({ kind: "build", round: 2 })], since: NOW - 4 * MINUTE } })).toEqual(["working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
+  });
+
+  it("says Not read at the crafter's place, over Your session too and as no button, where git could not say whether a build stands or could not count the commits where the count decides; and for a branch the daemon has not read, Built where a round, a gate's run, a verdict or a merged pull request is known and Not read otherwise (S11, S12, S13 of #590)", () => {
+    const unread: Partial<WorkItem> = { built: null, buildCommits: null };
+    for (const rows of [HANDED_ROWS, SESSION_ROWS]) expect(crafterOf(unread, rows)).toEqual(NOT_READ);
+    expect(approvalPlaces(roled({ ...READ, ...unread }, "whole", HANDED_ROWS))?.map(placeStarted)).toEqual([false, false, false, false]);
+    // The count alone was read, on a head apart from its base with nothing known: it does not say that the code still stands.
+    expect(crafterOf({ built: null, buildCommits: 2 })).toEqual(NOT_READ);
+    expect(crafterOf({ aheadOfBase: 0, buildCommits: null })).toEqual(NOT_READ);
+    expect(crafterOf({ recorded: { ...NOTHING, rounds: 1 }, buildCommits: null })).toEqual(NOT_READ);
+    // An archived work item once the daemon started again, and any before the first read: the lists carry no reading of the branch.
+    const { built: _built, buildCommits: _buildCommits, buildOwed: _buildOwed, ...absent } = roled({ ...READ, newCommits: null, aheadOfBase: null, behindBase: null }, "whole", null);
+    for (const none of [absent as WorkItem, { ...absent, archivedAt: NOW } as WorkItem]) {
+      expect(read(none)?.[1]?.slice(1)).toEqual(NOT_READ);
+      for (const [what, known] of KNOWN) expect(read({ ...none, ...known })?.[1]?.slice(1), what).toEqual(BUILT);
+    }
+  });
+
+  it("reads the count a daemon from before `built` sends, or the count of every commit where it sends none or a null one, since such a daemon says nothing of a build (S16 of #590)", () => {
+    const { built: _built, buildOwed: _buildOwed, ...earlier } = roled(READ, "whole", HANDED_ROWS);
+    const { buildCommits: _buildCommits, ...earliest } = earlier;
+    expect(read(earlier as WorkItem)?.[1]?.slice(1)).toEqual(UNBUILT);
+    expect(read({ ...earlier, buildCommits: 3 } as WorkItem)?.[1]?.slice(1)).toEqual(commitsRead(3));
+    for (const none of [earliest as WorkItem, { ...earlier, buildCommits: null } as WorkItem]) {
+      expect(read(none)?.[1]?.slice(1)).toEqual(commitsRead(4));
+      expect(read({ ...none, newCommits: 0 })?.[1]?.slice(1)).toEqual(UNBUILT);
+      expect(read({ ...none, newCommits: null })?.[1]?.slice(1)).toEqual(NOT_READ);
     }
   });
 

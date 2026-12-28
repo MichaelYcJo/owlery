@@ -6,11 +6,12 @@
 // changes them (`withoutRows`), so the person never sends an issue they did
 // not read. The daemon words the chain's sentence and what the wait says of
 // each issue, so the window shows them as they are, but for the issues in the
-// sentence, which it leaves to the list under it. Like every module of this
-// folder, it draws nothing.
+// sentence, which it leaves to the list under it, and the work item's line,
+// whose words name the issues alone (`buildWaitsSays`). Like every module of
+// this folder, it draws nothing.
 import { type Chain, type WaitedIssue, WAITS_FOR_WORK } from "../../shared/protocol-chain";
 import type { WorkItem } from "../../shared/protocol-work-item";
-import { chainOf } from "../../shared/work-item-reads";
+import { chainOf, endingMerge } from "../../shared/work-item-reads";
 
 /** The words of the place's buttons and of the dialog's main button. */
 export const START_WITHOUT = "Start without…";
@@ -33,6 +34,19 @@ export interface WaitPlace {
   issues: readonly WaitedIssue[];
 }
 
+/** Issues as a sentence names them, as in "#7, #8 and #9". */
+function issuesNamed(issues: readonly number[]): string {
+  const named = issues.map((issue) => `#${String(issue)}`);
+  return named.length < 2 ? named.join("") : `${named.slice(0, -1).join(", ")} and ${named.at(-1) ?? ""}`;
+}
+
+/** What the line of a work item says while its chain rests on the work its build is built after: "Build waits for" and the issues, those whose wait is the person's (`WaitedIssue.person`) first and each part in the list's order, or the chain's sentence where it holds no list, as one an earlier build stored holds none until the daemon writes it. */
+export function buildWaitsSays({ says, waitsFor = [] }: Pick<Chain, "says" | "waitsFor">): string {
+  if (waitsFor.length === 0) return says;
+  const persons = (person: boolean): number[] => waitsFor.filter((each) => (each.person === true) === person).map(({ issue }) => issue);
+  return `Build waits for ${issuesNamed([...persons(true), ...persons(false)])}`;
+}
+
 /** The chain's sentence over the list of its issues: without what it says of each after `WAITS_FOR_WORK`, which the list's rows say. What the sentence says before those words, as of a ring of plans, stays, and a sentence that does not hold them stays whole. */
 function overList(says: string): string {
   const at = says.indexOf(`${WAITS_FOR_WORK}: `);
@@ -44,13 +58,15 @@ function overList(says: string): string {
  * request's hold (`Chain.waits` `request`) or on the work its build is built
  * after (`prerequisites`), with that wait's list (`Chain.waitsFor`), which the
  * sentence then does not repeat (`overList`). Null for
- * every other chain, for a work item with none, and for a wait for other work
+ * every other chain, for a work item with none, for one whose pull request
+ * merged, which leaves nothing to wait for and nothing to stop
+ * (`work-item-reads.ts#endingMerge`), and for a wait for other work
  * with no list, as a daemon of an earlier build sends it: the view then shows
  * the chain's sentence under the inspection's words (`facts.ts#chainSays`).
  */
 export function waitPlace(workItem: WorkItem): WaitPlace | null {
   const chain = chainOf(workItem);
-  if (chain?.state !== "rested") return null;
+  if (chain?.state !== "rested" || endingMerge(workItem) !== null) return null;
   if (chain.waits === "request") return { says: chain.says, issues: [] };
   return chain.waits === "prerequisites" && chain.waitsFor !== undefined ? { says: overList(chain.says), issues: chain.waitsFor } : null;
 }
@@ -113,8 +129,7 @@ export function withoutState(workItem: WorkItem | undefined, before: WithoutStat
 export function withoutSays({ passed, over }: WithoutState): string {
   if (over) return WAIT_OVER_SAYS;
   if (passed.length === 0) return "";
-  const named = passed.map((issue) => `#${String(issue)}`);
-  return `The build no longer waits for ${named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`}.`;
+  return `The build no longer waits for ${issuesNamed(passed)}.`;
 }
 
 /** The issues a press of "Start" sends: those of the checked rows, in their order. */

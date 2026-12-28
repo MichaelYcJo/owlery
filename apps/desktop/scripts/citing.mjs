@@ -22,5 +22,5 @@ export const CITING = [
   "README.ko.md",
 ];
 
-/** The places of `CITING` the case reads: every one but the documents a change of which alone runs no suite, so each is a folder or a file of code. */
+/** The places of `CITING` the case reads: every one but the documents, so each is a folder or a file of code. */
 export const CASE_READS = CITING.filter((place) => place !== "docs" && !place.endsWith(".md"));

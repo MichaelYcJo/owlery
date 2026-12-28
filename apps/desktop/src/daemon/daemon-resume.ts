@@ -19,13 +19,14 @@ import type { RoleAdapter } from "./adapters/adapter";
 import { type ConversationAct, type Place, checkAfterListing, checkListing, checkNoLivePane, goneBranchSays, listingFailedSays, listingFolders, livePane, notKeptSays, recordKept, resumeAsked, resumeOffer, startsAgain } from "./conversation-start";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { PanesSubject, Session } from "./daemon-panes";
+import type { PaneAgents } from "./pane-agents";
 import type { PaneRecords } from "./pane-records";
 import type { SetAside } from "./state-file";
 import type { RepositoryStore } from "./repositories";
 import { branchExists } from "./worktree-git";
 
-/** The line a resumed pane prints first where its agent was working at the record's last event: the turn under way then was cut, and the agent does not take it up again by itself. */
-export const CUT_TURN_LINE = "\r\n[the turn under way when the pane's process ended was cut]\r\n";
+/** The line a resumed pane prints first where its record says that work was under way when its process ended: the session's own turn, or an agent the session started. It was cut, and does not go on by itself. */
+export const CUT_WORK_LINE = "\r\n[the work under way when the pane's process ended was cut]\r\n";
 
 /** Where a pane that started on a kept conversation came from, as the daemon's log line at its first hook event names it: a resume of a pane a record brought back, a resume of a pane whose process ended under this daemon, or a bring-in from the list of a repository's conversations (`daemon-conversations.ts`). */
 export type ResumedFrom = "resumed from its pane record" | "resumed from its ended pane" | "brought in from the list";
@@ -47,6 +48,8 @@ export interface ResumeUses {
   accounts: AccountStore;
   /** The panes, by their ids. */
   sessions: ReadonlyMap<number, Session>;
+  /** Which panes work, an agent that a pane's session started among what works there. */
+  paneAgents: Pick<PaneAgents, "paneWorks">;
   /** The work items an archive is under way for, by their ids. */
   archiving: ReadonlySet<number>;
   /** The work items a delete is under way for, by their ids. */
@@ -112,7 +115,9 @@ export class ResumeSubject {
    * has none: for a pane of a work item, of a kind that resumes and whose
    * agent named its conversation, and no sign-in pane. The time `endedAt` is
    * given at its process's end, and the place of the ended pane is read
-   * then; a pane whose process runs is recorded as not ended. The panes
+   * then; a pane whose process runs is recorded as not ended. The record says
+   * that work was under way where the pane works, and once its process ended
+   * where it worked then (`Session.cutBeside`). The panes
    * subject calls it at each hook event, each change of a tab, an account or
    * a state, and each end of a process the daemon did not close.
    */
@@ -120,7 +125,7 @@ export class ResumeSubject {
     const kept = recordKept(session, this.options.paneKinds);
     if (kept === null) return;
     const { info } = session;
-    const fields = { workItemId: kept.workItemId, kind: info.kind, conversation: kept.conversation, accountId: info.accountId ?? null, name: info.name ?? null, colour: info.colour ?? null, working: info.state === "working" };
+    const fields = { workItemId: kept.workItemId, kind: info.kind, conversation: kept.conversation, accountId: info.accountId ?? null, name: info.name ?? null, colour: info.colour ?? null, working: info.alive ? this.uses.paneAgents.paneWorks(info) : info.state === "working" || session.cutBeside };
     const ended = info.alive ? null : (endedAt ?? undefined);
     if (session.record === undefined || this.uses.records.record(session.record) === undefined) session.record = this.uses.records.add({ ...fields, endedAt: ended ?? null }).id;
     else this.uses.records.set(session.record, ended === undefined ? fields : { ...fields, endedAt: ended });
@@ -208,7 +213,7 @@ export class ResumeSubject {
    * starts the agent on the conversation in the same pane, in the work item's
    * worktree, under the pane's account where the daemon keeps it and
    * otherwise the work item's, at the size a client last gave the pane, the
-   * cut turn's line first where the agent was working at the pane's end.
+   * cut work's line first where work was under way at the pane's end.
    */
   async resume(socket: WebSocket, message: Extract<ClientMessage, { type: "resume" }>): Promise<void> {
     const { id } = message as { id: unknown };
@@ -250,7 +255,7 @@ export class ResumeSubject {
       const record = session.record === undefined ? undefined : this.uses.records.record(session.record);
       const from: ResumedFrom = session.restored ? "resumed from its pane record" : "resumed from its ended pane";
       session.cwd = work.item.worktree;
-      this.uses.panes.relaunch(session, account, record?.working === true ? CUT_TURN_LINE : null);
+      this.uses.panes.relaunch(session, account, record?.working === true ? CUT_WORK_LINE : null);
       session.restored = false;
       session.resumed = { from, at: this.now() };
       this.places.delete(info.id);

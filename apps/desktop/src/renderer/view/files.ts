@@ -45,11 +45,12 @@ export function marksSays(from: string | null | undefined, workItem: Pick<WorkIt
   return `Marked against ${commit}, the commit the branch last shares with \`${workItem.baseBranch}\`.`;
 }
 
-/** The letter of an entry's mark after its name and the word a screen reader says for it, or null for an entry that carries no letter: a folder that holds a change is marked by its ink, and an entry no change touches carries none. */
-export function changeMark(change: FolderEntry["change"]): { letter: string; word: string } | null {
+/** The mark of an entry after its name and the words a screen reader says for it, or null for an entry that carries none: a folder that holds a change is marked by its ink, and an entry no change touches has no mark, but for a submodule Owlery could not look at whole, which has `?`. */
+export function changeMark({ change, unread }: Pick<FolderEntry, "change" | "unread">): { letter: string; word: string } | null {
   if (change === "added") return { letter: "A", word: "added" };
   if (change === "modified") return { letter: "M", word: "changed" };
   if (change === "deleted") return { letter: "D", word: "deleted" };
+  if (change === null && unread === true) return { letter: "?", word: "not looked inside" };
   return null;
 }
 
@@ -155,12 +156,13 @@ export function treePress(row: Extract<TreeRow, { kind: "entry" }>): TreeAct | n
   return opensAsFile(row.entry) ? { do: "file", path: row.path } : null;
 }
 
-/** What the file's place says where it draws no text: a binary file, a file past the daemon's bound, a link with the path it names, or no file at the path now. Null where the read holds the text. */
+/** What the file's place says where it draws no text: a binary file, a file past the daemon's bound, a link with the path it names, a folder, or no file at the path now. Null where the read holds the text. */
 export function fileNotDrawnSays(path: string, read: WorktreeFileRead): string | null {
   if (read.text !== null) return null;
   if (read.link !== null) return `\`${path}\` is a link to \`${read.link}\`, so the tab draws no lines of it.`;
   if (read.binary) return `\`${path}\` is binary, so the tab draws no lines of it.`;
   if (read.tooLarge) return `\`${path}\` is too large to draw here. Open it in your editor.`;
+  if (read.folder === true) return `\`${path}\` is a folder, as a submodule is, so the tab draws no lines of it.`;
   return `The worktree holds no file at \`${path}\` now: the work item deleted it, or it went after the folder was read.`;
 }
 

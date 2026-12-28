@@ -6,14 +6,13 @@
 // and where a key or a press takes them is ./view/files; the tab around it
 // is ./files-view.
 import type { ServerMessage } from "../shared/protocol";
-import { handHeldNow, request, send } from "./shared";
+import { asksAgain, type HoldAtAsk, holdAtAsk, request, send } from "./shared";
 import { changeMark, type FolderShown, type TreeAct, type TreeKey, treeKey, treePress, type TreeRow, treeRows } from "./view/files";
 
-/** A folder the tree holds, with the request of its read that waits, or null, what held the work item as its last read was asked, and whether that has changed since. */
+/** A folder the tree holds, with the request of its read that waits, or null, and what held the work item as its last read was asked. */
 interface FolderHeld extends FolderShown {
   request: number | null;
-  handHeld: string | null | undefined;
-  moved: boolean;
+  hold: HoldAtAsk;
 }
 
 /** The tree of one work item: its folders by path, "" for the worktree's top, the commit the top's answer marks against, undefined until the top answers, the path of the row that holds the keyboard's one stop, and a count that moves with each change the rows show. */
@@ -36,15 +35,14 @@ function askFolder(path: string): void {
   if (held === undefined) return;
   if (held.request !== null) letGoAsks.add(held.request);
   held.request = request();
-  held.handHeld = handHeldNow(tree.workItemId);
-  held.moved = false;
+  held.hold = holdAtAsk(tree.workItemId);
   send({ type: "readFolder", requestId: held.request, workItemId: tree.workItemId, path });
 }
 
 /** Starts the tree of a work item: it holds the top alone, and asks for it. */
 export function askTree(workItemId: number): void {
   dropTree();
-  tree = { workItemId, folders: new Map([["", { open: true, entries: null, refusal: null, request: null, handHeld: null, moved: false }]]), from: undefined, keyboard: null, version: 0 };
+  tree = { workItemId, folders: new Map([["", { open: true, entries: null, refusal: null, request: null, hold: holdAtAsk(workItemId) }]]), from: undefined, keyboard: null, version: 0 };
   askFolder("");
 }
 
@@ -53,14 +51,10 @@ export function readTreeAgain(): void {
   for (const path of tree?.folders.keys() ?? []) askFolder(path);
 }
 
-/** Reads again each folder whose last read was refused, where what holds the work item has changed since that read was asked, as where the worktree's folder came back. A change seen while the read is on its way is noted, so a refusal that arrives once the reason is back where it was is asked for again too. An ask clears the note, so at most one ask follows each refusal here, and a folder that stays refused is asked for again here only at a later change. A folder that was read is left as it stands. */
+/** Reads again each folder whose last read was refused, where what holds the work item has changed since (./shared, `asksAgain`). */
 export function readRefusedFoldersAgain(): void {
   if (tree === undefined) return;
-  const now = handHeldNow(tree.workItemId);
-  for (const [path, held] of tree.folders) {
-    if (held.handHeld !== now) held.moved = true;
-    if (held.refusal !== null && held.request === null && held.moved) askFolder(path);
-  }
+  for (const [path, held] of tree.folders) if (asksAgain(tree.workItemId, held.hold, held.refusal !== null && held.request === null)) askFolder(path);
 }
 
 /** Lets the tree's folders and their waiting requests go. */
@@ -117,7 +111,7 @@ export function takeFolderRefusal(requestId: number, said: string): boolean {
 function setOpen(path: string, open: boolean): void {
   if (tree === undefined) return;
   if (open) {
-    tree.folders.set(path, { open: true, entries: null, refusal: null, request: null, handHeld: null, moved: false });
+    tree.folders.set(path, { open: true, entries: null, refusal: null, request: null, hold: holdAtAsk(tree.workItemId) });
     askFolder(path);
   } else {
     for (const [each, held] of tree.folders) {
@@ -132,7 +126,7 @@ function setOpen(path: string, open: boolean): void {
 /** The words a screen reader says for an entry's row: its name and its mark. */
 function rowLabel(row: Extract<TreeRow, { kind: "entry" }>): string {
   const { entry } = row;
-  const mark = changeMark(entry.change);
+  const mark = changeMark(entry);
   const says = [entry.name, ...(mark === null ? [] : [mark.word]), ...(entry.change === "holds" ? ["holds changes"] : []), ...(entry.ignored ? ["ignored"] : []), ...(entry.kind === "repository" ? ["a repository"] : []), ...(entry.kind === "link" ? ["a link"] : [])];
   return says.join(", ");
 }
@@ -160,7 +154,7 @@ function rowElement(row: Extract<TreeRow, { kind: "entry" }>, selected: boolean,
   name.className = "name";
   name.textContent = entry.name;
   button.append(twisty, name);
-  const mark = changeMark(entry.change);
+  const mark = changeMark(entry);
   if (mark !== null) {
     const letter = document.createElement("span");
     letter.className = `mark ${entry.change ?? ""}`;

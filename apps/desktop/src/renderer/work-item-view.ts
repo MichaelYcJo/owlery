@@ -37,7 +37,7 @@ import { showQuestions, showBatch, showInspection, showPullRequest, showChainLis
 import { initLinks } from "./links";
 import { initFindBar } from "./find-bar";
 import { placeTab, tabElement, initTabs } from "./tabs";
-import { initStrip, showStrip } from "./tab-strip";
+import { frontStands, initStrip, showStrip } from "./tab-strip";
 import { changes, dropChanges, openChanges, showChanges } from "./diff-view";
 import { dropFiles, files, openFile, showFiles } from "./files-view";
 import { unsavedIn } from "./file-edit";
@@ -222,6 +222,7 @@ export function showView(): void {
   const cap = paneCap(held.machine);
   sideBySideButton.title = sideBySideTitle(cap);
   const { front: target, shown } = placeInFront !== null ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
+  const stood = frontStands();
   keepKeyboard(tabs, () => tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null))));
   // The Files tab lets its file go while its drawing still stands in the page, so it reads the line in sight of an unsaved edit it keeps (E15).
   if (placeInFront !== "files") dropFiles();
@@ -238,7 +239,7 @@ export function showView(): void {
   // The places' tabs are drawn once the place in front is, since the Files tab's drawing can let its edit go, as where it takes back a kept text the file holds or draws another file after "Discard", and the tab "Files" then carries no unsaved mark at that drawing (U7 of #1205, #1581). The strip is fitted after them, to their widths.
   keepKeyboard(placeTabs, () => placeTabs.replaceChildren(...(backed ? [placeTab(workItem.id, "back", placeInFront === "back")] : []), placeTab(workItem.id, "changes", placeInFront === "changes"), placeTab(workItem.id, "files", placeInFront === "files", unsavedIn(workItem))));
   // The pane's tab that comes in front, or stands in front of a view entered, is scrolled into the panes' part of the strip (./tab-strip). A view entered holds no pane in front until this drawing sets one (`enterView`), so its pane in front is set anew here, also where the view stood on screen with that same pane in front.
-  showStrip(placeInFront ?? String(target), target !== front);
+  showStrip(placeInFront ?? String(target), target !== front, stood);
   stageShows(shown);
   showOffers();
   if (target !== front) {
@@ -292,10 +293,13 @@ export function leaveView(): number | undefined {
   return left;
 }
 
-/** Takes a pane this window started: once no press is held (./draws), where the lists still hold the pane, it is in front the next time its work item's view is drawn, which is then where that view is on screen. */
-export function takeStarted(session: SessionInfo): void {
-  // The `inbox` that lists the pane comes after the answer that carries it.
+/** Joins a pane this window started to the window's sessions. The `inbox` that lists the pane comes after the answer that carries it. */
+export function joinSession(session: SessionInfo): void {
   if (!held.sessions.some((known) => known.id === session.id)) held.sessions = [...held.sessions, session];
+}
+
+/** Takes a pane this window started, which `joinSession` joined to the sessions: once no press is held (./draws), where the lists still hold the pane, it is in front the next time its work item's view is drawn, which is then where that view is on screen. */
+export function takeStarted(session: SessionInfo): void {
   if (session.workItemId === null) return;
   const { id, workItemId } = session;
   frontDraws.draw(() => {

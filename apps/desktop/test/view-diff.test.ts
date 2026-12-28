@@ -6,7 +6,7 @@
 // and what the tab says and marks of the place of a comment on the pull
 // request's diff.
 import { describe, expect, it } from "vitest";
-import { changesKey, commentPlaceSays, fileHead, fileNotDrawnSays, filesSays, findingFileNotDrawnSays, findingFileSays, findingOpening, fixElsewhereSays, fixHeadSays, fixSays, placeLines, sourceChoices, sourceKey, sourceSays } from "../src/renderer/view/diff";
+import { changesKey, commentPlaceSays, fileHead, fileNotDrawnSays, filesSays, findingFileNotDrawnSays, findingFileSays, findingOpening, fixElsewhereSays, fixHeadSays, fixSays, insideSays, placeLines, sourceChoices, sourceKey, sourceSays } from "../src/renderer/view/diff";
 import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
 import type { DiffFileEntry, TurnInfo } from "../src/shared/protocol-diff";
 import { LOGIN, session } from "./view-fixtures";
@@ -56,6 +56,32 @@ describe("the Changes tab's source and bar", () => {
     expect(sourceSays({ source: { kind: "turn" }, sides: { from: "worktree", to: "worktree" }, turn: null }, LOGIN, NOW)).toBe("No turn of an agent was seen since the daemon started. A pane whose agent reports no hooks gives none.");
   });
 
+  it("says of a turn which submodules' inside is not in it, by their names up to three and by how many of more, and says it as before where there is none or no turn was seen (W6)", () => {
+    const turn: TurnInfo = { paneId: 2, pane: "Claude Code", startedAt: 0, endedAt: 5 * 60_000, endedBy: "stop", lateStart: false, beside: false };
+    const says = (leavesOut: string[] | undefined, seen: TurnInfo | null = turn) => sourceSays({ source: { kind: "turn" }, sides: { from: { tree: "a" }, to: { tree: "b" } }, turn: seen, ...(leavesOut === undefined ? {} : { leavesOut }) }, LOGIN, NOW);
+    const plain = says(undefined);
+    expect(says([])).toBe(plain);
+    expect(says(["sub"])).toBe(`${plain} What changed inside the submodule \`sub\` is not in it.`);
+    expect(says(["a", "b/c", "d"])).toBe(`${plain} What changed inside the submodules \`a\`, \`b/c\` and \`d\` is not in it.`);
+    expect(says(["a", "b", "c", "d"])).toBe(`${plain} What changed inside the worktree's 4 submodules is not in it.`);
+    expect(says(["sub"], null)).toBe(says(undefined, null));
+  });
+
+  it("says apart from the files and their lines how many submodules changed inside and how many were not looked inside (W3)", () => {
+    const at = (submodule: "changed" | "unread"): DiffFileEntry => ({ path: submodule, status: "modified", binary: false, added: null, removed: null, submodule });
+    expect(filesSays([{ path: "a.ts", status: "modified", binary: false, added: 3, removed: 1 }, at("changed"), at("unread")])).toBe("1 file, +3 −1, 1 submodule changed inside, 1 submodule not looked inside");
+    expect(filesSays([at("changed")])).toBe("1 submodule changed inside");
+    expect(filesSays([at("unread"), at("unread")])).toBe("No file changed, 2 submodules not looked inside");
+    expect([fileHead(at("changed")), fileHead(at("unread"))]).toEqual([{ path: "changed", status: "Modified", counts: "" }, { path: "unread", status: "Not looked inside", counts: "" }]);
+  });
+
+  it("says over the files changed inside a submodule that git commits them there, names each with its status, says how many more there are, and gives why something was not looked at (W1, W3)", () => {
+    const one = { path: "a.txt", status: "modified" } as const;
+    expect(insideSays({ files: [one], count: 1, unread: [] })).toEqual({ lead: "Changed inside the submodule. Git stages a submodule's commit alone, so this file is committed inside it.", files: [{ path: "a.txt", status: "Modified" }], more: null, unread: [] });
+    expect(insideSays({ files: [one, { path: "new.txt", status: "added" }], count: 7, unread: ["Why."] })).toEqual({ lead: "Changed inside the submodule. Git stages a submodule's commit alone, so these files are committed inside it.", files: [{ path: "a.txt", status: "Modified" }, { path: "new.txt", status: "Added" }], more: "and 5 more", unread: ["Why."] });
+    expect(insideSays({ files: [], count: 0, unread: ["Why."] })).toEqual({ lead: null, files: [], more: null, unread: ["Why."] });
+  });
+
   it("counts a source's files and sums their lines, a binary file's none, and says where it changed none", () => {
     const files: DiffFileEntry[] = [
       { path: "a.ts", status: "modified", binary: false, added: 3, removed: 1 },
@@ -84,6 +110,9 @@ describe("the Changes tab's source and bar", () => {
     expect(changesKey(item, [session(1, { state: "finished", stateSince: 2 })])).not.toBe(before);
     // A pane whose turn ended and whose next turn started between two lists stands in the same state, since a later time.
     expect(changesKey(item, [session(1, { state: "working", stateSince: 3 })])).not.toBe(before);
+    // An agent that outlives the turn goes on changing the worktree, and its end moves neither the state nor its time (S11 of #2076).
+    const finished = { state: "finished", stateSince: 2 } as const;
+    expect(changesKey(item, [session(1, { ...finished, agentWorks: true })])).not.toBe(changesKey(item, [session(1, finished)]));
     expect(changesKey({ ...item, commits: [{ hash: SHARED, subject: "s", at: 0, added: null, removed: null }] }, [session(1, { state: "working", stateSince: 1 })])).not.toBe(before);
     expect(changesKey({ ...item, changes: { files: 1, added: 1, removed: 0, list: [] } }, [session(1, { state: "working", stateSince: 1 })])).not.toBe(before);
   });

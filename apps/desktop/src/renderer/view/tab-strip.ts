@@ -52,7 +52,7 @@ export function sidewaysScroll(turn: { deltaX: number; deltaY: number; deltaMode
   return turn.deltaY * (turn.deltaMode === 1 ? LINE : turn.deltaMode === 2 ? page : 1);
 }
 
-/** The items of "More tabs"' menu: of `tabs`, the panes' tabs in the strip's order, each one at a place `out` names, in that order, by its label with its colour's word after it where it has a colour (./stage, `tabSays`). An item's press puts its pane in front. */
-export function moreTabsMenu(tabs: readonly { id: number; label: string; colour: TabColour | null }[], out: readonly number[]): MenuItem[] {
-  return tabs.flatMap((tab, place) => (out.includes(place) ? [{ label: tabSays(tab.label, tab.colour), description: `Put ${tab.label} in front.`, action: { do: "frontPane", id: tab.id }, divides: false }] : []));
+/** The items of "More tabs"' menu: of `tabs`, the panes' tabs in the strip's order, each one at a place `out` names, in that order, by what its tab says (./stage, `tabSays`). An item's press puts its pane in front. */
+export function moreTabsMenu(tabs: readonly { id: number; label: string; colour: TabColour | null; atWork: boolean }[], out: readonly number[]): MenuItem[] {
+  return tabs.flatMap((tab, place) => (out.includes(place) ? [{ label: tabSays(tab.label, tab.colour, tab.atWork), description: `Put ${tab.label} in front.`, action: { do: "frontPane", id: tab.id }, divides: false }] : []));
 }

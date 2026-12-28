@@ -1,11 +1,13 @@
 // The blocks an earlier run of a work item's chain wrote into the work item's
 // record of decisions for a round's settlement or for the weighing of its
 // open `should` findings, found in the record's text. The daemon writes the
-// decision and the step that files the follow-up issues before the commit
-// that carries them, so a daemon that ended between the two, and a commit
-// that failed, leave them uncommitted, or on the branch's head by another
-// commit, with the round's record not closed there. The chain's next run then goes on from them in
-// place of asking again (`record-judgment.ts#recordSettlement`).
+// decision, the step that files an issue for each finding put off and the step
+// that keeps those that cost a convenience before the commit that carries
+// them, so a daemon that ended before that commit, and a commit that failed,
+// leave what was written uncommitted, or on the branch's head by another
+// commit, with the round's record not closed there. The chain's next run then
+// goes on from it in place of asking again
+// (`record-judgment.ts#recordSettlement`).
 //
 // The module gives ids and values. It reads no file, runs no git and writes
 // nothing.
@@ -30,7 +32,7 @@ export interface ClosingOwed {
   admits: (settled: Pick<Settled, "finding" | "settles">) => boolean;
 }
 
-/** A settlement or a weighing found in a record: the id of its decision, who made it, and each finding's value with its grounds as the decision's `grounds:` line holds them. */
+/** A settlement or a weighing found in a record: the id of its decision, who made it, and each finding's value with its grounds, and the cost of one put off, as the decision's `grounds:` line holds them. */
 export interface ClosingLeft {
   id: number;
   by: string;
@@ -81,7 +83,7 @@ function wrote({ by, heavy }: Pick<DecisionBlock, "by" | "heavy">, round: number
   return (by === ORCHESTRATOR.role || by === OWLERY_DECIDES) && settled.every(({ grounds }) => grounds !== "") && heavy === (names === null ? null : oneLine(cutText(names)));
 }
 
-/** The id of the last step by Owlery whose `does:` and `how:` lines are the ones it writes for `step`, taken by the person or left, or null where the record's text holds none. The step that files a round's follow-up issues names the round and each finding in the first, and each finding's heading in the second (`chain/settlement.ts#followUpStep`), so neither another round's step nor one for other findings of the same numbers is taken for it. The second names the branch too, so a step written before the branch was renamed is found only where `decision` is given, the id of the judgment's decision the record holds: where no step has both lines, the first step with the first line below that decision, and above the next decision of the kind `route` by the orchestrator or Owlery, is taken for its own. A step written for an earlier decision after this one is not told apart there: where both stood without a step, it is taken for this one's. */
+/** The id of the last step by Owlery whose `does:` and `how:` lines are the ones it writes for `step`, taken by the person or left, or null where the record's text holds none. The step that files a round's follow-up issues and the one that keeps the others each name the round and each finding in the first, and each finding's heading in the second (`chain/settlement.ts#putOffSteps`), so neither another round's step nor one for other findings of the same numbers is taken for it. The second names the branch too, so a step written before the branch was renamed is found only where `decision` is given, the id of the judgment's decision the record holds: where no step has both lines, the first step with the first line below that decision, and above the next decision of the kind `route` by the orchestrator or Owlery, is taken for its own. A step written for an earlier decision after this one is not told apart there: where both stood without a step, it is taken for this one's. */
 export function stepLeft(text: string | null, step: { does: string; how: string }, decision: number | null = null): number | null {
   const [does, how] = [step.does, step.how].map((line) => oneLine(cutText(line.trim())));
   if (text === null) return null;

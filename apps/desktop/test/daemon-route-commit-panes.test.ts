@@ -31,8 +31,8 @@ const stored = storedWorlds(["Worked in"], ["Staged"], ["Batched", "Asked later"
 
 describe("the commit of the person's change of the route in the work item's view", () => {
   type Client = Awaited<ReturnType<typeof client>>;
-  /** What a change waits for while a pane or a headless session of the work item works. */
-  const WORKING = { waits: "session", why: "a session of the work item is working" } as const;
+  /** What a change waits for while a pane or a headless session of the work item, or an agent it started, works. */
+  const WORKING = { waits: "session", why: "a session of the work item, or an agent it started, is working" } as const;
   /** A pane of the work item whose agent says it is working, and its session's id. */
   const workingPane = async (d: Daemon, c: Client, requestId: number, workItemId: number): Promise<number> => {
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId, workItemId });
@@ -140,7 +140,7 @@ describe("the commit of the person's change of the route in the work item's view
     git(b.worktree, "commit", "--quiet", "-m", "chore: record the batch");
     const stood = [commitsIn(b.worktree), readFileSync(join(b.worktree, second.place, RECORD_FILE), "utf8"), readFileSync(second.routing, "utf8")];
     c.send({ type: "answerBatch", requestId: 6, request: 2, answers: [{ workItemId: b.id, questionId: 1, answer: "Whole Owl Chain" }] });
-    expect(await c.message("error", (m) => m.requestId === 6)).toEqual({ type: "error", requestId: 6, message: `Your change of work item ${String(b.id)}'s route in its view is not in routing.md yet: a session of the work item is working. Answer its route once Owlery has committed it.` });
+    expect(await c.message("error", (m) => m.requestId === 6)).toEqual({ type: "error", requestId: 6, message: `Your change of work item ${String(b.id)}'s route in its view is not in routing.md yet: a session of the work item, or an agent it started, is working. Answer its route once Owlery has committed it.` });
     expect([commitsIn(b.worktree), readFileSync(join(b.worktree, second.place, RECORD_FILE), "utf8"), readFileSync(second.routing, "utf8")]).toEqual(stood);
     d.agentEvent(other, "Stop", {});
     await c.until(() => (newest(b.worktree).subject === CHANGED ? true : undefined));

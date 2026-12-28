@@ -9,11 +9,11 @@
 // the lines of each file that shows any are asked for again and drawn again
 // where they differ, so the keyboard, a selection and a comment being written
 // in a file that did not change stay with it, and the person stays where they
-// stood in the list (./changes-place). A refusal takes the files' place, and
-// the list is read again where the daemon's reason that holds the work item
-// changed since. Another source, a press of a file, of a commit or of a
-// comment's place, and the way back from a finding's file draw the tab from
-// nothing. Each answer the tab waits for is taken whole once the mouse's
+// stood in the list (./changes-place). A refusal takes the files' place, or
+// the place of one file's lines, and what was refused is read again where the
+// daemon's reason that holds the work item changed since. Another source, a
+// press of a file, of a commit or of a comment's place, and the way back from
+// a finding's file draw the tab from nothing. Each answer the tab waits for is taken whole once the mouse's
 // button is up, or a drag has scrolled the tab, and no menu of the tab stands
 // open (./draws), and judged against what the tab shows then: one it let go
 // meanwhile draws nothing. It lets everything go when the tab leaves the front. In place of a
@@ -27,7 +27,7 @@
 // goes from one a draw took away, and what the bar says of a refused act, are
 // ./stage-controls'.
 import type { ServerMessage } from "../shared/protocol";
-import type { DiffFileBody, DiffFileEntry, DiffSource } from "../shared/protocol-diff";
+import type { DiffFileBody, DiffFileEntry, DiffSource, SubmoduleInside } from "../shared/protocol-diff";
 import type { CommentPlace } from "../shared/protocol-github";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { drawHunks, type HunksDrawing, type KeyboardOfDrawing, markedRow } from "./diff-editor";
@@ -37,11 +37,11 @@ import { askFinding, dropFinding, editorButton, findingAsked, showFinding, takeF
 import { openFile } from "./files-view";
 import { commentControls, drawCommented, dropComments } from "./line-comments";
 import { keepPlace, standAt } from "./changes-place";
-import { byId, held, openFileButton, part, request, send, withCode } from "./shared";
+import { asksAgain, byId, held, type HoldAtAsk, holdAtAsk, openFileButton, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
 import { commitBar } from "./commit-bar";
-import { giveFileKeyboard, giveListKeyboard, indexControls, indexSays, keyboardPlace, letMarksGo } from "./stage-controls";
-import { CHANGES_READING, changesKey, commentPlaceSays, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, type MarkedLines, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
+import { giveFileKeyboard, giveListKeyboard, type IndexControls, indexControls, indexSays, keyboardPlace, letMarksGo } from "./stage-controls";
+import { CHANGES_READING, changesKey, commentPlaceSays, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, insideSays, type MarkedLines, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
 import { lineOpenedAt } from "./view/files";
 
 /** How far beyond the screen a file's place counts as on screen, so a file's lines are asked for a moment before they show. */
@@ -53,13 +53,14 @@ const ROWS_KEPT = 2000;
 /** What a file's place shows: what the daemon answered of its lines, with whether the file was deleted, which decides the controls under the answer, or the daemon's refusal. */
 type Shows = { body: DiffFileBody; deleted: boolean } | { refused: string };
 
-/** One file's place in the list: its element, the parts of its head that a new list says again, its body, the request of its lines that waits, what it shows, the drawing of its lines, null for a body that draws none, and the control of the last drawing that is owed the keyboard, where that drawing was let go off the screen. */
+/** One file's place in the list: its element, the parts of its head that a new list says again, its body, the request of its lines that waits, what held the work item as they were last asked for, what it shows, the drawing of its lines, null for a body that draws none, and the control of the last drawing that is owed the keyboard, where that drawing was let go off the screen. */
 interface FilePlace {
   entry: DiffFileEntry;
   element: HTMLElement;
-  head: { element: HTMLElement; status: HTMLElement; counts: HTMLElement; open: HTMLElement | null };
+  head: { element: HTMLElement; status: HTMLElement; counts: HTMLElement; control: HTMLElement | null; open: HTMLElement | null };
   body: HTMLElement;
   asked: number | null;
+  hold: HoldAtAsk;
   shows: Shows | null;
   drawing: HunksDrawing | null;
   keyboard: KeyboardOfDrawing | null;
@@ -96,7 +97,7 @@ interface Asked {
   source: DiffSource;
   commit: string | null;
   key: string;
-  handHeld: string | null | undefined;
+  hold: HoldAtAsk;
   listRequest: number;
   answered: boolean;
   drawn: boolean;
@@ -129,10 +130,10 @@ function askAgain(workItem: WorkItem, now: Asked): void {
 }
 
 /** Sends a read of a source's list, and gives what the tab notes of it. */
-function askList(workItem: WorkItem, source: DiffSource): Pick<Asked, "key" | "handHeld" | "listRequest" | "answered" | "drawn"> {
+function askList(workItem: WorkItem, source: DiffSource): Pick<Asked, "key" | "hold" | "listRequest" | "answered" | "drawn"> {
   const listRequest = request();
   send({ type: "readDiffFiles", requestId: listRequest, workItemId: workItem.id, source });
-  return { key: changesKey(workItem, held.sessions), handHeld: workItem.handHeld, listRequest, answered: false, drawn: false };
+  return { key: changesKey(workItem, held.sessions), hold: holdAtAsk(workItem.id), listRequest, answered: false, drawn: false };
 }
 
 /** Lets what stands of the source go, with each request that waits. */
@@ -158,7 +159,8 @@ function dropPlace(now: Asked, place: FilePlace): void {
  * its "Refresh" and its sentence, and the source's files. It opens the
  * branch where the tab shows nothing of this work item yet, and reads the
  * list again where the work item's key moved, or where the list was refused
- * and what holds the work item is no longer what it was at the ask. Where no
+ * and what holds the work item has changed since the ask (./shared,
+ * `asksAgain`), and a file's lines again where theirs were. Where no
  * answer came since the last draw, it draws the bar alone, in place: what the
  * bar says of the last refused act, and the commit bar, whose place of the
  * way back follows the work item's inspection and chain, which move with no
@@ -171,7 +173,8 @@ export function showChanges(workItem: WorkItem): void {
     return;
   }
   if (asked?.workItemId !== workItem.id) openSource(workItem, { kind: "branch" }, null, null);
-  else if (asked.key !== changesKey(workItem, held.sessions) || (asked.answered && asked.refusal !== null && asked.handHeld !== workItem.handHeld)) askAgain(workItem, asked);
+  else if (asked.key !== changesKey(workItem, held.sessions) || asksAgain(workItem.id, asked.hold, asked.answered && asked.refusal !== null)) askAgain(workItem, asked);
+  else for (const place of asked.files.values()) if (asksAgain(workItem.id, place.hold, place.shows !== null && "refused" in place.shows)) askLines(workItem.id, asked, place);
   const now = asked!;
   if (now.bar === null) {
     now.bar = tabBar(workItem, now);
@@ -192,7 +195,7 @@ export function showChanges(workItem: WorkItem): void {
   // The page says that a list is on its way as an attribute alone, since what stands is what the person reads meanwhile.
   changes.toggleAttribute("data-reading", !now.answered);
   if (!listed || now.answer === null) return;
-  if (keyboard !== null && !now.files.has(keyboard.path)) giveListKeyboard(keyboard, workItem.id, (path) => (path === null ? undefined : now.files.get(path)?.element));
+  if (keyboard !== null && !keyboard.control.isConnected) giveListKeyboard(keyboard, workItem.id, (path) => (path === null ? undefined : now.files.get(path)?.element));
   const pressed = now.scrollTo === null ? undefined : now.files.get(now.scrollTo);
   if (pressed !== undefined) standAt(changes, pressed.element);
   now.scrollTo = null;
@@ -301,8 +304,8 @@ function drawList(workItemId: number, now: Asked, bar: TabBar, answer: Extract<S
   let at = list.element.firstElementChild;
   for (const entry of answer.files) {
     const stood = files.get(entry.path);
-    const place = stood ?? newPlace(entry, controls?.file(entry) ?? null);
-    sayHead(workItemId, place, entry);
+    const place = stood ?? newPlace(workItemId, entry);
+    sayHead(workItemId, place, entry, controls);
     if (place.element === at) at = at.nextElementSibling;
     else list.element.insertBefore(place.element, at);
     if (stood === undefined) {
@@ -325,19 +328,19 @@ function watching(workItemId: number, now: Asked): IntersectionObserver {
   }, { root: changes, rootMargin: NEAR_SCREEN });
 }
 
-/** A new file's place, its head with `control`, the staging control of the file, where the source offers one. */
-function newPlace(entry: DiffFileEntry, control: HTMLElement | null): FilePlace {
+/** A new file's place on the work item, whose head `sayHead` fills. */
+function newPlace(workItemId: number, entry: DiffFileEntry): FilePlace {
   const element = document.createElement("section");
   element.className = "diff-file";
   element.dataset.path = entry.path;
   const header = document.createElement("header");
   header.className = "file-head";
   const [status, counts] = [part("status", ""), part("counts", "")];
-  header.append(part("path", fileHead(entry).path), status, counts, ...(control === null ? [] : [control]));
+  header.append(part("path", fileHead(entry).path), status, counts);
   const body = document.createElement("div");
   body.className = "file-body";
   element.append(header, body);
-  return { entry, element, head: { element: header, status, counts, open: null }, body, asked: null, shows: null, drawing: null, keyboard: null };
+  return { entry, element, head: { element: header, status, counts, control: null, open: null }, body, asked: null, hold: holdAtAsk(workItemId), shows: null, drawing: null, keyboard: null };
 }
 
 /** Has an element say `text`, and leaves the words that already do, with a selection in them. */
@@ -345,14 +348,21 @@ function sayText(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
 }
 
-/** Has a file's head say what the list says of it, its controls staying as they are but "Open file", which a file the source deleted has not, since the worktree holds none to open. */
-function sayHead(workItemId: number, place: FilePlace, entry: DiffFileEntry): void {
+/** Has a file's head say what the list says of it, and hold the controls it offers, each of which stays as it is while it is offered: the staging control, which a submodule whose commit did not move has not, since git stages its commit alone; and "Open file", which neither such a submodule nor a file the source deleted has, since the worktree holds no file there to open. */
+function sayHead(workItemId: number, place: FilePlace, entry: DiffFileEntry, controls: IndexControls | null): void {
   const { head, body } = place;
   const says = fileHead(entry);
   place.entry = entry;
   sayText(head.status, says.status);
   sayText(head.counts, says.counts);
-  if (entry.status === "deleted") {
+  if (controls?.offers(entry) !== true) {
+    head.control?.remove();
+    head.control = null;
+  } else if (head.control === null) {
+    head.control = controls.file(entry);
+    head.counts.after(head.control);
+  }
+  if (entry.status === "deleted" || entry.submodule !== undefined) {
     head.open?.remove();
     head.open = null;
   } else if (head.open === null) {
@@ -369,6 +379,7 @@ function sayHead(workItemId: number, place: FilePlace, entry: DiffFileEntry): vo
 function askLines(workItemId: number, now: Asked, place: FilePlace): void {
   if (place.asked !== null) letGoAsks.add(place.asked);
   place.asked = request();
+  place.hold = holdAtAsk(workItemId);
   place.element.toggleAttribute("data-reading", true);
   if (place.shows === null) place.body.replaceChildren(part("file-reading", FILE_READING));
   send({ type: "readDiffFile", requestId: place.asked, workItemId, source: now.source, path: place.entry.path });
@@ -425,7 +436,8 @@ function lineOf(place: FilePlace, top: number): { top: number; now(): number | n
  * (./changes-place), and the control that takes the place of the one that
  * held the keyboard, or was owed it, takes it: the same line's, or the
  * staging control now at the place of a hunk's, the file's own where the
- * drawing holds no hunk.
+ * drawing holds no hunk, or a file's beside it where it has none
+ * (./stage-controls, `giveFileKeyboard`).
  */
 function showIn(place: FilePlace, shows: Shows, draw: () => HunksDrawing | null): void {
   letMarksGo(place.element, place.asked ?? 0);
@@ -444,17 +456,43 @@ function showIn(place: FilePlace, shows: Shows, draw: () => HunksDrawing | null)
     place.drawing?.measure();
   }, { file: place.element, lineAt: (top) => lineOf(place, top) });
   if (keyboard === null || place.drawing?.takeKeyboard(keyboard) === true) return;
-  if (keyboard.hunk !== null && stillOwed(keyboard.owed)) giveFileKeyboard(place.element);
+  if (keyboard.hunk !== null && stillOwed(keyboard.owed) && asked !== undefined) giveFileKeyboard(place.element, asked.workItemId);
 }
 
-/** Draws what a file holds in its place: its hunks, or why it draws none, with "Open in editor" for a file too large where the worktree may hold it. */
+/** What changed inside a submodule, as its place shows it (./view/diff, `insideSays`). */
+function drawInside(inside: SubmoduleInside): HTMLElement {
+  const says = insideSays(inside);
+  const element = document.createElement("div");
+  element.className = "inside";
+  if (says.lead !== null) element.append(part("inside-lead", says.lead));
+  if (says.files.length > 0) {
+    const list = document.createElement("ul");
+    list.append(
+      ...says.files.map(({ status, path }) => {
+        const row = document.createElement("li");
+        row.append(part("status", status), part("path", path));
+        return row;
+      }),
+    );
+    element.append(list);
+  }
+  if (says.more !== null) element.append(part("inside-more", says.more));
+  element.append(...says.unread.map((sentence) => part("inside-unread", sentence)));
+  return element;
+}
+
+/** Draws what a file holds in its place: its hunks, with what changed inside it under them where it is a submodule, or why it draws none, with "Open in editor" for a file too large where the worktree may hold it. */
 function drawBody(workItem: WorkItem, now: Asked, place: FilePlace, body: DiffFileBody): HunksDrawing | null {
   const { path, status } = place.entry;
   if (body.kind === "text") {
     const control = indexControls(workItem.id, now.source, () => readAgain(workItem.id))?.hunk(path);
     const marked = commentLines(path);
     // A file's place stands only in a list the daemon answered, whose source and sides its comments are matched against.
-    return now.answer === null ? drawHunks(place.body, body.hunks, { control, marked }) : drawCommented(place.body, workItem, path, body.hunks, now.source, now.answer.sides.to, control, marked);
+    const lines = (): HunksDrawing => (now.answer === null ? drawHunks(place.body, body.hunks, { control, marked }) : drawCommented(place.body, workItem, path, body.hunks, now.source, now.answer.sides.to, control, marked));
+    if (body.submodule === undefined) return lines();
+    const drawn = body.hunks.length === 0 ? null : lines();
+    place.body.append(drawInside(body.submodule));
+    return drawn;
   }
   place.body.append(part("file-not-drawn", fileNotDrawnSays(body)));
   if (body.kind === "too-large" && status !== "deleted") place.body.append(editorButton(`${workItem.worktree}/${path}`, place.body));
@@ -520,6 +558,8 @@ export function takeChangesRefusal(requestId: number, said: string): boolean {
       place.body.append(withCode("file-refused", said, "p"));
       return null;
     });
+    // What holds the work item can have changed while the ask was on its way or its refusal waited for a press, and no later list need come.
+    redraw();
   });
 }
 

@@ -155,7 +155,7 @@ describe("the number a release takes at its close", () => {
       const waits = await run.release((release) => release.close?.says === WAITS_FOR_WORD("0.8.0"));
       expect(waits.numberTaken, given).toMatchObject({ planned: "0.8.0", proposed: null, grounds: null, word: null, at: NOW });
       expect(waits.numberTaken?.says?.startsWith(says), `${given}: ${String(waits.numberTaken?.says)}`).toBe(true);
-      expect([waits.version, run.said()], given).toEqual(["0.8.0", [WAITS_FOR_WORD("0.8.0")]]);
+      expect([waits.version, waits.close?.heldForPerson, run.said()], given).toEqual(["0.8.0", true, [WAITS_FOR_WORD("0.8.0")]]);
       expect(adapter.starts, given).toEqual([]);
       expect(w.remoteAt(w.settle), given).toBe("");
       give(run.c, 11, "0.8.0");

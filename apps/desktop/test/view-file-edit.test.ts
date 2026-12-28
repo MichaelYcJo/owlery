@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { EDIT_KEPT, EDIT_UNKNOWN_SAYS, editIs, fileTextOf, fileTextParts, keptGo, saveKeyDoes, savedSays, saveRefusalSays } from "../src/renderer/view/file-edit";
 
 const EDIT = { read: "a".repeat(64), readOnly: null, commits: true };
-const HELD = "A session of the work item is working.";
+const HELD = "A session of the work item, or an agent it started, is working.";
 const COMMIT = "1234567890abcdef1234567890abcdef12345678";
 
 describe("whether the Files tab's file takes typing", () => {

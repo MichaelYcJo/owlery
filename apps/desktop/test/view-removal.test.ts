@@ -59,6 +59,14 @@ describe("what a delete dialog says of a loss", () => {
     expect(lossSections({ ...NOTHING, unreachable: true })).toEqual([]);
   });
 
+  it("names the submodules that go with the folder under a head of their own before the ignored files, which make no delete a forced one, and nothing of them where a daemon of an earlier build sends none (D7)", () => {
+    const one: WorkItemLoss = { ...CLEAN, submodules: ["libs/sub"], submoduleCount: 1 };
+    expect(lossSections(one).slice(1).map(({ caption }) => caption)).toEqual(["1 submodule, which goes with the folder", "2 ignored files and folders, which go with the folder"]);
+    expect(lossSections({ ...one, submoduleCount: 2 })[1]).toEqual({ caption: "2 submodules, which go with the folder", rows: [{ path: "libs/sub" }], more: "and 1 more" });
+    expect(deleteChoice(one, false)).toEqual({ forceShown: false, enabled: true });
+    expect(lossSections({ ...one, submodules: [], submoduleCount: 0 })).toEqual(lossSections(CLEAN));
+  });
+
   it("names the archive's folder among what a delete removes, where an archive removed the work item's folder, and says that the delete removes it in the place of the worktree", () => {
     const ARCHIVED: WorkItemLoss = { ...NOTHING, branch: "owlery/fix-the-login-bug", archive: "/run/archives/4", ignored: [".env"], ignoredCount: 1 };
     expect(lossSections(ARCHIVED)[0]).toEqual({ caption: "The branch and the archive's folder removed from disk", rows: [{ path: "owlery/fix-the-login-bug" }, { path: "/run/archives/4" }], more: "" });
@@ -187,6 +195,15 @@ describe("archivalOf", () => {
     const setting: WorkItem = { ...LOGIN, setup: { ...RUNNING_SETUP, paneId: 5 } };
     expect(archivalOf(setting, [session(5, { kind: "shell" }), session(7, { kind: "shell" })], [], KINDS).sessions.running).toEqual(["Setup", "Shell"]);
     expect(removalOf(PROJECT, [setting], [], [session(5, { kind: "shell" }), session(7, { kind: "shell" })], [], KINDS).sessions.running).toEqual(["Setup in Fix the login bug", "Shell in Fix the login bug"]);
+  });
+
+  it("says beside a pane's name that an agent its session started is still working where the session's own turn does not run, in the dialog of an archive and a delete, of a repository's removal, and of the daemon's end, and names a pane whose session works by its name alone (S10 of #2076)", () => {
+    const sessions = [session(5, { state: "finished", agentWorks: true }), session(6, { state: "working", agentWorks: true }), session(7, { state: "finished" }), session(9, { workItemId: null, state: "waiting", agentWorks: true })];
+    const note = "(an agent it started is still working)";
+    expect(archivalOf(LOGIN, sessions, [], KINDS).sessions.running).toEqual([`Claude Code 1 ${note}`, "Claude Code 2", "Claude Code 3"]);
+    const inItem = [`Claude Code 1 in Fix the login bug ${note}`, "Claude Code 2 in Fix the login bug", "Claude Code 3 in Fix the login bug"];
+    expect(removalOf(PROJECT, [LOGIN], [], sessions, [], KINDS).sessions.running).toEqual(inItem);
+    expect(runningSessions([LOGIN], [], sessions, [], KINDS).running).toEqual([...inItem, `Claude Code ${note}`]);
   });
 
   it("names none where no session of the work item runs or waits, so its sessions give its archive no cause to ask first", () => {

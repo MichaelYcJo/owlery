@@ -94,6 +94,9 @@ export function memoUnreadWhy(reading: MemoReading): string | null {
   return reading.is === "rows" || reading.is === "none" ? null : memoKeeps(reading).join("; ");
 }
 
+/** An open row of a closing memo in the words that say why it keeps its directory: its id, its line, its item and its answerer. */
+export const openRowSays = (row: MemoRow): string => `row ${String(row.id)} of ${CLOSING_MEMO_FILE} is open at line ${String(row.line)}; item: ${row.item}; answerer: ${row.answerer}`;
+
 /**
  * Why a memo of that reading keeps its work item's directory, one sentence
  * for each reason, each naming the memo's file and the line it stands on
@@ -111,7 +114,7 @@ export function memoKeeps(reading: MemoReading): string[] {
     case "no block":
       return [`${CLOSING_MEMO_FILE} holds no row block and no \`unverified: none\` block of the closing memo's form`];
     case "rows":
-      return reading.rows.filter((row) => row.state === "open").map((row) => `row ${String(row.id)} of ${CLOSING_MEMO_FILE} is open at line ${String(row.line)}; item: ${row.item}; answerer: ${row.answerer}`);
+      return reading.rows.filter((row) => row.state === "open").map(openRowSays);
     case "none":
       return [];
   }

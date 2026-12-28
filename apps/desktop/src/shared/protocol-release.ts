@@ -69,7 +69,10 @@ export interface OpeningStop {
  * an earlier build kept; and `liftedBy`, which pull request, read closed
  * without a merge, lifted the hold last, the settle's of the branch's tip or
  * the release's own, or absent where the hold stands or neither of the two
- * lifted it. Whether the release holds is `daemon/release-hold.ts#holds`'s.
+ * lifted it; and `heldForPerson`, where only a person's act ends what `says`
+ * names, as a merge the person kept or a failed check, read only while the
+ * release holds, since before that it also stands on work Owlery may merge
+ * itself, or absent where a later read may end it, and in a close an earlier build kept. Whether the release holds is `daemon/release-hold.ts#holds`'s.
  */
 export interface ReleaseClose {
   pullRequest: { number: number; url: string } | null;
@@ -79,6 +82,7 @@ export interface ReleaseClose {
   readAt: number;
   holdsSince?: number | null;
   liftedBy?: "settle" | "release";
+  heldForPerson?: true;
 }
 
 /**
