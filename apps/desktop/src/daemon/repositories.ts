@@ -58,10 +58,11 @@ export interface StoredWorkItem {
 /** A route as the store keeps it: the person's answer, when it was given, and `in` `pane` where the person gave it in a Claude Code pane, which is absent where the form or the work item's view took it and in every store an earlier build wrote. */
 export type StoredRoute = RouteChoice & { answeredAt: number; in?: "pane" };
 
-/** A change of the route the person made in the work item's view, as the store keeps it until a commit holds it: the person's grounds, and the daemon's clock at the change. */
+/** A change of the route the person made in the work item's view, as the store keeps it until a commit holds it: the person's grounds, the daemon's clock at the change, and why the last try of its commit was refused, absent before one was and in every store an earlier build wrote. */
 export interface RouteChange {
   grounds: string;
   at: number;
+  refused?: string;
 }
 
 /** The size of a worktree, measured. */
@@ -144,7 +145,7 @@ function isStoredRoute(value: unknown): value is StoredRoute {
 }
 
 function isRouteChange(value: unknown): value is RouteChange {
-  return isRecord(value) && typeof value.grounds === "string" && typeof value.at === "number";
+  return isRecord(value) && typeof value.grounds === "string" && typeof value.at === "number" && (value.refused === undefined || typeof value.refused === "string");
 }
 
 function isWorktreeSize(value: unknown): value is WorktreeSize {
@@ -339,7 +340,7 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
 };
 const SIZE_FIELDS: Known<WorktreeSize> = { kilobytes: true, measuredAt: true };
 const ROUTE_FIELDS: Known<StoredRoute> = { route: true, destination: true, answeredAt: true, in: true };
-const ROUTE_CHANGE_FIELDS: Known<RouteChange> = { grounds: true, at: true };
+const ROUTE_CHANGE_FIELDS: Known<RouteChange> = { grounds: true, at: true, refused: true };
 const PORTS_FIELDS: Known<WorkItemPorts> = { first: true, count: true };
 const HOTFIX_FIELDS: Known<HotfixPullRequest> = { workItemId: true, branch: true, number: true, url: true, at: true };
 
@@ -468,7 +469,7 @@ export class RepositoryStore {
         hidden,
         addedAt,
         groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at } : null, ports: ports ? { first: ports.first, count: ports.count } : null })),
+        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at, ...(routeChange.refused === undefined ? {} : { refused: routeChange.refused }) } : null, ports: ports ? { first: ports.first, count: ports.count } : null })),
         accountId: accountId ?? null,
         personMerges: personMerges ? [...personMerges] : null,
         ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
@@ -622,6 +623,14 @@ export class RepositoryStore {
     held.item.routeChange = { grounds, at };
     this.write();
     return held;
+  }
+
+  /** Keeps with the work item's change of the route made at `at` why the last try of its commit was refused, so a daemon that starts again holds it from its first lists on, and writes the store where it says another than before; a change made later has had no try, and is left as it is. */
+  routeRefused(id: number, at: number, why: string): void {
+    const change = this.workItem(id)?.item.routeChange;
+    if (change?.at !== at || change.refused === why) return;
+    change.refused = why;
+    this.write();
   }
 
   /** Clears the work item's change of the route made at `at` once a commit holds it, and writes the store; a change made later, which no commit holds yet, stays, and so does a work item of no change or of no such id. */

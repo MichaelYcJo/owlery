@@ -20,6 +20,7 @@ import { READS_AGAIN } from "../src/daemon/pull-request-watch";
 import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { roles } from "./chain-roles";
+import { client } from "./chain-run";
 import { commitAll, head, write } from "./chain-work-item";
 import { onOwlChain } from "./daemon-route-commit-cases";
 import { noticeStandIn } from "./notice-stand-in";
@@ -78,20 +79,31 @@ describe("the wait for the chain (S6)", () => {
 });
 
 describe("the wait for the route's commit (S7)", () => {
-  /** The daemon on a change of the first work item's route that still gives Owlery the merge, whose commit a hook refuses with the words given, and the hook, with the runs it noted. */
-  async function refusing(words: string, more: Parameters<typeof watching>[4] = {}) {
-    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 200, ...more });
+  /** The daemon's passes over what is owed and its tries of a commit, cut to moments. */
+  const TRIES = { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 200 };
+  /** Closes the window, and is over once its connection ended. */
+  const leaves = async ({ socket }: World["c"]): Promise<void> => {
+    const closed = new Promise<void>((over) => socket.once("close", () => over()));
+    socket.close();
+    await closed;
+  };
+  /** The daemon on a change of the first work item's route that still gives Owlery the merge, whose commit a hook refuses with the words given, and the hook, with the runs it noted. Where `held`, each run of it waits until the case lets it go on (`lets`). */
+  async function refusing(words: string, more: Parameters<typeof watching>[4] = {}, held = false) {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { ...TRIES, ...more });
     await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
     const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
-    const [ran, said] = [join(w.made.base, "hook-ran"), join(w.made.base, "hook-says")];
+    const [ran, said, waits] = [join(w.made.base, "hook-ran"), join(w.made.base, "hook-says"), join(w.made.base, "hook-waits")];
+    const [holds, lets] = [() => writeFileSync(waits, ""), () => rmSync(waits, { force: true })];
+    cleanups.push(lets);
+    if (held) holds();
     mkdirSync(dirname(hook), { recursive: true });
     // The words stand in a file of their own, so the hook stands through each try whatever it says.
     const refuses = (why: string): void => writeFileSync(said, `${why}\n`);
     refuses(words);
-    standIn(hook, `echo ran >> '${ran}'; cat '${said}' >&2; exit 1`);
+    standIn(hook, `echo ran >> '${ran}'; while [ -e '${waits}' ]; do sleep 0.02; done; cat '${said}' >&2; exit 1`);
     takesMerges(w);
     expect(await w.c.asked({ type: "changeRoute", requestId: 1, workItemId: w.first.id, route: { route: "whole", destination: "merge" }, grounds: "It grew." })).toEqual({ type: "done", requestId: 1 });
-    return { ...w, hook, refuses, runs: () => (existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n").length : 0) };
+    return { ...w, hook, refuses, holds, lets, runs: () => (existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n").length : 0) };
   }
   /** Waits until the lists say that the commit was refused with the words given, as the person's hold. */
   const refused = (w: World, words: string) => w.c.until(() => (shown(w).personHold === "route" && shown(w).held?.includes(words) === true ? true : undefined));
@@ -108,7 +120,7 @@ describe("the wait for the route's commit (S7)", () => {
     for (await readAgain(w, requestId); stored(w).held === askedNoneSays("busy"); await readAgain(w, requestId)) requestId += 1;
     await until(() => (stored(w).held === askedNoneSays("route") ? true : undefined), "the stored sentence of a read that met the change");
     expect(shown(w).held).toBe(held);
-    // The store never holds the wait, so a daemon that starts again says it from the change and its next try.
+    // The store holds the reason with the change, and never the wait as the pull request's.
     expect(stored(w).personHold).toBeUndefined();
     noMerge(w);
     rmSync(w.hook);
@@ -116,23 +128,40 @@ describe("the wait for the route's commit (S7)", () => {
     expect(git(w.first.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's change of the work item's route");
   });
 
-  it("is told by the daemon again once another reason refuses the commit, and not at a later try refused for the same one", async () => {
+  it("is told by the daemon once, over tries whose words differ and over a daemon that starts again, and again once another route the person chose was refused", async () => {
     const folder = mkdtempSync(join(tmpdir(), "owlery-route-refused-"));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
     const program = noticeStandIn(folder);
-    const w = await refusing("the first hook says no", { noticeGatherMs: 50, noticeApartMs: 0, notifier: program.notifier });
-    await refused(w, "the first hook says no");
-    // The daemon tells nothing before its first whole read has ended, and from here on no window is connected, so it tells what it finds.
+    const tells = { noticeGatherMs: 50, noticeApartMs: 0, notifier: program.notifier };
+    // The hook waits until no window is connected, since the daemon tells only what it finds then.
+    const w = await refusing("1:22PM INF 1 commits scanned", tells, true);
+    // The daemon tells nothing before its first whole read has ended.
     await readAgain(w, 2);
-    const closed = new Promise<void>((over) => w.c.socket.once("close", () => over()));
-    w.c.socket.close();
-    await closed;
-    w.refuses("the second hook says no");
-    await until(() => (program.said().length > 0 ? true : undefined), "the notice of the second reason");
-    const from = w.runs();
-    await until(() => (w.runs() > from ? true : undefined), "a further try the second reason refuses");
-    await pause(600, "no notice of the same reason again");
-    expect(program.said().flat()).toEqual([{ title: "First work", body: "Your change of the route was not committed" }]);
+    await leaves(w.c);
+    w.lets();
+    await until(() => (program.said().length > 0 ? true : undefined), "the notice of the first refusal");
+    /** Waits for a further try with words of its own, and past the time its notice would take. */
+    const further = async (words: string): Promise<void> => {
+      w.refuses(words);
+      const from = w.runs();
+      await until(() => (w.runs() > from + 1 ? true : undefined), "two further tries");
+      await pause(600, "no second notice of the change");
+    };
+    await further("1:24PM INF 1 commits scanned");
+    await w.d.close();
+    const again = await w.start({ gh: w.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, ...TRIES, ...tells });
+    await further("1:28PM INF 1 commits scanned");
+    const told = { title: "First work", body: "Your change of the route was not committed" };
+    expect(program.said().flat()).toEqual([told]);
+    const c = await client(again, cleanups);
+    await c.message("ready");
+    w.holds();
+    expect(await c.asked({ type: "changeRoute", requestId: 1, workItemId: w.first.id, route: { route: "inspection", destination: "merge" }, grounds: "It shrank." })).toEqual({ type: "done", requestId: 1 });
+    await c.until(() => (c.workItem(w.first.id)?.pullRequest?.held === ROUTE_WAIT_SAYS ? true : undefined));
+    await leaves(c);
+    w.lets();
+    await until(() => (program.said().length > 1 ? true : undefined), "the notice of the second choice");
+    expect(program.said().flat()).toEqual([told, told]);
   });
 
   it("is the folder's where that is gone while the change waits, since no commit is tried there, and the commit's again once it is back", async () => {

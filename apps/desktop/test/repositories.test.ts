@@ -211,7 +211,7 @@ describe("RepositoryStore", () => {
     }
   });
 
-  it("keeps the person's change in the work item's view as its route, with the store's clock and no `in`, and the change no commit holds yet beside it; a second change replaces both, a write of an earlier change clears nothing, and a store an earlier build wrote reads no change (scenario 2)", () => {
+  it("keeps the person's change in the work item's view as its route, with the store's clock and no `in`, and the change no commit holds yet beside it; a second change replaces both, with why a try of it was refused, a write or a refusal of an earlier change clears nothing, and a store an earlier build wrote reads no change (scenario 2)", () => {
     const dir = runDir();
     let now = 7;
     const store = new RepositoryStore(dir, () => now);
@@ -230,6 +230,12 @@ describe("RepositoryStore", () => {
     store.setRoute(item.id, { route: "inspection", destination: "pull-request" }, "One file.");
     expect(new RepositoryStore(dir).workItem(item.id)?.item).toMatchObject({ route: { route: "inspection", destination: "pull-request", answeredAt: 11 }, routeChange: { grounds: "One file.", at: 11 } });
     store.routeWritten(item.id, 9);
+    // A try of the change before it, which ended after this one was made, says nothing of this one, and none of a change that no work item holds.
+    for (const [id, at] of [[item.id, 9], [99, 11]] as const) store.routeRefused(id, at, "a hook refused it");
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11 });
+    store.routeRefused(item.id, 11, "a hook refused it");
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11, refused: "a hook refused it" });
+    store.setRoute(item.id, { route: "inspection", destination: "pull-request" }, "One file.");
     expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11 });
     store.routeWritten(item.id, 11);
     expect(new RepositoryStore(dir).workItem(item.id)?.item).toMatchObject({ route: { route: "inspection", destination: "pull-request", answeredAt: 11 }, routeChange: null });
@@ -239,7 +245,7 @@ describe("RepositoryStore", () => {
     const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
     writeFileSync(join(dir, "repositories.json"), file(before));
     expect(new RepositoryStore(dir).workItem(1)?.item.routeChange).toBeNull();
-    for (const wrong of ["grounds", { grounds: "x" }, { grounds: 1, at: 1 }, { at: 1 }]) {
+    for (const wrong of ["grounds", { grounds: "x" }, { grounds: 1, at: 1 }, { at: 1 }, { grounds: "x", at: 1, refused: 1 }]) {
       writeFileSync(join(dir, "repositories.json"), file({ ...before, routeChange: wrong }));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
     }

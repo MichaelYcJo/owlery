@@ -95,11 +95,15 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     expect(run(OPEN, first, on({ personHold, held: "A hold.", url: "https://github.com/o/r/pull/13" }))).toEqual([[says], [says]]);
   });
 
-  it("is raised once for a change of the route whose commit was refused, whatever the head and over a try that waits, and again for another reason, also where that one follows at once (#2016, H1's route)", () => {
-    const refused = (why: string, head = HEAD) => on({ personHold: "route", heldForPerson: true, held: `Not made: ${why}.`, head });
+  it("is raised once for a change of the route whose commit was refused, whatever the head and over a try that waits, a reason in other words and another daemon's lists, and again for another route the person chose (#2016, H1's route)", () => {
+    const refused = (why: string, route: "whole" | "inspection" = "whole", head = HEAD) => on({ personHold: "route", heldForPerson: true, held: `Not made: ${why}.`, head }, { route: { route, destination: "merge" } });
     const says = { ...CALL_SAYS, body: "Your change of the route was not committed" };
-    const [hook, merging] = [refused("a hook refused it"), refused("a merge is under way")];
-    expect(run(OPEN, hook, hook, refused("a hook refused it", "9".repeat(40)), OPEN, hook, merging, merging, hook)).toEqual([[says], [], [], [], [], [says], [], [says]]);
+    // A hook's first line can hold the time, so its words differ at each try though the reason does not.
+    const [first, later] = [refused("1:22PM INF 1 commits scanned"), refused("1:24PM INF 1 commits scanned")];
+    expect(run(OPEN, first, later, refused("1:28PM INF 1 commits scanned", "whole", "9".repeat(40)), OPEN, later, refused("a merge is under way"))).toEqual([[says], [], [], [], [], []]);
+    expect(run(OPEN, first, OPEN, refused("a merge is under way", "inspection"), later)).toEqual([[says], [], [says], []]);
+    // A daemon that starts again holds it in its first lists.
+    expect(run(first, later, OPEN, later)).toEqual([[], [], []]);
   });
 
   it.each([
