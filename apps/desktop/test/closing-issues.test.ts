@@ -119,7 +119,7 @@ describe("the issues a description closes", () => {
     ["a link to another page", "Closes [a](https://github.com/owner/project/issues/12.html)"],
     ["the text below a tag whose quote never closes", '<div>\n<img alt="a>\n</div>\n\nCloses #12'],
     ["HTML's own link", '<a href="#x">Closes #12</a>'],
-    ["what a film shows in its place", "<video>Closes #12</video>"],
+    ["the words of a video of HTML", "<video>Closes #12</video>"],
     ["a footnote of a list that nothing points to", "- [^1]: Closes #12"],
   ])("reads none in %s (S16)", (_, description) => {
     expect(closingIssues(description, "owner/project")).toEqual([]);

@@ -161,10 +161,10 @@ function read(text: string): { characters: string; at: number[] } {
   return { characters: parts.join(""), at };
 }
 
-/** An open bracket: where it stands and on which line of the paragraph, and whether it opens an image. */
+/** An open bracket: where it stands, where its line ends, and whether it opens an image. */
 interface Bracket {
   from: number;
-  line: number;
+  end: number;
   image: boolean;
 }
 
@@ -236,7 +236,6 @@ function scan(text: string, from: number, to: number, { defines, places, doubts,
   let brackets: Bracket[] = [];
   // How many of the open brackets, from the first, hold a link already, so that none but an image's opens another.
   let holding = 0;
-  let line = 0;
   // How far the bare addresses read so far reach.
   let addressed = 0;
   for (;;) {
@@ -257,7 +256,6 @@ function scan(text: string, from: number, to: number, { defines, places, doubts,
       if (sure && own[start - 1] !== "$") paint(start, at, KEPT);
       else doubt(start, crossed && table ? own.length : at);
     } else if (stop === "\n" || stop === "|") {
-      if (stop === "\n") line += 1;
       // A link's words may run over a line's end, but for a table's.
       if (!table) continue;
       brackets = [];
@@ -285,7 +283,7 @@ function scan(text: string, from: number, to: number, { defines, places, doubts,
       if (crossed && table) doubt(start, own.length);
       if (angled === null) tags.push({ from: from + start, tag, to: from + at });
       paint(start, at, angled !== null && !crossed ? AUTOLINK : sure ? TARGET : UNSURE_TARGET);
-    } else if (stop.endsWith("[")) brackets.push({ from: start, line, image: stop.startsWith("!") });
+    } else if (stop.endsWith("[")) brackets.push({ from: start, end: lineEnd(start), image: stop.startsWith("!") });
     else if (stop === "]") {
       const bracket = brackets.pop();
       const open = bracket !== undefined && (bracket.image || brackets.length >= holding);
@@ -297,7 +295,7 @@ function scan(text: string, from: number, to: number, { defines, places, doubts,
       if (bracket !== undefined && (defines || own[at] === "(")) doubt(bracket.from + 1, start);
       if (target === null) continue;
       at = start + target.length;
-      const links = open && sure && bracket.line === line && !crosses(start, at);
+      const links = open && sure && bracket.end > start && !crosses(start, at);
       paint(start + 1, at, links ? TARGET : UNSURE_TARGET);
       if (links && bracket.image) paint(bracket.from, start, KEPT);
     } else if (!stop.startsWith("\\") && start >= addressed) {

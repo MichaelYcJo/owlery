@@ -17,9 +17,9 @@ import { ADDRESS, CLOSING, PROSE, TARGET, placesOf } from "./quiet-text";
  * a list it reads the first alone. A quoted line closes as any other does.
  *
  * It reads none in code, in a comment or in a link's words, those of a bare
- * address and a mention among them, and none where it
- * is not certain that GitHub reads prose. An issue left open so costs a
- * person a press, and one closed by mistake is lost from the list.
+ * address and a mention among them, and none where it is not certain that
+ * GitHub reads prose. An issue left open so costs a person a press, and one
+ * closed by mistake is lost from the list.
  */
 export function closingIssues(description: string, repository: string): number[] {
   const own = repository.toLowerCase();

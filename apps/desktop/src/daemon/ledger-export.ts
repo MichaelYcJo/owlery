@@ -8,10 +8,10 @@
 // the pull request's body writes it (`github.ts#backBlocks`), so the window,
 // the body and the document show one sum. A role's words are quieted there as
 // in the body, since a person publishes the document and a reference or a
-// mention in it would act where GitHub draws it. The document names a work item by
-// its branch and its directory, and holds no folder of the machine, no
-// session's id, no account's name and no title from the app, since the body's
-// writing of the sheet holds none of them either.
+// mention in it would act where GitHub draws it. The document names a work
+// item by its branch and its directory, and holds no folder of the machine,
+// no session's id, no account's name and no title from the app, since the
+// body's writing of the sheet holds none of them either.
 //
 // It reads no file, no git and no clock: the daemon hands it one reading of
 // the ledger's file and what it read of each work item's records
