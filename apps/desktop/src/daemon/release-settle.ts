@@ -105,9 +105,9 @@ export function settleOpening(release: { version: string; branch: string }): str
   return `Owlery opened this pull request to settle release ${release.version}: the repository's setting "Settle a release once its work has merged" is on, and each work item of the release has merged into ${codeSpan(release.branch)}.`;
 }
 
-/** The paragraph of the body where the settle keeps a directory with a row that a press of the window ends: where that press stands, what it makes, and when the directory goes, since no person is at the daemon's settle (issue #2023). `branch` is the release's branch. */
+/** The paragraph of the body where the settle keeps a directory with a row that a press of the window ends: where that press stands, what it makes, and when the directory goes, since no person is at the daemon's settle (issue #2023). The dialog reads the commit the main checkout stands at, so the press stands there once that checkout holds what the branch holds, and until the row has ended. `branch` is the release's branch. */
 export function endsRowsSays(branch: string): string {
-  return `With ${codeSpan(branch)} checked out in the repository's main checkout, "Settle the records…" of its menu in Owlery shows a press beside each row above that a person can end there. Each such press makes one commit in that checkout, which Owlery does not push. A directory goes at the settle after those commits have reached the branch and no row keeps it, and is kept until then.`;
+  return `With ${codeSpan(branch)} checked out in the repository's main checkout and level with the remote, "Settle the records…" of its menu in Owlery shows a press beside each row above that still keeps its directory and that a person can end there. Each such press makes one commit in that checkout, which Owlery does not push. A directory goes at the settle after those commits have reached the branch and no row keeps it, and is kept until then.`;
 }
 
 /** The lines of the body that name the directories the removal takes out and keeps, as `settleBody` states them: the heading `## Directories it removes` where it removes one, and `## Directories it keeps` where it keeps one, with the paragraph under it of the rows a press ends on `branch`, the release's branch, where one stands. */
