@@ -627,9 +627,10 @@ export class RepositoryStore {
 
   /** Keeps with the work item's change of the route made at `at` why the last try of its commit was refused, so a daemon that starts again holds it from its first lists on, and writes the store where it says another than before; a change made later has had no try, and is left as it is. */
   routeRefused(id: number, at: number, why: string): void {
-    const change = this.workItem(id)?.item.routeChange;
-    if (change?.at !== at || change.refused === why) return;
-    change.refused = why;
+    const item = this.workItem(id)?.item;
+    if (item?.routeChange?.at !== at || item.routeChange.refused === why) return;
+    // Another object, since a value the file held is written back as it was (`unknown-fields.ts#UnknownFields.keepValue`).
+    item.routeChange = { ...item.routeChange, refused: why };
     this.write();
   }
 

@@ -235,6 +235,13 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11 });
     store.routeRefused(item.id, 11, "a hook refused it");
     expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11, refused: "a hook refused it" });
+    // A change read from a file is written back with the reason beside a field this build does not know.
+    const later = JSON.parse(readFileSync(join(dir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; routeChange: object | null }[] }[] };
+    for (const each of later.repositories.flatMap(({ workItems }) => workItems)) if (each.id === item.id) each.routeChange = { grounds: "One file.", at: 11, by: "a later build" };
+    const other = runDir();
+    writeFileSync(join(other, "repositories.json"), JSON.stringify(later));
+    new RepositoryStore(other).routeRefused(item.id, 11, "a hook refused it");
+    expect(new RepositoryStore(other).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11, refused: "a hook refused it" });
     // A later try refused with the same words writes nothing.
     let writes = 0;
     store.onWrite(() => (writes += 1));
