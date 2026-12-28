@@ -59,7 +59,7 @@ const UNSURE_TARGET = 3;
 const AUTOLINK = 4;
 /** Prose, code or nothing GitHub draws, by the reading: a code span over a line's end, a comment, what `scan` is not certain of. */
 const UNSURE = 5;
-/** An address that stands bare, up to the end of its link: a reference in it is live, and a word in it is a link's word. */
+/** An address that stands bare, up to the end of its link, or a mention or a mail address from its `@`: a reference in it is live, and a word in it is a link's word. */
 export const ADDRESS = 6;
 
 /** An escape or an entity of Markdown that stands for one character. */
@@ -341,7 +341,7 @@ function unreadIn(tags: Reading["tags"], end: number): Reading["doubts"] {
 /**
  * What each character of a text stands in, in time that grows with the text's
  * length: `PROSE` and `KEPT` where the text has no other reading, `ADDRESS`
- * for a bare address, and `UNSURE` for what may be either.
+ * for a bare address and a mention, and `UNSURE` for what may be either.
  */
 export function placesOf(text: string): Uint8Array {
   const reading: Reading = { defines: text.includes("]:"), places: new Uint8Array(text.length + 1), doubts: [], tags: [] };
@@ -386,11 +386,9 @@ export function placesOf(text: string): Uint8Array {
       }
     }
   }
-  // GitHub reads no closing word in a link's words, and a bare address, a mention and a mail address are links.
-  for (const { index, 0: link } of text.matchAll(LINKED)) {
-    const stands = link.startsWith("@") ? UNSURE : ADDRESS;
-    for (let each = index; each < index + link.length; each += 1) if (places[each] === PROSE) places[each] = stands;
-  }
+  // GitHub reads no closing word in a link's words, and a bare address, a mention and a mail address are links. One that stands in no prose is none.
+  const prose = text.replace(/[\s\S]/gu, (character, index: number) => (places[index] === PROSE ? character : " ".repeat(character.length)));
+  for (const { index, 0: link } of prose.matchAll(LINKED)) places.fill(ADDRESS, index, index + link.length);
   // How many of the doubts open and end at each character, so that many that overlap cost no more than one.
   const turns = new Int32Array(text.length + 1);
   for (const { from, to } of [...doubts, ...unreadIn(tags, text.length)]) {
@@ -400,7 +398,7 @@ export function placesOf(text: string): Uint8Array {
   let depth = 0;
   for (const [index, turn] of turns.entries()) {
     depth += turn;
-    if (depth > 0 && (places[index] === PROSE || places[index] === ADDRESS)) places[index] = UNSURE;
+    if (depth > 0 && places[index] === PROSE) places[index] = UNSURE;
   }
   return places;
 }

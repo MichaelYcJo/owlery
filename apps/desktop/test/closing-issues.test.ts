@@ -80,6 +80,8 @@ describe("the issues a description closes", () => {
     ["in a block of HTML", "<details><summary>Closes #8</summary>\n\nx\n</details>"],
     ["in a tag that shows its words", "<kbd>Closes #8</kbd>"],
     ["below a list of boxes", "- [ ] one\n- [x] two\n\nCloses #8"],
+    ["below a comment of a block of HTML that holds an open tag", "<div>\n<!-- <b -->\n</div>\n\nCloses #8"],
+    ["behind a tag that holds an address", '<b title="https://example.com">Closes #8</b>'],
     ["below a declaration that ends", "<!DOCTYPE html>\n\nCloses #8"],
     ["behind an address, a mention and a link", "See https://example.com/a, thanks @name and [this](https://example.com). Closes #8"],
     ["the issue's address in parentheses", "(closes https://github.com/owner/project/issues/8)."],
@@ -116,7 +118,7 @@ describe("the issues a description closes", () => {
     ["the address of another page", "Closes https://github.com/owner/project/issues/12.html"],
     ["a link to another page", "Closes [a](https://github.com/owner/project/issues/12.html)"],
     ["the text below a tag whose quote never closes", '<div>\n<img alt="a>\n</div>\n\nCloses #12'],
-    ["HTML's own link", '<a href="https://example.com">Closes #12</a>'],
+    ["HTML's own link", '<a href="#x">Closes #12</a>'],
     ["what a film shows in its place", "<video>Closes #12</video>"],
     ["a footnote of a list that nothing points to", "- [^1]: Closes #12"],
   ])("reads none in %s (S16)", (_, description) => {

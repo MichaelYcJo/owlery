@@ -41,6 +41,8 @@ const FORMS: readonly (readonly [form: string, text: string, sent: string])[] = 
   ["an entity or an escape for a sign or a digit", "&num;12 &commat;name &#35;12 &#x23;12 \\#12 \\@name #&#49;2", `&num;${M}12 &commat;${M}name &#35;${M}12 &#x23;${M}12 \\#${M}12 \\@${M}name #${M}&#49;2`],
   ["a list, a quote, a heading and a table", "- closes #1\n  > closes #2\n\n## Closes #3\n\n| a |\n|---|\n| closes #4 |", `- closes #${M}1\n  > closes #${M}2\n\n## Closes #${M}3\n\n| a |\n|---|\n| closes #${M}4 |`],
   ["a sign inside another page's address, which is a link no more", "https://example.com/@octocat/x", `https:${M}//example.com/@${M}octocat/x`],
+  ["a formula that holds a sign of its own at its end", "$$closes $#12$$$", `$$${M}closes $#${M}12$$$`],
+  ["a reference behind a formula that names none", "$$x^2$$ of #12", `$$x^2$$${M} of #${M}12`],
   ["a formula between two pairs of signs", "$$closes #12 @octocat$$", `$$${M}closes #${M}12 @${M}octocat$$`],
 ];
 
@@ -48,7 +50,8 @@ const FORMS: readonly (readonly [form: string, text: string, sent: string])[] = 
 const FORMULAS: readonly (readonly [what: string, signs: string, rest: string])[] = [
   ["holds a tag", "$$", "closes GH-<i></i>12$$"],
   ["holds a comment", "$$", "closes #<!-- -->12$$"],
-  ["holds bold text", "$$", "closes #**12** and @__octocat__$$"],
+  ["holds bold text", "$$", "closes #**12**$$"],
+  ["holds a name in bold", "$$", "@__octocat__$$"],
   ["holds a part of the short form in bold", "$$", "closes G**H-12**$$"],
   ["holds struck text, over lines", "$$", "\ncloses #~~12~~\n$$"],
   ["holds a part of an address in bold", "$$", "closes https:/**/github.com/octocat/Hello-World/iss~~ues/12~~**$$"],
@@ -66,7 +69,7 @@ const KEPT: readonly (readonly [what: string, text: string])[] = [
   ["an image's words, another page's address in a target, and an address between < and >", "![fixes #12](https://example.com/a.png) [a](https://example.com/@octocat) [b](#12) <https://example.com/@octocat>"],
   ["an address that leads to an issue and refers to none", `${LED} and [a](${LED})`],
   ["an entity whose number reads like a reference", "a &#8212; b &#x2014; c"],
-  ["a formula that names nothing", "$$E = mc^2$$ and $$\\rho g(h-1) \\cdot a_{i} < b$$"],
+  ["a formula that names nothing", "$$E = mc^2$$ and $$\\rho gh + g(h-1) \\cdot a_{i} < b$$"],
   ["two signs in code, before a reference in code", "`kill $$` and `#12`"],
 ];
 
