@@ -11,10 +11,13 @@
 // (./answered-acts.ts). It then commits from the bar with
 // ⌘↩, pushes to a bare remote it gives the repository, and lapses the
 // inspection it commits on the branch, as the chain's records clear one, with
-// a commit by hand.
+// a commit by hand. Last it renames the pushed branch in git, with no gh to
+// ask of its old name.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -22,7 +25,7 @@ import { answered, listDrawnAt, NOTHING_READ } from "./answered-acts";
 import { commitInspection } from "./chain-roles";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -463,5 +466,25 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
       writeFileSync(ends, "");
       hook("pre-commit", null);
     }
+  });
+
+  it("draws the command of a refused push of a branch renamed in git without its backticks, and the next press pushes on from what that command, selected and run, pushed (#1937)", async () => {
+    // The remote is a folder and no gh stands on the login shell's PATH, so no pull request of the old name can be listed.
+    const name = "it's/by-hand";
+    git(item.worktree, "branch", "-m", name);
+    const newest = (): string => git(item.worktree, "log", "-1", "--format=%s").trim();
+    await until(() => (newest() === RENAMED_ROUTING_SUBJECT ? true : undefined), "the commit of the new name in the routing", { read: newest });
+    const head = git(item.worktree, "rev-parse", "HEAD").trim();
+    await app.until(listDrawnAt(head), "the tab drawn from the list read at the commit of the new name");
+    await app.click('#changes .commit-bar button[data-hand-act="push"]');
+    await app.until(`document.querySelector("#changes .commit-bar .hand-refused code")`, "the refusal with its command");
+    const command = `git push --set-upstream 'origin' 'it'\\''s/by-hand'`;
+    expect(await app.evaluate(`(() => { const code = [...document.querySelectorAll("#changes .commit-bar .hand-refused code")].at(-1); getSelection().selectAllChildren(code); return [code.textContent, String(getSelection())]; })()`)).toEqual([command, command]);
+    expect(await barSaid()).toContain(`instead, run ${command} once in the worktree.`);
+    execFileSync("/bin/sh", ["-c", command], { cwd: item.worktree, stdio: "pipe" });
+    await app.until(listDrawnAt(head), "the tab drawn from the list read at the head");
+    await app.click('#changes .commit-bar button[data-hand-act="push"]');
+    await app.until(`document.querySelector("#changes .commit-bar .hand-said:not(.hand-refused)")?.textContent.startsWith(${JSON.stringify(`${name} on origin is up to date at ${head.slice(0, 7)}.`)})`, "the push said");
+    expect(git(join(made.base, "origin.git"), "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").trim().split("\n").sort()).toEqual([name, item.branch].sort());
   });
 });
