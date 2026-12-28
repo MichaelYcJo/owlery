@@ -230,6 +230,8 @@ describe("a work item's chain", () => {
     const { c, url, workItems } = await standing(cleanups, ["Cleared work"], {
       world: builtWork,
       roleAdapter: roles(),
+      // The daemon stays after the last stage sent the head until the watch has read the pull request once (#2049, S2).
+      prPollMs: 50,
       idleExitMs: 1,
       onIdle: () => {
         idle += 1;
