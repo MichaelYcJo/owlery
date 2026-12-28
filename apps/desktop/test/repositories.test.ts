@@ -235,6 +235,11 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11 });
     store.routeRefused(item.id, 11, "a hook refused it");
     expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11, refused: "a hook refused it" });
+    // A later try refused with the same words writes nothing.
+    let writes = 0;
+    store.onWrite(() => (writes += 1));
+    for (const why of ["a hook refused it", "another hook did", "another hook did"]) store.routeRefused(item.id, 11, why);
+    expect(writes).toBe(1);
     store.setRoute(item.id, { route: "inspection", destination: "pull-request" }, "One file.");
     expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11 });
     store.routeWritten(item.id, 11);
