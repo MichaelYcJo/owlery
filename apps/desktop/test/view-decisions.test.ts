@@ -241,6 +241,14 @@ describe("the person's change of the route that no commit holds", () => {
   });
 });
 
+describe("a branch that is gone", () => {
+  it("says the daemon's sentence as it came, in place of what git had not finished of its making, and nothing where none is due or a daemon of an earlier build sends no such field (#1937, S10, S14)", () => {
+    const gone = "The branch owlery/login is gone, and git's log tells of a branch owlery/login that was renamed to owlery/sign-in.";
+    expect(branchOwedSays({ ...LOGIN, branch: "owlery/login", branchGone: gone, branchUnfinished: "git switch was ended." })).toBe(gone);
+    expect([branchOwedSays({ ...LOGIN, branchGone: null }), "branchGone" in LOGIN, branchOwedSays(LOGIN)]).toEqual([null, false, null]);
+  });
+});
+
 describe("a branch git did not finish making", () => {
   it("says why the branch was not made at the first commit and when Owlery tries again, and nothing where none is owed or a daemon of an earlier build sends no such field (G1)", () => {
     expect(branchOwedSays({ ...LOGIN, branch: null, branchOwed: "git switch did not end in 600 seconds and was ended" })).toBe("The work item's branch was not made: git switch did not end in 600 seconds and was ended. Owlery tries again at the next commit and when you rename the work item with its branch.");

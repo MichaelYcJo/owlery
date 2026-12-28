@@ -8,7 +8,8 @@
 // field, as a daemon of an earlier build sends it, and a live pane of no work
 // item, so the load keeps it. Once the file `branched` stands beside it, it
 // sends the lists with the branch made and what git had not finished, and
-// once `finished` does, the lists with neither. When a daemon sends each is
+// once `finished` does, the lists with neither, and once `gone` does, those of
+// a branch that is gone (`WorkItem.branchGone`). When a daemon sends each is
 // `daemon-branch-making.test.ts`'s. The case stops only what it started: the
 // stand-in by the process it spawned, and the app through `BuiltApp.stop`.
 import { type ChildProcess, spawn } from "node:child_process";
@@ -22,6 +23,7 @@ import { alive, BuiltApp, untilGone } from "./built-app";
 import { notEnded } from "./hanging-hook";
 import { LOGIN, PROJECT, SEARCH } from "./view-fixtures";
 import { until } from "./waits";
+import { branchGoneSays } from "../src/daemon/renamed-branch";
 
 const OWED: WorkItem = { ...LOGIN, branch: null, ownsBranch: false, branchOwed: notEnded("switch") };
 const EARLIER: WorkItem = { ...SEARCH, branch: null, ownsBranch: false };
@@ -47,6 +49,7 @@ describe("a branch git did not finish making, in the built app", () => {
     const ready = { type: "ready", ...lists, paneKinds: [{ kind: "shell", label: "Shell", reportsState: false, continues: false }], headless: [], lastLook: null, agentNotice: null };
     const branched = { type: "inbox", ...lists, workItems: [{ ...OWED, branch: LOGIN.branch, ownsBranch: true, branchOwed: null, branchUnfinished: `${notEnded("switch")}.` }, EARLIER] };
     const finished = { type: "inbox", ...lists, workItems: [{ ...OWED, branch: LOGIN.branch, ownsBranch: true, branchOwed: null, branchUnfinished: null }, EARLIER] };
+    const gone = { type: "inbox", ...lists, workItems: [{ ...OWED, branch: LOGIN.branch, ownsBranch: true, branchOwed: null, branchUnfinished: null, branchGone: branchGoneSays(LOGIN.branch ?? "", null) }, EARLIER] };
     const script = join(folder, "daemon.cjs");
     writeFileSync(
       script,
@@ -61,7 +64,7 @@ describe("a branch git did not finish making, in the built app", () => {
        server.on("connection", (socket) => socket.on("message", (raw) => {
          if (JSON.parse(String(raw)).type === "hello") socket.send(${JSON.stringify(JSON.stringify(ready))});
        }));
-       const lists = [["branched", ${JSON.stringify(JSON.stringify(branched))}], ["finished", ${JSON.stringify(JSON.stringify(finished))}]];
+       const lists = [["branched", ${JSON.stringify(JSON.stringify(branched))}], ["finished", ${JSON.stringify(JSON.stringify(finished))}], ["gone", ${JSON.stringify(JSON.stringify(gone))}]];
        setInterval(() => {
          if (lists.length === 0 || !existsSync(join(dir, lists[0][0]))) return;
          const [, sent] = lists.shift();
@@ -74,7 +77,7 @@ describe("a branch git did not finish making, in the built app", () => {
     app = await BuiltApp.start({}, { writeRun: (runDir) => writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port, token: "t", pid })) });
   }, 120_000);
 
-  it("says in the work item's view that its branch was not made, why, and when Owlery tries again, says nothing of it for a work item without the field, then that the branch was made and what git had not finished, and no more once the lists hold neither (D4, G1, H1)", async () => {
+  it("says in the work item's view that its branch was not made, why, and when Owlery tries again, says nothing of it for a work item without the field, then that the branch was made and what git had not finished, and no more once the lists hold neither, and draws the command of a branch that is gone without its fence (D4, G1, H1; #1937)", async () => {
     const window = app as BuiltApp;
     const shown = `[...document.querySelectorAll("#view-detail .branch-owed")].map((part) => part.textContent)`;
     const open = async ({ id, title }: WorkItem): Promise<void> => {
@@ -90,5 +93,12 @@ describe("a branch git did not finish making, in the built app", () => {
     await window.until(`JSON.stringify(${shown}) === ${JSON.stringify(JSON.stringify(unfinished))}`, "the view of a work item whose branch is made, with what git had not finished");
     writeFileSync(join(folder, "finished"), "");
     await window.until(`document.querySelector("#view-detail .branch-owed") === null`, "the view of a work item with nothing of its branch to say");
+    writeFileSync(join(folder, "gone"), "");
+    await window.until(`document.querySelector("#view-detail .branch-owed code") !== null`, "the command of a branch that is gone, drawn as one");
+    const command = `git branch -m '${LOGIN.branch ?? ""}'`;
+    expect(await window.evaluate<string[]>(`[...document.querySelectorAll("#view-detail .branch-owed code")].map((code) => code.textContent)`)).toEqual([command]);
+    expect(await window.evaluate<string[]>(shown)).toEqual([branchGoneSays(LOGIN.branch ?? "", null).replaceAll("`", "")]);
+    // A person selects the command by it, in the face of a command, with no fence of backticks.
+    expect(await window.evaluate<[string, boolean]>(`(() => { const code = document.querySelector("#view-detail .branch-owed code"); getSelection().selectAllChildren(code); const style = getComputedStyle(code); return [String(getSelection()), style.userSelect !== "none" && style.fontFamily !== getComputedStyle(code.parentElement).fontFamily]; })()`)).toEqual([command, true]);
   });
 });
