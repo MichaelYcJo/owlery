@@ -2,7 +2,7 @@
 
 ## Claims re-run
 
-`<scratch>` is the inspector's scratch directory. Each command ran in `apps/desktop` of a clone of its own there, and each break was made there. The code in the clones is the audited commit's, since only records of this work item follow it. The three probes stand in `<scratch>/test_tmp_inspect.test.ts` and ran with `node scripts/test-in-electron.mjs`.
+`<scratch>` is the inspector's scratch directory. Each command ran in `apps/desktop` of a clone of its own there, and each break was made there. The three probes stand in `<scratch>/test_tmp_inspect.test.ts` and ran with `node scripts/test-in-electron.mjs`. The rows whose command runs `test/daemon-stay.test.ts`, the row of `changing` and the hello, and the last four rows, were taken again at `38361fae6`, after the repair of the first verdict. The files the other rows name did not change since that verdict.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
@@ -14,12 +14,12 @@
 | The breaks of the acts: a message that serves the window, the changes, the worktrees' turns and the word on a number | `trail/phases/phase-3.md:35` | `agentic mutate src/daemon/acts.ts`, four breaks, over `test/acts.test.ts` | holds: four red |
 | The app keeps a daemon that says a change is under way | `trail/phases/phase-3.md:45` | `agentic mutate src/main/daemon-client.ts`, one break, over `test/daemon-client-reads.test.ts` | holds: red |
 | The breaks of the exit beside an act: what `ready` says, the end of the reads, and the whole idle wait after an act | `trail/phases/phase-3.md:52` | `agentic mutate src/daemon/daemon-clients.ts`, three breaks, over `test/daemon-stay-acts.test.ts` | holds: three red |
-| `changing` is asked before the reads a hello begins | `trail/rounds/round-1.md:192` | `agentic mutate src/daemon/daemon-clients.ts`, the two lines swapped, over `test/daemon-prerequisites.test.ts` and the two files of the stay | holds: red in the case that round added |
+| `changing` is asked before the reads a hello begins | `trail/rounds/round-1.md:192` | `agentic mutate src/daemon/daemon-clients.ts`, the two lines swapped, over `test/daemon-prerequisites.test.ts -t S16` | holds: red in the case that round added |
 | Where each act runs: the changes, the worktrees' turns, the words on a number and the releases' closes | `trail/phases/phase-3.md:69` and `:74` | `agentic mutate src/daemon/daemon-wiring-clients.ts`, four breaks, over `test/daemon-stay-acts.test.ts` | holds: four red |
-| A read of the watch under way ends before the daemon's exit: the break `watch: () => undefined` is red in S9 | `trail/phases/phase-3.md:79` | the claim's own command, `agentic mutate src/daemon/daemon-wiring-clients.ts` over `test/daemon-stay.test.ts -t S9`, and once more over the whole of `test/daemon-stay.test.ts`, `test/daemon-stay-acts.test.ts` and `test/daemon-notices-run.test.ts` | does not hold: the break survived both, with 38 cases passed in the second. Since round 2 the last look before the end waits for the read S9 holds, so S9 no longer reaches this wait |
-| An act that never ends keeps the daemon for the six hours alone, and is cut then | `docs/architecture.md:34`, `docs/architecture.ko.md:34`, `changelog.md:9` and `:22` | the probe `hangpush`: the built daemon, a push whose `git check-ignore` hangs, the clock moved past six hours | does not hold: the stop line named the wait limit and `daemon.json` was gone, and the process still ran 60 s later. A second daemon on that run folder ended with code 75, "another daemon holds the run folder" |
-| A press that waits on GitHub is cut at once by "Quit Owlery Completely…" | `changelog.md:28` | the probe `cutpr`: the daemon closes while `gh pr create` waits, and GitHub answers 1.5 s later; and `test/daemon-open-pull-request.test.ts -t "waits at the daemon"` | does not hold for the press that opens a pull request: the close took 1.6 s, `gh pr create` ended by itself and `gh pr view` followed. The case, which passes, asserts that wait |
-| The process ends where the network is not back about five minutes after a wake | `changelog.md:21` | the probe `nap`: a check runs, an hour passes asleep, and GitHub answers nothing after it | does not hold within the six hours: 60 idle waits and 55 unanswered reads later the daemon had asked for no exit |
+| A read of the watch under way ends before the daemon's exit: the break `watch: () => undefined` is red in S9 | `trail/phases/phase-3.md:81` | the claim's own command, `agentic mutate src/daemon/daemon-wiring-clients.ts` over `test/daemon-stay.test.ts -t S9` | holds: red in "lets the read of a failed check's output, which its last look began, end before it ends (S9)", at "expected [ 'idle' ] to deeply equal []" |
+| An act that does not end puts off the daemon's stop for the six hours at most, and a git that hangs on a read with no limit keeps the process after it | `docs/architecture.md:34`, `docs/architecture.ko.md:34`, `changelog.md:22` and `:30`, `gaps.md:36` | the probe `hangpush`: the built daemon, a push whose `git check-ignore` hangs, the clock moved past six hours | holds: the stop line named the wait limit as the six hours passed, the process still ran 60 s later, and a second daemon on that run folder ended with code 75 |
+| A press that opens a pull request gets up to three seconds to finish at "Quit Owlery Completely…" | `changelog.md:28`, `trail/phases/phase-3.md:27` | the probe `cutpr`: the daemon closes while `gh pr create` waits, and GitHub answers 1.5 s later; and `test/daemon-open-pull-request.test.ts -t "waits at the daemon"` | holds: the close waited, `gh pr create` ended by itself and `gh pr view` followed, and the case passes |
+| Within the six hours a wake with no network ends nothing | `changelog.md:21` | the probe `nap`: a check runs, an hour passes asleep, and GitHub answers nothing after it | holds: 60 idle waits later the daemon had asked for no exit |
 
 No run left a path in the clones that git lists.
 
@@ -39,11 +39,14 @@ This is the first of two pull requests and closes no issue. The cut is the row o
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `trail/phases/phase-3.md:27`, "ends a call of `gh` of a press at once" | `apps/desktop/src/daemon/daemon.ts` `close` ends the calls of the press that opens a pull request, and a push of the Changes tab, only after its wait of 3 seconds |
+No note.
 
 ```aicd
 target: 378ed0e627d3f781af52a7ab7d9b86485c1a07f1 against cdcd8f5fae5b6ddb2299972748c6406e961d80b8
 Verdict: withheld reason: (1) `changelog.md:28` says a press that waits on GitHub is cut at once, and `apps/desktop/src/daemon/daemon.ts` `close` lets the press that opens a pull request, and a push of the Changes tab, go on for up to 3 seconds, so the pull request can still be opened; (2) `changelog.md:21` says the process ends where the network is not back about five minutes after a wake, and `apps/desktop/src/daemon/stay.ts` `stayOwes` ends it so only once the six hours have passed; (3) `docs/architecture.md:34` and `docs/architecture.ko.md:34` say an act that ends in no way keeps the daemon for the six hours alone and a wait that never ends keeps no process for good, and `changelog.md:9` and `:22` say each git has a limit of its own and an act still under way at the six hours is cut, while a `git check-ignore` that hangs in a push (`apps/desktop/src/daemon/commit-reads.ts` `ignoredAmong`) has no limit and keeps the process after its stop line, with the run folder held; (4) the claim of `trail/phases/phase-3.md:79` does not hold: with `watch: () => undefined` in `apps/desktop/src/daemon/daemon-wiring-clients.ts` the case S9 of `apps/desktop/test/daemon-stay.test.ts` passes, so no case holds that the daemon's exit waits for a read the watch still owes, such as the output of a check its last look found failed
+```
+
+```aicd
+target: 2ffabdafc2a84caf179b871f8c30b46060cddace against 635f750b05d690e4adb4774ba6bf14b5dedb311d
+Verdict: cleared
 ```
