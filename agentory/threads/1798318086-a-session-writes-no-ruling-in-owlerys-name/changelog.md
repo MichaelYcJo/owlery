@@ -22,12 +22,12 @@ Issue #2037, its first part: Owlery's chain runs an agent for each stage of a wo
 
 **What the second part of this work brings.** These still behave as before:
 
-- **If Owlery's background part ends while an agent works, nothing is put back.** What the agent had changed in these files stands as it left it. Once the background part is back, the chain mostly goes on by itself, and it stops in these cases, at each start and with the name of the file:
+- **If Owlery's background part ends while an agent works, nothing is put back.** What the agent had changed in these files stands as it left it. Once the background part is back, the chain goes on by itself, but it stops at each start, and names the file, where:
   - The agent of a build had committed a change of such a file. Put the file right in a commit of your own. A word that you give in the window is kept, and does not count as that commit. Until then Owlery does not merge or open the pull request either.
-  - The agent of a build had written a decision into `decisions.md` with no commit. Take it out, or commit it where it is right.
+  - The agent of a build had left a change of such a file with no commit that does not read as a word of yours, such as a decision in `decisions.md`. Take it out, or commit it where it is right.
   - The agent of any stage had left an `inspection.md` or a `trail/gate.md` with no commit. Take it back, or commit it where it is right.
 
-  Then start the chain again. It goes on over other changes, such as another route in `routing.md` or a step marked as taken, and over what the agent of another stage had committed. So after such an end, read these files and make right what the agent changed.
+  Then start the chain again. It can go on over any other change, such as a step marked as taken, another route in `routing.md` or what the agent of another stage had committed. So after such an end, read these files and make right what the agent changed.
 - **A word you give in the window can still commit a change of `routing.md` that somebody else left there, and an answer to a framer's question can commit one of the frame's `questions.md`.** Look at these files before you reverse a decision, mark a step or answer a question.
 
 **The session in a Claude Code pane is not held to this.** What it writes in these files is followed as before.

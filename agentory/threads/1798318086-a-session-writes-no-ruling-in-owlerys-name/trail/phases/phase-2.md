@@ -186,3 +186,14 @@ Cases that drive another program:
 - `apps/desktop/test/daemon-merge-pass.test.ts` "gives the head back what the pass's own commit took": the reads stand on the commit of the pass's record and the chain at rest, shown reached by the waits at lines 129 and 130
 - `apps/desktop/test/chain-failed-questions.test.ts` "stand in the worktree's record where a hook refuses their commit": the removal and the second start stand on the chain stopped, shown reached by the wait at line 137; the person's commit and the third start stand on the refusal, shown reached by the wait at line 146; the reads after it stand on the chain at rest, shown reached by the wait at line 152
 - none in `apps/desktop/test/session-commits.test.ts`, `apps/desktop/test/build-stages.test.ts`, `apps/desktop/test/cut-commit.test.ts`, `apps/desktop/test/cut-stage-files.test.ts`: their changed cases call the modules on a repository of their own and wait for each call; `apps/desktop/test/session-record.test.ts`, `apps/desktop/test/stage-commit-kept.test.ts`: they call the modules on texts and files of their own
+
+**The breaks of the repair after the inspection**, each with `agentic mutate <file> --timeout 0 --cwd apps/desktop --replace <pair> --tests "node scripts/test-in-electron.mjs <test files>"`, the pair described:
+
+| File | Break | Test files | Result |
+|---|---|---|---|
+| `apps/desktop/src/daemon/daemon-open-pull-request.ts` | the press asks nothing of what a stage left; the press goes on past the reason to wait | `test/pull-request-left.test.ts` | red, both |
+| `apps/desktop/src/daemon/cut-stage-files.ts` | `holdsTaking` without the records nothing put back; without the kept commit; the words of the rewrite taken for a merge's | `test/cut-stage-files.test.ts`, `test/pull-request-left.test.ts` | red, all three |
+| `apps/desktop/src/daemon/cut-stage-files.ts` | the press asks for a free turn as a merge does | `test/cut-stage-files.test.ts` | survived first, since the case freed the turn too early. Red with the case corrected |
+| `apps/desktop/src/daemon/daemon-pull-request.ts` | the rewrite goes on past the reason to wait; the wait is not the person's | `test/pull-request-left.test.ts` | red, both |
+| `apps/desktop/src/daemon/daemon-pull-request.ts` | the sentence of a wait that ended stands over a later failed try | `test/pull-request-left.test.ts` | survived first, since no try failed in the case. Red with the case corrected |
+| `apps/desktop/src/daemon/planted-gitlinks.ts` | the wait over a planted repository names the merge at a press | `test/cut-stage-files.test.ts` | red |
