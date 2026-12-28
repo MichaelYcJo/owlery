@@ -32,6 +32,7 @@ state: open
 
 ## Not done
 
+- **The message of a merge Owlery makes still closes what it names.** The merge's half of the second rule is phase 3, which the work item's second pull request holds and which closes #2063 (`frame/plan.md` *Judgments of the run*). Until then the body names each commit whose message can close an issue.
 - **A pull request an earlier build opened keeps its heavy decisions, steps, changelog and decisions live**, and a merge of it closes and links what they name. The sections Owlery rewrites are quieted at the next rewrite. `frame/design.md` *Cases left out* rejects the case: it ends with the pull requests open at the update.
 - **What a pane's session writes itself into the body it opens stays live.** The sections the chain command writes for it are quieted. The same table defers it to #2006: the session writes and sends that text itself.
 - **A person sees the mark `<span></span>` in some code.** It stands where `quiet-text.ts` is not sure that GitHub reads code: a fence that never closes, a code span that runs over a line's end and code after it in that paragraph, code after a span that a table's cell cuts, a formula, and a line behind more than 100 list or quote marks. Taken for code by mistake, a reference there would close an issue.

@@ -23,7 +23,7 @@
 
 ## Phases
 
-Each phase leaves a tree that can merge by itself. The rows stand in the order the phases are built, and phase 4 is built before phase 3. Phase 2 is the smallest part that serves another work item, #2017.
+Each phase leaves a tree that can merge by itself. The rows stand in the order the phases are built, and phase 4 is built before phase 3. The first pull request ends with phase 4, and `changelog.md` tells of its phases alone. Phase 3 is the second pull request's, and writes there what it adds. Phase 2 is the smallest part that serves another work item, #2017.
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
@@ -49,7 +49,7 @@ Each other item meets this work in `docs/architecture.md` and its Korean edition
 
 ## Operational impact
 
-No migration, setting or dependency. Owlery makes one more read of GitHub before each merge by squash or by a merge commit. Where a GitHub server does not give the message it would write, Owlery makes no such merge there and says so, and the person merges on GitHub. A pull request opened by an earlier build keeps the parts of its body outside Owlery's sections as they stand.
+No migration, setting or dependency. Phase 3 brings the next two sentences with it. Owlery makes one more read of GitHub before each merge by squash or by a merge commit. Where a GitHub server does not give the message it would write, Owlery makes no such merge there and says so, and the person merges on GitHub. A pull request opened by an earlier build keeps the parts of its body outside Owlery's sections as they stand.
 
 ## Judgments of the run
 
