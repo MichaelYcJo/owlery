@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { UNRULED_SUBJECT } from "../src/daemon/chain/record-names";
+import type { DaemonOptions } from "../src/daemon/daemon";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type NewStageQuestion, addedBlocks, readDecisionRecord, withDecision, withStageQuestion } from "../src/daemon/decision-record-text";
 import { type KeptCommit, writeKept } from "../src/daemon/stage-commit-kept";
@@ -27,6 +28,7 @@ import { CUTS, cutStages, readsKept } from "./cut-stages";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
 import { DIRECTORY, newest, working } from "./daemon-record-cases";
 import { type Client, NONE_RUNNING, cleanups, itemOf } from "./daemon-run";
+import { githubStandIn } from "./github-stand-in";
 import { viewed } from "./merged-by-hand";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -87,13 +89,13 @@ describe("a question of a stage whose commit a hook refused, once a person merge
   });
 });
 
-/** A work item whose record holds a question with no ruling, and of whose failed stage the daemon keeps a commit with a decision and another question, before any daemon read a merge of it: `start` starts the next daemon, and `pullRequest` is what the store says of it. */
-async function left(pullRequest: "merged" | null) {
+/** A work item whose record holds a question with no ruling, and of whose failed stage the daemon keeps a commit with a decision and another question, before any daemon read a merge of it: `start` starts the next daemon, and `pullRequest` is what the store says of it, and `options`, as they stand by then, are given to it too. */
+async function left(pullRequest: "merged" | null, options: Partial<DaemonOptions> = {}) {
   const s = await working((directory) => {
     mkdirSync(join(directory, "..", ".."), { recursive: true });
     writeFileSync(join(directory, "..", "..", "README.md"), `${MARKER}\n`);
     writeFileSync(join(directory, RECORD_FILE), withStageQuestion("", ask(ASKED)));
-  });
+  }, options);
   await s.d.close();
   const { runDir, worktree, id } = s;
   const at = head(worktree);
@@ -166,8 +168,17 @@ describe("a question nothing ruled on, of a work item whose record nothing can b
 });
 
 describe("a question nothing ruled on that a settle asks too", () => {
-  it("is ended by the person's answer there in the work item's own record too, whose step then reads taken", async () => {
-    const s = await left("merged");
+  it.each<[string, string]>([
+    ["answer", "The file."],
+    ["carry to an issue", "carried to #12"],
+  ])("is ended by the person's %s there in the work item's own record too, whose step then reads taken", async (does, answer) => {
+    const options: Partial<DaemonOptions> = {};
+    const s = await left("merged", options);
+    const gh = githubStandIn(s.base, s.repo);
+    gh.answer("repo view", { out: JSON.stringify({ url: "https://github.com/owner/project", hasIssuesEnabled: true }) });
+    gh.answer("issue view", { out: JSON.stringify({ number: 12, title: "It exists", url: "https://github.com/owner/project/issues/12", state: "OPEN", labels: [], assignees: [], updatedAt: "2026-12-23T00:00:00Z" }) });
+    git(s.repo, "remote", "add", "origin", "https://owlery.invalid/person/project.git");
+    Object.assign(options, { gh: gh.gh, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
     rmSync(join(s.runDir, "stage-commits"), { recursive: true });
     git(s.repo, "merge", "--quiet", "--no-ff", "-m", "merge the work", s.branch);
     const { c } = await s.start();
@@ -178,10 +189,15 @@ describe("a question nothing ruled on that a settle asks too", () => {
     const { plan } = await c.message("settlePlan", (m) => m.requestId === 40);
     const row = plan.keeps.flatMap(({ directory, rows }) => rows.map((each) => [directory, each.ends?.row]));
     expect(row).toEqual([[DIRECTORY, { is: "ask", id: 1 }]]);
-    expect(await answerTo(c, { type: "endSettleRow", id: 1, directory: DIRECTORY, branch: "main", commit: plan.commit, row: { is: "ask", id: 1 }, answer: "The file." })).toMatchObject({ type: "done" });
+    const named = { id: 1, directory: DIRECTORY, branch: "main", commit: plan.commit, row: { is: "ask", id: 1 } };
+    if (does === "answer") expect(await answerTo(c, { type: "endSettleRow", ...named, answer })).toMatchObject({ type: "done" });
+    else {
+      c.send({ type: "carryDecision", requestId: 41, repository: "https://github.com/owner/project", to: { issue: 12 }, ...named } as unknown as Parameters<Client["send"]>[0]);
+      expect(await c.message("carried", (m) => m.requestId === 41)).toMatchObject({ issue: 12, unwritten: null });
+    }
     await until(() => (s.written()[0]?.[2] === "taken" ? true : undefined), "the answer in the work item's own record");
     await c.message("inbox", (m) => m.workItems.some(({ id, steps }) => id === s.id && steps?.every(({ state }) => state === "taken") === true && steps.length === 1));
     const { questions } = readDecisionRecord(readFileSync(join(s.worktree, DIRECTORY, RECORD_FILE), "utf8"));
-    expect(questions.map(({ asks, state }) => [asks, state])).toEqual([[ASKED, { is: "answered", answer: "The file." }]]);
+    expect(questions.map(({ asks, state }) => [asks, state])).toEqual([[ASKED, { is: "answered", answer }]]);
   });
 });
