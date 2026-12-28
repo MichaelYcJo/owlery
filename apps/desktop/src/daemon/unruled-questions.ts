@@ -191,7 +191,7 @@ export class UnruledQuestionsSubject {
     this.tries.set(id, triedAgain(undefined, { said: failed, now: Date.now(), retryMs: this.options.wordRetryMs, ...at }));
   }
 
-  /** Writes a person's answer or carry of a stage's question, made at a settle of the repository's main checkout in that directory, into the record of each work item of the repository whose own directory it is, as the person's word (`withQuestionEnded`). A record that holds neither the question nor a step over it stays as it is, and one that cannot take the word is logged: the answer stands in the main checkout. */
+  /** Writes a person's answer or carry of a stage's question, made at a settle of the repository's main checkout in that directory, into the record of each work item of the repository whose own directory it is, as the person's word (`withQuestionEnded`). A work item with no folder, and a record that holds neither the question nor a step over it, is passed over, and a word that is refused is logged: the answer stands in the main checkout. */
   async ended(repositoryId: number, directory: string, end: AskEnd): Promise<void> {
     for (const held of this.uses.store.workItems()) {
       const { repository, item } = held;

@@ -235,9 +235,7 @@ export class CutStageFilesSubject {
    * and while the chain, a session or a pane's stage holds the worktree.
    */
   async afterMerge({ item }: Held, also: (text: string) => string): Promise<Told | null> {
-    const free = (): boolean => !this.uses.chains.has(item.id) && this.heldBy(item) === null;
-    if (!free()) return null;
-    return this.uses.word.inFreeWorktree(item.worktree, async () => (free() ? this.tells(item.id, noGitSays, also) : null), true);
+    return this.uses.word.inFreeWorktree(item.worktree, async () => (this.uses.chains.has(item.id) || this.heldBy(item) !== null ? null : this.tells(item.id, noGitSays, also)), true);
   }
 
   /** Whether something may have to be told of the work item, as `beforeMerge` asks before any turn. */

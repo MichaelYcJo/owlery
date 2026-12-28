@@ -67,11 +67,12 @@ describe("a question of a stage whose commit a hook refused, once a person merge
     stores(runDir, { pullRequest: pull(at, "open") });
     on.gh.answer("view", viewed(7, "MERGED", at, git(on.made.repo, "rev-parse", "main").trim()));
     const start = async () => {
-      const c = await chainClient(await on.start({ prPollMs: 60_000, prRestPollMs: 60_000, commitPollMs: 100 }), cleanups);
+      const daemon = await on.start({ prPollMs: 60_000, prRestPollMs: 60_000, commitPollMs: 100 });
+      const c = await chainClient(daemon, cleanups);
       await c.message("ready");
-      return c;
+      return { c, d: daemon.d };
     };
-    const c = await start();
+    const { c, d } = await start();
     const record = () => readDecisionRecord(git(worktree, "show", `HEAD:${CHAIN_DIRECTORY}/${RECORD_FILE}`));
     await until(() => (head(worktree) === at ? undefined : true), "the record's commit after the merge was read");
     const item = await c.until(() => (c.workItem(1)?.pullRequest?.state === "merged" && c.workItem(1)?.steps?.length ? c.workItem(1) : undefined));
@@ -81,11 +82,13 @@ describe("a question of a stage whose commit a hook refused, once a person merge
     const { id } = record().steps[0]!;
     expect(await c.asked({ type: "markStepTaken", requestId: 7, workItemId: 1, stepId: id })).toMatchObject({ type: "done" });
     await until(() => (record().steps[0]?.state === "taken" ? true : undefined), "the mark's commit");
+    await d.close();
     const marked = head(worktree);
-    const next = await (await on.d.close(), start());
-    expect(await next.asked({ type: "readLists", requestId: 8 })).toMatchObject({ type: "done" });
-    expect(await next.asked({ type: "readLists", requestId: 9 })).toMatchObject({ type: "done" });
-    expect([head(worktree), stepLines(next.workItem(1)!).map(({ taken }) => taken), decisionMark(next.workItem(1)!, null)?.text ?? ""]).toEqual([marked, [true], expect.not.stringContaining("step for you")]);
+    const next = await start();
+    for (const requestId of [8, 9]) expect(await next.c.asked({ type: "readLists", requestId })).toMatchObject({ type: "done" });
+    // The close waits for what still writes in the worktree.
+    await next.d.close();
+    expect([head(worktree), stepLines(next.c.workItem(1)!).map(({ taken }) => taken), decisionMark(next.c.workItem(1)!, null)?.text ?? ""]).toEqual([marked, [true], expect.not.stringContaining("step for you")]);
   });
 });
 
@@ -139,14 +142,15 @@ describe("a question nothing ruled on, of a work item whose record nothing can b
   it("is told in the record under the ids it was shown by once a merged one is restored, and stands there once (S25, S29)", async () => {
     const s = await left("merged");
     stores(s.runDir, { archivedAt: 9 });
-    const { c } = await s.start();
+    const { c, d } = await s.start();
     expect(await s.lists(c)).toEqual(OWED);
     expect(head(s.worktree)).toBe(s.at);
     expect(await answerTo(c, { type: "restoreWorkItem", id: s.id, setupCommand: null })).toMatchObject({ type: "done" });
     expect(await answerTo(c, { type: "readLists" })).toMatchObject({ type: "done" });
     await until(() => (head(s.worktree) === s.at ? undefined : true), "the record's commit after the restore");
-    expect([s.written(), git(s.worktree, "log", "--format=%s", `${s.at}..`).trim()]).toEqual([OWED.steps, FAILED_STAGE_SUBJECT]);
     expect(await s.lists(c)).toEqual(OWED);
+    await d.close();
+    expect([s.written(), git(s.worktree, "log", "--format=%s", `${s.at}..`).trim()]).toEqual([OWED.steps, FAILED_STAGE_SUBJECT]);
   });
 
   it("is shown on the line of a work item whose worktree a person removed, whose step cannot be marked taken, also after a start; once the worktree of a merged one stands again the mark is taken before any pass wrote the step, and the record then holds each block once (S26, S29)", async () => {
@@ -168,7 +172,23 @@ describe("a question nothing ruled on, of a work item whose record nothing can b
     expect(await s.lists(second.c)).toEqual({ ...OWED, steps: marked, line: "1 step for you" });
     await until(() => (head(s.worktree) === s.at ? undefined : true), "the mark's commit");
     expect(await s.lists(second.c)).toEqual({ ...OWED, steps: marked, line: "1 step for you" });
+    await second.d.close();
     expect([s.written(), git(s.worktree, "rev-list", "--count", `${s.at}..`).trim(), git(s.worktree, "status", "--porcelain")]).toEqual([marked, "1", ""]);
+  });
+});
+
+describe("a question nothing ruled on, of a work item whose worktree and branch are both gone", () => {
+  it("is shown from what the daemon last read of the record, and after a start from the kept commit alone, which is all that is left of the record on this machine (S26)", async () => {
+    const s = await left(null);
+    const first = await s.start();
+    expect(await s.lists(first.c)).toEqual(NOTHING_OWED);
+    rmSync(s.worktree, { recursive: true });
+    git(s.repo, "worktree", "prune");
+    git(s.repo, "branch", "--quiet", "-D", s.branch);
+    expect(await s.lists(first.c)).toEqual(OWED);
+    await first.d.close();
+    const second = await s.start();
+    expect(await s.lists(second.c)).toEqual({ decisions: ["The name stays."], steps: [[3, PORT_STEP, "left"]], line: "1 step for you" });
   });
 });
 
