@@ -67,6 +67,6 @@ export async function originRepository(folder: string, githubCli: () => Promise<
     if (typeof url !== "string" || typeof hasIssuesEnabled !== "boolean") throw new Error("gh repo view printed no address, or not whether its issues are on");
     return { repository: url, blocked: hasIssuesEnabled ? null : `${url} has its issues turned off, so no issue can be opened there. Turn them on in the repository's settings on GitHub, and open this again.` };
   } catch (error) {
-    return no(`Owlery could not read ${address}, the repository this checkout's remote \`origin\` names, so it cannot carry the decision there: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
+    return no(`Owlery could not read ${address}, the repository this checkout's remote \`origin\` names, so it cannot open or read an issue there: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
   }
 }

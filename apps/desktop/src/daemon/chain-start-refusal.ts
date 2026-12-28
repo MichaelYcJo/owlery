@@ -222,8 +222,8 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   // A build that asked and left no phase record left its draft as well, and its ruling, which the order owes first, is not listed yet where the daemon ended or a hold came before it.
   const asked = (): boolean => {
     if (directory === undefined || newest?.kind !== "build" || !reads.phaseOpen(directory, newest.round)) return false;
-    const { stageQuestions, decisions, steps } = reads.record(directory) ?? { stageQuestions: [], decisions: [], steps: [] };
-    return unruledQuestions({ stageQuestions, decisions, steps }).some(({ at }) => at.stage === "build" && at.number === newest.round);
+    const { stageQuestions, decisions, steps, questions } = reads.record(directory) ?? { stageQuestions: [], decisions: [], steps: [], questions: [] };
+    return unruledQuestions({ stageQuestions, decisions, steps, questions }).some(({ at }) => at.stage === "build" && at.number === newest.round);
   };
   if (loose.length > 0 && !drafted && !asked()) return `The worktree holds a change no commit holds, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}. A round reads a committed tree: commit the change or remove it first.${await reads.insideSays(worktree, loose[0] ?? "")}`;
   const head = stands?.head ?? (await reads.head(worktree));

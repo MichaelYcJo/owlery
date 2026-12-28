@@ -2,10 +2,11 @@
 // Whether a work item's records name a part of it that is still to merge
 // (`src/daemon/plan-parts.ts`, #2010's `frame/design.md` H2 and H3): the
 // phases a plan leaves open once one Status cell is filled, the words that keep
-// the directory for them, and the open rows of a closing memo on a later
+// the directory for them, the plan written with those phases handed to an issue
+// (#2023, S14), and the open rows of a closing memo on a later
 // part. Each case calls the reader with text.
 import { describe, expect, it } from "vitest";
-import { laterPartRows, openPhases, planKeeps } from "../src/daemon/plan-parts";
+import { laterPartRows, openPhaseLines, openPhases, planKeeps, withPhasesDeferred } from "../src/daemon/plan-parts";
 import { PHASE_2_ROW, partMemo, planOf } from "./part-records";
 
 describe("the phases of a plan that are still to merge", () => {
@@ -66,6 +67,42 @@ describe("the phases of a plan that are still to merge", () => {
       "a part of the work item is still to merge: phases 2, 3 and 4 of frame/plan.md are open; the directory goes once each such phase's Status cell names its commit or `deferred #<issue>`",
     );
     expect(planKeeps(planOf("831c70062", "", ""))).toContain(": phases 2 and 3 of frame/plan.md are open;");
+  });
+});
+
+describe("the open phases handed to an issue", () => {
+  it("each hold `deferred #<issue>` in the place of what their Status cell held, a commit and every other cell, line and line end as they stood, and the plan names no part still to merge (#2023, S14)", () => {
+    for (const end of ["\n", "\r\n"]) {
+      const plan = planOf("`0123abcd`", "", "in progress", "deferred", "deferred #7").replaceAll("\n", end);
+      const after = withPhasesDeferred(plan, 12);
+      expect(after).toBe(planOf("`0123abcd`", "deferred #12", "deferred #12", "deferred #12", "deferred #7").replaceAll("\n", end));
+      expect(planKeeps(after)).toBeNull();
+    }
+  });
+
+  it("are written in a row whose other cell holds a pipe no backslash escapes, in one that ends before the cell, with or without a pipe at its end, in one that stands in from its line's start and in each table under the heading", () => {
+    const head = "## Phases\n\n| Phase | Delivers | Status |\n|---|---|---|\n| 1 | a | done |\n";
+    const wide = "## Phases\n\n| Phase | Delivers | Verified by | Status |\n|---|---|---|---|\n| 1 | a | b | done |\n";
+    for (const [plan, after] of [
+      [`${head}| 2 | a | b | open |\n`, `${head}| 2 | a | b | deferred #12 |\n`],
+      [`${head}| 2 | b |\n`, `${head}| 2 | b | deferred #12 |\n`],
+      [`${head}| 2 | b  `, `${head}| 2 | b | deferred #12 |`],
+      [`${head}| 2 | b | open`, `${head}| 2 | b | deferred #12 `],
+      [`${wide}| 2 | b |\n`, `${wide}| 2 | b |  | deferred #12 |\n`],
+      [`${head}  | 2 | b | open |\n`, `${head}  | 2 | b | deferred #12 |\n`],
+      [`${head}| 2 | b | |\n\nMore:\n\n| Phase | Status |\n|---|---|\n| 3 | |\n`, `${head}| 2 | b | deferred #12 |\n\nMore:\n\n| Phase | Status |\n|---|---|\n| 3 | deferred #12 |\n`],
+    ] as const) {
+      expect(withPhasesDeferred(plan, 12), plan).toBe(after);
+      expect(openPhases(after), after).toEqual([]);
+    }
+  });
+
+  it("are none in a plan that names no part still to merge, which is refused, and stand under their own table's head as the plan holds them", () => {
+    for (const plan of ["", planOf("", ""), planOf("done", "deferred #7")]) {
+      expect(() => withPhasesDeferred(plan, 12)).toThrow("the plan names no phase still to merge");
+      expect(openPhaseLines(plan)).toBe("");
+    }
+    expect(openPhaseLines("## Phases\r\n\r\n| Phase | Status |\r\n|---|---|\r\n| 1 | done |\r\n| 2 | |\r\n\r\nMore:\r\n\r\n| Status | Phase |\r\n|:--|---|\r\n| | 3 |")).toBe("| Phase | Status |\n|---|---|\n| 2 | |\n| Status | Phase |\n|:--|---|\n| | 3 |\n");
   });
 });
 
