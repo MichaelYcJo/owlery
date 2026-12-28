@@ -37,6 +37,7 @@ import { removeLeftFolders } from "./gate-folders-left";
 import { type Leftovers, earlierLeftWords, leftParagraph, withLeftClause } from "./gate-leftovers";
 import type { SignalHold } from "./chain-command-signals";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
+import { branchClosings } from "./closing-commits";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { THE_SESSION, isSessionId } from "./record-blocks";
@@ -790,7 +791,10 @@ export async function inspect(context: CommandContext, args: readonly string[]):
  * module the work item's workflow names, or does not read
  * (`chain-command-here.ts#acceptedHere`). The inspection section names the
  * check that base names in `Test runner` (`test-runner.ts#testRunnerAt`), and
- * none where the head stands in for a base nothing names (`runnerBase`).
+ * none where the head stands in for a base nothing names (`runnerBase`). The
+ * back's section names the commits whose message closes an issue, read from
+ * that base too (`closing-commits.ts#branchClosings`), since the session
+ * opens the pull request with this file.
  */
 export async function body(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -805,7 +809,8 @@ export async function body(context: CommandContext, args: readonly string[]): Pr
   await acceptedHere(at, base);
   records = { ...records, testRunner: namedCheck(await testRunnerAt(at.worktree, [runnerBase(base)])) };
   const back = composeBack(await backRecords(at.worktree, at.directory, at.head, null), [], 0);
-  const text = `${[inspectionSection(records), backSection(back, records.directory), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
+  const closings = await branchClosings(at.worktree, base.reads, at.head);
+  const text = `${[inspectionSection(records), backSection(back, records.directory, 0, closings), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
   try {
     await refuseUnlinked(at.worktree, at.head, records.directory, text);
   } catch (error) {

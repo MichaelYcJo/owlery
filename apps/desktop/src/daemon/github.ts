@@ -658,6 +658,8 @@ function listedRounds(back: Back): number {
 
 /**
  * The back's section of a body, as Markdown between its two marker lines:
+ * `closings`, what the body says of the commits whose message closes an
+ * issue (`closing-commits.ts#closingCommitsSays`), where it says anything,
  * the head's sentences, each round under its title with one line for each
  * finding, in which nothing a role wrote acts on GitHub (`findingText`), the sentence of a round with none and the lines of its record not
  * read, one table of every stage the ledger holds, the frame's, each phase's
@@ -670,11 +672,11 @@ function listedRounds(back: Back): number {
  * sessions outside the chain, the refused calls and the lines not read. It holds no inspection
  * and no inspection's record, which the inspection section above it carries. The last `held`
  * rounds that hold findings have their list given way to one line that
- * names the round's record. Every line it writes opens with `#`, `-` or `|`,
+ * names the round's record, and `closings` never gives way. Every line it writes opens with `#`, `-` or `|`,
  * or is a sentence of the composition's own, so none is a marker line.
  */
-export function backSection(back: Back, directory: string, held = 0): string {
-  return `${[`${BACK_OPEN}\n## Inspection sheet`, ...backBlocks(back, directory, held)].join("\n\n")}\n${BACK_CLOSE}`;
+export function backSection(back: Back, directory: string, held = 0, closings: string | null = null): string {
+  return `${[`${BACK_OPEN}\n## Inspection sheet`, ...(closings === null ? [] : [closings]), ...backBlocks(back, directory, held)].join("\n\n")}\n${BACK_CLOSE}`;
 }
 
 /** The blocks of the back's section under its heading, as `backSection` writes them, with no head where the back holds no sentence there: the part a section of the ledger's export holds too (`ledger-export.ts#ledgerDocument`). */
@@ -739,11 +741,12 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
  * a marker line (`markerOf`) of any of Owlery's sections is replaced so
  * whatever the body's length, since neither the replacing of a section nor
  * the check reads a fence when it counts marker lines: the body holds each
- * marker once. Read before merging, the inspection section and the links are
+ * marker once. What `closings` says stands in the back's section, as
+ * `backSection` states. Read before merging, the inspection section and the links are
  * never cut, since a body that lacks a link is refused
  * (`shot-links.ts#refuseUnlinked`).
  */
-export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_LIMIT): string {
+export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_LIMIT, closings: string | null = null): string {
   const held = (heading: string, path: string): string => `${heading}\n\n\`${under(records.directory, path)}\` holds this part.`;
   const parts: { whole: string; held: string }[] = [];
   if (records.changelog !== null) parts.push({ whole: `## What changed\n\n${quietText(records.changelog.trimEnd())}`, held: held("## What changed", "changelog.md") });
@@ -756,7 +759,7 @@ export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_L
   const texts = parts.map(({ whole, held: line }) => (marked(whole) ? line : whole));
   let given = 0;
   const first = readFirstSection(records);
-  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
+  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given, closings), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
   for (let index = parts.length - 1; index >= 0 && body().length > limit; index -= 1) texts[index] = parts[index]?.held ?? "";
   while (given < listedRounds(back) && body().length > limit) given += 1;
   return body();
@@ -840,14 +843,14 @@ export function withInspectionSection(body: string, section: string): string {
  * is put after the inspection section, or before the body's first line where
  * it holds no inspection section. Where the body would pass `limit` UTF-16 code units,
  * each round's list of findings gives way, the last round first, as in a new
- * body, and no line outside the section changes.
+ * body, and no line outside the section changes. `closings` is `backSection`'s.
  */
-export function withBackSection(body: string, back: Back, directory: string, limit = BODY_LIMIT): string {
+export function withBackSection(body: string, back: Back, directory: string, limit = BODY_LIMIT, closings: string | null = null): string {
   let given = 0;
-  let text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
+  let text = withSection(body, backSection(back, directory, given, closings), BACK, [SECTION_CLOSE]);
   while (given < listedRounds(back) && text.length > limit) {
     given += 1;
-    text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
+    text = withSection(body, backSection(back, directory, given, closings), BACK, [SECTION_CLOSE]);
   }
   return text;
 }

@@ -80,7 +80,7 @@ import { type RecordPlace, placePath } from "./record-source";
 import { rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchHead } from "./branch-since-base";
-import { fileAt, holdsCommit, worktreeHead } from "./commit-reads";
+import { commitNamed, fileAt, holdsCommit, worktreeHead } from "./commit-reads";
 
 /** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
 const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
@@ -275,8 +275,8 @@ export class PullRequestSubject {
    * none and the links after the back's, taking the links out where the
    * work item's `screenshots/` holds no file, and sends the body with `gh pr
    * edit`; where it keeps none, it opens one with `gh pr create`, ready, with
-   * the work item's title, its base and the body `github.ts#pullRequestBody`
-   * composes. Before it sends either body, it counts the body's links
+   * the title `github.ts#pullRequestTitle` makes of the work item's, its base
+   * and the body `github.ts#pullRequestBody` composes. Before it sends either body, it counts the body's links
    * (`shot-links.ts#refuseUnlinked`), and right before it opens one it reads
    * the pull request the work item stores again, where it stores one, and,
    * whether or not it stores one, lists the merged ones of the branch's name,
@@ -629,7 +629,11 @@ export class PullRequestSubject {
     try {
       // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`), or is one of two, as where a stage pushed the local name and failed before it wrote the upstream. Where git holds no name of it on a remote, the local name is the one left to ask by.
       const [first = branch, ...others] = pushedAs(branch, await branchRefs(repository.folder, [{ branch, baseBranch: item.baseBranch, directory: placePath({ folder: item.worktree, directory }), earlier: earlierOf({ repository, item }, this.store.workItems()) }]), item.baseBranch);
-      const { listed, branch: remote } = await followCleared({ cli, worktree: item.worktree, branches: [first, ...others], url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedRead(item.worktree, directory, read.head, [item.baseBranch]), item.baseBranch, item.baseCommit])), this.unreadOf(item.id)) });
+      // The bases the chain reads the branch against, in its order (`daemon-chain-run.ts#ChainRunSubject.chainBase`), of which git reads the branch's commits from the first it names.
+      const bases = [await recordedRead(item.worktree, directory, read.head, [item.baseBranch]), item.baseBranch, item.baseCommit];
+      let from: string | null = null;
+      for (const base of bases) if (from === null && base !== null && (await commitNamed(item.worktree, base)) !== null) from = base;
+      const { listed, branch: remote } = await followCleared({ cli, worktree: item.worktree, branches: [first, ...others], url: read.url, from: from ?? read.head, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, await this.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, bases)), this.unreadOf(item.id)) });
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }), heldForPerson: true };
     } catch (error) {
       const says = rewriteFailureSays(read.head, { failed: error });

@@ -6,7 +6,9 @@
 // tag.
 import { describe, expect, it } from "vitest";
 import type { MergeReads } from "../src/daemon/chain/pull-request";
+import { closingCommitsSays } from "../src/daemon/closing-commits";
 import { closingIssues } from "../src/daemon/closing-issues";
+import { closingsOf } from "../src/daemon/quiet-text";
 import { type CloseFacts, type ClosePullRequest, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, codeSpan, pullRequestBody, releaseTagOf } from "../src/daemon/release-close";
 import { NUMBER_SAYS } from "../src/daemon/release-number";
 import { type VersionOwed, stopsSays } from "../src/daemon/version-files";
@@ -134,6 +136,21 @@ describe("the release's pull request and its tag", () => {
       `Owlery opened this pull request to close release 0.8.0, merging \`release/v0.8.0\` into \`main\`.\n\n${number}\n\n## Pull requests of the release\n\n- #1 \`docs: a note\``,
     );
     expect(pullRequestBody(release, "owner/project", [], null)).toBe(pullRequestBody(release, "owner/project", []));
+  });
+
+  it("names, last, each commit whose message closes an issue that no `Closes` line of the body names, and says so where the messages were not read (#2063, S14)", () => {
+    const commits = [
+      { commit: "a".repeat(40), closings: closingsOf("closes #917 and fixes #12", "owner/project") },
+      { commit: "b".repeat(40), closings: closingsOf("closes #135", "owner/project") },
+      { commit: "c".repeat(40), closings: closingsOf("closes other/place#135", "owner/project") },
+    ];
+    const plain = pullRequestBody(release, "owner/project", prs);
+    const body = pullRequestBody(release, "owner/project", prs, null, commits);
+    expect(body.startsWith(`${plain}\n\n## Commits that close an issue\n\nThe messages of the commits below hold words`)).toBe(true);
+    expect(body.split("\n").filter((line) => line.includes("` says `"))).toEqual(["- `aaaaaaa` says `fixes #12`.", "- `ccccccc` says `closes other/place#135`."]);
+    expect(closingIssues(body, "owner/project")).toEqual([135, 917]);
+    expect(pullRequestBody(release, "owner/project", prs, null, [commits[1]!])).toBe(plain);
+    expect(pullRequestBody(release, "owner/project", prs, null, null)).toBe(`${plain}\n\n## Commits that close an issue\n\n${closingCommitsSays(null) ?? ""}`);
   });
 
   it("quiets the paragraph of a number kept because the session failed, whose error stands in it as it was printed, and leaves the lines that close its issues (#2063, S8)", () => {

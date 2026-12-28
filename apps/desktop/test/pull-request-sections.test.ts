@@ -6,7 +6,8 @@
 // records a head commit holds stands in `pull-request.test.ts`.
 import { describe, expect, it } from "vitest";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type BodyRecords, SECTION_CLOSE, SECTION_OPEN, backSection, inspectionSection, pullRequestBody, withBackSection, withInspectionSection } from "../src/daemon/github";
-import { quietText } from "../src/daemon/quiet-text";
+import { closingCommitsSays } from "../src/daemon/closing-commits";
+import { closingsOf, quietText } from "../src/daemon/quiet-text";
 import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
 import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { composeBack } from "../src/shared/inspection-sheet";
@@ -109,6 +110,26 @@ describe("the inspection sheet in a pull request's body", () => {
 
   it("says that no review round is recorded and holds no table where the records hold no round and the ledger no entry", () => {
     expect(backSection(composeBack({ ...RECORDS, record: null, rounds: [], left: [] }, [], 0), DIRECTORY)).toBe([BACK_OPEN, "## Inspection sheet", "", "No review round is recorded.", BACK_CLOSE].join("\n"));
+  });
+});
+
+describe("the commits whose message closes an issue, in a pull request's body (#2063, S13)", () => {
+  const CLOSINGS = closingCommitsSays([{ commit: OLDER, closings: closingsOf("fixes #12", "") }]);
+
+  it("stand first in the back's section, in a new body and in one that is rewritten, and leave the section as it is where no message closes an issue", () => {
+    const named = BACK_PART.replace("## Inspection sheet\n\n", `## Inspection sheet\n\n${CLOSINGS ?? ""}\n\n`);
+    expect(named).toContain(`\n\n- \`${OLDER.slice(0, 7)}\` says \`fixes #12\`.\n\n`);
+    const records: BodyRecords = { directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], testRunner: null, heavy: [], steps: [], decisions: [], changelog: null, gate: null, shots: null };
+    expect(pullRequestBody(records, BACK, BODY_LIMIT, CLOSINGS)).toBe(`${SECTION}\n\n${named}\n`);
+    expect(pullRequestBody(records, BACK, BODY_LIMIT, null)).toBe(`${SECTION}\n\n${BACK_PART}\n`);
+    expect(withBackSection(`${SECTION}\n\n${BACK_PART}\n\nA person's line.\n`, BACK, DIRECTORY, BODY_LIMIT, CLOSINGS)).toBe(`${SECTION}\n\n${named}\n\nA person's line.\n`);
+    expect(withBackSection(`${SECTION}\n\n${named}\n`, BACK, DIRECTORY, BODY_LIMIT, null)).toBe(`${SECTION}\n\n${BACK_PART}\n`);
+  });
+
+  it("stay where the lists of the rounds give way to the body's limit", () => {
+    const section = withBackSection(`${SECTION}\n`, BACK, DIRECTORY, 0, CLOSINGS);
+    expect(section).toContain(CLOSINGS ?? "none");
+    expect(section).not.toContain("- 1. The greeting misses its full stop.");
   });
 });
 

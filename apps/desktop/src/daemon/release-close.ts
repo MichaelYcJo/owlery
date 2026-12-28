@@ -12,6 +12,7 @@
 import { INSPECTION_CHECK, type PullRequest } from "../shared/protocol-github";
 import { type Release, releaseTag } from "../shared/protocol-release";
 import type { MergeMethod, MergeReads } from "./chain/pull-request";
+import { type ClosingCommit, closingCommitsSays } from "./closing-commits";
 import { closingIssues } from "./closing-issues";
 import { joinedWithAnd } from "./daemon-text";
 import { changesStandSays } from "./merge-reviews";
@@ -132,14 +133,21 @@ export function codeSpan(text: string): string {
  * closing keyword before a reference closes no issue, and, where there is
  * one, the heading `## Issues it closes` and a line `Closes #<number>` for
  * each issue those pull requests' descriptions close (`closing-issues.ts#closingIssues`). The
- * heading of the list stands only where a pull request is given.
+ * heading of the list stands only where a pull request is given. Last, under
+ * `## Commits that close an issue`, stands what `closing-commits.ts#closingCommitsSays`
+ * says of `commits`, the commits the release brings to the default branch
+ * whose own message closes an issue, or null where they were not read, but
+ * for each issue a line `Closes #<number>` names.
  */
-export function pullRequestBody(release: Pick<Release, "version" | "branch" | "defaultBranch">, repository: string, merged: readonly Pick<MergedPullRequest, "number" | "title" | "body">[], number: string | null = null): string {
+export function pullRequestBody(release: Pick<Release, "version" | "branch" | "defaultBranch">, repository: string, merged: readonly Pick<MergedPullRequest, "number" | "title" | "body">[], number: string | null = null, commits: readonly ClosingCommit[] | null = []): string {
   const lines = [`Owlery opened this pull request to close release ${release.version}, merging \`${release.branch}\` into \`${release.defaultBranch}\`.`];
   if (number !== null) lines.push("", quietText(number));
   if (merged.length > 0) lines.push("", "## Pull requests of the release", "", ...merged.map(({ number, title }) => `- #${String(number)} ${codeSpan(title)}`));
   const closes = [...new Set(merged.flatMap(({ body }) => closingIssues(body, repository)))].sort((a, b) => a - b);
   if (closes.length > 0) lines.push("", "## Issues it closes", "", ...closes.map((issue) => `Closes #${String(issue)}`));
+  const named = (closing: ClosingCommit["closings"][number]): boolean => closing.repository.toLowerCase() === repository.toLowerCase() && closes.includes(closing.number);
+  const says = closingCommitsSays(commits?.map((each) => ({ ...each, closings: each.closings.filter((closing) => !named(closing)) })) ?? null);
+  if (says !== null) lines.push("", "## Commits that close an issue", "", says);
   return lines.join("\n");
 }
 
