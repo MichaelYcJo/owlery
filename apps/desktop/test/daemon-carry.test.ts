@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { CARRY_MOVED_SAYS } from "../src/daemon/decision-carry";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { ROW_MOVED_SAYS } from "../src/daemon/kept-row-act";
+import { ROW_GONE_SAYS } from "../src/daemon/kept-row-ends";
 import { NO_BRANCH_SAYS } from "../src/daemon/settle-removal";
 import type { CarryDraft } from "../src/shared/protocol-carry";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -503,7 +504,7 @@ describe("the carry of a row that is no decision (#2023)", () => {
     expect([await refused(c, 3), opened()]).toEqual([ROW_MOVED_SAYS, []]);
   });
 
-  it("opens one issue for a question whose commit a hook refused: one that waited behind it is told of the first, one of another row that waited there opens its own, and a carry to the first's number writes the record (S15)", async () => {
+  it("opens one issue for a question whose commit a hook refused: one that waited behind it is told of the first, each of another row that waited there ends as its own, and a carry to the first's number writes the record (S15)", async () => {
     const { repo, gh, c, carry, text, holds, opened } = await rows();
     const before = holds();
     const hook = join(repo, ".git/hooks/pre-commit");
@@ -513,11 +514,14 @@ describe("the carry of a row that is no decision (#2023)", () => {
     await until(() => (opened().length === 1 ? true : undefined), "the first carry's gh to start");
     c.send(carry(3));
     c.send(carry(4, { row: { is: "plan" } }));
-    // A draft does not wait in the queue, and its answer says that the daemon holds the two carries sent before it.
+    // No question of the record has that number, which its own refusal says.
+    c.send(carry(7, { row: { is: "question", id: 2 } }));
+    // A draft does not wait in the queue, and its answer says that the daemon holds the three carries sent before it.
     await draftOf(c, 5, ROW);
     gh.go("issue create");
     expect((await carried(c, 2)).unwritten).toBe("the hook refuses the carry");
     expect((await carried(c, 4)).unwritten).toBe("the hook refuses the carry");
+    expect(await refused(c, 7)).toBe(ROW_GONE_SAYS);
     expect(await refused(c, 3)).toBe(`Another carry of this row ran first, so this one opened no issue: the first opened issue #12, ${URL}, and its commit was not made. Carry to #12.`);
     expect([marks(c, 3), opened().length, holds()]).toEqual([[true], 2, before]);
     standIn(hook, "exit 0");
