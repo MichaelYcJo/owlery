@@ -29,7 +29,7 @@ GitHub's renderer was asked with `gh api markdown`, mode `gfm`, context `octocat
 
 - `quiet-text.ts#SIGN` is the one grammar of a reference and a mention, over the characters `read` gives, in which an escape or an entity is what it stands for. No closing word stands in the module yet. H4's `closingsOf` adds it there.
 - `placesOf` says for each character whether it is `KEPT`, a `TARGET`, an `UNSURE_TARGET`, an `AUTOLINK` or `PROSE`. Every doubt reads `PROSE`, since here a doubt is written into. S18 asks the reader for the opposite, so a doubt has to be told from prose before the reader takes this one. A comment reads `PROSE` too.
-- The first rule of `## Rule changes` stands in both documents for the body alone. Phase 3 adds the title to it, with S9.
+- The first rule of `## Rule changes` stands in both documents for the body alone. Phase 4 adds the title to it, with S9.
 
 ### The files that read the change
 
