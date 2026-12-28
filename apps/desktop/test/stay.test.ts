@@ -41,9 +41,9 @@ describe("what a daemon that is not at work owes", () => {
 
 describe("what the watch of the pull requests waits for", () => {
   type State = "pending" | "passed" | "failed";
-  type Read = Pick<PullRequest, "checks" | "list" | "head" | "failure">;
-  /** A pull request as a read gave it, with a check in each state given, and its one state as the daemon reads it from them. */
-  const read = (states: readonly State[], more: Partial<Read> = {}): Read => ({ checks: states.length === 0 ? "none" : (["failed", "pending", "passed"] as const).find((state) => states.includes(state))!, list: states.map((state, index) => ({ name: `check ${String(index)}`, state, link: null })), head: "a", failure: null, ...more });
+  type Read = Pick<PullRequest, "list" | "head" | "failure">;
+  /** A pull request as a read gave it, with a check in each state given. */
+  const read = (states: readonly State[], more: Partial<Read> = {}): Read => ({ list: states.map((state, index) => ({ name: `check ${String(index)}`, state, link: null })), head: "a", failure: null, ...more });
   const followed = (...pullRequests: (Read | null)[]) => pullRequests.map((pullRequest, index) => ({ item: { id: index + 1, pullRequest } }));
   const WAIT = { is: "checks", workItemId: 1 };
   const OWED = { ...WAIT, unsettled: true };
@@ -99,5 +99,9 @@ describe("what the watch of the pull requests waits for", () => {
     expect(waits.waits()).toEqual([OWED]);
     items = items.slice(1);
     expect(waits.waits()).toEqual([]);
+    items = followed(read([]), read([]));
+    // The read GitHub did not answer is none of the two that find no check.
+    waits.read(1, read([]), read([]));
+    expect(waits.waits()).toEqual([OWED]);
   });
 });

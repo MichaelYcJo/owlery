@@ -11,13 +11,13 @@
 import type { PullRequest } from "../shared/protocol-github";
 import type { Wait } from "./stay";
 
-/** Whether a check of the pull request runs or waits to: `checks` reads `failed` as soon as one check failed, whatever the others do, so the checks it lists are read too. */
-export function checksRun({ checks, list }: Pick<PullRequest, "checks" | "list">): boolean {
-  return checks === "pending" || list.some(({ state }) => state === "pending");
+/** Whether a check of the pull request runs or waits to, as the checks it lists say: its `checks` reads `failed` as soon as one failed, whatever the others do. The list holds the failed ones first and then the running ones (`pull-request-checks.ts#CHECKS_KEPT`), so one that runs is missed only where failed ones alone fill it. */
+export function checksRun({ list }: Pick<PullRequest, "list">): boolean {
+  return list.some(({ state }) => state === "pending");
 }
 
 /** What a wait is read from of a stored pull request. */
-type Read = Pick<PullRequest, "checks" | "list" | "head" | "failure">;
+type Read = Pick<PullRequest, "list" | "head" | "failure">;
 
 export class WatchWaits {
   // The work items, by their ids, whose head was sent with no read of the watch answered since.

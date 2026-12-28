@@ -164,8 +164,8 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     expect(started).toEqual([2, 4]);
   });
 
-  it("says a build that waits as unsettled where GitHub gave no answer of the issue at the last read, or did not answer the last read of the pull request it waits for, and as settled again once each answered (#2049, S12)", async () => {
-    const { base, item, set, subject, settled } = holding(2);
+  it("says a build that waits as unsettled where GitHub gave no answer of the issue at the last read, or did not answer the last read of the pull request it waits for, or where the fetch of the base failed, and as settled again once each answered (#2049, S12)", async () => {
+    const { base, repo, item, set, subject, settled } = holding(2);
     await settled();
     const [settledWait, unsettled] = [{ is: "build", workItemId: 2 }, { is: "build", workItemId: 2, unsettled: true }];
     writeFileSync(join(base, "offline"), "");
@@ -178,6 +178,13 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     expect(subject.waits()).toEqual([unsettled]);
     set(1, { pullRequest: { ...item(1).pullRequest, failure: null } as PullRequest });
     expect(subject.waits()).toEqual([settledWait]);
+    // A merge the remote's base does not hold yet has the base fetched, which fails here, and GitHub answers of the issue.
+    git(repo, "update-ref", "refs/remotes/origin/main", "main");
+    const merge = git(repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "feat: the first work").trim();
+    set(1, { baseBranch: "origin/main", pullRequest: { ...item(1).pullRequest, state: "merged", mergeCommit: merge } as PullRequest });
+    set(2, { baseBranch: "origin/main" });
+    await subject.readAll();
+    expect([item(2).chain?.says, subject.waits()]).toEqual([expect.stringContaining("no case fetches"), [unsettled]]);
   });
 
   it("marks the issue it waits for as the person's where that one stands on a ring of plans through a work item the block does not name, also for a work item whose records name no issue (#2017, H1)", async () => {
