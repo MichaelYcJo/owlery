@@ -5,10 +5,11 @@
 // their daemons, at work on a machine whose slots would then read free. So
 // the launcher ends them once vitest has ended, before it removes the run's
 // folder and frees its slots. A process of a run is told by the path of the
-// run's folder (`suite-folder.mjs`) in its arguments or its environment, or by
-// descending from such a one, and never by a program's name, so what another
-// run or a person started goes on. A run whose vitest ended with a code of
-// its own is not read (docs/testing.md, "The runs of a work item").
+// run's folder (`suite-folder.mjs`) in its environment, by that path in its
+// arguments where nothing else can tell it (`tells`), or by descending from
+// such a one, and never by a program's name, so what another run or a person
+// started goes on. A run whose vitest ended with a code of its own is not read
+// (docs/testing.md, "The runs of a work item").
 // No program answers `SIGKILL`, so what a killed launcher's run left, its
 // vitest among it, goes on beside slots that read free. A launcher that asked
 // for slots ends it before it starts its own vitest (`endKilledRuns`). It
@@ -170,13 +171,37 @@ function reached(processes, self, folderOf) {
   return [...found.values()];
 }
 
+/** The variables in which a shell names the folder it stands in and the one before, each up to the next variable. */
+const STOOD_IN = / (?:OLD)?PWD=.*?(?= [A-Za-z_][A-Za-z0-9_]*=|$)/gu;
+
+/**
+ * What tells the run of a process of `readWithArguments`: its environment, and
+ * its arguments where its parent is process 1 and the system shows no
+ * environment of it, as of its own programs. Arguments that a caller which
+ * runs gave, or that stand beside an environment which is shown, tell nothing
+ * by themselves: a person's editor, or an agent's session, names a file of the
+ * folder so. Neither do the folder a shell stood in and the one before it,
+ * which each program a person or an agent starts there has in its environment
+ * as `PWD` and `OLDPWD`. A process whose command line the second reading does
+ * not show tells nothing.
+ *
+ * @param {Shown} each
+ * @returns {{ environment: string, args: string }}
+ */
+function tells({ args, text, parent }) {
+  if (args === undefined || !text.startsWith(args)) return { environment: "", args: "" };
+  const environment = text.slice(args.length);
+  return { environment: environment.replace(STOOD_IN, ""), args: parent === 1 && environment.trim() === "" ? args : "" };
+}
+
 /**
  * The processes of the run whose folder is `folder`, a real path, among those
- * of one reading: each whose arguments or environment hold that path, with or
- * without a leading `/private`, each that `known` holds from an earlier
- * reading, whose own origin may show no more once its parent has ended, and
- * each that descends from one of these. One that has exited is none, and
- * neither is the process `self`, the launcher, nor any it descends from.
+ * of one reading of `readWithArguments`: each whose environment or arguments
+ * tell that path (`tells`), with or without a leading `/private`, each that
+ * `known` holds from an earlier reading, whose own origin may show no more
+ * once its parent has ended, and each that descends from one of these. One
+ * that has exited is none, and neither is the process `self`, the launcher,
+ * nor any it descends from.
  *
  * @param {readonly Shown[]} processes
  * @param {{ folder: string, known?: { has: (identity: string) => boolean }, self?: number }} run
@@ -185,7 +210,8 @@ function reached(processes, self, folderOf) {
 export function runProcesses(processes, { folder, known = new Set(), self = process.pid }) {
   // A text that holds the path with the leading `/private` holds it without it too.
   const path = folder.replace(/^\/private(?=\/)/u, "");
-  return reached(processes, self, (each) => (known.has(identity(each)) || each.text.includes(path) ? folder : undefined)).flatMap(({ each }) => (exited(each) ? [] : [each]));
+  const named = (/** @type {Shown} */ each) => Object.values(tells(each)).some((text) => text.includes(path));
+  return reached(processes, self, (each) => (known.has(identity(each)) || named(each) ? folder : undefined)).flatMap(({ each }) => (exited(each) ? [] : [each]));
 }
 
 /** The file whose name the arguments of every launcher hold. */
@@ -256,10 +282,10 @@ function killedFolder(path, id, holders) {
  * those of one reading of `readWithArguments`, each with its run's folder:
  * each whose environment names the run's app folder inside such a folder; each
  * whose parent is process 1, whose arguments name a path inside one and whose
- * environment, where the system shows it, names one too, so no command that
- * has its own caller and no editor a person opened a file of the folder in is
- * one; each that `known` holds from an earlier reading; and each that descends
- * from one of these. The process `self`, the launcher, is none, and neither is
+ * environment, where the system shows it, tells one too (`tells`), so no
+ * command that has its own caller and no editor a person opened a file of the
+ * folder in is one; each that `known` holds from an earlier reading; and each
+ * that descends from one of these. The process `self`, the launcher, is none, and neither is
  * any it descends from. One that has exited stays among them until its parent
  * has read it.
  *
@@ -282,12 +308,10 @@ export function killedRunsProcesses(processes, { known = new Map(), self = proce
   return reached(processes, self, (each) => {
     const before = known.get(identity(each));
     if (before !== undefined) return before.folder;
-    const { args, text, parent } = each;
-    if (args === undefined || !text.startsWith(args)) return undefined;
-    const environment = text.slice(args.length);
+    const { environment, args } = tells(each);
     const named = killedIn(APP_FOLDER.exec(environment)?.[1] ?? "");
-    if (named !== undefined || parent !== 1) return named;
-    return environment.trim() === "" || killedIn(environment) !== undefined ? killedIn(args) : undefined;
+    if (named !== undefined || each.parent !== 1) return named;
+    return args !== "" || killedIn(environment) !== undefined ? killedIn(each.args ?? "") : undefined;
   });
 }
 
@@ -363,7 +387,7 @@ const kill = (/** @type {number} */ pid, /** @type {NodeJS.Signals} */ name) => 
  * @param {Ending & { folder: string }} run
  * @returns {Promise<void>}
  */
-export async function endRunProcesses({ folder, say, read = readProcesses, signal = kill, self = process.pid, killAfterMs = KILL_AFTER_MS, withinMs = WITHIN_MS }) {
+export async function endRunProcesses({ folder, say, read = readWithArguments, signal = kill, self = process.pid, killAfterMs = KILL_AFTER_MS, withinMs = WITHIN_MS }) {
   const ended = await endPicked({ pick: (processes, known) => runProcesses(processes, { folder, known, self }).map((each) => ({ each, folder })), read, signal, killAfterMs, withinMs });
   if ("unread" in ended) say(`The launcher could not read which processes its run in ${folder} left, and ended none of them: ${ended.unread}.`);
   else if (ended.left.length > 0) say(`The launcher's run in ${folder} ${leftSays(ended.left, withinMs)}`);

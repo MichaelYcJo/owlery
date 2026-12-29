@@ -1,9 +1,10 @@
 // layer: process
 // The end of what a run of the suite left (`scripts/suite-ends.mjs`): which
 // processes of a reading are a run's, which are those of a run whose launcher
-// was killed, what a reading of the machine gives, and how they end. Each case that ends processes hands the ending a reading that
-// holds the processes the case started and no other, and a signal that throws
-// for any other, so a break of the module ends nothing else on the machine.
+// was killed, what a reading of the machine gives, and how they end. Each case
+// that ends processes hands the ending a reading that holds the processes the
+// case started and no other, and a signal that throws for any other, so a
+// break of the module ends nothing else on the machine.
 // What a launcher does at a signal, and beside what a killed one left, stands
 // in `test/suite-ended-runs.test.ts`.
 import { spawn, spawnSync } from "node:child_process";
@@ -38,19 +39,40 @@ const START = "Wed Dec 30 02:25:22 2026";
 /** A process of a reading of the case's own. */
 const shown = (pid: number, parent: number, text = "/bin/sleep 300", { state = "S", start = START } = {}): Shown => ({ pid, parent, state, start, text });
 
+/** A process of a reading that tells the command line `args` from the environment `env`. */
+const given = (pid: number, parent: number, args: string, env = "", more: { state?: string; start?: string } = {}): Shown => ({ ...shown(pid, parent, env === "" ? args : `${args} ${env}`, more), args });
+
 describe("the processes of a run", () => {
   /** The launcher, 41, under a shell and the terminal's program, with `others` beside them. */
-  const machine = (...others: Shown[]): Shown[] => [shown(1, 0, "/sbin/launchd"), shown(30, 1, "terminal"), shown(40, 30, "-zsh"), shown(41, 40, "node scripts/test-in-electron.mjs test/pty.test.ts"), ...others];
+  const machine = (...others: Shown[]): Shown[] => [given(1, 0, "/sbin/launchd"), given(30, 1, "terminal"), given(40, 30, "-zsh"), given(41, 40, "node scripts/test-in-electron.mjs test/pty.test.ts"), ...others];
   const of = (processes: Shown[], more: { known?: Set<string> } = {}): number[] => runProcesses(processes, { folder: RUN, self: 41, ...more }).map(({ pid }) => pid);
 
-  it("are each one whose arguments or environment hold the folder, with or without `/private`, and each that descends from one, and no other run's or person's (H2, S14)", () => {
-    const mine = [shown(50, 1, `Electron . OWLERY_TEST_APP=${RUN}/app PATH=/bin`), shown(51, 1, "/bin/sh /tmp/owlery-suite-41-abcdef/tmp/stand-in"), shown(52, 50), shown(53, 52, "-zsh")];
-    const others = [shown(60, 1, "Electron . OWLERY_TEST_APP=/private/tmp/owlery-suite-61-abcdef/app"), shown(61, 40, "node scripts/test-in-electron.mjs"), shown(62, 60), shown(63, 40, "vim notes.md")];
-    expect(of(machine(...others, ...mine)).sort()).toEqual([50, 51, 52, 53]);
+  it("are each one whose environment holds the folder, each of process 1's whose arguments hold it and whose environment is not shown, with or without `/private`, and each that descends from one, and no other run's or person's (H2, S14)", () => {
+    const mine = [given(50, 1, "Electron .", `PWD=/ OWLERY_TEST_APP=${RUN}/app PATH=/bin`), given(51, 1, "/bin/sh /tmp/owlery-suite-41-abcdef/tmp/stand-in"), given(52, 50, "/bin/sleep 300"), given(53, 52, "-zsh")];
+    // A program a case started with an environment of its own, from the folder, whose caller runs.
+    mine.push(given(54, 40, "node daemon.cjs", `PWD=${RUN}/tmp TMPDIR=/tmp/owlery-suite-41-abcdef/tmp`));
+    const others = [given(60, 1, "Electron .", "OWLERY_TEST_APP=/private/tmp/owlery-suite-61-abcdef/app"), given(61, 40, "node scripts/test-in-electron.mjs"), given(62, 60, "/bin/sleep 300"), given(63, 40, "vim notes.md")];
+    expect(of(machine(...others, ...mine)).sort()).toEqual([50, 51, 52, 53, 54]);
+  });
+
+  it("are no program a person or an agent started that names the folder in its arguments or stood in it, and none that such a one started (H2, S14)", () => {
+    const others = [
+      // An editor opened on a file of the folder, from outside and from inside it, and an agent's session that stood there.
+      given(70, 1, `/Applications/Editor.app/Contents/MacOS/Editor ${RUN}/tmp/log`, "HOME=/ PATH=/bin"),
+      given(71, 1, `/Applications/Editor.app/Contents/MacOS/Editor ${RUN}/tmp/log`, `HOME=/ PWD=${RUN}/tmp OLDPWD=${RUN} PATH=/bin`),
+      given(72, 40, `claude -p read ${RUN}/tmp/log`, `OLDPWD=${RUN}/tmp HOME=/ PWD=${RUN}`),
+      // Programs of the system's, whose environment is not shown, under the shell that started them.
+      given(73, 40, `/usr/bin/vim ${RUN}/tmp/log`),
+      given(74, 40, `tail -f ${RUN}/tmp/log`),
+      // What the editor started, and one whose command line was not read.
+      given(75, 70, "Editor Helper"),
+      { ...given(76, 1, "node", `OWLERY_TEST_APP=${RUN}/app`), args: undefined },
+    ];
+    expect(of(machine(...others))).toEqual([]);
   });
 
   it("are never the launcher or one it descends from, whatever they name, and none that has exited (H2)", () => {
-    const processes = [shown(1, 0, "/sbin/launchd"), shown(30, 1, `sh -c 'TMPDIR=${RUN}/tmp node'`), shown(41, 30, `node ${RUN}`), shown(42, 41, "/bin/ps"), shown(50, 1, `node ${RUN}/app`, { state: "Z" }), shown(51, 30, "node")];
+    const processes = [given(1, 0, "/sbin/launchd"), given(30, 1, "node gate.mjs", `TMPDIR=${RUN}/tmp`), given(41, 30, "node", `TMPDIR=${RUN}/tmp`), given(42, 41, "/bin/ps"), given(50, 1, `node ${RUN}/app`, "", { state: "Z" }), given(51, 30, "node")];
     expect(of(processes)).toEqual([]);
   });
 
@@ -80,9 +102,6 @@ function startIn(ms: number): string {
   const [day = "", month = "", date = "", year = "", time = ""] = new Date(Date.now() + ms).toString().split(" ");
   return `${day} ${month} ${String(Number(date)).padStart(2)} ${time} ${year}`;
 }
-
-/** A process of a reading that tells the command line `args` from the environment `env`. */
-const given = (pid: number, parent: number, args: string, env = "", more: { state?: string; start?: string } = {}): Shown => ({ ...shown(pid, parent, env === "" ? args : `${args} ${env}`, more), args });
 
 describe("the processes of the runs whose launchers were killed", () => {
   /** The launcher that reads, 41, under a shell and the terminal's program, with `others` beside them. */
@@ -147,9 +166,10 @@ describe("the processes of the runs whose launchers were killed", () => {
       given(60, 40, `tail -f ${run}/tmp/log`),
       given(61, 40, `/bin/zsh -c ps -axwwE | grep OWLERY_TEST_APP=${run}/app `),
       given(62, 40, `rg OWLERY_TEST_APP=${run}/app`, "HOME=/ PATH=/bin"),
-      // An editor a person opened a file of the folder in, a program started from the folder, and one whose command line was not read.
+      // An editor a person opened a file of the folder in, a program started from the folder, such an editor started from there, and one whose command line was not read.
       given(63, 1, `/Applications/Editor.app/Contents/MacOS/Editor ${run}/tmp/log`, "HOME=/ PATH=/bin"),
       given(64, 1, "tmux", `HOME=/ PWD=${run}/tmp`),
+      given(68, 1, `/Applications/Editor.app/Contents/MacOS/Editor ${run}/tmp/log`, `OLDPWD=${run}/app HOME=/ PWD=${run}/tmp`),
       { ...vitest(run, 65), args: undefined },
       // The folder itself, and one whose name goes on.
       given(66, 1, `/bin/ls ${run}`),
@@ -173,8 +193,8 @@ describe("a reading of the machine", () => {
     cleanups.push(() => void child.kill("SIGKILL"));
     // The process holds its own environment once it runs its own program.
     const read = await until(async () => {
-      const got = await readProcesses(30_000);
-      return "processes" in got && got.processes.some(({ pid, text }) => pid === child.pid && text.includes(`NAMES=${join(out, "app")}`)) ? got.processes : undefined;
+      const got = await readWithArguments(30_000);
+      return "processes" in got && runProcesses(got.processes, { folder: out }).length > 0 ? got.processes : undefined;
     }, "the child with its environment in a reading");
     expect(read.find(({ pid }) => pid === process.pid)).toMatchObject({ parent: process.ppid, start: expect.stringMatching(/^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d [\d:]{8} \d{4}$/u) });
     expect(runProcesses(read, { folder: out }).map(({ pid }) => pid)).toEqual([child.pid]);
@@ -228,7 +248,7 @@ async function leftOf(run: string, more: NodeJS.ProcessEnv = {}): Promise<string
 
 /** A reading of the machine that holds this process, what it descends from and the programs of `outs` alone, and a signal that reaches those programs alone, each signal sent noted with the program's name. */
 function machineOf(...outs: string[]) {
-  return machineRead(readProcesses, outs);
+  return machineRead(readWithArguments, outs);
 }
 
 /** The same with the reading `readsAll` makes of the machine. */
@@ -287,7 +307,7 @@ describe("the end of what a run left", () => {
   it("gives up at its bound, and names each process that still runs and the folder in one line, also where the system refuses a signal (S17)", async () => {
     const said: string[] = [];
     const sent: string[] = [];
-    const left = [shown(50, 1, `node ${RUN}/app`), shown(52, 50)];
+    const left = [given(50, 1, `node ${RUN}/app`), given(52, 50, "/bin/sleep 300")];
     const signal = (pid: number, name: NodeJS.Signals): void => {
       sent.push(`${name} ${pid}`);
       if (pid === 50) throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
@@ -300,10 +320,10 @@ describe("the end of what a run left", () => {
     const said: string[] = [];
     const sent: string[] = [];
     const ending = (readings: Reading[]): Promise<void> => endRunProcesses({ folder: RUN, say: (line) => said.push(line), read: async () => readings.shift() ?? { processes: [] }, signal: (pid, name) => sent.push(`${name} ${pid}`), withinMs: 60_000 });
-    const left = [{ unread: "/bin/ps exited with code 1" }, { processes: [shown(50, 1, `node ${RUN}/app`)] }];
+    const left = [{ unread: "/bin/ps exited with code 1" }, { processes: [given(50, 1, `node ${RUN}/app`)] }];
     await ending(left);
     expect([said.splice(0), sent, left.length]).toEqual([[`The launcher could not read which processes its run in ${RUN} left, and ended none of them: /bin/ps exited with code 1.`], [], 1]);
-    await ending([{ processes: [shown(50, 1, `node ${RUN}/app`)] }, { unread: "/bin/ps exited with code 1" }, { processes: [shown(50, 1, `node ${RUN}/app`), shown(51, 1, `node ${RUN}/daemon`)] }]);
+    await ending([{ processes: [given(50, 1, `node ${RUN}/app`)] }, { unread: "/bin/ps exited with code 1" }, { processes: [given(50, 1, `node ${RUN}/app`), given(51, 1, `node ${RUN}/daemon`)] }]);
     expect([said, sent]).toEqual([[], ["SIGTERM 50", "SIGTERM 51"]]);
   });
 });
