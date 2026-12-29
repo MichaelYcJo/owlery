@@ -433,6 +433,7 @@ describe("what happens while no window is connected (#1266)", () => {
       void s.notices.handOnNow();
       vi.advanceTimersByTime(600_000);
       expect(s.handed.length).toBeLessThanOrEqual(1);
+      expect(s.logged).toEqual([]);
       return (s.handed[0] ?? []).map(({ title, body, id }) => [title, body, id.split(":")[3]!]);
     };
     expect(said([4], one, closes)).toEqual([["Work item 4", "Waiting for your answer", "work-item/4"], [one.title, one.body, one.opens], [closes.title, closes.body, closes.opens]]);
