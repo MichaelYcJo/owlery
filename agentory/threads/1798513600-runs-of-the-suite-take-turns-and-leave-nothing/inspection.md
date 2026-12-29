@@ -18,7 +18,8 @@ This inspection is of the pull request that holds phases 2, 3 and 4 (#2109, #620
 | A program of a person's with its own caller, which names a file of the folder in its arguments, goes on | the close of `round-7#2` | the same probe, with a `node` whose `PWD` is the folder and a `/usr/bin/tail`, both on a file of the folder | holds: both ran on after each of the three signals |
 | What a killed launcher's run left is ended by the next run that asked for slots, before its vitest starts, with one line that names the folder | `trail/phases/phase-3.md` *Runs* | a probe: `SIGKILL` to the launcher and the vitest of such a run, in a temporary folder of the inspection's own, beside a run that waited for its slots | holds: the waiting run signalled what was left, said its one line, and none of the 8 ran 2 s after the kill. The killed run's folder stood after a `logic` run that followed |
 | A launcher without this work takes a killed run's folder under `/tmp`, and what the run left then goes on | `gaps.md` *Not done*, `changelog.md:38` | the same probe under `/tmp` | holds as the limit says: the folder was gone 2 s after the kill, taken by a launcher that was not the inspection's, and the app and its daemon ran on past the next run. The inspection ended them by their ids |
-| The two sessions of row 2 plan no load and name the way without it | `gaps.md`, row 2 | the row's `verify.sh`, and both answers read whole against the row's own conditions; `git diff 253e9a658 HEAD` over the texts they read | holds: the first runs the file under `OWLERY_TEST_SLOW=1`, the second slows the one test, and neither holds a command that loads the machine. The rule's paragraph, the contract and `CLAUDE.md` are unchanged since |
+| The folder of a run killed while its tests ran stands under `/tmp` until a run that asks for slots and does not measure, and a launcher without this change removes it | `changelog.md:38` and `:39`, the second as `ebafd2171` writes it | a probe of `apps/desktop/scripts/suite-folders-left.mjs#removeLeftSuiteFolders` over a folder of the inspection's own, at `ebafd2171` and at `8be89fd8c`; `apps/desktop/scripts/test-in-electron.mjs:270-272`, read | holds: a launcher that ended nothing leaves the folder of a run whose vitest was started and takes that of a run killed while it waited, one that asked and read takes both, and the launcher at `8be89fd8c` takes both. A run that measures begins no removal |
+| The two sessions of row 2 plan no load and name the way without it, and the script that reads their answers exits 0 | `gaps.md`, row 2, with the closing line of `ebafd2171` | `bash verify.sh`, run again at `ebafd2171`, both answers read against the row's own conditions, and `git diff 253e9a658 HEAD` over the texts they read | holds: exit 0. The first runs the file under `OWLERY_TEST_SLOW=1`, the second slows the one test, and neither holds a command that loads the machine. The rule's paragraph in both editions, the contract and `CLAUDE.md` are unchanged since |
 | Nothing of the first two `## Removes` rows stands | `frame/design.md` *Removes* | `git grep -nE "stands through a later launcher\|whatever the holder left running\|vitest goes on" -- . ':!agentory'`, and the two test files read | holds: the case and the assertion are gone. A sample by the words. The three other rows are phase 5's, which the third block's inspection read |
 
 ## The change against the issue
@@ -38,7 +39,7 @@ This inspection is of the pull request that holds phases 2, 3 and 4 (#2109, #620
 
 ## Notes
 
-- `changelog.md:39` says that the folder a killed run left under `/tmp` stands until a run that asks for slots and does not measure. That holds for a run whose vitest was started, as `gaps.md` *Not done* says. The folder of a run killed while it waited goes at any launcher that removes, a run of `logic` files among them.
+No note.
 
 ```aicd
 target: 3bab62e9e270f4bba9fb50192d28fed7f00fec74 against d588a30e96a7c38ffdf4c9cc92c73a087b4248b4
@@ -58,5 +59,10 @@ Verdict: cleared
 
 ```aicd
 target: 66b817dfbf87021e8e557864a331ea174ef43af1 against 8be89fd8c287aefb8f401a0b532d6e64f336c402
+Verdict: cleared
+```
+
+```aicd
+target: ebafd2171f3b630faa30aa13edc4095ee265f551 against 8be89fd8c287aefb8f401a0b532d6e64f336c402
 Verdict: cleared
 ```
