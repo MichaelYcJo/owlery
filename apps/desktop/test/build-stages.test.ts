@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ChainBase } from "../src/daemon/chain/standing";
 import { ChainStop } from "../src/daemon/chain/says";
 import type { Standing } from "../src/daemon/chain/step";
+import { changedFactsLine } from "../src/daemon/chain/changed-facts";
 import { ROUTE_CHANGE_SUBJECT } from "../src/daemon/chain/record-names";
 import { changedInView, routingText } from "../src/daemon/chain/routing";
 import { standingOf } from "../src/daemon/chain/standing";
@@ -418,7 +419,7 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     expect(pane).toContain(`\nHeavy runs since \`${commits.base.slice(0, 8)}\`, where the branch left its base:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. `);
   });
 
-  it("runs the command of `Tests reading paths` once in the worktree over the paths changed outside the directory since the newest stage's end, each one word, names each file it prints that the worktree holds, runs nothing where no such path changed, says how it failed where it exits with another code than 0, and names the shots the work item commits in its folder named as the command (S3 and S5)", async () => {
+  it("runs the command of `Tests reading paths` once in the worktree over the paths changed outside the directory since the newest stage's end, each one word, names each file it prints that the worktree holds, runs nothing where no such path changed, says how it failed where it exits with another code than 0, and names the shots the work item commits in its folder named as the command (S3 and S5); and the last phase's prompt names the search for each fact the work item changed from where the branch left its base (S5 of #1469)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const worktree = made.repo;
@@ -447,6 +448,9 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     expect(still).toContain(`\nHeavy runs since \`${recorded.slice(0, 8)}\`, where the build of phase 1 was recorded:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: no path of its input changed. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.\n`);
     expect(still).toContain("\nNo path outside the work item's directory changed since then, so no test file is listed. List the paths your own change touches with ");
     expect(existsSync(args)).toBe(false);
+    // The last phase's search covers phase 1's commits too: it starts where the branch left the base, and the phase at phase 1's commit (S5 of #1469).
+    expect(still).toContain(`\n- The phase starts after: \`${code.slice(0, 8)}\`\n`);
+    expect(still).toContain(`\n\n${changedFactsLine(base)}\n\n`);
     // The command of `Fast checks` is read at the head and named last (S1 of #1796).
     expect(still).toContain("\nRun `node checks.mjs`, the command `Fast checks` of `agentory/config.json` names, once over the tree ");
 
