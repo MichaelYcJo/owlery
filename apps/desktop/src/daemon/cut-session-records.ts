@@ -11,11 +11,11 @@
 // kept, or whose texts do not read, gets nothing back, and a decision says that
 // Owlery did not read its records. Where the daemon before closed, it kept which
 // records the session had changed (`session-record.ts#HeldRecords.closes`), and a
-// later change of any other stays, since no session of the stage made it. A record that a commit changed after the head
-// the daemon before found once the session had ended is held as that commit has
-// it, since no session of the stage made it. Where git holds the commits of that
-// time no more, the worktree is put back and the decision says that what the stage
-// committed was not read. The telling is
+// later change of any other stays, since no session of the stage made it. A
+// record that a commit changed after the head the daemon before found once the
+// session had ended is held as that commit has it, for the same reason. Where git
+// holds the commits of that time no more, the worktree is put back and the
+// decision says that what the stage committed was not read. The telling is
 // `cut-stage-files.ts`'s, which makes the commit. A stage whose commit the daemon
 // keeps (`stage-commit-kept.ts`) was looked at before that commit was made, and
 // is none of this module's.

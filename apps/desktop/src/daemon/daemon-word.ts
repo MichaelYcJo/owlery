@@ -35,7 +35,7 @@ import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, fo
 import { nameOwed, nameRefusedSays, nameTurn, owedCount, wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 import { writeFrameAnswers } from "./frame-answers";
 import { answerRefusedSays, answersMove, answersOf, notOwnSays, routingStands } from "./own-routing";
-import { type AnsweredRouting, readsAsHead, writesAnswers, writesName } from "./routing-again";
+import { type AnsweredRouting, answeredRouting, readsAsHead, writesAnswers, writesName } from "./routing-again";
 import { type RefusedCommit, wordsRefused } from "./merge-waits";
 
 /** How long the daemon's close waits for the acts under way in the worktrees' turns and for each repository's change under way before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
@@ -487,7 +487,7 @@ export class WordSubject {
     if ("refused" in taken) throw new Error(taken.refused);
     const { batch, said } = taken;
     const day = dayOf((this.options.now ?? Date.now)());
-    const writes: { workItemId: number; change: (text: string) => string; routing?: (text: string) => string; over?: { directory: string; head: string } }[] = [];
+    const writes: { workItemId: number; change: (text: string) => string; routing?: (text: string) => string; wrote?: AnsweredRouting }[] = [];
     for (const { id, held, record } of batch.workItems) {
       const own = said.get(id);
       if (own === undefined) continue;
@@ -503,21 +503,20 @@ export class WordSubject {
       const { directory, route, models } = item;
       const rerouting = route === null ? undefined : this.reroutingOf(directory, route, day);
       const routing = models.length === 0 ? rerouting : await this.modelsAnsweredOf(worktree, directory, rerouting, models);
-      let over: { directory: string; head: string } | undefined;
+      let wrote: AnsweredRouting | undefined;
       if (route !== null || models.length > 0) {
         // An answer that changes the routing is written over no change of somebody else's there, since its commit would wait for that change with the record beside it.
         const stands = await routingStands(worktree, directory, this.viewed(id));
         if (stands.is === "other" && ((routing !== undefined && routing(stands.text) !== stands.text) || answersMove(stands.head, stands.text, { route, models }))) throw new Error(answerRefusedSays(worktree, directory));
-        if (stands.is !== "none") over = { directory, head: stands.head };
+        wrote = answeredRouting(stands, routing);
       }
       // The answers are held against the record as it stands at the write, as an answer to a park's are (`word-taken.ts#batchAnswered`).
-      writes.push({ workItemId: id, change: (text) => writtenOrThrown(batchAnswered(text, id, request, own)), ...(routing === undefined ? {} : { routing }), ...(over === undefined ? {} : { over }) });
+      writes.push({ workItemId: id, change: (text) => writtenOrThrown(batchAnswered(text, id, request, own)), ...(routing === undefined ? {} : { routing }), ...(wrote === undefined ? {} : { wrote }) });
     }
-    for (const { workItemId, change, routing, over } of writes) {
+    for (const { workItemId, change, routing, wrote } of writes) {
       await this.personWrote(workItemId, change, routing);
-      const text = routing === undefined || over === undefined ? null : textIn(over.directory, ROUTING_FILE);
-      if (over === undefined || text === null) this.answered.delete(workItemId);
-      else this.answered.set(workItemId, { head: over.head, text });
+      if (wrote === undefined) this.answered.delete(workItemId);
+      else this.answered.set(workItemId, wrote);
     }
   }
 

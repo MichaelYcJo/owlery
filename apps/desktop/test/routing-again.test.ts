@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type AnsweredRouting, readsAsHead, writesAnswers } from "../src/daemon/routing-again";
+import { type AnsweredRouting, answeredRouting, readsAsHead, writesAnswers } from "../src/daemon/routing-again";
 import type { RoutingStands } from "../src/daemon/own-routing";
 import { removeFolder } from "./remove-folder";
 
@@ -45,6 +45,13 @@ describe("a routing that somebody took back whole", () => {
   ])("is left as it stands where %s (#2037 S18)", (_where, text, stands, wrote) => {
     const of = holding(text);
     expect([of.writes(stands, wrote), of.reads()]).toEqual([false, text]);
+  });
+
+  it("is kept of the answers over a file that Owlery alone changed, and not where they write nothing or somebody else's change stands there (#2037 S18)", () => {
+    const answers = (text: string): string => `${text}Answered.\n`;
+    const over = (is: "same" | "own" | "other"): RoutingStands => ({ is, head: HEAD, text: WROTE });
+    expect([over("same"), over("own"), over("other"), { is: "none" } as const].map((stands) => answeredRouting(stands, answers))).toEqual([{ head: HEAD, text: `${WROTE}Answered.\n` }, { head: HEAD, text: `${WROTE}Answered.\n` }, undefined, undefined]);
+    expect(answeredRouting(over("own"), undefined)).toBeUndefined();
   });
 
   it("reads as the head's whatever line ends the checkout gave it, and not where it is gone or the head holds none", () => {

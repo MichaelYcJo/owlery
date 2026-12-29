@@ -39,6 +39,11 @@ export interface AnsweredRouting {
   text: string;
 }
 
+/** What the person's answers write over the file as it stands, `routing` giving the text, and undefined where they write nothing there, or where somebody else's change stands in it, which would be written again with them. */
+export function answeredRouting(stands: RoutingStands, routing: ((text: string) => string) | undefined): AnsweredRouting | undefined {
+  return routing === undefined || stands.is === "none" || stands.is === "other" ? undefined : { head: stands.head, text: routing(stands.text) };
+}
+
 /** Writes that text again where the file reads as the head's and the head's is still the one the answers were given over, and says whether it did. */
 export function writesAnswers(worktree: string, directory: string, stands: RoutingStands, wrote: AnsweredRouting | undefined): boolean {
   const file = join(directory, ROUTING_FILE);
