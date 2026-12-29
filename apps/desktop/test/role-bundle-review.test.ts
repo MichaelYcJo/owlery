@@ -402,6 +402,31 @@ describe("the role bundle", () => {
     expect(document).toContain(`at the step of \`agents/inspector.md\` *Order of work* that opens ${CHANGE_STEP_LEAD}`);
   });
 
+  it("has the party that builds open that document before it writes or changes such a case, in a phase and in a fix pass, write each missing wait before the commit, and state what each act and read waits for where a round reads it as a claim against the case (S9 and S10 of #1469)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const file = "skills/code-review/when-a-case-acts.md";
+    const document = flat(file);
+    // S9: the document's opening, and each text that sends the builder to it.
+    expect(document).toContain("The party that builds, in a phase or in a fix pass, opens it before it writes or changes such a case, as `skills/implement/SKILL.md` *2. Implement test-first, and let each rule name its test* states.");
+    expect(document).toContain("For the party that builds, the reading is no finding: it writes the wait into the case before the commit that holds the case.");
+    const crafter = flat("agents/crafter.md");
+    const step = crafter.slice(crafter.indexOf(" 5. Open `skills/verify/SKILL.md`"), crafter.indexOf(" 6. Commit, then break each unit"));
+    expect(step).toContain(`Before you write or change a case that drives a window or a process it does not own, open \`${file}\`, write into the case each wait it finds missing before you commit the case, and state what the case waits for as that file's *The statement of a case* gives.`);
+    expect(flat("skills/implement/SKILL.md")).toContain(`Before the party that builds writes or changes such a case, it opens \`${file}\`,`);
+    const pass = flat("skills/implement/fix-pass.md");
+    expect(pass.slice(pass.indexOf("## A fix covers the class, not the coordinate"), pass.indexOf("## A finding whose unit recurs"))).toContain(`Before the fix pass writes or changes a case that drives a window or a process it does not own, it opens \`${file}\`, in the repair of a \`withheld\` verdict too. It writes the wait into the case where an act or a read has none, and states what each waits for where that file's *The statement of a case* puts it.`);
+    // S10: the form, its two homes and its readers.
+    expect(read(file)).toContain("\n## The statement of a case\n");
+    expect(read(file)).toContain('\n```\n- `<path of the test file>` "<the opening words of the case\'s title>": <the act or read> stands on <the state>, shown reached by <the wait>\n```\n');
+    for (const said of [
+      "The item names each act and each read that stands on a state the other program reaches in its own time, parted by `;`.",
+      "A build writes the items in its phase record, under `## What this phase found`. A fix pass writes them, on the one line that an `answer:` is, in the close block of the finding whose fix changed the case,",
+      "The proofer reaches its own reading of the case before it opens the statement, and then holds each item against the case at the target.",
+    ])
+      expect(document, said).toContain(said);
+    for (const home of ["skills/implement/SKILL.md", "templates/records/sdd-phase.md"]) expect(flat(home), home).toMatch(/the statement of each case that drives a window or a process it does not own, (?:in the form|as) `skills\/code-review\/when-a-case-acts\.md` \*The statement of a case\* gives/u);
+  });
+
   it("says in the definition and the form that a merge of the base whose resolution git made owes no new run and leaves an inspection standing, unless it brings the name of a check to a branch that changes a workflow or an action, and that a merge a person resolved or one whose resolution cannot be read owes it (S7 of #700's third work item)", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     const form = read("docs/forms/the-inspection.md").replace(/\s+/gu, " ");

@@ -192,6 +192,13 @@ run rather than a reading somebody did. A judgment settled by opening code
 and leaving no case behind gets redone by every session that follows — the
 single largest avoidable cost in multi-session work.
 
+**A case that drives a window or a process it does not own waits for each
+state it stands on.** Before the party that builds writes or changes such a
+case, it opens `skills/code-review/when-a-case-acts.md`, which says when a
+case is of this class, what makes it act too early, and how the party states
+what each act and read waits for. A pass of the case on the party's own
+machine shows nothing of this.
+
 **Commit at the smallest step that stands on its own.** No gate stops a
 commit: the pull request check reads the routing at the pull request. What
 an intermediate commit costs is a property of the repository rather than a fact about committing: where
@@ -361,25 +368,30 @@ frame, a removal the frame's `## Removes` did not name among them, each gap
 of the frame the build filled, with what it took and who reads the result,
 and each choice it took from a `left to the build` row that names a reader.
 For the round, the last phase's record also holds the searches that
-`agents/crafter.md` *The last phase searches the tree for each fact the
-work changed* asks for, with what they left. For the next phase's builder,
-and for a builder that builds the phase again after an earlier stage of it stopped, it holds a decision settled while
-writing the code or a constraint found only by trying that the next phase
-needs. For the inspector, it holds each `seen red` claim and each claim of
-a break. It also holds the suite commands and the census that steps 5 and
-7 of `agents/crafter.md` *Order of work* send there. A `seen red` claim or a
-break's claim is two lines in a fenced block: the command of the run as
-typed, then the last line it printed. The words `seen red` stay in the
-sentence that introduces the block. The record holds no account of what
-the diff shows, and no sentence about what a run showed beside the run's
-own line. Each decision it holds keeps its grounds and the document it was
-judged against. A phase that found none of these writes one sentence that
-says so. What the phase was asked is the plan's Delivers cell, and
-a scope a spawn gives beyond it is a decision the framer folds into the
-plan before the spawn, so the record copies neither. A discovery reaches
-the next phase only through that section or through the orchestrator
-retyping it into the next spawn prompt, and the second goes missing without
-a trace when the orchestrator does not.
+`agents/crafter.md` *The last phase searches the tree for each fact the work
+changed* asks for, with what they left. For the next phase's builder, and
+for a builder that builds the phase again after an earlier stage of it
+stopped, it holds a decision settled while writing the code or a constraint
+found only by trying that the next phase needs. For the inspector, it holds
+each `seen red` claim and each claim of a break. It also holds the suite
+commands and the census that steps 5 and 7 of `agents/crafter.md` *Order of
+work* send there. A `seen red` claim or a break's claim is two lines in a
+fenced block: the command of the run as typed, then the last line it
+printed. The words `seen red` stay in the sentence that introduces the
+block. Where several breaks shared one run, that sentence names each break
+with the case that failed for it. For the round and the inspector, the
+section also holds the statement of each case that drives a window or a
+process it does not own, in the form
+`skills/code-review/when-a-case-acts.md` *The statement of a case* gives.
+The record holds no account of what the diff shows, and no sentence about
+what a run showed beside the run's own line. Each decision it holds keeps
+its grounds and the document it was judged against. A phase that found none
+of these writes one sentence that says so. What the phase was asked is the
+plan's Delivers cell, and a scope a spawn gives beyond it is a decision the
+framer folds into the plan before the spawn, so the record copies neither. A
+discovery reaches the next phase only through that section or through the
+orchestrator retyping it into the next spawn prompt, and the second goes
+missing without a trace when the orchestrator does not.
 
 **`plan.md`'s Phases table is the task list, and there is no other.** Each
 phase carries a **Verified by** column, so it cannot be called done the way a

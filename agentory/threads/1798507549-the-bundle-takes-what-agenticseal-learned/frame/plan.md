@@ -14,12 +14,12 @@
 | Breaks may share one run where each names the case that has to fail | Two breaks hide each other, and a unit held by nothing reads as held | chosen. A break counts only where its own case failed, and one that cannot be told apart runs alone. Two phases of work item 1798312220 already worked this way, because each run waited for the machine (`frame/grounding.md` F8) |
 | `taken.json` moves in the last phase, for all texts at once | A pull request cut after phase 1 or 2 leaves the old releases, and the list names what is already in | chosen. A text's release says that every change listed for it is weighed or taken, which holds once the last phase stands |
 | The wording of each rule in the bundle, and what each text drops to stay short | none: the results are S1 to S18, and each reader reads the text as it stands | left to the build: no other person or program matches the words, beyond the spellings H1 to H5 fix |
-| Which test files take the new cases | none | left to the build: no one outside the suite reads the place. `apps/desktop/test/role-bundle-texts.test.ts` and `apps/desktop/test/chain-prompts.test.ts` stand near the bound of 1000 lines, which `node scripts/file-sizes.mjs` holds |
+| Which test files take the new cases | none | left to the build: no one outside the suite reads the place. `apps/desktop/test/role-bundle-texts.test.ts` and `apps/desktop/test/chain-prompts.test.ts` stand near the bound of 1000 lines, which `apps/desktop/test/file-sizes.test.ts` holds |
 | A place outside the lists of `## Statements of a rewritten fact` that states one of the five facts | A pin of a test fails, or a text contradicts the rule | left to the build: read by the proofer in the phase record of the phase that meets it, `trail/phases/phase-N.md` under `## What this phase found` |
 
 ## Phases
 
-The narrow runs of each phase: in `apps/desktop`, `node scripts/test-in-electron.mjs` with the test files that `node apps/desktop/scripts/tests-reading.mjs <the changed paths>`, run at the top, prints; and at the top `node scripts/documents-check.mjs` and `node scripts/file-sizes.mjs`. The suites are `pnpm --filter @owlery/desktop run test` and `pnpm --filter @owlery/desktop run test:app`. The bundle's paths are an input of `test:app` in `Check inputs` of `agentory/config.json`.
+The narrow runs of each phase: in `apps/desktop`, `node scripts/test-in-electron.mjs` with the test files that `node apps/desktop/scripts/tests-reading.mjs <the changed paths>`, run at the top, prints; `test/file-sizes.test.ts` among them, which holds the bound of 1000 lines; and at the top `node scripts/documents-check.mjs`. The suites are `pnpm --filter @owlery/desktop run test` and `pnpm --filter @owlery/desktop run test:app`. The bundle's paths are an input of `test:app` in `Check inputs` of `agentory/config.json`.
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|

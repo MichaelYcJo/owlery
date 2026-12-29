@@ -113,11 +113,15 @@ A write not named here is a write you do not make.
    vertical slice, and with it do what the design's `## Statements of a
    rewritten fact` marks for each fact the phase changes, as the rule *The
    last phase searches the tree for each fact the work changed* states.
-   Where a unit adds behaviour, build it as `skills/implement/SKILL.md`
-   *2. Implement test-first, and let each rule name its test* states. Where
-   a unit is only renamed or moved, write no case new for it: the existing cases that prove it at the new name or
-   path, and the census that table's row asks for, go into
-   `trail/phases/phase-N.md`'s `## What this phase found`.
+   Where a unit adds behaviour, build it as `skills/implement/SKILL.md` *2.
+   Implement test-first, and let each rule name its test* states. Before you
+   write or change a case that drives a window or a process it does not own,
+   open `skills/code-review/when-a-case-acts.md`, write into the case each
+   wait it finds missing before you commit the case, and state what the case
+   waits for as that file's *The statement of a case* gives. Where a unit is
+   only renamed or moved, write no case new for it: the existing cases that
+   prove it at the new name or path, and the census that table's row asks
+   for, go into `trail/phases/phase-N.md`'s `## What this phase found`.
 6. Commit, then break each unit that adds behaviour by hand, as
    `skills/verify/SKILL.md` *A unit: a break by hand* states: run the cases
    that cover it, break it with one `Edit`, run the cases and see one fail,
@@ -327,9 +331,11 @@ the break is one you see land, and
 `git -C "<worktree>" diff --quiet -- "<file>"` exiting 0 shows the file is the
 committed one again.
 
-**Break every unit that adds behaviour, one break at a time.** Break one
-unit, run the cases that cover it, and watch one go red; a unit that stays
-green while broken has nothing behind it. Run the same cases on the
+**Break every unit that adds behaviour, and count each break by its own red
+case.** Break one unit, run the cases that cover it, and watch one go red; a
+unit that stays green while broken has nothing behind it. Which option stops
+that run at its first red case, and when breaks may share one run, is
+`skills/verify/SKILL.md` *A unit: a break by hand*'s. Run the same cases on the
 committed file first: where one fails before the break, the break measures
 nothing. A unit only renamed or moved adds nothing to break, and its move
 owes a break only where it touches a seam (`skills/verify/SKILL.md` *The
