@@ -161,7 +161,7 @@ export function routingRenamed(worktree: string, checked: string | null, from: s
   try {
     const text = repositoryFileText(file);
     if (text === null || declaredBranch(text) !== from) return { written: false, said: null };
-    writeRecordFile(worktree, file, withBranch(text, to));
+    writeRecordFile(worktree, file, withBranch(text, to), (stood) => withBranch(stood ?? "", to));
     return { written: true, said: null };
   } catch (error) {
     return says([file], closed(error));
@@ -295,7 +295,7 @@ export function routingTakes(worktree: string, found: string | null, from: strin
   if (now.file !== found) return { why: `${path} changed while Owlery read it`, once: "Owlery has read it again" };
   try {
     const text = repositoryFileText(found) ?? "";
-    if (declaredBranch(text) !== to) writeRecordFile(worktree, found, withBranch(text, to));
+    if (declaredBranch(text) !== to) writeRecordFile(worktree, found, withBranch(text, to), (stood) => withBranch(stood ?? "", to));
     return null;
   } catch (error) {
     return { why: `the new name cannot be written into ${path}: ${clause(error)}`, once: "that file can be written" };

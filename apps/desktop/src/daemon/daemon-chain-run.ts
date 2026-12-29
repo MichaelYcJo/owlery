@@ -113,7 +113,7 @@ export interface ChainRunUses {
   /** The acts of the chain's stage the run calls (`daemon-chain-stage.ts#ChainStageSubject`). */
   chainStage: Pick<ChainStageSubject, "runStage" | "launchReads" | "skeletonAt" | "inspectorUnchanged" | "inspectorAccepted" | "chainCommit" | "placeOf" | "turnOf" | "listing" | "pastHold">;
   /** Tells what a stage left that the daemon's end cut (`cut-stage-files.ts#CutStageFilesSubject.beforeStage`). */
-  cutFiles: Pick<CutStageFilesSubject, "beforeStage">;
+  cutFiles: Pick<CutStageFilesSubject, "beforeCommits" | "beforeStage">;
   /** The release a work item belongs to, which the frame stage's prompt reads (`daemon-releases.ts#ReleasesSubject.releaseOf`). */
   releases: Pick<ReleasesSubject, "releaseOf">;
   /** Runs the broad gate of a work item's chain (`daemon-gate.ts#GateSubject.runGate`). */
@@ -403,6 +403,11 @@ export class ChainRunSubject {
         }
         // The git a daemon that ended left holds the index until its hook ends, and every commit below would be refused, so the turn waits for it and then opens again (`left-git.ts#leftGitEnds`).
         if (await leftGitEnds(opened.held, this.cutActs)) continue;
+        // What the session of a stage that the daemon's end cut did to the records is put back and told before any commit takes it along.
+        if (await this.cutFiles.beforeCommits(opened.held)) {
+          first = false;
+          continue;
+        }
         // A stage's commit the daemon's end cut, or that was refused once, is finished before anything else of the work item is committed or read, and the records are then read again (`cut-commit.ts#finishCut`).
         if (await finishCut(opened.held, this.cutActs)) {
           first = false;

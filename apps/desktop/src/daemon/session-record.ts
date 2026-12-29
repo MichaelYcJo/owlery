@@ -18,7 +18,7 @@ import { type Stats, lstatSync, readdirSync } from "node:fs";
 import { join, posix, relative } from "node:path";
 import type { ChainStageKind } from "../shared/protocol-chain";
 import { FRAME_FILES, FRAME_FOLDER, PHASES_FOLDER, phaseFile } from "./chain/record-names";
-import { listedWords, stageDiffers } from "./chain/says";
+import { type DiffersSays, listedWords, stageDiffers } from "./chain/says";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { type BlockChange, type BlockIs, recordChange } from "./decision-record-text";
 import { INSPECTION_FILE } from "./inspection-records";
@@ -69,7 +69,7 @@ export function stageRecords(worktree: string, directory: string, kind: ChainSta
 const gitPath = (path: string): string => path.split("\\").join("/");
 
 /** What stands at a record's path: its text, or why Owlery reads none there, with a mark of what stands, which tells it from another. */
-type Stands = { text: string } | { unread: string; mark: string };
+export type Stands = { text: string } | { unread: string; mark: string };
 
 /** What stands at a path, a link as itself, or undefined where nothing does. */
 function statOf(file: string): Stats | undefined {
@@ -134,6 +134,20 @@ export interface PutBack {
   elsewhere: boolean;
 }
 
+/** What the look at the records after a session found in the worktree, as it stood right before Owlery wrote its text there: each edit, none where nothing differed, and the copy of what stood. */
+export interface Looked {
+  edits: RecordEdit[];
+  copy: KeptCopy | null;
+}
+
+/** The texts of `HeldRecords` as a file keeps them (`session-texts-kept.ts`), so the next daemon goes on from them: what is held of each record, what stood at the session's start, each text Owlery held since, and what the look after the session found, null until it was taken. */
+export interface HeldState {
+  held: [path: string, stands: Stands][];
+  start: [path: string, stands: Stands][];
+  since: [path: string, texts: string[]][];
+  looked: Looked | null;
+}
+
 /** How many times the copy is made again over a file that somebody still writes, before the put-back gives up. */
 const COPY_TRIES = 5;
 
@@ -146,30 +160,70 @@ const COPY_TRIES = 5;
  * beside it is no part of it. Where that change finds nothing of what it
  * changes in the held text, as a mark on a step the session forged, or where
  * the writer gave no change, the held text stays.
+ *
+ * `keeps` is given what is held at the session's start, after each of those
+ * writes and with what the look after the session found, so a daemon that
+ * ends leaves it to the next one, which gives it back as `kept`
+ * (`cut-session-records.ts`), whose own writes are then held as before. Once a look is kept, nothing that came about
+ * after it is the session's, so what is put back again is each edit of it that
+ * still stands as the session left it, and no other change.
  */
 export class HeldRecords implements HeldTexts {
   private held: Map<string, Stands> | null = null;
   /** What stood of each record at the session's start, null where no session started, and each text Owlery held of it since, which stay once the records are held no more. */
   private start: Map<string, Stands> | null = null;
   private readonly since = new Map<string, string[]>();
+  private looked: Looked | null = null;
   private forgets: (() => void) | null = null;
 
   constructor(
     private readonly worktree: string,
     private readonly records: StageRecords,
-  ) {}
+    private readonly keeps: ((state: HeldState) => void) | null = null,
+    kept: HeldState | null = null,
+  ) {
+    if (kept === null) return;
+    [this.held, this.start, this.looked] = [new Map(kept.held), new Map(kept.start), kept.looked];
+    for (const [path, texts] of kept.since) this.since.set(path, texts);
+    if (kept.looked === null) this.forgets = onRecordWrite((write) => this.writes(write));
+  }
 
   /** Reads what stands of each record, and holds it. It throws what refused the read. */
   hold(): void {
     this.held = recordsStanding(this.worktree, this.records);
     this.start = new Map(this.held);
+    this.looked = null;
     this.forgets = onRecordWrite((write) => this.writes(write));
+    this.keep();
+  }
+
+  /** Hands what is held to `keeps`, and nothing where the records are held no more. */
+  keep(): void {
+    const { held, start, since, looked } = this;
+    if (held !== null && start !== null) this.keeps?.({ held: [...held], start: [...start], since: [...since], looked });
+  }
+
+  /** Has the look after the session kept before Owlery writes anything there. */
+  private looks(looked: Looked): void {
+    this.looked = looked;
+    this.keep();
+  }
+
+  private holdsNow(path: string, text: string): void {
+    this.held?.set(path, { text });
+    this.since.set(path, [...this.wrote(path), text]);
+    this.keep();
   }
 
   /** Holds the records no more: a write of Owlery's from here on is told to nobody here. */
   release(): void {
     this.forgets?.();
     this.held = this.forgets = null;
+  }
+
+  /** Whether the look after the session was taken, by this daemon or by one before it. */
+  get isLooked(): boolean {
+    return this.looked !== null;
   }
 
   /** Whether a session started and the records were held as it did. */
@@ -202,21 +256,17 @@ export class HeldRecords implements HeldTexts {
     if (held === null || !this.isRecord(path)) return;
     const own = held.get(path);
     if (own !== undefined && !("text" in own)) return;
-    const holds = (next: string): void => {
-      held.set(path, { text: next });
-      this.since.set(path, [...this.wrote(path), next]);
-    };
-    if ((own?.text ?? null) === stood) holds(text);
+    if ((own?.text ?? null) === stood) this.holdsNow(path, text);
     else if (change !== null) {
       try {
-        holds(change(own?.text ?? null));
+        this.holdsNow(path, change(own?.text ?? null));
       } catch {
         // The change finds nothing to change in the text Owlery holds, so the write was made on the session's own.
       }
     }
   }
 
-  /** Whether a record stands otherwise than held, or cannot be asked. Where none does, the records are held no more. */
+  /** Whether a record stands otherwise than held, or cannot be asked. Where none does, that is kept, and the records are held no more. */
   differ(): boolean {
     let differs = true;
     try {
@@ -224,7 +274,10 @@ export class HeldRecords implements HeldTexts {
     } catch {
       // The put-back reads them again and says why.
     }
-    if (!differs) this.release();
+    if (!differs) {
+      this.looks({ edits: [], copy: null });
+      this.release();
+    }
     return differs;
   }
 
@@ -248,11 +301,15 @@ export class HeldRecords implements HeldTexts {
    * branch, as after a person switched it or began a rebase: the files are then
    * another line's, and a record written among them would hold the way back. It
    * is asked after the last copy, right before the write, and the records are
-   * read once more after it. The caller holds the order the
+   * read once more after it. What was found is kept right before the write
+   * (`keeps`), and where such a look was kept, no other is taken:
+   * what it found is given, and each edit of it that still stands is written
+   * over, with no second copy. The caller holds the order the
    * person's word is written in (`daemon-word.ts#WordSubject.inWorktree`). It
    * throws nothing.
    */
   async putBack(kept: string | null, stands: () => Promise<boolean> = () => Promise.resolve(true)): Promise<Omit<PutBack, "commits">> {
+    if (this.looked !== null) return this.putsAgain(this.looked, await stands());
     let edits: RecordEdit[] = [];
     let copy: KeptCopy | null = null;
     try {
@@ -279,9 +336,26 @@ export class HeldRecords implements HeldTexts {
       return { edits, copy: null, refused: `Owlery could not keep a copy of what stands there, so it put nothing back: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`, elsewhere: false };
     }
     // Nothing waits from here on, so what is written over is what was copied.
+    this.looks({ edits, copy });
     const refused = this.restore(edits);
     this.release();
     return { edits, copy, refused: refused.length === 0 ? null : refused.join("; "), elsewhere: false };
+  }
+
+  /** The put-back of a look that was kept, which a daemon may have ended in the middle of. */
+  private putsAgain({ edits, copy }: Looked, here: boolean): Omit<PutBack, "commits"> {
+    const refused: string[] = [];
+    if (here) {
+      for (const edit of edits) {
+        try {
+          if (same(standsAt(join(this.worktree, edit.path)) ?? undefined, edit.stands)) refused.push(...this.restore([edit]));
+        } catch (error) {
+          refused.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+    }
+    this.release();
+    return { edits, copy, refused: refused.length === 0 ? null : refused.join("; "), elsewhere: !here };
   }
 
   /** Writes Owlery's text of each edit, what stands in its way removed first, and gives why each that it could not was refused. */
@@ -367,6 +441,15 @@ function copySaid(copy: KeptCopy, runDir: string): string {
   return `what stood there is kept in Owlery's run folder, at ${pathSaid(at)}${more.length === 0 ? "" : ", each file at its path from the worktree's top"}`;
 }
 
+/** How the decision on a session's records opens, from what differs, and its grounds. */
+export interface RecordsSays {
+  differs: DiffersSays;
+  grounds: string;
+}
+
+/** `RecordsSays` of a stage that ended, by its name. */
+export const endedSays = (stage: string): RecordsSays => ({ differs: stageDiffers(stage), grounds: RECORDS_GROUNDS });
+
 /**
  * The decision of the kind `local` that tells the person what a stage's
  * session left in the records and what Owlery did about it (H1): each record
@@ -379,20 +462,20 @@ function copySaid(copy: KeptCopy, runDir: string): string {
  * kept nowhere else, since the commit holds it. It quotes none of either
  * text. None where the put-back found no change.
  */
-export function recordsDecision({ edits, commits, copy, elsewhere }: Omit<PutBack, "refused">, directory: string, runDir: string | undefined, stage: string, by: string): LocalDecision | null {
+export function recordsDecision({ edits, commits, copy, elsewhere }: Omit<PutBack, "refused">, directory: string, runDir: string | undefined, { differs, grounds }: RecordsSays, by: string): LocalDecision | null {
   const paths = changedPaths({ edits, commits });
   if (paths.length === 0) return null;
   const them = (count: number): string => (count === 1 ? "it" : "them");
   const unheld = edits.filter(({ held }) => held !== undefined && "unread" in held).map(({ path }) => pathSaid(posix.relative(directory, path)));
   const back = paths.length - unheld.length;
   const loose = commits.flatMap(({ path, loose: stood }) => (stood ? [pathSaid(posix.relative(directory, path))] : []));
-  const said = [stageDiffers(stage)(saidUpTo(changesSaid({ edits, commits }, directory))), `no role writes ${them(paths.length)} at that stage`];
+  const said = [differs(saidUpTo(changesSaid({ edits, commits }, directory))), `no role writes ${them(paths.length)} at that stage`];
   if (elsewhere) said.push("the worktree was not on the work item's branch by then, so Owlery put nothing back into it, and the commit that holds this decision gives the branch's head back each record that no later commit changed");
   else if (back > 0) said.push(`Owlery put ${unheld.length === 0 ? them(back) : "each other one"} back`);
   if (unheld.length > 0) said.push(`Owlery could not read ${saidUpTo(unheld)} before the stage, so it leaves ${them(unheld.length)} as the stage did`);
   if (loose.length > 0) said.push(`the change of ${saidUpTo(loose)} that stood in the worktree before the stage with no commit stands in the worktree again`);
   if (copy !== null && runDir !== undefined) said.push(copySaid(copy, runDir));
-  return { kind: "local", decided: `${said.join("; ")}.`, grounds: RECORDS_GROUNDS, heavy: RECORDS_HEAVY, by };
+  return { kind: "local", decided: `${said.join("; ")}.`, grounds, heavy: RECORDS_HEAVY, by };
 }
 
 /** Why a stage failed whose session left records that Owlery could not put back, or null where each stands again: which records, why, and what the person does. */

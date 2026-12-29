@@ -42,7 +42,7 @@ export function wirePullRequest(root: Wiring): void {
     checksLimitMs: options.checksLimitMs,
     restMs: options.prRestPollMs,
   });
-  parts.cutStageFiles = new CutStageFilesSubject(options, { store: parts.store, chains: root.chains, workItems: parts.workItems, word: parts.word, record: parts.record, commitBounds: root.commitBounds, isClosed: root.isClosed, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.cutStageFiles = new CutStageFilesSubject(options, { store: parts.store, chains: root.chains, workItems: parts.workItems, word: parts.word, record: parts.record, sessions: parts.cutSessions, commitBounds: root.commitBounds, isClosed: root.isClosed, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.unruled = new UnruledQuestionsSubject(options, { store: parts.store, branches: root.branches, cutFiles: parts.cutStageFiles, word: parts.word, isClosed: root.isClosed, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
