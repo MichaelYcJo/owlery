@@ -6,7 +6,8 @@
 unverified: 1
 item: S1 on the real path: a hook that a crafter's command wrote into a hooks folder of the tree does not run at the daemon's commit of the stage's record
 answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `7f0df54cd`: a real crafter's session wrote the hook files, Owlery's commits followed, and the printed `hooks` object read `"ran": false`; exit 0
 ```
 
 ```aicd
@@ -23,4 +24,5 @@ state: open
 - **A repository planted between Owlery's read of the nested repositories and the git of a deletion's list, an archive's plan or a push by hand**, the third row of the same table, stands as at the commit the frame read. The row names #2086.
 - **The hook of the main checkout still runs at the making of a worktree for a branch a stage wrote**, the last row of the same table, because some repositories install what a worktree needs by it. The row names #2086.
 - **The two other rows of the table are about the checkout of phases 4 to 6**: the `gate` of the chain command, where nothing is owed, and a package store whose files every checkout shares, which names #2006.
-- **A person who wants to keep a repository a stage left, and whose Continue is refused over an uncommitted change, commits that change in a terminal.** The commit in the window waits for the same record as every other git of Owlery's there, as S10 asks. The window's sentence sends the person to a terminal. Where Owlery could not read which repositories stand in the worktree, the sentence gives git's words alone, and the way on stands in the chain's stop.
+- **A program that git's configuration names to sign, to filter or to merge, and whose command is a file of the tree or loads one, still runs the version a stage wrote** at Owlery's commit of a record and at its merge of the base, before a round reads it (`trail/rounds/round-1.md` finding 1). A phase of its own closes it within #314, framed once this pull request has merged. The policy and the release note say that such a program still runs.
+- **A person who wants to keep a repository a stage left, and whose Continue is refused over an uncommitted change, commits that change in a terminal.** The commit in the window waits for the same record as every other git of Owlery's there, as S10 asks, and its sentence says so. The same holds where Owlery could not read which repositories stand in the worktree.
