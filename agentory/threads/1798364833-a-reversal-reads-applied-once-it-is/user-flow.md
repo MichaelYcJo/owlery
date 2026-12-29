@@ -78,23 +78,4 @@ flowchart TD
     merged -->|"yes"| same
     same -->|"yes"| settle
     same -->|"no, or Owlery cannot tell"| late --> issue
-
-    %% The nodes below read false: no run in the built app showed what the
-    %% node says, whole, on the path of a reversal. The decisions carry no mark.
-    %% false: waits
-    %% false: refused
-    %% false: mended
-    %% false: lapsed
-    %% false: goes
-    %% false: first
-    %% false: ruled
-    %% false: mark
-    %% false: left
-    %% false: merges
-    %% false: inspected
-    %% false: held
-    %% false: route
-    %% false: byhand
-    %% false: nothing
-    %% false: gone
 ```
