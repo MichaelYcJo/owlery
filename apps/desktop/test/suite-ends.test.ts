@@ -166,6 +166,7 @@ describe("the processes of the runs whose launchers were killed", () => {
       given(60, 40, `tail -f ${run}/tmp/log`),
       given(61, 40, `/bin/zsh -c ps -axwwE | grep OWLERY_TEST_APP=${run}/app `),
       given(62, 40, `rg OWLERY_TEST_APP=${run}/app`, "HOME=/ PATH=/bin"),
+      given(69, 40, `node ${run}/tmp/look.cjs`, `HOME=/ TMPDIR=${run}/tmp`),
       // An editor a person opened a file of the folder in, a program started from the folder, such an editor started from there, and one whose command line was not read.
       given(63, 1, `/Applications/Editor.app/Contents/MacOS/Editor ${run}/tmp/log`, "HOME=/ PATH=/bin"),
       given(64, 1, "tmux", `HOME=/ PWD=${run}/tmp`),
