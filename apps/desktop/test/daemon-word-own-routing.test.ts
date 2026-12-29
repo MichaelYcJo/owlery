@@ -13,7 +13,7 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { routingText } from "../src/daemon/chain/routing";
+import { changedInView, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withBatchQuestion, withDecision } from "../src/daemon/decision-record-text";
 import { routeRows, withBranch } from "../src/daemon/routing-declaration";
@@ -50,11 +50,14 @@ function recorded(workItem: WorkItem, name: string, record: string) {
 }
 
 describe("a word of the person's beside a change of the routing Owlery did not write", () => {
-  it("is committed without the file where it changes nothing there, a reversal, and the file stands as the pane's session left it (#2037 S17)", async () => {
+  it.each<[string, (text: string) => string]>([
+    ["a route and a note of its own", (text) => `${text.replace("| Review | through the review chain |", "| Review | straight to the PR |")}${NOTE}`],
+    ["the very text a change in the view writes, which nobody made there", (text) => changedInView(text, { route: "inspection", destination: "pull-request" }, "One file.", DAY)],
+  ])("is committed without the file where it changes nothing there, a reversal, and the file stands as the pane's session left it: %s (#2037 S17)", async (_left, edits) => {
     const { c, workItems } = await withStoredWorkItems(stored(["Reversed"]), WAITS);
     const a = workItems[0]!;
     const of = recorded(a, "1-reversed", withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }));
-    writeFileSync(of.file, `${of.text.replace("| Review | through the review chain |", "| Review | straight to the PR |")}${NOTE}`);
+    writeFileSync(of.file, edits(of.text));
     const left = readFileSync(of.file, "utf8");
     const before = commitsIn(a.worktree);
     await reversal(c, 1, a.id, 1);

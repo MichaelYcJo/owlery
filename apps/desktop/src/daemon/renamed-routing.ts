@@ -198,10 +198,11 @@ function rowHere(worktree: string, from: string, to: string): RowFound {
   }
 }
 
-/** The work item a rename outside Owlery is followed for: `Renamed`, `branch` being the name the store holds, with the base it was made from. */
+/** The work item a rename outside Owlery is followed for: `Renamed`, `branch` being the name the store holds, with the base it was made from and whether the store holds a change of its route in the view (`own-routing.ts#ownRouting`). */
 export interface Followed extends Renamed {
   baseCommit: string | null;
   baseBranch: string | null;
+  viewed: boolean;
 }
 
 /**
@@ -258,7 +259,7 @@ export async function routingToFollow(of: Followed, to: string): Promise<RowFoun
     if (here.file === null) return here;
     const path = relative(worktree, here.file);
     const committed = await fileAt(worktree, "HEAD", path);
-    if (committed !== null && declaredBranch(committed) !== null && (await routingStands(worktree, dirname(here.file))).is === "other") return { why: `${path} holds a change beside the branch's name that no commit holds`, once: "that change is committed" };
+    if (committed !== null && declaredBranch(committed) !== null && (await routingStands(worktree, dirname(here.file), of.viewed)).is === "other") return { why: `${path} holds a change beside the branch's name that no commit holds`, once: "that change is committed" };
     return here;
   } catch (error) {
     return { why: `Owlery could not read the work item's records: ${gitSaid(error).slice(0, -1)}`, once: "git can read them" };

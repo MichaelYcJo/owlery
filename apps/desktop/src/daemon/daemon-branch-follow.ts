@@ -202,7 +202,7 @@ export class BranchFollowSubject {
     const name = names.length > 1 ? names.find((each) => each === on) : names[0];
     let found: RowFound | null = null;
     const told = became.known || (name !== undefined && (await recordsTell({ repo: repository.folder, branch, baseCommit: item.baseCommit, baseBranch: item.baseBranch }, name)));
-    if (name !== undefined && told && works === null && this.heldBy(asked, name) === null) found = await routingToFollow({ repo: repository.folder, worktree: item.worktree, branch, archivedAway: this.uses.folderRemovedOf(id) !== null, baseCommit: item.baseCommit, baseBranch: item.baseBranch }, name);
+    if (name !== undefined && told && works === null && this.heldBy(asked, name) === null) found = await routingToFollow({ repo: repository.folder, worktree: item.worktree, branch, archivedAway: this.uses.folderRemovedOf(id) !== null, baseCommit: item.baseCommit, baseBranch: item.baseBranch, viewed: item.routeChange !== null }, name);
     // From here nothing waits: what is judged now holds until the store has the name.
     const held = this.openOf(id, branch);
     if (held === null) return;

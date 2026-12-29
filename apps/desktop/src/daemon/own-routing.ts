@@ -3,11 +3,16 @@
 // anything somebody else wrote there, so the file waits. Owlery writes the
 // file for a renamed branch, for its judgment of the route, for a change of
 // the route in the work item's view, and for the route and the models the
-// person's answers in the batch chose. The text alone decides, as
-// `route-left.ts` reads a judgment: the change is Owlery's where those writers
-// give that very text, byte for byte, from the head's, with the values read
-// back from the worktree's own text. So the same bytes read as Owlery's,
-// whoever wrote them, and a text no writer gives again reads as another's.
+// person's answers in the batch chose. The text decides, as `route-left.ts`
+// reads a judgment: the change is Owlery's where those writers give that very
+// text, byte for byte, from the head's, with the values read back from the
+// worktree's own text, and a text no writer gives again reads as another's.
+//
+// The values are held against what Owlery keeps, where it keeps them: a change
+// in the view counts only while the store holds one (`StoredWorkItem.routeChange`,
+// which stands until a commit holds the change), and a route or a model of the
+// batch only as the record answers it. A judgment of the route is kept nowhere
+// but in this file, so the bytes of one read as Owlery's, whoever wrote them.
 //
 // The line the person's word on a wait adds (`daemon-wait-word.ts`) is none
 // of these: that word is refused over a loose file and is committed at once,
@@ -81,8 +86,8 @@ const CHANGED = /^Changed (\d{4}-\d{2}-\d{2}) by the person, in the (batch|work 
 /** One write of the file by Owlery, from its text before to its text after. It throws what the writer throws. */
 type Write = (text: string) => string;
 
-/** The writes the lines of the worktree's text tell of that the head's does not hold as often, in the file's order: each change of the route in the view, with the grounds its line gives, and the batch's route where the record answers it. A line that names neither is none of these, and the text it stands in is then no text they give. */
-function routeWrites(head: string, worktree: string, answered: string | null): Write[] {
+/** The writes the lines of the worktree's text tell of that the head's does not hold as often, in the file's order: each change of the route in the view, with the grounds its line gives, where `viewed` says that the store holds such a change, and the batch's route where the record answers it. A line that names neither is none of these, and the text it stands in is then no text they give. */
+function routeWrites(head: string, worktree: string, answered: string | null, viewed: boolean): Write[] {
   const held = head.split(/\r?\n/u);
   return worktree.split(/\r?\n/u).flatMap((line): Write[] => {
     const [, day, where, said = ""] = CHANGED.exec(line) ?? [];
@@ -96,6 +101,7 @@ function routeWrites(head: string, worktree: string, answered: string | null): W
       const route = (Object.keys(JUDGED_LABEL) as BatchRoute[]).find((each) => JUDGED_LABEL[each] === answered && said === `${JUDGED_LABEL[each]}.`);
       return route === undefined ? [] : [(text) => rerouted(text, route, day)];
     }
+    if (!viewed) return [];
     const [words, choice] = VIEW_CHOICES.find(([each]) => said.startsWith(`${each}. Grounds: `)) ?? [];
     return words === undefined || choice === undefined ? [] : [(text) => changedInView(text, choice, said.slice(`${words}. Grounds: `.length), day)];
   });
@@ -108,14 +114,15 @@ function routeWrites(head: string, worktree: string, answered: string | null): W
  * them, and the models of the answered stages at any one place among them,
  * since a change of the route takes out models a judgment put in. `record` is
  * the work item's record of decisions in the worktree, which holds the answers
- * those writes come from, and `committed` the head's.
+ * those writes come from, `committed` the head's, and `viewed` whether the
+ * store holds a change of the route in the view that no commit holds.
  *
  * A stage's model is written as the worktree's text holds it: the answered one
  * named, or the stage left out, as Owlery leaves out a model the stage runs on
  * without a row. A stage left out whose answer a commit holds already, and
  * which the text before named on that very model, is somebody's change.
  */
-export function ownRouting(head: string, worktree: string, record: string | null, committed: string | null): boolean {
+export function ownRouting(head: string, worktree: string, record: string | null, committed: string | null, viewed: boolean): boolean {
   if (worktree === head) return true;
   const rows = routeRows(worktree);
   if (rows === null) return false;
@@ -134,7 +141,7 @@ export function ownRouting(head: string, worktree: string, record: string | null
   const named = rows.models.reads ? [...rows.models.choice.keys()] : [];
   // An answer that left a judged stage out took its model from the row and not from the judgment's `applies:` lines, so the judgment is read with that stage named and without.
   const judges: Write[] = judgment === null ? [] : [named, [...named, ...models.map(({ stage }) => stage)]].map((stages) => (text) => judgmentWritten(text, worktree, judgment, rows.left?.judged?.day ?? "", new Set(stages)));
-  const changes: Write[] = [(text) => withBranch(text, rows.branch), ...routeWrites(head, worktree, route)];
+  const changes: Write[] = [(text) => withBranch(text, rows.branch), ...routeWrites(head, worktree, route, viewed)];
   const gives = (writes: readonly Write[]): boolean => {
     try {
       return writes.reduce((text, write) => write(text), head) === worktree;
@@ -155,8 +162,9 @@ export type RoutingStands = { is: "none" } | { is: "same" | "own" | "other"; hea
  * commits it with. A change that stands in the index alone counts too, since
  * the commit of a write of Owlery's writes over it. It throws where git
  * cannot read the head, so a read that failed once takes no change along.
+ * `viewed` is `ownRouting`'s.
  */
-export async function routingStands(worktree: string, directory: string): Promise<RoutingStands> {
+export async function routingStands(worktree: string, directory: string, viewed: boolean): Promise<RoutingStands> {
   const file = join(directory, ROUTING_FILE);
   const [path, recordPath] = [relative(worktree, file), relative(worktree, join(directory, RECORD_FILE))];
   const head = await fileReadAt(worktree, "HEAD", path);
@@ -167,7 +175,7 @@ export async function routingStands(worktree: string, directory: string): Promis
   if (now === head && staged === head) return { is: "same", head, text };
   const record = repositoryFileText(join(directory, RECORD_FILE));
   const committed = answersOf(record).models.length === 0 ? null : await fileAt(worktree, "HEAD", recordPath);
-  if (staged === null || ![now, staged].every((each) => ownRouting(head, each, record, committed))) return { is: "other", head, text };
+  if (staged === null || ![now, staged].every((each) => ownRouting(head, each, record, committed, viewed))) return { is: "other", head, text };
   return { is: now === head ? "same" : "own", head, text };
 }
 

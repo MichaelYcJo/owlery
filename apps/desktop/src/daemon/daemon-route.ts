@@ -417,7 +417,7 @@ export class RouteSubject {
     };
     const why = (await whyNoCommit(worktree, branch)) ?? (await overCommitted(this.options.runDir, held.item));
     try {
-      const stands = directory === null || why !== null ? ({ is: "none" } as const) : await routingStands(worktree, directory);
+      const stands = directory === null || why !== null ? ({ is: "none" } as const) : await routingStands(worktree, directory, true);
       // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
       if (this.whyNoRun(id) !== null) return false;
       const plan = commitPlan({ worktree, branch, route }, change, directory, why, stands, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });

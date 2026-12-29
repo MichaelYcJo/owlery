@@ -40,7 +40,7 @@ function standing(records = true) {
   }
   git(worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: declare the routing");
   const tip = git(worktree, "rev-parse", "HEAD").trim();
-  const item = (id: number, title: string, branch: string | null) => ({ id, title, branch, worktree: id === 1 ? worktree : join(root, "other"), createdAt: 0, baseCommit: git(repo, "rev-parse", "main").trim(), baseBranch: "main", archivedAt: null as number | null, pullRequest: null as { state: string } | null });
+  const item = (id: number, title: string, branch: string | null) => ({ id, title, branch, worktree: id === 1 ? worktree : join(root, "other"), createdAt: 0, baseCommit: git(repo, "rev-parse", "main").trim(), baseBranch: "main", archivedAt: null as number | null, routeChange: null as { grounds: string; at: number } | null, pullRequest: null as { state: string } | null });
   const items = [item(1, "First name", OLD), item(2, "Other work", null)] as const;
   const repositoryOf = { id: 1, folder: repo };
   const held = items.map((each) => ({ repository: repositoryOf, item: each })) as unknown as Held[];
@@ -108,7 +108,7 @@ describe("the look for what became of a branch that is gone", () => {
     expect([await of.look(), of.items[0].branch]).toEqual([undefined, NEW]);
   });
 
-  it("waits for a change of the routing Owlery did not write, one beside Owlery's own among them, and takes the name with Owlery's own, a route changed in the view, and with no change left (#2037 S18)", async () => {
+  it("waits for a change of the routing Owlery did not write, one beside Owlery's own among them, and takes the name with Owlery's own, a route changed in the view while the store holds that change, and with no change left (#2037 S18)", async () => {
     const own = "agentory/threads/1-item/routing.md holds a change beside the branch's name that no commit holds";
     const changed = changedInView(row(OLD), { route: "inspection", destination: "pull-request" }, "One file of copy.", "2026-12-30");
     const of = standing();
@@ -118,6 +118,8 @@ describe("the look for what became of a branch that is gone", () => {
       expect(await of.look()).toEqual(waits(reads + 1, own, "that change is committed"));
     }
     writeFileSync(join(of.worktree, ROUTING), changed);
+    expect(await of.look()).toEqual(waits(3, own, "that change is committed"));
+    of.items[0].routeChange = { grounds: "One file of copy.", at: 0 };
     expect([await of.look(), of.items[0].branch, of.routing()]).toEqual([undefined, NEW, changed.replace(OLD, NEW)]);
   });
 

@@ -35,14 +35,14 @@ function standing() {
   writeFileSync(file, HEAD);
   git(made.repo, "add", "--all");
   git(made.repo, "commit", "--quiet", "-m", "chore: declare the routing");
-  return { repo: made.repo, base: made.base, file, directory, is: async (text?: string) => (text === undefined ? undefined : writeFileSync(file, text), (await routingStands(made.repo, directory)).is) };
+  return { repo: made.repo, base: made.base, file, directory, is: async (text?: string, viewed = true) => (text === undefined ? undefined : writeFileSync(file, text), (await routingStands(made.repo, directory, viewed)).is) };
 }
 
 describe("a work item's routing beside the head's", () => {
   it("is the same, Owlery's own or somebody else's, with both texts, and none where the worktree or the head holds no such file (#2037 S17)", async () => {
     const of = standing();
     expect([await of.is(), await of.is(CHANGED), await of.is(NOTE)]).toEqual(["same", "own", "other"]);
-    expect(await routingStands(of.repo, of.directory)).toEqual({ is: "other", head: HEAD, text: NOTE });
+    expect(await routingStands(of.repo, of.directory, true)).toEqual({ is: "other", head: HEAD, text: NOTE });
     rmSync(of.file);
     expect(await of.is()).toBe("none");
     git(of.repo, "rm", "--quiet", "--cached", PATH);
@@ -90,7 +90,7 @@ describe("a work item's routing beside the head's", () => {
     const of = standing();
     writeFileSync(of.file, NOTE);
     git(of.repo, "update-ref", "-d", "HEAD");
-    await expect(routingStands(of.repo, of.directory)).rejects.toThrow("Not a valid object name HEAD");
+    await expect(routingStands(of.repo, of.directory, true)).rejects.toThrow("Not a valid object name HEAD");
   });
 });
 
