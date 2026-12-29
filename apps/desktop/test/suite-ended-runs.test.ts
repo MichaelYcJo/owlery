@@ -282,10 +282,10 @@ describe("what a run whose launcher was killed left", () => {
       `for (const [options, line] of Object.entries(${JSON.stringify({ "-axwwE": `${app} OWLERY_TEST_APP=${killed}/app`, "-axww": app })})) require("node:fs").writeFileSync(process.env.LEFT + "/shown" + options, line);`,
       "const kill = process.kill.bind(process);",
       'process.kill = (pid, signal) => signal === 0 ? kill(pid, 0) : appendFileSync(process.env.LEFT + "/signals", signal + " " + pid + "\\n");',
-      // The launcher's clock runs 20 times as fast, so its 10 seconds are half of one.
+      // The launcher's clock runs 5 times as fast, so its 10 seconds are 2.
       'const { performance } = require("node:perf_hooks");',
       "const now = performance.now.bind(performance);",
-      "performance.now = () => now() * 20;",
+      "performance.now = () => now() * 5;",
       // The removal finds the folder's name under `/tmp`, and notes where it looks at it.
       'const promises = require("node:fs/promises");',
       "const { lstat, readdir } = promises;",

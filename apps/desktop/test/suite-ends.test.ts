@@ -311,8 +311,13 @@ describe("the end of what a run left", () => {
 describe("the end of what a killed launcher's run left", () => {
   it("ends its programs, says so in one line with its folder, and leaves those of a run whose launcher lives at work (S23, S24)", async () => {
     const [killed, lives] = [runFolder(endedId()), runFolder(process.pid)];
-    const [mine, other] = [await leftOf(killed), await leftOf(lives)];
-    const { read, signal, sent } = machineRead(readWithArguments, [mine, other]);
+    // The programs name a folder that is no run's, and the case's reading shows the killed run's in its place, so no launcher of another run ends them first.
+    const named = folder();
+    const [mine, other] = [await leftOf(named), await leftOf(lives)];
+    const { read, signal, sent } = machineRead(async (limitMs) => {
+      const got = await readWithArguments(limitMs);
+      return "unread" in got ? got : { processes: got.processes.map((each) => ({ ...each, text: each.text.replaceAll(`${named}/app`, `${killed}/app`) })) };
+    }, [mine, other]);
     const said: string[] = [];
     expect(await endKilledRuns({ say: (line) => said.push(line), read, signal, killAfterMs: 60_000, withinMs: 60_000 })).toEqual([]);
     expect([said, stillIn(mine), stillIn(other), sent.sort()]).toEqual([[`The launcher ended what the run in ${killed} left, whose launcher was killed.`], [], ["app", "daemon", "system"], ["SIGTERM app", "SIGTERM daemon", "SIGTERM system"]]);
