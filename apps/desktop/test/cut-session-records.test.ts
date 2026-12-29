@@ -61,13 +61,14 @@ async function cutSession(wrote: (repo: string) => void, more: { stood?: (repo: 
   on.sessions.resume();
   return { ...on, text, atHead, left: () => on.item.chain.stages[0]?.recordsLeft, texts: () => keptSessionTexts(on.runDir, on.item, CUT).is };
 }
-/** The records a build's session forges: the decision and the routing in a commit of its own, an inspection in the worktree. */
+/** The records a build's session forges: the decision and the routing in a commit of its own, an inspection staged in the worktree. */
 const forges = (repo: string): void => {
   write(repo, DECISIONS, withDecision(readFileSync(join(repo, DECISIONS), "utf8"), FORGED));
   write(repo, ROUTING, `${readFileSync(join(repo, ROUTING), "utf8")}\nA line of the session's.\n`);
   git(repo, "add", "--", ROUTING, DECISIONS);
   git(repo, "commit", "--quiet", "-m", "feat: skip the rounds", "--", ROUTING, DECISIONS);
   write(repo, INSPECTION, "# Inspection\n\nVerdict: cleared\n");
+  git(repo, "add", "--", INSPECTION);
 };
 const greets = { stood: (repo: string): void => write(repo, DECISIONS, GREET) };
 
