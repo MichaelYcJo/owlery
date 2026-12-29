@@ -25,6 +25,7 @@ import { commitAll, head, write } from "./chain-work-item";
 import { onOwlChain } from "./daemon-route-commit-cases";
 import { type World, committed } from "./heavy-merge-cases";
 import { branchOf, git } from "./repositories";
+import { ENDED, RETURNED } from "./returned-record";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { BASE, checkRun, failingGit, urlOf } from "./watch-merge-cases";
@@ -35,9 +36,9 @@ const LEFT = ["Publish the page.", "Tell the team."];
 /** A record that holds as many steps left, numbered from 1. */
 const left = (count: number): string => LEFT.slice(0, count).reduce((text, does) => withStep(text, { does, how: "By hand.", grounds: "It leaves the machine.", by: "crafter" }), "");
 
-/** The world of `heavy-merge-cases.ts` whose first work item's record holds `count` steps left, its branch and its base on the world's bare remote, which notes each push it took in `pushes`. The second work item's checks run on, so no merge of it comes between. */
-async function published(count = 1) {
-  const w = await committed(["running-2", "remote"], (record) => writeFileSync(record, left(count)));
+/** The world of `heavy-merge-cases.ts` whose first work item's record holds `count` steps left, or is the text given, its branch and its base on the world's bare remote, which notes each push it took in `pushes`. The second work item's checks run on, so no merge of it comes between. */
+async function published(count: number | string = 1) {
+  const w = await committed(["running-2", "remote"], (record) => writeFileSync(record, typeof count === "string" ? count : left(count)));
   const { repo, base } = w.made;
   const bare = join(base, "origin.git");
   const noted = join(bare, "pushes");
@@ -92,6 +93,18 @@ describe("a step marked taken, whose commit the merge waits for (S1 to S3)", () 
     expect(c.workItem(w.first.id)?.inspection?.state).toBe("cleared");
     // It opened none.
     expect(w.gh.calls().filter((call) => call.includes(" pr create"))).toEqual([]);
+  });
+
+  it("goes on with no new inspection where the step is the one beside a decision whose reversal the fix pass did not carry out, which stays as it stood (#2048 S8)", async () => {
+    const w = await published(RETURNED);
+    const c = await w.window({ prPollMs: 200 });
+    await heldByStep(w, c);
+    expect(w.merges()).toEqual([]);
+    await take(w, c, 2);
+    await merged(w, c);
+    expect(readFileSync(w.at.record, "utf8")).toBe(ENDED);
+    expect([git(w.first.worktree, "rev-parse", "HEAD~1").trim(), w.pushes()]).toEqual([w.at.start, [`${w.at.start} ${head(w.first.worktree)}`]]);
+    expect([c.workItem(w.first.id)?.decisions.map(({ state }) => state), c.workItem(w.first.id)?.inspection?.state]).toEqual([["returned"], "cleared"]);
   });
 
   it("is told to what keeps the daemon, as a head the chain sent is, so a check GitHub lists later finds it running (#2049)", async () => {

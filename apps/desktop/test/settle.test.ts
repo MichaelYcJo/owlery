@@ -7,11 +7,13 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { withCarried } from "../src/daemon/decision-record-text";
 import { command, listMarkdown, readSettle, readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ownPath } from "./own-repository";
 import { PART_ROW, PHASE_2_ROW, partMemo, planOf } from "./part-records";
 import { git, temporaryRepository } from "./repositories";
+import { ENDED, RETURNED, RETURNED_ROW } from "./returned-record";
 import { METHODS, commitFiles, secondRelease, ship } from "./shipped-release";
 import { standIn } from "./stand-ins";
 
@@ -166,6 +168,19 @@ describe("the directories a settle keeps", () => {
     // A record git holds decides where the working tree lacks it, as a settle that was stopped leaves it.
     rmSync(join(repo, "agentory/threads/1-a"), { recursive: true });
     expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [FILES_ROW, FOLLOWS_ROW] }]);
+  });
+
+  it("keeps a directory whose record holds a reversal the fix pass did not carry out while its step is left, in one row at the decision that holds both texts and both presses, and not once that step is taken or the decision carried, its step still left (#2048 S9, S10)", () => {
+    const repo = repository();
+    const file = "agentory/threads/1-a/decisions.md";
+    write(repo, file, RETURNED);
+    commit(repo, "docs: a pass's word");
+    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 1, ...RETURNED_ROW }] }]);
+    expect(run(repo).out).toContain(`${file}:1: ${RETURNED_ROW.why}\n`);
+    for (const ended of [ENDED, withCarried(RETURNED, 1, "#12")]) {
+      write(repo, file, ended);
+      expect([readSettle(repo).kept, run(repo).code], ended).toEqual([[], 0]);
+    }
   });
 
   it("keeps a directory whose step that files an issue does not read, by the refusal, and names the steps beside it that do (#2015 S23)", () => {

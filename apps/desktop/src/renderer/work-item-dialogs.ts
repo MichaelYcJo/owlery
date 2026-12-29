@@ -223,12 +223,12 @@ function changeRouteOf(): void {
  * Opens the dialog that takes the message a person reverses a decision
  * with, as a press of "Reverse" on the decision's line in its work item's
  * view asks. The dialog names the decision, and its field is empty. Nothing
- * opens for a decision the window no longer lists as standing.
+ * opens for a decision the window lists as one a person cannot reverse now.
  */
 export function openReverse(workItemId: number, decisionId: number): void {
   const workItem = held.workItems.find((item) => item.id === workItemId);
   const line = workItem && decisionLines(workItem, Date.now()).find((listed) => listed.id === decisionId);
-  if (!line || line.reversed !== null || !opened(REVERSE)) return;
+  if (!line?.reversible || !opened(REVERSE)) return;
   reversing = { workItemId, decisionId };
   byId("reverse-decision").textContent = `${line.kind}: ${line.says}`;
   reverseMessage.value = "";

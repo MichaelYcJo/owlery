@@ -12,7 +12,8 @@
 // the dialog stands on the third. A second work item, whose merged commit the
 // clone lacks, holds the carry of its view apart from the settle's, and, once
 // its record holds a step left and an open question, what its view says of a
-// mark and an answer no settle reads (issue #2023). No case reaches GitHub. What
+// mark and an answer no settle reads (issue #2023), and what it offers on a
+// decision whose reversal the fix pass did not carry out (issue #2048). No case reaches GitHub. What
 // the row and the dialog say of each state is `view-decisions.test.ts`'s and
 // `view-carry.test.ts`'s, and what the daemon refuses `daemon-late-reversals.test.ts`'s.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,6 +31,7 @@ import { client } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository, writeStore } from "./repositories";
+import { RETURNED, WHY } from "./returned-record";
 import { until } from "./waits";
 
 const TITLE = "Merged work";
@@ -283,5 +285,24 @@ describe("a decision reversed after the merge, in the built app", () => {
     await app.click("#nav-inbox");
     await app.until(`document.querySelectorAll("#inbox-screen .preview .step").length === 2`, "the preview's two steps");
     expect(await value(`document.querySelectorAll("#inbox-screen .preview .step .merged").length`)).toBe(0);
+  });
+
+  it("offers \"Reverse\" on a decision whose reversal was not carried out, says why, and shows its step; the press says the reversal again, after which the row offers its carry and the step reads as taken (#2048 S7, S10)", async () => {
+    const unread = join(made.root, "unread-work");
+    writeFileSync(join(unread, UNREAD, "decisions.md"), RETURNED);
+    git(unread, "commit", "--quiet", "--all", "-m", "chore: record the fix pass of round 1");
+    await pressRefresh(app);
+    await app.click("#nav-inbox");
+    await app.click(`#inbox-lines button[data-work-item="2"]`);
+    const REVERSE = "#view-detail .decision .row button";
+    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelectorAll("#view-detail .step").length === 1 && document.querySelector(${JSON.stringify(REVERSE)}) !== null`, "the view with the decision's one step and its press");
+    const drawn = (): Promise<unknown[]> => value(`(() => { const row = document.querySelector("#view-detail .decision"); const step = document.querySelector("#view-detail .step"); return [row.textContent.includes(${JSON.stringify(`Why: ${WHY}`)}), [...row.querySelectorAll(".reversal, .message, .late, button")].map((part) => part.textContent), step.querySelector(".row button")?.textContent ?? null, step.querySelector(".merged")?.textContent ?? null]; })()`);
+    expect(await drawn()).toEqual([true, ["Reverse", "Reversed, and not carried out", "Sign them with my key."], "Mark taken", TAKEN_AFTER_MERGE_SAYS]);
+    await app.click(REVERSE);
+    await app.until(`document.getElementById("reverse-dialog").open`, "the dialog that reverses a decision");
+    await app.type("#reverse-message", "Sign them with the team's key.");
+    await app.click("#reverse-submit");
+    await app.until(`!document.getElementById("reverse-dialog").open && document.querySelector(${JSON.stringify(press(1))}) && document.querySelector("#view-detail .step .row button") === null`, "the press that carries the reversal, and the step as taken");
+    expect(await drawn()).toEqual([false, ["Reversed", "Sign them with the team's key.", LATE_UNKNOWN_SAYS, CARRY_OPENS], null, null]);
   });
 });

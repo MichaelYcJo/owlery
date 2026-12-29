@@ -5,13 +5,15 @@
 // reversal the pass did not carry out (`withReversalsAnswered`). Where the
 // commit of that change does not stand, the second half reads what the pass
 // said from the change (`reversalsSaid`), writes it again beside the person's
-// own answer (`withKeptRecord`) and takes it back (`withReversalsBack`). The
+// own answer (`withKeptRecord`) and takes it back (`withReversalsBack`).
+// Between the two stands the person's reversal, which ends the step beside a
+// returned decision (`withPersonsReversal`). The
 // record's states and their writes are `decision-record-text.ts`'s, and the
 // words the step's grounds open with are `shared/returned-step.ts`'s.
 import { commitNamed, holdsCommit } from "../commit-reads";
-import { type AddedBlock, addedBlockIn, readDecisionRecord, withAddedBlocks, withApplied, withReturned, withReversedAgain, withStep, withoutAddedBlock } from "../decision-record-text";
+import { type AddedBlock, addedBlockIn, readDecisionRecord, withAddedBlocks, withApplied, withReturned, withReversal, withReversedAgain, withStep, withStepTaken, withoutAddedBlock } from "../decision-record-text";
 import { REVERSAL_BLOCK, field } from "../record-blocks";
-import { returnedGrounds, returnedOf } from "../../shared/returned-step";
+import { returnedGrounds, returnedOf, returnedStepOf } from "../../shared/returned-step";
 import { blocksOf } from "./answers";
 import { ChainStop, listed } from "./says";
 import type { Reversal } from "./step";
@@ -88,6 +90,21 @@ export function withReversalsAnswered(text: string, answered: readonly ReversalA
     if (each.became === "applied") return withApplied(next, each.id, each.commit);
     return withStep(withReturned(next, each.id, each.why), returnedStep(each.id, decided.get(each.id) ?? "", each.why));
   }, text);
+}
+
+/**
+ * The text with the person's reversal of a decision, as a press of "Reverse"
+ * writes it (`decision-record-text.ts#withReversal`), and with the step beside
+ * a returned one taken in the same write where it stands `left`: the reversal
+ * said again is the person's answer to that step. A decision that stood
+ * `reversed` beside a step still left would read as one whose word from the
+ * pass was never written (`withKeptRecord`), and a kept commit would write
+ * `returned` over the person's words.
+ */
+export function withPersonsReversal(text: string, id: number, message: string): string {
+  const reversed = withReversal(text, id, message);
+  const step = returnedStepOf(readDecisionRecord(text).steps, id);
+  return step?.state === "left" ? withStepTaken(reversed, step.id) : reversed;
 }
 
 // ---------------------------------------------------------------------------

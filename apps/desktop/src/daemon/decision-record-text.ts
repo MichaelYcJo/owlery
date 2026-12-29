@@ -19,6 +19,7 @@
 import type { LeftStep } from "../shared/protocol-decisions";
 import type { QuestionSets } from "../shared/protocol-roles";
 import { CHAIN_STAGES } from "../shared/protocol-roles";
+import { reversible } from "../shared/returned-step";
 import { isChainStageName } from "../shared/stage-models";
 import { gfmLines, stripped } from "./markdown-walk";
 import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, assemble, field, listed, read, type Block, type Kind } from "./record-blocks";
@@ -506,12 +507,12 @@ export function withNoBatch(text: string, grounds: string): string {
   ]);
 }
 
-/** The text with the person's reversal of a decision that stands `decided`: the state becomes `reversed`, and the message follows it. */
+/** The text with the person's reversal of a decision that stands `decided` or `returned` (`shared/returned-step.ts#reversible`): the state becomes `reversed`, and the message follows it, in place of the message and the reason a returned one held. The step beside a returned one is `chain/reversal-answers.ts#withPersonsReversal`'s to end. */
 export function withReversal(text: string, id: number, message: string): string {
   const block = found(text, DECISION_BLOCK, id);
   const state = decisionOf(block).state.is;
-  if (state !== "decided") throw new Error(`decision ${id} is ${state}, and only a decision that stands decided is reversed`);
-  return rewritten(text, block, moved(block, "reversed", [["reversal:", oneLine(message)]]));
+  if (!reversible(state)) throw new Error(`decision ${id} is ${state}, and only a decision that stands decided or returned is reversed`);
+  return rewritten(text, block, moved(block, "reversed").flatMap(([key, value]): [string, string][] => (key === "state:" ? [[key, value], ["reversal:", oneLine(message)]] : key === "reversal:" || key === "answer:" ? [] : [[key, value]])));
 }
 
 /** The text with a `reversed` decision written `applied`, naming the commit that took the reversal in. */
@@ -538,12 +539,12 @@ export function withReversedAgain(text: string, id: number): string {
   return rewritten(text, block, moved(block, "reversed").filter(([key]) => key !== "answer:"));
 }
 
-/** The text with a `reversed` decision written `carried`, naming the issue or the work item the reversal went to. */
+/** The text with a `reversed` or a `returned` decision written `carried`, naming the issue or the work item the reversal went to, without the reason a returned one held. Its step stays as it stands. */
 export function withCarried(text: string, id: number, home: string): string {
   const block = found(text, DECISION_BLOCK, id);
   const state = decisionOf(block).state.is;
-  if (state !== "reversed") throw new Error(`decision ${id} is ${state}, and only a reversed decision is written carried`);
-  return rewritten(text, block, moved(block, `carried ${oneLine(home)}`));
+  if (state !== "reversed" && state !== "returned") throw new Error(`decision ${id} is ${state}, and only a reversed or a returned decision is written carried`);
+  return rewritten(text, block, moved(block, `carried ${oneLine(home)}`).filter(([key]) => key !== "answer:"));
 }
 
 /** The text with the person's answer to an `open` question: the state becomes `answered`, and the answer follows it. */

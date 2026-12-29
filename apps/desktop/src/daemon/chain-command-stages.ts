@@ -55,6 +55,7 @@ import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
 import { commitLeftRoute, leftRoute, modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
 import { type Lists, fixPassCommitted, fixPassStage, passRecorded, recordFixPass, recordRound, roundStage } from "./build-stages";
+import type { ReversalAnswered } from "./chain/reversal-answers";
 import { commentsRound, commentsStage } from "./comment-stages";
 import { answeredTarget, gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
@@ -529,14 +530,20 @@ export async function round(context: CommandContext, args: readonly string[]): P
   });
 }
 
+/** What became of one reversal, as `fix-pass` prints it under `reversals`: the decision's id as `decision`, and `became`, which is `applied` with the `commit`, `returned` with `why`, or `reversed` for one left for the next pass. */
+function becameOf({ id, ...became }: ReversalAnswered): object {
+  return { decision: id, ...became };
+}
+
 /**
  * Commits the round record of a fix pass, with a close block placed for each
  * `closes:` block of the answer in the file the call names, what the answer
  * says became of each reversal the pass's prompt named, the steps the
  * answer leaves, and the pass's
  * session in the commit's trailer (`build-stages.ts#recordFixPass`), and
- * prints the findings left open and the questions the answer asks under
- * `asks`, as `round` prints a proofer's. The file
+ * prints the findings left open, the questions the answer asks under
+ * `asks`, as `round` prints a proofer's, and under `reversals` what became of
+ * each decision that stood reversed (`becameOf`). The file
  * holds the answer of the subagent that made the pass, or the blocks the
  * session wrote where it made the pass itself. Where the ceiling of rounds
  * stops the pass (`ceilingStops`) and no `--persons-word` names its round, it
@@ -561,10 +568,10 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
     try {
       const place = answer.at(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), "fix-pass", step.round);
       const committed = await fixPassCommitted(place, standing, step);
-      const { asks, open } = await recordFixPass(place, standing, step, { committed, answer: answer.rest, builtBy: by, second: await passRecorded(at.worktree, standing, step.round), named: reversalsNamed(context, basename(at.directory), step.round) });
+      const { asks, open, answered } = await recordFixPass(place, standing, step, { committed, answer: answer.rest, builtBy: by, second: await passRecorded(at.worktree, standing, step.round), named: reversalsNamed(context, basename(at.directory), step.round) });
       const commit = await worktreeHead(at.worktree);
       await tell(context, { is: "stage-ended", folder: at.worktree });
-      return { recorded: "fix-pass", round: step.round, commit, open, asks };
+      return { recorded: "fix-pass", round: step.round, commit, open, asks, reversals: answered.map(becameOf) };
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       throw new Refusal(stoppedSays("fix-pass", step.round, error.message));

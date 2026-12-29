@@ -22,6 +22,7 @@ import type { CarryDraft } from "../src/shared/protocol-carry";
 import { type Client, cleanups, client, daemon, itemOf, silent, storedWorkItemsWorld, watchedGit, withDirectory } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { git, runs } from "./repositories";
+import { RETURNED } from "./returned-record";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -148,6 +149,29 @@ describe("a decision reversed after the merge", () => {
     expect(itemOf(lists(c), 1)?.decisions[0]).toMatchObject({ state: "carried", landed: "#12" });
     expect(gh.calls()).toEqual([READS_ORIGIN, READS_ORIGIN, expect.stringMatching(/^issue view 12 --repo /u)]);
     expect(merged).not.toBe(commit);
+  });
+
+  it("is named late where the merged commit holds the decision's first reversal as not carried out: \"Reverse\" says it again in the worktree, and its carry goes to an issue from there (#2048 S10)", async () => {
+    const s = await kept({}, ({ runDir, worktree }) => {
+      writeFileSync(join(worktree, PATH), RETURNED);
+      git(worktree, "commit", "--quiet", "--all", "-m", "chore: record the fix pass of round 1");
+      const store = storedIn(runDir);
+      store.repositories[0]!.workItems[0]!.pullRequest = pullRequest(git(worktree, "rev-parse", "HEAD").trim());
+      writeFileSync(storeFile(runDir), JSON.stringify(store));
+    });
+    expect(late(s.c)).toBeUndefined();
+    const before = s.head();
+    await reverse(s.c, 1, 1);
+    await until(() => (s.head() === before ? undefined : true), "the commit of the reversal and of its step");
+    await until(() => (late(s.c) === undefined ? undefined : true), "the lists to name the reversal late");
+    const commit = s.head();
+    expect(late(s.c)).toEqual({ directory: DIRECTORY, decisions: [1], known: true });
+    expect((await drafted(s.c, 2)).body).toContain("no fix pass of the work item answered the reversal. The work item had merged");
+    s.c.send(pressing(3, commit, { to: { issue: 12 } }));
+    expect((await carried(s.c, 3)).unwritten).toBeNull();
+    await until(() => (late(s.c) === undefined ? true : undefined), "the lists to name nothing late");
+    expect(itemOf(lists(s.c), 1)?.decisions[0]).toMatchObject({ state: "carried", landed: "#12", reversal: "Not 1." });
+    expect(itemOf(lists(s.c), 1)?.steps?.map(({ state }) => state)).toEqual(["taken"]);
   });
 
   it("leaves the lists with nothing late, and the decision carried, at the carry's end and not at the daemon's next read of git (H3)", async () => {

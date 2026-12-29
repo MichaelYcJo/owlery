@@ -578,7 +578,8 @@ function stepElement(workItem: WorkItem, line: StepLine, take: ((stepId: number)
  * alone where the record gave no decision. The first `gained` commits carry
  * the dot of a commit the branch gained since the person last looked. A
  * view gives every one of `acts`, and a preview none. Where `reverse` is
- * given, each decision that stands offers "Reverse", whose press hands
+ * given, each decision that stands as made, or whose reversal was not carried
+ * out, offers "Reverse", whose press hands
  * `reverse` the decision's id. Where `carry` is given, each reversal the
  * daemon lists as late offers "Carry to an issue…" under the sentence of who
  * reads it, whose press hands `carry` the decision's id and the work item's
@@ -627,7 +628,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, cop
   if (decisions.length > 0 || unread.length > 0) {
     const lines = decisions.map((line) => {
       const head = row(part("kind", line.kind), part("by", line.by), part("age", line.age));
-      if (reverse && line.reversed === null) {
+      if (reverse && line.reversible) {
         const button = document.createElement("button");
         button.className = "quiet";
         button.textContent = "Reverse";

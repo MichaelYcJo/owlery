@@ -22,7 +22,7 @@ import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
 import { settledBefore } from "./chain/part-bounds";
 import { recurrencesOf } from "./chain/recurrences";
-import { type ReversalSaid, reversalsAnswered, reversalsSaid, withReversalsAnswered, withReversalsBack } from "./chain/reversal-answers";
+import { type ReversalAnswered, type ReversalSaid, reversalsAnswered, reversalsSaid, withReversalsAnswered, withReversalsBack } from "./chain/reversal-answers";
 import { type Standing, type Step, inFolder, readFrom } from "./chain/step";
 import { stageRulingGrounds, unruledQuestions } from "./chain/stage-rulings";
 import { type AddedBlock, addedBlocks, oneLine, readDecisionRecord, wordsAlone } from "./decision-record-text";
@@ -658,9 +658,10 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * `AICD-Built-By:` with `builtBy`, where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`): a later inspection reads the sessions
  * that built the work from that trailer. `written` runs once what became of the
- * reversals is written, before the commit. It gives the questions the answer asks
+ * reversals is written, before the commit. It gives what became of each
+ * reversal the step gave, the questions the answer asks
  * (`chain/answers.ts#asksOf`) and the numbers of the findings the pass left
- * open, which the caller decides on: the record is committed either way.
+ * open, the last two of which the caller decides on: the record is committed either way.
  * `fails` gives that decision, the sentence the caller fails the pass with or
  * null, which the kept commit names as what follows it.
  */
@@ -670,7 +671,7 @@ export async function recordFixPass(
   step: Extract<Step, { is: "fix-pass" }>,
   given: { committed: string; answer: string; builtBy: string | null; second: boolean; named?: readonly number[] | null; refused?: StageRefusals; written?: () => void; fails?: (open: readonly number[], asks: readonly Ask[]) => string | null },
   inTurn: InTurn = AT_ONCE,
-): Promise<{ asks: Ask[]; open: number[] }> {
+): Promise<{ asks: Ask[]; open: number[]; answered: ReversalAnswered[] }> {
   const { worktree, directory } = place;
   const file = join(directory, ROUNDS_FOLDER, roundFile(step.round));
   const target = passFrom(standing);
@@ -722,5 +723,5 @@ export async function recordFixPass(
       throw new ChainStop(`${error.message}; ${stands}, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`);
     }
   });
-  return { asks, open };
+  return { asks, open, answered };
 }

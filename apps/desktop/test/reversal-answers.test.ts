@@ -10,9 +10,9 @@
 // `chain-command-reversals.test.ts`.
 import { beforeAll, describe, expect, it } from "vitest";
 import { REVERSAL_FORM } from "../src/daemon/chain/answer-forms";
-import { UNSAID, reversalsAnswered, reversalsSaid, reversalsStand, withKeptRecord, withReversalsAnswered, withReversalsBack } from "../src/daemon/chain/reversal-answers";
+import { UNSAID, reversalsAnswered, reversalsSaid, reversalsStand, withKeptRecord, withPersonsReversal, withReversalsAnswered, withReversalsBack } from "../src/daemon/chain/reversal-answers";
 import { ChainStop } from "../src/daemon/chain/says";
-import { addedBlocks, readDecisionRecord, withApplied, withCarried, withDecision, withReversal, withoutBlock } from "../src/daemon/decision-record-text";
+import { addedBlocks, readDecisionRecord, withApplied, withCarried, withDecision, withReversal, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
 import { askBlock, commitFix, reversalBlock } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 import { write } from "./chain-work-item";
@@ -119,5 +119,23 @@ describe("the record of decisions after a pass that got reversals (#2048 H2, H3)
     // The step alone, as before the decision was written, or the decision alone, as where somebody took the step out, holds the pass's word.
     expect([RECORD, withKeptRecord(RECORD, { reversals: [], blocks }).text, withoutBlock(text, "step", 4)].map((each) => reversalsStand(each, reversals.slice(0, 1), blocks))).toEqual([false, true, true]);
     expect([text, later, withKeptRecord(RECORD, { reversals: [], blocks }).text].map((each) => reversalsStand(each, reversals, blocks))).toEqual([true, true, false]);
+  });
+
+  it("holds the person's word once they reverse a returned decision again, with the newest step beside it taken in the same write, so a commit written again leaves their word as it is (S7)", () => {
+    const [one, two] = [1, 2].map((id): [{ id: number; became: "returned"; why: string }] => [{ id, became: "returned", why: "No key." }]);
+    const text = withReversalsAnswered(withReversalsAnswered(RECORD, one!), two!);
+    const [reversals, blocks] = [reversalsSaid(RECORD, text), addedBlocks(RECORD, text)];
+    const states = (of: string) => readDecisionRecord(of).steps.map(({ id, state }) => [id, state]);
+    const again = withPersonsReversal(text, 1, "Sign them with the team's key.");
+    expect(readDecisionRecord(again).decisions[0]?.state).toEqual({ is: "reversed", message: "Sign them with the team's key." });
+    expect(states(again)).toEqual([[4, "taken"], [5, "left"]]);
+    expect(withKeptRecord(again, { reversals, blocks }).text).toBe(again);
+    // Returned once more, it has a second step, which the next word ends beside the first; one marked taken before stays so, and a decision that stood as made has none.
+    const more = withReversalsAnswered(again, one!);
+    expect(states(more)).toEqual([[4, "taken"], [5, "left"], [6, "left"]]);
+    expect(states(withPersonsReversal(more, 1, "Ask the team."))).toEqual([[4, "taken"], [5, "left"], [6, "taken"]]);
+    expect(states(withPersonsReversal(withStepTaken(more, 6), 1, "Ask the team."))).toEqual([[4, "taken"], [5, "left"], [6, "taken"]]);
+    const made = decided("", "Start from main.");
+    expect(withPersonsReversal(made, 1, "Start from the release.")).toBe(withReversal(made, 1, "Start from the release."));
   });
 });

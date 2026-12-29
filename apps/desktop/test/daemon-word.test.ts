@@ -19,6 +19,7 @@ import { CHAIN_RUNS_SAYS } from "../src/daemon/work-item-setting";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { recordReading } from "./recorded-times";
 import { branchOf, commitFile, git, runs } from "./repositories";
+import { RETURNED } from "./returned-record";
 import { heldGit } from "./chain-run";
 import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
 import { DEFAULT, WHO, QUICK, RECORD, commitsIn, newest, inboxItem, carried, rests, reversal } from "./daemon-word-cases";
@@ -28,7 +29,7 @@ import { leastSpan } from "./timer-bounds";
 import { pause, until } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles. */
-const stored = storedWorlds(["Reversed"], ["Looked at"], ["First name"], ["Elsewhere"], ["Left"], ["In order"], ["Closing"], ["Chained"], ["Thrice"], ["Ignored"], ["Hooked"], ["Routed", "Unrouted"], ["Under way"], ["Hung"], ["Closing on a hook"], ["Restarted"], ["A stage's blocks"]);
+const stored = storedWorlds(["Reversed"], ["Looked at"], ["First name"], ["Elsewhere"], ["Left"], ["In order"], ["Closing"], ["Chained"], ["Thrice"], ["Ignored"], ["Hooked"], ["Routed", "Unrouted"], ["Under way"], ["Hung"], ["Closing on a hook"], ["Restarted"], ["A stage's blocks"], ["Reversed again"]);
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
 const noBranch = world(() => noBranchWorld());
@@ -112,6 +113,26 @@ describe("the commit of a person's word", () => {
     expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "Step 2 is taken already." });
     expect(readFileSync(join(directory, RECORD_FILE), "utf8")).toBe(stood);
     expect(commitsIn(a.worktree)).toBe(before + 1);
+  });
+
+  it("takes a second reversal of a decision whose first one the fix pass did not carry out, in one commit with the step beside it taken: the lists hold the new words and no reason (#2048 S7)", async () => {
+    const { c, workItems } = await withStoredWorkItems(stored(["Reversed again"]));
+    const a = workItems[0]!;
+    const directory = withDirectory(a, "1798364833-reversed-again");
+    const record = "agentory/threads/1798364833-reversed-again/decisions.md";
+    writeFileSync(join(directory, RECORD_FILE), RETURNED);
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: record the fix pass of round 1");
+    const before = commitsIn(a.worktree);
+    await c.until(() => (c.messages.some((m) => inboxItem(m, a.id)?.decisions[0]?.state === "returned") ? true : undefined));
+    c.send({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: 1, message: "Sign them with the team's key." });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    expect(newest(a.worktree)).toMatchObject({ by: WHO, paths: [record] });
+    const { decisions, steps } = readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`));
+    expect([decisions.map(({ state }) => state), steps.map(({ id, state }) => [id, state])]).toEqual([[{ is: "reversed", message: "Sign them with the team's key." }], [[2, "taken"]]]);
+    const item = await c.until(() => c.messages.map((m) => inboxItem(m, a.id)).findLast((each) => each?.decisions[0]?.state === "reversed"));
+    expect([item.decisions[0]?.reversal, item.decisions[0]?.why ?? null, item.steps?.map(({ state }) => state)]).toEqual(["Sign them with the team's key.", null, ["taken"]]);
   });
 
   it("rewrites the `Branch` row of the work item's `routing.md` at a rename of its branch, in a commit of that file alone, so the work item still carries its decision at the reads after it", async () => {
