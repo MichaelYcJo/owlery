@@ -11,15 +11,16 @@ state: open
 
 ```aicd
 unverified: 2
-item: The whole suite, the repository-wide lint and the repository-wide typecheck over this phase
+item: The whole suite, the repository-wide lint and the repository-wide typecheck over phases 1 and 2
 answerer: the broad run
 state: open
 ```
 
 ## Not done
 
-- **Phases 2 to 6 of `frame/plan.md` are not built.** Phase 2, the word a person gives by continuing a chain that stopped over a repository a stage planted (S10 to S12), closes this pull request. Phase 3, the listing of the test files (S13 to S15), is a pull request of its own, and phases 4 to 6, where a check runs (S16 to S31), are another. Until those merge, Owlery still runs the command of `Tests reading paths` and each check's command in the work item's worktree.
+- **Phases 3 to 6 of `frame/plan.md` are not built.** Phase 3, the listing of the test files (S13 to S15), is a pull request of its own, and phases 4 to 6, where a check runs (S16 to S31), are another. Until those merge, Owlery still runs the command of `Tests reading paths` and each check's command in the work item's worktree.
 - **A hook the person's own commit, save or push runs, or the push of a pull request's branch, can load a file a stage wrote that nobody read**, as `frame/design.md` *Cases left out* states in its first two rows. With the hooks off, a person's commit would pass the checks their repository sets, and a push would send a pull request whose files hold no content. The rows name #2086.
 - **A repository planted between Owlery's read of the nested repositories and the git of a deletion's list, an archive's plan or a push by hand**, the third row of the same table, stands as at the commit the frame read. The row names #2086.
 - **The hook of the main checkout still runs at the making of a worktree for a branch a stage wrote**, the last row of the same table, because some repositories install what a worktree needs by it. The row names #2086.
 - **The two other rows of the table are about the checkout of phases 4 to 6**: the `gate` of the chain command, where nothing is owed, and a package store whose files every checkout shares, which names #2006.
+- **A person who wants to keep a repository a stage left, and whose Continue is refused over an uncommitted change, commits that change in a terminal.** The commit in the window waits for the same record as every other git of Owlery's there, as S10 asks. The window's sentence sends the person to a terminal. Where Owlery could not read which repositories stand in the worktree, the sentence gives git's words alone, and the way on stands in the chain's stop.
