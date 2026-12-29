@@ -36,22 +36,22 @@ export interface SilenceReads {
  * `head` or an ancestor of it, one from before the pass where the tree held
  * it already, or `returned` with why. A reversal with no block stays
  * `reversed` where the pass's prompt did not name it, as one the person made
- * while a pane's pass ran, and where the answer asks a question on the
- * record's first pass, since the pass after the ruling gets it again; every
- * other one is `returned`, with `UNSAID`. A form of the block repeated as it
+ * while a pane's pass ran, which the pass did not get, and where the answer
+ * asks a question on the record's first pass, since the pass after the ruling
+ * gets it again; every other one is `returned`, with `UNSAID`. A form of the block repeated as it
  * stands is no block (`answers.ts#blocksRead`).
  *
  * It throws a `ChainStop` where the reader refuses such a block, where two
- * blocks name one decision, where a block names a decision that is none of
- * `reversals`, and where the branch does not hold the commit a block names.
+ * blocks name one decision, where a block names a decision the pass got no
+ * reversal of, and where the branch does not hold the commit a block names.
  */
 export async function reversalsAnswered(worktree: string, answer: string, reversals: readonly Pick<Reversal, "id">[], head: string, { asks, second, named }: SilenceReads): Promise<ReversalAnswered[]> {
+  const got = reversals.map(({ id }) => id).filter((id) => named === null || named.includes(id));
   const said = new Map<number, ReversalAnswered>();
   for (const block of blocksOf(answer, REVERSAL_BLOCK, "its answer on a reversal")) {
     const id = Number(field(block, "reversal:")?.groups.id);
     if (said.has(id)) throw new ChainStop(`its answer says twice what became of the reversal of decision ${String(id)}: ${RULE}`);
-    if (!reversals.some((reversal) => reversal.id === id)) {
-      const got = reversals.map((reversal) => reversal.id);
+    if (!got.includes(id)) {
       throw new ChainStop(`its answer says what became of a reversal of decision ${String(id)}, and the pass got none of that decision; it got ${got.length === 0 ? "no reversal" : `the reversal${got.length === 1 ? " of decision" : "s of decisions"} ${listed(got)}`}: ${RULE}`);
     }
     const names = field(block, "verdict:")?.groups.commit;
@@ -63,7 +63,7 @@ export async function reversalsAnswered(worktree: string, answer: string, revers
     if (commit === null || !(await holdsCommit(worktree, head, commit))) throw new ChainStop(`its answer says that the reversal of decision ${String(id)} is \`applied ${names}\`, and the branch holds no such commit`);
     said.set(id, { id, became: "applied", commit });
   }
-  const waits = (id: number): boolean => (named !== null && !named.includes(id)) || (asks && !second);
+  const waits = (id: number): boolean => !got.includes(id) || (asks && !second);
   return reversals.map(({ id }) => said.get(id) ?? (waits(id) ? { id, became: "reversed" } : { id, became: "returned", why: UNSAID }));
 }
 

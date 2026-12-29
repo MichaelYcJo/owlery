@@ -58,8 +58,8 @@ describe("what a pass's answer says became of a reversal (#2048 H1)", () => {
     expect(await answered(asks, { asks: true }, only)).toEqual(waits);
     expect(await answered(asks, { asks: true, second: true }, only)).toEqual(unsaid);
     expect(await answered("The pass is done.", { named: [7] })).toEqual([...waits, { id: 7, became: "returned", why: UNSAID }]);
-    // A question holds back no answer the pass gave, and a block answers a reversal the prompt did not name.
-    expect(await answered(`${asks}\n${reversalBlock(4, `applied ${head}`)}`, { asks: true, named: [] }, only)).toEqual([{ id: 4, became: "applied", commit: head }]);
+    // A question holds back no answer the pass gave.
+    expect(await answered(`${asks}\n${reversalBlock(4, `applied ${head}`)}`, { asks: true }, only)).toEqual([{ id: 4, became: "applied", commit: head }]);
   });
 
   it("refuses two blocks for one decision, one for a decision the pass got no reversal of, one with no reason or no commit, and one whose commit the branch does not hold, each with the block and why (S5)", async () => {
@@ -73,7 +73,8 @@ describe("what a pass's answer says became of a reversal (#2048 H1)", () => {
       [reversalBlock(4, "applied 0000000"), "its answer says that the reversal of decision 4 is `applied 0000000`, and the branch holds no such commit"],
     ];
     for (const [answer, says] of cases) await expect(answered(answer), says).rejects.toThrow(new ChainStop(says));
-    // A pass that got none, which its open findings alone called.
+    // A reversal the person made after the prompt was written is none the pass got, and a pass its open findings alone called got none.
+    await expect(answered(reversalBlock(4, "returned", "No key."), { named: [7] })).rejects.toThrow(new ChainStop(`its answer says what became of a reversal of decision 4, and the pass got none of that decision; it got the reversal of decision 7: ${RULE}`));
     await expect(answered(reversalBlock(4, "returned", "No key."), {}, [])).rejects.toThrow(new ChainStop(`its answer says what became of a reversal of decision 4, and the pass got none of that decision; it got no reversal: ${RULE}`));
   });
 });
