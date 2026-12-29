@@ -402,7 +402,8 @@ export class Daemon {
    * (`commitBounds`), the push, git's write of the upstream and the calls of
    * `gh` of a press that opens a pull request, the watch's calls of `gh`, a
    * carry's calls of `gh` and a measure's `du`, with a commit's files left
-   * written, and waits for each to end. A creation's read of its issue is
+   * written, and waits for each to end, a commit that began during the close
+   * among them. A creation's read of its issue is
    * ended as the close begins. `readsWaitMs` after that wait it ends each git
    * of `bounded-git.ts` and `worktree-snapshot.ts` that still runs, a read
    * that hangs among them, and the copying of a new worktree's files
@@ -489,6 +490,8 @@ export class Daemon {
       await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, publishing, proposing, diffsRead, draftsRead, ledgersExported, commentsSent, snapshotsWritten, readyEnded]);
       // Then the last change of every repository and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
       await this.changes.ended();
+      // An act that took a worktree's turn after the close began, such as the commit of the name a rename under way gave the branch, is in none of the lists above. The signal ended its commit, and git takes its lock back before the process ends. Asked once and not again, since a commit begins only before the signal, so its act is listed by now, and one whose turn comes later starts nothing.
+      await this.wordCommits.underWay();
       await this.parts.machine.measured();
     } finally {
       clearTimeout(readsTimer);

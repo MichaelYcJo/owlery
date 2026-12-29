@@ -20,7 +20,7 @@
 **Departures from the frame.**
 
 - `commit-reads.ts` changes in this phase, where *Scope* item 4 gives it to phase 2. S5 and S13 ask that the stop ends the push's `git check-ignore` and leaves none, and that read was one with no limit. The text is the one #314's branch holds for the two starts, so the later merge meets the same lines. Judged against S1, S5 and S13 of `frame/design.md`.
-- The first, second and fifth row of `## Rule changes` read otherwise than framed. The process does not end within ten seconds where a call holds its thread, and a read of git with no limit is left at work by the cut. `frame/design.md` states both now, as the documents do.
+- The first, second and fifth row of `## Rule changes` read otherwise than framed, the fifth only since the repair of the first inspection's verdict. The process does not end within ten seconds where a call holds its thread, and a read of git with no limit is left at work by the cut. `frame/design.md` states both now, as the documents do.
 
 **Gaps of the frame filled.**
 
