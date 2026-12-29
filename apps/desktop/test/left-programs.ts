@@ -6,7 +6,10 @@
 // alone. Each writes its id into the case's folder and ends once that folder
 // is gone. The cases that read what ends them stand in
 // `test/suite-ends.test.ts`, which hands the ending these processes, and in
-// `test/suite-ended-runs.test.ts`, whose launchers end them.
+// `test/suite-ended-runs.test.ts`, whose launchers end them. A launcher that
+// asks for slots reads the machine for what killed launchers left, so a case
+// that starts one loads `READS_OWN` into it, and neither what other runs left
+// nor a break of the ending reaches past the case.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -72,8 +75,40 @@ export function allRun(out: string): Promise<Record<string, number>> {
   );
 }
 
+/**
+ * The text of a module loaded into a launcher first. The launcher's readings
+ * of the machine then show the launcher itself and the processes whose ids
+ * stand in files named `<name>.pid` in the folders the variables `LEFT`, `OUT`
+ * and `READS` name, and no other, and it signals no other.
+ */
+export const READS_OWN = [
+  "{",
+  '  const { existsSync, readdirSync, readFileSync } = require("node:fs");',
+  '  const children = require("node:child_process");',
+  '  const { join } = require("node:path");',
+  "  const { execFile } = children;",
+  "  const kill = process.kill.bind(process);",
+  "  const own = () => {",
+  "    const folders = [process.env.LEFT, process.env.OUT, process.env.READS].filter((folder) => folder && existsSync(folder));",
+  '    return new Set([String(process.pid), ...folders.flatMap((folder) => readdirSync(folder).filter((name) => name.endsWith(".pid")).map((name) => readFileSync(join(folder, name), "utf8").trim()))]);',
+  "  };",
+  "  children.execFile = (file, args, options, done) => {",
+  '    if (file !== "/bin/ps") return execFile(file, args, options, done);',
+  "    return execFile(file, args, options, (error, printed) => {",
+  "      const ids = own();",
+  '      done(error, printed.split("\\n").filter((line) => ids.has(/^\\s*(\\d+)/.exec(line)?.[1])).join("\\n"));',
+  "    });",
+  "  };",
+  "  process.kill = (pid, signal) => {",
+  '    if (signal !== 0 && !own().has(String(pid))) throw new Error("The launcher signals process " + pid + ", which is not the case\'s.");',
+  "    return kill(pid, signal);",
+  "  };",
+  '  require("node:module").syncBuiltinESMExports();',
+  "}",
+].join("\n");
+
 /** Whether a process runs: one that has exited and that its parent has not read yet does not. */
-function stillRuns(pid: number): boolean {
+export function stillRuns(pid: number): boolean {
   try {
     return !execFileSync("/bin/ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).trim().startsWith("Z");
   } catch {

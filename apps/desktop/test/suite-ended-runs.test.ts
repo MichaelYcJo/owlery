@@ -1,22 +1,24 @@
 // layer: process
 // What a run of the launcher `scripts/test-in-electron.mjs` leaves once a
-// signal ended it (issue #2109): each case starts the launcher in a process of
+// signal ended it, and what the next run does with what one left whose
+// launcher was killed (issue #2109): each case starts the launcher in a process of
 // its own, with a stand-in for vitest that starts an app, which starts a
 // daemon, which starts a program of the system's (`left-programs.ts`), and
 // goes on until a signal ends it, as vitest's own process does while a case
 // holds an app open. The launcher reads the machine's own processes and ends
-// those of its run. Which of a reading's processes are a run's and how they
+// those of its run; one that asks for slots reads the case's own processes
+// alone (`left-programs.ts#READS_OWN`). Which of a reading's processes are a run's and how they
 // end stands in `test/suite-ends.test.ts`, the end of a run that waits for its
 // slots in `test/suite-turn.test.ts`, and a run that ended by itself, whose
 // left child goes on, in `test/suite-folder-runs.test.ts`.
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { filesByLayer } from "../scripts/layers.mjs";
-import { electronAt } from "./electron-stand-in";
-import { allRun, endPrograms, idsIn, LEFT, leftPrograms, stillIn } from "./left-programs";
+import { electronAt, NAMES_ITS_RUN } from "./electron-stand-in";
+import { allRun, endPrograms, idsIn, LEFT, leftPrograms, READS_OWN, stillIn } from "./left-programs";
 import { ownPath } from "./own-repository";
 import { APP_DIR, cleanups, CORES, freePorts, lineOn, until, waitsForSlots } from "./suite-ports";
 
@@ -37,7 +39,7 @@ const CATCHES = "trap 'exit 143' TERM; trap 'exit 130' INT";
 
 interface Launched {
   child: ChildProcess;
-  /** The folder the launcher made its run's folder in. */
+  /** The folder the launcher made its run's folder in, where the case hands it no other. */
   temporary: string;
   /** The folder the programs of the run write their ids into, vitest's among them. */
   out: string;
@@ -109,10 +111,10 @@ describe("a run of the suite that a signal ended", () => {
     const turn = { OWLERY_TEST_TURN: undefined, OWLERY_TEST_TURN_PORT: String(port) };
     const [file = ""] = filesByLayer(APP_DIR).process;
     // The daemon ends a second after its signal, so slots that freed before it would be taken while it runs.
-    const first = launch({ words: [file], more: { ...turn, OWLERY_TEST_ALONE: "1", ENDS_AFTER_MS: "1000" } });
+    const first = launch({ words: [file], hook: READS_OWN, more: { ...turn, OWLERY_TEST_ALONE: "1", ENDS_AFTER_MS: "1000" } });
     const { daemon = 0 } = await allRun(first.out);
     // The second run's vitest notes at its start whether the daemon still runs.
-    const second = launch({ words: [file], more: turn, traps: `${CATCHES}; kill -0 ${String(daemon)} 2> /dev/null && : > "$LEFT/beside"` });
+    const second = launch({ words: [file], hook: READS_OWN, more: turn, traps: `${CATCHES}; kill -0 ${String(daemon)} 2> /dev/null && : > "$LEFT/beside"` });
     await until(() => (second.said() !== "" ? true : undefined));
     expect(second.said().trim()).toMatch(waitsForSlots(file, 1, file, CORES));
     first.child.kill("SIGTERM");
@@ -189,9 +191,9 @@ describe("a run of the suite that a signal ended", () => {
     const port = await freePorts(CORES);
     const turn = { OWLERY_TEST_TURN: undefined, OWLERY_TEST_TURN_PORT: String(port) };
     const [file = ""] = filesByLayer(APP_DIR).process;
-    const holder = launch({ words: [file], more: { ...turn, OWLERY_TEST_ALONE: "1" } });
+    const holder = launch({ words: [file], hook: READS_OWN, more: { ...turn, OWLERY_TEST_ALONE: "1" } });
     await allRun(holder.out);
-    const run = launch({ words: [file], more: turn });
+    const run = launch({ words: [file], hook: READS_OWN, more: turn });
     // Closed before the launcher's first line, so every sentence it says meets the closed output.
     run.child.stderr?.destroy();
     // It holds the turn while it waits for its slot, and says so.
@@ -201,5 +203,99 @@ describe("a run of the suite that a signal ended", () => {
     run.child.kill("SIGHUP");
     expect(await run.exit).toEqual({ code: 1, signal: null });
     expect([stillIn(run.out), readdirSync(run.temporary)]).toEqual([[], []]);
+  });
+});
+
+describe("what a run whose launcher was killed left", () => {
+  const turnOf = async (): Promise<NodeJS.ProcessEnv> => ({ OWLERY_TEST_TURN: undefined, OWLERY_TEST_TURN_PORT: String(await freePorts(CORES)) });
+
+  for (const [where, handed] of [["a folder it was handed, which stays", undefined], ["`/tmp`, which goes in the same run", "/tmp"]] as const)
+    it(`is ended by the next run that waited for its slots before that run starts vitest, with the run's folder in ${where} (S23, S25)`, async () => {
+      const turn = { ...(await turnOf()), ...(handed === undefined ? {} : { TMPDIR: handed }) };
+      const [file = ""] = filesByLayer(APP_DIR).process;
+      const first = launch({ words: [file], hook: READS_OWN, traps: `${NAMES_ITS_RUN}\n${CATCHES}`, more: { ...turn, OWLERY_TEST_ALONE: "1" } });
+      const ids = await allRun(first.out);
+      const parent = handed ?? first.temporary;
+      const run = join(parent, readdirSync(parent).find((name) => name.startsWith(`owlery-suite-${String(first.child.pid)}-`)) ?? "none");
+      cleanups.push(() => rmSync(run, { recursive: true, force: true }));
+      // The second run's vitest notes at its start whether one of the first run's processes still runs.
+      const notes = Object.values(ids).map((pid) => `case "$(/bin/ps -o stat= -p ${String(pid)})" in ""|Z*) ;; *) : > "$LEFT/beside" ;; esac`);
+      const second = launch({ words: [file], hook: READS_OWN, more: { ...turn, READS: first.out }, traps: [CATCHES, ...notes].join("\n") });
+      await until(() => (second.said() !== "" ? true : undefined));
+      expect([Object.keys(ids).sort(), existsSync(join(run, "command")), second.said().trim()]).toEqual([[...LEFT, "vitest"], true, expect.stringMatching(waitsForSlots(file, 1, file, CORES))]);
+      first.child.kill("SIGKILL");
+      await allRun(second.out);
+      expect([existsSync(join(second.out, "beside")), stillIn(first.out)]).toEqual([false, []]);
+      writeFileSync(join(second.out, "go"), "");
+      expect(await second.exit).toEqual({ code: 0, signal: null });
+      if (handed === undefined) expect(existsSync(run)).toBe(true);
+      // Another launcher of the machine can have begun the folder's removal first, or have ended the processes, which it then says in this one's place.
+      else await until(() => (existsSync(run) ? undefined : true));
+      const ends = second.said().split("\n").filter((line) => line.includes("whose launcher was killed"));
+      expect([[], [`The launcher ended what the run in ${join(realpathSync(parent), basename(run))} left, whose launcher was killed.`]]).toContainEqual(ends);
+    });
+
+  /** The text of a module for a launcher whose `/bin/ps` runs no program: it notes the options of each start in `<LEFT>/read`, and shows the lines of the file `<LEFT>/shown<options>`, or fails where none stands. */
+  const SHOWS = [
+    'const { appendFileSync, existsSync, readFileSync } = require("node:fs");',
+    'const children = require("node:child_process");',
+    "const { execFile } = children;",
+    "children.execFile = (file, args, options, done) => {",
+    '  if (file !== "/bin/ps") return execFile(file, args, options, done);',
+    '  appendFileSync(process.env.LEFT + "/read", args[0] + "\\n");',
+    '  const at = process.env.LEFT + "/shown" + args[0];',
+    '  setImmediate(() => (existsSync(at) ? done(null, readFileSync(at, "utf8")) : done(Object.assign(new Error("ps"), { code: 1 }), "")));',
+    "};",
+  ].join("\n");
+
+  it("is read once by a run that asked for slots, one that measures and one that starts without them among them, which goes on where the processes cannot be read and says so, and by no run that takes none (S26, S27)", async () => {
+    const turn = await turnOf();
+    const { process: [file = ""], logic: [logic = ""] } = filesByLayer(APP_DIR);
+    const unread = "The launcher could not read whether a run whose launcher was killed left processes, and ended none: /bin/ps exited with code 1.";
+    const runs: [string, { words: string[]; more: NodeJS.ProcessEnv }, string[]][] = [
+      ["holds its slots", { words: [file], more: turn }, [unread]],
+      ["measures", { words: [logic], more: { ...turn, OWLERY_TEST_ALONE: "1" } }, [unread]],
+      ["starts without its slots", { words: [file], more: { ...turn, OWLERY_TEST_TURN_PORT: "none" } }, [`${file} starts without the machine's slots: port none could not be bound (ERR_SOCKET_BAD_PORT).`, unread]],
+      ["runs `logic` files alone", { words: [logic], more: turn }, []],
+      ["is started by a case", { words: [file], more: { OWLERY_TEST_TURN: "held" } }, []],
+    ];
+    for (const [what, given, said] of runs) {
+      const run = launch({ ...given, hook: SHOWS });
+      await allRun(run.out);
+      const read = existsSync(join(run.out, "read")) ? readFileSync(join(run.out, "read"), "utf8").split("\n").filter((line) => line !== "") : [];
+      writeFileSync(join(run.out, "go"), "");
+      expect([what, await run.exit, run.said().split("\n").filter((line) => line !== ""), read.sort()]).toEqual([what, { code: 0, signal: null }, said, said.length === 0 ? [] : ["-axww", "-axwwE"]]);
+    }
+  });
+
+  it("keeps the folder of a run whose process still runs once the time for the ending has passed, and starts vitest (S26)", async () => {
+    const turn = await turnOf();
+    const [file = ""] = filesByLayer(APP_DIR).process;
+    // A run whose vitest has ended, and whose app the readings show for good.
+    const [launcher = 0, vitest = 0] = [1, 2].map(() => spawnSync("/bin/sh", ["-c", "exit 0"]).pid);
+    const killed = join(folder(), `owlery-suite-${String(launcher)}-abcdef`);
+    mkdirSync(killed);
+    writeFileSync(join(killed, "command"), `${String(vitest)}\n`);
+    const app = "50     1 S    Wed Dec 30 02:25:22 2026     node";
+    const hook = [
+      SHOWS,
+      `for (const [options, line] of Object.entries(${JSON.stringify({ "-axwwE": `${app} OWLERY_TEST_APP=${killed}/app`, "-axww": app })})) require("node:fs").writeFileSync(process.env.LEFT + "/shown" + options, line);`,
+      "const kill = process.kill.bind(process);",
+      'process.kill = (pid, signal) => signal === 0 ? kill(pid, 0) : appendFileSync(process.env.LEFT + "/signals", signal + " " + pid + "\\n");',
+      // The launcher's clock runs 20 times as fast, so its 10 seconds are half of one.
+      'const { performance } = require("node:perf_hooks");',
+      "const now = performance.now.bind(performance);",
+      "performance.now = () => now() * 20;",
+      // The removal finds the folder's name under `/tmp`, and notes where it looks at it.
+      'const promises = require("node:fs/promises");',
+      "const { lstat, readdir } = promises;",
+      `promises.readdir = async (at, ...rest) => (at === "/tmp" ? [${JSON.stringify(basename(killed))}, "owlery-suite-${String(launcher)}-others"] : readdir(at, ...rest));`,
+      'promises.lstat = async (at, ...rest) => { appendFileSync(process.env.LEFT + "/looked", at + "\\n"); return lstat(at, ...rest); };',
+    ].join("\n");
+    const run = launch({ words: [file], hook, more: { ...turn, TMPDIR: "/tmp" } });
+    await allRun(run.out);
+    writeFileSync(join(run.out, "go"), "");
+    expect([await run.exit, run.said()]).toEqual([{ code: 0, signal: null }, `The run in ${killed}, whose launcher was killed, left what did not end within 10 s: process 50.\n`]);
+    expect(["signals", "looked"].map((name) => readFileSync(join(run.out, name), "utf8"))).toEqual(["SIGTERM 50\nSIGKILL 50\n", `/tmp/owlery-suite-${String(launcher)}-others\n`]);
   });
 });

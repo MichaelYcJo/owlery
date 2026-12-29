@@ -7,9 +7,11 @@
 // stand in the run's folder, and the temporary folder vitest is handed is that
 // folder's `tmp` where this process was handed the person's shared one
 // (`suite-folder.mjs`); a run whose folder cannot be made ends with 1 before
-// it takes a slot. Where it made its folder under `/tmp` and its run does not
-// measure, it also removes the folders that ended launchers left there, beside
-// the run, and waits for that removal once vitest has ended
+// it takes a slot. A run that asked for slots ends what runs whose launchers
+// were killed left on the machine before it starts vitest (`suite-ends.mjs`).
+// After that, where the launcher made its folder under `/tmp` and its run does
+// not measure, it also removes the folders that ended launchers left there,
+// beside the run, and waits for that removal once vitest has ended
 // (`suite-folders-left.mjs`). It hears an interrupt, a `SIGTERM` and a
 // `SIGHUP` from the making of the run's folder to its own exit, and where one
 // of them, or vitest's own end by a signal, ended the run, it ends what the
@@ -42,7 +44,7 @@ import { electronProblem } from "./installed-electron.mjs";
 import { KEPT_RUN, keptRun } from "./kept-failures.mjs";
 import { ALL, launcherWords } from "./launcher-words.mjs";
 import { atOnceProblem } from "./layers.mjs";
-import { endRunProcesses } from "./suite-ends.mjs";
+import { endKilledRuns, endRunProcesses } from "./suite-ends.mjs";
 import { darwinUserTemp, sharedTemporary, suiteFolder } from "./suite-folder.mjs";
 import { removeLeftSuiteFolders } from "./suite-folders-left.mjs";
 import { measuresAlone, SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
@@ -189,7 +191,8 @@ function hearSignals(/** @type {Run} */ run) {
  * 1 where it could not be started or ended with no code, and whether a signal
  * ended it. The folder of `run` says directly before the start that vitest may
  * run, and directly after it under which id, since vitest goes on when this
- * process is killed. This process waits for vitest's end whatever signal came.
+ * process is killed, until the next run that asks for slots ends it. This
+ * process waits for vitest's end whatever signal came.
  */
 function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, /** @type {NodeJS.ProcessEnv} */ env, /** @type {Run} */ run) {
   return new Promise(
@@ -247,8 +250,9 @@ async function main() {
   run.folder = folder;
   const home = folder.folder;
   const say = (/** @type {string} */ line) => void process.stderr.write(`${line}\n`);
-  // The folders earlier launchers left under `/tmp` go beside the run: nothing waits for them before vitest has ended. A launcher handed another folder removes none, since what stands in that folder goes with it, and neither does one whose run measures, since a removal would run beside what is measured.
-  const left = shared && !measuresAlone(process.env) ? removeLeftSuiteFolders() : undefined;
+  /** The removal of the folders earlier launchers left under `/tmp`, once it has begun. */
+  /** @type {Promise<void> | undefined} */
+  let left;
   let status = 1;
   let release = () => {};
   try {
@@ -259,8 +263,13 @@ async function main() {
     // A run keeps its failures (`kept-failures.mjs`), and a launcher a case of a run starts, which holds the mark of a held turn, keeps none.
     if (process.env.OWLERY_TEST_TURN !== TURN_HELD.OWLERY_TEST_TURN) env[KEPT_RUN] = keptRun({ folder: process.cwd(), started, pid: process.pid, words: process.argv.slice(2) });
     const waitFrom = Date.now();
-    release = await suiteTurn({ env: process.env, words, read, root, folder: process.cwd(), say });
+    const turn = await suiteTurn({ env: process.env, words, read, root, folder: process.cwd(), say });
+    release = turn.release;
     env[SLOT_WAIT] = String(Date.now() - waitFrom);
+    // The slots a killed launcher held are free, so nothing but this keeps the run from starting beside what that one's run left. A run that takes no slot, such as one a case starts, leaves that to one that does.
+    const kept = turn.asked ? await endKilledRuns({ say }) : [];
+    // They go beside the run: nothing waits for them before vitest has ended. A launcher handed another folder removes none, since what stands in that folder goes with it, and neither does one whose run measures, since a removal would run beside what is measured.
+    if (shared && !measuresAlone(process.env)) left = removeLeftSuiteFolders({ kept });
     const end = await runVitest(electron, [vitest, "run", ...words], env, run);
     status = end.status;
     // Before the folder goes and the slots free, so no other run starts beside what is left. A run that ended with a code of its own is not read, so a process one of its cases leaves behind is not hidden.
