@@ -8,19 +8,21 @@
 // a commit of a reversal that git refuses over daemons that start again in
 // `watch-merge-waits.test.ts`, and the fix pass that "New inspection" runs on a
 // reversal in `chain-judgments.test.ts`.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { reversalUnansweredSays } from "../src/daemon/chain/says";
 import { withDecision, withReversal } from "../src/daemon/decision-record-text";
+import { roundRecord } from "./chain-roles";
 import { client } from "./chain-run";
+import { head } from "./chain-work-item";
 import { type World, committed, hookOf } from "./heavy-merge-cases";
 import { noticeStandIn } from "./notice-stand-in";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
-import { cleanups } from "./watch-merge-cases";
+import { BASE, cleanups } from "./watch-merge-cases";
 
 const LAPSED = "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.";
 /** A record whose one decision is not heavy, and the same one reversed. */
@@ -52,10 +54,15 @@ describe("a delegated merge over a decision the person reversed that is not heav
     const w = await committed(["running-1", "running-2"], (record) => {
       const routing = join(dirname(record), "routing.md");
       writeFileSync(routing, readFileSync(routing, "utf8").replace(/^\| Review \|.*$/mu, "| Review | through the review chain |"));
-      git(dirname(record), "add", "--", routing);
+      // The route owes a round, so the inspection stands cleared only over a record of one.
+      const rounds = join(dirname(record), "trail", "rounds");
+      mkdirSync(rounds, { recursive: true });
+      writeFileSync(join(rounds, "round-1.md"), roundRecord(`# Review round 1: ${basename(dirname(record))}`, `${head(dirname(record))} against ${BASE}`));
+      git(dirname(record), "add", "--", routing, rounds);
       writeFileSync(record, MADE);
     });
     const c = await w.window();
+    expect(c.workItem(w.first.id)?.inspection?.state).toBe("cleared");
     expect(await c.asked({ type: "reverseDecision", requestId: 1, workItemId: w.first.id, decisionId: 1, message: "Keep them." })).toEqual({ type: "done", requestId: 1 });
     await c.until(() => (git(w.first.worktree, "log", "-1", "--format=%s").startsWith("chore: record the person's reversal of decision 1") ? true : undefined));
     w.gh.unset("running-1");
