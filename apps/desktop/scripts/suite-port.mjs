@@ -1,0 +1,150 @@
+// A port of the loopback address that a run of the launcher holds by
+// listening on it, as the machine's turn and slots (`suite-turn.mjs`) and the
+// places of the line before the turn (`suite-line.mjs`) are. Whoever holds
+// one writes its line of JSON to each connection and keeps the connection
+// open until it lets the port go, so a run that waits reads who holds a port
+// and sees at once when it is free. The system frees a port with the process
+// that holds it, however that process ended.
+import { createConnection, createServer } from "node:net";
+
+/** How long a run waits for the line of whoever holds a port before it reads the port as another program's, in milliseconds. */
+export const LINE_WAIT_MS = 2_000;
+
+/** How long a run waits before it binds again where a port was held and nothing answered on it, in milliseconds. */
+export const RETRY_MS = 20;
+
+/** @typedef {{ pid: number; folder: string; words: string[] }} Holder */
+/** @typedef {Holder & { is: "suite-turn"; since: number; turn?: number }} HolderLine a holder's line, with the port of the turn it waits for where the port is a place of the line */
+
+/** The holder's line `text` holds, or null where it is no line of a run of this suite. */
+function holderOf(/** @type {string} */ text) {
+  let line;
+  try {
+    line = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof line !== "object" || line === null || line.is !== "suite-turn") return null;
+  const { pid, folder, words, since } = line;
+  if (typeof pid !== "number" || typeof folder !== "string" || typeof since !== "number" || !Array.isArray(words) || !words.every((word) => typeof word === "string")) return null;
+  return /** @type {HolderLine} */ (line);
+}
+
+/** Listens on `port` of the loopback address, the one bind of the turn, of each slot and of each place of the line. */
+export function listenOn(/** @type {import("node:net").Server} */ server, /** @type {number} */ port) {
+  server.listen({ port, host: "127.0.0.1", exclusive: true });
+}
+
+/** A server that holds a port for a run: it writes `line` to each connection and keeps the connection open until `release`. */
+export function holding(/** @type {HolderLine} */ line) {
+  /** @type {Set<import("node:net").Socket>} */
+  const accepted = new Set();
+  const server = createServer((socket) => {
+    accepted.add(socket);
+    socket.on("error", () => {});
+    socket.on("close", () => accepted.delete(socket));
+    socket.write(`${JSON.stringify(line)}\n`);
+  });
+  // An error of a listen is read by the bind that made it, and the server meets no other.
+  server.on("error", () => {});
+  return {
+    server,
+    release: () => {
+      for (const socket of accepted) socket.destroy();
+      server.close();
+    },
+  };
+}
+
+/** Binds `server` to `port` through `listen`, and gives null once it listens, or the code of the error that refused it. */
+export function bind(/** @type {import("node:net").Server} */ server, /** @type {number} */ port, /** @type {(server: import("node:net").Server, port: number) => void} */ listen) {
+  return new Promise(
+    /** @param {(code: string | null) => void} give */ (give) => {
+      const failed = (/** @type {NodeJS.ErrnoException} */ error) => {
+        server.off("listening", listening);
+        give(error.code ?? error.message);
+      };
+      const listening = () => {
+        server.off("error", failed);
+        give(null);
+      };
+      server.once("error", failed);
+      server.once("listening", listening);
+      try {
+        listen(server, port);
+      } catch (error) {
+        server.off("error", failed);
+        server.off("listening", listening);
+        give(/** @type {NodeJS.ErrnoException} */ (error).code ?? /** @type {Error} */ (error).message);
+      }
+    },
+  );
+}
+
+/** @typedef {{ kind: "holder"; line: HolderLine; closed: Promise<void>; socket: import("node:net").Socket }} Held */
+/** @typedef {{ kind: "silent"; late: Promise<Answer>; socket: import("node:net").Socket }} Silent */
+/** @typedef {Held | Silent | { kind: "foreign" } | { kind: "gone" }} Answer */
+
+/**
+ * Asks whoever holds `port` for its line: a run of this suite, with a
+ * promise that settles when its connection closes, which is when it lets the
+ * port go; a program that gives another line, or refuses the connection once
+ * the time `deadline` has passed, which is no run of this suite; one that
+ * took the connection and has given no line by `deadline`, a suspended run
+ * among them, with the answer it gives on the same connection later; or
+ * nobody, where the connection closed with no line before then, as a holder's
+ * that is ending does. The caller closes the connection of the first and the
+ * third.
+ */
+export function ask(/** @type {number} */ port, /** @type {number} */ deadline) {
+  return new Promise(
+    /** @param {(answer: Answer) => void} give */ (give) => {
+      const socket = createConnection({ port, host: "127.0.0.1" });
+      let text = "";
+      let ended = false;
+      let silent = false;
+      /** @type {() => void} */
+      let close = () => {};
+      /** @type {Promise<void>} */
+      const closed = new Promise((done) => (close = done));
+      /** @type {(answer: Answer) => void} */
+      let giveLate = () => {};
+      const end = (/** @type {Answer} */ answer) => {
+        if (ended) return;
+        ended = true;
+        clearTimeout(timer);
+        (silent ? giveLate : give)(answer);
+      };
+      const timer = setTimeout(
+        () => {
+          silent = true;
+          give({ kind: "silent", socket, late: new Promise((done) => (giveLate = done)) });
+        },
+        Math.max(0, deadline - Date.now()),
+      );
+      socket.setEncoding("utf8");
+      socket.on("error", () => {});
+      socket.on("data", (/** @type {string} */ chunk) => {
+        if (ended) return;
+        text += chunk;
+        const stop = text.indexOf("\n");
+        if (stop === -1) return;
+        const line = holderOf(text.slice(0, stop));
+        if (line === null) {
+          socket.destroy();
+          end({ kind: "foreign" });
+        } else end({ kind: "holder", line, closed, socket });
+      });
+      socket.on("close", () => {
+        close();
+        // A refused connection can close before the timer runs, so the time is read here as well.
+        end(!silent && Date.now() >= deadline ? { kind: "foreign" } : { kind: "gone" });
+      });
+    },
+  );
+}
+
+/** A promise that settles after `ms` milliseconds. */
+export function pause(/** @type {number} */ ms) {
+  return new Promise((done) => setTimeout(done, ms));
+}
