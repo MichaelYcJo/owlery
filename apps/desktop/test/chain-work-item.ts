@@ -2,8 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { git } from "./repositories";
-import { refusesSubject, signsThrough } from "./signing-program";
-import { standIn } from "./stand-ins";
+import { REFUSES, refusesSubject, signsNoMore, signsThrough } from "./signing-program";
 
 /** The daemon's clock in the cases: a directory the daemon makes is named `1795388700-<slug>`. */
 export const NOW = 1_795_388_700_000;
@@ -85,16 +84,8 @@ export function refuseOnce(worktree: string, subject: string, also = ":"): void 
   signsThrough(worktree, `if [ -f '${marker}' ]; then ${refusesSubject(subject, `rm -f '${marker}'; ${also}`)}; fi`);
 }
 
-/**
- * Has git refuse each commit whose subject `subjects` matches whole, as `grep`
- * reads it, or ends that for null. The signing program fails, so the refusal
- * stands where git runs no hook of the repository's. Every other commit is
- * signed by that stand-in meanwhile, with a signature nothing here reads.
- */
+/** Has git refuse each commit whose subject `subjects` matches whole, as `grep` reads it, or ends that for null. The signing program refuses it (`signing-program.ts`). */
 export function refusesToSign(worktree: string, subjects: string | null): void {
-  git(worktree, "config", "commit.gpgsign", String(subjects !== null));
-  if (subjects === null) return;
-  const folder = git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
-  writeFileSync(join(folder, "refused-subjects"), `${subjects}\n`);
-  git(worktree, "config", "gpg.program", standIn(join(folder, "signs"), `if sed '1,/^$/d' | head -n 1 | grep -qxf '${join(folder, "refused-subjects")}'; then echo "the signer refuses" >&2; exit 1; fi\necho "[GNUPG:] SIG_CREATED " >&2\necho "a stand-in's signature"`));
+  if (subjects === null) signsNoMore(worktree);
+  else signsThrough(worktree, `if printf '%s\\n' "$subject" | grep -qx '${subjects}'; then ${REFUSES}; fi`);
 }

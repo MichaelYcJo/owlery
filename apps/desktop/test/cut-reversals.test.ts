@@ -78,7 +78,7 @@ describe("a pass's word on a reversal, where its commit is made again (#2048 S6)
     write(on.repo, ROUND, OPEN);
     commitsWord(on);
     refusesToSign(on.repo, SUBJECT);
-    await expect(on.finish()).rejects.toThrow("the commit of its record was refused: error: gpg failed to sign the data");
+    await expect(on.finish()).rejects.toThrow("the commit of its record was refused: error: the signer refuses");
     expect([atHead(on), commits(on).length]).toEqual([text, 2]);
     // Nothing is left to commit once the session's own file stands in a commit.
     refusesToSign(on.repo, null);
