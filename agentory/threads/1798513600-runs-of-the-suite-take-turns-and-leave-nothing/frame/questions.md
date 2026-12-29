@@ -7,6 +7,7 @@ What the issues left open and the tree or a probe answered, each with where its 
 - Whether a killed launcher's vitest goes on (#2109): `frame/grounding.md` *Facts*, F16.
 - Whether #620 takes a sentence or a mechanism: `frame/plan.md` *Alternatives considered*, rows 9 and 10.
 - Whether the order they came makes the wait behind a run of many slots worse: `frame/grounding.md` *Facts*, F5.
+- What a run does behind one that is suspended while it holds the turn (#2170): `frame/plan.md` *Alternatives considered*, row 16.
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|---|
