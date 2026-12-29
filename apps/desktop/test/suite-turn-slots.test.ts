@@ -278,7 +278,7 @@ describe("a run that waits", () => {
     expect([last.held, said.length]).toEqual([2, 2]);
   });
 
-  it("starts without its slots where a slot's port is held by a program that is no run of this suite, or cannot be bound, and lets go what it took (R13)", async () => {
+  it("starts without its slots where a slot's port is held by a program that is no run of this suite or that never gave its line, or cannot be bound, and lets go what it took (R13)", async () => {
     const port = await freePorts(2);
     const other = await occupy(port + 2, (socket) => socket.write("hello\n"));
     const said: string[] = [];
@@ -286,6 +286,12 @@ describe("a run that waits", () => {
     expect([taken.held, said]).toEqual([0, [`the whole suite starts without the machine's slots: port ${port + 2} is held by a program that is no run of this suite, or by a run of it that is suspended.`]]);
     await free(port, port + 1);
     await other.close();
+    // A program that never gives a line, as a run that was suspended before the first question.
+    const silent = await occupy(port + 2);
+    const silentSaid: string[] = [];
+    const beside = await takeSlots({ port, slots: 2, asked: 2, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => silentSaid.push(line), lineWaitMs: 100 });
+    expect([beside.held, silentSaid, silent.connections()]).toEqual([0, said, 1]);
+    await silent.close();
     // A slot's bind the system refuses with a code of its own, made by the listen the case gives.
     const refusedSaid: string[] = [];
     const listen = (server: Server, at: number): void => {
