@@ -10,7 +10,7 @@
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { CUT_RECORDS_GROUNDS, CUT_RECORDS_UNREAD_GROUNDS, CutSessionRecords } from "../src/daemon/cut-session-records";
+import { CUT_COMMITS_UNREAD_GROUNDS, CUT_RECORDS_GROUNDS, CUT_RECORDS_UNREAD_GROUNDS, CutSessionRecords } from "../src/daemon/cut-session-records";
 import { CutStageFilesSubject } from "../src/daemon/cut-stage-files";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { routingRenamed } from "../src/daemon/renamed-routing";
@@ -313,6 +313,21 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     commitAll(on.repo, "docs: my own");
     const next = new CutSessionRecords({ runDir: on.runDir }, on.store);
     expect([await next.putsBack(on.item), await next.left(on.item), on.text(INSPECTION), status(on.repo)]).toEqual([null, { is: "left", left: expect.objectContaining({ decision: null, gives: [] }) }, "# Inspection\n", []]);
+  });
+
+  it.each<[string, (repo: string) => void, string, string]>([
+    ["what differs in the worktree with it", forges, ` ${CUT_BUILD} \`inspection.md\` made in the worktree; no role writes it at that stage; Owlery put it back`, `${CUT_COMMITS_UNREAD_GROUNDS} ${CUT_RECORDS_GROUNDS}`],
+    ["that alone, where nothing differs there", rules, "", CUT_COMMITS_UNREAD_GROUNDS],
+  ])("says once that it did not read what the stage committed, and %s, where git holds the commits of that time no more, and lets the chain and a merge go on (S7)", async (_what, wrote, differs, grounds) => {
+    const on = await cutSession(wrote, { ...greets, after: (repo) => {
+      git(repo, "reset", "--quiet", "HEAD~1");
+      git(repo, "checkout", "--quiet", "--", DECISIONS, ROUTING);
+      git(repo, "reflog", "expire", "--expire=now", "--all");
+      git(repo, "gc", "--quiet", "--prune=now");
+    } });
+    expect([await on.sessions.putsBack(on.item), await on.stage(), on.decided().length, await on.stage(), await on.merge(), status(on.repo)]).toEqual([null, true, 2, false, null, []]);
+    const told = readDecisionRecord(on.atHead(DECISIONS)).decisions[1]!;
+    expect([told.decided.startsWith(`Owlery did not read what was committed in the work item's records since before the build of phase 1, which the daemon's end cut: git no longer holds the commits of that time.${differs}`), told.grounds, told.heavy]).toEqual([true, grounds, RECORDS_HEAVY]);
   });
 
   it("leaves what the daemon kept a commit for to that commit (S7)", async () => {

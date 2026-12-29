@@ -13,7 +13,9 @@
 // records the session had changed (`session-record.ts#HeldRecords.closes`), and a
 // later change of any other stays, since no session of the stage made it. A record that a commit changed after the head
 // the daemon before found once the session had ended is held as that commit has
-// it, since no session of the stage made it. The telling is
+// it, since no session of the stage made it. Where git holds the commits of that
+// time no more, the worktree is put back and the decision says that what the stage
+// committed was not read. The telling is
 // `cut-stage-files.ts`'s, which makes the commit. A stage whose commit the daemon
 // keeps (`stage-commit-kept.ts`) was looked at before that commit was made, and
 // is none of this module's.
@@ -22,6 +24,7 @@ import { cutStage } from "./chain-restart";
 import { cutDiffers, cutNamed, stageName } from "./chain/says";
 import { withStageReplaced } from "./chain/store";
 import { branchHead } from "./branch-since-base";
+import { commitsNamed } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import { RECORD_FILE } from "./decision-record";
@@ -44,6 +47,9 @@ export const CUT_RECORDS_GROUNDS = "Owlery read these records right before the s
 
 /** The grounds of the decision that says the records were not read. */
 export const CUT_RECORDS_UNREAD_GROUNDS = "Owlery puts a record back from the text it held as the stage's session started, and has none here, so it put nothing back. With no such decision, the stage reads as one that changed no such record.";
+
+/** The grounds of the decision that says what the stage committed was not read. */
+export const CUT_COMMITS_UNREAD_GROUNDS = "Owlery reads what a stage committed between the commit its session started on and the one it left, and git drops such a commit once somebody rewrote the branch and its time ran out. With no such decision, the stage reads as one that committed no change of these records.";
 
 /** What a cut stage's session owes the record and the head: the decision, null where nothing differed, the same in the words of a stage that ended, which stand where that end wrote them, what the next commit gives the head back, and the ids of the decisions the record held before the session, undefined where nothing says which those are. */
 export interface CutSessionLeft {
@@ -147,9 +153,12 @@ export class CutSessionRecords {
     if (back.refused !== null) return { is: "cannot", why: back.refused };
     const { directory } = held.texts.records;
     const says = (words: Parameters<typeof recordsDecision>[3]): LocalDecision | null => recordsDecision(back, directory, this.options.runDir, words, OWLERY_DECIDES);
+    const differs = says({ differs: cutDiffers(stage), grounds: CUT_RECORDS_GROUNDS });
+    const unread = `Owlery did not read what was committed in the work item's records since before ${cutNamed(stage)}: git no longer holds the commits of that time.`;
+    const decision: LocalDecision | null = !back.unread ? differs : { kind: "local", decided: differs === null ? unread : `${unread} ${differs.decided}`, grounds: differs === null ? CUT_COMMITS_UNREAD_GROUNDS : `${CUT_COMMITS_UNREAD_GROUNDS} ${CUT_RECORDS_GROUNDS}`, heavy: RECORDS_HEAVY, by: OWLERY_DECIDES };
     return {
       is: "left",
-      left: { decision: says({ differs: cutDiffers(stage), grounds: CUT_RECORDS_GROUNDS }), ended: stage === null ? null : says(endedSays(stage)), gives: back.commits.map(({ gives }) => gives), stood: stoodIn(held.records.began(posix.join(directory, RECORD_FILE))) },
+      left: { decision, ended: stage === null ? null : says(endedSays(stage)), gives: back.commits.map(({ gives }) => gives), stood: stoodIn(held.records.began(posix.join(directory, RECORD_FILE))) },
     };
   }
 
@@ -203,23 +212,26 @@ export class CutSessionRecords {
     return holding;
   }
 
-  private async back(item: Item, holding: Holding): Promise<PutBack> {
+  /** Puts back what is left to put back, and says whether what the session committed was not read, since git holds the commits of that time no more. */
+  private async back(item: Item, holding: Holding): Promise<PutBack & { unread: boolean }> {
     const { texts, records } = holding;
     const branch = chainBranch(item);
     const at = await branchHead(item.worktree, branch);
-    if (at !== null && texts.ended === null) {
-      // The daemon before ended first, so the head the session left is the one it is found on. It is kept, since a commit made from here on is none of the session's.
-      texts.ended = at;
-      records.keep();
-    } else if (at !== null && at !== texts.ended && texts.looked === null) {
-      try {
+    let unread = false;
+    try {
+      unread = [...(await commitsNamed(item.worktree, [texts.from, texts.ended].filter((commit) => commit !== null))).values()].includes(null);
+      if (!unread && at !== null && texts.ended === null) {
+        // The daemon before ended first, so the head the session left is the one it is found on. It is kept, since a commit made from here on is none of the session's.
+        texts.ended = at;
+        records.keep();
+      } else if (!unread && at !== null && at !== texts.ended && texts.looked === null) {
         texts.settled = await this.settles(item.worktree, texts, records, at);
         records.keep();
-      } catch (error) {
-        return { edits: [], commits: [], copy: null, refused: `Owlery could not read what was committed after the stage: ${firstWords(error)}`, elsewhere: false };
       }
+    } catch (error) {
+      return { edits: [], commits: [], copy: null, refused: `Owlery could not read what was committed after the stage: ${firstWords(error)}`, elsewhere: false, unread };
     }
-    const back = await putBackSession({ worktree: item.worktree, branch, directory: texts.records.directory, records, from: texts.from, to: texts.ended, merges: texts.drafts === null ? null : { drafts: texts.drafts }, settled: texts.settled, copies: takenBackFolder(this.options.runDir, item.id) }, texts.from !== texts.ended);
+    const back = await putBackSession({ worktree: item.worktree, branch, directory: texts.records.directory, records, from: texts.from, to: texts.ended, merges: texts.drafts === null ? null : { drafts: texts.drafts }, settled: texts.settled, copies: takenBackFolder(this.options.runDir, item.id) }, !unread && texts.from !== texts.ended);
     // A put-back that wrote nothing holds the records no more, and Owlery's own writes are still to be told from the session's until the next one.
     if (texts.looked === null) {
       this.letsGo(item.id);
@@ -233,7 +245,7 @@ export class CutSessionRecords {
         back.refused = firstWords(error);
       }
     }
-    return back;
+    return { ...back, unread };
   }
 
   /** Holds each record that a commit after the head the session left changed as the branch's head holds it, since no session of the stage made that commit, and gives their paths. A record whose text differs in line ends alone is held as the worktree has it. */
