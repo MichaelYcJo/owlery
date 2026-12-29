@@ -119,7 +119,7 @@ describe("a step marked taken, whose commit the merge waits for (S1 to S3)", () 
     expect(w.pushes()).toEqual([`${w.at.start} ${mark}`]);
   });
 
-  it("is not sent, and its body not written, while Owlery put nothing back of what an agent left in the records, since the mark can be the agent's own (#2037)", async () => {
+  it("is not sent while Owlery put nothing back of what an agent left in the records, since the mark can be the agent's own (#2037)", async () => {
     const w = await published();
     w.marks(1);
     const store = JSON.parse(readFileSync(w.file, "utf8")) as { repositories: { workItems: { id: number; chain: unknown }[] }[] };
