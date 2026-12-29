@@ -1,0 +1,17 @@
+# Changelog: Owlery's own git runs none of a repository's hooks in a work item's worktree
+
+Issue #314, its first part: an agent that Owlery runs for a stage writes in the work item's worktree, and its own commands run in a sandbox. Owlery's git does not. A hook of the repository is a program git starts by itself, for example at a commit. Where an agent had changed such a hook, or a script one runs, Owlery's next git in that worktree started it with your rights, before a review or you had read it.
+
+- **Git that Owlery starts by itself in a work item's worktree runs no hook now.** That covers the commits of its records, a merge of the base branch, and each read, which can run a hook too. It holds for the hooks folder and for a hook that git's configuration names, which git 2.54 and later run. The worktree a release's settle is made in is covered the same way.
+- **What you do yourself in Owlery's window runs the hooks as before.** That is a commit, a save with its commit, and a push. Staging a file runs none. The push that opens or updates a pull request runs them too, because without them a repository that stores large files elsewhere would send a pull request whose files hold no content.
+- **Git in the repository's main checkout runs the hooks as before**, also where Owlery makes a worktree there.
+
+**What changes for a repository that relies on its hooks**
+
+- A hook that checks a commit's message, or refuses a commit, no longer stops a commit that Owlery makes in a worktree.
+- A hook that adds a line to each message, such as a sign-off, no longer adds it to those commits. A base branch that requires that line on every commit refuses a pull request that holds them.
+- A hook that formats files, or installs what a merge brought, no longer runs there. Run the command in a pane where the worktree needs it.
+- Git makes a work item's branch inside its worktree at the first commit or at a rename. The hook that git runs after it moves to a branch, `post-checkout`, no longer runs at that moment.
+- Where git cannot read the repository's configuration, Owlery starts no git in its worktrees, and shows git's words.
+
+A hook that your own commit or push runs can still start a file that an agent wrote and nobody has read. A program that signs your commits, and one that your configuration names for merging or for changing files as git writes them, still run at Owlery's git as you set them.
