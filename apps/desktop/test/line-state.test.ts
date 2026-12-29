@@ -322,7 +322,7 @@ describe("withLineStates", () => {
     expect([behind([held], [], given), behind([{ ...held, pullRequest: { ...pullRequest("open"), heldForPerson: true as const } }], [], given), behind([{ ...opened, pullRequest: pullRequest("closed") }], [], given), lineState(held, [held], [], KINDS).is]).toEqual([PERSONS, PERSONS, PERSONS, "cleared"]);
     // Such a hold that the work item's own line waits on too leaves the build with the person as well, and beside a check that runs or failed the build reads as it does without the hold (#2016).
     const waits = (personHold: PersonHold, checks: "passed" | "pending" | "failed" = "passed"): WorkItem => ({ ...held, pullRequest: { ...pullRequest("open", checks), personHold, heldForPerson: true } });
-    for (const hold of ["step", "into", "draft", "local", "method", "folder"] as const) expect([behind([waits(hold)], [], given), lineState(waits(hold), [], [], KINDS)], hold).toEqual([PERSONS, state("waiting", "merge")]);
+    for (const hold of ["reversal", "step", "into", "draft", "local", "method", "folder"] as const) expect([behind([waits(hold)], [], given), lineState(waits(hold), [], [], KINDS)], hold).toEqual([PERSONS, state("waiting", "merge")]);
     expect([behind([waits("draft", "pending")], [], given), behind([waits("draft", "failed")], [], given)]).toEqual([GOES_ON, GOES_ON]);
     // One the person's read ends, which carries no such mark, leaves it at work.
     expect(behind([{ ...held, pullRequest: { ...pullRequest("open"), personHold: "read" } }], [], given)).toEqual(GOES_ON);

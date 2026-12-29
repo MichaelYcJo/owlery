@@ -214,16 +214,22 @@ export function fileHere(text: string | null, refused: boolean): HeadBeside["fil
  * judged. A heavy decision that stands decided at the head holds the merge
  * unless the person read it with the head's own texts. Where the worktree's
  * record shows the same one, it is counted there once. Where the worktree
- * holds it reversed, `reversed` counts it, read or not, since the merge would
- * go out without that word. In every other state of the worktree's record,
- * which is missing, emptied, unreadable, reworded or changed in another way,
- * it is `apart`. So is a step the head holds left that the worktree's record
- * does not hold, or holds as a finding's under the same id, and each line of the head's record that was not read,
- * whatever the worktree's holds, since only a commit ends that one.
+ * holds it reversed, it counts as a reversal alone. In every other state of
+ * the worktree's record, which is missing, emptied, unreadable, reworded or
+ * changed in another way, it is `apart`. So is a step the head holds left that
+ * the worktree's record does not hold, or holds as a finding's under the same
+ * id, and each line of the head's record that was not read, whatever the
+ * worktree's holds, since only a commit ends that one.
  * A finding's step is counted neither left nor marked, in either record: the
  * issue it files or the list it stands in changes nothing of the pull request,
  * and a mark that held the merge would have the person wait for what the step
  * left alone does not hold.
+ * A reversal of the person's holds the merge whatever its decision weighs,
+ * since the merge would go out without that word, and stands in one of two
+ * counts. `reversed` counts each that the worktree's record holds and the
+ * record at the head does not (`owedWords`), which waits for Owlery's own
+ * commit of it. `unanswered` counts each decision that stands `reversed` at
+ * the head, which no fix pass has taken in.
  * A heavy decision with no mark counts as unread, and where the worktree
  * holds no record no step is counted as marked.
  */
@@ -232,11 +238,13 @@ export function unreadBeforeMerge(given: UnreadReads): UnreadCounts {
   const head = readDecisionRecord(given.committed ?? "");
   const holding = (given.read?.steps ?? []).filter(holdingStep).length;
   const findings = new Set(here.steps.filter(isFindingStep).map((step) => step.id));
-  const marked = given.text === null ? 0 : owedWords(given.committed, given.text).taken.filter((id) => !findings.has(id)).length;
+  const owed = given.text === null ? { taken: [], reversed: [] } : owedWords(given.committed, given.text);
+  const marked = owed.taken.filter((id) => !findings.has(id)).length;
   const refused = refusedLines(given.read?.unread ?? []);
   const weighed = head.decisions.flatMap(({ id, decided, heavy, state }) => (state.is === "decided" && heavy !== null ? [{ id, says: decided, heavy }] : []));
-  const undone = new Set(here.decisions.filter(({ state }) => state.is === "reversed").map(({ id }) => id));
-  const reversed = weighed.filter(({ id }) => undone.has(id)).length;
+  const undone = new Set(owed.reversed);
+  const reversed = undone.size;
+  const unanswered = head.decisions.filter(({ state }) => state.is === "reversed").length;
   // Only a decision the daemon's own read gives the lists is counted there, and shown to the person there.
   const shown = (read: HeavyRead): boolean => (given.read?.decisions ?? []).some(({ id, says, heavy, state }) => state === "decided" && id === read.id && says === read.says && heavy === read.heavy);
   const alone = weighed.filter((read) => !undone.has(read.id) && !given.holds(read) && !shown(read)).length;
@@ -248,6 +256,7 @@ export function unreadBeforeMerge(given: UnreadReads): UnreadCounts {
     refused,
     ...(marked === 0 ? {} : { marked }),
     ...(reversed === 0 ? {} : { reversed }),
+    ...(unanswered === 0 ? {} : { unanswered }),
     ...(alone + lost + unread === 0 ? {} : { apart: headApartSays({ branch: given.branch, path: given.path, file: fileHere(given.text, refused.length > 0) }, { heavy: alone, steps: lost, refused: unread }) }),
   };
 }
@@ -335,7 +344,7 @@ type Past = readonly Ended[] | "all";
 const BEFORE_CHECKS: readonly PersonHold[] = ["into", "draft", "head", "several", "body"];
 
 /** The holds that a merge owed on every condition but the reads of GitHub has none of (`chain/pull-request.ts#mergeOwed`'s `read`). */
-const BEFORE_READS: readonly PersonHold[] = [...BEFORE_CHECKS, "read", "record", "step"];
+const BEFORE_READS: readonly PersonHold[] = [...BEFORE_CHECKS, "read", "record", "reversal", "step"];
 
 /** The holds a read that judged the merge up to a read that failed found ended (`ReadCame`'s `past`): the folder and the branch stand, the two heads are one commit where they are (`oneHead`), and `listed` counts the open pull requests of the branch where the read listed them; where it read the repository's `facts`, what the merge is judged by before its checks; and where `read` the merge was owed but for the reads of GitHub. */
 export function endedBefore({ oneHead, listed, facts, read }: { oneHead: boolean; listed: number | undefined; facts: boolean; read: boolean }): readonly PersonHold[] {
