@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite, the repository-wide lint and the typecheck at the head that merges with phase 1, and the test files that read a path phase 1 changed and stand in no list of trail/phases/phase-1.md, those of the layer app and the screenshot run among them.
 answerer: the broad run: the orchestrator's run of the Broad gate command
-state: open
+state: closed
+closure: ran `agentic gate` at `e848edece8e9492a5abe5604d9a15990fe277063`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
@@ -21,7 +22,8 @@ closure: ran `node scripts/test-in-electron.mjs test/tmp-real-1469.test.ts` at `
 unverified: 3
 item: The whole suite, the repository-wide lint and the typecheck at the head that merges with phase 2, and the test files that read a path phase 2 changed and stand in no list of trail/phases/phase-2.md, those of the layer app and the screenshot run among them.
 answerer: the broad run: the orchestrator's run of the Broad gate command
-state: open
+state: closed
+closure: ran `agentic gate` at `e848edece8e9492a5abe5604d9a15990fe277063`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
@@ -36,7 +38,8 @@ closure: ran `node scripts/test-in-electron.mjs test/tmp-real-1469.test.ts` at `
 unverified: 5
 item: The whole suite, the repository-wide lint and the typecheck at the head that merges with phase 3, and the test files that read a path phase 3 changed and stand in no list of trail/phases/phase-3.md, those of the layer app and the screenshot run among them.
 answerer: the broad run: the orchestrator's run of the Broad gate command
-state: open
+state: closed
+closure: ran `agentic gate` at `e848edece8e9492a5abe5604d9a15990fe277063`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
