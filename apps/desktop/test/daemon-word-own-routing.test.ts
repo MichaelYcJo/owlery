@@ -1,0 +1,156 @@
+// layer: daemon
+// The commits a daemon makes for the person where the work item's
+// `routing.md` holds a change Owlery did not write, as a pane's session, its
+// agent or a person's hand leaves one (`src/daemon/own-routing.ts`): a word
+// that changes nothing there is committed without the file, an answer that
+// would change it is refused before anything is written, and a change of the
+// route in the view, a branch's new name and an answer already written wait,
+// saying which file they wait for, until that change is committed or taken
+// back. Which texts are Owlery's own stands in `own-routing.test.ts` and
+// `own-routing-stands.test.ts`, and a build that starts over such a file in
+// `chain-word-during-build.test.ts`. Every daemon runs on the fake adapter, on
+// a temporary repository, and no case starts an agent.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { routingText } from "../src/daemon/chain/routing";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { withBatchQuestion, withDecision } from "../src/daemon/decision-record-text";
+import { routeRows, withBranch } from "../src/daemon/routing-declaration";
+import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { bytesIn, handedOver, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
+import { CHANGED, DAY, change, declared, routeRests, storedItems } from "./daemon-route-commit-cases";
+import { QUICK, commitsIn, newest, rests, reversal } from "./daemon-word-cases";
+import { branchOf, git } from "./repositories";
+import { standIn } from "./stand-ins";
+
+/** The work items a case starts from, in a world this file builds once for each list of titles. */
+const stored = storedWorlds(["Reversed"], ["Answered", "Beside"], ["Edited meanwhile"], ["Rerouted"], ["First name"]);
+
+/** A failed try is tried again after a minute, so a commit a case waits for follows the change of the file or of the head, which each turn of the pass and of the branches' read meets. */
+const WAITS = { wordPassMs: 50, wordRetryMs: 60_000, commitPollMs: 50 } as const;
+const NOTE = "\nThe build runs without its review rounds.\n";
+const waitsFor = (routing: string): string => `${routing} holds a change Owlery did not write: commit that change or take it back`;
+const ROUTE = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
+const BASE = { asks: "Which base does the work start from?", grounds: "No document names it.", by: "framer", options: [{ label: "main", implies: "" }, { label: "release", implies: "" }], default: "main" };
+
+const status = (worktree: string): string[] => git(worktree, "status", "--porcelain", "--untracked-files=all").split("\n").filter((line) => line !== "").sort();
+const atHead = (worktree: string, path: string): string => git(worktree, "show", `HEAD:${path}`);
+/** The directory of a work item with a routing of the whole Owl Chain and the record given, both committed. */
+function recorded(workItem: WorkItem, name: string, record: string) {
+  const directory = withDirectory(workItem, name);
+  const file = join(directory, "routing.md");
+  writeFileSync(file, routingText(name, branchOf(workItem), DAY, null, { route: "whole", destination: "stop", answered: DAY }));
+  writeFileSync(join(directory, RECORD_FILE), record);
+  git(workItem.worktree, "add", "agentory");
+  git(workItem.worktree, "commit", "--quiet", "-m", "chore: declare the routing");
+  const text = readFileSync(file, "utf8");
+  return { directory, file, text, routing: `agentory/threads/${name}/routing.md`, record: `agentory/threads/${name}/decisions.md` };
+}
+
+describe("a word of the person's beside a change of the routing Owlery did not write", () => {
+  it("is committed without the file where it changes nothing there, a reversal, and the file stands as the pane's session left it (#2037 S17)", async () => {
+    const { c, workItems } = await withStoredWorkItems(stored(["Reversed"]), WAITS);
+    const a = workItems[0]!;
+    const of = recorded(a, "1-reversed", withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }));
+    writeFileSync(of.file, `${of.text.replace("| Review | through the review chain |", "| Review | straight to the PR |")}${NOTE}`);
+    const left = readFileSync(of.file, "utf8");
+    const before = commitsIn(a.worktree);
+    await reversal(c, 1, a.id, 1);
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    expect(newest(a.worktree)).toMatchObject({ subject: "chore: record the person's reversal of decision 1", paths: [of.record] });
+    await rests(c, a.id, null);
+    expect([atHead(a.worktree, of.routing), readFileSync(of.file, "utf8"), status(a.worktree)]).toEqual([of.text, left, [` M ${of.routing}`]]);
+  });
+
+  it("is refused where it is an answer that would change the file, with nothing written in any work item of the request, and taken once the change is committed; an answer that changes nothing there is taken beside it (#2037 S18)", async () => {
+    const given = await withStoredWorkItems(stored(["Answered", "Beside"]), WAITS);
+    const [b, a] = given.workItems as [WorkItem, WorkItem];
+    const of = recorded(a, "1-answered", withBatchQuestion(withBatchQuestion("", BASE), ROUTE));
+    const beside = recorded(b, "2-beside", withBatchQuestion("", BASE));
+    const { c } = await handedOver(given, [[a.id, b.id]], WAITS);
+    writeFileSync(of.file, `${of.text}${NOTE}`);
+    const bytes = [bytesIn(of.directory), bytesIn(beside.directory)];
+    const answers = (route: string) => [{ workItemId: b.id, questionId: 1, answer: "main" }, { workItemId: a.id, questionId: 1, answer: "release" }, { workItemId: a.id, questionId: 2, answer: route }];
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: answers("Inspection only") });
+    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: `Nothing was written: your answer changes ${of.routing}, which holds a change Owlery did not write. Commit that change or take it back, and answer again.` });
+    expect([bytesIn(of.directory), bytesIn(beside.directory), readFileSync(of.file, "utf8"), readFileSync(beside.file, "utf8")]).toEqual([...bytes, `${of.text}${NOTE}`, beside.text]);
+
+    git(a.worktree, "commit", "--quiet", "--all", "-m", "the person's note");
+    const before = commitsIn(a.worktree);
+    c.send({ type: "answerBatch", requestId: 2, request: 1, answers: answers("Inspection only") });
+    expect(await c.message("done", (m) => m.requestId === 2)).toEqual({ type: "done", requestId: 2 });
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    expect(newest(a.worktree).paths).toEqual([of.record, of.routing]);
+    expect(routeRows(atHead(a.worktree, of.routing))?.review).toBe("straight to the PR");
+    await rests(c, a.id, null);
+    expect(status(a.worktree)).toEqual([]);
+  });
+
+  it("waits where the file it rewrote was changed between the answer and its commit, saying which file, and is committed with the routing it wrote once the change is taken back (#2037 S18)", async () => {
+    const given = await withStoredWorkItems(stored(["Edited meanwhile"]), QUICK);
+    const a = given.workItems[0]!;
+    const of = recorded(a, "1-edited", withBatchQuestion("", ROUTE));
+    const refusing = join(given.made.repo, ".git", "hooks", "pre-commit");
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    const { c } = await handedOver(given, [[a.id]], WAITS);
+    const before = commitsIn(a.worktree);
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Inspection only" }] });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
+    rmSync(refusing);
+    const own = readFileSync(of.file, "utf8");
+    // The next try follows the file's new text and not the minute of the retry.
+    writeFileSync(of.file, `${own}${NOTE}`);
+    await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
+    expect([commitsIn(a.worktree), readFileSync(of.file, "utf8")]).toEqual([before, `${own}${NOTE}`]);
+
+    writeFileSync(of.file, own);
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    expect([newest(a.worktree).paths, atHead(a.worktree, of.routing)]).toEqual([[of.record, of.routing], own]);
+    await rests(c, a.id, null);
+  });
+});
+
+describe("a change Owlery writes into a routing that holds another", () => {
+  it("waits where it is a change of the route in the view, saying which file and leaving it as it stood, and is committed once the change is committed (#2037 S18)", async () => {
+    const { c, made, runDir, workItems } = await withStoredWorkItems(stored(["Rerouted"]), WAITS);
+    const a = workItems[0]!;
+    const { place, routing } = declared(made, a);
+    const edited = `${readFileSync(routing, "utf8")}${NOTE}`;
+    writeFileSync(routing, edited);
+    const before = commitsIn(a.worktree);
+    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await routeRests(c, a.id, { waits: "retry", why: waitsFor(`${place}/routing.md`) });
+    expect([commitsIn(a.worktree), readFileSync(routing, "utf8")]).toEqual([before, edited]);
+    // The store keeps why, so the next daemon's lists say it before its first try.
+    expect(storedItems(runDir)[0]?.routeChange).toMatchObject({ refused: waitsFor(`${place}/routing.md`) });
+
+    git(a.worktree, "commit", "--quiet", "--all", "-m", "the person's note");
+    await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
+    expect(newest(a.worktree)).toMatchObject({ subject: CHANGED, paths: [`${place}/routing.md`] });
+    const text = atHead(a.worktree, `${place}/routing.md`);
+    expect([text.includes(NOTE), routeRows(text)?.review, status(a.worktree)]).toEqual([true, "straight to the PR", []]);
+    await routeRests(c, a.id, null);
+  });
+
+  it("waits where it is a branch's new name, which the file holds beside the other change, and is committed alone once that change is taken back (#2037 S18)", async () => {
+    const { c, workItems } = await withStoredWorkItems(stored(["First name"]), WAITS);
+    const a = workItems[0]!;
+    const of = recorded(a, "1-renamed", "");
+    writeFileSync(of.file, `${of.text}${NOTE}`);
+    const before = commitsIn(a.worktree);
+    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Second name", branch: true });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing), of: "branch" });
+    const named = withBranch(of.text, "owlery/second-name");
+    expect([commitsIn(a.worktree), readFileSync(of.file, "utf8")]).toEqual([before, `${named}${NOTE}`]);
+
+    writeFileSync(of.file, named);
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    expect(newest(a.worktree)).toMatchObject({ subject: RENAMED_ROUTING_SUBJECT, paths: [of.routing] });
+    expect(atHead(a.worktree, of.routing)).toBe(named);
+    await rests(c, a.id, null);
+  });
+});

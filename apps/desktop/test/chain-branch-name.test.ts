@@ -120,6 +120,18 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
   });
 
+  it("stops the chain before any stage where the routing holds a change Owlery did not write beside the name, naming the file, with nothing of it committed (#2037 S18)", async () => {
+    const { c, id, worktree, started } = await declared();
+    const edited = `${atHead(worktree, ROUTING)}\nA pane's session wrote this.\n`;
+    write(worktree, ROUTING, edited);
+    const why = `${ROUTING} holds a change Owlery did not write: commit that change or take it back`;
+    expect(await c.asked({ type: "renameWorkItem", requestId: 70, id, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
+    await owed(c, id, { waits: "retry", why, of: "branch" });
+    expect(await c.startChain(id)).toBe("done");
+    expect(await c.chain(id, "stopped")).toMatchObject({ says: `The chain stopped: the branch's new name in ${ROUTING} was not committed: ${why}.`, stages: [] });
+    expect([started, subjects(worktree), status(worktree)]).toEqual([[], ["feat: greet", DECLARED], [` M ${ROUTING}`]]);
+  });
+
   it("is committed without a word of the person's that waits beside it, which the next stage's commit carries (#1959, C3)", async () => {
     const { c, id, repo, worktree } = await declared();
     write(worktree, RECORD, withReversal(withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }), 1, "Start from the release branch."));

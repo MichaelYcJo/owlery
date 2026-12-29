@@ -10,11 +10,12 @@
 // (`routingToFollow`), and writes it (`routingTakes`), for
 // `daemon-branch-follow.ts#BranchFollowSubject`.
 import { existsSync, lstatSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { changesFrom } from "./branch-since-base";
 import { fileAt } from "./commit-reads";
 import { ROUTING_FILE, recordDirectories, workItemDirectories } from "./decision-record";
 import { THREADS, branchesNamed, directoriesNaming, filesUnderThreads } from "./record-at-commit";
+import { routingStands } from "./own-routing";
 import { recordPathRefused, writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { declaredBranch, withBranch } from "./routing-declaration";
@@ -197,11 +198,10 @@ function rowHere(worktree: string, from: string, to: string): RowFound {
   }
 }
 
-/** The work item a rename outside Owlery is followed for: `Renamed`, `branch` being the name the store holds, with the base it was made from, and whether an uncommitted change of its `routing.md` is one Owlery made and commits itself. */
+/** The work item a rename outside Owlery is followed for: `Renamed`, `branch` being the name the store holds, with the base it was made from. */
 export interface Followed extends Renamed {
   baseCommit: string | null;
   baseBranch: string | null;
-  ownChange: boolean;
 }
 
 /**
@@ -220,10 +220,10 @@ export interface Followed extends Renamed {
  *   the records of another work item;
  * - where the branch's head holds a directory that names the old name and the
  *   worktree holds none;
- * - where the file cannot take the name, or holds a change of the person's
- *   beside the row that no commit holds, in the worktree or in the index
- *   alone, which the commit of the name would take with it or write over,
- *   unless Owlery itself still owes a commit there (`Followed.ownChange`);
+ * - where the file cannot take the name, or holds a change beside the row
+ *   that no commit holds and Owlery did not write, in the worktree or in the
+ *   index alone (`own-routing.ts#routingStands`), over which the commit of
+ *   the name would wait;
  * - where git cannot read the head.
  */
 export async function routingToFollow(of: Followed, to: string): Promise<RowFound> {
@@ -258,12 +258,7 @@ export async function routingToFollow(of: Followed, to: string): Promise<RowFoun
     if (here.file === null) return here;
     const path = relative(worktree, here.file);
     const committed = await fileAt(worktree, "HEAD", path);
-    // What the row names is Owlery's to commit, so each text is read with one name in it, and with the line endings git writes into a commit, since `core.autocrlf` turns them at a checkout. The index is read beside the file: `git add` of the row would write over a change that stands there alone.
-    const beside = (text: string | null): string => {
-      const read = (text ?? "").replaceAll("\r\n", "\n");
-      return declaredBranch(read) === null ? read : withBranch(read, to);
-    };
-    if (!of.ownChange && committed !== null && declaredBranch(committed) !== null && [repositoryFileText(here.file), await fileAt(worktree, "", path)].some((text) => beside(text) !== beside(committed))) return { why: `${path} holds a change beside the branch's name that no commit holds`, once: "that change is committed" };
+    if (committed !== null && declaredBranch(committed) !== null && (await routingStands(worktree, dirname(here.file))).is === "other") return { why: `${path} holds a change beside the branch's name that no commit holds`, once: "that change is committed" };
     return here;
   } catch (error) {
     return { why: `Owlery could not read the work item's records: ${gitSaid(error).slice(0, -1)}`, once: "git can read them" };

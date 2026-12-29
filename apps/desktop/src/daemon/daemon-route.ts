@@ -45,6 +45,7 @@ import { worktreeHead } from "./commit-reads";
 import { overCommitted, recordsLeft } from "./session-left";
 import { type WordTries, triedAgain, whileCounted } from "./word-tries";
 import { changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, takenBack } from "./route-change";
+import { routingStands } from "./own-routing";
 import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from "./word-taken";
 
 /** The options of the daemon the route reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -351,8 +352,9 @@ export class RouteSubject {
    * commit standing, and `daemon-chain-start.ts#ChainStartSubject.resumeChain` starts no chain on it; and where what
    * runs holds the change, it marks it held. Otherwise it reads the work
    * item's directory, then awaits git's reason the worktree takes no commit
-   * (`worktree-stands.ts#whyNoCommit`), and only after that reads what
-   * `route-change.ts#commitPlan` asks of the worktree. Where nothing starts
+   * (`worktree-stands.ts#whyNoCommit`) and what the directory's `routing.md`
+   * holds beside the head's (`own-routing.ts#routingStands`), and only after
+   * that reads what `route-change.ts#commitPlan` asks of the worktree. Where nothing starts
    * in the work item any more once git has answered, or once the commit
    * failed, as where a person removed its folder meanwhile, the change stays
    * as `commitTurn` leaves it, with no failed try. Where the plan fails,
@@ -367,8 +369,8 @@ export class RouteSubject {
    * and a file edited otherwise than in its white space meanwhile left as it stands
    * (`route-change.ts#takenBack`), or the file is taken out with the directory
    * the declaration made, and with no other. So the worktree holds no change
-   * of the route that no commit holds but in a file edited meanwhile, which the
-   * next try writes the change over;
+   * of the route that no commit holds but in a file edited meanwhile, over
+   * which the next tries wait until the edit is committed or taken out;
    * the try then fails with git's reason, and the next is due after the
    * growing wait of the words' tries (`word-tries.ts#triedAgain`), kept apart from theirs, the store keeps
    * the reason with the change (`RepositoryStore#routeRefused`), and the log says why
@@ -414,10 +416,11 @@ export class RouteSubject {
       return false;
     };
     const why = (await whyNoCommit(worktree, branch)) ?? (await overCommitted(this.options.runDir, held.item));
-    // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
-    if (this.whyNoRun(id) !== null) return false;
     try {
-      const plan = commitPlan({ worktree, branch, route }, change, directory, why, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });
+      const stands = directory === null || why !== null ? ({ is: "none" } as const) : await routingStands(worktree, directory);
+      // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
+      if (this.whyNoRun(id) !== null) return false;
+      const plan = commitPlan({ worktree, branch, route }, change, directory, why, stands, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });
       if (plan.is === "failed") return failed(plan.said);
       if (plan.is === "write") {
         writeRecordFile(worktree, plan.file, plan.text);

@@ -34,6 +34,7 @@ import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld }
 import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, folderGoneSays, noCommitSays, parkAnswered, parkGiven } from "./word-taken";
 import { nameOwed, nameRefusedSays, nameTurn, owedCount, wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 import { writeFrameAnswers } from "./frame-answers";
+import { answerRefusedSays, answersMove, answersOf, notOwnSays, routingStands } from "./own-routing";
 import { type RefusedCommit, wordsRefused } from "./merge-waits";
 
 /** How long the daemon's close waits for the acts under way in the worktrees' turns and for each repository's change under way before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
@@ -85,7 +86,7 @@ interface Owed {
 /** The words of a work item that owes its branch's new name alone. */
 const NO_WORDS: OwedWords = { reversed: [], answered: [], taken: [] };
 
-/** The texts of the files a commit of what is owed is made for, as one: the record's where a word is owed and the routing's where the branch's new name is, and null in the place of the other. */
+/** The texts of the files a commit of what is owed is made for, as one: the record's where a word is owed, and null otherwise, and the routing's, whose change by somebody else holds either back until it is taken out (`routingCarried`). */
 function owedTexts(record: string | null, routing: string | null): string {
   return JSON.stringify([record, routing]);
 }
@@ -434,11 +435,14 @@ export class WordSubject {
    * what `word-taken.ts#batchItemTaken` asks, reads the routing a route
    * answer rewrites (`daemon-route.ts#RouteSubject.reroutingOf`) and the
    * models the answers to the questions of a model choose
-   * (`daemon-route.ts#RouteSubject.modelsAnsweredOf`), and only after every
+   * (`daemon-route.ts#RouteSubject.modelsAnsweredOf`), and whether the file
+   * they change holds a change Owlery did not write
+   * (`own-routing.ts#routingStands`), and only after every
    * work item has passed does it write, each work item's answers through
    * `personWrote`, with its routing where one of those rewrites it. It
    * throws, with no file written, each refusal of those decisions and
-   * methods, for a work item with no branch yet (`NO_BRANCH_TO_WRITE`), for an
+   * methods, for an answer that changes such a file
+   * (`own-routing.ts#answerRefusedSays`), for a work item with no branch yet (`NO_BRANCH_TO_WRITE`), for an
    * answer that names a work item whose folder an archive removed
    * (`FOLDER_REMOVED_SAYS`) or that an archive is under way for
    * (`WordUses.archivingSays`), before the request is read or while git
@@ -494,6 +498,11 @@ export class WordSubject {
       const { directory, route, models } = item;
       const rerouting = route === null ? undefined : this.reroutingOf(directory, route, day);
       const routing = models.length === 0 ? rerouting : await this.modelsAnsweredOf(worktree, directory, rerouting, models);
+      if (route !== null || models.length > 0) {
+        // An answer that changes the routing is written over no change of somebody else's there, since its commit would wait for that change with the record beside it.
+        const stands = await routingStands(worktree, directory);
+        if (stands.is === "other" && ((routing !== undefined && routing(stands.text) !== stands.text) || answersMove(stands.head, stands.text, { route, models }))) throw new Error(answerRefusedSays(worktree, directory));
+      }
       // The answers are held against the record as it stands at the write, as an answer to a park's are (`word-taken.ts#batchAnswered`).
       writes.push({ workItemId: id, change: (text) => writtenOrThrown(batchAnswered(text, id, request, own)), ...(routing === undefined ? {} : { routing }) });
     }
@@ -553,7 +562,7 @@ export class WordSubject {
       this.wordHeld.delete(id);
     }
     this.armWordPass();
-    return words === null && named === null ? null : { words: words?.words ?? NO_WORDS, text: owedTexts(words?.text ?? null, named?.text ?? null) };
+    return words === null && named === null ? null : { words: words?.words ?? NO_WORDS, text: owedTexts(words?.text ?? null, routing) };
   }
 
   /**
@@ -720,12 +729,12 @@ export class WordSubject {
     }, true);
   }
 
-  /** Commits the words given, with the routing and the rows of the framer's answers they owe, or the branch's new name alone where no word is given (`word-commit.ts#wordCommit`), under the daemon's bounds. It throws why the commit failed. */
+  /** Commits the words given, with the routing (`routingCarried`) and the rows of the framer's answers they owe, or the branch's new name alone where no word is given (`word-commit.ts#wordCommit`), under the daemon's bounds. It throws why the commit failed. */
   private async commitWhatIsOwed(worktree: string, at: { directory: string; branch: string }, words: OwedWords): Promise<void> {
     const worded = owedCount(words) > 0;
-    // The rows of the framer's answers the record owes are written first, so the commit holds both files (`frame-answers.ts#writeFrameAnswers`). A record that owes no word owes no such answer.
+    // The rows of the framer's answers the record owes are written first, so the commit holds both files where the frame's holds no other change (`frame-answers.ts#writeFrameAnswers`). A record that owes no word owes no such answer.
     const framed = worded && await writeFrameAnswers(worktree, at.directory, (this.options.now ?? Date.now)());
-    const commit = wordCommit(worktree, at.directory, words, worded && await this.routingOwed(worktree, at.directory), framed);
+    const commit = wordCommit(worktree, at.directory, words, await this.routingCarried(worktree, at.directory, words), framed);
     await commitPaths(worktree, at.branch, commit.paths, commit.subject, [commit.trailer], this.commitBounds());
   }
 
@@ -769,11 +778,12 @@ export class WordSubject {
    * directory's `routing.md` alone. Otherwise it commits the record
    * (`worktree-stands.ts#commitPaths`) under the daemon's bounds, with the
    * directory's `routing.md` beside it where HEAD holds one and the
-   * worktree's differs from it, as after a route the person chose in the
-   * batch (`answerBatch`, `routingOwed`), and the frame's `questions.md`
-   * beside that where the record owes an answer to a framer's question of the
-   * batch, whose row it first writes (`frame-answers.ts#writeFrameAnswers`)
-   * and the worktree's file differs from HEAD's, with the trailer `AICD-Routing:` that names the work
+   * worktree's differs from it by Owlery's own changes alone, as after a
+   * route the person chose in the batch (`answerBatch`, `routingCarried`),
+   * and the frame's `questions.md` beside that where the record owes an
+   * answer to a framer's question of the batch, whose row it first writes
+   * (`frame-answers.ts#writeFrameAnswers`), and the file then differs from
+   * HEAD's by such rows alone, with the trailer `AICD-Routing:` that names the work
    * item's directory and a subject made from what is owed
    * (`word-commit.ts#wordCommit`, `word-commit.ts#wordSubject`). Where the commit fails, or its limit
    * ends it, the file stands written, the next try is due `wordRetryMs`
@@ -818,11 +828,22 @@ export class WordSubject {
     told();
   }
 
-  /** Whether the `routing.md` of a work item's directory, as its worktree holds it, differs from the one HEAD holds. A routing HEAD does not hold, one that does not stand and one that cannot be read owe nothing: the batch rewrites a routing a commit holds, and a routing nobody committed is no word of the person's. */
-  private async routingOwed(worktree: string, directory: string): Promise<boolean> {
-    const text = textIn(directory, ROUTING_FILE);
-    const committed = await fileAt(worktree, "HEAD", relative(worktree, join(directory, ROUTING_FILE)));
-    return text !== null && committed !== null && text !== committed;
+  /**
+   * Whether the commit of the words given takes the `routing.md` of the work
+   * item's directory: where it differs from the one HEAD holds by Owlery's
+   * own changes alone (`own-routing.ts#routingStands`). A routing HEAD does
+   * not hold is taken by no word's commit, since nobody committed it. Where
+   * the file holds a change Owlery did not write, a word that changed nothing
+   * there is committed without it. The branch's new name, which no word is
+   * given for, and an answer whose route or model only the worktree's file
+   * holds (`own-routing.ts#answersMove`) wait instead: it throws why, which
+   * counts as a commit that failed (`counted`).
+   */
+  private async routingCarried(worktree: string, directory: string, words: OwedWords): Promise<boolean> {
+    const stands = await routingStands(worktree, directory);
+    if (stands.is !== "other") return stands.is === "own";
+    if (owedCount(words) === 0 || answersMove(stands.head, stands.text, answersOf(textIn(directory, RECORD_FILE), words.answered))) throw new Error(notOwnSays(worktree, directory));
+    return false;
   }
 
   /** Arranges the pass over what is owed where a work item that is not archived owes a word or its branch's new name, or holds a change of its route in its view that no commit holds (`StoredWorkItem.routeChange`), and stops it where none does or the daemon closed. The pass holds no process open by itself. */
@@ -875,7 +896,7 @@ export class WordSubject {
         continue;
       }
       const released = this.wordHeld.delete(id);
-      if (tryDue(this.wordTries.get(id), { now, released, text: owedTexts(this.owesWord(id) ? this.recordText(held) : null, this.owesName(id) ? this.routingTextOf(held) : null), head: this.branches.get(id)?.head ?? null })) this.tryWord(held);
+      if (tryDue(this.wordTries.get(id), { now, released, text: owedTexts(this.owesWord(id) ? this.recordText(held) : null, this.routingTextOf(held)), head: this.branches.get(id)?.head ?? null })) this.tryWord(held);
     }
     this.armWordPass();
   }

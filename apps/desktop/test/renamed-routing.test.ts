@@ -11,6 +11,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { changedInView } from "../src/daemon/chain/routing";
 import { type Followed, type Renamed, recordsTell, routingFound, routingRenamed, routingTakes, routingToFollow, routingTried } from "../src/daemon/renamed-routing";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -127,7 +128,7 @@ describe("the `routing.md` of a branch that a person renamed outside Owlery (#19
     const of = standing(...names);
     const baseCommit = git(of.repo, "rev-parse", "main").trim();
     git(of.repo, "branch", "-m", NEW);
-    const followed: Followed = { repo: of.repo, worktree: of.worktree, branch: OLD, archivedAway: false, baseCommit, baseBranch: "main", ownChange: false };
+    const followed: Followed = { repo: of.repo, worktree: of.worktree, branch: OLD, archivedAway: false, baseCommit, baseBranch: "main" };
     return { of, look: (over: Partial<Followed> = {}) => routingToFollow({ ...followed, ...over }, NEW), add: (name: string, branch: string): void => (mkdirSync(join(of.repo, THREADS, name)), writeFileSync(of.file(name), routing(branch))) };
   };
   const commit = (repo: string): void => (git(repo, "add", "--all"), void git(repo, "commit", "--quiet", "-m", "more"));
@@ -199,15 +200,19 @@ describe("the `routing.md` of a branch that a person renamed outside Owlery (#19
     renameSync(of.file("1-item"), outside);
     symlinkSync(outside, of.file("1-item"));
     expect(await look()).toEqual({ why: `${THREADS}/1-item/routing.md cannot take the new name: a link stands at that path, and a record is a file of its own`, once: "that file takes the name" });
-    const unread = await routingToFollow({ repo: of.repo, worktree: join(of.base, "gone"), branch: OLD, archivedAway: false, baseCommit: null, baseBranch: null, ownChange: false }, "owlery/none");
+    const unread = await routingToFollow({ repo: of.repo, worktree: join(of.base, "gone"), branch: OLD, archivedAway: false, baseCommit: null, baseBranch: null }, "owlery/none");
     expect(unread).toEqual({ why: "Owlery could not read the work item's records: fatal: Not a valid object name refs/heads/owlery/none", once: "git can read them" });
   });
 
-  it("is waited for where the person changed the file beside the row and no commit holds it, and not where the change is Owlery's own or the row's alone", async () => {
+  it("is waited for where the person changed the file beside the row and no commit holds it, and not where the change is Owlery's own, a change of the route in the view (S18), or the row's alone", async () => {
     const { of, look } = renamed("1-item");
     writeFileSync(of.file("1-item"), `${routing(OLD)}\nA line of a person's.\n`);
     expect(await look()).toEqual({ why: `${THREADS}/1-item/routing.md holds a change beside the branch's name that no commit holds`, once: "that change is committed" });
-    expect(await look({ ownChange: true })).toEqual({ file: of.file("1-item") });
+    const changed = changedInView(routing(OLD), { route: "whole", destination: "stop" }, "One file.", "2026-12-30");
+    writeFileSync(of.file("1-item"), changed);
+    expect(await look()).toEqual({ file: of.file("1-item") });
+    writeFileSync(of.file("1-item"), `${changed}\nA line of a person's.\n`);
+    expect(await look()).toMatchObject({ once: "that change is committed" });
     commit(of.repo);
     expect(await look()).toEqual({ file: of.file("1-item") });
   });
@@ -218,7 +223,7 @@ describe("the `routing.md` of a branch that a person renamed outside Owlery (#19
     git(of.repo, "add", "--all");
     writeFileSync(of.file("1-item"), routing(OLD));
     const waits = { why: `${THREADS}/1-item/routing.md holds a change beside the branch's name that no commit holds`, once: "that change is committed" };
-    expect([await look(), await look({ ownChange: true })]).toEqual([waits, { file: of.file("1-item") }]);
+    expect(await look()).toEqual(waits);
     git(of.repo, "rm", "--quiet", "--cached", "--force", `${THREADS}/1-item/routing.md`);
     expect(await look()).toEqual(waits);
     git(of.repo, "reset", "--quiet");

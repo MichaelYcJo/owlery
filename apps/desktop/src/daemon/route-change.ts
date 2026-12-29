@@ -16,6 +16,7 @@ import { ROUTE_CHANGE_SUBJECT, ROUTING_TRAILER } from "./chain/record-names";
 import { NO_BRANCH_TO_WRITE } from "./daemon-word";
 import { cutText } from "./daemon-text";
 import { ROUTING_FILE } from "./decision-record";
+import { type RoutingStands, notOwnSays } from "./own-routing";
 import type { BatchRecord } from "./request-hold";
 import type { RouteChange, StoredRoute } from "./repositories";
 import { type RouteRows, declaredBranch, routeRows, withBranch } from "./routing-declaration";
@@ -198,15 +199,18 @@ export interface PlanReads {
 /**
  * What the commit of a change that is due writes: `failed`, with the
  * reason its try fails with, where git gave a reason the worktree takes no
- * commit (`worktree-stands.ts#whyNoCommit`), where the writer refuses the
+ * commit (`worktree-stands.ts#whyNoCommit`), where the worktree's routing
+ * holds a change Owlery did not write (`own-routing.ts#RoutingStands`), or
+ * another text than git was asked about, where the writer refuses the
  * routing as the worktree holds it, and where two directories of the
  * worktree's records name the branch, which a directory written after the
  * change was stored makes; `write` where a directory names the branch:
  * `routing.md` written through `chain/routing.ts#changedInView` from the file
- * as the worktree holds it, so an edit of it no commit holds stays under the
- * change, with the text it held before, or as it stands where it holds
- * the change already, as after a failed commit during which the file was
- * edited (`takenBack`), and committed alone with the
+ * as the worktree holds it, so a change of it by Owlery that no commit holds,
+ * as a branch's new name, stays under the change, with the text it held
+ * before, or as it stands where it holds the change already, as after a
+ * failed commit during which the file was edited (`takenBack`) and an edit
+ * taken out since, and committed alone with the
  * subject `ROUTE_CHANGE_SUBJECT` and the trailer `AICD-Routing:` that names
  * the directory; `declare` where no directory names the branch and the route
  * makes records: the directory declared with the new answer, said given in
@@ -220,8 +224,8 @@ export type CommitPlan =
   | { is: "declare"; answer: RouteAnswer; grounds: string }
   | { is: "none" };
 
-/** What the commit of a change that is due writes (`CommitPlan`), from the work item's directory as the turn read it before git, git's reason, or null, and what the worktree holds once git has answered. */
-export function commitPlan(due: { worktree: string; branch: string; route: RouteChoice }, change: RouteChange, directory: string | null, why: string | null, reads: PlanReads): CommitPlan {
+/** What the commit of a change that is due writes (`CommitPlan`), from the work item's directory as the turn read it before git, git's reason, or null, what its `routing.md` holds beside the head's, and what the worktree holds once git has answered. */
+export function commitPlan(due: { worktree: string; branch: string; route: RouteChoice }, change: RouteChange, directory: string | null, why: string | null, stands: RoutingStands, reads: PlanReads): CommitPlan {
   if (why !== null) return { is: "failed", said: why };
   const { worktree, branch, route } = due;
   // The direct route makes no records, so a change to it writes nothing.
@@ -233,6 +237,7 @@ export function commitPlan(due: { worktree: string; branch: string; route: Route
     let text: string;
     try {
       before = reads.fileText(file);
+      if (stands.is === "other" || (stands.is !== "none" && stands.text !== before)) return { is: "failed", said: notOwnSays(worktree, directory) };
       const held = before ?? "";
       text = changedInView(held, choice, change.grounds, dayOf(change.at));
       // The writer adds its line at each write, so a file that holds the change with its line is not given a second one.

@@ -51,7 +51,12 @@ export function routingLeft(head: string, worktree: string | null): RoutingLeft 
   const rows = routeRows(worktree);
   const judgment = rows === null ? null : judgmentOf(rows);
   if (judgment === null) return { is: "edit" };
-  return written(head, worktree, judgment, rows?.left?.judged?.day ?? "") === worktree ? { is: "judgment", judgment } : { is: "edit" };
+  try {
+    return judgmentWritten(head, worktree, judgment, rows?.left?.judged?.day ?? "", choiceOf(worktree)) === worktree ? { is: "judgment", judgment } : { is: "edit" };
+  } catch {
+    // What the writers refuse to write, Owlery did not leave.
+    return { is: "edit" };
+  }
 }
 
 /** The judgment of the route a routing holds, or null where its `route` block holds none or its `Review` and `Inspection` rows name no route the orchestrator judges. The route is read from the two rows, since the block does not name it. */
@@ -61,29 +66,24 @@ export function judgmentOf({ review, inspection, left }: Pick<RouteRows, "review
   return judged === null || route === undefined ? null : { route, grounds: judged.grounds, read: judged.read };
 }
 
-/** The text the writer of a judgment gives from the head's routing and what the worktree's block says, or null where it gives none: where the head's holds no block to judge, or a line of the block names a stage or a model the writer does not write there. */
-function written(head: string, worktree: string, { route, grounds, read }: LeftRoute, day: string): string | null {
-  try {
-    const held = routeApplies(head);
-    const [routed, named] = [choiceOf(head), choiceOf(worktree)];
-    // This judgment's lines are those of the stages whose model it put into the row: the head's row names none for them, and the worktree's does. A stage the head's row names keeps its model there, and the judgment applies none to it.
-    const chosen = routeApplies(worktree).flatMap((line) => {
-      const { stage, model } = line;
-      return isChainStageName(stage) && isModelChoice(model) && !routed.has(stage) && named.has(stage) ? [{ ...line, stage, model }] : [];
-    });
-    const kept = held.filter(({ stage }) => !chosen.some((each) => each.stage === stage));
-    const recommends = routeRecommends(worktree).map(({ stage, model, grounds: why }) => {
-      if (!isChainStageName(stage) || !isModelChoice(model)) throw new Error("the writer names no such stage or model");
-      return { stage, model, grounds: why };
-    });
-    const text = judgedRoutingText(head, { route, grounds, look: null }, read, day, recommends, [...kept, ...chosen]);
-    // The batch asks each recommendation, so a line it could not ask is none the writer leaves.
-    modelQuestions(text);
-    return chosen.length === 0 ? text : withModels(text, new Map([...routed, ...chosen.map(({ stage, model }): [StageName, ModelChoice] => [stage, model])]));
-  } catch {
-    // What the writers refuse to write, Owlery did not leave.
-    return null;
-  }
+/** The text the writer of a judgment gives from the head's routing and what the worktree's block says, where the worktree's `Models` row names the stages of `named`. It throws where the writer gives none: where the head's holds no block to judge, or a line of the block names a stage or a model the writer does not write there. */
+export function judgmentWritten(head: string, worktree: string, { route, grounds, read }: LeftRoute, day: string, named: Pick<ReadonlySet<StageName>, "has">): string {
+  const held = routeApplies(head);
+  const routed = choiceOf(head);
+  // This judgment's lines are those of the stages whose model it put into the row: the head's row names none for them, and the worktree's does. A stage the head's row names keeps its model there, and the judgment applies none to it.
+  const chosen = routeApplies(worktree).flatMap((line) => {
+    const { stage, model } = line;
+    return isChainStageName(stage) && isModelChoice(model) && !routed.has(stage) && named.has(stage) ? [{ ...line, stage, model }] : [];
+  });
+  const kept = held.filter(({ stage }) => !chosen.some((each) => each.stage === stage));
+  const recommends = routeRecommends(worktree).map(({ stage, model, grounds: why }) => {
+    if (!isChainStageName(stage) || !isModelChoice(model)) throw new Error("the writer names no such stage or model");
+    return { stage, model, grounds: why };
+  });
+  const text = judgedRoutingText(head, { route, grounds, look: null }, read, day, recommends, [...kept, ...chosen]);
+  // The batch asks each recommendation, so a line it could not ask is none the writer leaves.
+  modelQuestions(text);
+  return chosen.length === 0 ? text : withModels(text, new Map([...routed, ...chosen.map(({ stage, model }): [StageName, ModelChoice] => [stage, model])]));
 }
 
 /** The models a routing's `Models` row chooses, and none where the row does not read: a judgment that applies no model leaves such a row as it stands. */

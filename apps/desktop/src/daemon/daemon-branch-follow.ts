@@ -37,7 +37,7 @@ export interface BranchFollowUses {
   isClosed: () => boolean;
   /** The acts of other subjects the follow calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "whatRuns">;
-  word: Pick<WordSubject, "tryWord" | "wordOwedOf">;
+  word: Pick<WordSubject, "tryWord">;
   /** When an archive removed the work item's folder, or null where none did (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
   folderRemovedOf: (workItemId: number) => number | null;
   /** Sends every client the lists, after any change of a work item. */
@@ -200,12 +200,9 @@ export class BranchFollowSubject {
     const { names } = became;
     const on = names.length > 1 ? await branchOfHead(item.worktree) : null;
     const name = names.length > 1 ? names.find((each) => each === on) : names[0];
-    // The words the daemon owes, and a change of the route in the view, are written into the file by Owlery, which commits them itself.
-    const owed = this.uses.word.wordOwedOf(item);
-    const ownChange = item.routeChange !== null || (owed !== null && owed.of !== "branch");
     let found: RowFound | null = null;
     const told = became.known || (name !== undefined && (await recordsTell({ repo: repository.folder, branch, baseCommit: item.baseCommit, baseBranch: item.baseBranch }, name)));
-    if (name !== undefined && told && works === null && this.heldBy(asked, name) === null) found = await routingToFollow({ repo: repository.folder, worktree: item.worktree, branch, archivedAway: this.uses.folderRemovedOf(id) !== null, baseCommit: item.baseCommit, baseBranch: item.baseBranch, ownChange }, name);
+    if (name !== undefined && told && works === null && this.heldBy(asked, name) === null) found = await routingToFollow({ repo: repository.folder, worktree: item.worktree, branch, archivedAway: this.uses.folderRemovedOf(id) !== null, baseCommit: item.baseCommit, baseBranch: item.baseBranch }, name);
     // From here nothing waits: what is judged now holds until the store has the name.
     const held = this.openOf(id, branch);
     if (held === null) return;

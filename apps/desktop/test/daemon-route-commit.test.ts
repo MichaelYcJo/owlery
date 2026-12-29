@@ -9,7 +9,7 @@
 // cases whose change waits for a pane's session or its stage stand in
 // `daemon-route-commit-panes.test.ts`. Every daemon runs on the fake adapter,
 // on a temporary repository, and no case starts an agent.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -46,7 +46,7 @@ async function renamed(c: Awaited<ReturnType<typeof withStoredWorkItems>>["c"], 
 }
 
 describe("the commit of the person's change of the route in the work item's view", () => {
-  it("commits the change at the message where nothing runs: the head's commit holds routing.md alone, written over the worktree's edit of it, with the subject and the trailer, every other change of the worktree stands as it stood, done comes before the lists that carry the change, and the store holds no change owed (#393 scenarios 9, 14, 18 and 19)", async () => {
+  it("commits the change at the message where nothing runs: the head's commit holds routing.md alone, with the subject and the trailer, every other change of the worktree stands as it stood, done comes before the lists that carry the change, and the store holds no change owed (#393 scenarios 9, 14, 18 and 19)", async () => {
     const { c, made, runDir, workItems } = await withStoredWorkItems(stored(["Routed"]), { now: () => NOW });
     const a = workItems[0]!;
     onOwlChain(made, [a.worktree]);
@@ -59,8 +59,7 @@ describe("the commit of the person's change of the route in the work item's view
     git(a.worktree, "add", "--all");
     git(a.worktree, "commit", "--quiet", "-m", "chore: declare the work item's routing");
     const before = commitsIn(a.worktree);
-    // A person's edit of the routing's *Why this way* and of a source file, a staged file, and a frame stage's drafts, none of which a commit holds.
-    appendFileSync(routing, "A note the person wrote.\n");
+    // A person's edit of a source file, a staged file, and a frame stage's drafts, none of which a commit holds.
     writeFileSync(join(a.worktree, "feature.txt"), "two\n");
     writeFileSync(join(a.worktree, "staged.txt"), "staged\n");
     git(a.worktree, "add", "staged.txt");
@@ -73,7 +72,7 @@ describe("the commit of the person's change of the route in the work item's view
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's change of the work item's route", body: `AICD-Routing: ${name}`, paths: [`${place}/routing.md`] });
     const text = git(a.worktree, "show", `HEAD:${place}/routing.md`);
     expect(text).toContain("| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n");
-    expect(text).toContain(`\nA note the person wrote.\n\nChanged ${DAY} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: The diff is one file of copy.\n`);
+    expect(text).toContain(`\n\nChanged ${DAY} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: The diff is one file of copy.\n`);
     expect(status(a.worktree)).toEqual(["?? agentory/threads/1795925900-routed/frame/design.md", "A  staged.txt", " M feature.txt"].sort());
     // The answer comes first, and the lists that carry the route the head now names after it.
     const done = c.messages.findIndex((m, index) => index >= from && m.type === "done" && m.requestId === 1);
