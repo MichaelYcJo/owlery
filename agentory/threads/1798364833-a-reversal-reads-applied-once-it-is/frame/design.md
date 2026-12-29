@@ -84,7 +84,7 @@ The work changes what a person meets after "Reverse" and what they can do where 
 | A decision is `decided`, `reversed`, `applied`, `returned` or `carried`. The pass that got a reversal says what became of it: `applied` names the commit that holds it, `returned` gives the reason, and a pass that says nothing leaves it `returned`. A returned one leaves a step for the person, who reverses it again or marks the step taken | `docs/architecture.md` *Records are committed to the repository*, the rule on a decision's states, and the same rule of `docs/architecture.ko.md` |
 | A fix pass hands back one block for each reversal it got, beside its close blocks | `docs/architecture.md` *Records are committed to the repository*, the rule on who writes each stage's record, and the same rule of `docs/architecture.ko.md` |
 | A settle keeps a directory while a `returned` decision's step is left, and offers the carry and "Mark taken" on its row | `docs/architecture.md` *Records are committed to the repository*, the rules on the settle from the window and on the carry, and `docs/design.md` *Components and their states*, the rows on the dialog of a repository's settle and on the dialog of a carry, with the same rules and rows of `docs/architecture.ko.md` and `docs/design.ko.md` |
-| A delegated merge waits while a reversal stands that no pass has answered, whatever the decision weighs, and one the branch's head holds waits for the person | `docs/architecture.md` *Code runs the order, the orchestrator judges*, the rule on what `agentic` decides, and `docs/product.md` *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call*, the rule on a work item's line, with the same rules of `docs/architecture.ko.md` and `docs/product.ko.md` |
+| A delegated merge waits while a reversal stands that no pass has answered, whatever the decision weighs, and one the branch's head holds waits for the person | `docs/architecture.md` *Code runs the order, the orchestrator judges*, the rule on what `agentic` decides, and `docs/product.md` *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call*, the rules on what a work item's line shows of its decisions and on the one state it takes, with the same rules of `docs/architecture.ko.md` and `docs/product.ko.md` |
 | A decision's block holds the state `returned`, and `answer:` in that state alone | `docs/aicd.md` *The record blocks*, the item on `decisions.md`, and the same item of `docs/aicd.ko.md` |
 | A decision's row says that no pass has answered a reversal yet, and gives a returned one's reason | `docs/design.md` *Components and their states*, the row of a list of records, and the same row of `docs/design.ko.md` |
 
@@ -139,6 +139,7 @@ git grep -nE 'your reversal of|heavy decisions the person reversed|has read ever
 | `docs/architecture.md` *Code runs the order, the orchestrator judges*, "waits until the person has read every heavy decision and no step is left" | `rewritten` |
 | `docs/architecture.md` *Overall layout*, "the heavy decisions the person has not read and the steps left" | `rewritten` |
 | `docs/product.md` *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call*, "A decision holds nothing, except that a heavy one the person has not read holds a merge they delegated" | `rewritten` |
+| `docs/product.md`, the same heading, the rule on the one state a work item's line takes, where it lists the holds of a delegated merge that wait for the person | `rewritten`: it gains the reversal no fix pass answered |
 
 ### R3 which decision keeps a directory at a settle, and what its row offers
 
@@ -173,6 +174,6 @@ git grep -nE '`?reversed`? decision' -- docs apps/desktop/src apps/desktop/role-
 |---|---|---|
 | The write of every reversal a pass got as `applied` at the branch's head, with no word of the pass | `apps/desktop/src/daemon/build-stages.ts#recordFixPass` | *Scope* item 2 writes what the pass said |
 | The pins of that write, whose pass says nothing of the reversal | `apps/desktop/test/chain-judgments.test.ts`, `apps/desktop/test/chain-start.test.ts` and `apps/desktop/test/chain-stage-cut-worktree.test.ts` | S1 and S6 hold them with a block in the answer |
-| The pins of the words a reversal's hold is said in, which count heavy decisions alone | `apps/desktop/test/chain-store.test.ts`, `apps/desktop/test/merge-waits.test.ts` and `apps/desktop/test/watch-merge-waits.test.ts` | S13 to S15 |
+| The pins of the words a reversal's hold is said in, which count heavy decisions alone | `apps/desktop/test/chain-store.test.ts`, `apps/desktop/test/merge-waits.test.ts`, `apps/desktop/test/watch-merge-waits.test.ts` and `apps/desktop/test/heavy-merge-mended.test.ts` | S13 to S15 |
 
 Framed 2026-12-27 by framer, before the build.
