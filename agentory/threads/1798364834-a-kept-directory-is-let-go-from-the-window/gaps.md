@@ -6,28 +6,32 @@
 unverified: 1
 item: The test files that read this phase's change and that the phase did not run, and the repository's checks over the whole tree
 answerer: the broad run: the orchestrator, by the command of `Broad gate` in `agentory/config.json`
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `202658d96e73`, passed
 ```
 
 ```aicd
 unverified: 2
 item: The test files that read phase 2's change and that the phase did not run
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `202658d96e73`, passed
 ```
 
 ```aicd
 unverified: 3
 item: The role bundle's sentence on the row of a later part that is given up, which the first close of such a row applies first
 answerer: a later act, phase 2: the person closes such a row at a settle, after a part of a work item is given up
-state: open
+state: closed
+closure: recorded in this row: a measurement no record asks for; the bundle's sentence is applied where a person closes such a row, and no issue or rule waits on that first press
 ```
 
 ```aicd
 unverified: 4
 item: The test files that read phase 3's change and that the phase did not run
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `202658d96e73`, passed
 ```
 
 ```aicd

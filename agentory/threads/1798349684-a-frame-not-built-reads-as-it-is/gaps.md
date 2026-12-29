@@ -6,7 +6,8 @@
 unverified: 1
 item: The suite over the commits of both phases, beside the test files each phase ran
 answerer: the broad run: the orchestrator's broad run; each phase ran the files that name what it changed, and tests-reading.mjs prints nearly the whole suite for its paths
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `f554cf0740ee`, passed
 ```
 
 ## Not done

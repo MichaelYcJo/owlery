@@ -6,21 +6,24 @@
 unverified: 1
 item: The whole suite, the repository-wide lint and the typecheck at the merged head, among them the test files that read phase 1's change and that the phase did not run: the built-app files but the ones `trail/phases/phase-1.md` names, and the files of the other layers that load the daemon and name none of its changed units
 answerer: the broad run: the orchestrator, after the review rounds
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `88d761dc3049`, passed
 ```
 
 ```aicd
 unverified: 2
 item: The test files that read phase 2's change and that the phase did not run: the built-app files but the ones `trail/phases/phase-2.md` names, and the files of the other layers that load the daemon and name none of its changed units
 answerer: the broad run: the orchestrator, after the review rounds
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `88d761dc3049`, passed
 ```
 
 ```aicd
 unverified: 3
 item: The test files that read phase 3's change and that the phase did not run: the built-app files but the ones `trail/phases/phase-3.md` names, and the files of the other layers that load the daemon and name none of its changed units
 answerer: the broad run: the orchestrator, after the review rounds
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `88d761dc3049`, passed
 ```
 
 ```aicd

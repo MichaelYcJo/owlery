@@ -14,14 +14,16 @@ closure: ran `node <scratch>/real/run.cjs` at `fa95f2a18`: 2026-12-27, 12:54 to 
 unverified: 2
 item: phase 1 under the whole suite and the repository-wide lint
 answerer: the broad run: the broad gate the orchestrator runs
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `55399023a1fb`, passed
 ```
 
 ```aicd
 unverified: 3
 item: phase 2 under the whole suite and the repository-wide lint
 answerer: the broad run: the broad gate the orchestrator runs
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `55399023a1fb`, passed
 ```
 
 ## Not done

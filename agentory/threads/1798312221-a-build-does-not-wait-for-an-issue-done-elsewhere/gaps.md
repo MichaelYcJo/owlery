@@ -22,7 +22,8 @@ closure: ran `pnpm --filter @owlery/desktop run screenshots` at `226e496399d151a
 unverified: 3
 item: The whole suite and the repository-wide lint.
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `716bbe3cf364`, passed
 ```
 
 ```aicd

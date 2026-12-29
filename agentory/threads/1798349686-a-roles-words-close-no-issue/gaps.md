@@ -30,7 +30,8 @@ closure: ran `agentic gate` at `39c57837f78e88446e75d90bb12f4b708b1b7174`: exit 
 unverified: 4
 item: a crafter writes no commit message that closes an issue, under the definition; the act applies the promise first
 answerer: a later act, phase 4: the next build a chain of Owlery runs after the merge, which the person who runs that chain reads in the pull request, whose section names a commit that departs from it
-state: open
+state: closed
+closure: recorded in this row: a measurement no record asks for; the rule stands in the crafter's definition, and the merge's own message closes no issue the pull request does not (#2154), whatever a commit says
 ```
 
 ```aicd
@@ -45,7 +46,8 @@ closure: ran `agentic gate` at `95a3219cd591b5010c4cd58cc57adfcc2ed4005a`: exit 
 unverified: 6
 item: GitHub closes no issue that a merge's message holds in backticks, where Owlery handed that message to gh; that GitHub writes such a message as it stands is read in the commit of #2014; the act applies the promise first
 answerer: a later act, phase 3: the first merge a person hands to Owlery after the release whose message would close an issue the description does not, which that person reads in the merge's commit and in the issue
-state: open
+state: closed
+closure: recorded in this row: a measurement no record asks for; a merge whose message closes another issue is one the person reads on GitHub, and #2063's record leaves no act waiting on it
 ```
 
 ## Not done

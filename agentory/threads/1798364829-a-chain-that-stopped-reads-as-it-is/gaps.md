@@ -6,21 +6,24 @@
 unverified: 1
 item: The whole suite at the head that merges, and the files the phase's runs did not take: those that read no path the phase changed. The app layer's file apps/desktop/test/workflow-edit.test.ts failed in the one whole run of that layer and passed alone.
 answerer: the broad run: the orchestrator's run of the Broad gate command
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `f4291065da3e`, passed
 ```
 
 ```aicd
 unverified: 2
 item: The whole suite at the head that merges with phase 2, and the files phase 2's runs did not take: the 96 files of the layer app that read a path it changed, and the screenshot run.
 answerer: the broad run: the orchestrator's run of the Broad gate command
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `f4291065da3e`, passed
 ```
 
 ```aicd
 unverified: 3
 item: The whole suite, the app's typecheck and the documents' check at the head that merges with phase 3, and the files phase 3's runs did not take: those that read a path it changed and stand in no list of trail/phases/phase-3.md, the files of the layer app and the screenshot run among them.
 answerer: the broad run: the orchestrator's run of the Broad gate command
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `f4291065da3e`, passed
 ```
 
 ```aicd

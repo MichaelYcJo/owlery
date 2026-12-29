@@ -6,7 +6,8 @@
 unverified: 1
 item: the whole desktop suite, the repository-wide lint and the typecheck at the head that merges
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `c35f1849a5fa`, passed
 ```
 
 ```aicd
@@ -29,7 +30,8 @@ closure: ran `node scripts/checks-wait.mjs 2131 cb8314f2bccc075dc5a0fd186bdb5e64
 unverified: 4
 item: S12: on this phase's own pull request, which a work item names, reading is skipped, no job asks for a macOS runner and check passes
 answerer: the pull request checks, `.github/workflows/check.yml`
-state: open
+state: closed
+closure: ran `gh pr checks 2138`: `reading`, `unit`, `app` and `slowdowns` were skipped, and `changes` and `check` passed
 ```
 
 ## Not done

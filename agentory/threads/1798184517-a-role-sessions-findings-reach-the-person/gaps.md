@@ -6,7 +6,8 @@
 unverified: 1
 item: the desktop suite whole and the lint of the repository. The files of the layer app ran once at `df559e3c9` and passed, but for 13 a plain run skips; of those, test/role-session-merge.test.ts, test/role-session-run-files.test.ts and test/role-session-settle.test.ts name a source file phases 1 and 4 changed, and each starts a real role session. No file of the layer app ran for phases 5 and 6
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `83a80852c32c`, passed
 ```
 
 ```aicd

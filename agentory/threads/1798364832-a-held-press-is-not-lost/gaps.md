@@ -6,7 +6,8 @@
 unverified: 1
 item: The suite, the repository's lint and the typecheck over the whole change: the files that read it are nearly every built-app file, and the phase ran 45 test files, those its record names
 answerer: the broad run: the orchestrator's broad gate
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `16827fb11ed4`, passed
 ```
 
 ```aicd

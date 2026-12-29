@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite of the desktop app, the repository-wide lint and the typecheck at the work item's head. Each phase ran the typecheck, and a part of the files that read its change: phase 2 ran 88 of the 354 that `apps/desktop/scripts/tests-reading.mjs` prints for it
 answerer: the broad run: every test file of the suite
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `32f1a6cb45d2`, passed
 ```
 
 ## Not done

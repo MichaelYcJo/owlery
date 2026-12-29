@@ -6,42 +6,48 @@
 unverified: 1
 item: the desktop suite whole and the lint of the repository, the files of the layer app among them, which read phase 1's change through the app's bundle
 answerer: the broad run: phase 1 ran the files of the layers logic, process, daemon and pty that `Tests reading paths` prints for it
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `515a943b4fec`, passed
 ```
 
 ```aicd
 unverified: 2
 item: the files of the layer app, which read phase 2's change through the app's bundle and its role-bundle/
 answerer: the broad run: phase 2 ran the files of the layers logic, process, daemon and pty that `Tests reading paths` prints for it
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `515a943b4fec`, passed
 ```
 
 ```aicd
 unverified: 3
 item: the files of the layer app, which read phase 3's change through the app's bundle
 answerer: the broad run: phase 3 ran the files of the layers logic, process, daemon and pty that `Tests reading paths` prints for it
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `515a943b4fec`, passed
 ```
 
 ```aicd
 unverified: 4
 item: the files that read phase 4's change and that its own run did not hold, those of the layer app among them
 answerer: the broad run: phase 4 ran the files it changed and those trail/phases/phase-4.md lists, of the layers logic, process, daemon and pty
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `515a943b4fec`, passed
 ```
 
 ```aicd
 unverified: 5
 item: the files that read the change of the fix pass of round 1 and that its own run did not hold, those of the layer app among them, with the lint of the repository
 answerer: the broad run: the fix pass ran the test files it changed and the daemon's, the chain's and the command's files on the settle, the close of a release and the standing
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `515a943b4fec`, passed
 ```
 
 ```aicd
 unverified: 6
 item: the files that read the change of what closes a phase after the first inspection and that its own run did not hold, those of the layer app among them, with the lint of the repository
 answerer: the broad run: the pass ran the files of the plan's reader, the settle, its removal, its judgment and the daemon's settle of a release
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `515a943b4fec`, passed
 ```
 
 ## Not done

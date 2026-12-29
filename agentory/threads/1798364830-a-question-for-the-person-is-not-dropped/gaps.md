@@ -6,21 +6,24 @@
 unverified: 1
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 1's change
 answerer: the broad run: phase 1 ran the test files its record names
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `20a49f81a013`, passed
 ```
 
 ```aicd
 unverified: 2
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 2's change
 answerer: the broad run: phase 2 ran the test files its record names
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `20a49f81a013`, passed
 ```
 
 ```aicd
 unverified: 3
 item: the desktop suite whole, the lint of the repository and the typecheck over phase 3's change
 answerer: the broad run: phase 3 ran the test files its record names
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `20a49f81a013`, passed
 ```
 
 ```aicd

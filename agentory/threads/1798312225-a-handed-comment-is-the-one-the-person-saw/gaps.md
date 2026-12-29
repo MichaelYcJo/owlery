@@ -6,7 +6,8 @@
 unverified: 1
 item: the suite whole at the work item's head: the files that no run of this phase ran, the repository-wide checks and the typecheck beside them
 answerer: the broad run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `7e179310a1ae`, passed
 ```
 
 ```aicd

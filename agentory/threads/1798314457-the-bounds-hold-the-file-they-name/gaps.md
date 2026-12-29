@@ -6,7 +6,8 @@
 unverified: 1
 item: The full suite, the repository-wide lint and the typecheck over the work item's tree
 answerer: the broad run: the broad gate, after the review rounds
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `c576cc7a09ad`, passed
 ```
 
 ```aicd
