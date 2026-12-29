@@ -17,6 +17,7 @@
 // (`daemon-clients.ts#ClientsSubject.idled`).
 import type { Chain } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
+import type { BranchReading } from "./daemon-work-items";
 import { type WatchedItem, mergeChosen } from "./pull-request-watch";
 import type { HoldEnds } from "./release-hold";
 import type { Wait } from "./stay";
@@ -26,13 +27,16 @@ export function checksRun({ list }: Pick<PullRequest, "list">): boolean {
   return list.some(({ state }) => state === "pending");
 }
 
-/** What a wait is read from of a stored pull request. */
+/** What a wait is read from of a pull request as the lists carry it. */
 type Read = Pick<PullRequest, "list" | "head" | "failure">;
 
-/** What a wait for a merge is read from of a stored pull request beside that. */
-type MergeRead = Read & Pick<PullRequest, "checks"> & Partial<Pick<PullRequest, "base" | "changesHold" | "draft" | "heldForPerson" | "personHold" | "releaseHold">>;
+/** What a wait for a merge is read from of it beside that. */
+type MergeRead = Read & Pick<PullRequest, "checks"> & Partial<Pick<PullRequest, "base" | "changesHold" | "draft" | "heldForPerson" | "marksUnsent" | "personHold" | "releaseHold">>;
 
-/** A work item the watch follows, as a wait is read from it: its repository, the choice of its route, where its chain stands, and its stored pull request. */
+/** What the daemon last read of a work item's branch of what gives Owlery its merge. Each read of the branch that finds something else gives another object. */
+export type BranchFacts = { head: string; inspection: Pick<NonNullable<BranchReading["inspection"]>, "state"> | null; route: Pick<NonNullable<BranchReading["route"]>, "destination"> | null };
+
+/** A work item the watch follows, as a wait is read from it: its repository, the choice of its route, where its chain stands, and its pull request as the lists carry it (`daemon-work-items.ts#WorkItemsSubject.pullRequestShown`), so no wait stands on a hold the lists no longer show, nor beside one they alone show. */
 export interface FollowedItem {
   repository: { id: number };
   item: { id: number; route: WatchedItem["route"]; chain: Pick<Chain, "state"> | null; pullRequest: MergeRead | null };
@@ -55,7 +59,7 @@ export interface MergeJudged {
 /**
  * Whether a read that judged a merge found it on its way without the person:
  * given to Owlery, with no review that requests changes and no hold only a
- * person's act ends. Such a hold with a `personHold` is read from the store
+ * person's act ends. Such a hold with a `personHold` is read from the lists
  * at each ask (`WatchWaits.mergeWait`), and one of a release's close is that
  * close's to end (`HoldEnds`). So it is one without either here, as of what a
  * cut stage left or of a base whose merge into the branch was tried in vain,
@@ -71,17 +75,14 @@ export class WatchWaits {
   // The work items, by their ids, whose last answered read owes one more (`ended`).
   private readonly readOnce = new Set<number>();
 
-  // The work items, by their ids, whose merge the last read that judged it found on its way without the person (`onItsWay`), or whose merge Owlery asked of GitHub with its end unread, and whether a read has left the merge unjudged since.
-  private readonly merges = new Map<number, { unsettled: boolean }>();
-  // The work items, by their ids, whose merge a read of this daemon has judged, whatever it found.
-  private readonly judgedOnce = new Set<number>();
+  // The work items, by their ids, whose merge the last read that judged it found on its way without the person (`onItsWay`), or whose merge Owlery asked of GitHub with its end unread, whether a read has left the merge unjudged since, and what the daemon held of the branch as that last read ended.
+  private readonly merges = new Map<number, { unsettled: boolean; branch: BranchFacts | undefined }>();
 
-  /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store holds them when it is asked, and `holdEnds` who ends the hold of a release on the merges into a base, as GitHub names it, in the repository of that id (`daemon-release-close.ts#ReleaseCloseSubject.holdEnds`). `commitRefused` gives whether git refused a commit that the work item's merge waits for, which the lists show as the person's hold and the store does not hold (`daemon-work-items.ts#WorkItemsSubject.refusedCommitOf`). `givenAt` gives whether the daemon's last reading of the work item's branch was of the head given and found there a routing that gives Owlery the merge and a cleared inspection, and it asks nothing of git. */
+  /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store and the lists hold them when it is asked, and `holdEnds` who ends the hold of a release on the merges into a base, as GitHub names it, in the repository of that id (`daemon-release-close.ts#ReleaseCloseSubject.holdEnds`). `branchOf` gives the daemon's last reading of the work item's branch, or undefined where it holds none, and it asks nothing of git. */
   constructor(
     private readonly followed: () => readonly FollowedItem[],
     private readonly holdEnds: (repositoryId: number, base: string) => HoldEnds,
-    private readonly commitRefused: (workItemId: number) => boolean,
-    private readonly givenAt: (workItemId: number, head: string) => boolean,
+    private readonly branchOf: (workItemId: number) => BranchFacts | undefined,
   ) {}
 
   /** The chain's stage, the press that opens a pull request or the send of marks sent the work item's head to its pull request, which is stored. */
@@ -109,11 +110,12 @@ export class WatchWaits {
     return stood && !checksRun(read) && !this.readOnce.has(workItemId);
   }
 
-  /** A read of the watch that ended so for the work item's merge was stored. One that did not judge the merge, as where GitHub or git did not answer, leaves its wait as the last one that did left it, or, where none has, as the store and the branch give it (`comesUnjudged`). */
+  /** A read of the watch that ended so for the work item's merge was stored. One that did not judge the merge, as where GitHub or git did not answer, leaves its wait as the last one that did left it, or, where none has, as the lists and the branch give it (`comesUnjudged`). */
   judged(workItemId: number, { judged, learnt, read, asked }: MergeJudged): void {
-    if (judged) this.judgedOnce.add(workItemId);
+    const kept = this.merges.get(workItemId);
     if (judged && !onItsWay(learnt, read)) this.merges.delete(workItemId);
-    else if (judged || asked || this.merges.has(workItemId)) this.merges.set(workItemId, { unsettled: !judged });
+    else if (judged || asked) this.merges.set(workItemId, { unsettled: !judged, branch: this.branchOf(workItemId) });
+    else if (kept !== undefined) this.merges.set(workItemId, { ...kept, unsettled: true });
   }
 
   /** Forgets a work item that left the lists, or whose id is given to a new one. */
@@ -121,7 +123,6 @@ export class WatchWaits {
     this.sentUnread.delete(workItemId);
     this.readOnce.delete(workItemId);
     this.merges.delete(workItemId);
-    this.judgedOnce.delete(workItemId);
   }
 
   /** The waits that stand now, each unsettled where its last read was not answered or did not judge it, or where it stands for a read that is owed. */
@@ -137,26 +138,33 @@ export class WatchWaits {
   }
 
   /**
-   * Whether a merge no read of this daemon has judged is on its way without
-   * the person, as on a Mac with no network since the daemon started: by the
-   * daemon's own reading of the branch at the head the store holds
-   * (`givenAt`), and by the holds stored with the pull request, or that it is
-   * a draft, which a daemon can store with no read that came to judge it. A
-   * check GitHub did not list at the read before is stored as the person's
-   * hold, which nothing in the store tells apart, so it keeps no daemon here.
+   * Whether a merge that no read of this daemon found on its way is so by
+   * what the daemon holds, as on a Mac with no network since the daemon
+   * started, or where the person ended the hold the last read found while
+   * GitHub does not answer: the branch, at the head the store holds or past
+   * it by marks Owlery has still to push (`PullRequest.marksUnsent`), gives
+   * Owlery the merge with a cleared inspection, and the lists show no hold of
+   * the person's and no draft, which a daemon can store with no read that
+   * came to judge it. A read that judged the merge and found it not on its
+   * way leaves the hold in the store, or the branch does not give the merge.
+   * A check GitHub did not list at the read of an earlier daemon is stored as
+   * the person's hold, which nothing in the store tells apart, so it keeps no
+   * daemon here.
    */
-  private comesUnjudged(workItemId: number, pullRequest: MergeRead): boolean {
-    return !this.judgedOnce.has(workItemId) && pullRequest.draft !== true && onItsWay({ given: true }, pullRequest) && this.givenAt(workItemId, pullRequest.head);
+  private comesUnjudged(branch: BranchFacts | undefined, pullRequest: MergeRead): boolean {
+    if (branch?.inspection?.state !== "cleared" || branch.route?.destination !== "merge") return false;
+    return (branch.head === pullRequest.head || pullRequest.marksUnsent === true) && pullRequest.draft !== true && onItsWay({ given: true }, pullRequest);
   }
 
   /**
    * The wait for a work item's merge that comes without the person: one the
-   * reads found on its way (`judged`), or one no read has judged that is by
-   * what the daemon holds (`comesUnjudged`), and which nothing the lists show now
+   * reads found on its way (`judged`), but where the branch was read since
+   * and no longer gives Owlery the merge or a cleared inspection, as once a
+   * decision they reversed is committed, or one that is on its way by what
+   * the daemon holds (`comesUnjudged`); and which nothing the lists show now
    * leaves to them, neither their choice of the route, a chain that is
    * stopped or parked, a check that failed, a hold that waits for them
-   * (`personHold`), a commit it waits for that git refused
-   * (`commitRefused`), nor a release whose close does not go on
+   * (`personHold`), nor a release whose close does not go on
    * (`release-hold.ts#HoldEnds`). The hold `unread` says only that the reads
    * have failed for an hour, so it leaves the wait to the stay's limit. Where
    * a release held the merge at the last read and none holds it now, the next
@@ -165,14 +173,15 @@ export class WatchWaits {
   private mergeWait({ repository, item }: FollowedItem): Wait[] {
     const { pullRequest } = item;
     if (pullRequest === null || !mergeChosen(item)) return [];
-    const merge = this.merges.get(item.id) ?? (this.comesUnjudged(item.id, pullRequest) ? { unsettled: true } : undefined);
-    if (merge === undefined) return [];
+    const [kept, branch] = [this.merges.get(item.id), this.branchOf(item.id)];
+    // A reading git failed holds no inspection and no route, and says nothing against the merge.
+    const lapsed = branch !== undefined && branch !== kept?.branch && ((branch.inspection !== null && branch.inspection.state !== "cleared") || (branch.route !== null && branch.route.destination !== "merge"));
+    if (kept === undefined ? !this.comesUnjudged(branch, pullRequest) : lapsed) return [];
     if (item.chain?.state === "stopped" || item.chain?.state === "parked" || pullRequest.checks === "failed") return [];
     if (pullRequest.personHold !== undefined && pullRequest.personHold !== "unread") return [];
-    if (this.commitRefused(item.id)) return [];
     const ends = pullRequest.base === undefined ? "none" : this.holdEnds(repository.id, pullRequest.base);
     if (ends === "stops") return [];
-    const unsettled = merge.unsettled || pullRequest.failure !== null || (ends === "none" && pullRequest.releaseHold !== undefined);
+    const unsettled = kept?.unsettled !== false || pullRequest.failure !== null || (ends === "none" && pullRequest.releaseHold !== undefined);
     return [{ is: "merge", workItemId: item.id, ...(unsettled ? { unsettled } : {}) }];
   }
 }
