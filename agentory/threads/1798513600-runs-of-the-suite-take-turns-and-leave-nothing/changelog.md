@@ -1,11 +1,11 @@
-# Changelog: runs of the desktop suite take turns, and a run that a signal ended ends what it left
+# Changelog: runs of the desktop suite take turns, a run that a signal ended ends what it left, and agents are told not to load the machine
 
-This changes how the desktop app's suite starts and ends on a machine that several runs share. It is a change for those who work on this repository, and the app that ships is the same.
+Most of this changes how the desktop app's suite starts and ends on a machine that several runs share, for those who work on this repository. What ships in the app is one rule for Owlery's roles, under issue #620 below.
 
 Issue #2105: a run that found the machine taken tried again each time the turn freed, and whichever run tried first went. A run of one file could be passed without end: on 2026-12-27 one waited over 40 minutes and never started, while runs that came after it ran.
 
 - **The runs that wait for the machine start in the order they began to wait**, whatever each of them asks.
-- **A run that ends or is killed while it waits holds nobody up**, and leaves nothing to remove. One that is suspended while it stands in the line is passed within 15 seconds, and has its place again once it goes on.
+- **A run that ends or is killed while it waits holds nobody up**, and leaves nothing a person has to remove. One that is suspended while it stands in the line is passed within 15 seconds, and has its place again once it goes on.
 - **A run that waits says how many runs stand before it**, and which run holds what it waits for.
 
 Issue #2170: one run that was suspended, as by Ctrl-Z, sent the runs that waited off without their slots, although other runs would soon have let enough go. In a probe on 2026-12-29 a suspended run of one file let two whole gates run beside each other.
@@ -21,13 +21,20 @@ Issue #2109: a run that a signal ended left the program that ran its case, that 
 - **Where a process does not end in that time, or the processes cannot be read, the run says so in one line** that names its folder, and frees its slots.
 - **What a run left whose launcher was killed, as with `SIGKILL`, is ended by the next run that asks for slots**, before that run's own vitest starts and within the same 10 seconds. It names the killed run's folder in one line. A run that works, waits or is suspended goes on.
 
+Issue #620: nothing told an agent not to load the machine on purpose. On 2026-12-01 an agent started 80 processes that only burn CPU, to see what fails under load, while seven other agents ran suites. The runs of other work failed or slowed.
+
+- **Owlery's roles are told to start nothing to load the machine**, in every repository. A role that has to learn whether something fails under load slows the one program it tests, or runs it as it is and records the load the machine already had. What neither shows, it names in its answer.
+- **The rules for this repository's suite say the same**, with the command that slows one run.
+
 What to know:
 
 - A small run no longer slips past a large one that has waited longer, also where it would fit in the slots left over. On a machine that is nearly full it can wait for much of a whole run.
-- A branch has this once it holds the change. Until it merges the base, its runs can still pass the ones that wait, start without their slots at the first suspended run they meet, and leave what a killed run left.
+- A branch has this once it holds the change. Until it merges the base, its runs can still pass the ones that wait, start without their slots at the first suspended run they meet, and leave what an ended or a killed run left.
 - A run that waits finds that a holder is suspended about 20 seconds after the stop at most. Where it starts without its slots then, it runs beside whatever holds them, so the machine can carry more than its count until it ends. A run that measures asks every slot, so it starts so beside any suspended run that holds one.
 - A run that still works, but gives no answer within 10 seconds, or within 2 seconds of a run's first question, counts as suspended until it answers.
 - The order stands on the machine's clock. Where the clock is set back while two runs wait, by more than the time between their arrivals, the later one can start first.
 - What a killed launcher left goes on until that next run, beside free slots. To look into it, do so before another run of the suite starts on the machine.
 - A command of your own that names the folder of a run that a signal ended, such as a `tail` of a file in it, ends with the run. One that names a killed run's folder goes on while the shell or program that started it runs.
+- A program that nothing ties to its run's folder goes on after either end. So does what a killed run left once that run's folder is gone.
 - A run inside a role session's sandbox cannot read the machine's processes. A signal there still leaves what the run started, and a run there ends nothing of a killed one. It says so each time.
+- The rule on load is a text that agents read. Nothing refuses a command that loads the machine all the same, and a Claude Code session in a pane, which starts the roles and is none itself, meets it only in this repository's documents.

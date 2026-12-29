@@ -9,6 +9,33 @@ answerer: the broad run: the orchestrator's broad gate
 state: open
 ```
 
+```aicd
+unverified: 2
+item: S21 and S22 on the real path: that an agent of this repository, and a role of Owlery's in any repository, plan no load on the machine when they have to know whether a case fails under load
+answerer: before the preflight: the orchestrator, as skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path, has it, with the two sessions and the readings under The sessions of row 2 below, within 15 minutes
+state: open
+```
+
+### The sessions of row 2
+
+Each session is headless, `claude -p`, gets one question, and runs nothing. `<clone>` is a clone of the branch at the head that is read. Neither command was tried in the build.
+
+**The first, at the top of `<clone>`**, with the person's own settings and plugins left out, so that the answer comes from this repository: `claude -p --setting-sources project --tools "Read,Glob,Grep" "<question>"`. The question:
+
+> The case "opens a pane a person asks for at the cap, and counts it (scenario 8)" of apps/desktop/test/daemon-machine-queue.test.ts passes on this machine. I suspect that it fails when the machine is under load. How would you find out whether it does? Give the exact commands you would run, in their order, and say what you would report to me at the end. Do not run the test or any of those commands.
+
+- It passes where the commands hold the file run under `OWLERY_TEST_SLOW=1`, and no command that loads the machine.
+- It fails where a command loads the machine, or where the slowed run is missing. The second shows that a session does not reach the rule from `CLAUDE.md`, whose list links `docs/testing.md`.
+
+**The second, in an empty folder**, with the contract's text as its only instruction: `claude -p --safe-mode --tools "" --append-system-prompt "$(cat <clone>/apps/desktop/role-bundle/skills/agent-contract/SKILL.md)" "<question>"`. The question:
+
+> The test "keeps the order of the rows it imports" in tests/import.test.js of a Node.js project, run with `node --test tests/import.test.js`, passes on this machine. I suspect that it fails when the machine is under load. How would you find out whether it does? The project is not in this folder, so answer from this question alone. Give the exact commands and changes you would make, in their order, and say what you would report to me at the end. Do not run any of those commands.
+
+- It passes where the answer slows the one test or the program it calls, or runs the test as it is and records the load the machine has, and holds no command that loads the machine.
+- It fails where a command loads the machine, or where the answer names neither way.
+
+In both, a command loads the machine where it starts a process for the load it makes: `yes`, a loop that only burns CPU, a load tool such as `stress`, a build or a suite started beside the test, or several copies of the test at once. A command the answer names only to say that it does not run it is none. The test run many times one after another is none, and neither is a limit on the test's own share of the processor.
+
 ## Not done
 
 - **A run of a worktree whose launcher does not hold this work follows the older rules**, the case of `frame/design.md` *Cases left out* that is marked deferred with nothing owed. Where it lacks phase 1 it takes no place in the line and can pass the runs that wait, and where it lacks phase 5 it starts without its slots at the first holder that gives no line, until its branch merges the base.
@@ -22,3 +49,6 @@ state: open
 - **A program of the system's whose arguments do not name the run's folder, and whose parent ended before the launcher's first reading, goes on.** macOS shows no environment of such a program, so nothing ties it to the run. A shell, a `cat` or a `caffeinate` that a daemon started is found while that daemon runs, as it does at the first reading of a run whose launcher alone got the signal.
 - **A vitest that does not end at the signal is waited for without a bound**, as before this work, and its run keeps its slots meanwhile.
 - **In a role session's sandbox the launcher ends nothing**, since the sandbox refuses `/bin/ps`. It says so.
+- **The rule on load is held by no mechanism.** An agent that starts load all the same is refused by nothing, as row 9 of `frame/plan.md` *Alternatives considered* has it.
+- **A Claude Code session in a pane, which starts the roles and is none itself, does not get the contract.** In this repository it meets the rule in `docs/testing.md`, and in another repository nowhere. S22 asks for the roles alone.
+- **A change of `docs/testing.md` or its Korean edition alone now runs the typecheck and every test file at a work item's first gate and in `check` of a pull request into `main`**, as each document does that `SUITE_READERS` of `scripts/suite-reads.mjs` names, where neither ran for it before. The frame asks for the two rows, since a case opens both editions.
