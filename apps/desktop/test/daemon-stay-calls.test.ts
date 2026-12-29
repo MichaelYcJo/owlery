@@ -18,7 +18,7 @@ import type { Wait } from "../src/daemon/stay";
 import { NO_WRITING, OPEN_ISSUE, PULL_REQUEST_URL } from "./chain-run";
 import { write } from "./chain-work-item";
 import { issueText } from "./daemon-archive-cases";
-import { client, daemon } from "./daemon-run";
+import { daemon } from "./daemon-run";
 import { viewWith } from "./open-pull-request-world";
 import { commitRoot, routing } from "./pr-check-cases";
 import { CLOSING, NOW, OWLERY, settling } from "./release-settle-world";
