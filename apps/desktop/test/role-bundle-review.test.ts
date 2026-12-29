@@ -402,6 +402,42 @@ describe("the role bundle", () => {
     expect(document).toContain(`at the step of \`agents/inspector.md\` *Order of work* that opens ${CHANGE_STEP_LEAD}`);
   });
 
+  it("keeps this machine's paths out of the records of the two roles that quote a command as typed, the crafter and the framer, each told what to write in their place (round 1 of #1469, finding 3)", () => {
+    for (const [role, where] of [["crafter", "a record or a commit message, or into the part of your answer that Owlery writes into a record"], ["framer", "a file of the frame"]] as const) {
+      const text = read(`agents/${role}.md`);
+      const never = text.slice(text.indexOf("\n## Never\n"), text.indexOf("\n## Rules\n")).replace(/\s+/gu, " ");
+      expect(never, role).toContain(`- Write a path of this machine into ${where}: no home directory, no worktree's path and no scratch folder's.`);
+      expect(never, role).toContain("A command quoted as typed and a search written down are no exception. Write a path inside the worktree from the repository's top, the worktree itself as `<worktree>`, your scratch folder as `<scratch>`, and the home directory in any other path as `~`.");
+    }
+  });
+
+  it("has the party that builds open that document before it writes or changes such a case, in a phase, in a fix pass and in the pass on a conflicted merge of the base, write each missing wait before the commit, and state what each act and read waits for where a round reads it as a claim against the case (S9 and S10 of #1469)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const file = "skills/code-review/when-a-case-acts.md";
+    const document = flat(file);
+    // S9: the document's opening, and each text that sends the builder to it.
+    expect(document).toContain("The party that builds, in a phase, in a fix pass, in a pass on line comments or on a failed check, or in the pass on a merge of the base that stopped in conflict, opens it before it writes or changes such a case, as `skills/implement/SKILL.md` *2. Implement test-first, and let each rule name its test* states.");
+    expect(document).toContain("For the party that builds, the reading is no finding: it writes the wait into the case before the commit that holds the case.");
+    const crafter = flat("agents/crafter.md");
+    const step = crafter.slice(crafter.indexOf(" 5. Open `skills/verify/SKILL.md`"), crafter.indexOf(" 6. Commit, then break each unit"));
+    expect(step).toContain(`Before you write or change a case that drives a window or a process it does not own, open \`${file}\`, write into the case each wait it finds missing before you commit the case, and state what the case waits for as that file's *The statement of a case* gives.`);
+    expect(flat("skills/implement/SKILL.md")).toContain(`Before the party that builds writes or changes such a case, it opens \`${file}\`,`);
+    expect(crafter.slice(crafter.indexOf("**A merge the daemon hands you is resolved"), crafter.indexOf("**A test the sandbox refuses"))).toContain(`Where that case drives a window or a process it does not own, open \`${file}\` before you write it, and write its statement as a comment above the case, as that file's *The statement of a case* gives.`);
+    const pass = flat("skills/implement/fix-pass.md");
+    expect(pass.slice(pass.indexOf("## A fix covers the class, not the coordinate"), pass.indexOf("## A finding whose unit recurs"))).toContain(`Before the fix pass writes or changes a case that drives a window or a process it does not own, it opens \`${file}\`, in the repair of a \`withheld\` verdict too. It writes the wait into the case where an act or a read has none, and states what each waits for where that file's *The statement of a case* puts it.`);
+    // S10: the form, its two homes and its readers.
+    expect(read(file)).toContain("\n## The statement of a case\n");
+    expect(read(file)).toContain('\n```\n- `<path of the test file>` "<the opening words of the case\'s title>": <the act or read> stands on <the state>, shown reached by <the wait>\n```\n');
+    for (const said of [
+      "The item names each act and each read that stands on a state the other program reaches in its own time, parted by `;`.",
+      "A build writes the items in its phase record, under `## What this phase found`. A fix pass writes them, on the one line that an `answer:` is, in the close block of the finding whose fix changed the case,",
+      "The pass on a merge of the base writes no file of the work item's directory, so it writes each item as a comment above its case.",
+      "The proofer reaches its own reading of the case before it opens the statement, and then holds each item against the case at the target.",
+    ])
+      expect(document, said).toContain(said);
+    for (const home of ["skills/implement/SKILL.md", "templates/records/sdd-phase.md"]) expect(flat(home), home).toMatch(/the statement of each case that drives a window or a process it does not own, (?:in the form|as) `skills\/code-review\/when-a-case-acts\.md` \*The statement of a case\* gives/u);
+  });
+
   it("says in the definition and the form that a merge of the base whose resolution git made owes no new run and leaves an inspection standing, unless it brings the name of a check to a branch that changes a workflow or an action, and that a merge a person resolved or one whose resolution cannot be read owes it (S7 of #700's third work item)", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     const form = read("docs/forms/the-inspection.md").replace(/\s+/gu, " ");
@@ -542,7 +578,7 @@ describe("the role bundle", () => {
     const proofer = flat("agents/proofer.md");
     for (const item of [
       "- `routing.md`;",
-      "- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data & interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`, the rows of *Alternatives considered* that fix a decision or leave a choice to the build, *Phases*, *Overlap with the release* and *Operational impact*;",
+      "- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data & interfaces*, `## Rule changes`, `## Statements of a rewritten fact`, each row read at the target as stage 2 of `skills/code-review/SKILL.md` *Two stages, in order* states, and `## Removes`, and of `frame/plan.md`, the rows of *Alternatives considered* that fix a decision or leave a choice to the build, *Phases*, *Overlap with the release* and *Operational impact*;",
       "- of `frame/design.md` and `frame/plan.md`, in any section, a sentence that says what the work does or concludes;",
       "- the rows of `frame/questions.md`;",
       "- a keep file of the frame;",
@@ -600,12 +636,12 @@ describe("the role bundle", () => {
       expect(crafter, said).toContain(said);
   });
 
-  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to the read of the sentences it adds about the code alone; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
+  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to the read of the sentences it adds about the code, with the last phase's search for each fact the work changed; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     for (const [file, said] of [
-      // H6 of #1179: the rule binds a fix pass. A phase reads the sentences it adds about the code (#1786), and leaves the rest of its range to the round.
-      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range beyond the sentences the rule *Before a build or a pass hands back, each sentence it adds about the code is read against the code* names: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
+      // H6 of #1179: the rule binds a fix pass. A phase reads the sentences it adds about the code (#1786), its last one searches for each fact the work changed (#1469), and leaves the rest of its range to the round.
+      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range beyond the sentences the rule *Before a build or a pass hands back, each sentence it adds about the code is read against the code* names, and in the plan's last phase the search the rule *The last phase searches the tree for each fact the work changed* asks for: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
       ["agents/crafter.md", "At a build and in a fix pass, fix every statement HEAD contradicts that your work or this read shows you in a file your *Job* lets you write."],
       ["agents/crafter.md", "in a fix pass the account the rule *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for,"],
       // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).
@@ -675,7 +711,7 @@ describe("the role bundle", () => {
     for (const said of [
       "A round reaches its view of the code before it reads the framer's account of it, as `skills/core/SKILL.md` *Each agent judges its own target, independently of the others* asks. So it reads the work item's records after the issue and the code, `routing.md` excepted.",
       "1. **The change against the issue and the code.** The round reads the issue, from `issue.md` of the work item's directory, then the diff and the code the diff calls. Where the directory holds no `issue.md`, the first question below is a row of `## Not judged`, and no frame sentence stands in for the issue's ask. It answers what a person gets after the merge:",
-      "- whether the change does what the issue asks;",
+      "- whether the change does what the issue asks, in each case its words cover, as *A case is out only by the issue's words or the person's answer* below states;",
       "- whether what worked before still works, and where the change is a refactor, whether the behaviour is unchanged;",
       "- whether the tests protect the change, each seam the diff touches held by a case, as *Probes and regression tests* states.",
       "Stage 1 also holds what does not come from the frame: the `docs/` policies, the comparison axes, behaviour nobody asked for, and the defects the plan did not foresee,",

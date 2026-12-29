@@ -131,16 +131,30 @@ passing, and the defect shows later, when a reader acts on the document.
 
 #### A unit: a break by hand
 
-A party proves condition 2 of one unit by breaking it by hand, one break at
-a time, since the bundle ships no command that breaks one. Commit first.
-Run the cases that cover the unit on the committed file, and go on only
-where they pass: a case that already fails would read as a case that
-noticed the break. Break the unit with one `Edit`, in whatever way makes it
-wrong: a constant, a flipped comparison or a sentence a case pins. Run the
-same cases and see one fail on the break. Undo the break with one `Edit`,
-and run `git -C "<worktree>" diff --quiet -- "<file>"`, which exits 0 once the
-file is the committed one again. A unit that stays green while broken has
-nothing behind it.
+A party proves condition 2 of one unit by breaking it by hand, since the
+bundle ships no command that breaks one. Commit first. Run the cases that
+cover the unit on the committed file, and go on only where they pass: a case
+that already fails would read as a case that noticed the break. Break the
+unit with one `Edit`, in whatever way makes it wrong: a constant, a flipped
+comparison or a sentence a case pins. Run the same cases and see one fail on
+the break. Undo the break with one `Edit`, and run `git -C "<worktree>" diff
+--quiet -- "<file>"`, which exits 0 once the file is the committed one
+again. A unit that stays green while broken has nothing behind it.
+
+**A run of one break stops at its first failing case.** One red case answers
+the break, and each case after it costs time and shows nothing more. So the
+command of that run carries the runner's option that stops at the first
+failure, such as `--bail 1` under Vitest or `-x` under pytest, where the
+runner has one. The run on the committed file carries none. A run that has
+to show one named case failing selects that case alone.
+
+**Several breaks may share one run where each has a case of its own.** Name
+beforehand the one case that has to fail for each break, and share the run
+only where none of those cases runs the code of another break. The shared
+run carries no option that stops it, and goes on to its end. Each break
+counts only where its own case failed. A break whose case did not fail, and
+one whose case cannot be told apart from another's, is run alone. Undo every
+break before the next run, and check each file as above.
 
 ### 3. Bound to the tree
 

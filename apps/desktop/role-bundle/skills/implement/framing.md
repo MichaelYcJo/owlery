@@ -113,7 +113,8 @@ framer as you.
    - The phases, one line each.
    - What the frame says the work removes: the `## Removes` rows, or its
      no-change block.
-   - What you put out of scope, and why, one line each.
+   - What you put out of scope, and why, one line each, the rows of
+     `### Cases left out` among them.
    - The rows of `frame/plan.md` *Overlap with the release* and the merge
      order they state, or its one sentence where none meets, and the
      issues its `build-after:` block names, or that it names none.
@@ -133,10 +134,12 @@ to print nothing, or only lines the design keeps. Before you write the
 cell, you run the search from the repository's top level at the commit
 `## Grounding` names, excluding the work item's directory, and you account
 for each line it prints: a line the build removes, or changes so that the
-search no longer matches it, is named by a *Scope* item or a `## Removes`
-row, and a line the design keeps is a line of the phase's keep file. No
-file name, no other pathspec and no narrowing of the pattern accounts for a
-line. The search's form, what a keep file holds and whether the search can
+search no longer matches it, is a row of `## Statements of a rewritten
+fact`, as the item **Another place that states, cites or reads what the
+work changes.** below gives it, or a `## Removes` row where it is the thing
+the work takes out, and a line the design keeps is a line of the phase's
+keep file. No file name, no other pathspec and no narrowing of the pattern
+accounts for a line. The search's form, what a keep file holds and whether the search can
 fail are stated in `skills/verify/SKILL.md` *An absence claim is only as
 good as the search behind it*. The run goes into `## Grounding`, labelled
 `executed`, with its command and commit.
@@ -217,8 +220,8 @@ in the verdict's opening that the template gives, on the first ground of
 the guide of `agents/framer.md` *A frame states the plan and leaves the
 code to the build*, or on its second for a fact that a later phase, the
 proofer or the inspector stands on and that the frame cannot state before
-the build. A frame writes nothing for a fact the work does not meet, so a
-reader finds no row to mistake for a forgotten one. A row that names a
+the build. A frame writes nothing for a fact the work does not meet, but
+for the no-change block an item below asks for, so a reader finds no row to mistake for a forgotten one. A row that names a
 reader also names the record that reader reads, the one the guide gives. A
 gap of a kind not listed here is still filled by the builder, and reaches
 you through a round's finding of the kind `frame gap` and a reframe.
@@ -240,10 +243,15 @@ you through a round's finding of the kind `frame gap` and a reframe.
   path, or a unit that another file imports or cites. Search the tree for
   the fact's words at the commit `## Grounding` names, and name each place
   the search prints, a document, a docstring, a comment, a message, a test
-  or an import among them, in a *Scope* item, a `## Removes` row or a
-  `## Rule changes` operation, or say in `## Grounding` why the place holds
-  as it stands. The search is a sample, so the frame cannot name each
-  further place before the build, and one `left to the build` row that
+  or an import among them, as a row of `## Statements of a rewritten fact`
+  of `frame/design.md`, under the fact it states, in the form
+  `templates/records/sdd-design.md` gives. The search stands there, and
+  `## Grounding` holds no copy of it. A place in the policy root that the
+  work changes also has its operation in `## Rule changes`, and a thing the
+  build takes out also has its `## Removes` row, since the settle and the
+  inspector read those. Where the work rewrites no fact, the section holds
+  the no-change block. The search is a sample, so the frame cannot name
+  each further place before the build, and one `left to the build` row that
   names a reader leaves each further place outside the policy root. A
   further place in a document of the policy root is not left, because only
   an operation of `## Rule changes` changes it, and it reaches you as a
@@ -298,6 +306,29 @@ you through a round's finding of the kind `frame gap` and a reframe.
   behaviour after the change. A case that holds a function the work
   extracts does not hold the call that wires it in. Where no case would
   hold the behaviour, the frame keeps the test and writes no row for it.
+
+**The cases the issue's words cover are read from the code.** Take each
+*Done when* item, each decision of the issue and the harm it describes, and
+list the cases they cover from what the work changes, such as the values a
+state takes, the events that can cross and the members of a list, and not
+from the issue's examples. Then look for each case in the *Given* of an
+acceptance row, read against the issue's words: where the issue says "after
+the step" and the *Given* says "an open release", a release that is closed
+is a case no row holds. A case that a probe of yours showed is on the list
+whatever you conclude of it. What the frame does with each is
+`agents/framer.md` *A case the issue's words cover is handled, or listed as
+left out*'s.
+
+**A result said to stay "as today" is shown at the base.** Where a row says,
+in these or other words, that a failure, an interruption or a race ends as it
+did before the work, its *Verifiable how* cell holds `at the base:`, then the
+events in their order, then what they gave at the commit `## Grounding`
+names, with the command that ran them there or the file and the line quoted
+from it. Then ask what the work gives after the same events. Where it ends
+otherwise, the row states that result and no "as today". Where a result waits
+for a later act to put it right, such as a retry, a later read or the next
+start, read in the code when that act does not come, and state in the same
+row what stands then.
 
 **Bound each call, not the reading.** The files your prompt names go out in
 one call whatever their number, as rule 10 says. Each call of the reading
