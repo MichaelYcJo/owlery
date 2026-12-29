@@ -88,7 +88,7 @@ describe("the decisions made without asking", () => {
     // The step beside a returned decision keeps a directory too, and its words name a pass that comes no more (#2048 S10).
     const returned = [step(1, { grounds: returnedGrounds(4, "No key of yours stands here.") })];
     expect(takenAfterMergeSays({ ...LOGIN, steps: returned, pullRequest: { state: "merged" } as WorkItem["pullRequest"] }, 1, true)).toBe(RETURNED_AFTER_MERGE_SAYS);
-    expect(RETURNED_AFTER_MERGE_SAYS).toBe(`${TAKEN_AFTER_MERGE_SAYS} No fix pass gets a reversal said again after the merge: the decision's row then offers to carry it to an issue.`);
+    expect(RETURNED_AFTER_MERGE_SAYS).toBe(`${TAKEN_AFTER_MERGE_SAYS} No fix pass gets a reversal said again after the merge. Where you say it in other words, the decision's row then offers to carry it to an issue.`);
   });
 
   it("says of the step over a question nothing ruled on, once the work item merged and while the step is left, where that question is answered for a settle and what an answer there does here, and counts the step on the line (#2013, S17)", () => {

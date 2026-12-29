@@ -107,7 +107,7 @@ export function stepLine({ id, does, how, grounds, state }: LeftStep): StepLine 
 export const TAKEN_AFTER_MERGE_SAYS = "The work item has merged, and no settle reads a mark made here. A step that still keeps a directory is marked taken in \"Settle the records…\" of the repository's menu, which reads the commit the main checkout stands at.";
 
 /** What it says under the step beside a returned decision (issue #2048), whose own words name the next fix pass, and none comes after the merge. */
-export const RETURNED_AFTER_MERGE_SAYS = `${TAKEN_AFTER_MERGE_SAYS} No fix pass gets a reversal said again after the merge: the decision's row then offers to carry it to an issue.`;
+export const RETURNED_AFTER_MERGE_SAYS = `${TAKEN_AFTER_MERGE_SAYS} No fix pass gets a reversal said again after the merge. Where you say it in other words, the decision's row then offers to carry it to an issue.`;
 
 /** What a view says by the press of the step Owlery leaves over a stage's question nothing ruled on (issue #2013): a settle asks the same question from the main checkout's record, and its answer is written here too, where a mark made here is not read there. The step over an inspector's question has no such sentence, since no settle asks it. */
 export const UNRULED_AFTER_MERGE_SAYS = "No settle reads a mark made here. Where the question still keeps a directory, answer it in \"Settle the records…\" of the repository's menu: an answer there marks this step taken too, where the worktree still stands on its branch with no merge or rebase under way.";
