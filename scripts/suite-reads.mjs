@@ -33,6 +33,9 @@ export const SUITE_READERS = {
   // The method's definition, in both editions, whose sentence of the line Owlery writes a case holds, and whose rule of the check a repository names another.
   "docs/aicd.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
   "docs/aicd.ko.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
+  // The rules of the suite's runs, in both editions, whose rule on load a case holds.
+  "docs/testing.md": ["apps/desktop/test/load-rule.test.ts"],
+  "docs/testing.ko.md": ["apps/desktop/test/load-rule.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs, the listing the daemon reads and the check that runs the suite, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/test-runner.test.ts", "apps/desktop/test/version-files.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
@@ -74,7 +77,7 @@ export const PATH_READERS = {
   "apps/desktop/test/cut-runner.ts": ["apps/desktop/test/heavy-run-killed.test.ts"],
   "apps/desktop/test/full-process.ts": ["apps/desktop/test/bounded-git.test.ts"],
   "apps/desktop/test/hanging-read-process.ts": ["apps/desktop/test/stop-reads.test.ts"],
-  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/suite-ended-runs.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/installed-electron.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   // A case copies the launcher with the modules it imports, and another writes the reporter's path into the configuration of a run it starts.
   "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
@@ -83,6 +86,7 @@ export const PATH_READERS = {
   "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/launcher-words.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/kept-failures.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/suite-ends.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/suite-folder.mjs": ["apps/desktop/test/suite-folders-left.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/suite-folders-left.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/test-failures.test.ts", "apps/desktop/test/test-failures-record.test.ts"],

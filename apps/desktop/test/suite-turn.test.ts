@@ -10,7 +10,8 @@
 // a turn's port of the case's own, before the slots and the places of the
 // line (`suite-ports.ts#freePorts`), an environment that holds no variable of
 // Owlery's but the ones the case names, and a stand-in for Electron in place
-// of vitest, which marks its start and waits for the case.
+// of vitest, which marks its start and waits for the case. Its readings of the
+// machine show the case's own processes alone (`left-programs.ts#READS_OWN`).
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
@@ -19,8 +20,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { appFilesAtOnce, atOnceProblem, filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
 import { takeSlots } from "../scripts/suite-turn.mjs";
-import { electronAt } from "./electron-stand-in";
+import { electronAt, NAMES_ITS_RUN } from "./electron-stand-in";
 import { copyLauncher } from "./launcher-tree";
+import { READS_OWN, stillRuns } from "./left-programs";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 import { APP_DIR, CORES, cleanups, free, freePorts, lineOn, occupy, starts, until, waits, waitsForNext, waitsForSlots } from "./suite-ports";
@@ -64,6 +66,7 @@ function electronStandIn(): string {
   return electronAt(
     folder(),
     [
+      NAMES_ITS_RUN,
       'mark="$OUT/$MARK"',
       'echo $$ > "$mark.pid"',
       `printf '%s' "\${OWLERY_TEST_TURN-}" > "$mark.turn"`,
@@ -87,7 +90,9 @@ type Launched = { child: ChildProcess; said: () => string[]; exit: Promise<{ cod
 
 /** Starts the launcher `launcher` with `words` in `cwd`, on the turn's port `port`, with the stand-in of `dist` as Electron, `$OUT` and `$MARK`, and the variables of `env`. A launcher still running at the case's end is killed. */
 function launch(words: string[], { port, dist, out, mark, env = {}, launcher = LAUNCHER, cwd = APP_DIR }: { port: number | string; dist: string; out: string; mark: string; env?: NodeJS.ProcessEnv; launcher?: string; cwd?: string }): Launched {
-  const child = spawn(process.execPath, [launcher, ...words], {
+  const hook = join(folder(), "reads-own.cjs");
+  writeFileSync(hook, READS_OWN);
+  const child = spawn(process.execPath, ["--require", hook, launcher, ...words], {
     cwd,
     env: { ...plainEnvironment(), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN_PORT: String(port), OUT: out, MARK: mark, ...env },
     stdio: ["ignore", "ignore", "pipe"],
@@ -402,7 +407,7 @@ describe("the launcher's slots", () => {
     expect(first.said()).toEqual([]);
   });
 
-  it.skipIf(!ROOM)("starts when the holder is killed, whatever the holder left running", async () => {
+  it.skipIf(!ROOM)("starts when the holder is killed, once the vitest the holder left running has ended (S23 of #2109)", async () => {
     const { out, dist, port, marked } = await runs();
     const first = launch(UNIT, { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
@@ -411,13 +416,10 @@ describe("the launcher's slots", () => {
     first.child.kill("SIGKILL");
     expect(await first.exit).toEqual({ code: null, signal: "SIGKILL" });
     await until(() => (marked("b.started") ? true : undefined));
-    // The first run's vitest still runs.
-    const firstVitest = Number(readFileSync(join(out, "a.pid"), "utf8"));
-    expect([marked("a.ended"), process.kill(firstVitest, 0)]).toEqual([false, true]);
-    expect(second.said()).toEqual([expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE)), expect.stringMatching(starts("--project pty"))]);
-    writeFileSync(join(out, "a.go"), "");
+    // The second launcher ended it, and so it did not end by itself.
+    expect([marked("a.ended"), stillRuns(Number(readFileSync(join(out, "a.pid"), "utf8")))]).toEqual([false, false]);
+    expect(second.said().filter((line) => !line.includes("whose launcher was killed"))).toEqual([expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE)), expect.stringMatching(starts("--project pty"))]);
     writeFileSync(join(out, "b.go"), "");
-    await until(() => (marked("a.ended") ? true : undefined));
     expect(await second.exit).toEqual({ code: 0, signal: null });
   });
 
