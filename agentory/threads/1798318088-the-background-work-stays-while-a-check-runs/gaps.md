@@ -63,6 +63,8 @@ A release whose close has not begun, and that waits for a pull request into its 
 
 A daemon whose reads GitHub has not answered since its start stays for a merge by what the store and its own reading of the branch hold. The store does not tell a check that GitHub did not list yet from a hold only the person ends. So where the last read before that daemon's start left the merge at such a check, the daemon ends as with nothing to wait for, tells nothing, and the merge waits until Owlery is opened. The same comes where the branch's head is past the one the store holds of the pull request by more than marks Owlery has still to push. A hold of the person's that the store holds with no name gives way there, once the reads have failed for an hour, to the one that says so, in the lists too, and such a merge then keeps the daemon to the six hours.
 
+A commit made with git outside Owlery once no client is connected is read by no read of the branch by itself. Where GitHub does not answer either, the daemon stays for a merge whose inspection that commit lapsed, to the six hours, as the last read left it (S5 of `frame/design.md`). The read GitHub answers finds the commit.
+
 Where git fails at each read of a delegated work item's branch, as where the branch shares no commit with the release's branch, the close cannot tell whether it may leave that work out. The release then keeps the daemon to the six hours where no read of that daemon could tell it before.
 
 Where the six hours end the wait of more than three merges and releases, the person gets one notification that says that Owlery stopped waiting and counts them. It names none of them, and the window it opens shows what still waits.
