@@ -192,6 +192,13 @@ run rather than a reading somebody did. A judgment settled by opening code
 and leaving no case behind gets redone by every session that follows — the
 single largest avoidable cost in multi-session work.
 
+**A case that drives a window or a process it does not own waits for each
+state it stands on.** Before the party that builds writes or changes such a
+case, it opens `skills/code-review/when-a-case-acts.md`, which says when a
+case is of this class, what makes it act too early, and how the party states
+what each act and read waits for. A pass of the case on the party's own
+machine shows nothing of this.
+
 **Commit at the smallest step that stands on its own.** No gate stops a
 commit: the pull request check reads the routing at the pull request. What
 an intermediate commit costs is a property of the repository rather than a fact about committing: where
@@ -332,7 +339,7 @@ without a registry — take it from `date +%s` when creating the directory.
 | File | Starts from | Written by | Holds | When |
 |---|---|---|---|---|
 | `routing.md` | no template: Owlery writes it | the session that spawns the work, from the batch it asked — never a subagent, which has no way to put the question to anybody | the routing answer | before the first edit, and so before a framer is spawned |
-| `frame/design.md` | `templates/records/sdd-design.md` | the framer | WHAT — scope, mandatory user scenarios & acceptance, grounding clauses, the handovers of *Data & interfaces*, each numbered `H<n>`, the rule changes the settle writes into the policy root (`## Rule changes`), what the work removes (`## Removes`), and the framer's mark at its foot, with a `Reframed … after round <N>.` line under it for each time the review chain sent the work item back | before implementing |
+| `frame/design.md` | `templates/records/sdd-design.md` | the framer | WHAT — scope, mandatory user scenarios & acceptance, grounding clauses, the handovers of *Data & interfaces*, each numbered `H<n>`, the rule changes the settle writes into the policy root (`## Rule changes`), the other statements of each fact the work rewrites (`## Statements of a rewritten fact`), what the work removes (`## Removes`), and the framer's mark at its foot, with a `Reframed … after round <N>.` line under it for each time the review chain sent the work item back | before implementing |
 | `frame/plan.md` | `templates/records/sdd-plan.md` | the framer | HOW — the decisions, each a `chosen` row beside the alternatives dropped with their failure scenarios, the choices left to the build, each a `left to the build` row, and the phases as vertical slices, each with the handovers it stands on; this is the Design Gate's artifact, approved by the spawn that builds it. A judgment of the orchestrator stands in no section of it: in a chain the daemon runs, the daemon writes it from the orchestrator agent's answer as a block of the work item's `decisions.md`; in a pane, the chain command writes the route the same way, and the pane's session judges the convergence and a stage's questions itself, tells the person, and under `Automation` `yes` writes a question's default as a row of `frame/questions.md` | before implementing (gated work) |
 | `frame/questions.md` | `templates/records/sdd-questions.md` | the framer opens the rows; each row's `Who can answer` cell names who closes it | decisions only a human can make — extracted so nothing ships on a silent assumption | with the frame, then as they arise |
 | `gaps.md` | `templates/records/sdd-gaps.md` | the builder | the closing memo — what went out unproved and who answers it, and what was within reach and not taken (below) | written from its template when the first phase closes; every later phase and fix pass adds to it |
@@ -360,24 +367,31 @@ hold.** For the framer and the round, it holds each departure from the
 frame, a removal the frame's `## Removes` did not name among them, each gap
 of the frame the build filled, with what it took and who reads the result,
 and each choice it took from a `left to the build` row that names a reader.
-For the next phase's builder, and for a builder that builds the phase again
-after an earlier stage of it stopped, it holds a decision settled while
-writing the code or a constraint found only by trying that the next phase
-needs. For the inspector, it holds each `seen red` claim and each claim of
-a break. It also holds the suite commands and the census that steps 5 and
-7 of `agents/crafter.md` *Order of work* send there. A `seen red` claim or a
-break's claim is two lines in a fenced block: the command of the run as
-typed, then the last line it printed. The words `seen red` stay in the
-sentence that introduces the block. The record holds no account of what
-the diff shows, and no sentence about what a run showed beside the run's
-own line. Each decision it holds keeps its grounds and the document it was
-judged against. A phase that found none of these writes one sentence that
-says so. What the phase was asked is the plan's Delivers cell, and
-a scope a spawn gives beyond it is a decision the framer folds into the
-plan before the spawn, so the record copies neither. A discovery reaches
-the next phase only through that section or through the orchestrator
-retyping it into the next spawn prompt, and the second goes missing without
-a trace when the orchestrator does not.
+For the round, the last phase's record also holds the searches that
+`agents/crafter.md` *The last phase searches the tree for each fact the work
+changed* asks for, with what they left. For the next phase's builder, and
+for a builder that builds the phase again after an earlier stage of it
+stopped, it holds a decision settled while writing the code or a constraint
+found only by trying that the next phase needs. For the inspector, it holds
+each `seen red` claim and each claim of a break. It also holds the suite
+commands and the census that steps 5 and 7 of `agents/crafter.md` *Order of
+work* send there. A `seen red` claim or a break's claim is two lines in a
+fenced block: the command of the run as typed, then the last line it
+printed. The words `seen red` stay in the sentence that introduces the
+block. Where several breaks shared one run, that sentence names each break
+with the case that failed for it. For the round and the inspector, the
+section also holds the statement of each case that drives a window or a
+process it does not own, in the form
+`skills/code-review/when-a-case-acts.md` *The statement of a case* gives.
+The record holds no account of what the diff shows, and no sentence about
+what a run showed beside the run's own line. Each decision it holds keeps
+its grounds and the document it was judged against. A phase that found none
+of these writes one sentence that says so. What the phase was asked is the
+plan's Delivers cell, and a scope a spawn gives beyond it is a decision the
+framer folds into the plan before the spawn, so the record copies neither. A
+discovery reaches the next phase only through that section or through the
+orchestrator retyping it into the next spawn prompt, and the second goes
+missing without a trace when the orchestrator does not.
 
 **`plan.md`'s Phases table is the task list, and there is no other.** Each
 phase carries a **Verified by** column, so it cannot be called done the way a
