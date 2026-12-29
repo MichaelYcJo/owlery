@@ -26,7 +26,7 @@
 
 The run on the real path, on a turn's port of its own: a launcher with `OWLERY_TEST_ALONE=1` over `test/suite-turn.test.ts` held the 10 slots. Four launchers of `test/installed-electron.test.ts` started one after another, each once the one before had said that it waits. The first waited for the slots, and the second, third and fourth said that they wait behind 1, 2 and 3 runs. The second got `SIGKILL`. When the holder ended, the first, the third and the fourth said in that order that they start, and passed.
 
-The narrow runs took the 18 test files that read a changed module or document, or hold the tree's rules on files and layers. The listing gives the whole suite for `scripts/suite-reads.mjs`, of which this phase adds two rows, so that path was left out of it and the broad gate reads the rest. `test/suite-turn.test.ts`, `test/suite-line.test.ts` and `test/suite-turn-slots.test.ts` passed once more with `OWLERY_TEST_SLOW=1`.
+The narrow runs took the 18 test files that read a changed module or document, or hold the tree's rules on files and layers. The listing gives the whole suite for `scripts/suite-reads.mjs`, of which this phase adds two rows, so that path was left out of it and the broad gate reads the rest. `test/suite-turn.test.ts` passed once more with `OWLERY_TEST_SLOW=1`, which slows the process of the case and not the launchers it starts.
 
 ### Seen red
 
