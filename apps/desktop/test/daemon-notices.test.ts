@@ -214,6 +214,18 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(s.said()).toEqual([[{ title: "Work item 5", body: "Waiting for your answer" }]]);
   });
 
+  it("is told where a window was sent the lists and left before the first whole read ended, since no window raises it any more", () => {
+    const s = subject({ fresh: true, window: true });
+    s.notices.take(lists([1, 2, 3, 4, 5].map((id) => idle(id))));
+    expect(s.notices.forWindow()).toEqual({});
+    // While it stands, the window raises what the read finds.
+    s.notices.take(withParked(1));
+    s.state.window = false;
+    s.notices.take(withParked(1, 2));
+    vi.advanceTimersByTime(5_000);
+    expect(s.said()).toEqual([[{ title: "Work item 2", body: "Waiting for your answer" }]]);
+  });
+
   it("holds no notice of a muted work item, nor of an archived one", () => {
     const s = subject();
     s.notices.take(lists([parked(1, { muted: true }), idle(2)], { archived: [parked(3, { archivedAt: 5 })] }));
