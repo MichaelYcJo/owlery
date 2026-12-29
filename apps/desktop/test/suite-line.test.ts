@@ -179,10 +179,11 @@ describe("the line of the runs that wait", () => {
       sockets.push(socket);
       if (!suspended) socket.write(lineOf("holder", Date.now()));
     });
-    const options = { lineWaitMs: 500, lineAgainMs: 500, readAgainMs: 50 };
-    const taking = [take("first", options)];
+    const options = { lineAgainMs: 500, readAgainMs: 50 };
+    // The first starts once the holder does not answer again, with no further question, whose limit no case waits out.
+    const taking = [take("first", { lineWaitMs: 3_600_000, ...options })];
     await waitsNow(said, "first");
-    taking.push(take("second", options));
+    taking.push(take("second", { lineWaitMs: 500, ...options }));
     await waitsNow(said, "second");
     // Each asks again and again, and leaves no connection of an earlier question open: the one it watches and the newest question are two.
     const asked = holder.connections();
@@ -193,12 +194,13 @@ describe("the line of the runs that wait", () => {
     expect(order).toEqual(["first", "second"]);
     const without = (name: string): string => `${name} starts without the machine's slots: port ${port} is held by a program that is no run of this suite, or by a run of it that is suspended.`;
     expect(said).toEqual({ first: [expect.stringMatching(waits("first", "holder")), without("first")], second: [expect.stringMatching(waits("second", "holder", 2)), without("second")] });
+    await until(() => (sockets.every((socket) => socket.destroyed) ? true : undefined));
   });
 
-  it("does not pass a run that holds the turn and answers later than the first question's limit, while it waits in the line or stands first there (H1 of #2105)", async () => {
+  it("does not pass a run that holds the turn and answers later than the first question's limit, also where it gave its line while the run waited in the line (H1 of #2105)", async () => {
     const port = await freePorts(1);
     const { take, said, order } = world(port, 1);
-    // Once both wait, each question is answered after 1.2 s, where the first had 1 s.
+    // Once the run waits, each question is answered after 1.2 s, where the first had 1 s.
     let slow = false;
     let asked = 0;
     const holder = await occupy(port, (socket) => {
@@ -207,18 +209,36 @@ describe("the line of the runs that wait", () => {
       if (slow) setTimeout(answer, 1_200);
       else answer();
     });
-    const options = { lineWaitMs: 1_000, readAgainMs: 50 };
-    const taking = [take("first", options)];
-    await waitsNow(said, "first");
-    taking.push(take("second", options));
-    await waitsNow(said, "second");
+    const ahead = await occupy(port + 2, (socket) => socket.write(lineOf("ahead", 1, port, 1)));
+    const taking = take("run", { lineWaitMs: 1_000, readAgainMs: 50 });
+    await waitsNow(said, "run");
+    // The run stands first from here on, and asks again once a late answer has come.
     slow = true;
-    // Each of the two asks again once its late answer has come.
-    await until(() => (asked > 3 ? true : undefined));
-    expect([order, said.first?.length, said.second?.length]).toEqual([[], 1, 1]);
+    await ahead.close();
+    await until(() => (asked > 1 ? true : undefined));
+    expect([order, said.run]).toEqual([[], [expect.stringMatching(waits("run", "holder", 2))]]);
     await holder.close();
-    expect((await Promise.all(taking)).map(({ held }) => held)).toEqual([1, 1]);
-    expect(order).toEqual(["first", "second"]);
+    expect((await taking).held).toBe(1);
+  });
+
+  it("asks the holder of the turn no more once it starts without its slots for another reason (S8 of #2105)", async () => {
+    const port = await freePorts(1);
+    const { take, said } = world(port, 1);
+    const sockets: Socket[] = [];
+    await occupy(port, (socket) => {
+      sockets.push(socket);
+      socket.write(lineOf("holder", Date.now()));
+    });
+    const ahead = await occupy(port + 2, (socket) => socket.write(lineOf("ahead", 1, port, 1)));
+    const listen = (server: Server, at: number): void => {
+      if (at === port) server.emit("error", Object.assign(new Error("permission denied"), { code: "EACCES" }));
+      else server.listen({ port: at, host: "127.0.0.1", exclusive: true });
+    };
+    const taking = take("run", { listen, ...NOT_AGAIN });
+    await waitsNow(said, "run");
+    await ahead.close();
+    expect((await taking).held).toBe(0);
+    await until(() => (sockets.every((socket) => socket.destroyed) ? true : undefined));
   });
 
   it("holds its slots on a turn's port whose line runs past the last port there is (S9 of #2105)", async () => {
