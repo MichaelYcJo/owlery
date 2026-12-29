@@ -1,16 +1,21 @@
 // The folders under `/tmp` that earlier runs of the launcher
 // `test-in-electron.mjs` left: a run's folder (`suite-folder.mjs`) whose
 // launcher ended before its own removal did, as a `SIGKILL` leaves one, or
-// whose own removal failed. The launcher begins this removal once it has made
-// its own folder under `/tmp`, asks for the machine and starts vitest without
-// waiting for it, and waits for it before it exits at vitest's end. A launcher
-// whose run measures begins none (docs/testing.md, "The runs of a work item").
+// whose own removal failed. A launcher that made its own folder under `/tmp`
+// begins this removal directly before it starts vitest, after it has ended
+// what killed runs left where it asked for slots (`suite-ends.mjs`), starts
+// vitest without waiting for it, and waits for it before it exits at vitest's
+// end. A launcher whose run measures begins none (docs/testing.md, "The runs
+// of a work item").
 // A folder goes only where nothing is left to doubt, since a running vitest
 // loses its files with it: it is a folder of the person's own and no link,
 // its whole name is one that `suiteFolder` or a removal gives, no process
 // holds the id of its maker, and its file `command` says that vitest was
 // never started or has ended, or its name says that a removal had begun, which
-// begins only once that is so. Every other entry stays.
+// begins only once that is so. Every other entry stays. One whose vitest was
+// started goes only at a launcher that has read the machine's processes and
+// ended what killed runs left, since an app and a daemon can outlive that
+// vitest, and only the folder tells whose they are.
 // The launcher runs this module, so a launcher that reads a break of it, such
 // as a mutant, removes by that break what stands under the machine's `/tmp`.
 // A run over a break therefore names a folder of its own in `TMPDIR`, for
@@ -18,7 +23,7 @@
 // `test/suite-folders-left.test.ts` alone, since `suite-folder-runs.test.ts`
 // and `suite-environment.test.ts` start launchers that read `/tmp`.
 import { lstat, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { COMMAND_FILE, NOT_RUNNING, SHARED_PARENT, SUITE_FOLDER_PREFIX } from "./suite-folder.mjs";
 
 /** A process's id, as a name and the file `command` write one: decimal digits with no leading zero. */
@@ -36,8 +41,8 @@ const TAKEN_NAME = new RegExp(`^${SUITE_FOLDER_PREFIX}(${ID})-removing-(?:${ID}-
 /** The file `command` of a folder whose vitest was started: that process's id and a newline. */
 const STARTED = new RegExp(`^(${ID})\n$`, "u");
 
-/** Whether no process holds the id, as the system answers a signal 0 with `ESRCH`. Any other answer reads as held, such as the `EPERM` for another user's process and the refusal of a number that is no id. */
-function unheld(/** @type {string} */ id) {
+/** Whether no process holds the id `id`, as the system answers a signal 0 with `ESRCH`. Any other answer reads as held, such as the `EPERM` for another user's process and the refusal of a number that is no id. */
+export function unheld(/** @type {string} */ id) {
   try {
     process.kill(Number(id), 0);
     return false;
@@ -46,8 +51,8 @@ function unheld(/** @type {string} */ id) {
   }
 }
 
-/** Whether the file `command` of `folder` says that its vitest does not run: it holds `none` and a newline, or the id of a process that has ended and a newline. An absent file, one that cannot be read, an entry of the name that is no file, a link among them, and any other content say nothing. */
-async function commandNotRunning(/** @type {string} */ folder) {
+/** Whether the file `command` of `folder` says that its vitest does not run: it holds `none` and a newline or, where `started` says that such a folder may go, the id of a process that has ended and a newline. An absent file, one that cannot be read, an entry of the name that is no file, a link among them, and any other content say nothing. */
+async function commandNotRunning(/** @type {string} */ folder, /** @type {boolean} */ started) {
   const file = join(folder, COMMAND_FILE);
   let text;
   try {
@@ -57,8 +62,8 @@ async function commandNotRunning(/** @type {string} */ folder) {
     return false;
   }
   if (text === NOT_RUNNING) return true;
-  const started = STARTED.exec(text);
-  return started !== null && unheld(started[1] ?? "");
+  const vitest = started ? STARTED.exec(text) : null;
+  return vitest !== null && unheld(vitest[1] ?? "");
 }
 
 /** What an error says. */
@@ -76,8 +81,12 @@ function why(/** @type {unknown} */ error) {
  * last began to remove it, which stands for the maker. A folder named as
  * `suiteFolder` named it goes only where its file `command` says its vitest
  * does not run. One a removal took goes without the file, since a removal
- * begins only where vitest was not started or has ended. It says nothing of
- * an entry it leaves so.
+ * begins only where vitest was not started or has ended. A folder of `kept`
+ * stays, a run's of which a process still runs. Where `kept` is null, the
+ * launcher has ended nothing of what killed runs left, since it takes no slot
+ * or could not read the processes, and each folder whose vitest was started
+ * stays for the next launcher that ends it (`suite-ends.mjs#endKilledRuns`).
+ * It says nothing of an entry it leaves so.
  *
  * It first renames the folder to a name that holds this process's own id, so
  * of two removals at once one takes each folder and the other passes it by as
@@ -90,10 +99,11 @@ function why(/** @type {unknown} */ error) {
  * later removal takes the folder. It runs off the event loop, and never
  * rejects.
  *
- * @param {{ parent?: string, user?: number | undefined, say?: (line: string) => void }} [where]
+ * @param {{ parent?: string, user?: number | undefined, kept?: readonly string[] | null, say?: (line: string) => void }} [where]
  * @returns {Promise<void>}
  */
-export async function removeLeftSuiteFolders({ parent = SHARED_PARENT, user = process.getuid?.(), say = (line) => process.stderr.write(`${line}\n`) } = {}) {
+export async function removeLeftSuiteFolders({ parent = SHARED_PARENT, user = process.getuid?.(), kept = [], say = (line) => process.stderr.write(`${line}\n`) } = {}) {
+  const keeps = new Set((kept ?? []).map((folder) => basename(folder)));
   /** @type {string[]} */
   let names;
   try {
@@ -107,14 +117,14 @@ export async function removeLeftSuiteFolders({ parent = SHARED_PARENT, user = pr
       const made = MADE_NAME.exec(name);
       const maker = (made ?? TAKEN_NAME.exec(name))?.[1];
       // The maker is read before the file it writes: once it has ended, the file changes no more.
-      if (maker === undefined || !unheld(maker)) return;
+      if (maker === undefined || keeps.has(name) || !unheld(maker)) return;
       const folder = join(parent, name);
       const failed = (/** @type {unknown} */ error) => say(`The folder of an earlier run of the launcher, ${folder}, was not removed: ${why(error)}`);
       const taken = join(parent, `${SUITE_FOLDER_PREFIX}${process.pid}-removing-${name.slice(SUITE_FOLDER_PREFIX.length)}`);
       try {
         const entry = await lstat(folder);
         if (!entry.isDirectory() || entry.uid !== user) return;
-        if (made !== null && !(await commandNotRunning(folder))) return;
+        if (made !== null && !(await commandNotRunning(folder, kept !== null))) return;
         await rename(folder, taken);
       } catch (error) {
         // An entry another removal took first is gone, which is no failure.

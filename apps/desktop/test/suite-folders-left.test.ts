@@ -66,7 +66,7 @@ function runFolder(parent: string, name: string, says: string | null = "none\n")
 }
 
 /** A removal over `parent` with the lines it said. */
-async function removal(parent: string, more: { user?: number } = {}): Promise<string[]> {
+async function removal(parent: string, more: { user?: number; kept?: string[] | null } = {}): Promise<string[]> {
   const lines: string[] = [];
   await removeLeftSuiteFolders({ parent, say: (line) => lines.push(line), ...more });
   return lines;
@@ -138,6 +138,18 @@ describe("the removal of the folders earlier runs of the launcher left", () => {
     child.kill();
     await until(() => (gone(pid) ? true : undefined), "the end of the process that used the folder");
     expect(await removal(parent)).toEqual([removedLine(left, maker)]);
+    expect(readdirSync(parent)).toEqual([]);
+  });
+
+  it("leaves a folder whose vitest was started and has ended where the launcher ended nothing of what killed runs left, takes one whose vitest was never started and one a removal took, and takes the first at a launcher that did (S23 of #2109)", async () => {
+    const parent = folder();
+    const maker = endedId();
+    const ran = runFolder(parent, `owlery-suite-${String(maker)}-aB3dE6`, `${String(endedId())}\n`);
+    const waited = runFolder(parent, `owlery-suite-${String(maker)}-aB3dE7`);
+    const taken = runFolder(parent, `owlery-suite-${String(maker)}-removing-${String(endedId())}-aB3dE8`, null);
+    expect((await removal(parent, { kept: null })).sort()).toEqual([removedLine(waited, maker), removedLine(taken, maker, "was removing")].sort());
+    expect(whole(parent)).toEqual([basename(ran)]);
+    expect(await removal(parent, { kept: [] })).toEqual([removedLine(ran, maker)]);
     expect(readdirSync(parent)).toEqual([]);
   });
 
