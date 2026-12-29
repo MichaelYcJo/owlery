@@ -11,8 +11,9 @@
 // process id, and its file `command` says whether vitest was started and
 // under which id, so a later run of the launcher tells a folder it may remove
 // (`suite-folders-left.mjs`). The launcher removes its own folder once vitest
-// has ended, or at an interrupt, a `SIGTERM` or a `SIGHUP` before vitest
-// starts, under the name that says a removal has begun, so what a launcher
+// has ended and, where a signal ended the run, once it has ended what the run
+// left (`suite-ends.mjs`), or at an interrupt, a `SIGTERM` or a `SIGHUP`
+// before vitest starts, under the name that says a removal has begun, so what a launcher
 // killed inside that removal leaves goes at a later one too (docs/testing.md,
 // "The runs of a work item").
 import { execFileSync } from "node:child_process";

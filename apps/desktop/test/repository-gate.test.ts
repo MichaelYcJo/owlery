@@ -44,6 +44,9 @@ afterEach(async () => {
 /** A document with a heading and a table, which the documents' leg passes beside its twin. */
 const DOCUMENT = "# A title\n\n| a | b |\n|---|---|\n";
 
+/** The documents the case's repository holds, each beside its Korean twin: `README.md`, `docs/product.md`, which the suite does not read, and each under `docs/` that `scripts/suite-reads.mjs` names. */
+const DOCUMENTS = ["README.md", "README.ko.md", "docs/product.md", "docs/product.ko.md", ...SUITE_READS.filter((read) => read.startsWith("docs/"))];
+
 /** Writes `text` at `path` of the repository, making its folders. */
 function write(repo: string, path: string, text: string): void {
   mkdirSync(dirname(join(repo, path)), { recursive: true });
@@ -58,7 +61,7 @@ function commitAll(repo: string, subject: string): void {
 
 function built() {
   const made = temporaryRepository();
-  for (const path of ["README.md", "README.ko.md", "docs/product.md", "docs/product.ko.md", ...SUITE_READS.filter((read) => read.startsWith("docs/"))]) write(made.repo, path, DOCUMENT);
+  for (const path of DOCUMENTS) write(made.repo, path, DOCUMENT);
   write(made.repo, "CLAUDE.md", "# Notes\n");
   write(made.repo, "agentory/README.md", "# What IADD keeps in agentory/\n");
   write(made.repo, "agentory/config.json", '{ "Broad gate": "node scripts/gate.mjs" }\n');
@@ -101,7 +104,7 @@ function gate(copy: { base: string; repo: string; bin: string }, args: string[] 
 const USAGE = "The gate takes no argument, --decide --base <ref>, --work-item --head <commit> --branch <name>, or --reading --base <ref>.\n";
 
 /** The leg's line for the built repository's documents. */
-const LEG = "The documents' leg passed: 5 documents, each with its Korean twin.\n";
+const LEG = `The documents' leg passed: ${String(DOCUMENTS.filter((path) => path.endsWith(".ko.md")).length)} documents, each with its Korean twin.\n`;
 
 /** The course's line where the run of test files failed with the code 3 and wrote no record of its failures (`scripts/gate-course.mjs`). */
 const NO_RECORD = "The run left no record of its failures, so no file runs again, and the gate writes no line and fails with the run's code, 3.\n";
