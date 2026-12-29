@@ -6,7 +6,7 @@
 // repositories a read names is `planted-gitlinks.test.ts`'s. Each case runs a
 // fix pass of a crafter on the fake adapter in a temporary repository with
 // real git, and none starts an agent.
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadsStood, whyNoGit } from "../src/daemon/planted-gitlinks-kept";
@@ -174,6 +174,13 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     expect(await c.asked({ type: "planArchive", requestId: 93, id: 1 })).toMatchObject({ type: "archivePlan", removable: held });
     const loss = await c.asked({ type: "readLoss", requestId: 94, id: 1 });
     expect(loss.type === "workItemLoss" ? loss.loss.uncommitted : loss).toContain("vendor/x, a repository Owlery did not look inside");
+    // With the repository out of the worktree the window's act runs, as the sentence says, and it waits again once the repository is back.
+    const aside = join(runDir, "vendor-aside");
+    renameSync(join(worktree, "vendor"), aside);
+    expect(await changed(c, 1, "stage", "new.txt", null)).toMatchObject({ type: "indexChanged" });
+    expect(await changed(c, 1, "unstage", "new.txt", null)).toMatchObject({ type: "indexChanged" });
+    renameSync(aside, join(worktree, "vendor"));
+    expect(await changed(c, 1, "stage", "new.txt", null)).toEqual(held);
     expect(made.ran()).toBe(false);
     rmSync(join(worktree, "new.txt"));
     expect([await c.startChain(1), standsIn(runDir), await whyNoGit(worktree)]).toEqual(["done", false, null]);

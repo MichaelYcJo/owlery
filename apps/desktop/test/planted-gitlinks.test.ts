@@ -207,7 +207,16 @@ describe("what the stop says", () => {
     const both = await says();
     expect(both).toContain(changed);
     expect(both).toContain("until `x` is gone and you have read the settings and the hooks of `own`. Delete `x`, and then");
-    expect(noGitSays({ named: await plantedIn(w.repo, before), unknown: null })).toContain("since `x` did not stand in the worktree when the chain's stage began, and `own` changed in the worktree since the chain's stage began, and git runs");
+  });
+
+  it("sends the person whose act waits to the stop first, has them commit in a terminal only where they keep what it names or Owlery cannot read the worktree, and says so in both states (#314, S10)", async () => {
+    const w = world();
+    w.plants("own");
+    const before = await repositoriesIn(w.repo);
+    git(join(w.repo, "own"), "config", "core.pager", "other");
+    w.plants("x");
+    expect(noGitSays({ named: await plantedIn(w.repo, before), unknown: null })).toBe("Owlery ran no git here, since `x` did not stand in the worktree when the chain's stage began, and `own` changed in the worktree since the chain's stage began, and git runs what the settings of a repository inside the worktree name. Read the chain's stop once it has stopped. Delete or put back what it names and you do not keep, and Owlery's git runs here again. Where you keep it, commit in a terminal any change that keeps the chain from starting, and continue the chain");
+    expect(noGitSays({ unread: "fatal: bad index\n" })).toBe("Owlery could not read which repositories stand inside the worktree, so it ran no git that enters one: fatal: bad index. Read the chain's stop once it has stopped, commit in a terminal any change that keeps the chain from starting, and continue the chain");
   });
 
   it("says once that Owlery does not know what stood, with why, where the read before the stage failed", async () => {

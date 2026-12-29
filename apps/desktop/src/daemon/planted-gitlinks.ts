@@ -278,10 +278,13 @@ function namedClause({ named, unknown }: Exclude<Planted, { unread: string }>, o
     : [...(made.length === 0 ? [] : [`${pathsOf(made)} did not stand in the worktree when the chain's stage began`]), ...(changed.length === 0 ? [] : [`${pathsOf(changed)} changed in the worktree since the chain's stage began`]), ...(closed.length === 0 ? [] : [`git no longer lists all that stands inside ${pathsOf(closed)}`])].join(", and ");
 }
 
-/** Why Owlery runs no git that could enter such a repository, for the act that asked for one. The window's own commit is such an act, so the sentence sends the person to a terminal with a change that refuses the chain's start. */
+/** What `noGitSays` has the person do whom the chain's start is refused over a change no commit holds. The window's own commit waits for the same read, so it is a commit in a terminal. */
+const PAST_A_CHANGE = "commit in a terminal any change that keeps the chain from starting, and continue the chain";
+
+/** Why Owlery runs no git that could enter such a repository, for the act that asked for one, and the ways on. Once the read names nothing that act runs again, so a terminal is for the person who keeps what it names, and for the one whose worktree Owlery cannot read. */
 export function noGitSays(planted: Planted): string {
-  if ("unread" in planted) return `Owlery could not read which repositories stand inside the worktree, so it ran no git that enters one: ${planted.unread}`;
-  return `Owlery ran no git here, since ${namedClause(planted, "it")}, and git runs what the settings of a repository inside the worktree name. Read the chain's stop once it has stopped, commit in a terminal any change that keeps the chain from starting, and continue the chain`;
+  if ("unread" in planted) return `Owlery could not read which repositories stand inside the worktree, so it ran no git that enters one: ${clause(planted.unread)}. Read the chain's stop once it has stopped, ${PAST_A_CHANGE}`;
+  return `Owlery ran no git here, since ${namedClause(planted, "it")}, and git runs what the settings of a repository inside the worktree name. Read the chain's stop once it has stopped. Delete or put back what it names and you do not keep, and Owlery's git runs here again. Where you keep it, ${PAST_A_CHANGE}`;
 }
 
 /** Why a merge, or the act `waits` names, waits for such a repository, and what ends the wait where no start of the chain is offered, as at a head whose inspection is cleared: once a named repository is out of the worktree, no read names it, and once the record holds what the stage left, no such act asks for that read. It has the person delete no repository that stood before. */
