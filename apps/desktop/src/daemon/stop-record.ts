@@ -1,6 +1,6 @@
 // The lines the daemon writes to its log of how a daemon ended: one when it
-// stops, and one when it starts on the `daemon.json` of a daemon that ended
-// without stopping. The daemon's standard output is `daemon.log` of the run
+// stops, one where the stop ended what still ran, and one when it starts on
+// the `daemon.json` of a daemon that ended without stopping. The daemon's standard output is `daemon.log` of the run
 // folder (src/main/daemon-client.ts, `ensureDaemon`), and src/daemon/main.ts
 // writes the lines there. Each holds process ids, a time, a cause and
 // counts, and no prompt, path or title, since the open decision on holding
@@ -28,6 +28,18 @@ export function stopLine(pid: number, at: Date, cause: StopCause, counts: StopCo
 /** The line of a start on the `daemon.json` of the daemon `ended`, which no longer answers. */
 export function endedLine(pid: number, at: Date, ended: number): string {
   return `owlery daemon ${String(pid)} started at ${at.toISOString()} after daemon ${String(ended)} ended without stopping`;
+}
+
+/**
+ * The line of a stop that ended reads, or that came to its limit
+ * (`stop-limit.ts#stopWithin`): the names of what it ended, and where it came
+ * to its limit, after how long and what still ran then. The names hold git's
+ * commands, and no path, title or prompt.
+ */
+export function stopLimitLine(pid: number, at: Date, { stopped, cut }: { stopped: readonly string[]; cut: { afterMs: number; still: readonly string[] } | null }): string {
+  const ended = stopped.length === 0 ? [] : [`ended ${stopped.join(", ")}`];
+  const over = cut === null ? [] : [`was cut ${(cut.afterMs / 1000).toFixed(1)} s after it began, with ${cut.still.length === 0 ? "work it cannot name" : cut.still.join(", ")} still under way`];
+  return `the stop of owlery daemon ${String(pid)} ${[...ended, ...over].join(" and ")}, at ${at.toISOString()}`;
 }
 
 /**
