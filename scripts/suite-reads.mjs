@@ -33,6 +33,9 @@ export const SUITE_READERS = {
   // The method's definition, in both editions, whose sentence of the line Owlery writes a case holds, and whose rule of the check a repository names another.
   "docs/aicd.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
   "docs/aicd.ko.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
+  // The rules of the suite's runs, in both editions, whose rule on load a case holds.
+  "docs/testing.md": ["apps/desktop/test/load-rule.test.ts"],
+  "docs/testing.ko.md": ["apps/desktop/test/load-rule.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs, the listing the daemon reads and the check that runs the suite, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/test-runner.test.ts", "apps/desktop/test/version-files.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],

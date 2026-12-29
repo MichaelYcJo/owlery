@@ -217,6 +217,9 @@ check: apps/desktop/test/slowed-page.test.ts apps/desktop/test/slowed-process.te
 **`OWLERY_TEST_SLOW=1` 아래에서 `process`, `daemon`, `pty` 레이어의 파일을 돌리는 프로세스는 10ms 일할 때마다 30ms씩 스스로 멈추므로, 테스트가 그 안에서 띄운 데몬과 데몬의 타이머와 자식 프로세스의 출력을 읽는 일이 늦어지고, 기기의 다른 프로세스에는 부하를 주지 않습니다.** 멈춤은 CPU를 쓰지 않는 기다림이므로, 이 실행은 다른 worktree의 테스트가 아니라 제 테스트만 느리게 합니다. 2026-12-06에 이 설정은 `daemon-machine-queue.test.ts`를 7.96초 대신 15.4초에 돌렸고 두 번 가운데 한 번 #925의 테스트를 호스팅 러너의 메시지 그대로 실패시켰으며, `daemon-route-commit.test.ts`를 19.8초 대신 32.4초에 돌렸습니다. 20ms 일할 때마다 20ms 멈추는 설정은 앞의 파일을 11.3초에 돌렸고 아무것도 실패시키지 않았습니다. 단계는 `apps/desktop`에서 `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/<file>`로 그 파일을 느리게 돌립니다.
 check: apps/desktop/test/slowed-process.test.ts
 
+**어떤 에이전트도 다른 실행들과 함께 쓰는 컴퓨터에 부하를 주려고 프로세스를 띄우지 않습니다. 테스트가 부하 아래에서 실패하는지는 그 파일을 느리게 돌린 실행이나, 컴퓨터에 이미 걸려 있는 부하 곁에서 돌린 실행으로 읽습니다.** `yes`처럼 CPU만 태우는 반복이나 부하를 만들려고 한꺼번에 띄운 같은 실행 여러 벌은 다른 작업의 실행에서 컴퓨터를 빼앗고, 그 실행들은 실패하거나 느려지거나 기다립니다. 알아야 하는 에이전트는 `apps/desktop`에서 `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/<file>`로 그 파일을 돌립니다. 이 실행은 자기만 느려집니다. 아니면 파일을 그대로 돌리고 그 앞뒤로 `sysctl -n vm.loadavg`를 읽습니다. `logic` 레이어의 파일은 이 설정으로 느려지지 않으므로 뒤의 방법으로만 읽습니다. 두 실행이 보여 주지 못하는 것과 컴퓨터를 혼자 써야 하는 실행(*실행을 재는 법*)은 결과를 넘길 때 적어 orchestrator에게 맡깁니다. 2026-12-01에 한 crafter가 부하 아래에서 무엇이 실패하는지 보려고 다른 에이전트 일곱이 테스트 묶음을 돌리는 동안 `yes` 프로세스 80개를 띄웠고, 1분 부하가 약 200에 이르러 다른 작업의 실행들이 실패하거나 느려졌습니다(이슈 #620).
+check: apps/desktop/test/load-rule.test.ts
+
 **테스트 파일을 하나도 짚지 않은 실행기 실행은 아무것도 돌리지 않고, 파일 목록이 비었다고 말한 뒤 1로 끝나며, 단어에 `--all`이 있을 때만 모두 돌립니다. `apps/desktop/package.json`의 `test`, `test:unit`, `test:app` 스크립트가 그것을 넘기고, 목록 명령은 저장소의 어떤 파일도 짚지 않는 경로를 받으면 그 경로를 오류 스트림에 말합니다.** 에이전트는 목록 명령이 자기 변경에 대해 찍은 파일을 실행기에 넘기는데, 목록이 아무것도 찍지 않으면 그 실행은 모든 파일의 실행이 되었습니다. 릴리스 0.5.0에서 crafter가 몇 파일만 돌리려던 실행이 288개 파일에 약 394초 걸렸고, 그동안 기기의 차례를 쥐었습니다(#932).
 check: apps/desktop/test/launcher-list.test.ts apps/desktop/test/tests-reading.test.ts
 
