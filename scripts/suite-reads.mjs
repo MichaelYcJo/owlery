@@ -17,6 +17,12 @@
 // own lists, as text, and `WALK_READERS` joins those places to them, which
 // `ownPath` reads with `PATH_READERS`.
 //
+// The setup of every test file loads these maps at run time, through
+// `own-repository.ts`, by a path the listing does not follow, so a change of
+// them names the files that read them and not the whole suite:
+// `apps/desktop/test/reader-rows.test.ts`, which holds them against the calls
+// of the two helpers, is one of those files.
+//
 // The module imports only modules that import nothing, since `scripts/gate.mjs`
 // imports it in a job with Node alone.
 import { CASE_READS } from "../apps/desktop/scripts/citing.mjs";
@@ -148,6 +154,29 @@ export const PATH_READERS = {
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts", "apps/desktop/test/unplaced-checks.test.ts"],
   "scripts/checks-wait.mjs": ["apps/desktop/test/checks-wait.test.ts"],
   "scripts/records-check.mjs": ["apps/desktop/test/records-check.test.ts"],
+  // A case hands the listing the path of these maps, and each other file here computes a place or a reader it gives `ownPath` or `ownFile`, which `apps/desktop/test/reader-rows.test.ts` cannot read from its text: a change of the maps runs it, and its own call throws where its row went.
+  "scripts/suite-reads.mjs": [
+    "apps/desktop/test/case-candidates.test.ts",
+    "apps/desktop/test/case-candidates-new.test.ts",
+    "apps/desktop/test/citations.test.ts",
+    "apps/desktop/test/credential-places.test.ts",
+    "apps/desktop/test/file-sizes.test.ts",
+    "apps/desktop/test/gate-leftovers.test.ts",
+    "apps/desktop/test/launcher-tree.ts",
+    "apps/desktop/test/load-rule.test.ts",
+    "apps/desktop/test/pr-check-post.test.ts",
+    "apps/desktop/test/pr-check-test-runner.test.ts",
+    "apps/desktop/test/records-place-config.test.ts",
+    "apps/desktop/test/records-place-workflow-text.test.ts",
+    "apps/desktop/test/role-signing.test.ts",
+    "apps/desktop/test/run-files.test.ts",
+    "apps/desktop/test/test-runner.test.ts",
+    "apps/desktop/test/tests-reading.test.ts",
+    "apps/desktop/test/themes.test.ts",
+    "apps/desktop/test/version-files.test.ts",
+    "apps/desktop/test/view-new-inspection.test.ts",
+    "apps/desktop/test/worktree-ports.test.ts",
+  ],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
   "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pull-request-checks-titles.test.ts"],
   // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole, and a case reads the licence and the notice beside them.

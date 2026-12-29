@@ -70,7 +70,7 @@ The work changes no flow a person follows: S6 fills a number the Machine dialog 
 | Rule | Document |
 |---|---|
 | The listing reads the imports of each module itself, once, with its types dropped, and takes only the projects and their files from vitest | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
-| A change of the maps of `scripts/suite-reads.mjs` lists the files that read the maps, and a case holds each literal call of `ownPath` and `ownFile` against them | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
+| A change of the maps of `scripts/suite-reads.mjs` lists the files that read the maps, a case holds each literal call of `ownPath` and `ownFile` against them, and a module of the suite that computes the place or the reader stands among the readers of `scripts/suite-reads.mjs` in `PATH_READERS`, so its own call runs at a change of the maps | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
 | A commit that git's log shows is no sign that the commit has ended: a case that reads git's status after it waits for the daemon's sign that the commit ended | `docs/testing.md` and `docs/testing.ko.md`, the heading *Waits* |
 | The error of a folder's removal names also each path written during the removal | `docs/testing.md` and `docs/testing.ko.md`, the heading *Waits* |
 

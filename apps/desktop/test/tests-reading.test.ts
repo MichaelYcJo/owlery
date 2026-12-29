@@ -8,8 +8,9 @@
 // alone, and others run its listing over a folder of fixture files, whose
 // test files in one of them each write a file if they are ever loaded. A
 // later group reads the built-app files the listing names for the app's own
-// code, and the line it says for a path that names nothing, and the last
-// reads the files it names for a path a project's setup file reaches.
+// code, the files it names for the maps every test file's setup loads, and the
+// line it says for a path that names nothing, and the last reads the files it
+// names for a path a project's setup file reaches.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -272,6 +273,14 @@ describe("the test files that read given paths", () => {
 describe("the built-app files and the paths that name nothing", () => {
   /** Every built-app file of this repository, from its top. */
   const builtApp = (): string[] => filesByLayer(APP_DIR).app.map((file) => `apps/desktop/${file}`);
+
+  it("names for the maps of `scripts/suite-reads.mjs` the files that import them, that start a script whose imports reach them, and that their own row names, and no built-app file and no file that reads none of them, though the setup of every file loads the maps (S3 of #2061)", () => {
+    const lines = listingOf(handed("scripts/suite-reads.mjs"));
+    // reader-rows.test.ts imports the maps, chain-gate.test.ts starts the gate, load-rule.test.ts computes what it gives `ownFile`, and suite-turn.test.ts imports a helper that computes what it gives `ownPath`.
+    expect(lines).toEqual(expect.arrayContaining(["reader-rows", "chain-gate", "load-rule", "suite-turn"].map((name) => `apps/desktop/test/${name}.test.ts`)));
+    expect(builtApp().filter((file) => lines.includes(file))).toEqual([]);
+    expect(lines).not.toContain("apps/desktop/test/heavy-run.test.ts");
+  });
 
   it("names every built-app file for a window module only the app's bundle reaches, and says on its error stream, in one line, a given path that names no file or folder of the repository, with what it prints and its exit code as before (A15 and A16)", () => {
     const app = builtApp();
