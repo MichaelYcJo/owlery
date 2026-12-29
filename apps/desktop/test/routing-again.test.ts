@@ -38,6 +38,7 @@ describe("a routing that somebody took back whole", () => {
   it.each<[string, string, RoutingStands, AnsweredRouting | undefined]>([
     ["the head holds another text since, as after a route chosen or committed later", "Later.\n", { is: "same", head: "Later.\n", text: "Later.\n" }, { head: HEAD, text: WROTE }],
     ["the file holds a change", WROTE, { is: "own", head: HEAD, text: WROTE }, { head: HEAD, text: "Another.\n" }],
+    ["a change stands in the index alone", HEAD, { is: "other", head: HEAD, text: HEAD }, { head: HEAD, text: WROTE }],
     ["the file changed since it was read", "Edited.\n", { is: "same", head: HEAD, text: HEAD }, { head: HEAD, text: WROTE }],
     ["the answers changed nothing there", HEAD, { is: "same", head: HEAD, text: HEAD }, { head: HEAD, text: HEAD }],
     ["this daemon wrote none", HEAD, { is: "same", head: HEAD, text: HEAD }, undefined],

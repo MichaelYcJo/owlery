@@ -147,14 +147,20 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     for (const { atHead, decided, repo, text } of [on, away]) expect([decided(), text(DECISIONS), status(repo)]).toEqual([["Greet.", expect.stringContaining("Owlery put")], atHead(DECISIONS), []]);
   });
 
-  it("commits nothing, and says why, where the record cannot be given its text again (S7)", async () => {
-    const on = await cutSession(hides, greets);
+  it("commits nothing, and says why, where a record that the worktree holds as the session committed it cannot be given its text again (S7)", async () => {
+    const [gate, folder] = [`${DIRECTORY}/trail/gate.md`, `${DIRECTORY}/trail`];
+    const gates = (text: string) => (repo: string): void => {
+      write(repo, gate, text);
+      commitAll(repo, "docs: record the gate");
+    };
+    const on = await cutSession(gates("The session's.\n"), { stood: gates("Owlery's.\n") });
     const at = head(on.repo);
-    expect(await on.sessions.putsBack(on.item)).toBeNull();
-    git(on.repo, "checkout", "--quiet", "--", DECISIONS);
-    chmodSync(join(on.repo, DIRECTORY), 0o555);
-    const said = await on.merge().finally(() => chmodSync(join(on.repo, DIRECTORY), 0o755));
+    expect([await on.sessions.putsBack(on.item), on.text(gate)]).toEqual([null, "Owlery's.\n"]);
+    git(on.repo, "checkout", "--quiet", "--", gate);
+    chmodSync(join(on.repo, folder), 0o555);
+    const said = await on.merge().finally(() => chmodSync(join(on.repo, folder), 0o755));
     expect([said, head(on.repo), on.texts()]).toEqual([expect.stringMatching(/^Owlery does not merge the pull request, since it first records .*EACCES/u), at, "held"]);
+    expect([await on.merge(), on.text(gate), on.atHead(gate), status(on.repo)]).toEqual([RECORDED, "Owlery's.\n", "Owlery's.\n", []]);
   });
 
   it("puts none of Owlery's text back where a daemon ended after the put-back and its own writes, and finishes one that ended before its first write there (S7)", async () => {
