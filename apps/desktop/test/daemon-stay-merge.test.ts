@@ -1,56 +1,24 @@
 // layer: daemon
 // How long a running daemon with no client stays for a merge a person gave
-// Owlery (`src/daemon/watch-waits.ts`, #2049 S3, S4, S5, S10 and S13), over
-// real git: work items the daemon's own chain cleared, a bare remote and a
-// stand-in for `gh`, whose merge moves the remote's branch where a case reads
-// it there. What each hold of a merge does to the wait is `stay.test.ts`'s,
+// Owlery (`src/daemon/watch-waits.ts`, #2049 S3, S4 and S5), over real git:
+// work items the daemon's own chain cleared, a bare remote and a stand-in for
+// `gh`, whose merge moves the remote's branch where a case reads it there. What each hold of a merge does to the wait is `stay.test.ts`'s,
 // from values, the exit of a daemon that waits for a check is in
-// `daemon-stay.test.ts`, and a merge a release's close holds back is in
+// `daemon-stay.test.ts`, its end at the limit of its waits in
+// `daemon-stay-limit.test.ts`, and a merge a release's close holds back is in
 // `daemon-release-hold.test.ts`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { DaemonOptions } from "../src/daemon/daemon";
-import { type IdleCause, STAY_LIMIT_MS, type Wait } from "../src/daemon/stay";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
-import { NOW, head } from "./chain-work-item";
+import { head } from "./chain-work-item";
 import { git } from "./repositories";
+import { exit, leaves, NO_EXIT, pullRequests, RUNS, type Run, stored, staying, waits } from "./stay-merges";
 import { pause, until } from "./waits";
 import { cleanups, reviewsOf, watching } from "./watch-merge-cases";
 import { world } from "./worlds";
-
-/** The idle wait of the daemons here. */
-const IDLE = 50;
-/** What a case lets pass for an exit that must not come: many idle waits. */
-const NO_EXIT = 600;
-/** A time between two reads of a pull request that no case reaches, so the only reads are the ones something asks for. */
-const NO_READ = 600_000;
-/** The answer that says a workflow run of the head has not ended, though every check of the pull request passed, so the merge alone waits. */
-const RUNS = JSON.stringify({ total_count: 1, workflow_runs: [{ id: 9, workflow_id: 3, event: "pull_request", name: "check", status: "in_progress", conclusion: null, run_started_at: "2026-12-16T10:00:00Z" }] });
-
-/** The options of a daemon whose clock the case moves, and `exits`, why it asked to exit, each time. */
-function staying(more: Partial<DaemonOptions> = {}) {
-  const exits: IdleCause[] = [];
-  const clock = { now: NOW };
-  return { exits, clock, options: { prPollMs: 50, prRestPollMs: 50, idleExitMs: IDLE, onIdle: (cause: IdleCause) => void exits.push(cause), now: () => clock.now, ...more } satisfies Partial<DaemonOptions> };
-}
-type Run = { d: Awaited<ReturnType<typeof standing>>["d"]; c: Awaited<ReturnType<typeof client>>; runDir: string };
-/** What the daemon's watch waits for now. */
-const waits = ({ d }: Run): Wait[] => d["parts"].pullRequest.waits.waits();
-/** Waits until the watch waits for the merge of each work item given, and for nothing else, and has the only client leave. */
-async function leaves(run: Run, ...ids: number[]): Promise<void> {
-  const wanted = JSON.stringify(ids.map((workItemId) => ({ is: "merge", workItemId })));
-  await until(() => (JSON.stringify(waits(run)) === wanted ? true : undefined), "the wait for each merge alone", { read: () => waits(run) });
-  run.c.socket.close();
-  await until(() => (run.d["clients"].size === 0 ? true : undefined), "the daemon's end of the connection");
-}
-/** The pull requests the store holds, by their work items' order. */
-const pullRequests = ({ runDir }: Run): (PullRequest | null)[] => (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.map(({ pullRequest }) => pullRequest);
-/** The states of those pull requests. */
-const stored = (run: Run): (string | undefined)[] => pullRequests(run).map((pullRequest) => pullRequest?.state);
-const exit = (exits: IdleCause[]): Promise<true> => until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
 
 const broughtWork = world(() => broughtCleared(["Brought work"]));
 
@@ -181,19 +149,5 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     await until(() => (waits(w).length === 2 ? true : undefined), "the wait for each merge");
     w.d["parts"].pullRequest.dropTexts(w.first.id);
     expect(waits(w)).toEqual([{ is: "merge", workItemId: w.second.id }]);
-  });
-
-  it("makes at the last read a merge that came to be owed while the Mac slept, and ends at the limit where one is not (S10, S13)", async () => {
-    const { exits, clock, options } = staying({ prPollMs: NO_READ, prRestPollMs: NO_READ });
-    const w = await watching(({ set }) => set("runs", RUNS), {}, null, true, options);
-    await leaves(w, w.first.id, w.second.id);
-    // No read is under way as GitHub's answers change, so the last read alone gives them.
-    await until(() => (w.d["parts"].pullRequest.watching === undefined ? true : undefined), "the end of the reads the client's hello asked for");
-    w.gh.set("behind", "0");
-    w.gh.set(`checks-${String(w.second.id)}`, "[]");
-    w.gh.unset("runs");
-    clock.now += STAY_LIMIT_MS;
-    await exit(exits);
-    expect([exits, stored(w)]).toEqual([["wait limit"], ["merged", "open"]]);
   });
 });

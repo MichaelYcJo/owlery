@@ -7,7 +7,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NoticesSubject, type NoticesOptions } from "../src/daemon/daemon-notices";
 import type { HandedNotice, Notifier, NotifierRun } from "../src/daemon/notifier";
-import type { NoticeLists } from "../src/shared/notices";
+import { STOPPED_WAITING } from "../src/daemon/stay";
+import type { Notice, NoticeLists } from "../src/shared/notices";
 import type { Question } from "../src/shared/protocol-decisions";
 import type { PersonHold, PullRequest } from "../src/shared/protocol-github";
 import type { ListedRelease, ReleaseStop } from "../src/shared/protocol-release";
@@ -421,6 +422,25 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(s.logged).toEqual([]);
   });
 
+  it("goes with the merges and releases the daemon stops waiting for as it ends at the limit of its waits, counted with them where more than three go (#2049, S10 and S20)", () => {
+    const [one, two, three] = [1, 2, 3].map((id) => ({ title: `Work item ${String(id)}`, body: STOPPED_WAITING.merge, opens: `work-item/${String(id)}` })) as [Notice, Notice, Notice];
+    const closes: Notice = { title: "Release 0.8.0 of project", body: STOPPED_WAITING.release, opens: "release/7" };
+    const said = (parks: number[], ...notices: Notice[]): string[][] => {
+      const s = subject();
+      s.notices.take(withParked(...parks));
+      s.notices.stopsWaiting(notices);
+      expect(s.handed).toEqual([]);
+      void s.notices.handOnNow();
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed.length).toBeLessThanOrEqual(1);
+      return (s.handed[0] ?? []).map(({ title, body, id }) => [title, body, id.split(":")[3]!]);
+    };
+    expect(said([4], one, closes)).toEqual([["Work item 4", "Waiting for your answer", "work-item/4"], [one.title, one.body, one.opens], [closes.title, closes.body, closes.opens]]);
+    expect(said([], one, two, three, closes)).toEqual([["Owlery", "4 things happened in 3 work items", "window"]]);
+    expect(said([1, 2], one, two)).toEqual([1, 2].map((id) => [`Work item ${String(id)}`, "Waiting for your answer, and 1 more", `work-item/${String(id)}`]));
+    expect(said([])).toEqual([]);
+  });
+
   it("is said on one line of the log where the program did not show it, and not tried again", async () => {
     const s = subject();
     s.notices.take(withParked(1));
@@ -443,6 +463,11 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(s.notices.forWindow()).toEqual({});
     s.notices.take(withParked(1, 2));
     expect(s.notices.forWindow()).toEqual({ notices: [waits(2)] });
+    s.notices.stopsWaiting([]);
+    expect(s.logged).toEqual([]);
+    // What the daemon stops waiting for as it ends is told by nobody else, so the log says it was not shown (#2049, S19).
+    s.notices.stopsWaiting([waits(1), waits(2)]);
+    expect([s.logged, s.notices.handOnNow(), s.handed]).toEqual([["notifications not shown, the daemon was given no program that shows them"], undefined, []]);
   });
 });
 

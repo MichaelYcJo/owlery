@@ -2,11 +2,14 @@
 // Whether a daemon that is not at work stays or ends
 // (`src/daemon/stay.ts`), and what the watch of the pull requests waits for
 // (`src/daemon/watch-waits.ts`), from values alone (#2049, H1 and H2). The
-// exit a running daemon makes of both is in `daemon-stay.test.ts`.
+// exit a running daemon makes of both is in `daemon-stay.test.ts`. What a
+// person is told of the waits an end at the limit leaves stands here too.
 import { describe, expect, it } from "vitest";
 import type { HoldEnds } from "../src/daemon/release-hold";
-import { LAST_READS, STAY_LIMIT_MS, type StayReads, stayOwes, type Wait } from "../src/daemon/stay";
+import { LAST_READS, noticesAtLimit, STAY_LIMIT_MS, STOPPED_WAITING, type StayReads, stayOwes, type Wait } from "../src/daemon/stay";
 import { type FollowedItem, WatchWaits } from "../src/daemon/watch-waits";
+import { heldRelease } from "./held-release";
+import { LOGIN, PROJECT } from "./view-fixtures";
 
 describe("what a daemon that is not at work owes", () => {
   const WAITS: Wait[] = [{ is: "checks", workItemId: 1 }];
@@ -43,6 +46,23 @@ describe("what a daemon that is not at work owes", () => {
 
   it("holds the limit at six hours", () => {
     expect(STAY_LIMIT_MS).toBe(21_600_000);
+  });
+});
+
+describe("what a person is told where the daemon ends at the limit", () => {
+  const LISTS = { workItems: [{ ...LOGIN, id: 1, title: "First work" }, { ...LOGIN, id: 2, title: "Second work", muted: true }], repositories: [PROJECT], releases: [{ ...heldRelease({ id: 7 }), repositoryId: PROJECT.id }, { ...heldRelease({ id: 8 }), repositoryId: PROJECT.id + 1 }] };
+
+  it("is each merge and each release that still waits, by its title and what a click opens, and no check, build or act (S10)", () => {
+    const waits: Wait[] = [{ is: "checks", workItemId: 1 }, { is: "merge", workItemId: 1 }, { is: "release", releaseId: 7, unsettled: true }, { is: "build", workItemId: 1 }, { is: "act" }];
+    expect(noticesAtLimit(waits, LISTS)).toEqual([
+      { title: "First work", body: "Owlery stopped waiting for the merge in the background after six hours. The merge goes on once Owlery is open", opens: "work-item/1" },
+      { title: "Release 0.8.0 of project", body: "Owlery stopped waiting for the release's close in the background after six hours. The close goes on once Owlery is open", opens: "release/7" },
+    ]);
+  });
+
+  it("is nothing of a muted work item, nor of one, a release or a repository the lists hold no more (S18)", () => {
+    expect(noticesAtLimit([{ is: "merge", workItemId: 2 }, { is: "merge", workItemId: 3 }, { is: "release", releaseId: 8 }, { is: "release", releaseId: 9 }], LISTS)).toEqual([]);
+    expect(noticesAtLimit([{ is: "merge", workItemId: 1 }], LISTS).map(({ body }) => body)).toEqual([STOPPED_WAITING.merge]);
   });
 });
 

@@ -3,14 +3,17 @@
 // the lists it is sent. This subject holds what the same comparison
 // (`notices.ts#noticesBetween`) reads of the last lists the daemon built, runs
 // it at each new ones, and, where no window is connected, gathers what it
-// finds. The gathered notices go once: to the program that shows them
-// (`notifier.ts`), or in the `ready` of a window that connects first. While a
-// window is connected it compares too and tells nobody, so the lists it holds
-// are the ones the window was sent last when that window leaves, and it knows
-// which ends of a way back, which merges left to the person and which stops of
-// a release were told. The last hold of each merge stands in the store too, once
-// its notice went or a window was sent it, so a daemon that starts again tells
-// nobody of it once more, and tells of one that nobody was told of.
+// finds. It gathers beside that what the daemon says of the merges and the
+// releases it stops waiting for as it ends at the limit of its waits
+// (`stay.ts#noticesAtLimit`), which no two lists give. The gathered notices go
+// once: to the program that shows them (`notifier.ts`), or in the `ready` of a
+// window that connects first. While a window is connected it compares too and
+// tells nobody, so the lists it holds are the ones the window was sent last
+// when that window leaves, and it knows which ends of a way back, which merges
+// left to the person and which stops of a release were told. The last hold of
+// each merge stands in the store too, once its notice went or a window was sent
+// it, so a daemon that starts again tells nobody of it once more, and tells of
+// one that nobody was told of.
 import { keptLists, type Notice, noticesBetween, type NoticeLists, opensText, readOpens } from "../shared/notices";
 import type { PaneKindInfo } from "../shared/protocol-sessions";
 import type { ServerMessage } from "../shared/protocol";
@@ -60,7 +63,7 @@ interface Gathered extends Notice {
 }
 
 /** The work items a notice tells of: the one a click on it opens, or those of the request it opens, and none for a release, which tells of no single one. */
-function workItemsOf({ opens }: Notice, { workItems }: NoticeLists): number[] {
+function workItemsOf({ opens }: Notice, { workItems }: Pick<NoticeLists, "workItems">): number[] {
   const target = readOpens(opens);
   if (target.at === "work-item") return [target.workItemId];
   return target.at === "request" ? workItems.filter(({ request }) => request === target.request).map(({ id }) => id) : [];
@@ -175,7 +178,13 @@ export class NoticesSubject {
     };
   }
 
-  /** Hands on the gathered notices without a wait, as the daemon does before it ends with nothing left to do, and gives what settles once every run of the program is over, or undefined where none runs. */
+  /** Gathers the notices of what the daemon stops waiting for as it ends at the limit of its waits. The daemon hands them on at once (`handOnNow`), so no timer is set for them. A daemon given no program that shows notices says on one line of the log that they were not shown, since nobody else tells of them. */
+  stopsWaiting(notices: readonly Notice[]): void {
+    if (notices.length > 0 && this.options.notifier === undefined) this.uses.log("notifications not shown, the daemon was given no program that shows them");
+    this.gathered.push(...notices.map((notice) => ({ ...notice, of: workItemsOf(notice, { workItems: [] }), holds: [] })));
+  }
+
+  /** Hands on the gathered notices without a wait, as the daemon does before it ends by itself, and gives what settles once every run of the program is over, or undefined where none runs. */
   handOnNow(): Promise<void> | undefined {
     this.handOn();
     return this.runs.size === 0 ? undefined : Promise.all([...this.runs].map(({ ended }) => ended)).then(() => undefined);

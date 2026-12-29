@@ -7,8 +7,11 @@
 // a close that stops for the person with no client is in
 // `daemon-release-close-stops.test.ts`, and the work a closing release holds
 // back, which its tag lets go, is in `daemon-release-hold.test.ts`.
+import { basename } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type IdleCause, STAY_LIMIT_MS } from "../src/daemon/stay";
+import type { DaemonOptions } from "../src/daemon/daemon";
+import { type IdleCause, STAY_LIMIT_MS, STOPPED_WAITING } from "../src/daemon/stay";
+import { noticeStandIn } from "./notice-stand-in";
 import { CLOSING, NOW, OWLERY, addWork, openInto, settling } from "./release-settle-world";
 import { git } from "./repositories";
 import { pause, until } from "./waits";
@@ -19,11 +22,11 @@ const NO_EXIT = 600;
 const NO_READ = 600_000;
 type World = Awaited<ReturnType<typeof settling>>;
 
-/** A daemon on the world whose clock the case moves, whose idle wait is 50 ms, with a client; `exits`, why it asked to exit, each time; `leaves`, which has the client leave; and `ended`, which waits for the first request to exit. */
-async function staying(w: World, releaseCloseMs = 50) {
+/** A daemon on the world whose clock the case moves, whose idle wait is 50 ms, with a client and the program for notifications given; `exits`, why it asked to exit, each time; `leaves`, which has the client leave; and `ended`, which waits for the first request to exit. */
+async function staying(w: World, releaseCloseMs = 50, notifier?: DaemonOptions["notifier"]) {
   const exits: IdleCause[] = [];
   const clock = { now: NOW };
-  const run = await w.start({ releaseCloseMs, prRestPollMs: 50, idleExitMs: 50, onIdle: (cause) => exits.push(cause), now: () => clock.now });
+  const run = await w.start({ releaseCloseMs, prRestPollMs: 50, idleExitMs: 50, onIdle: (cause) => exits.push(cause), now: () => clock.now, notifier });
   const leaves = async (): Promise<void> => {
     run.c.socket.close();
     await until(() => (run.d["clients"].size === 0 ? true : undefined), "the daemon's end of the connection");
@@ -55,10 +58,11 @@ describe("a daemon with no client and a release it closes (#2049)", () => {
     expect(git(w.remote, "rev-parse", "refs/tags/v0.8.0^{commit}").trim()).toBe(git(w.remote, "rev-parse", "refs/heads/main").trim());
   });
 
-  it("reads the close once more at the limit, where the clock passed it between two reads, as while the Mac slept, and goes on with what that read found (S12, S13)", async () => {
+  it("reads the close once more at the limit, where the clock passed it between two reads, as while the Mac slept, goes on with what that read found, and tells the person of the release that still waits then (S10, S12, S13)", async () => {
     const w = await settling({ release: OWLERY });
     w.set("pending-91", "");
-    const run = await staying(w, NO_READ);
+    const program = noticeStandIn(w.base);
+    const run = await staying(w, NO_READ, program.notifier);
     // The read at the daemon's start opened the settle's pull request, and no timed one comes.
     await run.release(({ close }) => close?.says?.startsWith("Owlery opened the pull request #91 to settle the release") === true);
     await run.leaves();
@@ -69,6 +73,7 @@ describe("a daemon with no client and a release it closes (#2049)", () => {
     await run.ended();
     // That read merged the settle, and the close still waits, so the stay ends at its limit.
     expect([run.exits, merged(w), run.stands()?.state, w.reads() > before]).toEqual([["wait limit"], ["merged 91"], "open", true]);
+    expect(program.runs().map((handed) => handed.map(({ id, ...said }) => ({ ...said, opens: id.split(":")[3] })))).toEqual([[{ title: `Release 0.8.0 of ${basename(w.repo)}`, body: STOPPED_WAITING.release, opens: "release/1" }]]);
   });
 
   it("ends beside delegated work whose branch keeps its merge with the person, which the close waits for, and which the store alone would leave out, and says the release's wait again once the person merged that work (S7)", async () => {
