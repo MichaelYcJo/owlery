@@ -332,7 +332,7 @@ without a registry — take it from `date +%s` when creating the directory.
 | File | Starts from | Written by | Holds | When |
 |---|---|---|---|---|
 | `routing.md` | no template: Owlery writes it | the session that spawns the work, from the batch it asked — never a subagent, which has no way to put the question to anybody | the routing answer | before the first edit, and so before a framer is spawned |
-| `frame/design.md` | `templates/records/sdd-design.md` | the framer | WHAT — scope, mandatory user scenarios & acceptance, grounding clauses, the handovers of *Data & interfaces*, each numbered `H<n>`, the rule changes the settle writes into the policy root (`## Rule changes`), what the work removes (`## Removes`), and the framer's mark at its foot, with a `Reframed … after round <N>.` line under it for each time the review chain sent the work item back | before implementing |
+| `frame/design.md` | `templates/records/sdd-design.md` | the framer | WHAT — scope, mandatory user scenarios & acceptance, grounding clauses, the handovers of *Data & interfaces*, each numbered `H<n>`, the rule changes the settle writes into the policy root (`## Rule changes`), the other statements of each fact the work rewrites (`## Statements of a rewritten fact`), what the work removes (`## Removes`), and the framer's mark at its foot, with a `Reframed … after round <N>.` line under it for each time the review chain sent the work item back | before implementing |
 | `frame/plan.md` | `templates/records/sdd-plan.md` | the framer | HOW — the decisions, each a `chosen` row beside the alternatives dropped with their failure scenarios, the choices left to the build, each a `left to the build` row, and the phases as vertical slices, each with the handovers it stands on; this is the Design Gate's artifact, approved by the spawn that builds it. A judgment of the orchestrator stands in no section of it: in a chain the daemon runs, the daemon writes it from the orchestrator agent's answer as a block of the work item's `decisions.md`; in a pane, the chain command writes the route the same way, and the pane's session judges the convergence and a stage's questions itself, tells the person, and under `Automation` `yes` writes a question's default as a row of `frame/questions.md` | before implementing (gated work) |
 | `frame/questions.md` | `templates/records/sdd-questions.md` | the framer opens the rows; each row's `Who can answer` cell names who closes it | decisions only a human can make — extracted so nothing ships on a silent assumption | with the frame, then as they arise |
 | `gaps.md` | `templates/records/sdd-gaps.md` | the builder | the closing memo — what went out unproved and who answers it, and what was within reach and not taken (below) | written from its template when the first phase closes; every later phase and fix pass adds to it |
@@ -360,8 +360,10 @@ hold.** For the framer and the round, it holds each departure from the
 frame, a removal the frame's `## Removes` did not name among them, each gap
 of the frame the build filled, with what it took and who reads the result,
 and each choice it took from a `left to the build` row that names a reader.
-For the next phase's builder, and for a builder that builds the phase again
-after an earlier stage of it stopped, it holds a decision settled while
+For the round, the last phase's record also holds the searches that
+`agents/crafter.md` *The last phase searches the tree for each fact the
+work changed* asks for, with what they left. For the next phase's builder,
+and for a builder that builds the phase again after an earlier stage of it stopped, it holds a decision settled while
 writing the code or a constraint found only by trying that the next phase
 needs. For the inspector, it holds each `seen red` claim and each claim of
 a break. It also holds the suite commands and the census that steps 5 and

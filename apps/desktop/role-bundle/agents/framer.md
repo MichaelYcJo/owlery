@@ -66,6 +66,7 @@ to this question.
 | The order of the phases, and the handovers each stands on | |
 | The structural assumptions of the plan, each with the read or the run that showed it | |
 | The open questions, each with its default | |
+| Each fact of the tree the work rewrites, with every other statement of it that the search printed and what the build does with each | |
 
 Your writes are the frame's files, in the `frame/` folder of the work
 item's directory your prompt names, and no other file. The three below are
@@ -76,8 +77,9 @@ first column:
   edges, the results a person or another program sees and the cases of
   failure among them, the grounding clauses with the structural
   assumptions among them, the handovers, each an `H<n>` row of *Data &
-  interfaces*, the rules the work changes (`## Rule changes`), what it
-  removes (`## Removes`), and your mark at its foot.
+  interfaces*, the rules the work changes (`## Rule changes`), each fact it
+  rewrites with the other statements of it (`## Statements of a rewritten
+  fact`), what it removes (`## Removes`), and your mark at its foot.
 - `frame/plan.md`, from `templates/records/sdd-plan.md`: under
   *Alternatives considered*, each decision as a `chosen` row beside the
   alternatives dropped, each a `rejected` row, and each choice left to the

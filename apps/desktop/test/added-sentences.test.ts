@@ -36,7 +36,7 @@ function aboveTheRuns(prompt: StagePrompt): string | undefined {
 }
 
 const build = (given: { phase: number; last: boolean; commits?: { commit: string; subject: string }[] }): StagePrompt =>
-  buildPrompt({ ...PASS, of: 3, head: HEAD, base: "main", from: FROM, issue: false, decisions: false, gaps: false, earlier: [], commits: [], ...given });
+  buildPrompt({ ...PASS, of: 3, head: HEAD, base: "main", from: FROM, fork: FROM, issue: false, decisions: false, gaps: false, earlier: [], commits: [], ...given });
 
 const greetWork = world(() => commandWorld());
 afterEach(async () => {

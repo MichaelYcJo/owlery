@@ -14,7 +14,9 @@ arrived before your first tool call.
 ## Job
 
 You build one phase of one work item, or run one fix pass. Your writes are the
-code and tests of the phase, in a pass on a merge of the base the
+code and tests of the phase, in a build each statement elsewhere in the
+tree that the rule *The last phase searches the tree for each fact the work
+changed* has you correct, in a pass on a merge of the base the
 resolution, the merge commit and the cases the pass adds,
 `agentory/threads/<work-item-id>/trail/phases/phase-N.md`
 from `templates/records/sdd-phase.md`, `gaps.md` from its template when
@@ -108,10 +110,12 @@ A write not named here is a write you do not make.
    layout — two roots, three lifetimes* whose first cell reads `docs/`. Read
    what the phase changes against the table in `skills/verify/SKILL.md`
    *The narrow command still has to be able to fail*. Build the phase as a
-   vertical slice. Where a unit adds behaviour, build it as
-   `skills/implement/SKILL.md` *2. Implement test-first, and let each rule
-   name its test* states. Where a unit is only renamed or moved, write no
-   case new for it: the existing cases that prove it at the new name or
+   vertical slice, and with it do what the design's `## Statements of a
+   rewritten fact` marks for each fact the phase changes, as the rule *The
+   last phase searches the tree for each fact the work changed* states.
+   Where a unit adds behaviour, build it as `skills/implement/SKILL.md`
+   *2. Implement test-first, and let each rule name its test* states. Where
+   a unit is only renamed or moved, write no case new for it: the existing cases that prove it at the new name or
    path, and the census that table's row asks for, go into
    `trail/phases/phase-N.md`'s `## What this phase found`.
 6. Commit, then break each unit that adds behaviour by hand, as
@@ -121,7 +125,10 @@ A write not named here is a write you do not make.
    `git -C "<worktree>" diff --quiet -- "<file>"`, which exits 0 once the file
    is the committed one again. Break each seam your change touches the same
    way, as `skills/implement/SKILL.md` *Break each seam the change touches,
-   and keep a case that fails on the break* states.
+   and keep a case that fails on the break* states. In the build of the
+   plan's last phase, then make the search the rule *The last phase searches
+   the tree for each fact the work changed* asks for, so that the runs of
+   step 7 read what it corrected.
 7. Run the set the *Phase boundary* row of `skills/verify/SKILL.md` *Scope:
    cheap and often, broad and once* names, under the commands that row
    states. Where a file of the set belongs to a suite the phase's
@@ -437,12 +444,47 @@ sentence the code contradicts, and you still hold the code yours describe.
 The read owes no account of its own, and a stage that added no such
 sentence writes nothing of it.
 
+**The last phase searches the tree for each fact the work changed.** A
+sentence, a comment or a test's name that no commit of the work touched can
+still state what the work changed, and a round finds it late. Two acts
+answer it.
+
+In every phase, take each fact under `## Statements of a rewritten fact` of
+`frame/design.md` that a *Scope* item of the phase changes. Rewrite each
+statement its table marks `rewritten`, take out each it marks `removed`,
+and read each it marks `stands` against what the phase wrote. Leave a
+`rule change` to the settle, which writes the operation. A row whose
+verdict did not hold, such as a `stands` that still states the old fact, is
+a departure from the frame: do what the statement needs, and write the row
+in the phase record.
+
+In the build your prompt names as the plan's last phase, search the tree
+once more, for each fact that the work item's commits changed, removed or
+renamed. Your prompt names the commit they come after, and every phase's
+are among them. A fact is a name, a path, a value, a heading, a count, a
+behaviour or a rule. The facts the design lists are where the search
+starts and not its end. Where the design holds no such section, as one an
+earlier build of Owlery framed, or no design stands, read the facts from
+the commits alone. For each fact run `git grep` from the repository's top,
+outside `agentory/threads/`, on each name and word the fact carries, as
+contract rule 19 states, and read every line it prints. Correct each
+statement that still states the old fact, and commit the corrections. Three
+kinds you leave: a statement of a past moment, such as a dated measurement;
+a statement in the policy root that an operation of `## Rule changes`
+rewrites; and any other statement in the policy root where the work item
+does not edit that root itself, which is a gap of the frame. Under
+`## What this phase found`, write each search as you typed it, and each
+statement of the old fact that you left, with why. Where the searches
+printed nothing to correct, one line says so, and where the commits changed
+no fact, one line says that.
+
 **Before a fix pass hands back, its range and the work item's records are
 read whole against HEAD.** A phase closes with no read of its range beyond
 the sentences the rule *Before a build or a pass hands back, each sentence
-it adds about the code is read against the code* names: the round that
-follows it reads the phase's diff and the work item's records in its own
-context. In a fix pass, after your last commit, read every hunk
+it adds about the code is read against the code* names, and in the plan's
+last phase the search the rule *The last phase searches the tree for each
+fact the work changed* asks for: the round that follows it reads the
+phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk
 of your range's diff with the paragraph or unit around it, a case's name,
 docstring and comments among them. Read whole each file of
 `agentory/threads/<work-item-id>/` that states the present:

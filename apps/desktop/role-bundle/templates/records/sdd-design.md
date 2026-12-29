@@ -32,6 +32,22 @@ The tree as read at `<commit>`.
 
 <the operations `docs/forms/the-rule-changes.md` *Rule changes* states, one after another, as lines of this section with no code fence around them>
 
+## Statements of a rewritten fact
+
+<one block for each fact of the tree that a *Scope* item changes, moves or removes, as `skills/implement/framing.md` *Each fact of the checklist is stated, or left to the build in so many words* has you search for it, its lines standing in this section with no code fence but the search's. Under the block's heading, whose `R<n>` counts from 1, stand the line that names the *Scope* item, the search in a fence, and the table, a row for each other place the search printed. Its *Statement* cell holds the backticked path and the quoted words or the heading, with no line number. Its *The build* cell opens with one of four words: `rewritten`; `removed`; `rule change` for a statement in the policy root, which an operation of `## Rule changes` rewrites; or `stands` with the reason. Where the search printed no other place, the line `The search printed no other statement.` stands in place of the table. Where the work rewrites no fact, the section holds the no-change block alone>
+
+### R1 <the fact in a few words>
+
+Changed by *Scope* item <n>.
+
+```
+<the search, as the command that ran from the repository's top at the commit `## Grounding` names>
+```
+
+| Statement | The build |
+|---|---|
+| <the backticked path, then the quoted words or the heading> | <`rewritten`, `removed`, `rule change`, or `stands` with the reason> |
+
 ## Removes
 
 <the table below, or the no-change block, as lines of this section with no code fence around them>

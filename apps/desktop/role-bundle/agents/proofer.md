@@ -159,8 +159,10 @@ the records:
 
 - `routing.md`;
 - of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data &
-  interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`,
-  the rows of *Alternatives considered* that fix a decision or leave a
+  interfaces*, `## Rule changes`, `## Statements of a rewritten fact`, each
+  row read at the target as stage 2 of `skills/code-review/SKILL.md` *Two
+  stages, in order* states, and `## Removes`, and of `frame/plan.md`, the
+  rows of *Alternatives considered* that fix a decision or leave a
   choice to the build, *Phases*, *Overlap with the release* and
   *Operational impact*;
 - each `change` or `remove` of the work item's `## Rule changes`, read

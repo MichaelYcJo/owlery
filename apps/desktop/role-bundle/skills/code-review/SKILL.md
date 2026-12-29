@@ -63,11 +63,18 @@ before it, reads the diff with the frame already in its context, and
    git, or what the reader a handover names reads there. Logic the diff
    put outside the module the frame gave its subject stays a finding
    whatever behaviour it changes, by `agents/proofer.md` *A round reads
-   where the diff put each subject the frame placed*. A difference that
-   is neither is a nit, located at the frame's sentence (*The record*). A
-   stage 1 finding stands whatever the frame says, and where the frame
-   told the build to do what the finding names, its grounds name the
-   frame's coordinate.
+   where the diff put each subject the frame placed*. So does a statement
+   the frame lists of a rewritten fact: the round reads each row of the
+   tables under `## Statements of a rewritten fact` of `frame/design.md` at
+   the target. A statement that still states the old fact there is a
+   finding located at that statement, and so is a `stands` whose reason the
+   target contradicts. A row that reads `rule change` is read against its
+   operation in `## Rule changes`, which the settle writes, so its
+   statement in the policy root still reads as it did and is no finding. A
+   difference that is none of these is a nit, located at the frame's
+   sentence (*The record*). A stage 1 finding stands whatever the frame
+   says, and where the frame told the build to do what the finding names,
+   its grounds name the frame's coordinate.
 
 **A promise is read four ways.** A promise is a *Scope* item or a row of
 *User scenarios & acceptance* of the work item's `frame/design.md`. For

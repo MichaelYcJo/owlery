@@ -542,7 +542,7 @@ describe("the role bundle", () => {
     const proofer = flat("agents/proofer.md");
     for (const item of [
       "- `routing.md`;",
-      "- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data & interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`, the rows of *Alternatives considered* that fix a decision or leave a choice to the build, *Phases*, *Overlap with the release* and *Operational impact*;",
+      "- of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data & interfaces*, `## Rule changes`, `## Statements of a rewritten fact`, each row read at the target as stage 2 of `skills/code-review/SKILL.md` *Two stages, in order* states, and `## Removes`, and of `frame/plan.md`, the rows of *Alternatives considered* that fix a decision or leave a choice to the build, *Phases*, *Overlap with the release* and *Operational impact*;",
       "- of `frame/design.md` and `frame/plan.md`, in any section, a sentence that says what the work does or concludes;",
       "- the rows of `frame/questions.md`;",
       "- a keep file of the frame;",
@@ -600,12 +600,12 @@ describe("the role bundle", () => {
       expect(crafter, said).toContain(said);
   });
 
-  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to the read of the sentences it adds about the code alone; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
+  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to the read of the sentences it adds about the code, with the last phase's search for each fact the work changed; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     for (const [file, said] of [
-      // H6 of #1179: the rule binds a fix pass. A phase reads the sentences it adds about the code (#1786), and leaves the rest of its range to the round.
-      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range beyond the sentences the rule *Before a build or a pass hands back, each sentence it adds about the code is read against the code* names: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
+      // H6 of #1179: the rule binds a fix pass. A phase reads the sentences it adds about the code (#1786), its last one searches for each fact the work changed (#1469), and leaves the rest of its range to the round.
+      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range beyond the sentences the rule *Before a build or a pass hands back, each sentence it adds about the code is read against the code* names, and in the plan's last phase the search the rule *The last phase searches the tree for each fact the work changed* asks for: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
       ["agents/crafter.md", "At a build and in a fix pass, fix every statement HEAD contradicts that your work or this read shows you in a file your *Job* lets you write."],
       ["agents/crafter.md", "in a fix pass the account the rule *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for,"],
       // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).
