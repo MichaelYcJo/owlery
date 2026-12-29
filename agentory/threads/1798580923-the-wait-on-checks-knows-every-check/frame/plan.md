@@ -51,3 +51,4 @@ No migration, no new setting and no new dependency. The daemon makes one more ca
 |---|---|---|---|
 | 2026-12-30 | How are the three cases decided that the frame leaves out? All deferred: the pane's prompt to a line of #2006, the two others with nothing owed, since no merge stands on the word they leave wrong | the cells of *Cases left out* | `docs/roadmap.md` *How a finding becomes an issue* |
 | 2026-12-30 | In which parts does the work merge? Two pull requests: phases 1 and 2, and phase 3 once the later parts of #2049 and #314 are merged | `frame/plan.md` *Phases* and *Overlap with the release* | `CLAUDE.md`, *A unit of work stays small enough to finish* |
+| 2026-12-30 | What does the wait do on a head with no check listed and a run that ended without passing, where A7 and H1 of the frame differed? It ends at 1, as H1 has it: a workflow file GitHub could not start is that state | `trail/phases/phase-1.md` | A4 and H1 of `frame/design.md` |
