@@ -161,6 +161,8 @@ describe("a run of the suite that a signal ended", () => {
     await allRun(run.out);
     run.child.kill("SIGTERM");
     await until(() => (existsSync(join(run.out, "reads")) ? true : undefined));
+    // The folder stands while the ending goes on, since the next run finds by it what a launcher killed meanwhile leaves.
+    expect(readdirSync(run.temporary)).toEqual([expect.stringMatching(/^owlery-suite-[1-9][0-9]*-[A-Za-z0-9]{6}$/u)]);
     for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) run.child.kill(signal);
     writeFileSync(join(run.out, "more"), "");
     expect(await run.exit).toEqual({ code: 7, signal: null });
