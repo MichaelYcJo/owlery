@@ -2,11 +2,12 @@
 // `bounded-git.ts`, `worktree-snapshot.ts` and `worktree-bases.ts`, each `gh`
 // and git of `github.ts#runProcess`, and the copying of a new worktree's files
 // (`worktree-setup.ts`). Each names itself here as it starts and takes its
-// name back as it ends. The daemon's close ends the ones that still run some
-// seconds after it began (`endReads`, called by `daemon.ts#Daemon.close`), and
-// the stop's bound kills what is left (`killUnderWay`, called by
-// `stop-limit.ts`). A git that deletes a worktree's files is ended by neither,
-// since one cut in the middle leaves a folder that no git command removes.
+// name back as it ends. Some seconds after the daemon's close began it ends
+// those that still run and name an end (`endReads`, called by
+// `daemon.ts#Daemon.close`), and the stop's bound kills what is left
+// (`killUnderWay`, called by `stop-limit.ts`). A git that deletes a worktree's
+// files is ended by neither, since one cut in the middle leaves a folder that
+// no git command removes.
 //
 // The state is the process's, as the limit of `bounded-git.ts#setGitLimit` is,
 // so of two daemons in one process the close of one ends what both have under

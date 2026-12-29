@@ -53,6 +53,13 @@ describe("the limit of a stop", () => {
     expect([ends, lines]).toEqual([["exit 7"], []]);
   });
 
+  it("names in one line what it ended where the steps then end by themselves (S15)", async () => {
+    const { ends, lines, uses } = noted();
+    own.under.begins(one("git check-ignore", ends));
+    await own.stopWithin(async () => own.under.endReads(), 0, uses);
+    expect([ends, lines]).toEqual([["end git check-ignore", "exit 0"], [`the stop of owlery daemon ${String(process.pid)} ended git check-ignore,`]]);
+  });
+
   it("ends the process with 1 where a step throws, with the error in the log", async () => {
     const { ends, lines, uses } = noted();
     await own.stopWithin(() => Promise.reject(new Error("the hooks did not close")), 0, uses);

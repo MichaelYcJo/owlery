@@ -27,7 +27,7 @@ export const DELETED_WAIT_MS = 2000;
 /** How long, in milliseconds, a file request that nothing of the stop waited for may still take before the process is killed over it. */
 export const FILES_WAIT_MS = 1000;
 
-/** How often, in milliseconds, a stop that waits for a git that deletes, or for a file request, looks again. */
+/** How often, in milliseconds, a stop that waits for a file request looks again. */
 const LOOK_MS = 50;
 
 /** The requests that a thread of the process carries out. `process.exit` waits for each to end, so where one never does, as a read of a named pipe nobody writes to, it does not end the process. */
@@ -73,8 +73,8 @@ export async function stopWithin(steps: () => Promise<void>, code: number, uses:
   const look = (): void => {
     const deleted = sinceDeletion();
     const waits = Math.max(began + limitMs - performance.now(), deleted === null ? 0 : deletedWaitMs - deleted);
-    // A git that deletes can end, or another start, before the wait is over, so the look is taken again while one holds the limit off.
-    if (waits > 0) timer = setTimeout(look, deleted === null ? waits : LOOK_MS);
+    // A git that deletes can start before the wait is over or run on past it, so the look is taken again then.
+    if (waits > 0) timer = setTimeout(look, waits);
     else {
       tells(performance.now() - began);
       killUnderWay();
