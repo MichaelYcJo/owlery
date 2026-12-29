@@ -4,7 +4,7 @@ The tree as read at `060c452a292298ba4b5d8ab9c90d1ad7c67f0264`.
 
 ## Scope
 
-A role session's commands run in the sandbox. Owlery's own process does not, and it starts three kinds of program from the worktree a crafter writes: the repository's hooks at Owlery's git, the command of `Tests reading paths`, and a check's command. `frame/grounding.md` F1 to F6 hold the runs that show each. The work stops the first two. It gives the third a checkout no session wrote wherever a setup runs in the repository's new worktrees, and elsewhere it says what the check loaded.
+A role session's commands run in the sandbox. Owlery's own process does not, and it starts four kinds of program from the worktree a crafter writes: the repository's hooks at Owlery's git, the command of `Tests reading paths`, a check's command, and a program that git's configuration names. `frame/grounding.md` F1 to F6 hold the runs that show the first three. The work stops the first two. It gives the third a checkout no session wrote wherever a setup runs in the repository's new worktrees, and elsewhere it says what the check loaded. The fourth is a later phase's, as the judgment on `round-1#1` in `frame/plan.md` states.
 
 In:
 
