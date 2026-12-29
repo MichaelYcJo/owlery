@@ -20,7 +20,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
-import { LATE_SAYS, LATE_UNKNOWN_SAYS, TAKEN_AFTER_MERGE_SAYS } from "../src/renderer/view/decisions";
+import { LATE_SAYS, LATE_UNKNOWN_SAYS, RETURNED_AFTER_MERGE_SAYS, TAKEN_AFTER_MERGE_SAYS } from "../src/renderer/view/decisions";
 import { ANSWER_AFTER_MERGE_SAYS } from "../src/renderer/view/questions";
 import { CARRY_OPENS } from "../src/renderer/view/settle";
 import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
@@ -297,7 +297,7 @@ describe("a decision reversed after the merge, in the built app", () => {
     const REVERSE = "#view-detail .decision .row button";
     await app.until(`!document.getElementById("work-item-view").hidden && document.querySelectorAll("#view-detail .step").length === 1 && document.querySelector(${JSON.stringify(REVERSE)}) !== null`, "the view with the decision's one step and its press");
     const drawn = (): Promise<unknown[]> => value(`(() => { const row = document.querySelector("#view-detail .decision"); const step = document.querySelector("#view-detail .step"); return [row.textContent.includes(${JSON.stringify(`Why: ${WHY}`)}), [...row.querySelectorAll(".reversal, .message, .late, button")].map((part) => part.textContent), step.querySelector(".row button")?.textContent ?? null, step.querySelector(".merged")?.textContent ?? null]; })()`);
-    expect(await drawn()).toEqual([true, ["Reverse", "Reversed, and not carried out", "Sign them with my key."], "Mark taken", TAKEN_AFTER_MERGE_SAYS]);
+    expect(await drawn()).toEqual([true, ["Reverse", "Reversed, and not carried out", "Sign them with my key."], "Mark taken", RETURNED_AFTER_MERGE_SAYS]);
     await app.click(REVERSE);
     await app.until(`document.getElementById("reverse-dialog").open`, "the dialog that reverses a decision");
     await app.type("#reverse-message", "Sign them with the team's key.");

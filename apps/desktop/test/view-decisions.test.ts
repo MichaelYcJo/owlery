@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { branchOwedSays, decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, NO_PASS_SAYS, routeOwedSays, stepLines, STEPS_HEAD, TAKEN_AFTER_MERGE_SAYS, takenAfterMergeSays, UNANSWERED_SAYS, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
+import { branchOwedSays, decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, NO_PASS_SAYS, RETURNED_AFTER_MERGE_SAYS, routeOwedSays, stepLines, STEPS_HEAD, TAKEN_AFTER_MERGE_SAYS, takenAfterMergeSays, UNANSWERED_SAYS, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
 import { inboxGroups, inboxLine, inboxSummary, workItemEntries } from "../src/renderer/view/line";
 import { matchWorkItems } from "../src/renderer/view/lists";
 import { FILES_OUTSIDE_OPENS, UNRULED_OPENS } from "../src/shared/finding-step";
@@ -85,9 +85,10 @@ describe("the decisions made without asking", () => {
     expect(TAKEN_AFTER_MERGE_SAYS).toBe("The work item has merged, and no settle reads a mark made here. A step that still keeps a directory is marked taken in \"Settle the records…\" of the repository's menu, which reads the commit the main checkout stands at.");
     expect([says("open"), says("merged", false)]).toEqual([["", "", ""], ["", "", ""]]);
     expect(takenAfterMergeSays({ ...LOGIN, steps }, 1, true)).toBe("");
-    // The step beside a returned decision keeps a directory too (#2048 S10).
+    // The step beside a returned decision keeps a directory too, and its words name a pass that comes no more (#2048 S10).
     const returned = [step(1, { grounds: returnedGrounds(4, "No key of yours stands here.") })];
-    expect(takenAfterMergeSays({ ...LOGIN, steps: returned, pullRequest: { state: "merged" } as WorkItem["pullRequest"] }, 1, true)).toBe(TAKEN_AFTER_MERGE_SAYS);
+    expect(takenAfterMergeSays({ ...LOGIN, steps: returned, pullRequest: { state: "merged" } as WorkItem["pullRequest"] }, 1, true)).toBe(RETURNED_AFTER_MERGE_SAYS);
+    expect(RETURNED_AFTER_MERGE_SAYS).toBe(`${TAKEN_AFTER_MERGE_SAYS} No fix pass gets a reversal said again after the merge: the decision's row then offers to carry it to an issue.`);
   });
 
   it("says of the step over a question nothing ruled on, once the work item merged and while the step is left, where that question is answered for a settle and what an answer there does here, and counts the step on the line (#2013, S17)", () => {
