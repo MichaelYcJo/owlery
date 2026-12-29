@@ -208,7 +208,7 @@ describe("the test files that read given paths", () => {
     expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["assets", "assets-old", "assets-old/x.txt", "assets/deep", "assets/deep/x.txt", "node_modules", "src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
   });
 
-  it("names for a `package.json` the files that read it, the imports of a given module beside it as they are, and no file for one that no file reads (S6 of #561)", () => {
+  it("names for a `package.json` the files that read it, the imports of a given module beside it as they are, and no file for one that no file reads (S6 of #561), and leaves no process of its own at work in the process that lists", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
     cleanups.push(() => rmSync(top, { recursive: true, force: true }));
     const files: Record<string, string> = {
@@ -224,10 +224,11 @@ describe("the test files that read given paths", () => {
       mkdirSync(dirname(join(top, path)), { recursive: true });
       writeFileSync(join(top, path), text);
     }
-    // One process lists each group of paths: b.test.ts opens the package's file, which no import names.
+    // One process lists each group of paths: b.test.ts opens the package's file, which no import names. It prints once no process
+    // it started stands, such as the one esbuild drops the types in, and ends at this start's limit with none of it printed.
     const groups = [["pkg/package.json"], ["package.json"], ["package.json", "pkg/package.json", "pkg/src/a.ts"]];
     const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "pkg/package.json": ["pkg/test/b.test.ts"] }], within: {} });
-    const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst listed = [];\nfor (const paths of ${JSON.stringify(groups)}) listed.push(await testsReading(paths, ${given}));\nprocess.stdout.write(JSON.stringify(listed));\n`;
+    const script = `import { spawnSync } from "node:child_process";\nimport { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst listed = [];\nfor (const paths of ${JSON.stringify(groups)}) listed.push(await testsReading(paths, ${given}));\nwhile (spawnSync("pgrep", ["-P", String(process.pid)]).status === 0) await new Promise((done) => setTimeout(done, 50));\nprocess.stdout.write(JSON.stringify(listed));\n`;
     const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     expect(JSON.parse(ran.stdout)).toEqual([["pkg/test/b.test.ts"], [], ["pkg/test/a.test.ts", "pkg/test/b.test.ts"]]);
