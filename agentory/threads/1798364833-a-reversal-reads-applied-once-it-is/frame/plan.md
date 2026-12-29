@@ -44,7 +44,7 @@ Read on 2026-12-29, from the release branch, the branches and the tracker as the
 
 ## Operational impact
 
-No dependency, variable or migration. A record that holds `returned` is refused by an earlier build of Owlery, which names its line and holds a merge given to it. A merge given to Owlery that went on past a reversal of a decision that is not heavy now waits. The version move is the settle's.
+No dependency, variable or migration. The later pull request, of phases 1 to 3, adds the state `returned` to a record, which an earlier build of Owlery refuses, naming its line and holding a merge given to it. The pull request of phase 4 adds no state to a record. A merge given to Owlery that went on past a reversal of a decision that is not heavy now waits. The version move is the settle's.
 
 ## Judgments of the run
 

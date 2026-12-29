@@ -16,7 +16,7 @@
 
 **What the later phases need.** `pull-request-watch.ts#unreadBeforeMerge` counts the state `reversed` alone. A state those phases add beside it holds no merge until that function counts it.
 
-**Each new case was seen red** against the code before the phase. S14's case is not among them: that merge already waited, since the commit of a reversal lapses the inspection.
+**Each new case was seen red** against the code before the phase. S14's case is not among them. Its merge waited before the phase too, and at this phase's commit the case could not have shown why: its world held no round record, so the inspection stood lapsed before the reversal (round 1, finding 1).
 
 ```
 P='apps/desktop/src/daemon/chain/pull-request.ts apps/desktop/src/daemon/chain/says.ts apps/desktop/src/daemon/daemon-pull-request.ts apps/desktop/src/daemon/github.ts apps/desktop/src/daemon/merge-holds.ts apps/desktop/src/daemon/pull-request-watch.ts apps/desktop/src/daemon/repositories.ts apps/desktop/src/renderer/view/decisions.ts apps/desktop/src/shared/merge-left.ts apps/desktop/src/shared/protocol-github.ts'; agentic red --from 62c61d263 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs test/reversal-merge.test.ts'" $P
