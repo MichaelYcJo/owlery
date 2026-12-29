@@ -146,7 +146,7 @@ describe("the control that opens a work item's pull request in the built app", (
   it("says on the direct route, with no button, the start of its stopped chain among them, that it takes no inspection and that nothing is built, and after a commit of the branch how the pull request opens; and the daemon refuses an earlier window's press with the sentence that stands then, with nothing pushed (#2064, S12, S13 and S19)", async () => {
     const lead = "The work item's route takes no inspection, so Owlery opens no pull request on it.";
     const before = `${lead} Nothing is built on the branch, so there is nothing to open one for.`;
-    const after = `${lead} The pane's agent or you open it with \`gh\` or on GitHub, and Owlery shows it here once it is open. The check \`inspection\` does not judge it.`;
+    const after = `${lead} The pane's agent or you open it with \`gh\` or on GitHub, and Owlery shows it here once it is open from a branch of the same name in this repository. The check \`inspection\` does not judge it.`;
     const stands = (says: string): string => `!document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && ${SAYS} === ${JSON.stringify(says)} && [...document.querySelectorAll("#pull-request-offer button")].every((button) => button.getClientRects().length === 0)`;
     // A second client of the daemon stands for a window of an earlier build, which draws the button and sends its press.
     const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };

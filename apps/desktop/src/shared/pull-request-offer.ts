@@ -79,7 +79,7 @@ function opensByHand({ built, noRecords, pullRequest }: Pick<WorkItem, "pullRequ
   if (route === "direct") {
     if (built === false) return `${says} Nothing is built on the branch, so there is nothing to open one for.`;
     const opens = pullRequest === null ? "open it" : `reopen #${String(pullRequest.number)}, or open another,`;
-    return `${says} The pane's agent or you ${opens} with \`gh\` or on GitHub, and Owlery shows it here once it is open. The check \`inspection\` does not judge it.`;
+    return `${says} The pane's agent or you ${opens} with \`gh\` or on GitHub, and Owlery shows it here once it is open from a branch of the same name in this repository. The check \`inspection\` does not judge it.`;
   }
   if (noRecords === true) return `${says} ${NO_RECORDS}`;
   return `${says} One you ${pullRequest === null ? "open" : "reopen or open"} by hand fails the check \`inspection\` where the branch holds the work item's records. "Route…" in the work item's menu gives the work item a route that takes an inspection.`;

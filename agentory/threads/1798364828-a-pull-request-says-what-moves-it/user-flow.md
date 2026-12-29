@@ -35,6 +35,6 @@ flowchart TD
     state -->|"'Review only', or judged direct by the orchestrator"| kept["It says that a pull request opened by hand fails the check inspection, and that 'Route…' gives a route that takes one"]
     kept -->|"'Route…'"| inspected["The work item takes a route with an inspection"]
     kept -->|"by hand"| opened
-    byhand --> opened["Owlery shows the open pull request. 'Merge' is off, and says to merge on GitHub"]
+    byhand --> opened["Owlery shows the open pull request, where its branch has the same name in this repository. 'Merge' is off, and says to merge on GitHub"]
     opened -->|"it closes unmerged"| closed["The section keeps its rows, and says that it is reopened, or another opened, in the same way"]
 ```

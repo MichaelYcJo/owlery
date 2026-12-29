@@ -119,7 +119,7 @@ describe("whether the press sends, and what, once it was taken", () => {
   it("refuses a press an earlier window sends on a route that takes no inspection with the sentence that says how the pull request opens there, and reads neither the directory nor the base (#2064, S19)", async () => {
     const lead = "The work item's route takes no inspection, so Owlery opens no pull request on it.";
     for (const [route, says] of [
-      [{ route: "direct", destination: null }, "The pane's agent or you open it with `gh` or on GitHub, and Owlery shows it here once it is open. The check `inspection` does not judge it."],
+      [{ route: "direct", destination: null }, "The pane's agent or you open it with `gh` or on GitHub, and Owlery shows it here once it is open from a branch of the same name in this repository. The check `inspection` does not judge it."],
       [{ route: "review", destination: "stop" }, "One you open by hand fails the check `inspection` where the branch holds the work item's records. \"Route…\" in the work item's menu gives the work item a route that takes an inspection."],
     ] as const) {
       const read: string[] = [];

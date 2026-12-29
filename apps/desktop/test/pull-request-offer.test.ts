@@ -114,7 +114,7 @@ describe("what the press offers for a work item's pull request", () => {
     const direct = (fields: Partial<WorkItem> = {}) => pullRequestOffer(item({ route: { route: "direct", destination: null }, ...fields }));
     const lead = "The work item's route takes no inspection, so Owlery opens no pull request on it.";
     const none = { ...refused(`${lead} Nothing is built on the branch, so there is nothing to open one for.`), noPress: true };
-    const opens = (how: string) => ({ ...refused(`${lead} The pane's agent or you ${how} with \`gh\` or on GitHub, and Owlery shows it here once it is open. The check \`inspection\` does not judge it.`), noPress: true });
+    const opens = (how: string) => ({ ...refused(`${lead} The pane's agent or you ${how} with \`gh\` or on GitHub, and Owlery shows it here once it is open from a branch of the same name in this repository. The check \`inspection\` does not judge it.`), noPress: true });
     const closed: PullRequest = { ...STORED, state: "closed" };
     expect(direct()).toEqual(none);
     expect(direct({ pullRequest: closed })).toEqual(none);
