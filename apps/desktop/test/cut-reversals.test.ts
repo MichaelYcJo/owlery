@@ -13,7 +13,7 @@ import { reversalsSaid, withReversalsAnswered } from "../src/daemon/chain/revers
 import { ChainStop } from "../src/daemon/chain/says";
 import { addedBlocks, readDecisionRecord, withApplied, withReversedAgain, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import type { KeptCommit } from "../src/daemon/stage-commit-kept";
-import { status, write } from "./chain-work-item";
+import { refusesToSign, status, write } from "./chain-work-item";
 import { DECISIONS, GAPS, LEFT, type On, OPEN, ROUND, SIGNED, STOOD, SUBJECT, commits, cutPass, rewritten } from "./cut-pass";
 import { git } from "./repositories";
 
@@ -74,14 +74,14 @@ describe("a pass's word on a reversal, where its commit is made again (#2048 S6)
   });
 
   it.each([["the pass's own word", RETURNED], ...ANSWERS])("counts the pass that closed no finding as recorded where the head holds %s, so a commit git refuses again takes nothing back", async (_which, text) => {
-    const on = returned(text, { texts: [{ path: ROUND, before: OPEN, after: OPEN }], refused: "the hook refuses" });
+    const on = returned(text, { texts: [{ path: ROUND, before: OPEN, after: OPEN }], refused: "git refuses" });
     write(on.repo, ROUND, OPEN);
     commitsWord(on);
-    on.refuses(SUBJECT);
-    await expect(on.finish()).rejects.toThrow("the commit of its record was refused: the hook refuses");
+    refusesToSign(on.repo, SUBJECT);
+    await expect(on.finish()).rejects.toThrow("the commit of its record was refused: error: gpg failed to sign the data");
     expect([atHead(on), commits(on).length]).toEqual([text, 2]);
     // Nothing is left to commit once the session's own file stands in a commit.
-    on.refuses(null);
+    refusesToSign(on.repo, null);
     expect([await on.finish(), commits(on).at(-1), atHead(on)]).toEqual([true, [SUBJECT, [GAPS]], text]);
   });
 });
@@ -90,9 +90,9 @@ describe("a pass's word on a reversal, where the pass runs again (#2048 S6)", ()
   const reversedAgain = [{ is: "reversed", message: SAYS }, [OWN]];
 
   it("is gone with its step where the pass closed no finding and git refuses its commit twice, since the head holds no word on the reversal", async () => {
-    const on = returned(RETURNED, { texts: [{ path: ROUND, before: OPEN, after: OPEN }], refused: "the hook refuses" });
+    const on = returned(RETURNED, { texts: [{ path: ROUND, before: OPEN, after: OPEN }], refused: "git refuses" });
     write(on.repo, ROUND, OPEN);
-    on.refuses(SUBJECT);
+    refusesToSign(on.repo, SUBJECT);
     expect([await on.finish(), stands(on)]).toEqual([false, reversedAgain]);
   });
 
@@ -116,11 +116,11 @@ describe("a pass's word on a reversal, where the pass runs again (#2048 S6)", ()
   });
 
   it("is gone from the worktree where the decision's commit is refused too, and stands once where the next start makes the pass's commit", async () => {
-    const on = returned(RETURNED, { refused: "the hook refuses" });
-    on.refuses(".*");
+    const on = returned(RETURNED, { refused: "git refuses" });
+    refusesToSign(on.repo, ".*");
     await expect(on.finish()).rejects.toThrow(ChainStop);
     expect([on.loose().decisions[0]?.state, on.loose().steps.map(({ id }) => id)]).toEqual([{ is: "reversed", message: SAYS }, [3]]);
-    on.refuses(null);
+    refusesToSign(on.repo, null);
     expect([await on.finish(), stands(on)]).toEqual([true, [{ is: "returned", message: SAYS, why: WHY }, [[BESIDE, "left"], [LEFT.grounds, "left"]]]]);
   });
 });

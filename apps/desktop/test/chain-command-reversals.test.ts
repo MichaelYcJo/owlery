@@ -15,7 +15,7 @@ import { readDecisionRecord, withDecision, withReversal } from "../src/daemon/de
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
 import { type Owed, commandOn, commandWorld } from "./chain-command-run";
 import { askBlock, givenReversals, givenRound, reversalBlock, roundRecord } from "./chain-roles";
-import { commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
+import { commitAll, commitsAfterMain, refusesToSign, status, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -73,9 +73,10 @@ describe("a reversal in a pane's fix pass (#2048)", () => {
     const at = commitAll(on.repo, "chore: record the person's word");
     await on.said(["owed"]);
     const call = ["fix-pass", on.answer("answered.md", `${reversalBlock(1, "returned", "No key of yours stands here.")}\n${reversalBlock(2, `applied ${at}`)}`), "--by", "the session"];
-    refuseOnce(on.repo, "chore: record the fix pass of round 1");
+    refusesToSign(on.repo, "chore: record the fix pass of round 1");
     expect((await on.run(call)).code).not.toBe(0);
     expect(read(join(on.repo, DECISIONS))).toBe(stood);
+    refusesToSign(on.repo, null);
     await on.said(call);
     const { decisions, steps } = readDecisionRecord(git(on.repo, "show", `HEAD:${DECISIONS}`));
     expect([decisions.map(({ state }) => state), steps.map(({ id, state }) => [id, state]), status(on.repo)]).toEqual([
