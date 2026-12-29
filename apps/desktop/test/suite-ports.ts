@@ -22,32 +22,61 @@ export const cleanups: (() => void | Promise<void>)[] = [];
 /** Gives `find`'s answer once it gives one, and names the find's source where it never does. */
 export const until = <T>(find: () => T | undefined | Promise<T | undefined>): Promise<T> => untilState(find, described(find));
 
+/** The ports the cases' worlds stand on: 100 blocks of 40, above the machine's own places and under the range a system hands out for outgoing connections. */
+const WORLDS = { first: 28_000, block: 40, blocks: 100 };
+
+/** The first of the 100 ports that say which block a case has, one for each. They stand between the machine's own places and the worlds. */
+const FIRST_MARK = 27_700;
+
+/** A server that listens on `port` of the loopback address alone, or null where another holds the port. */
+async function listening(port: number): Promise<Server | null> {
+  const server = createServer();
+  const bound = await new Promise<boolean>((resolve) => {
+    server.once("error", () => resolve(false));
+    server.listen({ port, host: "127.0.0.1", exclusive: true }, () => resolve(true));
+  });
+  return bound ? server : null;
+}
+
+const closeAll = async (servers: Server[]): Promise<void> => {
+  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+};
+
 /**
  * The first of as many ports of the loopback address in a row as the turn,
  * `slots` slots and the places of the line take, on none of which a program
- * listened a moment ago, for the case's own turn. They stand above the
- * machine's own places and under the range a system hands out for outgoing
- * connections, so no run of the suite and no client socket holds one by
- * chance.
+ * listens, for the case's own turn. No other case gets one of them before
+ * this one ends, in this run of the suite or in another: a run of the line
+ * asks every port of its line, also the ones nobody holds, so a world that
+ * overlapped another's would be asked by that other's runs. A case holds a
+ * block of the worlds by listening on the block's mark.
  */
 export async function freePorts(slots: number): Promise<number> {
   const count = 1 + slots + PLACES;
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const first = 28_000 + Math.floor(Math.random() * (4_000 - count));
+  const blocks = Math.ceil(count / WORLDS.block);
+  const from = Math.floor(Math.random() * WORLDS.blocks);
+  for (let attempt = 0; attempt < WORLDS.blocks; attempt++) {
+    const block = (from + attempt) % (WORLDS.blocks - blocks + 1);
+    const marks: Server[] = [];
     const servers: Server[] = [];
-    let free = true;
-    for (let port = first; port < first + count && free; port++) {
-      const server = createServer();
-      free = await new Promise<boolean>((resolve) => {
-        server.once("error", () => resolve(false));
-        server.listen({ port, host: "127.0.0.1", exclusive: true }, () => resolve(true));
-      });
-      if (free) servers.push(server);
+    const bindAll = async (into: Server[], first: number, many: number): Promise<boolean> => {
+      for (let port = first; port < first + many; port++) {
+        const server = await listening(port);
+        if (server === null) return false;
+        into.push(server);
+      }
+      return true;
+    };
+    const first = WORLDS.first + block * WORLDS.block;
+    const free = (await bindAll(marks, FIRST_MARK + block, blocks)) && (await bindAll(servers, first, count));
+    await closeAll(servers);
+    if (free) {
+      cleanups.push(() => closeAll(marks));
+      return first;
     }
-    await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
-    if (free) return first;
+    await closeAll(marks);
   }
-  throw new Error(`No ${count} ports in a row were free in 50 attempts.`);
+  throw new Error(`No ${count} ports in a row were free in ${WORLDS.blocks} attempts.`);
 }
 
 /** Listens on `port` of the loopback address, hands each connection to `answer`, and counts the connections; `close` lets the port go. */

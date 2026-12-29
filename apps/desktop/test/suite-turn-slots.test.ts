@@ -7,7 +7,7 @@
 // `apps/desktop/test/suite-turn.test.ts`.
 import type { Server, Socket } from "node:net";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { filesByLayer } from "../scripts/layers.mjs";
 import { readWords } from "../scripts/launcher-words.mjs";
 import { PLACES } from "../scripts/suite-line.mjs";
@@ -423,5 +423,15 @@ describe("a run that waits", () => {
     const refused = await takeSlots({ port, slots: 2, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: ["test/pty.test.ts"] }, say: (line) => refusedSaid.push(line), listen });
     expect([refused.held, refusedSaid]).toEqual([0, [`test/pty.test.ts starts without the machine's slots: port ${port + 1} could not be bound (EACCES).`]]);
     await free(port);
+  });
+});
+
+describe("the ports a case's own turn stands on", () => {
+  it("are no other case's before the case ends, also where both draw the same number", async () => {
+    const drawn = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    cleanups.push(() => drawn.mockRestore());
+    const one = await freePorts(3);
+    const other = await freePorts(3);
+    expect(Math.abs(other - one)).toBeGreaterThanOrEqual(1 + 3 + PLACES);
   });
 });
