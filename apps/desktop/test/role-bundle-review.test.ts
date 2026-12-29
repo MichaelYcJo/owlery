@@ -700,7 +700,7 @@ describe("the role bundle", () => {
     for (const said of [
       "A round reaches its view of the code before it reads the framer's account of it, as `skills/core/SKILL.md` *Each agent judges its own target, independently of the others* asks. So it reads the work item's records after the issue and the code, `routing.md` excepted.",
       "1. **The change against the issue and the code.** The round reads the issue, from `issue.md` of the work item's directory, then the diff and the code the diff calls. Where the directory holds no `issue.md`, the first question below is a row of `## Not judged`, and no frame sentence stands in for the issue's ask. It answers what a person gets after the merge:",
-      "- whether the change does what the issue asks;",
+      "- whether the change does what the issue asks, in each case its words cover, as *A case is out only by the issue's words or the person's answer* below states;",
       "- whether what worked before still works, and where the change is a refactor, whether the behaviour is unchanged;",
       "- whether the tests protect the change, each seam the diff touches held by a case, as *Probes and regression tests* states.",
       "Stage 1 also holds what does not come from the frame: the `docs/` policies, the comparison axes, behaviour nobody asked for, and the defects the plan did not foresee,",

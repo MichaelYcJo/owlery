@@ -94,6 +94,7 @@ export const PATH_READERS = {
   "apps/desktop/package.json": ["apps/desktop/test/korean-receiver.test.ts", "apps/desktop/test/launcher-words.test.ts", "apps/desktop/test/pr-check-writer.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts", "apps/desktop/test/run-app.test.ts", "apps/desktop/test/run-app.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/version-files.test.ts"],
   // Product code a case calls reads the role bundle of the tree from the folder the case or its helper hands it.
   "apps/desktop/role-bundle": [
+    "apps/desktop/test/cases-left-out.test.ts",
     "apps/desktop/test/changed-facts.test.ts",
     "apps/desktop/test/chain-command-run.ts",
     "apps/desktop/test/claude-adapter-cases.ts",

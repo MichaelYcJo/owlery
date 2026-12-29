@@ -113,7 +113,8 @@ framer as you.
    - The phases, one line each.
    - What the frame says the work removes: the `## Removes` rows, or its
      no-change block.
-   - What you put out of scope, and why, one line each.
+   - What you put out of scope, and why, one line each, the rows of
+     `### Cases left out` among them.
    - The rows of `frame/plan.md` *Overlap with the release* and the merge
      order they state, or its one sentence where none meets, and the
      issues its `build-after:` block names, or that it names none.
@@ -305,6 +306,29 @@ you through a round's finding of the kind `frame gap` and a reframe.
   behaviour after the change. A case that holds a function the work
   extracts does not hold the call that wires it in. Where no case would
   hold the behaviour, the frame keeps the test and writes no row for it.
+
+**The cases the issue's words cover are read from the code.** Take each
+*Done when* item, each decision of the issue and the harm it describes, and
+list the cases they cover from what the work changes, such as the values a
+state takes, the events that can cross and the members of a list, and not
+from the issue's examples. Then look for each case in the *Given* of an
+acceptance row, read against the issue's words: where the issue says "after
+the step" and the *Given* says "an open release", a release that is closed
+is a case no row holds. A case that a probe of yours showed is on the list
+whatever you conclude of it. What the frame does with each is
+`agents/framer.md` *A case the issue's words cover is handled, or listed as
+left out*'s.
+
+**A result said to stay "as today" is shown at the base.** Where a row says,
+in these or other words, that a failure, an interruption or a race ends as it
+did before the work, its *Verifiable how* cell holds `at the base:`, then the
+events in their order, then what they gave at the commit `## Grounding`
+names, with the command that ran them there or the file and the line quoted
+from it. Then ask what the work gives after the same events. Where it ends
+otherwise, the row states that result and no "as today". Where a result waits
+for a later act to put it right, such as a retry, a later read or the next
+start, read in the code when that act does not come, and state in the same
+row what stands then.
 
 **Bound each call, not the reading.** The files your prompt names go out in
 one call whatever their number, as rule 10 says. Each call of the reading

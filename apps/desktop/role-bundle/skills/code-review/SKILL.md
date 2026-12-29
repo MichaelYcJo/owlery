@@ -39,7 +39,9 @@ before it, reads the diff with the frame already in its context, and
    first question below is a row of `## Not judged`, and no frame sentence
    stands in for the issue's ask. It answers what a person gets after the
    merge:
-   - whether the change does what the issue asks;
+   - whether the change does what the issue asks, in each case its words
+     cover, as *A case is out only by the issue's words or the person's
+     answer* below states;
    - whether what worked before still works, and where the change is a
      refactor, whether the behaviour is unchanged;
    - whether the tests protect the change, each seam the diff touches
@@ -100,6 +102,26 @@ itself, which hands Owlery no answer, a row whose `answerer:` opens with `the
 person` holds an act the build left.
 A promise the code does not keep, that no test holds, that only a test which
 cannot fail holds, or whose run the build owed does not show is a finding.
+
+**A case is out only by the issue's words or the person's answer.** The
+issue's words are its *Done when* items, its decisions and the harm it
+describes, and a case is an input, a state, an order of two events, or one
+of several members the change handles together. In stage 1 the round lists
+the cases those words cover from the code the diff changes, and not from the
+issue's examples, and reads each at the target, in the code or by a run where
+its clone can run one. Stage 2 then takes each row of `### Cases left out` of
+`frame/design.md` that stage 1 did not reach and reads it the same way. A
+case is a finding where the harm the issue names comes in it, where a *Done
+when* item or a decision is not met in it, where something that worked at
+the base no longer does, or where the target gives otherwise than its row
+says. A case the words cover that the frame neither handles nor lists is a
+finding too. No row of the frame, no test that pins the result and no "as
+today" passes one. That the base gives the same does not pass one either,
+since the harm an issue reports stands at the base. Two grounds pass it: the issue
+leaves the case out in its own words, or the person's answer does, in
+`decisions.md` or in a row of `frame/questions.md` whose `Status` reads
+`answered`. A design with no such section, as one an earlier build of Owlery
+framed, leaves the round its own list.
 
 **A handover and a fixed decision are compared word for word, and a
 difference is a finding where it changes behaviour.** A handover is an
