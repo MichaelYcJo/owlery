@@ -155,23 +155,24 @@ export async function within(/** @type {Promise<void>} */ woken, /** @type {numb
 }
 
 /**
- * Watches the holder `held` of `port`, which gave its line: gives true once
- * it lets the port go, and false once it is asked again and gives no line
- * within `lineAgainMs`, as a suspended run does. It is asked every
- * `readAgainMs`, each time on a connection of its own, and the one of `held`
- * stays, on which a port let go between two questions is heard at once. The
- * caller closes that connection, which ends the watch.
+ * Watches the holder `held` of `port`, which gave its line: gives null once
+ * it lets the port go, and the answer of a silent holder (`ask`) once it is
+ * asked again and gives no line within `lineAgainMs`, as a suspended run does.
+ * It is asked every `readAgainMs`, each time on a connection of its own, and
+ * the one of `held` stays, on which a port let go between two questions is
+ * heard at once. The caller closes that connection, which ends the watch as a
+ * port let go does, and the connection of a silent answer.
  */
 export async function watch(/** @type {number} */ port, /** @type {Held} */ held, /** @type {number} */ readAgainMs, /** @type {number} */ lineAgainMs) {
   let free = false;
   held.closed.then(() => (free = true));
   for (;;) {
     await within(held.closed, readAgainMs);
-    if (free) return true;
+    if (free) return null;
     const again = await ask(port, Date.now() + lineAgainMs);
+    if (again.kind === "silent" && !free) return again;
     if ("socket" in again) again.socket.destroy();
-    if (free) return true;
-    if (again.kind === "silent") return false;
+    if (free) return null;
   }
 }
 
