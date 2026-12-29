@@ -40,7 +40,7 @@ export async function putBackSession({ worktree, branch, directory, records, fro
     const at = await standsAt(worktree);
     return at === null || at.full === `refs/heads/${branch}`;
   };
-  const back: PutBack = { commits: [], ...(records.isLooked || records.differ() ? await records.putBack(copies, stands) : { edits: [], copy: null, refused: null, elsewhere: !(await stands()) }) };
+  const back: PutBack = { commits: [], ...(await records.putBack(copies, stands)) };
   try {
     if (moved) {
       if (from === null || to === null) throw new Error("git named no commit at the worktree's head");

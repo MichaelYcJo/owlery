@@ -424,6 +424,12 @@ export class CutStageFilesSubject {
     const { sessions } = this.uses;
     const session = await sessions.left(item);
     if (session.is === "cannot") return session;
+    try {
+      // The worktree can hold a record as the session committed it again since it was put back, as after a checkout of the file, and the commit below takes the record of decisions and the routing's directory as the worktree holds them.
+      await givesWorktree(worktree, session.left?.gives ?? []);
+    } catch (error) {
+      return { is: "cannot", why: firstWords(error) };
+    }
     const directory = workItemDirectory(worktree, branch);
     if (directory === null) return { is: "cannot", why: "the worktree holds no directory of the work item's records" };
 

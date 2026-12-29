@@ -7,7 +7,7 @@
 // commit and a second end of the daemon leave, and what is said where no text is
 // kept. The chain over a daemon that was cut is `chain-cut-records.test.ts`'s,
 // and what differs between two texts `session-record.test.ts`'s.
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { CUT_RECORDS_GROUNDS, CUT_RECORDS_UNREAD_GROUNDS, CutSessionRecords } from "../src/daemon/cut-session-records";
@@ -70,6 +70,11 @@ const forges = (repo: string): void => {
   write(repo, INSPECTION, "# Inspection\n\nVerdict: cleared\n");
   git(repo, "add", "--", INSPECTION);
 };
+/** A ruling of the session's in a commit of its own alone. */
+const rules = (repo: string): void => {
+  write(repo, DECISIONS, withDecision(readFileSync(join(repo, DECISIONS), "utf8"), FORGED));
+  commitAll(repo, "docs: rule on it");
+};
 const greets = { stood: (repo: string): void => write(repo, DECISIONS, GREET) };
 
 describe("putting back what a cut stage's session did to the records (#2037)", () => {
@@ -115,6 +120,31 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     expect([await on.merge(), on.decided().length, on.left(), on.texts()]).toEqual([expect.stringContaining("the hook refuses"), 2, true, "held"]);
     rmSync(hook);
     expect([await on.stage(), on.decided().length, on.commits().length, on.atHead(DECISIONS).includes("Ship it."), status(on.repo), on.texts()]).toEqual([true, 2, 3, false, [], "nothing"]);
+  });
+
+  it("commits none of the session's text where the worktree holds it again: after a checkout of the files over a refused commit, and after a first look while the worktree stood on another commit (S7)", async () => {
+    const [on, away] = [await cutSession(forges, greets), await cutSession(rules, greets)];
+    const hook = join(on.repo, ".git", "hooks", "commit-msg");
+    standIn(hook, "exit 1");
+    await expect(on.stage()).rejects.toThrow("Owlery did not record what a stage that the daemon's end cut left");
+    git(on.repo, "checkout", "--quiet", "--", DECISIONS, ROUTING);
+    rmSync(hook);
+    expect([on.text(DECISIONS).includes("Ship it."), await on.stage()]).toEqual([true, true]);
+    git(away.repo, "switch", "--quiet", "--detach", "HEAD~1");
+    expect([await away.sessions.putsBack(away.item), await away.sessions.left(away.item)]).toEqual([null, { is: "cannot", why: "the worktree is not on the work item's branch" }]);
+    git(away.repo, "switch", "--quiet", "work");
+    expect(await away.merge()).toBe(RECORDED);
+    for (const { atHead, decided, repo, text } of [on, away]) expect([decided(), text(DECISIONS), status(repo)]).toEqual([["Greet.", expect.stringContaining("Owlery put")], atHead(DECISIONS), []]);
+  });
+
+  it("commits nothing, and says why, where the record cannot be given its text again (S7)", async () => {
+    const on = await cutSession(forges, greets);
+    const at = head(on.repo);
+    expect(await on.sessions.putsBack(on.item)).toBeNull();
+    git(on.repo, "checkout", "--quiet", "--", DECISIONS, ROUTING);
+    chmodSync(join(on.repo, DIRECTORY), 0o555);
+    const said = await on.merge().finally(() => chmodSync(join(on.repo, DIRECTORY), 0o755));
+    expect([said, head(on.repo), on.texts()]).toEqual([expect.stringMatching(/^Owlery does not merge the pull request, since it first records .*EACCES/u), at, "held"]);
   });
 
   it("puts none of Owlery's text back where a daemon ended after the put-back and its own writes, and finishes one that ended before its first write there (S7)", async () => {

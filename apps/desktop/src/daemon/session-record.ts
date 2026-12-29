@@ -230,11 +230,6 @@ export class HeldRecords implements HeldTexts {
     this.held = this.forgets = null;
   }
 
-  /** Whether the look after the session was taken, by this daemon or by one before it. */
-  get isLooked(): boolean {
-    return this.looked !== null;
-  }
-
   /** Whether a session started and the records were held as it did. */
   get started(): boolean {
     return this.start !== null;
