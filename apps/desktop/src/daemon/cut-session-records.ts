@@ -9,11 +9,13 @@
 // (`ChainStage.recordsLeft`), so no commit of a word or of a route takes the
 // session's text with it (`session-left.ts`). A cut stage of which no text is
 // kept, or whose texts do not read, gets nothing back, and a decision says that
-// Owlery did not read its records. The telling is `cut-stage-files.ts`'s, which
-// makes the commit. A stage whose commit the daemon keeps
-// (`stage-commit-kept.ts`) was looked at before that commit was made, and is
-// none of this module's.
-import { posix } from "node:path";
+// Owlery did not read its records. A record that a commit changed after the head
+// the daemon before found once the session had ended is held as that commit has
+// it, since no session of the stage made it. The telling is
+// `cut-stage-files.ts`'s, which makes the commit. A stage whose commit the daemon
+// keeps (`stage-commit-kept.ts`) was looked at before that commit was made, and
+// is none of this module's.
+import { join, posix } from "node:path";
 import { cutStage } from "./chain-restart";
 import { cutDiffers, cutNamed, stageName } from "./chain/says";
 import { withStageReplaced } from "./chain/store";
@@ -22,18 +24,20 @@ import { chainBranch } from "./daemon-chain-branch";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord } from "./decision-record-text";
-import type { GivenBack } from "./given-back";
+import { type GivenBack, entryText, isFileEntry, textAsCommitted, treeChanges } from "./given-back";
 import type { RepositoryStore } from "./repositories";
+import { repositoryFileText } from "./repository-file";
 import { putBackSession } from "./session-put-back";
 import { HeldRecords, type PutBack, RECORDS_HEAVY, endedSays, recordsDecision } from "./session-record";
 import { type KeptSession, type SessionTexts, dropSessionTexts, keepSessionTexts, keptSessionTexts } from "./session-texts-kept";
+import { firstWords } from "./stage-commit";
 import { KEPT_KINDS, isStage, readKept } from "./stage-commit-kept";
 import type { LocalDecision } from "./stage-outcome";
 import { takenBackFolder } from "./taken-back-copies";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 
 /** The grounds of the decision on what a cut stage's session left in the records. */
-export const CUT_RECORDS_GROUNDS = "Owlery read these records right before the stage's session started and once the next daemon ran, in the worktree and at the head of the branch as that daemon or the one before it found it after the session, and left out what its own code wrote between the reads. The reads do not tell the stage from a person who wrote or committed by hand meanwhile, between the two daemons among it, so a person who made the change makes it again.";
+export const CUT_RECORDS_GROUNDS = "Owlery read these records right before the stage's session started and once the next daemon ran, in the worktree and at the head of the branch as that daemon or the one before it found it after the session, and left out what its own code wrote between the reads. The reads do not tell the stage from a person who wrote by hand meanwhile, between the two daemons among it, or who committed by hand before that head was found, so a person who made the change makes it again.";
 
 /** The grounds of the decision that says the records were not read. */
 export const CUT_RECORDS_UNREAD_GROUNDS = "Owlery puts a record back from the text it held as the stage's session started, and has none here, so it put nothing back. With no such decision, the stage reads as one that changed no such record.";
@@ -178,18 +182,37 @@ export class CutSessionRecords {
 
   private async back(item: Item, { texts, records }: Holding): Promise<PutBack> {
     const branch = chainBranch(item);
-    // The daemon before ended first, so the head the session left is the one it is found on. It is kept, since a commit made from here on is none of the session's.
-    if (texts.ended === null) {
-      texts.ended = await branchHead(item.worktree, branch);
-      if (texts.ended !== null) records.keep();
+    const at = await branchHead(item.worktree, branch);
+    if (at !== null && texts.ended === null) {
+      // The daemon before ended first, so the head the session left is the one it is found on. It is kept, since a commit made from here on is none of the session's.
+      texts.ended = at;
+      records.keep();
+    } else if (at !== null && at !== texts.ended && texts.looked === null) {
+      try {
+        texts.settled = await this.settles(item.worktree, texts, records, at);
+        records.keep();
+      } catch (error) {
+        return { edits: [], commits: [], copy: null, refused: `Owlery could not read what was committed after the stage: ${firstWords(error)}`, elsewhere: false };
+      }
     }
-    const back = await putBackSession({ worktree: item.worktree, branch, directory: texts.records.directory, records, from: texts.from, to: texts.ended, merges: texts.drafts === null ? null : { drafts: texts.drafts }, copies: takenBackFolder(this.options.runDir, item.id) }, texts.from !== texts.ended);
+    const back = await putBackSession({ worktree: item.worktree, branch, directory: texts.records.directory, records, from: texts.from, to: texts.ended, merges: texts.drafts === null ? null : { drafts: texts.drafts }, settled: texts.settled, copies: takenBackFolder(this.options.runDir, item.id) }, texts.from !== texts.ended);
     // A put-back that wrote nothing holds the records no more, and Owlery's own writes are still to be told from the session's until the next one.
     if (texts.looked === null) {
       this.letsGo(item.id);
       this.heldOf(item);
     }
     return back;
+  }
+
+  /** Holds each record that a commit after the head the session left changed as the branch's head holds it, since no session of the stage made that commit, and gives their paths. A record whose text differs in line ends alone is held as the worktree has it. */
+  private async settles(worktree: string, { ended, records: { directory } }: SessionTexts, records: HeldRecords, head: string): Promise<string[]> {
+    const settled = ended === null ? [] : (await treeChanges(worktree, ended, head, directory)).filter(({ path, now }) => records.isRecord(path) && (now === null || isFileEntry(now)));
+    for (const { path, now } of settled) {
+      const text = now === null ? null : await entryText(worktree, now);
+      const stands = text === null ? null : textIn(join(worktree, path));
+      records.holdsCommitted(path, stands !== null && (await textAsCommitted(worktree, path, stands, text)) === text ? stands : text);
+    }
+    return settled.map(({ path }) => path);
   }
 
   /** Has the cut stage say that its records are left to look at, or say so no more. */
@@ -204,6 +227,15 @@ export class CutSessionRecords {
     } catch (error) {
       console.error(`the chain of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+}
+
+/** The text of a file, or null where none can be read there. */
+function textIn(file: string): string | null {
+  try {
+    return repositoryFileText(file);
+  } catch {
+    return null;
   }
 }
 

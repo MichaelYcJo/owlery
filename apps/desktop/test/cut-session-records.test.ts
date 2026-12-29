@@ -36,18 +36,25 @@ const [ROUTING, INSPECTION] = [`${DIRECTORY}/routing.md`, `${DIRECTORY}/inspecti
 const CUT_BUILD = "What differs since Owlery read the worktree before the build of phase 1, which the daemon's end cut:";
 const UNREAD = "Owlery did not read what became of the work item's records since before the build of phase 1, which the daemon's end cut:";
 
-/** A work item whose build ran over the records of `stood`, with the texts of them kept as the daemon that started it keeps them, and was cut after the session did `wrote`. The daemon ends with `ended`, the head it left, or null. */
-async function cutSession(wrote: (repo: string) => void, more: { stood?: (repo: string) => void; ended?: (repo: string) => string; from?: null } = {}) {
+/** A work item whose build ran over the records of `stood`, with the texts of them kept as the daemon that started it keeps them, and was cut after the session did `wrote`. With `after`, that daemon found the head the session left before it ended, and `after` is what a person did then. */
+async function cutSession(wrote: (repo: string) => void, more: { stood?: (repo: string) => void; after?: (repo: string) => void; from?: null } = {}) {
   let forgets = (): void => undefined;
   const on = await cut(wrote, ({ repo, runDir, item }) => {
     more.stood?.(repo);
     if (status(repo).length > 0) commitAll(repo, "chore: record what stands before the build");
     const [records, from] = [stageRecords(repo, join(repo, DIRECTORY), "build", 1), more.from === null ? null : head(repo)];
-    const held = new HeldRecords(repo, records, (state) => void keepSessionTexts(runDir, item, CUT, { ...state, records, from, ended: null, drafts: null }));
+    const held = new HeldRecords(repo, records, (state) => void keepSessionTexts(runDir, item, CUT, { ...state, records, from, ended: null, settled: [], drafts: null }));
     held.hold();
     forgets = () => held.release();
   });
   forgets();
+  if (more.after !== undefined) {
+    const file = join(on.runDir, "session-texts/1.json");
+    const kept = JSON.parse(readFileSync(file, "utf8")) as { texts: { ended: string | null } };
+    kept.texts.ended = head(on.repo);
+    write(on.runDir, "session-texts/1.json", JSON.stringify(kept));
+    more.after(on.repo);
+  }
   const text = (path: string): string => readFileSync(join(on.repo, path), "utf8");
   const atHead = (path: string): string => (git(on.repo, "ls-tree", "HEAD", "--", path) === "" ? "" : git(on.repo, "show", `HEAD:${path}`));
   /** The next daemon's hold of the texts, from its start. */
@@ -92,7 +99,10 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
 
   it("does so once the work merged, whoever merged it, since no start of the chain comes (S7)", async () => {
     const on = await cutSession(forges, greets);
+    // Nothing is kept of the files another program runs, so the records alone owe a word.
+    dropRunFiles(on.runDir, 1);
     Object.assign(on.item, { pullRequest: { number: 1, state: "merged" } });
+    Object.assign(on.item.chain, { stages: on.item.chain.stages.map((stage) => ({ ...stage, runFiles: undefined })) });
     expect([on.subject.owes(on.held.item), await on.merged(), on.atHead(DECISIONS).includes("Ship it."), on.subject.owes(on.held.item)]).toEqual([true, { is: "told", refused: null }, false, false]);
   });
 
@@ -147,6 +157,27 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     expect([declaredBranch(on.text(ROUTING)), on.text(ROUTING).includes("the session's")]).toEqual(["greeting", false]);
   });
 
+  it("leaves a record as a commit has it that a person made once the session had ended, says so where the session had committed one too, and puts back each other one (S7)", async () => {
+    const word = withDecision(GREET, { kind: "default", decided: "Mine.", grounds: "None." });
+    const on = await cutSession(forges, {
+      ...greets,
+      after: (repo) => {
+        write(repo, DECISIONS, word);
+        write(repo, INSPECTION, "# Inspection by hand\n");
+        commitAll(repo, "docs: my own");
+        write(repo, INSPECTION, "# A change with no commit\n");
+      },
+    });
+    expect(await on.stage()).toBe(true);
+    expect([on.text(INSPECTION), on.atHead(ROUTING).includes("the session's"), on.decided().slice(0, 2), status(on.repo)]).toEqual(["# Inspection by hand\n", false, ["Greet.", "Mine."], []]);
+    expect([on.decided().length, on.decided()[2]]).toEqual([3, expect.stringContaining("`decisions.md` changed in a commit of the stage (decision 2 added), `inspection.md` changed in the worktree and `routing.md` changed in the worktree and in a commit of the stage; no role writes them at that stage; Owlery put each other one back; a commit made after the stage's session had ended changed `decisions.md`, so Owlery leaves it as that commit does")]);
+  });
+
+  it("tells nothing of a record that a person's commit alone changed once the session had ended (S7)", async () => {
+    const on = await cutSession(() => undefined, { ...greets, after: (repo) => (write(repo, INSPECTION, "# Inspection by hand\n"), git(repo, "rm", "--quiet", "--", DECISIONS), commitAll(repo, "docs: my own")) });
+    expect([await on.merge(), on.text(INSPECTION), existsSync(join(on.repo, DECISIONS)), status(on.repo)]).toEqual([null, "# Inspection by hand\n", false, []]);
+  });
+
   it("tells nothing and lets the chain go on where the session changed no such record (S7)", async () => {
     const on = await cutSession((repo) => void (write(repo, "greet.txt", "Hello.\n"), commitAll(repo, "feat: greet")), greets);
     const at = head(on.repo);
@@ -157,6 +188,7 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     ["an earlier build kept no text", ({ runDir }) => rmSync(join(runDir, "session-texts"), { recursive: true }), "it kept no text of them from before the stage"],
     ["the kept text is cut short", ({ runDir }) => write(runDir, "session-texts/1.json", '{"form":1,'), "the text it kept of them from before the stage does not read"],
     ["the kept text is a later build's", ({ runDir }) => write(runDir, "session-texts/1.json", JSON.stringify({ ...(JSON.parse(readFileSync(join(runDir, "session-texts/1.json"), "utf8")) as object), form: 2 })), "the text it kept of them from before the stage does not read"],
+    ["the kept text is another stage's", ({ runDir }) => write(runDir, "session-texts/1.json", readFileSync(join(runDir, "session-texts/1.json"), "utf8").replace(`"startedAt":${String(CUT.startedAt)}`, '"startedAt":77')), "it kept no text of them from before the stage"],
   ])("puts nothing back and says once that the records were not read where %s (S7)", async (_where, leaves, why) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const on = await cutSession(forges, greets);
@@ -187,6 +219,26 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     expect([on.text(DECISIONS), await on.merge(), on.texts()]).toEqual([forged, expect.stringContaining("it put nothing back"), "held"]);
     rmSync(join(on.runDir, "taken-back"));
     expect([await on.sessions.putsBack(on.item), on.text(DECISIONS), await on.stage()]).toEqual([null, GREET, true]);
+  });
+
+  it("commits what it says of a text that does not read as what a stage left, once the work merged too (S7)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const on = await cutSession(forges, greets);
+    write(on.runDir, "session-texts/1.json", "{");
+    dropRunFiles(on.runDir, 1);
+    Object.assign(on.item, { pullRequest: { number: 1, state: "merged" } });
+    Object.assign(on.item.chain, { stages: on.item.chain.stages.map((stage) => ({ ...stage, runFiles: undefined })) });
+    expect([await on.merged(), on.commits().at(-1)?.[0], on.decided().length]).toEqual([{ is: "told", refused: null }, FAILED_STAGE_SUBJECT, 3]);
+  });
+
+  it("leaves a commit that a person made after a look that failed, by the head that look found (S7)", async () => {
+    const on = await cutSession(() => undefined, greets);
+    write(on.repo, INSPECTION, "# Inspection\n");
+    write(on.runDir, "taken-back", "a file where the folder stands");
+    expect(await on.sessions.putsBack(on.item)).toContain("it put nothing back");
+    commitAll(on.repo, "docs: my own");
+    const next = new CutSessionRecords({ runDir: on.runDir }, on.store);
+    expect([await next.putsBack(on.item), await next.left(on.item), on.text(INSPECTION), status(on.repo)]).toEqual([null, { is: "left", left: expect.objectContaining({ decision: null, gives: [] }) }, "# Inspection\n", []]);
   });
 
   it("leaves what the daemon kept a commit for to that commit (S7)", async () => {

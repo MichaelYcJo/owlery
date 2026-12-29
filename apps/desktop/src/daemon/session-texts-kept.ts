@@ -30,11 +30,12 @@ const FORM = 1;
 /** The stage whose session the texts are of, as the chain lists it. */
 export type TextsStage = Pick<ChainStage, "kind" | "round" | "startedAt">;
 
-/** What is kept of one session: the records it was read for, the branch's head as it started, null where git named none, whose file does not read, the head it left, null until its process ended, the paths a pass on a merge of the base was handed with a draft, null for any other stage, and the texts. */
+/** What is kept of one session: the records it was read for, the branch's head as it started, null where git named none, whose file does not read, the head it left, null until its process ended, the paths of the records that a commit after that head changed, as the look after the session read them, the paths a pass on a merge of the base was handed with a draft, null for any other stage, and the texts. */
 export interface SessionTexts extends HeldState {
   records: StageRecords;
   from: string | null;
   ended: string | null;
+  settled: string[];
   drafts: string[] | null;
 }
 
@@ -69,7 +70,7 @@ const isLooked = (value: unknown): boolean => value === null || (isRecord(value)
 function isSessionTexts(value: unknown): value is SessionTexts {
   if (!isRecord(value) || !isRecord(value.records)) return false;
   const { directory, files, folder, less } = value.records;
-  return isText(directory) && isTexts(files) && isText(folder) && isTexts(less) && isText(value.from) && isTextOrNull(value.ended) && (value.drafts === null || isTexts(value.drafts)) && isPairs(value.held, isStands) && isPairs(value.start, isStands) && isPairs(value.since, isTexts) && isLooked(value.looked);
+  return isText(directory) && isTexts(files) && isText(folder) && isTexts(less) && isText(value.from) && isTextOrNull(value.ended) && isTexts(value.settled) && (value.drafts === null || isTexts(value.drafts)) && isPairs(value.held, isStands) && isPairs(value.start, isStands) && isPairs(value.since, isTexts) && isLooked(value.looked);
 }
 
 /** Reads what is kept of the session of a work item's cut stage (`KeptSession`). A file that does not read is logged with why. */

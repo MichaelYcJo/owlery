@@ -369,7 +369,7 @@ export class ChainStageSubject {
     const recordsList = directory === null ? null : stageRecords(worktree, directory, kind, round, merges?.paths);
     // The texts are kept in the run folder as they are held, for the next daemon where this one ends first (`cut-session-records.ts`).
     let endedAtHead: string | null = null;
-    const keepsTexts = (state: HeldState | null): void => void keepSessionTexts(this.options.runDir, runOf, working, state === null || recordsList === null ? null : { ...state, records: recordsList, from: session.head, ended: endedAtHead, drafts: merges === null ? null : [...merges.drafts] });
+    const keepsTexts = (state: HeldState | null): void => void keepSessionTexts(this.options.runDir, runOf, working, state === null || recordsList === null ? null : { ...state, records: recordsList, from: session.head, ended: endedAtHead, settled: [], drafts: merges === null ? null : [...merges.drafts] });
     const records = recordsList === null ? null : new HeldRecords(worktree, recordsList, keepsTexts);
     // The files each allowed call names, by the request's id, until the agent says that the call failed.
     const called = new Map<string, readonly string[]>();

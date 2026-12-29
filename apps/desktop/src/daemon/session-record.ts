@@ -132,6 +132,8 @@ export interface PutBack {
   copy: KeptCopy | null;
   refused: string | null;
   elsewhere: boolean;
+  /** Those of the session's commits' records that a commit made after the session had ended changed, which settles them: none where no such commit is known. */
+  settled?: readonly string[];
 }
 
 /** What the look at the records after a session found in the worktree, as it stood right before Owlery wrote its text there: each edit, none where nothing differed, and the copy of what stood. */
@@ -214,6 +216,12 @@ export class HeldRecords implements HeldTexts {
     this.held?.set(path, { text });
     this.since.set(path, [...this.wrote(path), text]);
     this.keep();
+  }
+
+  /** Holds a record as a commit made after the session had ended holds it, null for one it holds none of: that commit is none of the session's, so what it left is no edit. */
+  holdsCommitted(path: string, text: string | null): void {
+    if (text === null) this.held?.delete(path);
+    else this.held?.set(path, { text });
   }
 
   /** Holds the records no more: a write of Owlery's from here on is told to nobody here. */
@@ -456,23 +464,26 @@ export const endedSays = (stage: string): RecordsSays => ({ differs: stageDiffer
  * session left in the records and what Owlery did about it (H1): each record
  * with what became of it, in the worktree, in a commit of the stage or in
  * both, in `decisions.md` each block by its kind and id and a change outside
- * every block, that Owlery put it back, or, where the worktree stood elsewhere,
+ * every block, that Owlery put it back, or that a commit made after the session
+ * settled it, or, where the worktree stood elsewhere,
  * that the commit of this decision gives it back at the head unless a later
  * commit settled it first, and where the text it took out of the
  * worktree stands, by its path from the run folder. The text of a commit is
  * kept nowhere else, since the commit holds it. It quotes none of either
  * text. None where the put-back found no change.
  */
-export function recordsDecision({ edits, commits, copy, elsewhere }: Omit<PutBack, "refused">, directory: string, runDir: string | undefined, { differs, grounds }: RecordsSays, by: string): LocalDecision | null {
+export function recordsDecision({ edits, commits, copy, elsewhere, settled = [] }: Omit<PutBack, "refused">, directory: string, runDir: string | undefined, { differs, grounds }: RecordsSays, by: string): LocalDecision | null {
   const paths = changedPaths({ edits, commits });
   if (paths.length === 0) return null;
   const them = (count: number): string => (count === 1 ? "it" : "them");
   const unheld = edits.filter(({ held }) => held !== undefined && "unread" in held).map(({ path }) => pathSaid(posix.relative(directory, path)));
-  const back = paths.length - unheld.length;
+  const stays = paths.filter((path) => settled.includes(path) && edits.every((edit) => edit.path !== path)).map((path) => pathSaid(posix.relative(directory, path)));
+  const back = paths.length - unheld.length - stays.length;
   const loose = commits.flatMap(({ path, loose: stood }) => (stood ? [pathSaid(posix.relative(directory, path))] : []));
   const said = [differs(saidUpTo(changesSaid({ edits, commits }, directory))), `no role writes ${them(paths.length)} at that stage`];
   if (elsewhere) said.push("the worktree was not on the work item's branch by then, so Owlery put nothing back into it, and the commit that holds this decision gives the branch's head back each record that no later commit changed");
-  else if (back > 0) said.push(`Owlery put ${unheld.length === 0 ? them(back) : "each other one"} back`);
+  else if (back > 0) said.push(`Owlery put ${unheld.length + stays.length === 0 ? them(back) : "each other one"} back`);
+  if (stays.length > 0) said.push(`a commit made after the stage's session had ended changed ${saidUpTo(stays)}, so Owlery leaves ${them(stays.length)} as that commit does`);
   if (unheld.length > 0) said.push(`Owlery could not read ${saidUpTo(unheld)} before the stage, so it leaves ${them(unheld.length)} as the stage did`);
   if (loose.length > 0) said.push(`the change of ${saidUpTo(loose)} that stood in the worktree before the stage with no commit stands in the worktree again`);
   if (copy !== null && runDir !== undefined) said.push(copySaid(copy, runDir));

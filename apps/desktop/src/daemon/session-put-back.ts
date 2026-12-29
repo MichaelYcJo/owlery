@@ -10,7 +10,7 @@ import { committedEdits } from "./session-commits";
 import { type HeldRecords, type PutBack, changedPaths } from "./session-record";
 import { standsAt, underWay } from "./worktree-stands";
 
-/** What the put-back is taken of: the worktree, the branch its commits are made on, the work item's directory as the records name it, the texts Owlery holds, the head the session started on and the one it left, null where git named none, the drafts of a pass on a merge of the base, and the folder the copies go to (`taken-back-copies.ts#takenBackFolder`). */
+/** What the put-back is taken of: the worktree, the branch its commits are made on, the work item's directory as the records name it, the texts Owlery holds, the head the session started on and the one it left, null where git named none, the drafts of a pass on a merge of the base, the records that a commit made after the session had ended changed, and the folder the copies go to (`taken-back-copies.ts#takenBackFolder`). */
 export interface PutBackOf {
   worktree: string;
   branch: string;
@@ -19,6 +19,7 @@ export interface PutBackOf {
   from: string | null;
   to: string | null;
   merges: { drafts: readonly string[] } | null;
+  settled?: readonly string[];
   copies: string | null;
 }
 
@@ -33,7 +34,7 @@ export interface PutBackOf {
  * written into the worktree or the index (`PutBack.elsewhere`). `moved` says
  * whether the session may have committed anything. It throws nothing.
  */
-export async function putBackSession({ worktree, branch, directory, records, from, to, merges, copies }: PutBackOf, moved: boolean): Promise<PutBack> {
+export async function putBackSession({ worktree, branch, directory, records, from, to, merges, settled = [], copies }: PutBackOf, moved: boolean): Promise<PutBack> {
   // A git that cannot say where the worktree stands holds nothing back.
   const stands = async (): Promise<boolean> => {
     const at = await standsAt(worktree);
@@ -45,6 +46,7 @@ export async function putBackSession({ worktree, branch, directory, records, fro
       if (from === null || to === null) throw new Error("git named no commit at the worktree's head");
       back.commits = (await committedEdits(worktree, directory, records, from, to, merges)).map((edit) => (back.elsewhere ? { ...edit, loose: false } : edit));
     }
+    back.settled = back.commits.map(({ path }) => path).filter((path) => settled.includes(path));
     const changed = changedPaths(back);
     // A person who left the branch since the files were put back carries what the session staged, so it goes from the index wherever the worktree stands, but from none that is in use.
     const staged = changed.length === 0 || back.elsewhere ? [] : (await stagedChanges(worktree, directory)).filter(({ path }) => changed.includes(path)).map(({ path, was }) => ({ path, entry: was }));
