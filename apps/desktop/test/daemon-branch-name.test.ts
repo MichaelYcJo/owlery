@@ -90,7 +90,7 @@ describe("the commit of a renamed branch's new name", () => {
     expect(subjects(a.worktree)).toEqual([]);
     const named = readFileSync(join(directory, "routing.md"), "utf8");
     writeFileSync(join(directory, "routing.md"), `${named}\nA line of a person's.\n`);
-    await rests(c, a.id, { waits: "retry", why: `${ROUTING} holds a change Owlery did not write: commit that change or take it back`, of: "branch" });
+    await rests(c, a.id, { waits: "retry", why: `${ROUTING} holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you`, of: "branch" });
     expect(subjects(a.worktree)).toEqual([]);
     writeFileSync(join(directory, "routing.md"), named);
     await committed(a.worktree, [RENAMED_ROUTING_SUBJECT]);

@@ -124,7 +124,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     const { c, id, worktree, started } = await declared();
     const edited = `${atHead(worktree, ROUTING)}\nA pane's session wrote this.\n`;
     write(worktree, ROUTING, edited);
-    const why = `${ROUTING} holds a change Owlery did not write: commit that change or take it back`;
+    const why = `${ROUTING} holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you`;
     expect(await c.asked({ type: "renameWorkItem", requestId: 70, id, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
     await owed(c, id, { waits: "retry", why, of: "branch" });
     expect(await c.startChain(id)).toBe("done");
@@ -137,7 +137,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     onOwlChain(repo);
     const edited = `${atHead(worktree, ROUTING)}\nA pane's session wrote this.\n`;
     write(worktree, ROUTING, edited);
-    const why = `${ROUTING} holds a change Owlery did not write: commit that change or take it back`;
+    const why = `${ROUTING} holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you`;
     const waits = (): Promise<true> => c.until(() => (c.workItem(id)?.routeOwed?.waits === "retry" && c.workItem(id)?.routeOwed?.why === why ? true : undefined));
     expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "inspection", destination: "pull-request" }, grounds: "One heading changes." })).toEqual({ type: "done", requestId: 71 });
     await waits();

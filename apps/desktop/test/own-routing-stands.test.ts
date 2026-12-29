@@ -95,6 +95,6 @@ describe("a work item's routing beside the head's", () => {
 });
 
 it("names the file by its path in the worktree in both sentences (#2037 S18)", () => {
-  expect(notOwnSays("/w", `/w/${PLACE}`)).toBe(`${PATH} holds a change Owlery did not write: commit that change or take it back`);
-  expect(answerRefusedSays("/w", `/w/${PLACE}`)).toBe(`Nothing was written: your answer changes ${PATH}, which holds a change Owlery did not write. Commit that change or take it back, and answer again.`);
+  expect(notOwnSays("/w", `/w/${PLACE}`)).toBe(`${PATH} holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you`);
+  expect(answerRefusedSays("/w", `/w/${PLACE}`)).toBe(`Nothing was written: your answer changes ${PATH}, which holds a change Owlery did not write. Commit the file, or take out that change alone, and answer again.`);
 });

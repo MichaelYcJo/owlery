@@ -249,7 +249,7 @@ describe("what the commit of a change that is due writes", () => {
 
   it("fails with a sentence that names the file where the routing holds a change Owlery did not write, and where the file holds another text than git was asked about (#2037 S18)", () => {
     const edited = `${ROUTED}A note the person wrote.\n`;
-    const waits = { is: "failed", said: `${PLACE}/routing.md holds a change Owlery did not write: commit that change or take it back` };
+    const waits = { is: "failed", said: `${PLACE}/routing.md holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you` };
     expect(commitPlan(DUE, CHANGE, DIRECTORY, null, holds("other", edited), planReads([], edited))).toEqual(waits);
     expect(commitPlan(DUE, CHANGE, DIRECTORY, null, holds("same", ROUTED), planReads([], edited))).toEqual(waits);
   });

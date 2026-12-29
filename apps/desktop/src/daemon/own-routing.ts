@@ -181,10 +181,10 @@ export async function routingStands(worktree: string, directory: string, viewed:
 
 /** Why a commit of a file waits where the change there is not Owlery's own (`RoutingStands` `other`), from the worktree and the work item's directory: half a sentence, as a refusal of git's is said. */
 export function notOwnSays(worktree: string, directory: string): string {
-  return `${relative(worktree, join(directory, ROUTING_FILE))} holds a change Owlery did not write: commit that change or take it back`;
+  return `${relative(worktree, join(directory, ROUTING_FILE))} holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you`;
 }
 
 /** The refusal of the batch's answers where one of them changes a routing that holds a change Owlery did not write, from the worktree and the work item's directory. */
 export function answerRefusedSays(worktree: string, directory: string): string {
-  return `Nothing was written: your answer changes ${relative(worktree, join(directory, ROUTING_FILE))}, which holds a change Owlery did not write. Commit that change or take it back, and answer again.`;
+  return `Nothing was written: your answer changes ${relative(worktree, join(directory, ROUTING_FILE))}, which holds a change Owlery did not write. Commit the file, or take out that change alone, and answer again.`;
 }

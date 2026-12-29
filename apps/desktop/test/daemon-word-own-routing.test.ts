@@ -31,7 +31,7 @@ const stored = storedWorlds(["Reversed"], ["Answered", "Beside"], ["Edited meanw
 /** A failed try is tried again after a minute, so a commit a case waits for follows the change of the file or of the head, which each turn of the pass and of the branches' read meets. */
 const WAITS = { wordPassMs: 50, wordRetryMs: 60_000, commitPollMs: 50 } as const;
 const NOTE = "\nThe build runs without its review rounds.\n";
-const waitsFor = (routing: string): string => `${routing} holds a change Owlery did not write: commit that change or take it back`;
+const waitsFor = (routing: string): string => `${routing} holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you`;
 const ROUTE = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
 const BASE = { asks: "Which base does the work start from?", grounds: "No document names it.", by: "framer", options: [{ label: "main", implies: "" }, { label: "release", implies: "" }], default: "main" };
 
@@ -77,7 +77,7 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     const bytes = [bytesIn(of.directory), bytesIn(beside.directory)];
     const answers = (route: string) => [{ workItemId: b.id, questionId: 1, answer: "main" }, { workItemId: a.id, questionId: 1, answer: "release" }, { workItemId: a.id, questionId: 2, answer: route }];
     c.send({ type: "answerBatch", requestId: 1, request: 1, answers: answers("Inspection only") });
-    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: `Nothing was written: your answer changes ${of.routing}, which holds a change Owlery did not write. Commit that change or take it back, and answer again.` });
+    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: `Nothing was written: your answer changes ${of.routing}, which holds a change Owlery did not write. Commit the file, or take out that change alone, and answer again.` });
     expect([bytesIn(of.directory), bytesIn(beside.directory), readFileSync(of.file, "utf8"), readFileSync(beside.file, "utf8")]).toEqual([...bytes, `${of.text}${NOTE}`, beside.text]);
 
     git(a.worktree, "commit", "--quiet", "--all", "-m", "the person's note");
