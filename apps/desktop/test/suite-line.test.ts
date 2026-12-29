@@ -199,19 +199,18 @@ describe("the line of the runs that wait", () => {
   it("waits past a holder of the turn that gives no line for the slots of a run that answers, with its place in the line and no slot, and starts before the runs behind it (S31, S32 of #2170)", async () => {
     const port = await freePorts(3);
     const { take, said, order } = world(port, 3);
-    // A program that gives another line holds the turn, which the run goes past as it does a suspended one, with no wait. A suspended run holds the first slot, and one that answers the others.
+    // A program that gives another line holds the turn, which the run goes past as it does a suspended one, with no wait. A suspended run holds the first slot, one that answers the second, and the third is free.
     const turn = await occupy(port, (socket) => socket.write("hello\n"));
     const slot = await occupy(port + 1);
-    const working = [await occupy(port + 2, (socket) => socket.write(lineOf("working", 1))), await occupy(port + 3, (socket) => socket.write(lineOf("working", 1)))];
+    await occupy(port + 2, (socket) => socket.write(lineOf("working", 1)));
     const options = { lineWaitMs: 1_000, ...NOT_AGAIN };
     const first = take("first", { asked: 2, ...options });
     await waitsNow(said, "first");
     const second = take("second", options);
     await waitsNow(said, "second");
-    expect([said, order]).toEqual([{ first: [expect.stringMatching(waitsForSlots("first", 2, "working", 2, 3))], second: [expect.stringMatching(waitsForNext("second", "first"))] }, []]);
-    // One slot frees, which is too few for the first run. It tries, holds none again, and a run that the turn let on takes the slot.
-    await working[0]?.close();
-    const taken = await until(() => occupy(port + 2, (socket) => socket.write(lineOf("other", 1))).catch(() => undefined));
+    expect([said, order]).toEqual([{ first: [expect.stringMatching(waitsForSlots("first", 2, "working", 1, 3))], second: [expect.stringMatching(waitsForNext("second", "first"))] }, []]);
+    // The first run has tried by now, and holds the free slot no more, so a run that the turn let on takes it.
+    const taken = await until(() => occupy(port + 3, (socket) => socket.write(lineOf("other", 1))).catch(() => undefined));
     expect(await lineOn(port + 4)).toMatchObject({ words: ["first"], turn: port });
     // The turn and the first slot free, which is one slot for a run that asks two, and the run behind takes none before it. Then a second one frees.
     await turn.close();
