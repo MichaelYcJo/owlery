@@ -8,7 +8,7 @@ Thirteen issues and the release run's list name cases of the built app that fail
 
 In:
 
-1. **The daemon keeps running where a size reaches a pane whose terminal has closed** (#305, and the lost connection of `keyboard-place.test.ts` K6). `apps/desktop/src/daemon/pty.ts` sets no size on a closed terminal, by the test its input already takes, and nothing is thrown (S1).
+1. **The daemon keeps running where a size reaches a pane whose terminal has closed** (#305, and the lost connection of `keyboard-place.test.ts` K6). `apps/desktop/src/daemon/pty.ts` sets no size on a closed terminal, by the test its input already takes, and nothing is thrown (S1). It keeps running as well where the system refuses to start a pane's process, as at its limit on processes, which round 1 found outside the diff: a start is answered with why and lists no pane, and a creation, whose work item stands by then, is answered as made with its pane listed as ended and saying why (S1).
 2. **A wait of the harness on a promise fails and names the expression** (#2067), in `apps/desktop/test/built-app.ts`, and so do the two other places that ask for the truth of an expression: the reload in `apps/desktop/test/page-documents.ts` and `apps/desktop/test/keyboard-trail.ts` (S2, H1).
 3. **A failure of the harness says that the daemon ended under the case**, with the line of the daemon's log that says how, beside the clause that says the page loaded anew (S3, H2). The hosted failure of #305 named the page alone.
 4. **A limit that encloses a start and a stop of the app is computed from their bounds** in the 16 cases of `frame/grounding.md` F22, and the hook that puts the app at rest gets a limit computed from its presses (S4).
@@ -24,7 +24,7 @@ In:
 
 Out:
 
-- **What the daemon does where any other handler throws.** One producer is known, and item 1 takes it (`frame/grounding.md` F4). Handed back.
+- **What the daemon does where any other handler throws.** Item 1 takes the two producers that are known, the size (`frame/grounding.md` F4) and the refused start. The handlers at large are #2179.
 - **The lost clicks of #1636.** #2072 took their cause away in release 0.22.0 (F13), and #2116 of release 0.25.0 holds the other places.
 - **#879's card.** #2039 changed it in release 0.21.0 (F20). What is owed is a count of hosted runs, Q2 of `frame/questions.md`.
 - **The time of `heavy-decision-view.test.ts`** (F16) and the entries of F26.
@@ -39,7 +39,7 @@ No case an issue names is left without a phase or a row of `frame/questions.md`.
 
 | Scenario | Given / When / Then | Verifiable how |
 |---|---|---|
-| S1 a size for an ended pane | Given a pane whose process has just ended, when the window sends its size before the exit was told, then the daemon runs on, every other pane stays, and the window tells the exit as it does today | A case of `apps/desktop/test/pty.test.ts` that sets a size once the terminal has closed and before the exit is told, red at the base. On the real path, the probe of `frame/grounding.md` F1 again: panes of `/usr/bin/true` opened in the built app while the width of its page is dragged, 150 of them, with the daemon's process the same at the end |
+| S1 a size for an ended pane | Given a pane whose process has just ended, when the window sends its size before the exit was told, then the daemon runs on, every other pane stays, and the window tells the exit as it does today. Given a system that refuses to start a process, when a person opens a pane or creates a work item with one, then the daemon runs on, every other pane stays, and the person reads why the pane did not start | A case of `apps/desktop/test/pty.test.ts` that sets a size once the terminal has closed and before the exit is told, red at the base. On the real path, the probe of `frame/grounding.md` F1 again: panes of `/usr/bin/true` opened in the built app while the width of its page is dragged, 150 of them, with the daemon's process the same at the end. For the refused start, a case of `apps/desktop/test/daemon-panes-sessions.test.ts` and one of `apps/desktop/test/daemon-creation-panes.test.ts` whose command the system refuses, both red without the fix, and both presses in the built app while node-pty's helper cannot be run |
 | S2 a wait on a promise | Given a case that hands a wait of the page an expression whose value is a promise, when it waits, then it fails at once with H1's sentence | A case in the harness's own files, red at the base. The built-app layer passes, so no case of today waits on one |
 | S3 a daemon that ended | Given a case under which the daemon ended and another started, when a wait of the harness fails, then its message holds H2's clause. Given a daemon that ran on, then the clause is absent | A case that ends the daemon and fails a wait on purpose |
 | S4 the limits | Given a case that starts and stops an app in its body, when the start or the stop runs past its own bound, then the failure is that bound's and names its step | The sum in the code, and `node apps/desktop/scripts/limits.mjs`, whose list shows no such case under the sum |
@@ -56,7 +56,7 @@ No case an issue names is left without a phase or a row of `frame/questions.md`.
 
 ## User flow
 
-The work changes no flow a person follows. S1 keeps standing what stood before, and the rest is seen by whoever runs the suite.
+The work changes no flow a person follows. S1 keeps standing what stood before and says why a pane did not start, and the rest is seen by whoever runs the suite.
 
 ## Data & interfaces
 
