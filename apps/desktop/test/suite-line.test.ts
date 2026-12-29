@@ -189,7 +189,7 @@ describe("the line of the runs that wait", () => {
     suspended = true;
     expect((await Promise.all(taking)).map(({ held }) => held)).toEqual([0, 0]);
     expect(order).toEqual(["first", "second"]);
-    const without = (name: string): string => `${name} starts without the machine's slots: port ${port} is held by a program that gives no answer, as a suspended run of this suite does.`;
+    const without = (name: string): string => `${name} starts without the machine's slots: port ${port} is held by a program that is no run of this suite, or by a run of it that is suspended.`;
     expect(said).toEqual({ first: [expect.stringMatching(waits("first", "holder")), without("first")], second: [expect.stringMatching(waits("second", "holder", 2)), without("second")] });
   });
 
@@ -295,7 +295,7 @@ describe("the line of the runs that wait", () => {
     const { take, said } = world(port, 1);
     await occupy(port, (socket) => socket.write("hello\n"));
     expect((await take("run", { keep: true })).held).toBe(0);
-    expect(said.run).toEqual([`run starts without the machine's slots: port ${port} is held by a program that is no run of this suite.`]);
+    expect(said.run).toEqual([`run starts without the machine's slots: port ${port} is held by a program that is no run of this suite, or by a run of it that is suspended.`]);
     await free(port + 2);
   });
 

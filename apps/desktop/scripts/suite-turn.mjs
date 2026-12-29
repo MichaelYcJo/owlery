@@ -14,7 +14,8 @@
 // for many slots holds the turn meanwhile, so a later run that would fit does
 // not pass it. A run that waits says on its error output how many runs stand
 // before it and which run holds what it waits for, and goes on when that
-// holder's connection closes. The cases that call it stand in
+// holder's connection closes. Where the holder of the turn is suspended, the
+// run that is next starts without its slots. The cases that call it stand in
 // `test/suite-turn-slots.test.ts`, and those that start the launcher in
 // `test/suite-turn.test.ts`.
 import { availableParallelism } from "node:os";
@@ -118,14 +119,9 @@ function unboundSays(/** @type {readonly string[]} */ words, /** @type {string} 
   return `${whatOf(words)} starts without the machine's slots: port ${port} could not be bound (${code}).`;
 }
 
-/** The sentence a run says where a program that is no run of this suite holds the port `port`. */
+/** The sentence a run says where whoever holds the port `port` gives no line of a run of this suite: another program does not, and neither does a run that is suspended. */
 function foreignSays(/** @type {readonly string[]} */ words, /** @type {number} */ port) {
-  return `${whatOf(words)} starts without the machine's slots: port ${port} is held by a program that is no run of this suite.`;
-}
-
-/** The sentence a run says where whoever holds the port `port` gives no line, as a suspended run does. */
-function silentSays(/** @type {readonly string[]} */ words, /** @type {number} */ port) {
-  return `${whatOf(words)} starts without the machine's slots: port ${port} is held by a program that gives no answer, as a suspended run of this suite does.`;
+  return `${whatOf(words)} starts without the machine's slots: port ${port} is held by a program that is no run of this suite, or by a run of it that is suspended.`;
 }
 
 /** The sentence a run that takes no place in the line says, for the port `port` and the error code `code`. */
@@ -221,11 +217,8 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     if (code !== "EADDRINUSE") return without(unboundSays(holder.words, String(port), code));
     silentSince ??= Date.now();
     const answer = await ask(port, silentSince + lineWaitMs);
-    if (answer.kind === "silent") {
-      answer.socket.destroy();
-      return without(silentSays(holder.words, port));
-    }
-    if (answer.kind === "foreign") return without(foreignSays(holder.words, port));
+    if (answer.kind === "silent") answer.socket.destroy();
+    if (answer.kind === "silent" || answer.kind === "foreign") return without(foreignSays(holder.words, port));
     if (answer.kind === "gone") {
       await pause(RETRY_MS);
       continue;
@@ -273,11 +266,8 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       const since = silent.get(slot) ?? Date.now();
       silent.set(slot, since);
       const answer = await ask(slot, since + lineWaitMs);
-      if (answer.kind === "silent") {
-        answer.socket.destroy();
-        return without(silentSays(holder.words, slot));
-      }
-      if (answer.kind === "foreign") return without(foreignSays(holder.words, slot));
+      if (answer.kind === "silent") answer.socket.destroy();
+      if (answer.kind === "silent" || answer.kind === "foreign") return without(foreignSays(holder.words, slot));
       if (answer.kind === "gone") {
         retry = true;
         continue;
