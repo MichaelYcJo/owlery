@@ -190,8 +190,8 @@ export const UNRULED_SUBJECT = "chore: record the questions nothing ruled on bef
  * the commits of its phase through it (`build-stages.ts#phaseCommits`): a
  * commit that carries such a subject and changes no path outside the work
  * item's directory is Owlery's own, and no commit of the crafter's. A
- * subject Owlery writes and this reads as none would have a build refuse
- * that commit where it changed a record the build does not write.
+ * subject Owlery writes and this reads as none would have that commit count
+ * as one of the build's, so a phase nobody built would read as built.
  */
 export function isRecordSubject(subject: string): boolean {
   if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, ROUTE_OWES_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT, START_WITHOUT_SUBJECT, CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT, UNRULED_SUBJECT].includes(subject)) return true;

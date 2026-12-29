@@ -11,8 +11,14 @@
 // The check and the write are two steps, so a link put in the way between
 // them is written through. What the check holds off is a link a commit or an
 // earlier session left, which is there when the write begins.
-import { lstatSync, mkdirSync, type Stats } from "node:fs";
+//
+// Each write is told to whoever asks (`onRecordWrite`), so what holds the
+// records' texts while a stage's session runs (`session-record.ts`) knows
+// Owlery's own writes from the session's. The one record written past it, by
+// `daemon-line-comments.ts`, is written only while no chain runs.
+import { lstatSync, mkdirSync, rmSync, type Stats } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { repositoryFileText } from "./repository-file";
 import { partialOf, writeWholeFile } from "./whole-file";
 
 /** What stands at a path, a link as itself, or null where nothing does. It throws what refused the read otherwise. */
@@ -23,6 +29,23 @@ function standing(path: string): Stats | null {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
+}
+
+/** Why nothing is written or removed at `file` for what stands above it, as `recordPathRefused` states it, or null where nothing there refuses it. */
+function foldersRefused(worktree: string, file: string): string | null {
+  const path = relative(worktree, file);
+  const parts = path.split(sep);
+  if (path === "" || parts[0] === ".." || isAbsolute(path)) return "the path is not inside the worktree.";
+  let folder = "";
+  for (const part of parts.slice(0, -1)) {
+    folder = join(folder, part);
+    const stands = standing(join(worktree, folder));
+    // Nothing stands below a folder that does not.
+    if (stands === null) return null;
+    if (stands.isSymbolicLink()) return `${folder} is a link, and each folder above a record is a folder of the worktree itself.`;
+    if (!stands.isDirectory()) return `${folder} is not a folder.`;
+  }
+  return null;
 }
 
 /**
@@ -38,18 +61,8 @@ function standing(path: string): Stats | null {
  * refused a read of a part otherwise.
  */
 export function recordPathRefused(worktree: string, file: string): string | null {
-  const path = relative(worktree, file);
-  const parts = path.split(sep);
-  if (path === "" || parts[0] === ".." || isAbsolute(path)) return "the path is not inside the worktree.";
-  let folder = "";
-  for (const part of parts.slice(0, -1)) {
-    folder = join(folder, part);
-    const stands = standing(join(worktree, folder));
-    // Nothing stands below a folder that does not.
-    if (stands === null) return null;
-    if (stands.isSymbolicLink()) return `${folder} is a link, and each folder above a record is a folder of the worktree itself.`;
-    if (!stands.isDirectory()) return `${folder} is not a folder.`;
-  }
+  const refused = foldersRefused(worktree, file);
+  if (refused !== null) return refused;
   const stands = standing(file);
   if (stands?.isSymbolicLink()) return "a link stands at that path, and a record is a file of its own.";
   if (stands !== null && !stands.isFile()) return "what stands at that path is not a plain file.";
@@ -59,14 +72,42 @@ export function recordPathRefused(worktree: string, file: string): string | null
   return null;
 }
 
+/** One write of a record: the file, its text before the write, null where none stood or none could be read, the text written, and the change that gave it, applied to a text that need not be the one that stood, or null where the writer gave none. */
+export interface RecordWrite {
+  file: string;
+  stood: string | null;
+  text: string;
+  change: ((stood: string | null) => string) | null;
+}
+
+/** Whoever is told of each write of a record. */
+const told = new Set<(write: RecordWrite) => void>();
+
+/** Has `tell` told of each write `writeRecordFile` makes, in the turn that made it, until what it gives is called. */
+export function onRecordWrite(tell: (write: RecordWrite) => void): () => void {
+  told.add(tell);
+  return () => void told.delete(tell);
+}
+
+/** The text at `file` for `RecordWrite.stood`. */
+function stoodAt(file: string): string | null {
+  try {
+    return repositoryFileText(file);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Writes `text` to `file`, a file inside the worktree, whole
  * (`whole-file.ts#writeWholeFile`), after making each folder above it that
  * does not stand. Where `recordPathRefused` gives a reason, it throws a
  * sentence that names the file by its path from the worktree's top with that
- * reason, with nothing written and no folder made.
+ * reason, with nothing written and no folder made. A writer whose text is a
+ * change of the text that stood gives that `change`, which a write while a
+ * stage's session runs owes (`onRecordWrite`, `session-record.ts`).
  */
-export function writeRecordFile(worktree: string, file: string, text: string): void {
+export function writeRecordFile(worktree: string, file: string, text: string, change: RecordWrite["change"] = null): void {
   const path = relative(worktree, file);
   const refused = recordPathRefused(worktree, file);
   if (refused !== null) throw new Error(`Owlery writes no record at ${path}: ${refused}`);
@@ -76,5 +117,14 @@ export function writeRecordFile(worktree: string, file: string, text: string): v
     folder = join(folder, part);
     if (standing(folder) === null) mkdirSync(folder);
   }
+  const stood = told.size === 0 ? null : stoodAt(file);
   writeWholeFile(file, text);
+  for (const tell of told) tell({ file, stood, text, change });
+}
+
+/** Removes what stands at a record's path, a link as itself and a folder with what it holds, and nothing where nothing stands. It throws, with nothing removed, where a part of the path above it is a link or no folder, as `recordPathRefused` states. */
+export function removeRecordFile(worktree: string, file: string): void {
+  const refused = foldersRefused(worktree, file);
+  if (refused !== null) throw new Error(`Owlery removes nothing at ${relative(worktree, file)}: ${refused}`);
+  rmSync(file, { recursive: true, force: true });
 }

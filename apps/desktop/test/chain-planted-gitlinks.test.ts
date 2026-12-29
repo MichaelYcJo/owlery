@@ -97,11 +97,12 @@ describe("a question asked in the run that leaves such a repository (#470, #2009
     expect([under(worktree, subject).length, asked(worktree), existsSync(keptAt(runDir)), made.ran()]).toEqual([1, [[STORE], ["1"]], false, false]);
   });
 
-  it("stands in the worktree's record, with no commit, where a build had changed that record itself, and is ruled on once the person committed the file and continued", async () => {
+  it("is kept with the decision that tells of a build's change of the record of decisions, and with no part of that change, and is ruled on once the repository is gone and the person continued (#2037)", async () => {
     const made = ready(cleanups);
     let [ran, left] = [0, ""];
     const crafter: CrafterWork = (cwd, prompt) => {
-      if ((ran += 1) > 1) return builds(cwd, prompt);
+      // The build that runs again finds its code committed and its phase record written.
+      if ((ran += 1) > 1) return undefined;
       const said = builds(cwd, prompt) ?? "";
       writeFileSync(join(cwd, DECISIONS), withDecision("", { kind: "chosen", decided: "The session's own.", grounds: "It wrote it.", by: "crafter" }));
       made.plants(cwd, "vendor/x");
@@ -112,15 +113,14 @@ describe("a question asked in the run that leaves such a repository (#470, #2009
     await starts();
     const stopped = await ended(c);
     expect(stopped.says).toContain("ended with `vendor/x` in the worktree");
-    const { stageQuestions, decisions } = readDecisionRecord(readFileSync(join(worktree, DECISIONS), "utf8"));
-    expect([stageQuestions.map(({ asks }) => asks), decisions.length, head(worktree), existsSync(keptAt(runDir)), made.ran()]).toEqual([[STORE], 1, left, false, false]);
+    expect([head(worktree), existsSync(keptAt(runDir)), made.ran()]).toEqual([left, true, false]);
     rmSync(join(worktree, "vendor"), { recursive: true });
-    commitAll(worktree, "docs: keep the question");
     expect(await c.startChain(1)).toBe("done");
     await c.until(() => ((c.workItem(1)?.chain?.stages.length ?? 0) > stopped.stages.length ? true : undefined));
     expect((await ended(c)).stages[stopped.stages.length]).toMatchObject({ kind: "ruling", state: "finished" });
-    // The session's own decision took the first id.
-    expect(asked(worktree)).toEqual([[STORE], ["2"]]);
+    expect(asked(worktree)).toEqual([[STORE], ["1"]]);
+    const { decisions } = readDecisionRecord(git(worktree, "show", `HEAD:${DECISIONS}`));
+    expect(decisions.filter(({ kind, decided }) => decided === "The session's own." || (kind === "local" && decided.includes("`decisions.md`"))).map(({ by }) => by)).toEqual(["owlery"]);
   });
 });
 

@@ -9,7 +9,7 @@
 // kept commit is `cut-commit.test.ts`'s, and the words of the commit and of
 // the sign are `stage-outcome.test.ts`'s and `answer-steps.test.ts`'s. Every
 // session runs on the fake adapter, and no case starts an agent.
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT } from "../src/daemon/chain/record-names";
@@ -18,7 +18,7 @@ import { askBlock, builds, clean, fixes, framedForBuild, leavesBlock, metBlock, 
 import { standing } from "./chain-run";
 import { type Cleanups, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { holdsCommitOf } from "./cut-daemon-run";
-import { CUTS, type Cut, DECISIONS, cutStages, ended, keptAt, recorded, under } from "./cut-stages";
+import { CUTS, type Cut, DECISIONS, cutStages, ended, keepsNoCommit, keptAt, recorded, under } from "./cut-stages";
 import { until } from "./waits";
 
 const cleanups: Cleanups = [];
@@ -120,9 +120,10 @@ describe("the steps of a stage that failed (#2021)", () => {
 
   it("are said to stand in no record where they can be neither committed, kept nor written, and are not where the daemon keeps their commit, though a hook took them out of the worktree's record (S5)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    // A folder where the record of decisions stands gives Owlery no text to write the steps into.
-    const unwritable: CrafterWork = (cwd, prompt) => (mkdirSync(join(cwd, DECISIONS)), leavesLoose(also(fixes, PUBLISH))(cwd, prompt));
+    // Owlery's write goes through a partial file, so a link at its path has it write no steps.
+    const unwritable: CrafterWork = (cwd, prompt) => (symlinkSync("nowhere", join(cwd, `${DECISIONS}.${String(process.pid)}`)), leavesLoose(also(fixes, PUBLISH))(cwd, prompt));
     const lost = await upTo(passes(unwritable));
+    keepsNoCommit(lost.runDir);
     await lost.starts();
     expect((await lost.c.chain(1, "stopped")).says).toBe(`The fix pass of round 1 failed: ${OUTSIDE}; the steps its answer left for the person stand in no record, so read them in the session's answer.`);
     expect([under(lost.worktree, STAGE_STEPS_SUBJECT), existsSync(keptAt(lost.runDir))]).toEqual([[], false]);

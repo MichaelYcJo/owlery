@@ -23,6 +23,7 @@ import { NO_BRANCH_FOR_CHAIN } from "./daemon-chain-branch";
 import { ROLE_FEATURES } from "./daemon-role-sessions";
 import type { DecisionRecord } from "./decision-record-text";
 import type { StoredRoute } from "./repositories";
+import { recordsLeft, unplacedSays } from "./session-left";
 import type { NoCommit, Stands } from "./worktree-stands";
 
 /** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
@@ -106,7 +107,7 @@ export interface RefusedItem {
   baseBranch: string | null;
   route: Pick<StoredRoute, "route"> | null;
   pullRequest: { number: number; state: string } | null;
-  chain: { stages: readonly Pick<ChainStage, "kind" | "state" | "round" | "failure" | "reached">[] } | null;
+  chain: { stages: readonly Pick<ChainStage, "kind" | "state" | "round" | "failure" | "reached" | "recordsLeft">[] } | null;
 }
 
 /** A work item with its repository, as the refusal of its chain's start reads it. */
@@ -165,6 +166,8 @@ export interface StartReads<H extends RefusedHeld> {
   phaseOpen: (directory: string, phase: number) => boolean;
   /** Why a start of the work item waits for its request, or null (`daemon-chain-start.ts#ChainStartSubject.batchHeld`). */
   batchHeld: (id: number) => string | null;
+  /** Why no word is written over a record that the worktree holds as the chain's last stage committed it, or null where it holds none so (`session-left.ts#overCommitted`). */
+  overCommitted: (held: H) => Promise<string | null>;
 }
 
 /**
@@ -215,7 +218,12 @@ export interface StartReads<H extends RefusedHeld> {
  * its record holds an open question of that batch (`BATCH_WAITS`), or
  * another work item of its request holds an open question of its own batch
  * or holds no batch yet (`StartReads.batchHeld`); or its record holds an
- * open question that parks it (`QUESTIONS_WAIT`). A work item that holds no batch yet is held
+ * open question that parks it (`QUESTIONS_WAIT`). None of these waits on a
+ * question is asked where the start has the records to look at first
+ * (`session-left.ts#recordsLeft`, `StartReads.overCommitted`): no answer is
+ * taken before it has, and the question can be the text of the last stage's
+ * session. The run then reads the record itself once it has looked, and
+ * parks or rests on what still waits (`chain-turn.ts#stepAct`). A work item that holds no batch yet is held
  * by none of the batch's sentences, so the judgment of its route and its
  * frame, whose commits write its batch
  * (`stages-before-build.ts#recordRouteJudgment`, `#recordFrame`), run while
@@ -249,11 +257,13 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   const directories = reads.directories(worktree, branch);
   if (directories.length > 1) return persons(`Two directories of the worktree's records name the branch ${branch}: ${directories.map((directory) => relative(worktree, directory)).join(" and ")}. Owlery cannot tell which is the work item's.`);
   const [directory] = directories;
+  const newest = held.item.chain?.stages.at(-1);
+  // Asked before the reads of the branch below, which take a work item with no directory for a new one and its commits for another's.
+  if (directory === undefined && newest !== undefined && recordsLeft(held.item)) return persons(`${unplacedSays(branch, newest)}.`);
   const inside = directory === undefined ? null : relative(worktree, directory);
   const uncommitted = await reads.uncommitted(worktree);
   const loose = uncommitted.filter((path) => inside === null || !inFolder(path, inside));
   // A build stage that failed left its draft, and so did a build that asked, whose ruling during the build, round 0, is then the newest stage, and a fix pass the daemon's end cut or the usage limit ended: the next build of the phase, or the next fix pass, is given those files, and the start goes on from them.
-  const newest = held.item.chain?.stages.at(-1);
   const drafted = newest !== undefined && ((newest.kind === "build" && newest.state !== "finished") || (newest.kind === "ruling" && newest.round === 0) || (newest.kind === "fix-pass" && (failureAlone(newest.failure) === DAEMON_ENDED || newest.reached === "usage")));
   // Nothing here tells a build's draft from a file the person changed after it, so the next build's prompt says that either may have left a path and that it undoes none it cannot tell is a stage's (`chain/prompts.ts#draftLines`).
   // A build that asked and left no phase record left its draft as well, and its ruling, which the order owes first, is not listed yet where the daemon ended or a hold came before it.
@@ -279,6 +289,7 @@ export async function whyNoStart<H extends RefusedHeld>(workItemId: number, read
   if (ahead === 0) return persons("The branch holds no commit after its base, so a round has nothing to read.");
   const lacks = ROLE_FEATURES.filter((feature) => !reads.adapter.features.includes(feature));
   if (lacks.length > 0) return persons(`the ${reads.adapter.name} adapter cannot launch a role: it does not declare ${lacks.join(" and ")}`);
+  if (recordsLeft(held.item) || (await reads.overCommitted(held)) !== null) return null;
   const record = directory === undefined ? null : reads.record(directory);
   // Only a work item that holds its batch waits for its request: one that holds none yet runs the step that writes it.
   if (record !== null && (record.noBatch !== null || record.questions.some((question) => question.asked === "batch"))) {

@@ -20,6 +20,7 @@ import type { ServerMessage } from "../shared/protocol";
 import { branchHead } from "./branch-since-base";
 import { recordedRead } from "./chain/standing";
 import { commitNamed, fileReadAt } from "./commit-reads";
+import { type CutStageFilesSubject, OPENS } from "./cut-stage-files";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ReadsSubject } from "./daemon-reads";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
@@ -60,9 +61,11 @@ export interface OpenPullRequestUses {
   pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "scheduleWatch" | "storeRead" | "unreadOf" | "waits">;
   inspectionOf: ReadsSubject["inspectionOf"];
   /** Runs an act in a worktree's turn, after every act asked for there before it (`daemon-word.ts#WordSubject.inWorktree`). */
-  inWorktree: (worktree: string, act: () => Promise<void>) => Promise<void>;
+  inWorktree: <T>(worktree: string, act: () => Promise<T>) => Promise<T>;
   /** Has what the work item owes a commit of, its branch's new name among it, tried in the worktree's turn (`daemon-word.ts#WordSubject.tryWord`). */
   tryWord: (held: Held) => void;
+  /** Tells what a stage left whose commit is cut or still waits, and says why the press waits for it (`cut-stage-files.ts#CutStageFilesSubject.beforeTaking`). */
+  cutFiles: Pick<CutStageFilesSubject, "holdsTaking" | "beforeTaking">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -71,6 +74,9 @@ export interface OpenPullRequestUses {
 
 /** What a press gives where it stored the pull request: the answer's fields after its request's id. */
 type Pressed = Omit<PullRequestOpened, "type" | "requestId">;
+
+/** The chain's newest stage, by when it started, whose rest a press had told, or null before any. */
+type Settled = { stage: number | undefined } | null;
 
 export class OpenPullRequestSubject {
   // The presses that have not ended, those that wait for their worktree's turn among them, for the daemon's close to wait for.
@@ -87,6 +93,7 @@ export class OpenPullRequestSubject {
   private readonly inspectionOf: OpenPullRequestUses["inspectionOf"];
   private readonly inWorktree: OpenPullRequestUses["inWorktree"];
   private readonly tryWord: OpenPullRequestUses["tryWord"];
+  private readonly cutFiles: OpenPullRequestUses["cutFiles"];
   private readonly send: OpenPullRequestUses["send"];
   private readonly broadcastInbox: OpenPullRequestUses["broadcastInbox"];
 
@@ -106,6 +113,7 @@ export class OpenPullRequestSubject {
     this.inspectionOf = uses.inspectionOf;
     this.inWorktree = uses.inWorktree;
     this.tryWord = uses.tryWord;
+    this.cutFiles = uses.cutFiles;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
   }
@@ -125,23 +133,36 @@ export class OpenPullRequestSubject {
    * turn of a worktree, no step of the queue of changes and no base's turn. A
    * start that waits for this turn holds one of the last two, so the press
    * waits for nothing that waits for it. A work item the daemon does not keep has no worktree, and its press is
-   * refused with no turn. The client is answered with `pullRequestOpened` once
+   * refused with no turn. Where a stage of the chain may have left what a merge
+   * waits for, the press leaves its turn with nothing sent, has that told in a
+   * turn of its own, and either answers why it waits or presses once more
+   * (`cut-stage-files.ts#CutStageFilesSubject.beforeTaking`). So neither the
+   * head nor its inspection is taken where an agent's own commit changed the
+   * records and Owlery has not given them back. The client is answered with `pullRequestOpened` once
    * the pull request is stored, before the lists that carry it, or with an
    * `error` that holds the refusal's sentence.
    */
   openAtRequest(socket: WebSocket, message: OpenPullRequest): void {
     const { requestId, workItemId } = message;
     const worktree = this.store.workItem(workItemId)?.item.worktree;
+    const pressIn = (settled: Settled): Promise<Pressed | { owes: Held }> => (worktree === undefined ? this.press(workItemId, settled) : this.inWorktree(worktree, () => this.press(workItemId, settled)));
     const act = async (): Promise<void> => {
       try {
-        const pressed = await this.press(workItemId);
+        let settled: Settled = null;
+        let pressed = await pressIn(settled);
+        while ("owes" in pressed) {
+          const waits = await this.cutFiles.beforeTaking(pressed.owes, OPENS);
+          if (waits !== null) throw new Error(waits);
+          settled = { stage: pressed.owes.item.chain?.stages.at(-1)?.startedAt };
+          pressed = await pressIn(settled);
+        }
         this.send(socket, { type: "pullRequestOpened", requestId, ...pressed });
         this.broadcastInbox();
       } catch (error) {
         this.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) });
       }
     };
-    const press = worktree === undefined ? act() : this.inWorktree(worktree, act);
+    const press = act();
     this.presses.add(press);
     void press.finally(() => this.presses.delete(press));
   }
@@ -157,7 +178,9 @@ export class OpenPullRequestSubject {
    * `pull-request-press.ts#pressPlan` refuses from them, and from the
    * `routing.md` that head holds. Where the refusal is for a branch's new name
    * no commit holds, it has that commit tried, which the worktree's turn makes
-   * once this press has ended, with no wait for the pass. At a cleared head
+   * once this press has ended, with no wait for the pass. Where it would send,
+   * and a stage may have left what is told first, it sends nothing and gives
+   * the work item, unless `settled` names that stage. At a cleared head
    * it sends the body the chain's pull request stage sends
    * (`pull-request-send.ts#clearedBody`), which names the check that the base
    * the chain reads the branch against names in `Test runner`, and on a hotfix
@@ -176,7 +199,7 @@ export class OpenPullRequestSubject {
    * where git or `gh` refused a sentence that holds their first line
    * (`pull-request-press.ts#sendFailedSays`).
    */
-  private async press(workItemId: number): Promise<Pressed> {
+  private async press(workItemId: number, settled: Settled): Promise<Pressed | { owes: Held }> {
     if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
     const turn = pressTurn(workItemId, { workItem: (id) => this.store.workItem(id), whyNoRun: (id) => this.workItems.whyNoRun(id), chainRuns: (id) => this.chains.has(id), paneStage: (item) => this.workItems.paneStageOf(item) });
     if ("refused" in turn) throw new Error(turn.refused);
@@ -196,6 +219,7 @@ export class OpenPullRequestSubject {
       if (sends.nameWaits === true) this.tryWord(held);
       throw new Error(sends.refused);
     }
+    if (this.cutFiles.holdsTaking(item) && (settled === null || settled.stage !== item.chain?.stages.at(-1)?.startedAt)) return { owes: held };
     const { head, from, under } = sends;
     const body = async (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? { under: "hotfix", prefix: sends.prefix } : clearedBody(item.worktree, sends.directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.pullRequest.unreadOf(item.id)));
     const file = this.pullRequest.pullRequestBodyFile(item.id);
