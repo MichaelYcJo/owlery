@@ -47,14 +47,14 @@ Issues #996 and #2016: a work item's merge you gave Owlery could stand still for
   - the settle waits for you, as where a version file cannot be moved or your git could not sign the settle's commit
   - the release's tag waits for you, as where a tag of its name stands on another commit or your git could not sign it
   - for an hour Owlery could not go on with the release's close, since each try ended at a read or a write that failed
-- **You are told of a stop once, with a window open or without one.** Each line of that list is one reason. You are told again of another of them, of the same one at another commit or over another pull request, or of another such hour. A stop that comes while the dialog "Open a release" of that repository is open in the window you have in front is not told, then or later.
+- **You are told of a stop once, with a window open or without one.** Each line of that list is one reason. You are told again of another of them, of the same one at another commit, of another such hour, and of another pull request open into the release's branch once the one you were told of is gone. Where the settle's pull request and the release's own both wait for you at one commit, you are told of the first alone. A stop that comes while the dialog "Open a release" of that repository is open in the window you have in front is not told, then or later.
 - **A click on the notification opens the dialog "Open a release" of the release's repository**, whose row says in full what the close waits for.
 
 **What to know:**
 
 - A release you kept the merge of tells nothing, as before. Its row says what it waits for.
 - Nothing is told of the close's wait for work of the release that is still to merge, since each work item says its own hold. While such work is open, you can still be told of another stop: once the release's pull request was closed without a merge, once it has merged, as where its tag waits for you, or where that work is work whose merge you gave Owlery, which a close that has begun goes on without.
-- Before Owlery has begun the close, or once you stopped it by closing the settle's pull request, nothing is told of a pull request open into the release's branch, or of a release with no work item left that is not archived. The release's row says so.
+- Before Owlery has begun the close, or once Owlery has read that you stopped it by closing the settle's pull request, nothing is told of a pull request open into the release's branch, or of a release with no work item left that is not archived. The release's row says so.
 - Once the close has begun, a notification can name a wait that ends by itself: over a pull request you merge or close just as Owlery reads the branch, or over one opened outside Owlery for a work item whose merge you gave it, until Owlery finds that pull request.
 - A stop that ended and comes back at the same commit is told once more where Owlery's background part started again in between, or where you were told of another stop in between.
 - With no window open, Owlery's background part ends about a minute after its last work, and a release that waits, such as for a check of its pull request, does not keep it. A stop that comes after that is told once you open Owlery again.
