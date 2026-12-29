@@ -52,7 +52,7 @@ let shared: string[] | undefined;
 
 /**
  * The listing's lines for the paths of the first four cases, from one start
- * of the command, which builds the whole import graph, made in this file's
+ * of the command, which reads the whole import graph, made in this file's
  * process at the first case that reads it and kept in memory for the others.
  * Each reader a case expects of this run for one path is reached by that path
  * alone: `themes.test.ts` by `docs/design.md`, `repository-gate.test.ts` by
@@ -98,7 +98,7 @@ let reached: Record<string, string[]> | undefined;
 function readersOf(path: string): string[] {
   if (reached === undefined) {
     handed("apps/desktop/src/renderer/index.html", "docs/design.md", ".github/workflows/check.yml", "apps/desktop/vitest.config.mts", "docs/architecture.md");
-    const script = `import { readersReached } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(Object.fromEntries(${JSON.stringify(REACHED)}.map((path) => [path, readersReached([path], { top: ${JSON.stringify(TOP)} })]))));\n`;
+    const script = `import { readersReached } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(Object.fromEntries(await Promise.all(${JSON.stringify(REACHED)}.map(async (path) => [path, await readersReached([path], { top: ${JSON.stringify(TOP)} })])))));\n`;
     const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     reached = JSON.parse(ran.stdout) as Record<string, string[]>;
@@ -301,7 +301,7 @@ describe("the built-app files and the paths that name nothing", () => {
     };
     // One process reads every path's answer, and starts no vitest.
     const all = [...paths.reached, ...paths.unreached];
-    const script = `import { builtAppReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(${JSON.stringify(all)}.map((path) => builtAppReading([path], { desktop: ${JSON.stringify(APP_DIR)}, top: ${JSON.stringify(TOP)} }))));\n`;
+    const script = `import { builtAppReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(await Promise.all(${JSON.stringify(all)}.map((path) => builtAppReading([path], { desktop: ${JSON.stringify(APP_DIR)}, top: ${JSON.stringify(TOP)} })))));\n`;
     const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     const read = JSON.parse(ran.stdout) as string[][];

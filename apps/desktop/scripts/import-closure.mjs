@@ -1,13 +1,20 @@
 // The files a JavaScript or TypeScript module of the repository reaches
 // through its imports, at any depth. The listing of the test files that read
-// given paths, `apps/desktop/scripts/tests-reading.mjs`, follows each place
-// of `PATH_READERS` in `scripts/suite-reads.mjs` that is such a module, so a
-// case that runs a script by its path is named for each module the script's
-// imports reach.
+// given paths, `apps/desktop/scripts/tests-reading.mjs`, reads by it the
+// modules each test file reaches, those each setup file of a project and each
+// entry of the app's bundle reach, and those each place of `PATH_READERS` in
+// `scripts/suite-reads.mjs` that is such a module reaches, so a case that runs
+// a script by its path is named for each module the script's imports reach.
 //
 // The imports followed are static imports and re-exports, a dynamic
-// `import()` with a literal specifier, and `require` with a literal argument,
-// read with the `typescript` package's scanner of a file's imports. A
+// `import()` with a literal specifier, and `require` with a literal argument.
+// They are read from the module's text as esbuild gives it with its types
+// dropped, so an import of types alone, and an import whose names only a type
+// uses, are not followed: no run loads them. The text is read with the
+// `typescript` package's parser. Its scanner of a file's imports,
+// `preProcessFile`, reads a quote or a backtick inside a regular expression as
+// the start of a string, and misses the imports that string then holds. A module
+// esbuild cannot parse throws esbuild's error, which names the file. A
 // specifier that opens with `.` or `/` is resolved relative to its file: to
 // the file it names as written where one stands there, as Node loads it, such
 // as a module or a stylesheet, and otherwise as TypeScript's resolver resolves
@@ -17,16 +24,17 @@
 // specifier no parser can read, such as a computed one.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
+import { transform } from "esbuild";
 import ts from "typescript";
 
-/** The extensions of a file whose imports the closure reads. */
-const MODULE_EXTENSIONS = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"];
+/** The extensions of a file whose imports the closure reads, each with the loader esbuild reads such a file by. @type {Readonly<Record<string, import("esbuild").Loader>>} */
+const LOADERS = { ".js": "js", ".mjs": "js", ".cjs": "js", ".jsx": "jsx", ".ts": "ts", ".mts": "ts", ".cts": "ts", ".tsx": "tsx" };
 
 /** The options TypeScript's resolver resolves a specifier under, as the app's `tsconfig.json` sets them, with JavaScript and JSON files resolved. */
 const OPTIONS = { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowJs: true, resolveJsonModule: true, allowImportingTsExtensions: true, noEmit: true };
 
 /** Whether `file`, an absolute path, is a module whose imports the closure reads. */
-const isModule = (/** @type {string} */ file) => MODULE_EXTENSIONS.includes(extname(file));
+const isModule = (/** @type {string} */ file) => Object.hasOwn(LOADERS, extname(file));
 
 /** Whether `specifier` names a file relative to its importer or by an absolute path, and not a package. */
 const isRelative = (/** @type {string} */ specifier) => specifier.startsWith(".") || specifier.startsWith("/");
@@ -50,21 +58,34 @@ function resolved(/** @type {string} */ specifier, /** @type {string} */ from) {
 }
 
 /**
- * The files `file` imports directly, each an absolute path, in the order its
- * text names them, read with TypeScript's scanner of a file's imports, which
- * reads static imports and re-exports, `import()` and `require` with a
- * literal specifier. A file named twice stands twice; the closure reads it
- * once.
+ * The specifiers `file` imports at run time, in the order its text names
+ * them: each of a static import, a re-export, an `import()` and a `require`
+ * that is a literal, read from its text with its types dropped.
  */
-function directImports(/** @type {string} */ file) {
-  const scanned = ts.preProcessFile(readFileSync(file, "utf8"), true, true);
+async function specifiersOf(/** @type {string} */ file) {
+  const { code } = await transform(readFileSync(file, "utf8"), { loader: LOADERS[extname(file)], sourcefile: file });
   /** @type {string[]} */
-  const files = [];
-  for (const { fileName } of scanned.importedFiles) {
-    const target = resolved(fileName, file);
-    if (target !== null) files.push(target);
-  }
-  return files;
+  const specifiers = [];
+  const visit = (/** @type {import("typescript").Node} */ node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) specifiers.push(node.moduleSpecifier.text);
+    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
+      const [named] = node.arguments;
+      if (named !== undefined && ts.isStringLiteralLike(named)) specifiers.push(named.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  // Named `.js` whatever the file's extension, since esbuild leaves neither a type nor JSX in the text.
+  visit(ts.createSourceFile("module.js", code, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS));
+  return specifiers;
+}
+
+/**
+ * The files `file` imports directly, each an absolute path, in the order its
+ * text names them, as `specifiersOf` reads them. A file named twice stands
+ * twice; the closure reads it once.
+ */
+async function directImports(/** @type {string} */ file) {
+  return (await specifiersOf(file)).map((specifier) => resolved(specifier, file)).filter((target) => target !== null);
 }
 
 /**
@@ -72,25 +93,27 @@ function directImports(/** @type {string} */ file) {
  * depth, `file` among them, each an absolute path, in the order the walk
  * meets them. Where `file` is no module or names no file, that is `file`
  * alone. `cache` holds each file's direct imports across calls, so modules
- * several closures share are read once.
+ * several closures share are read once. The modules a step of the walk meets
+ * are read together.
+ *
+ * @param {string} file
+ * @param {Map<string, string[]>} [cache]
+ * @returns {Promise<string[]>}
  */
-export function importClosure(/** @type {string} */ file, /** @type {Map<string, string[]>} */ cache = new Map()) {
+export async function importClosure(file, cache = new Map()) {
   const start = resolve(file);
   const seen = new Set([start]);
-  const pending = [start];
-  while (pending.length > 0) {
-    const next = /** @type {string} */ (pending.shift());
-    if (!isModule(next) || !existsSync(next)) continue;
-    let direct = cache.get(next);
-    if (direct === undefined) {
-      direct = directImports(next);
-      cache.set(next, direct);
-    }
-    for (const target of direct) {
+  let step = [start];
+  while (step.length > 0) {
+    await Promise.all(step.filter((next) => !cache.has(next) && isModule(next) && existsSync(next)).map(async (next) => cache.set(next, await directImports(next))));
+    /** @type {string[]} */
+    const met = [];
+    for (const target of step.flatMap((next) => cache.get(next) ?? [])) {
       if (seen.has(target)) continue;
       seen.add(target);
-      pending.push(target);
+      met.push(target);
     }
+    step = met;
   }
   return [...seen];
 }
