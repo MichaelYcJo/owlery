@@ -285,9 +285,9 @@ function killedFolder(path, id, holders) {
  * environment, where the system shows it, tells one too (`tells`), so no
  * command that has its own caller and no editor a person opened a file of the
  * folder in is one; each that `known` holds from an earlier reading; and each
- * that descends from one of these. The process `self`, the launcher, is none, and neither is
- * any it descends from. One that has exited stays among them until its parent
- * has read it.
+ * that descends from one of these. The process `self`, the launcher, is none,
+ * and neither is any it descends from. One that has exited stays among them
+ * until its parent has read it.
  *
  * @param {readonly Shown[]} processes
  * @param {{ known?: ReadonlyMap<string, { folder: string }>, self?: number }} [more]
