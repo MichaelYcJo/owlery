@@ -500,6 +500,7 @@ describe("a round and a fix pass held to the round record (#869)", () => {
   /** A repository on `BRANCH` whose one commit after `main` is the build, built once for the group. */
   const reviewedWork = world(() => commandWorld());
   const RECORD = `${DIRECTORY}/trail/rounds/round-1.md`;
+  const DECISIONS = `${DIRECTORY}/decisions.md`;
   const RULE = "a pass hands back one `closes:` block for each open finding it answers and none for a closed one, and it edits no line of the round record";
   const WHY = "Why it matters: finding 1 leaves a sentence with no end.\n";
   const REWRITTEN = "- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer.";
@@ -534,8 +535,8 @@ describe("a round and a fix pass held to the round record (#869)", () => {
   };
   const lastSubject = (repo: string): string | undefined => commitsAfterMain(repo).at(-1)?.subject;
 
-  it("commits what the answer says became of a reversal with the round record, the step beside one not carried out in the same commit, and commits nothing where a block of it does not hold (#2048 S1, S2, S5)", async () => {
-    const DECISIONS = `${DIRECTORY}/decisions.md`;
+  /** The work item of `reviewed` with two decisions the person reversed, and a pass that left two commits, the first of which closes the round's finding. */
+  const reversed = async () => {
     const decided = (text: string, says: string): string => withDecision(text, { kind: "default", decided: says, grounds: "The code names none." });
     const stood = withReversal(withReversal(decided(decided("", "Leave the commits unsigned."), "Start from main."), 1, "Sign them with my key."), 2, "Start from the release.");
     const { repo, target, place } = await reviewed();
@@ -543,12 +544,18 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     const before = commitAll(repo, "chore: record the person's word");
     const fix = commitFix(repo);
     git(repo, "commit", "--quiet", "--allow-empty", "-m", "fix: a later commit of the pass");
-    const closed = closesBlock(1, `fixed ${fix}`);
-    const returned = reversalBlock(1, "returned", "This session holds no key of yours.");
-    await expect(pass(place, `${closed}\n${returned}\n${reversalBlock(3, "applied 0000000")}`)).rejects.toThrow("its answer says what became of a reversal of decision 3, and the pass got none of that decision");
-    expect([commitsAfterMain(repo).at(-1)?.subject, git(repo, "show", `HEAD:${DECISIONS}`), status(repo)]).toEqual(["fix: a later commit of the pass", stood, []]);
+    return { repo, target, place, stood, before, fix, said: `${closesBlock(1, `fixed ${fix}`)}\n${reversalBlock(1, "returned", "This session holds no key of yours.")}` };
+  };
 
-    await pass(place, `${closed}\n${returned}\n${reversalBlock(2, `applied ${fix.slice(0, 7)}`)}`);
+  it("commits nothing of a pass whose block on a reversal does not hold, and leaves the decision as the person did (#2048 S5)", async () => {
+    const { repo, place, stood, said } = await reversed();
+    await expect(pass(place, `${said}\n${reversalBlock(3, "applied 0000000")}`)).rejects.toThrow("its answer says what became of a reversal of decision 3, and the pass got none of that decision");
+    expect([commitsAfterMain(repo).at(-1)?.subject, git(repo, "show", `HEAD:${DECISIONS}`), status(repo)]).toEqual(["fix: a later commit of the pass", stood, []]);
+  });
+
+  it("commits what the answer says became of a reversal with the round record, and the step beside one not carried out in the same commit (#2048 S1, S2)", async () => {
+    const { repo, target, place, before, fix, said } = await reversed();
+    await pass(place, `${said}\n${reversalBlock(2, `applied ${fix.slice(0, 7)}`)}`);
     expect(commitsAfterMain(repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", paths: [DECISIONS, RECORD] });
     const held = readDecisionRecord(git(repo, "show", `HEAD:${DECISIONS}`));
     // The commit the pass named, which is neither the head it left nor the round's target.
