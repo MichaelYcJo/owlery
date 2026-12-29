@@ -146,6 +146,7 @@ For the fetch, a case beside "starts one fetch for two who ask for a branch at o
 
 ```aicd
 verdict: fixed 3f66bbafd
+location: `apps/desktop/test/stop-reads.test.ts`, `apps/desktop/test/worktree-bases.test.ts`
 answer: a case for the removal of a settle's worktree and one for a fetch killed at the bound, each red with its line taken out.
 ```
 
