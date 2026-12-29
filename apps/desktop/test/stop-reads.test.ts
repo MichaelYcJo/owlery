@@ -73,7 +73,8 @@ describe("a git under way at the end of the reads", () => {
     closeEnded();
     setGitLimit(3000);
     expect(await read()).toEqual({ failed: true, said: "git status did not end in 3 seconds and was ended", printed: [] });
-    expect([await ended(), namesUnderWay(), stoppedNames()]).toEqual([3, [], ["git status"]]);
+    // Each of the last two can be ended before its program noted itself.
+    expect([await ended(), namesUnderWay(), stoppedNames()]).toEqual([hung().length, [], ["git status"]]);
   });
 
   it("goes on where it removes a worktree, at the stop's bound too, and so does the making of one that takes back what it wrote (S10)", async () => {
@@ -131,12 +132,14 @@ describe("the reading of the hooks' names before a git in a linked worktree", ()
       "Error: The operation was aborted",
     ]);
     expect(await read()).toEqual({ failed: true, said: closedOn("status"), printed: [] });
+    // The late reading can be ended before its program noted itself.
+    const noted = hung().length;
     closeEnded();
     const last = read();
-    await hang(6);
+    await hang(noted + 1);
     killUnderWay();
     expect(await last).toMatchObject({ failed: true });
-    expect([await ended(), namesUnderWay(), stoppedNames()]).toEqual([6, [], expect.arrayContaining(["git config"])]);
+    expect([await ended(), namesUnderWay(), stoppedNames()]).toEqual([noted + 1, [], expect.arrayContaining(["git config"])]);
   });
 });
 
