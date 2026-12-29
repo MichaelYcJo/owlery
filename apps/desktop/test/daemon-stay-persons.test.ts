@@ -23,7 +23,7 @@ import { branchOf, git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { exit, leaves, NO_EXIT, pullRequests, type Run, RUNS, stored, staying, waits } from "./stay-merges";
 import { pause, until } from "./waits";
-import { BASE, checkRun, cleanups, delegated, watching } from "./watch-merge-cases";
+import { BASE, checkRun, cleanups, delegated, urlOf, watching } from "./watch-merge-cases";
 
 /** Writes a file of the worktree and commits it with everything else that changed, and gives the commit. */
 function commits(worktree: string, file: string, text: string): string {
@@ -132,9 +132,19 @@ describe("a daemon with no client and a merge whose inspection the base alone la
     await c.message("ready");
     const run: Run = { d: started.d, c, runDir: w.runDir };
     await c.until(() => (c.workItem(id)?.inspection?.state === "cleared" ? true : undefined));
+    const asked = vi.spyOn(run.d["parts"].reads, "readBranchNow");
+    cleanups.push(() => asked.mockRestore());
+    /** How often a read of the watch had the branch read anew. */
+    const anew = (): number => asked.mock.calls.filter(([, facts]) => facts === true).length;
+    const views = (): number => w.gh.calls().filter((call) => call.includes(` pr view ${urlOf(id)} `)).length;
     await leaves(run, id);
+    expect(anew()).toBe(0);
     base(after);
     await exit(exits);
     expect([exits, stored(run), pullRequests(run)[0]?.personHold, program.said()]).toEqual([["idle"], ["open", "open"], undefined, [[{ title, body: "Inspection lapsed" }]]]);
+    // The reads of the pull request go on in the process of the case, and none of them has the branch read again.
+    const [times, read] = [anew(), views()];
+    await until(() => (views() > read + 2 ? true : undefined), "three more reads of the pull request");
+    expect(anew()).toBe(times);
   });
 });

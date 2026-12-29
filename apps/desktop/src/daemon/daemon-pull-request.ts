@@ -683,7 +683,7 @@ export class PullRequestSubject {
     const found: TurnRead = given.destination === OPEN_PULL_REQUEST && chosen && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
     if (found.given && found.cleared) learnt.given = true;
     // The daemon's own reading of the branch, which the wait for the merge and the lists read, can be older than this one, as where the base's move lapsed the inspection at the same head while no window was open. Each read of the watch asks for one at most, and none once the two agree.
-    if (found.given && !found.cleared && this.branches.get(item.id)?.inspection?.state === "cleared") this.readBranchAnew(item.id);
+    if (given.inspection?.state !== "cleared" && this.branches.get(item.id)?.inspection?.state === "cleared") this.readBranchAnew(item.id);
     const ghRead: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
     const at = { head: viewed.head, unended: () => readRunUnended(ghRead, viewed.head) };
     const past = [...(given.uninspected ? [] : ["route" as const]), ...endedBefore({ oneHead: head === viewed.head, listed, facts: given.facts !== null, read: owed.owed !== false })];
