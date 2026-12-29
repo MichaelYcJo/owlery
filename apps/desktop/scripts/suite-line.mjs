@@ -16,8 +16,11 @@ import { ask, bind, holding, LINE_WAIT_MS, listenOn, RETRY_MS } from "./suite-po
 /** How many places the line has: more than the runs a machine has the memory to keep waiting, and under the ports the suite's cases take for themselves. */
 export const PLACES = 64;
 
-/** How long a run waits behind another before it asks it again, in milliseconds: the connection to a suspended run never closes. */
+/** How long a run waits behind another, of the line or the holder of the turn, before it asks it again, in milliseconds: the connection to a suspended run never closes. */
 export const READ_AGAIN_MS = 10_000;
+
+/** The last port there is. */
+const LAST_PORT = 65_535;
 
 /** @typedef {import("./suite-port.mjs").HolderLine} HolderLine */
 /** @typedef {{ first: () => Promise<void>; leave: () => void }} Place how a run waits until no run stands before it, and how it leaves the line */
@@ -28,7 +31,7 @@ function isBefore(/** @type {HolderLine} */ one, /** @type {HolderLine} */ other
 }
 
 /** Settles once `woken` does or `ms` milliseconds have passed, and leaves no timer behind. */
-async function within(/** @type {Promise<void>} */ woken, /** @type {number} */ ms) {
+export async function within(/** @type {Promise<void>} */ woken, /** @type {number} */ ms) {
   /** @type {NodeJS.Timeout | undefined} */
   let timer;
   await Promise.race([woken, new Promise((done) => (timer = setTimeout(done, ms)))]);
@@ -39,11 +42,13 @@ async function within(/** @type {Promise<void>} */ woken, /** @type {number} */ 
  * Takes a place of the line for the run `holder`, which waits for the turn
  * on the port `turn` of a machine of `slots` slots, and waits for a place to
  * free where every one of the `places` is held. It gives `first`, which
- * settles once no run stands before this one, and `leave`. Each time it finds
- * runs before this one it hands their lines to `waits`, the one that is next
- * first. Where a place cannot be bound for a reason other than a holder and
- * none could be bound, it hands `refused` the port and the code, and the run
- * goes on with no place. A port that gives no line within `lineWaitMs`, or
+ * settles once no run stands before this one, and `leave`. A run that comes
+ * later stands behind this one, so once `first` has settled it asks no place
+ * again and settles at once, until a port that gave no line gives one. Each
+ * time it finds runs before this one it hands their lines to `waits`, the one
+ * that is next first. Where a place cannot be bound for a reason other than a
+ * holder and none could be bound, it hands `refused` the port and the code,
+ * and the run goes on with no place. A port that gives no line within `lineWaitMs`, or
  * the line of a run that waits for another turn, is no run of the line, and a
  * port that gave no line is waited for once: its connection stays, and the
  * port is asked again once a line comes on it. A run that stands before this
@@ -63,6 +68,8 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
   /** The connections that gave no line yet, by the port. */
   /** @type {Map<number, import("node:net").Socket>} */
   const silent = new Map();
+  /** Whether a reading found no run before this one and no silent place has spoken since that reading began. */
+  let clear = false;
   /** @type {() => void} */
   let wake = () => {};
 
@@ -72,6 +79,7 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
       answer.late.then(() => {
         answer.socket.destroy();
         silent.delete(port);
+        clear = false;
         wake();
       });
     } else if (answer.kind === "holder") {
@@ -87,12 +95,12 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
       });
     }
   };
-  /** Asks every place but those that gave no line yet, and gives whether one was held by nobody. */
+  /** Asks every place but those that gave no line yet, and gives whether one was held by nobody. A turn's port near the last port has places past it, which nobody holds. */
   const read = async () => {
     let free = false;
     await Promise.all(
       ports.map(async (port) => {
-        if (silent.has(port)) return;
+        if (port > LAST_PORT || silent.has(port)) return;
         const answer = await ask(port, Date.now() + lineWaitMs);
         before.get(port)?.socket.destroy();
         before.delete(port);
@@ -135,11 +143,14 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
     await within(woken, free ? RETRY_MS : readAgainMs);
   }
   const first = async () => {
-    for (;;) {
+    while (!clear) {
       /** @type {Promise<void>} */
       const woken = new Promise((done) => (wake = done));
+      // A silent place that speaks during the reading takes this back, and the line is read again.
+      clear = true;
       await read();
-      if (before.size === 0) return;
+      if (before.size === 0) continue;
+      clear = false;
       await waits(inOrder());
       await within(woken, readAgainMs);
     }

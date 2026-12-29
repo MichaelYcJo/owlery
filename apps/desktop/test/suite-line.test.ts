@@ -8,7 +8,7 @@
 import { createServer, type Server, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { PLACES, READ_AGAIN_MS } from "../scripts/suite-line.mjs";
-import { LINE_WAIT_MS } from "../scripts/suite-port.mjs";
+import { ask, LINE_WAIT_MS } from "../scripts/suite-port.mjs";
 import { takeSlots, TURN_PORT } from "../scripts/suite-turn.mjs";
 import { APP_DIR, cleanups, free, freePorts, lineOn, occupy, starts, until, waits, waitsForNext } from "./suite-ports";
 
@@ -96,6 +96,106 @@ describe("the line of the runs that wait", () => {
     // The new run binds before the one that waits has heard that the turn is free.
     await Promise.all([holder.close(), first, take("new")]);
     expect(order).toEqual(["first", "new"]);
+  });
+
+  it("takes the turn once it hears that it is free, asking no place again, so a run of an older launcher that hears of it later does not pass it (S1 of #2105)", async () => {
+    // Which of the two hears first is the system's to decide, so the case tells the run that came first. An older launcher takes no place and binds the turn's port as its connection to the holder closes.
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const sockets: Socket[] = [];
+    const turn = createServer((socket) => {
+      sockets.push(socket);
+      socket.on("error", () => {});
+      socket.write(lineOf("holder", Date.now()));
+    });
+    await new Promise<void>((resolve) => turn.listen({ port, host: "127.0.0.1" }, resolve));
+    cleanups.push(() => {
+      for (const socket of sockets) socket.destroy();
+      turn.close();
+    });
+    // A run that came later answers the first reading, and no other until the case ends.
+    const later = await occupy(port + 3, (socket) => {
+      if (later.connections() === 1) socket.write(lineOf("later", Date.now() + 3_600_000, port));
+    });
+    const waiting = take("new", NOT_AGAIN);
+    await waitsNow(said, "new");
+    const heard = await ask(port, Date.now() + LINE_WAIT_MS);
+    if (heard.kind !== "holder") throw new Error(`The older launcher read ${heard.kind}.`);
+    const older = heard.closed.then(async () => {
+      const held = await occupy(port);
+      order.push("older");
+      await held.close();
+    });
+    turn.close();
+    sockets[0]?.destroy();
+    // The older launcher hears it once the first run holds its slots, or once it asks the line again.
+    await until(() => (order.length > 0 || later.connections() > 1 ? true : undefined));
+    sockets[1]?.destroy();
+    await Promise.all([waiting, older]);
+    expect([order, later.connections(), sockets.length]).toEqual([["new", "older"], 1, 2]);
+  });
+
+  it("reads the line again where a suspended run goes on while the line is read, and stands behind it (S4 of #2105)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const holder = await holdTurn(port, "holder");
+    const sockets: Socket[] = [];
+    let resumed = false;
+    const suspended = await occupy(port + 2, (socket) => {
+      sockets.push(socket);
+      if (resumed) socket.write(lineOf("suspended", 1, port));
+    });
+    // A run that came later. It is silent until the case has it speak, which has the line read again, and that reading ends only once the run has heard the suspended one.
+    const others: Socket[] = [];
+    const other = await occupy(port + 3, (socket) => {
+      others.push(socket);
+      const speak = (): unknown => socket.write(lineOf("later", Date.now() + 3_600_000, port));
+      if (others.length === 2) {
+        resumed = true;
+        sockets[0]?.once("close", speak);
+        sockets[0]?.write(lineOf("suspended", 1, port));
+      } else if (others.length > 2) speak();
+    });
+    const taking = take("run", { lineWaitMs: 250, readAgainMs: 50 });
+    await waitsNow(said, "run");
+    others[0]?.write(lineOf("later", Date.now() + 3_600_000, port));
+    await until(() => (suspended.connections() > 1 ? true : undefined));
+    const asked = suspended.connections();
+    await holder.close();
+    await until(() => (suspended.connections() > asked + 2 ? true : undefined));
+    expect([order, other.connections() > 1]).toEqual([[], true]);
+    await suspended.close();
+    expect((await taking).held).toBe(1);
+  });
+
+  it("asks a run that holds the turn again, waits while it answers, and starts without its slots once it is suspended, as does each run behind it (S4 of #2105)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    let suspended = false;
+    const holder = await occupy(port, (socket) => {
+      if (!suspended) socket.write(lineOf("holder", Date.now()));
+    });
+    const options = { lineWaitMs: 250, readAgainMs: 50 };
+    const taking = [take("first", options)];
+    await waitsNow(said, "first");
+    taking.push(take("second", options));
+    await waitsNow(said, "second");
+    const asked = holder.connections();
+    await until(() => (holder.connections() > asked + 2 ? true : undefined));
+    expect([order, said.first?.length, said.second?.length]).toEqual([[], 1, 1]);
+    suspended = true;
+    expect((await Promise.all(taking)).map(({ held }) => held)).toEqual([0, 0]);
+    expect(order).toEqual(["first", "second"]);
+    const without = (name: string): string => `${name} starts without the machine's slots: port ${port} is held by a program that gives no answer, as a suspended run of this suite does.`;
+    expect(said).toEqual({ first: [expect.stringMatching(waits("first", "holder")), without("first")], second: [expect.stringMatching(waits("second", "holder", 2)), without("second")] });
+  });
+
+  it("holds its slots on a turn's port whose line runs past the last port there is (S9 of #2105)", async () => {
+    // As many slots as leave the line four ports before the end of the range.
+    const port = await freePorts(1);
+    const { take, said } = world(port, 65_535 - port - 4);
+    expect((await take("run")).held).toBe(1);
+    expect(said.run).toEqual([]);
   });
 
   it("gives each connection the run's line with its turn and the time it took its place, which stays, and holds no place once the run holds its slots (S6 and H1 of #2105)", async () => {

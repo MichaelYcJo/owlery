@@ -20,7 +20,7 @@
 import { availableParallelism } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { countsAtOnce, filesByLayer, LAYERS } from "./layers.mjs";
-import { joinLine } from "./suite-line.mjs";
+import { joinLine, READ_AGAIN_MS, within } from "./suite-line.mjs";
 import { ask, bind, holding, LINE_WAIT_MS, listenOn, pause, RETRY_MS } from "./suite-port.mjs";
 
 /** The port of the machine's turn. It, the slots after it and the places of the line after those are under the range a system hands out for outgoing connections, so no client socket of a run holds one by chance. */
@@ -123,6 +123,11 @@ function foreignSays(/** @type {readonly string[]} */ words, /** @type {number} 
   return `${whatOf(words)} starts without the machine's slots: port ${port} is held by a program that is no run of this suite.`;
 }
 
+/** The sentence a run says where whoever holds the port `port` gives no line, as a suspended run does. */
+function silentSays(/** @type {readonly string[]} */ words, /** @type {number} */ port) {
+  return `${whatOf(words)} starts without the machine's slots: port ${port} is held by a program that gives no answer, as a suspended run of this suite does.`;
+}
+
 /** The sentence a run that takes no place in the line says, for the port `port` and the error code `code`. */
 function placelessSays(/** @type {readonly string[]} */ words, /** @type {number} */ port, /** @type {string} */ code) {
   return `${whatOf(words)} has no place in the line of the runs that wait for the machine: port ${port} could not be bound (${code}).`;
@@ -145,7 +150,8 @@ function behindSays(/** @type {readonly string[]} */ words, /** @type {readonly 
  * turn's port, and gives how many it holds and how it lets them go. It takes
  * a place in the line of the runs that wait (`suite-line.mjs#joinLine`) and
  * binds the turn's port once no run stands before it there, waiting while a
- * run of this suite holds it. Then it leaves the line, binds free slots until
+ * run of this suite holds it, which it asks for its line again every
+ * `readAgainMs`. Then it leaves the line, binds free slots until
  * it holds `asked`, waiting while too few are free, and frees the turn's port
  * once it holds them. Each port it holds writes its line, `holder` with `is`
  * and `since`, to each connection, and keeps the connection open until it
@@ -157,9 +163,10 @@ function behindSays(/** @type {readonly string[]} */ words, /** @type {readonly 
  * gives no holder's line within `lineWaitMs`. Where it can bind no place of
  * the line for such a reason, it says so and goes on with none. `listen`
  * binds a server, and a case gives one that fails, a line of `places` places,
- * and the time `readAgainMs` after which a run asks one before it again.
+ * and the time `readAgainMs` after which a run asks one before it, in the line
+ * or in the turn, again.
  */
-export async function takeSlots(/** @type {{ port: number; slots: number; asked: number; holder: Holder; say: (line: string) => void; lineWaitMs?: number; listen?: (server: import("node:net").Server, port: number) => void; places?: number; readAgainMs?: number }} */ { port, slots, asked, holder, say, lineWaitMs = LINE_WAIT_MS, listen = listenOn, places, readAgainMs }) {
+export async function takeSlots(/** @type {{ port: number; slots: number; asked: number; holder: Holder; say: (line: string) => void; lineWaitMs?: number; listen?: (server: import("node:net").Server, port: number) => void; places?: number; readAgainMs?: number }} */ { port, slots, asked, holder, say, lineWaitMs = LINE_WAIT_MS, listen = listenOn, places, readAgainMs = READ_AGAIN_MS }) {
   /** @type {HolderLine} */
   const line = { is: "suite-turn", pid: holder.pid, folder: holder.folder, words: holder.words, since: 0 };
   const what = whatOf(holder.words);
@@ -214,8 +221,11 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     if (code !== "EADDRINUSE") return without(unboundSays(holder.words, String(port), code));
     silentSince ??= Date.now();
     const answer = await ask(port, silentSince + lineWaitMs);
-    if (answer.kind === "silent") answer.socket.destroy();
-    if (answer.kind === "silent" || answer.kind === "foreign") return without(foreignSays(holder.words, port));
+    if (answer.kind === "silent") {
+      answer.socket.destroy();
+      return without(silentSays(holder.words, port));
+    }
+    if (answer.kind === "foreign") return without(foreignSays(holder.words, port));
     if (answer.kind === "gone") {
       await pause(RETRY_MS);
       continue;
@@ -225,7 +235,9 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       waitedSince = Date.now();
       say(behindSays(holder.words, [], answer.line));
     }
-    await answer.closed;
+    // The connection to a holder that is suspended never closes, so the holder is asked again.
+    await within(answer.closed, readAgainMs);
+    answer.socket.destroy();
   }
   line.since = Date.now();
   place.leave();
@@ -261,8 +273,11 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       const since = silent.get(slot) ?? Date.now();
       silent.set(slot, since);
       const answer = await ask(slot, since + lineWaitMs);
-      if (answer.kind === "silent") answer.socket.destroy();
-      if (answer.kind === "silent" || answer.kind === "foreign") return without(foreignSays(holder.words, slot));
+      if (answer.kind === "silent") {
+        answer.socket.destroy();
+        return without(silentSays(holder.words, slot));
+      }
+      if (answer.kind === "foreign") return without(foreignSays(holder.words, slot));
       if (answer.kind === "gone") {
         retry = true;
         continue;
