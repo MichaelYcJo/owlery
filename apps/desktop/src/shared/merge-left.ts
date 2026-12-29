@@ -65,6 +65,7 @@ const HOLDS: Readonly<Record<PersonHold, Told>> = {
   start: { says: "Bringing the branch up to its base waits for you", standing: true, apart: ({ chain }) => chain?.since ?? null },
   queue: { says: "GitHub's merge queue let the pull request go", standing: false },
   commit: { says: "A commit the merge waits for was refused", standing: true, apart: ({ pullRequest }) => pullRequest?.refusedCommit ?? null },
+  route: { says: "The route takes no inspection, so the merge is yours", standing: true },
   unread: { says: "For an hour Owlery could not read what the merge needs", standing: true, apart: ({ pullRequest }) => pullRequest?.unreadSince ?? null },
 };
 
