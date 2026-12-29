@@ -520,7 +520,7 @@ describe("the watch's merge of a pull request the person delegated", () => {
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", cleared]]);
   });
 
-  it("holds the merge the person chose in the form of a pull request a pane's session opened from a branch the orchestrator judged direct: the judgment keeps Merge Owlery, no inspection is cleared at the pull request's head, and Owlery says so on the pull request and merges nothing", async () => {
+  it("holds the merge the person chose in the form of a pull request a pane's session opened from a branch the orchestrator judged direct: the judgment keeps Merge Owlery, the route takes no inspection, and Owlery leaves the merge to the person, says so on the pull request and merges nothing (#2097, S18)", async () => {
     const looks = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```aicd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting.\n```\n" : judges(prompt));
     const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean, orchestrator: looks }) }, "merge", "left");
     const a = stood.workItems[0]!;
@@ -540,7 +540,8 @@ describe("the watch's merge of a pull request the person delegated", () => {
     stood.gh.answer("view", viewAt(at));
     stood.gh.answer("repo", repoView("SQUASH"));
     git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
-    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe("No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.");
+    expect(await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined)).toBe("The work item's route takes no inspection, so Owlery leaves the merge of its pull request to you.");
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ personHold: "route", heldForPerson: true });
     expect(merges(stood.gh)).toEqual([]);
   });
 });

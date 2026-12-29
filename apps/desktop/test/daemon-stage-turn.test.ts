@@ -4,7 +4,8 @@
 // #1081's H2): a work item whose merge Owlery owes takes the turn of its
 // pull request's base once its stage left the pull request open, and holds it
 // while its checks run, so the daemon brings no other work item of that base
-// up beside it; the turn is freed as a work item brought up frees it, and kept
+// up beside it, and takes it as well once Owlery sent marks of steps taken to
+// the open pull request (#2097); the turn is freed as a work item brought up frees it, and kept
 // at one read of its pull request that GitHub does not answer (#1894). Two
 // reads in a row that find no check or get no answer, and checks that do not
 // end, pass the holder over, and its pull request says so (#1903). The
@@ -16,13 +17,16 @@
 // and none starts an agent or a pane. Whether a work item takes the turn,
 // from values, stands in `base-bring-up.test.ts`, and what the bring-up keeps
 // of a holder's reads in `base-turn-reads.test.ts`.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { behindSays, conflictSays, passedOverSays } from "../src/daemon/base-bring-up";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { withStep } from "../src/daemon/decision-record-text";
+import { INSPECTION_FILE } from "../src/daemon/inspection-records";
 import { CHAIN_WAIT_SAYS } from "../src/daemon/merge-waits";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { BASE, TIP, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
+import { BASE, TIP, baseMoved, broughtCleared, routingOf, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
 import { type Cleanups, NOW, head } from "./chain-work-item";
 import { git } from "./repositories";
@@ -50,6 +54,8 @@ interface Given {
   takingOpen?: boolean;
   /** Whether the waiting work item stores an open pull request at its branch's head, pushed there; otherwise it stores none, and GitHub opens its pull request at the next `gh pr create`. */
   waitingOpen?: boolean;
+  /** Whether the taking work item's record holds a step left for the person, in the commit its verdict names. */
+  takingStep?: boolean;
   /** Whether the taking work item's checks run at GitHub from the start; the waiting one's do. */
   takingPending?: boolean;
   /** Whether the world is the one whose waiting work item is made first and whose taking one's routing keeps the merge with the person; otherwise the taking one is made first and every routing gives Owlery the merge. */
@@ -71,12 +77,21 @@ interface Given {
  * by the person's choice in the window, whatever its routing says.
  */
 async function started(given: Given = {}) {
-  const { takingOpen = false, waitingOpen = true, takingPending = true, kept = false, checksLimitMs, commitPollMs } = given;
+  const { takingStep = false, takingOpen = false, waitingOpen = true, takingPending = true, kept = false, checksLimitMs, commitPollMs } = given;
   const stood = await standing(cleanups, kept ? KEPT : TWO, { world: kept ? keptWork : twoWork, gateCommand: "false" });
   await stood.d.close();
   type Made = (typeof stood.workItems)[number] & { branch: string };
   const [first, second] = stood.workItems as [Made, Made];
   const [a, c] = kept ? [second, first] : [first, second];
+  if (takingStep) {
+    const record = join(a.worktree, dirname(routingOf(a.worktree)), RECORD_FILE);
+    writeFileSync(record, withStep(existsSync(record) ? readFileSync(record, "utf8") : "", { does: "Publish the page.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter" }));
+    git(a.worktree, "add", "--", record);
+    git(a.worktree, "commit", "--quiet", "-m", "docs: record a step");
+    const verdict = join(dirname(record), INSPECTION_FILE);
+    writeFileSync(verdict, readFileSync(verdict, "utf8").replace(/^target: [0-9a-f]+/mu, `target: ${head(a.worktree)}`));
+    git(a.worktree, "commit", "--quiet", "-m", "docs: record the verdict", "--", verdict);
+  }
   const gh = turnGh(stood.made.base);
   const folder = join(stood.made.base, "turn-gh");
   const file = join(stood.runDir, "repositories.json");
@@ -156,6 +171,20 @@ describe("the turn a delegated work item takes at the end of its pull request st
     s.readAll();
     await s.c.until(() => s.merged(s.w));
     expect(s.merged(s.w)).toEqual([s.at.c, s.moved]);
+  });
+
+  it("is taken as well once Owlery sent the mark of a step taken to the open pull request, whose checks run anew (#2097)", async () => {
+    const s = await started({ takingOpen: true, takingStep: true });
+    expect(await s.c.asked({ type: "markStepTaken", requestId: 1, workItemId: s.a.id, stepId: 1 })).toMatchObject({ type: "done" });
+    await s.c.until(() => {
+      const at = s.c.workItem(s.a.id)?.pullRequest?.head;
+      return at !== undefined && at !== s.at.a && at === head(s.a.worktree) ? true : undefined;
+    });
+    expect(git(s.remote, "rev-parse", `refs/heads/${s.a.branch}`).trim()).toBe(head(s.a.worktree));
+    s.passes(s.w);
+    s.readAll();
+    // The other's read either brings it up or holds it behind the work item that took the turn.
+    expect(await s.c.until(() => s.merged(s.w) ?? (s.c.workItem(s.w.id)?.pullRequest?.held === BEHIND ? BEHIND : undefined))).toBe(BEHIND);
   });
 
   it("is freed at the read that finds a check of the holder's head failed, and the other's chain merges the base at that read or the next (A4)", async () => {

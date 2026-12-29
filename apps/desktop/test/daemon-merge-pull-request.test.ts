@@ -9,12 +9,13 @@
 import { readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DRAFT_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays } from "../src/shared/merge-offer";
+import { changedInView } from "../src/daemon/chain/routing";
+import { DRAFT_SAYS, STAGE_STOPPED_SAYS, UNINSPECTED_SAYS, bodyStaleSays } from "../src/shared/merge-offer";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { repoView } from "./chain-delegated";
 import { COMMENTS_CALL, PULL_REQUEST_URL, callKind } from "./chain-run";
-import { NOW, commitAll, head, write } from "./chain-work-item";
+import { DIRECTORY, NOW, commitAll, head, write } from "./chain-work-item";
 import { messageArgs } from "./merge-message-answer";
 import { pressing } from "./merge-pull-request-cases";
 import { git } from "./repositories";
@@ -283,6 +284,19 @@ describe("the press of Merge", () => {
     const refused = (await p.press(1)) as Extract<ServerMessage, { type: "error" }>;
     expect(refused.type).toBe("error");
     expect(refused.message.startsWith(`The inspection lapsed at the commit \`${later.slice(0, 7)}\`, so the pull request does not merge. \`later.txt\` changed after the cleared commit`)).toBe(true);
+    expect(p.gh.calls().slice(from)).toEqual([]);
+  });
+
+  it("refuses with the sentence of the route the routing at the head names, as the lists carry it, and calls no gh, where the store holds the answer an inspected route gave and a commit made the route the review alone (S17 and S19 of #2064)", async () => {
+    const p = await pressing(() => ({}), {}, { route: { route: "whole", destination: "stop", answeredAt: NOW } }, (worktree) => {
+      const file = `${DIRECTORY}/routing.md`;
+      write(worktree, file, changedInView(readFileSync(join(worktree, file), "utf8"), { route: "review", destination: "stop" }, "The review is enough.", "2026-12-27"));
+      write(worktree, "later.txt", "A change after the inspection\n");
+      commitAll(worktree, "feat: change after the inspection");
+    });
+    expect(p.c.workItem(p.a.id)?.route).toMatchObject({ route: "review", destination: "stop" });
+    const from = p.gh.calls().length;
+    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: UNINSPECTED_SAYS });
     expect(p.gh.calls().slice(from)).toEqual([]);
   });
 

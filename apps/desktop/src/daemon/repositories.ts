@@ -331,6 +331,7 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
   changesHold: true,
   releaseHold: true,
   personHold: true,
+  marksUnsent: true,
   unreadSince: true,
   refusedCommit: true,
   heldForPerson: true,

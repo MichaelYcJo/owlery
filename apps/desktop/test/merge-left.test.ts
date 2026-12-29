@@ -83,7 +83,7 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     }
   });
 
-  it.each(["into", "draft", "local", "method", "folder", "branch", "several", "body"] as const)("is raised once for the hold %s, whatever the head, over a push, a check, and the hold gone and back, and again only for another reason (#2016, S3)", (personHold) => {
+  it.each(["into", "draft", "local", "method", "folder", "branch", "several", "body", "route"] as const)("is raised once for the hold %s, whatever the head, over a push, a check, and the hold gone and back, and again only for another reason (#2016, S3)", (personHold) => {
     const holds = (head: string) => on({ personHold, heldForPerson: true, held: "A hold.", head });
     const [first, pushed] = [holds(HEAD), holds("9".repeat(40))];
     const says = { ...CALL_SAYS, body: mergeLeftSays(first.pullRequest) };

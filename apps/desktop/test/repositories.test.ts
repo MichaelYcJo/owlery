@@ -421,11 +421,16 @@ describe("RepositoryStore", () => {
       store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", recordHold: kept } });
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest?.recordHold).toEqual(kept);
     }
-    for (const personHold of ["base", "read", "record", "step", "into", "draft", "local", "method", "folder", "branch", "unread", "call"] as const) {
+    for (const personHold of ["base", "read", "record", "step", "into", "draft", "local", "method", "folder", "branch", "route", "unread", "call"] as const) {
       expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold } })).toBe(true);
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });
     }
     const path = join(dir, "repositories.json");
+    // That marks wait to be sent stands beside any hold, and any other value there is none, as in a store of an earlier build (#2097, S19).
+    expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, marksUnsent: true } })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, marksUnsent: true });
+    writeFileSync(path, readFileSync(path, "utf8").replace('"marksUnsent":true', '"marksUnsent":"later"'));
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
     // The mark of a hold only a person's act ends (#2017, round 2), and any other value there, which is none.
     expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", heldForPerson: true } })).toBe(true);
     expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold: "call", heldForPerson: true });

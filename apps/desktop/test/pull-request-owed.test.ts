@@ -5,7 +5,7 @@
 // what the watch read of GitHub for the merge and the stored pull request
 // given as values.
 import { describe, expect, it } from "vitest";
-import { OPEN_PULL_REQUEST, type MergeReads, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
+import { OPEN_PULL_REQUEST, type MergeReads, type RepositoryFacts, UNINSPECTED_MERGE_SAYS, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
 import { bodyRefusedSays, heavyUnreadSays, recordRefusedSays, severalSays } from "../src/daemon/chain/says";
 import type { MergeReviews } from "../src/daemon/merge-reviews";
 import { checksOf } from "../src/daemon/pull-request-checks";
@@ -60,6 +60,8 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     pullRequest: { state: "open", head: HEAD, base: "release/x", draft: false, checks: "passed", list: [passed("build"), passed("inspection")], inspected: true, ...pullRequest },
     head: HEAD,
     ahead: true,
+    marks: false,
+    uninspected: false,
     still: true,
     several: false,
     bodyRefused: false,
@@ -193,6 +195,39 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     for (const inspection of [null, { state: "lapsed", commit: "b".repeat(40), why: "`feature.txt` changed after the cleared commit `bbbbbbb`." } as const]) {
       expect(mergeOwed(given({ inspection })), String(inspection?.state)).toEqual({ owed: false, why: "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is." });
     }
+  });
+
+  it("passes over the two heads where marks alone part them, names the next hold the daemon itself judges, and answers that they are to be sent where none is, asking nothing of what GitHub lists at the old head (#2097, S3, S4)", () => {
+    const failed: PullRequestCheck = { name: "build", state: "failed", link: null };
+    const old = { head: "d".repeat(40), checks: "failed" as const, list: [failed], inspected: false };
+    const marks = (more: Parameters<typeof given>[0] = {}, pullRequest: Parameters<typeof given>[1] = {}) => mergeOwed(given({ marks: true, pushed: old.head, reads: null, ...more }, { ...old, ...pullRequest }));
+    expect(marks()).toEqual({ owed: "send" });
+    // One another party pushed, whose body carries nothing of Owlery's, is no other case, since the send writes the body.
+    expect(marks({ pushed: "" })).toEqual({ owed: "send" });
+    expect(marks({ testRunner: { is: "named", name: "suite" }, several: true, bodyRefused: true })).toEqual({ owed: "send" });
+    expect(marks({ unread: { heavy: 0, steps: 1, refused: [] } })).toMatchObject({ owed: false, ...waits("step") });
+    expect(marks({ unread: { heavy: 1, steps: 0, refused: [] } })).toMatchObject({ owed: false, personHold: "read" });
+    expect(marks({ releaseHold: { says: "Release 1.2.0 closes.", release: "1.2.0" } })).toEqual({ owed: false, why: "Release 1.2.0 closes.", release: "1.2.0" });
+    expect(marks({}, { draft: true })).toMatchObject({ owed: false, ...waits("draft") });
+    expect(marks({}, { base: "release/y" })).toMatchObject({ owed: false, ...waits("into") });
+    expect(marks({ facts: null })).toMatchObject({ owed: false, readFailed: true });
+    expect(marks({ inspection: null })).toEqual({ owed: false, why: "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is." });
+    for (const none of [{ merge: "the person" as const }, { destination: null }]) expect(marks(none)).toEqual({ owed: false, why: null });
+    expect(marks({ chosen: false })).toMatchObject({ owed: false, ...PERSONS });
+    expect(marks({}, { state: "merged" })).toEqual({ owed: false, why: null });
+  });
+
+  it("leaves the merge to the person as `route` where the route takes no inspection and the head owes nothing more of it, whatever else holds it, once the work item stands still, and never at a cleared head (#2097, S18)", () => {
+    const uninspected = { uninspected: true, inspection: null } as const;
+    const route = { owed: false, why: UNINSPECTED_MERGE_SAYS, personHold: "route", ...PERSONS };
+    expect(mergeOwed(given(uninspected))).toEqual(route);
+    for (const more of [{ facts: null }, { chosenBase: null }]) expect(mergeOwed(given({ ...uninspected, ...more }))).toEqual(route);
+    for (const pullRequest of [{ draft: true }, { head: "d".repeat(40) }, { base: "main" }]) expect(mergeOwed(given(uninspected, pullRequest))).toEqual(route);
+    expect(mergeOwed(given({ ...uninspected, still: false }))).toEqual({ owed: false, why: UNINSPECTED_MERGE_SAYS, ...PERSONS });
+    expect(mergeOwed(given({ uninspected: true }))).toEqual({ owed: true, method: "squash" });
+    // A merge the person gave nobody is judged as before.
+    expect(mergeOwed(given({ ...uninspected, chosen: false }))).not.toHaveProperty("personHold");
+    expect(mergeOwed(given({ ...uninspected, merge: "the person" }))).toEqual({ owed: false, why: null });
   });
 
   it("holds a head with no one directory of the work item as the record's hold on a pull request Owlery has sent a cleared inspection with, after the conditions before the inspection, and as an inspection not cleared on any other (#2016, S8)", () => {

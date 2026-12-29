@@ -66,8 +66,8 @@ export interface MergePullRequestUses {
   chains: ReadonlyMap<number, unknown>;
   /** What was last read of each work item's branch, by the work item's id: its head, and the head that owes the step `reviewed` where the route takes no inspection. */
   branches: ReadonlyMap<number, { head: string; reviewed: string | null }>;
-  /** Why nothing starts in a work item now, and the stage a pane of it runs (`daemon-work-items.ts`). */
-  workItems: Pick<WorkItemsSubject, "whyNoRun" | "paneStageOf">;
+  /** Why nothing starts in a work item now, the stage a pane of it runs, and the work item as the lists carry it, whose route the offer reads (`daemon-work-items.ts`). */
+  workItems: Pick<WorkItemsSubject, "whyNoRun" | "paneStageOf" | "workItemOf">;
   /** The inspection a head of the work item's branch holds (`daemon-reads.ts#ReadsSubject.inspectionOf`). */
   inspectionOf: (item: Held["item"], head: string) => Promise<Inspection | null>;
   /** The environment the person's `gh` runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
@@ -195,9 +195,11 @@ export class MergePullRequestSubject {
     const reading = this.uses.branches.get(item.id);
     const reviewed = reading?.head === head ? reading.reviewed : null;
     const commitMarks = await this.lapseMarks(item, head, inspection);
+    // The route the window read its sentence from: the one the routing at the branch's head names stands over the stored answer. The two judgments below come only after a cleared head or a hotfix branch, where the route decides nothing.
+    const { route: listed } = this.uses.workItems.workItemOf(held);
     // GitHub's head and the named check are read again below, so what the stored pull request holds of them judges nothing yet: the offer reads the head as the commit Owlery sent, and no check.
     const { testRunner: _stored, ...unjudged } = stored;
-    const sought = this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: { ...unjudged, head: stored.pushed } });
+    const sought = this.refuseOffer({ ...item, route: listed, inspection, reviewed, commitMarks, hotfix, pullRequest: { ...unjudged, head: stored.pushed } });
     const reads = sought !== "hotfix";
     const chosen: BaseTestRunner = reads ? await baseTestRunner(item) : { is: "local" };
     if (chosen.is === "unreadable") throw new Refused(chosen.says);
@@ -334,12 +336,12 @@ export class MergePullRequestSubject {
   }
 }
 
-/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `unreadSince`, `heldForPerson` and `recordHold`, which a read of GitHub sets again or leaves out. */
-function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, personHold: _person, unreadSince: _since, heldForPerson: _heldFor, recordHold: _record, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `unreadSince`, `heldForPerson`, `recordHold` and `marksUnsent`, which a read of GitHub sets again or leaves out. */
+function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, personHold: _person, unreadSince: _since, heldForPerson: _heldFor, recordHold: _record, marksUnsent: _marks, ...rest }: PullRequest): PullRequest {
   return rest;
 }
 
-/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `unreadSince`, `heldForPerson`, `recordHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, whether the hold is the person's, when the hour of failed reads it says began, whether only a person's act ends it, what the store keeps of a hold on the record, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again; but the first seven stand as they were where `holdStands`, for a press whose read finds the pull request open at the same head, since that read judges no merge of Owlery's. */
+/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `unreadSince`, `heldForPerson`, `recordHold`, `marksUnsent`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, whether the hold is the person's, when the hour of failed reads it says began, whether only a person's act ends it, what the store keeps of a hold on the record, whether marks wait to be sent, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again; but the first eight stand as they were where `holdStands`, for a press whose read finds the pull request open at the same head, since that read judges no merge of Owlery's. */
 function afterRead(pullRequest: PullRequest, holdStands = false): PullRequest {
   const { mergeState: _, inspectionCheck: __, testRunner: ___, ...rest } = pullRequest;
   return holdStands ? rest : withoutHeld(rest);

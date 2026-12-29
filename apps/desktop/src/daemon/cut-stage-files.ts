@@ -164,6 +164,7 @@ export interface TakingAct {
 export const MERGES: TakingAct = { does: "merge the pull request", waits: "The merge", next: "", queues: false };
 export const OPENS: TakingAct = { does: "open the pull request", waits: "The pull request", next: " Then press again, where the work item still offers it.", queues: true };
 export const REWRITES: TakingAct = { does: "rewrite the pull request's body", waits: "The rewrite of the pull request's body", next: "", queues: false };
+export const SENDS_MARKS: TakingAct = { does: "push the steps marked taken to the pull request", waits: "The push of the steps marked taken", next: "", queues: false };
 
 /** Why the act is not made while the work item's chain runs. */
 export const chainRunsSays = (workItemId: number, { does }: TakingAct = MERGES): string => `The daemon's chain runs in work item ${String(workItemId)}, so Owlery does not ${does.replace("the pull request", "its pull request")} until the chain rests.`;
