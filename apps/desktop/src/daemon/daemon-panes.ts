@@ -38,7 +38,7 @@ import { checkSetupNotRunning, noSetupSays, setupAgainAsked } from "./setup-agai
 import { SessionLogWatch } from "./session-log";
 import { keptIn } from "./setup-command";
 import type { TurnBounds } from "./turn-bounds";
-import { type StartTaken, startAsked } from "./work-item-start";
+import { startAsked } from "./work-item-start";
 import { PANE_ENDED, beginSetup, endedSetup, signalEnded } from "./worktree-setup";
 
 /** The setup command a creation or a run again carries, the one its client showed the person: none where it carries no text, so no command runs that nobody was shown. */
@@ -253,20 +253,19 @@ export class PanesSubject {
     return this.isClosed();
   }
 
-  /** Opens a pane in a work item's worktree at a client's request, its `start`, and answers it. */
+  /** Opens a pane in a work item's worktree at a client's request, its `start`, and answers it. A pane whose process the system refuses to start is listed nowhere, and the answer says why. */
   start(socket: WebSocket, message: Extract<ClientMessage, { type: "start" }>): void {
-    let asked: StartTaken;
+    let info: SessionInfo;
     try {
       // The work item, the kind that continues, the pane's own account where it names one, System default among them, and why nothing starts, read in that order (`work-item-start.ts#startAsked`).
-      asked = startAsked(message, { continues: (kind) => this.continues(kind), accountSetting: (value) => this.accountsSubject.accountSetting(value), whyNoRun: this.whyNoRun });
+      const { workItemId, continueLatest, own } = startAsked(message, { continues: (kind) => this.continues(kind), accountSetting: (value) => this.accountsSubject.accountSetting(value), whyNoRun: this.whyNoRun });
+      const worktree = this.store.workItem(workItemId)?.item.worktree;
+      if (worktree === undefined) return;
+      info = this.startSession(socket, message, worktree, workItemId, continueLatest, own);
     } catch (error) {
       this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       return;
     }
-    const { workItemId, continueLatest, own } = asked;
-    const worktree = this.store.workItem(workItemId)?.item.worktree;
-    if (worktree === undefined) return;
-    const info = this.startSession(socket, message, worktree, workItemId, continueLatest, own);
     // The answer first, so the client that asked knows the pane as its own when the inbox lists it.
     this.send(socket, { type: "started", requestId: message.requestId, session: info });
     this.broadcastInbox();
@@ -556,9 +555,11 @@ export class PanesSubject {
    * a pane whose process has ended, with its tab's name and colour, its
    * account and its conversation, in the work item's worktree. It has no
    * process and no output, and no client receives it yet. The resume calls
-   * it at the daemon's start (`daemon-resume.ts#ResumeSubject.restore`).
+   * it at the daemon's start (`daemon-resume.ts#ResumeSubject.restore`). A
+   * new pane whose process could not start is listed so too, and has no
+   * record and no conversation (`startFirst`).
    */
-  listEnded(record: PaneRecord, cwd: string): Session {
+  listEnded(record: Pick<PaneRecord, "kind" | "workItemId" | "accountId" | "name" | "colour" | "working"> & Partial<Pick<PaneRecord, "id" | "conversation">>, cwd: string): Session {
     const id = this.nextId++;
     const session: Session = {
       info: { id, kind: record.kind, alive: false, workItemId: record.workItemId, accountId: record.accountId, signsIn: null, ...NO_STATE, name: record.name, colour: record.colour },
@@ -577,7 +578,7 @@ export class PanesSubject {
       conversation: record.conversation,
       replacing: false,
       record: record.id,
-      restored: true,
+      restored: record.id !== undefined,
       resumed: undefined,
     };
     this.sessions.set(id, session);
@@ -707,6 +708,23 @@ export class PanesSubject {
     this.clients.get(socket)?.add(id);
     this.checkIdle();
     return session.info;
+  }
+
+  /**
+   * Starts the pane a creation named in the work item it has just made, and
+   * gives the pane. Where its process cannot start, the work item stands all
+   * the same, so the pane is listed as one that has ended and says why in what
+   * it printed, as a pane does whose agent could not start under a new account.
+   */
+  startFirst(socket: WebSocket, pane: { kind: PaneKind; cols: number; rows: number }, cwd: string, workItemId: number): SessionInfo {
+    try {
+      return this.startSession(socket, pane, cwd, workItemId);
+    } catch (error) {
+      const session = this.listEnded({ kind: pane.kind, workItemId, accountId: null, name: null, colour: null, working: false }, cwd);
+      session.output.append(`\r\n[the pane could not start: ${error instanceof Error ? error.message : String(error)}]\r\n`);
+      this.clients.get(socket)?.add(session.info.id);
+      return session.info;
+    }
   }
 
   /** Starts a pane's process with its command in its folder at its size, in the daemon's environment without the variables and the ports of a pane it was started from (`hooks.ts#withoutPaneVariables`) and with the command's own over it, or, where it does not `inherit`, in the command's own alone. */

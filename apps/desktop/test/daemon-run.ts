@@ -372,6 +372,12 @@ export const startedWith = (given: RoleStart): string => (given.scratch === unde
 // A pane that prints nothing, so a client's messages are the daemon's answers and its lists alone.
 export const silent = () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} });
 
+/** A pane's command that the system refuses to start: it is longer than the system takes, and node-pty throws there as it does at the system's limit on processes or on terminals. */
+export const refusedCommand = () => ({ command: "/bin/sh", args: ["-c", ":", "x".repeat(1_100_000)], env: {} });
+
+/** What a person reads of a start the system refused (`src/daemon/pty.ts#TerminalSession.spawn`). */
+export const REFUSED_START = "The system started no process (posix_spawnp failed). Too many processes or terminals may be open. Close some, and try again.";
+
 /** A daemon on a run folder of a temporary repository, a client of it, and a work item the client created under each title, each with the shell pane its creation opened and given its branch by a rename (`branchedByRename`). */
 export async function withWorkItems(titles: readonly string[], options: Partial<DaemonOptions> = {}) {
   const made = temporaryRepository();
