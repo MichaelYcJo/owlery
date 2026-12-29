@@ -80,12 +80,15 @@ export function loginShell(env: NodeJS.ProcessEnv): { command: string; args: str
 /** One process running in a pseudo-terminal, as one terminal pane shows it. */
 export class TerminalSession {
   private readonly input: TerminalInput;
+  /** Whether the terminal has closed, which comes before the exit is told. Its descriptor's number may be another file's from then on. */
+  private readonly closed: () => boolean;
   private wasKilled = false;
 
   private constructor(private readonly proc: pty.IPty) {
     // Members node-pty's types do not name. The library destroys the socket as it closes the descriptor, on this thread.
     const { fd, _socket } = proc as unknown as { fd: number; _socket: { destroyed: boolean } };
-    this.input = new TerminalInput({ fd, closed: () => _socket.destroyed });
+    this.closed = () => _socket.destroyed;
+    this.input = new TerminalInput({ fd, closed: this.closed });
   }
 
   static spawn(options: SpawnOptions): TerminalSession {
@@ -122,7 +125,9 @@ export class TerminalSession {
     this.input.write(data);
   }
 
+  /** Gives the terminal the size of its pane. Once the terminal has closed it sets none, as node-pty throws on such a size, and the throw would end the daemon and every pane with it. */
   resize(cols: number, rows: number): void {
+    if (this.closed()) return;
     this.proc.resize(Math.max(1, cols), Math.max(1, rows));
   }
 

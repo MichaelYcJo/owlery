@@ -357,11 +357,10 @@ export class PanesSubject {
     this.sessions.get(message.id)?.terminal?.write(message.data);
   }
 
-  /** Takes the size a client gives a pane, its `resize`. */
+  /** Takes the size a client gives a pane, its `resize`. One can come for a pane whose process has ended, such as one a window sent before it heard of the end. The pane's closed terminal takes none (`pty.ts#TerminalSession.resize`), and the pane keeps the size for a process that starts in it later. */
   resize(message: Extract<ClientMessage, { type: "resize" }>): void {
     const session = this.sessions.get(message.id);
-    // A window fits the screen it shows an exited pane on. The pseudo-terminal of a process that exited is closed, and a size set on it throws.
-    if (session?.info.alive) session.terminal?.resize(message.cols, message.rows);
+    session?.terminal?.resize(message.cols, message.rows);
     if (session && typeof message.cols === "number" && typeof message.rows === "number") session.size = { cols: message.cols, rows: message.rows };
   }
 
