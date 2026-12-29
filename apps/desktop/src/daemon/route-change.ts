@@ -208,7 +208,9 @@ export interface PlanReads {
  * `routing.md` written through `chain/routing.ts#changedInView` from the file
  * as the worktree holds it, so a change of it by Owlery that no commit holds,
  * as a branch's new name, stays under the change, with the text it held
- * before, or as it stands where it holds the change already, as after a
+ * before, or over what the person's earlier answers wrote there, where the
+ * whole file was taken back (`routing-again.ts#AnsweredRoutings`), or as it
+ * stands where it holds the change already, as after a
  * failed commit during which the file was edited (`takenBack`) and an edit
  * taken out since, and committed alone with the
  * subject `ROUTE_CHANGE_SUBJECT` and the trailer `AICD-Routing:` that names
@@ -224,8 +226,8 @@ export type CommitPlan =
   | { is: "declare"; answer: RouteAnswer; grounds: string }
   | { is: "none" };
 
-/** What the commit of a change that is due writes (`CommitPlan`), from the work item's directory as the turn read it before git, git's reason, or null, what its `routing.md` holds beside the head's, and what the worktree holds once git has answered. */
-export function commitPlan(due: { worktree: string; branch: string; route: RouteChoice }, change: RouteChange, directory: string | null, why: string | null, stands: RoutingStands, reads: PlanReads): CommitPlan {
+/** What the commit of a change that is due writes (`CommitPlan`), from the work item's directory as the turn read it before git, git's reason, or null, what its `routing.md` holds beside the head's, what answers wrote there and somebody took back, or null, and what the worktree holds once git has answered. */
+export function commitPlan(due: { worktree: string; branch: string; route: RouteChoice }, change: RouteChange, directory: string | null, why: string | null, stands: RoutingStands, again: string | null, reads: PlanReads): CommitPlan {
   if (why !== null) return { is: "failed", said: why };
   const { worktree, branch, route } = due;
   // The direct route makes no records, so a change to it writes nothing.
@@ -238,7 +240,7 @@ export function commitPlan(due: { worktree: string; branch: string; route: Route
     try {
       before = reads.fileText(file);
       if (stands.is === "other" || (stands.is !== "none" && stands.text !== before)) return { is: "failed", said: notOwnSays(worktree, directory) };
-      const held = before ?? "";
+      const held = again ?? before ?? "";
       text = changedInView(held, choice, change.grounds, dayOf(change.at));
       // The writer adds its line at each write, so a file that holds the change with its line is not given a second one.
       if (sameRoute(routeRows(held), routeRows(text)) && held.split(/\r?\n/u).includes(viewSaid(choice, change.grounds, dayOf(change.at)))) text = held;

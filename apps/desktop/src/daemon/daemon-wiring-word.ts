@@ -7,6 +7,7 @@ import { bundleWorkflow } from "./workflow-choice";
 import { RecordSubject } from "./daemon-record";
 import { WordSubject } from "./daemon-word";
 import { RouteSubject } from "./daemon-route";
+import { AnsweredRoutings } from "./routing-again";
 
 /** Builds the record, the route and the person's word, in the order the root built them. */
 export function wireWord(root: Wiring): void {
@@ -21,8 +22,10 @@ export function wireWord(root: Wiring): void {
     storedRecord: (workItemId) => parts.archive.storedRecordOf(workItemId),
     unruled: { shown: (held, record, files, undecided) => parts.unruled.shown(held, record, files, undecided), shownWithoutFiles: (held) => parts.unruled.shownWithoutFiles(held) },
   });
+  const answered = new AnsweredRoutings();
   parts.route = new RouteSubject(options, {
     store: parts.store,
+    answered,
     stageModels: parts.stageModels,
     stageRanges: parts.stageRanges,
     ledger: parts.ledger,
@@ -51,9 +54,11 @@ export function wireWord(root: Wiring): void {
     workflowOf: root.workflowOf,
     armWordPass: () => parts.word.armWordPass(),
     inWorktree: (worktree, act) => parts.word.inWorktree(worktree, act),
+    nameWritten: (held) => parts.word.nameWritten(held),
   });
   parts.word = new WordSubject(options, {
     store: parts.store,
+    answered,
     words: root.words,
     wordCommits: root.wordCommits,
     routeTries: root.routeTries,
