@@ -11,3 +11,15 @@ run: 3bab62e9e against d588a30e9
 on-base-by-hand: `apps/desktop/test/held-answers.test.ts`, `apps/desktop/test/held-dialogs.test.ts`, `apps/desktop/test/notice-process-app.test.ts`
 plugin: 0.69.9
 ```
+
+The gate at 6064b61b05d7 ran 3 test files for the change since its last run at 3bab62e9e270: failed in `apps/desktop/test/held-answers.test.ts`, `apps/desktop/test/held-dialogs.test.ts`, `apps/desktop/test/notice-process-app.test.ts`. The 1-minute load was 6.08 when the run started and 2.96 when it ended, on 12 cores.
+The run at 6064b61b05d7 skipped no test file whole.
+
+The gate at 6064b61b05d7 ran 3 test files again, since the run before failed: failed in `apps/desktop/test/held-answers.test.ts`, `apps/desktop/test/held-dialogs.test.ts`, `apps/desktop/test/notice-process-app.test.ts`. The 1-minute load was 2.96 when the run started and 2.97 when it ended, on 12 cores.
+The run at 6064b61b05d7 skipped no test file whole.
+
+```aicd
+run: 6064b61b0 against d588a30e9
+on-base-by-hand: `apps/desktop/test/held-answers.test.ts`, `apps/desktop/test/held-dialogs.test.ts`, `apps/desktop/test/notice-process-app.test.ts`
+plugin: 0.69.9
+```
