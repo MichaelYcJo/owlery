@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { rerouted, routingText } from "../src/daemon/chain/routing";
 import { withAnswer, withBatchQuestion } from "../src/daemon/decision-record-text";
 import type { RoutingStands } from "../src/daemon/own-routing";
+import { type RecordWrite, onRecordWrite } from "../src/daemon/record-writer";
 import { AnsweredRoutings, readsAsHead, writesName } from "../src/daemon/routing-again";
 import { withBranch } from "../src/daemon/routing-declaration";
 import { removeFolder } from "./remove-folder";
@@ -97,6 +98,13 @@ describe("a routing the person's answers rewrote, taken back whole", () => {
     expect(back.again()).toBe(model(INSPECTS));
   });
 
+  it("holds the route of a later answer given once the file was taken back, over what the earlier one wrote (#2037 S18)", () => {
+    const of = answered();
+    const reviews = (text: string): string => rerouted(text, "review", DAY);
+    of.answers(same(HEAD), reviews, "Review only", withAnswer(question(ANSWERED, "route", "Review only"), 2, "Review only"));
+    expect(of.reads()).toBe(reviews(INSPECTS));
+  });
+
   it("holds no route that a later answer, or a change in the view that waits, stands over (#2037 S18)", () => {
     const TURNED = withAnswer(question(ANSWERED, "route", "Whole Owl Chain"), 2, "Whole Owl Chain");
     // The file reads as the answer already, which somebody else wrote there, so the answer rewrites nothing.
@@ -126,6 +134,15 @@ describe("the branch's name written again", () => {
     expect(reads()).toBe(withBranch(HEAD, "two"));
     writesName(worktree, file, "two", INSPECTS);
     expect(reads()).toBe(withBranch(INSPECTS, "two"));
+  });
+
+  it("is told as a change of the row alone, which the text Owlery holds of the file takes too (#2037 S18)", () => {
+    const { worktree, file } = answered();
+    const told: RecordWrite[] = [];
+    const forgets = onRecordWrite((write) => void told.push(write));
+    writesName(worktree, file, "two", null);
+    forgets();
+    expect(told.map(({ change }) => change?.(INSPECTS))).toEqual([withBranch(INSPECTS, "two")]);
   });
 
   it("stands over a file that reads as the head's whatever line ends the checkout gave it, and not where it is gone or the head holds none", () => {

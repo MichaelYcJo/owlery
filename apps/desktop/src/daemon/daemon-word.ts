@@ -874,15 +874,15 @@ export class WordSubject {
    */
   private async routingCarried(id: number, worktree: string, { directory, branch }: { directory: string; branch: string }, words: OwedWords): Promise<boolean> {
     const stands = await routingStands(worktree, directory, this.viewed(id));
-    const { route, models } = answersOf(textIn(directory, RECORD_FILE), words.answered);
+    const file = join(directory, ROUTING_FILE);
     this.answered.looks(id, stands);
-    if (route !== null || models.length > 0) {
+    if (this.answered.again(id, file) !== null) {
       // A worktree that takes no commit is written into no more than a word is (`personWrote`), and the commit says why.
       const takes = (await whyNoCommit(worktree, branch)) === null;
-      if (takes && !this.viewed(id) && this.answered.writes(id, worktree, join(directory, ROUTING_FILE), stands)) return true;
+      if (takes && !this.viewed(id) && this.answered.writes(id, worktree, file, stands)) return true;
     }
     if (stands.is !== "other") return stands.is === "own";
-    if (owedCount(words) === 0 || answersMove(stands.head, stands.text, { route, models })) throw new Error(notOwnSays(worktree, directory));
+    if (owedCount(words) === 0 || answersMove(stands.head, stands.text, answersOf(textIn(directory, RECORD_FILE), words.answered))) throw new Error(notOwnSays(worktree, directory));
     return false;
   }
 

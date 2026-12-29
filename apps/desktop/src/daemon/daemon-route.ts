@@ -434,7 +434,6 @@ export class RouteSubject {
       const stands = directory === null || why !== null ? ({ is: "none" } as const) : await routingStands(worktree, directory, true);
       // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
       if (this.whyNoRun(id) !== null) return false;
-      this.answered.looks(id, stands);
       const again = directory === null || stands.is !== "same" ? null : this.answered.again(id, join(directory, ROUTING_FILE));
       const plan = commitPlan({ worktree, branch, route }, change, directory, why, stands, again, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });
       if (plan.is === "failed") return failed(plan.said);

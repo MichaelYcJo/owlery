@@ -60,9 +60,9 @@ export interface Rewritten {
 export class AnsweredRoutings {
   private readonly kept = new Map<number, { head: string; text: string; answers: string | null; beside: boolean }>();
 
-  /** The rewrite `routing` of the person's answers over a file that held `stands`, `route` the route they name, or null, and `viewed` as `own-routing.ts#ownRouting` has it. A model answered once the whole file was taken back, and before the next try of a commit, goes over what the earlier answers wrote there. */
+  /** The rewrite `routing` of the person's answers over a file that held `stands`, `route` the route they name, or null, and `viewed` as `own-routing.ts#ownRouting` has it. An answer given once the whole file was taken back, and before the next try of a commit, goes over what the earlier answers wrote there. */
   rewritten(id: number, file: string, stands: RoutingStands, routing: ((text: string) => string) | undefined, route: string | null, viewed: boolean): Rewritten {
-    const held = stands.is === "same" && route === null && !viewed ? stands.text : null;
+    const held = stands.is === "same" && !viewed ? stands.text : null;
     const again = held === null ? null : this.again(id, file);
     const over = again === null || routing === undefined ? routing : (text: string) => routing(text === held ? again : text);
     return { ...(over === undefined ? {} : { routing: over }), keeps: () => this.keep(id, file, stands, over, route) };
