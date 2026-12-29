@@ -4,23 +4,27 @@
 // each core of the machine, and every slot for a run that measures
 // (`OWLERY_TEST_ALONE=1`), so no other run of the suite starts beside it.
 // Which files a run's words select is read from them by `launcher-words.mjs`.
-// The slots are ports of the loopback address: the port of the turn, and one
-// port after it for each slot. A run binds the
-// turn's port, waiting while another holds it, binds free slots until it
-// holds what it asks, waiting while too few are free, then frees the turn's
-// port and holds its slots until its process ends, when the system frees them
-// however it ended. A run that waits for many slots holds the turn meanwhile,
-// so a later run that would fit does not pass it. A run that finds a port
-// held reads who holds it, says so on its error output, and binds again when
-// the holder's connection closes. The cases that call it stand in
+// The slots are ports of the loopback address (`suite-port.mjs`): the port of
+// the turn, one port after it for each slot, and after those the places of the
+// line of the runs that wait for the turn (`suite-line.mjs`). A run takes a
+// place in the line, binds the turn's port once no run stands before it there,
+// leaves the line, binds free slots until it holds what it asks, waiting while
+// too few are free, then frees the turn's port and holds its slots until its
+// process ends, when the system frees them however it ended. A run that waits
+// for many slots holds the turn meanwhile, so a later run that would fit does
+// not pass it. A run that waits says on its error output how many runs stand
+// before it and which run holds what it waits for, and goes on when that
+// holder's connection closes. Where the holder of the turn or of a slot it
+// waits for is suspended, it starts without its slots. The cases that call it stand in
 // `test/suite-turn-slots.test.ts`, and those that start the launcher in
 // `test/suite-turn.test.ts`.
-import { createConnection, createServer } from "node:net";
 import { availableParallelism } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { countsAtOnce, filesByLayer, LAYERS } from "./layers.mjs";
+import { joinLine, READ_AGAIN_MS } from "./suite-line.mjs";
+import { ask, bind, holding, LINE_AGAIN_MS, LINE_WAIT_MS, listenOn, pause, RETRY_MS, watch } from "./suite-port.mjs";
 
-/** The port of the machine's turn. It and the slots after it are under the range a system hands out for outgoing connections, so no client socket of a run holds one by chance. */
+/** The port of the machine's turn. It, the slots after it and the places of the line after those are under the range a system hands out for outgoing connections, so no client socket of a run holds one by chance. */
 export const TURN_PORT = 27474;
 
 /** The variable that names another port, for a case. */
@@ -36,12 +40,6 @@ export const SLOT_WAIT = "OWLERY_TEST_SLOT_WAIT_MS";
 export function measuresAlone(/** @type {NodeJS.ProcessEnv} */ env) {
   return env.OWLERY_TEST_ALONE === "1";
 }
-
-/** How long a run that waits waits for the holder's line before it reads the port as another program's, in milliseconds. */
-const LINE_WAIT_MS = 2_000;
-
-/** How long a run waits before it binds again where a port was held and nothing answered on it, in milliseconds. */
-const RETRY_MS = 20;
 
 /** The layers whose files take a slot each: a file of `logic` starts no process. */
 const SLOT_LAYERS = /** @type {const} */ (["process", "daemon", "pty", "app"]);
@@ -107,22 +105,8 @@ export function slotsAsked(/** @type {import("./launcher-words.mjs").WordsRead} 
   return Math.min(total, Math.max(0, ...run.map(({ layer }) => atOnce(layer, counts))), cores);
 }
 
-/** @typedef {{ pid: number; folder: string; words: string[] }} Holder */
-/** @typedef {Holder & { is: "suite-turn"; since: number }} HolderLine */
-
-/** The holder's line `text` holds, or null where it is no line of a holder of the turn or a slot. */
-function holderOf(/** @type {string} */ text) {
-  let line;
-  try {
-    line = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (typeof line !== "object" || line === null || line.is !== "suite-turn") return null;
-  const { pid, folder, words, since } = line;
-  if (typeof pid !== "number" || typeof folder !== "string" || typeof since !== "number" || !Array.isArray(words) || !words.every((word) => typeof word === "string")) return null;
-  return /** @type {HolderLine} */ (line);
-}
+/** @typedef {import("./suite-port.mjs").Holder} Holder */
+/** @typedef {import("./suite-port.mjs").HolderLine} HolderLine */
 
 /** `HH:MM:SS` of the time `ms`, in the machine's own time zone. */
 function clock(/** @type {number} */ ms) {
@@ -135,137 +119,51 @@ function unboundSays(/** @type {readonly string[]} */ words, /** @type {string} 
   return `${whatOf(words)} starts without the machine's slots: port ${port} could not be bound (${code}).`;
 }
 
-/** The sentence a run says where a program that is no run of this suite holds the port `port`. */
+/** The sentence a run says where whoever holds the port `port` gives no line of a run of this suite: another program does not, and neither does a run that is suspended. */
 function foreignSays(/** @type {readonly string[]} */ words, /** @type {number} */ port) {
-  return `${whatOf(words)} starts without the machine's slots: port ${port} is held by a program that is no run of this suite.`;
+  return `${whatOf(words)} starts without the machine's slots: port ${port} is held by a program that is no run of this suite, or by a run of it that is suspended.`;
 }
 
-/** Listens on `port` of the loopback address, the one bind of the turn and of each slot. */
-function listenOn(/** @type {import("node:net").Server} */ server, /** @type {number} */ port) {
-  server.listen({ port, host: "127.0.0.1", exclusive: true });
+/** The sentence a run that takes no place in the line says, for the port `port` and the error code `code`. */
+function placelessSays(/** @type {readonly string[]} */ words, /** @type {number} */ port, /** @type {string} */ code) {
+  return `${whatOf(words)} has no place in the line of the runs that wait for the machine: port ${port} could not be bound (${code}).`;
 }
-
-/** A server that holds a port for a run: it writes `line` to each connection and keeps the connection open until `release`. */
-function holding(/** @type {HolderLine} */ line) {
-  /** @type {Set<import("node:net").Socket>} */
-  const accepted = new Set();
-  const server = createServer((socket) => {
-    accepted.add(socket);
-    socket.on("error", () => {});
-    socket.on("close", () => accepted.delete(socket));
-    socket.write(`${JSON.stringify(line)}\n`);
-  });
-  // An error of a listen is read by the bind that made it, and the server meets no other.
-  server.on("error", () => {});
-  return {
-    server,
-    release: () => {
-      for (const socket of accepted) socket.destroy();
-      server.close();
-    },
-  };
-}
-
-/** Binds `server` to `port` through `listen`, and gives null once it listens, or the code of the error that refused it. */
-function bind(/** @type {import("node:net").Server} */ server, /** @type {number} */ port, /** @type {(server: import("node:net").Server, port: number) => void} */ listen) {
-  return new Promise(
-    /** @param {(code: string | null) => void} give */ (give) => {
-      const failed = (/** @type {NodeJS.ErrnoException} */ error) => {
-        server.off("listening", listening);
-        give(error.code ?? error.message);
-      };
-      const listening = () => {
-        server.off("error", failed);
-        give(null);
-      };
-      server.once("error", failed);
-      server.once("listening", listening);
-      try {
-        listen(server, port);
-      } catch (error) {
-        server.off("error", failed);
-        server.off("listening", listening);
-        give(/** @type {NodeJS.ErrnoException} */ (error).code ?? /** @type {Error} */ (error).message);
-      }
-    },
-  );
-}
-
-/** @typedef {{ kind: "holder"; line: HolderLine; closed: Promise<void>; socket: import("node:net").Socket } | { kind: "foreign" } | { kind: "gone" }} Answer */
 
 /**
- * Asks whoever holds `port` for its line: a run of this suite, with a
- * promise that settles when its connection closes, which is when it lets the
- * port go; a program that is no run of this suite, which gives another line
- * or none by the time `deadline`; or nobody, where the connection closed with
- * no line before then, as a holder's that is ending does.
+ * The sentence a run says that waits behind other runs: how many stand before
+ * it, those of `before`, in their order, and `turn`, the holder of the turn,
+ * and which run holds what it waits for: the holder of the turn, or the first
+ * of the line where the turn has no holder at that moment.
  */
-function ask(/** @type {number} */ port, /** @type {number} */ deadline) {
-  return new Promise(
-    /** @param {(answer: Answer) => void} give */ (give) => {
-      const socket = createConnection({ port, host: "127.0.0.1" });
-      let text = "";
-      let settled = false;
-      /** @type {() => void} */
-      let close = () => {};
-      /** @type {Promise<void>} */
-      const closed = new Promise((done) => (close = done));
-      const settle = (/** @type {Answer} */ answer) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        give(answer);
-      };
-      const timer = setTimeout(
-        () => {
-          socket.destroy();
-          settle({ kind: "foreign" });
-        },
-        Math.max(0, deadline - Date.now()),
-      );
-      socket.setEncoding("utf8");
-      socket.on("error", () => {});
-      socket.on("data", (/** @type {string} */ chunk) => {
-        if (settled) return;
-        text += chunk;
-        const end = text.indexOf("\n");
-        if (end === -1) return;
-        const line = holderOf(text.slice(0, end));
-        if (line === null) {
-          socket.destroy();
-          settle({ kind: "foreign" });
-        } else settle({ kind: "holder", line, closed, socket });
-      });
-      socket.on("close", () => {
-        close();
-        // A refused connection can close before the timer runs, so the time is read here as well.
-        settle(Date.now() >= deadline ? { kind: "foreign" } : { kind: "gone" });
-      });
-    },
-  );
-}
-
-/** A promise that settles after `ms` milliseconds. */
-function pause(/** @type {number} */ ms) {
-  return new Promise((done) => setTimeout(done, ms));
+function behindSays(/** @type {readonly string[]} */ words, /** @type {readonly HolderLine[]} */ before, /** @type {HolderLine | null} */ turn) {
+  const next = turn ?? /** @type {HolderLine} */ (before[0]);
+  const count = new Set([...before, next].map((line) => line.pid)).size;
+  return `${whatOf(words)} waits for the machine behind ${count} ${count === 1 ? "run" : "runs"}: ${whatOf(next.words)} in ${next.folder} ${turn === null ? "is the next to take the turn, and waits" : "holds the turn"} since ${clock(next.since)}.`;
 }
 
 /**
  * Takes `asked` of the machine's `slots` slots on the ports after `port`, the
- * turn's port, and gives how many it holds and how it lets them go. It binds
- * the turn's port first, waiting while a run of this suite holds it, then
- * binds free slots until it holds `asked`, waiting while too few are free,
- * and frees the turn's port once it holds them. Each port it holds writes
- * its line, `holder` with `is` and `since`, to each connection, and keeps the
- * connection open until it lets the port go. A run that waits says through
- * `say` which runs hold what it waits for, once for each holder of the turn
- * and once for each holder of its slots, and how long it waited once it
- * holds them. It holds none, says why, and gives at once where a port cannot
- * be bound for a reason other than a holder, or where a port is held and
- * gives no holder's line within `lineWaitMs`. `listen` binds a server, and a
- * case gives one that fails.
+ * turn's port, and gives how many it holds and how it lets them go. It takes
+ * a place in the line of the runs that wait (`suite-line.mjs#joinLine`) and
+ * binds the turn's port once no run stands before it there, waiting while a
+ * run of this suite holds it. Then it leaves the line, binds free slots until
+ * it holds `asked`, waiting while too few are free, and frees the turn's port
+ * once it holds them. Each port it holds writes its line, `holder` with `is`
+ * and `since`, to each connection, and keeps the connection open until it
+ * lets the port go. A run that waits says through `say` once how many runs
+ * stand before it and which run holds what it waits for, once for each holder
+ * of its slots which run that is, and how long it waited once it holds them.
+ * It holds none, says why, and gives at once where the turn's port or a
+ * slot's cannot be bound for a reason other than a holder, or is held and
+ * gives no holder's line within `lineWaitMs`. A holder of the turn or of a
+ * slot that gave its line is asked for it again every `readAgainMs`
+ * (`suite-port.mjs#watch`), and where it gives none within `lineAgainMs`, the
+ * run holds no slot either and says why. Where it can bind no place of
+ * the line for such a reason, it says so and goes on with none. `listen`
+ * binds a server, and a case gives one that fails, a line of `places` places,
+ * and the times.
  */
-export async function takeSlots(/** @type {{ port: number; slots: number; asked: number; holder: Holder; say: (line: string) => void; lineWaitMs?: number; listen?: (server: import("node:net").Server, port: number) => void }} */ { port, slots, asked, holder, say, lineWaitMs = LINE_WAIT_MS, listen = listenOn }) {
+export async function takeSlots(/** @type {{ port: number; slots: number; asked: number; holder: Holder; say: (line: string) => void; lineWaitMs?: number; lineAgainMs?: number; listen?: (server: import("node:net").Server, port: number) => void; places?: number; readAgainMs?: number }} */ { port, slots, asked, holder, say, lineWaitMs = LINE_WAIT_MS, lineAgainMs = LINE_AGAIN_MS, listen = listenOn, places, readAgainMs = READ_AGAIN_MS }) {
   /** @type {HolderLine} */
   const line = { is: "suite-turn", pid: holder.pid, folder: holder.folder, words: holder.words, since: 0 };
   const what = whatOf(holder.words);
@@ -284,7 +182,39 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     held.clear();
   };
   const turn = holding(line);
+  /** The holder of the turn that gave this run its line, with its watch, or null where none did or the last one let the turn go or gave its line no more. */
+  /** @type {{ socket: import("node:net").Socket; freed: Promise<boolean> } | null} */
+  let turnHolder = null;
+  const watchTurn = (/** @type {import("./suite-port.mjs").Held} */ answer) => {
+    const mine = { socket: answer.socket, freed: watch(port, answer, readAgainMs, lineAgainMs) };
+    turnHolder = mine;
+    mine.freed.then(() => {
+      mine.socket.destroy();
+      if (turnHolder === mine) turnHolder = null;
+    });
+    return mine;
+  };
+  const place = await joinLine({
+    turn: port,
+    slots,
+    holder,
+    places,
+    lineWaitMs,
+    readAgainMs,
+    listen,
+    refused: (at, code) => say(placelessSays(holder.words, at, code)),
+    waits: async (before) => {
+      if (waitedSince !== null) return;
+      waitedSince = Date.now();
+      const answer = await ask(port, waitedSince + lineWaitMs);
+      if (answer.kind === "silent") answer.socket.destroy();
+      if (answer.kind === "holder") watchTurn(answer);
+      say(behindSays(holder.words, before, answer.kind === "holder" ? answer.line : null));
+    },
+  });
   const without = (/** @type {string} */ sentence) => {
+    place.leave();
+    turnHolder?.socket.destroy();
     for (const { socket } of watched.values()) socket.destroy();
     letGo();
     turn.release();
@@ -293,30 +223,33 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
   };
 
   // The turn.
-  /** The process id of the last holder of the turn this run named. */
-  let turnHolder = /** @type {number | null} */ (null);
   /** When this run began to find the turn's port held with no holder's line, or null while the last connection gave one. */
   let silentSince = /** @type {number | null} */ (null);
   for (;;) {
+    await place.first();
     const code = await bind(turn.server, port, listen);
     if (code === null) break;
     if (code !== "EADDRINUSE") return without(unboundSays(holder.words, String(port), code));
-    silentSince ??= Date.now();
-    const answer = await ask(port, silentSince + lineWaitMs);
-    if (answer.kind === "foreign") return without(foreignSays(holder.words, port));
-    if (answer.kind === "gone") {
-      await pause(RETRY_MS);
-      continue;
+    if (turnHolder === null) {
+      silentSince ??= Date.now();
+      const answer = await ask(port, silentSince + lineWaitMs);
+      if (answer.kind === "silent") answer.socket.destroy();
+      if (answer.kind === "silent" || answer.kind === "foreign") return without(foreignSays(holder.words, port));
+      if (answer.kind === "gone") {
+        await pause(RETRY_MS);
+        continue;
+      }
+      silentSince = null;
+      if (waitedSince === null) {
+        waitedSince = Date.now();
+        say(behindSays(holder.words, [], answer.line));
+      }
+      watchTurn(answer);
     }
-    silentSince = null;
-    if (answer.line.pid !== turnHolder) {
-      turnHolder = answer.line.pid;
-      waitedSince ??= Date.now();
-      say(`${what} waits for the machine: ${whatOf(answer.line.words)} in ${answer.line.folder} holds the turn since ${clock(answer.line.since)}.`);
-    }
-    await answer.closed;
+    if (!(await turnHolder.freed)) return without(foreignSays(holder.words, port));
   }
   line.since = Date.now();
+  place.leave();
 
   // The slots.
   /** When this run began to find each slot's port held with no holder's line. */
@@ -324,6 +257,8 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
   const silent = new Map();
   /** @type {() => void} */
   let wake = () => {};
+  /** A slot whose holder gave its line no more, or null. */
+  let suspended = /** @type {number | null} */ (null);
   while (held.size < asked) {
     /** @type {Promise<void>} */
     const woken = new Promise((done) => (wake = done));
@@ -349,7 +284,8 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       const since = silent.get(slot) ?? Date.now();
       silent.set(slot, since);
       const answer = await ask(slot, since + lineWaitMs);
-      if (answer.kind === "foreign") return without(foreignSays(holder.words, slot));
+      if (answer.kind === "silent") answer.socket.destroy();
+      if (answer.kind === "silent" || answer.kind === "foreign") return without(foreignSays(holder.words, slot));
       if (answer.kind === "gone") {
         retry = true;
         continue;
@@ -357,12 +293,14 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       silent.delete(slot);
       watched.set(slot, { socket: answer.socket, line: answer.line });
       holders.set(answer.line.pid, { line: answer.line, count: (holders.get(answer.line.pid)?.count ?? 0) + 1 });
-      answer.closed.then(() => {
-        watched.delete(slot);
+      watch(slot, answer, readAgainMs, lineAgainMs).then((freed) => {
+        if (freed) watched.delete(slot);
+        else suspended = slot;
         wake();
       });
     }
     if (held.size >= asked) break;
+    if (suspended !== null) return without(foreignSays(holder.words, suspended));
     for (const [pid, { line: other, count }] of holders) {
       if (named.has(pid)) continue;
       named.add(pid);
