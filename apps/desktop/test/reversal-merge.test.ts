@@ -62,7 +62,7 @@ describe("a delegated merge over a decision the person reversed that is not heav
       writeFileSync(record, MADE);
     });
     const c = await w.window();
-    expect(c.workItem(w.first.id)?.inspection?.state).toBe("cleared");
+    await c.until(() => (c.workItem(w.first.id)?.inspection?.state === "cleared" ? true : undefined));
     expect(await c.asked({ type: "reverseDecision", requestId: 1, workItemId: w.first.id, decisionId: 1, message: "Keep them." })).toEqual({ type: "done", requestId: 1 });
     await c.until(() => (git(w.first.worktree, "log", "-1", "--format=%s").startsWith("chore: record the person's reversal of decision 1") ? true : undefined));
     w.gh.unset("running-1");
