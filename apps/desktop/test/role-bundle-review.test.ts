@@ -97,7 +97,7 @@ describe("the role bundle", () => {
       "Where your prompt says the work item names no issue, no issue's text is among what you read",
       "You check each claim by reading",
       "Each finding a round's record closes `fixed <commit>`",
-      "each decision of `decisions.md` that stands `decided` or `applied`",
+      "each decision of `decisions.md` that stands `decided`, `applied` or `returned`",
       "each `## Removes` row of `frame/design.md`",
       CHANGE_STEP_LEAD,
       "Its first line is the heading your prompt gives, `## Run <N>`",
@@ -337,7 +337,7 @@ describe("the role bundle", () => {
   it("tells the inspector to read the change against the issue, a close, a removal, a claimed case, each sentence the change ships, the changelog, a step left for the person and the route, each with the `withheld` reason it gives; a records-only fix by those grounds and otherwise a record note, a confirmed close's answer against the fix pass's class sections, and each commit no round read against the issue, the frame and the two judged clauses (S1, S3 to S7 and S12 of #1793; S5 and S6 of #700's third work item, S7 of #1179)", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     for (const named of [
-      `3. ${CHANGE_STEP_LEAD} Read each decision of the issue, each of its *Done when* items and each decision of \`decisions.md\` that stands \`decided\` or \`applied\` against the diff outside the work item's directory and the tree, and give each a row of your section's second table.`,
+      `3. ${CHANGE_STEP_LEAD} Read each decision of the issue, each of its *Done when* items and each decision of \`decisions.md\` that stands \`decided\`, \`applied\` or \`returned\` against the diff outside the work item's directory and the tree, and give each a row of your section's second table.`,
       "An item holds where the audited commit does it, whether the diff brought it or the tree held it before. An item it does not do, a decision of the issue the diff departs from, and a decision of `decisions.md` the tree does not do are each a `withheld` reason of ground (a), naming the item and the coordinate you read it at.",
       "A decision that weighs or settles the findings of a round is read by the close of each finding it names: one that gives a finding `fix` is no reason for that finding where a later decision settles it, or where its close reads `rejected`.",
       "An item that the person's answer took out of the work is none, and its row names the answer: one of `decisions.md`, or a row of `frame/questions.md` whose `Who can answer` reads `a person` and whose `Status` reads `answered`.",

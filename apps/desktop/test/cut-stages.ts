@@ -87,7 +87,7 @@ export const refusedCalls = (worktree: string): number => readRefusals(readsHead
 /** The commits under a subject, the newest first. */
 export const under = (worktree: string, subject: string): string[] => git(worktree, "log", "--format=%H", "--fixed-strings", `--grep=${subject}`).split("\n").filter((line) => line !== "");
 export const keptAt = (runDir: string): string => join(runDir, "stage-commits", "1.json");
-type Kept = { stage: { kind: string; startedAt: number }; texts: { path: string; before: string | null; after: string }[]; paths: string[]; blocks: unknown[]; applied: unknown[]; then: { asks: unknown; stops: string | null } } & Record<string, unknown>;
+type Kept = { stage: { kind: string; startedAt: number }; texts: { path: string; before: string | null; after: string }[]; paths: string[]; blocks: unknown[]; reversals: unknown[]; then: { asks: unknown; stops: string | null } } & Record<string, unknown>;
 /** Puts a file where the run folder's folder of kept commits stands, so the daemon can keep no stage's commit. */
 export const keepsNoCommit = (runDir: string): void => writeFileSync(join(runDir, "stage-commits"), "a file where the folder stands");
 export const readsKept = (runDir: string): Kept => JSON.parse(readFileSync(keptAt(runDir), "utf8")) as Kept;

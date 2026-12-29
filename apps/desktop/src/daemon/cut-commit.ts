@@ -20,6 +20,7 @@ import { basename, join, relative } from "node:path";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import { COMMENTS_FOLDER, CUT_STAGE_SUBJECT, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, MERGES_FOLDER, REFUSALS_FILE, ROUTING_TRAILER, STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT, frameFoot } from "./chain/record-names";
 import { signedGrounds } from "./chain/answer-steps";
+import { reversalsStand, stepBeside, withKeptRecord, withReversalsBack } from "./chain/reversal-answers";
 import { ChainStop, StageStopped, commitAgainSays, firstRefusal, listedWords, stageName, stoppedSays } from "./chain/says";
 import { withStageQuestions } from "./chain/stage-questions";
 import { inFolder } from "./chain/step";
@@ -31,7 +32,7 @@ import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import { withoutLive } from "./daemon-chain-start";
 import { RECORD_FILE, changedRecord, workItemDirectory } from "./decision-record";
 import { failureAlone } from "./chain/taken-back";
-import { type AddedBlock, addedBlockIn, readDecisionRecord, withAddedBlocks, withAppliedReversals, withDecision, withReversalsBack, withStepGrounds, withoutAddedBlock, withoutBlock } from "./decision-record-text";
+import { type AddedBlock, addedBlockIn, readDecisionRecord, withAddedBlocks, withDecision, withStepGrounds, withoutAddedBlock, withoutBlock } from "./decision-record-text";
 import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { readFailureRecord } from "./gate-failure-record";
 import { readInspection } from "./inspection-records";
@@ -276,7 +277,7 @@ function textAt(file: string): string | null | undefined {
  * holds the stage's record in another text, the files a commit since the kept
  * head changed are that commit's: Owlery's own text of one goes back to the
  * head's in the worktree, and the paths no commit since holds, with the
- * blocks and the reversals the head lacks, are committed. A build's plan is
+ * blocks and the word on a reversal the head lacks, are committed. A build's plan is
  * then committed again with its Status cell, unless a commit under the
  * build's own subject closed it.
  *
@@ -300,8 +301,10 @@ function textAt(file: string): string | null | undefined {
  * refuses it.
  * Otherwise it writes what the worktree lacks: each text, a build's Status
  * cell naming the head the commit is now made on (`onHeadNow`), each block
- * and each reversal once (`decision-record-text.ts#withAddedBlocks`), so what
- * the person wrote meanwhile stays, and each row an answer of the person's
+ * and what the pass said of each reversal once
+ * (`chain/reversal-answers.ts#withKeptRecord`), so what
+ * the person wrote meanwhile stays, their answer to a reversal the pass
+ * returned among it, and each row an answer of the person's
  * owes the frame, as every stage's commit does. It then commits the kept
  * paths that differ from the head, with the record of decisions, on the head
  * as it stands. Where a block took another id, or the Status cell names another
@@ -357,16 +360,16 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
   try {
     let { blocks } = kept;
     const { before, after } = changedRecord(directory, (text) => {
-      const added = withAddedBlocks(withoutAgain(text, kept), kept.blocks);
-      blocks = added.blocks;
-      return withAppliedReversals(added.text, kept.applied);
+      const written = withKeptRecord(withoutAgain(text, kept), kept);
+      ({ blocks } = written);
+      return written.text;
     });
     const { texts } = onHeadNow(kept, head);
     const moved = kept.texts.filter(({ path, after }, at) => !since.has(path) && !own.has(path) && after !== texts[at]?.after);
     for (const { path, before, after } of moved) if (before !== null && textAt(join(worktree, path)) === after) writeRecordFile(worktree, join(worktree, path), before);
     if (moved.length > 0 || blocks.some(({ id }, at) => id !== kept.blocks[at]?.id)) acts.keeps({ ...kept, texts: moved.length > 0 ? texts : kept.texts, blocks });
     if (before === null ? kept.blocks.length > 0 : after !== before) writeRecordFile(worktree, record, after);
-    if (kept.applied.length > 0) acts.readsRecord();
+    if (kept.reversals.length > 0) acts.readsRecord();
     for (const [at, { path, after }] of texts.entries()) {
       const stands = textAt(join(worktree, path));
       // A file another commit holds is that commit's, so Owlery's own text of it does not stay beside it.
@@ -378,7 +381,7 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
     if (lands === "record") {
       const committed = (await fileAt(worktree, head, fromTop(RECORD_FILE))) ?? "";
       const nowLoose = await uncommittedPaths(worktree);
-      if (!rest.some((path) => path !== fromTop(RECORD_FILE) && nowLoose.includes(path)) && withAppliedReversals(withAddedBlocks(committed, blocks).text, kept.applied) === committed && (await stillOwed(worktree, kept.back ?? [])).length === 0) return null;
+      if (!rest.some((path) => path !== fromTop(RECORD_FILE) && nowLoose.includes(path)) && withKeptRecord(committed, { blocks, reversals: kept.reversals }).text === committed && (await stillOwed(worktree, kept.back ?? [])).length === 0) return null;
     }
     await commitsLoose(place, rest, kept.subject, kept.trailers, kept.back);
   } catch (error) {
@@ -469,9 +472,9 @@ async function saysAgain({ worktree, directory }: Place, kept: KeptCommit): Prom
  * Since the stage that runs next writes over such another text at a path of
  * `texts`, it is first copied into the work item's folder of the run folder
  * (`taken-back-copies.ts#keepCopy`), and the decision's grounds name the copy
- * from there. A reversal the commit marked `applied` stands `reversed` again,
- * and `withoutKept` says which blocks of the record of decisions go. It gives
- * the copies.
+ * from there. A reversal the pass answered stands `reversed` again, unless the
+ * person answered what the pass said of it, and `withoutKept` says which
+ * blocks of the record of decisions go. It gives the copies.
  *
  * It throws a `ChainStop` that names the path, with nothing written, where a
  * text cannot be copied and where a build's plan holds another text that no
@@ -538,8 +541,10 @@ async function takesBack(held: Held, directory: string, kept: KeptCommit | null,
 
 /**
  * The text of the record of decisions without what the kept commit wrote there
- * that the run after the take-back writes anew. Of the blocks the commit adds,
- * these stay:
+ * that the run after the take-back writes anew. What the pass said of a
+ * reversal goes, and with it the step beside one it returned, but for one the
+ * person answered (`chain/reversal-answers.ts#withReversalsBack`). Of the other
+ * blocks the commit adds, these stay:
  *
  * - Each step the stage left, the findings it met among them, since that run
  *   may not leave the act again. A step that stands `left` gets Owlery's sign
@@ -567,14 +572,18 @@ async function takesBack(held: Held, directory: string, kept: KeptCommit | null,
  * `stood` is the text without either, which a refusal of that commit puts
  * back.
  */
-function withoutKept(text: string, committed: string, { stage, blocks, applied }: KeptCommit, merges: boolean): { stood: string; written: string } {
+function withoutKept(stands: string, committed: string, kept: KeptCommit, merges: boolean): { stood: string; written: string } {
+  const { stage, reversals } = kept;
+  const text = withReversalsBack(stands, reversals, kept.blocks);
+  const beside = reversals.map(({ id }) => stepBeside(kept.blocks, id));
+  const blocks = kept.blocks.filter((block) => !beside.includes(block));
   const always = (block: AddedBlock): boolean => merges || block.is === "step" || block.is === "ask" || (block.is === "decision" && readDecisionRecord(block.text).decisions.some(({ kind }) => kind === "local"));
   const stays = (block: AddedBlock): boolean => always(block) || addedBlockIn(text, block) === "worded" || (block.is !== "batch" && addedBlockIn(committed, block) !== null);
   const without = blocks.filter((block) => !stays(block)).reduce(withoutAddedBlock, text);
   // Added first and signed then, so a step the person marked taken is found as the kept commit names it and is added no second time.
   const added = withAddedBlocks(without, blocks.filter(always));
   const signed = merges ? added.text : added.blocks.reduce((next, block) => (addedBlockIn(next, block) === "as added" ? withGroundsOf(next, block, signedBlock(block, stage)) : next), added.text);
-  return { stood: withReversalsBack(without, applied), written: withReversalsBack(signed, applied) };
+  return { stood: without, written: signed };
 }
 
 /**
@@ -589,9 +598,9 @@ function withoutKept(text: string, committed: string, { stage, blocks, applied }
  * frame's design, with the line of its round for a reframe, a round's
  * record, a merge's, one verdict more of an inspection, and, for a pass on a
  * round, on line comments or on a failed check, a close of each finding,
- * comment or failure the pass closed, or, where it closed none, each
- * reversal it took in standing `applied`. A pass that closed nothing and took
- * nothing in leaves no record. The questions of a stage that commits no
+ * comment or failure the pass closed, or, where it closed none, an answer to
+ * each reversal it got (`chain/reversal-answers.ts#reversalsStand`). A pass that
+ * closed nothing and answered no reversal leaves no record. The questions of a stage that commits no
  * record (`build-stages.ts#recordBuild`), and what a failed stage left for the person, asked and
  * changed on the machine (`stage-outcome.ts#failedStageCommit`), are recorded
  * where the head holds each block of their commit. So a person's own commit
@@ -612,7 +621,7 @@ function withoutKept(text: string, committed: string, { stage, blocks, applied }
  * committed as it stands by the next start once it reads.
  */
 async function landed(worktree: string, kept: KeptCommit, head: string | null, path?: string): Promise<"commit" | "record" | null> {
-  const { directory, stage, cell, texts, applied } = kept;
+  const { directory, stage, cell, texts, blocks, reversals } = kept;
   const inside = (file: string): string => `${directory}/${file.split("\\").join("/")}`;
   const mend = head === null ? "Mend that record, and start the chain again" : "Mend that record, commit it, and start the chain again";
   for (const { commit } of head === null ? [] : (await lineSubjects(worktree, kept.head, head).catch(() => [])).filter(({ subject }) => subject === kept.subject)) {
@@ -656,8 +665,7 @@ async function landed(worktree: string, kept: KeptCommit, head: string | null, p
     const left = owes(text);
     if (answered.some((each) => left.includes(each))) return null;
     if (head === null || answered.length > 0) return "record";
-    const { decisions } = readDecisionRecord((await fileAt(worktree, head, inside(RECORD_FILE))) ?? "");
-    return applied.length > 0 && applied.every(({ id }) => decisions.some((each) => each.id === id && each.state.is === "applied")) ? "record" : null;
+    return reversals.length > 0 && reversalsStand((await fileAt(worktree, head, inside(RECORD_FILE))) ?? "", reversals, blocks) ? "record" : null;
   } catch (error) {
     if (!(error instanceof PhasesUnread)) throw error;
     throw new ChainStop(`the reader refuses ${error.line === 0 ? "" : `line ${String(error.line)} of `}${file}: ${error.why}. ${mend}`);

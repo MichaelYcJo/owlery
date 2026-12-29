@@ -7,6 +7,7 @@ import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
 import { madeButSays, type WorkItem } from "../../shared/protocol-work-item";
 import { heavyUnread } from "../../shared/heavy-decision";
+import { opensReturned, reversible } from "../../shared/returned-step";
 import { ageOf } from "./words";
 import { mergedWorkItem } from "../../shared/work-item-reads";
 import { lookedAt } from "./work-item";
@@ -34,8 +35,9 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
  * stands as made, its state `decided`, and that the look does not hold for
  * the work item, told by its id; where no look is recorded the person has
  * seen none. A reversal waits while its decision's state is `reversed`,
- * whatever the look holds. A decision that is `applied` or `carried` is in
- * neither count. No count where all are zero. A work item whose pull request
+ * whatever the look holds. A decision that is `applied`, `returned` or
+ * `carried` is in neither count; the step beside a returned one counts among
+ * the steps. No count where all are zero. A work item whose pull request
  * merged counts no decision, which its view still lists, and still counts the
  * steps left, since a merge made by hand waits for none of them; `text`
  * and `title` are empty where there is no count and no such words. No
@@ -101,16 +103,20 @@ export function stepLine({ id, does, how, grounds, state }: LeftStep): StepLine 
   return { id, does, how, grounds: `Grounds: ${grounds}`, taken: state === "taken" };
 }
 
-/** What a view says under a step that files an issue and is left, once its work item merged (issue #2023): "Mark taken" there writes in the work item's worktree, which no settle reads. The sentence says which commit the settle's dialog reads, and not that the dialog holds the step: the main checkout can stand behind the merge, or the step can have ended there already. */
+/** What a view says under a step that files an issue and is left once its work item merged (issue #2023): "Mark taken" there writes in the work item's worktree, which no settle reads. The sentence says which commit the settle's dialog reads, and not that the dialog holds the step: the main checkout can stand behind the merge, or the step can have ended there already. */
 export const TAKEN_AFTER_MERGE_SAYS = "The work item has merged, and no settle reads a mark made here. A step that still keeps a directory is marked taken in \"Settle the records…\" of the repository's menu, which reads the commit the main checkout stands at.";
+
+/** What it says under the step beside a returned decision (issue #2048), whose own words name the next fix pass, and none comes after the merge. */
+export const RETURNED_AFTER_MERGE_SAYS = `${TAKEN_AFTER_MERGE_SAYS} No fix pass gets a reversal said again after the merge. Where you say it in other words, the decision's row then offers to carry it to an issue.`;
 
 /** What a view says by the press of the step Owlery leaves over a stage's question nothing ruled on (issue #2013): a settle asks the same question from the main checkout's record, and its answer is written here too, where a mark made here is not read there. The step over an inspector's question has no such sentence, since no settle asks it. */
 export const UNRULED_AFTER_MERGE_SAYS = "No settle reads a mark made here. Where the question still keeps a directory, answer it in \"Settle the records…\" of the repository's menu: an answer there marks this step taken too, where the worktree still stands on its branch with no merge or rebase under way.";
 
-/** The sentence a view says by the press of a step of either kind, or empty. `settles` is whether the repository's menu holds "Settle the records…" (./settle, `offersSettle`). */
+/** The sentence a view says by the press of a step of any of the three kinds, or empty. `settles` is whether the repository's menu holds "Settle the records…" (./settle, `offersSettle`). */
 export function takenAfterMergeSays(workItem: WorkItem, stepId: number, settles: boolean): string {
   const step = stepsOf(workItem).find(({ id, state }) => id === stepId && state === "left");
   if (!settles || step === undefined || !mergedWorkItem(workItem)) return "";
+  if (opensReturned(step.grounds)) return RETURNED_AFTER_MERGE_SAYS;
   return filesIssue(step) ? TAKEN_AFTER_MERGE_SAYS : asksUnruled(step) && !asksInspectors(step) ? UNRULED_AFTER_MERGE_SAYS : "";
 }
 
@@ -139,12 +145,33 @@ export interface DecisionLine {
   heavy: string;
   /** Whether the person read a heavy decision that stands as made, in words, or empty. A merge given to Owlery waits for that read, so the view names the decision the hold counts (`daemon/chain/says.ts#heavyUnreadSays`). Empty for a daemon of an earlier build, which does not say. */
   read: string;
-  /** How long the decision has been in its state, in the words of an age: since the daemon first read it as made, or as reversed, applied or carried. Empty where the daemon sent no time. */
+  /** How long the decision has been in its state, in the words of an age: since the daemon first read it as made, or as reversed, applied, returned or carried. Empty where the daemon sent no time. */
   age: string;
-  /** For a decision that no longer stands as made: that a person reversed it, that a commit took the reversal in or that it was carried to another home, and the message the person gave. Null while it stands. A work item's view offers "Reverse" on a line that stands. */
-  reversed: { head: string; message: string } | null;
+  /** For a decision the person reversed: in `head` what became of the reversal, that nothing did yet, which commit holds it by the fix pass's word, that it was not carried out, or which home it went to; the message the person gave; and in `says`, under the message, that no fix pass has answered the reversal yet, or that none runs on the work item's route, while the work has not merged, or why it was not carried out, and empty otherwise. `stands` says that the tree still does what was decided, as beside a reversal not carried out, so its line is not struck through. Null while nobody reversed it. */
+  reversed: { head: string; message: string; says: string; stands: boolean } | null;
+  /** Whether a work item's view offers "Reverse" on the line, by the rule the daemon takes a reversal by (`shared/returned-step.ts#reversible`). */
+  reversible: boolean;
   /** For a reversal the daemon lists as late (`WorkItem.lateReversals`): what its row says of who reads it, and the work item's directory, which its carry to an issue names. Null for every other decision, and for a daemon of an earlier build, which sends no such field. A work item's view offers the carry on such a line. */
   late: { says: string; directory: string } | null;
+}
+
+/** What the row of a reversal says while its work has not merged and no fix pass has answered it. */
+export const UNANSWERED_SAYS = "No fix pass has answered this reversal yet.";
+/** What it says in place of that on a route with no review, whose chain runs no fix pass (`daemon/chain/step.ts#stepOwed`), with the way to one: on a route with a review the chain runs a round, where none has run, and then the pass. */
+export const NO_PASS_SAYS = "No fix pass answers this reversal, since the work item's route has no review. Choose a route with a review with \"Route…\" in the work item's menu, and a fix pass gets it once the chain runs on that route.";
+
+/** What the row of a decision that stands `reversed` says: nothing once the work merged, where the row of a late reversal says who reads it, and otherwise that no fix pass has answered it, by the route the branch's head names (`WorkItem.route`), which is the one the chain's order reads. A route left to the orchestrator and not judged yet may have a review, and so may one the daemon does not send. */
+function unansweredSays(workItem: WorkItem): string {
+  if (mergedWorkItem(workItem)) return "";
+  const route = workItem.route?.route;
+  return route === "inspection" || route === "direct" ? NO_PASS_SAYS : UNANSWERED_SAYS;
+}
+
+/** What became of a reversal, as its row's head says it. */
+function reversalHead({ state, landed }: Pick<Decision, "state" | "landed">): string {
+  if (state === "applied") return `Applied in ${landed ?? ""}`;
+  if (state === "carried") return `Carried to ${landed ?? ""}`;
+  return state === "returned" ? "Reversed, and not carried out" : "Reversed";
 }
 
 /** What the row of a reversal says that the commit that merged does not hold. The person may have made it before the merge, on a branch that was not pushed again, so it does not say when they did. */
@@ -157,7 +184,7 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
   const latest = [...decisionsOf(workItem)].reverse();
   const late = workItem.lateReversals;
   const weighs = (decision: Decision): boolean => (decision.heavy ?? null) !== null;
-  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since, read }) => ({
+  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, why, since, read }) => ({
     id,
     kind: kind === "local" && (heavy ?? null) === null ? NOT_COMMITTED : (DECISION_KIND[kind] ?? kind),
     says,
@@ -166,7 +193,8 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
     heavy: heavy ? `Heavy: ${heavy}` : "",
     read: heavy && state === "decided" && read !== undefined ? READ_SAYS[read ? "read" : "unread"] : "",
     age: since === null ? "" : ageOf(since, now),
-    reversed: state === "decided" ? null : { head: state === "applied" ? `Applied in ${landed ?? ""}` : state === "carried" ? `Carried to ${landed ?? ""}` : "Reversed", message: reversal ?? "" },
+    reversed: state === "decided" ? null : { head: reversalHead({ state, landed }), message: reversal ?? "", says: state === "returned" ? `Why: ${why ?? ""}` : state === "reversed" ? unansweredSays(workItem) : "", stands: state === "returned" },
+    reversible: reversible(state),
     late: state === "reversed" && late?.decisions.includes(id) ? { says: late.known ? LATE_SAYS : LATE_UNKNOWN_SAYS, directory: late.directory } : null,
   }));
 }

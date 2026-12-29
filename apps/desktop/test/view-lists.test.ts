@@ -413,7 +413,7 @@ describe("matchWorkItems", () => {
     expect(ids("", "none")).toEqual([4]);
   });
 
-  it("leaves, where the decisions are chosen, the work items that hold a decision the person may still act on, one that stands as made or a reversal that waits for a stage, in the order given and whatever their lines' states, and not one whose decisions are all applied or carried", () => {
+  it("leaves, where the decisions are chosen, the work items that hold a decision the person may still act on, one that stands as made, a reversal not carried out or one that waits for a stage, in the order given and whatever their lines' states, and not one whose decisions are all applied or carried", () => {
     const decision = (state: Decision["state"]): Decision => ({ id: 1, kind: "default", says: "Start from main.", grounds: "Q1 states main.", by: null, state, reversal: state === "decided" ? null : "main에서", landed: null, since: null });
     const entries = workItemEntries([{ ...FOURTH, decisions: [decision("reversed")] }, { ...DOCS, decisions: [decision("applied"), decision("carried")] }, { ...LOGIN, decisions: [decision("applied"), decision("decided")] }, SEARCH], sessions, KINDS);
     expect(matchWorkItems(entries, "", "decided").map((entry) => entry.workItem.id)).toEqual([4, 1]);
@@ -421,6 +421,7 @@ describe("matchWorkItems", () => {
     // What is typed narrows them as it narrows any other choice.
     expect(matchWorkItems(entries, "tidy", "decided").map((entry) => entry.workItem.id)).toEqual([4]);
     expect(matchWorkItems(entries, "", "all")).toHaveLength(4);
+    expect(matchWorkItems(workItemEntries([{ ...LOGIN, decisions: [decision("returned")] }], sessions, KINDS), "", "decided")).toHaveLength(1);
   });
 
   it("narrows by what is typed and by the state together", () => {

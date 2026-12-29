@@ -10,17 +10,32 @@
 // none of the daemon's native modules (`settle.ts`), can ask it.
 import { answerLine } from "../shared/answer-line";
 import { filesIssue } from "../shared/finding-step";
+import { returnedStepOf } from "../shared/returned-step";
 import type { CarriedRow, EndedRow, RowEnds, SettleRow } from "../shared/protocol-settle";
 import { stageRulingGrounds, unruledQuestions } from "./chain/stage-rulings";
 import { CLOSING_MEMO_FILE, type MemoRow, readClosingMemo, withMemoRowClosed } from "./closing-memo";
 import { RECORD_FILE } from "./decision-record";
-import { type QuestionBlock, type StageQuestion, type StepBlock, readDecisionRecord, withAnswer, withAnsweredQuestion, withStepTaken } from "./decision-record-text";
+import { type DecisionBlock, type QuestionBlock, type StageQuestion, type StepBlock, readDecisionRecord, withAnswer, withAnsweredQuestion, withStepTaken } from "./decision-record-text";
 import { PERSON_CLOSES } from "./memo-openings";
 import { PLAN_PATH, openPhases, withPhasesDeferred } from "./plan-parts";
 
-/** What ends the row of a step, or null for a step that keeps no directory: one that files an issue and stands `left` is ended by "Mark taken". */
+/** What ends the row of a step, or null for a step that keeps no directory by itself: one that files an issue and stands `left` is ended by "Mark taken". The step beside a returned decision stands in that decision's row (`decisionKeeps`). */
 export function stepEnds(step: Pick<StepBlock, "id" | "does" | "by" | "state">): RowEnds | null {
   return step.state === "left" && filesIssue(step) ? { row: { is: "step", id: step.id }, does: ["take"] } : null;
+}
+
+/**
+ * Why a decision keeps its work item's directory, with the presses besides its
+ * carry to an issue that end its row, or null for one that keeps none. A
+ * `reversed` one has its carry alone. A `returned` one, whose reversal the fix
+ * pass did not carry out, keeps the directory while the step beside it
+ * (`shared/returned-step.ts#returnedStepOf`), given the record's steps, stands
+ * `left`, and "Mark taken" on its row ends that step.
+ */
+export function decisionKeeps({ id, state }: Pick<DecisionBlock, "id" | "state">, steps: readonly Pick<StepBlock, "id" | "grounds" | "state">[]): { ends?: RowEnds } | null {
+  if (state.is === "reversed") return {};
+  const step = state.is === "returned" ? returnedStepOf(steps, id) : undefined;
+  return step?.state === "left" ? { ends: { row: { is: "step", id: step.id }, does: ["take"] } } : null;
 }
 
 /** What ends the row of a question of the record, or null for one that keeps no directory: an `open` one is ended by the person's answer, or by a carry to an issue. */
@@ -94,7 +109,7 @@ function endsIn(text: string, { is }: Pick<EndedRow, "is">): (RowEnds | null)[] 
     return memo.is === "rows" ? memo.rows.map(memoRowEnds) : [];
   }
   const record = readDecisionRecord(text);
-  return is === "step" ? record.steps.map(stepEnds) : is === "question" ? record.questions.map(questionEnds) : unruledQuestions(record).map(askEnds);
+  return is === "step" ? [...record.steps.map(stepEnds), ...record.decisions.map((decision) => decisionKeeps(decision, record.steps)?.ends ?? null)] : is === "question" ? record.questions.map(questionEnds) : unruledQuestions(record).map(askEnds);
 }
 
 /** Whether the text of the row's file holds the row as one that keeps its directory and that a press ends. */
@@ -150,7 +165,7 @@ export function rowEndedSubject(row: RowEnd): string {
   return `chore: record at a settle that the person ${{ step: "took", question: "answered", ask: "answered", memo: "closed" }[row.is]} ${what}`;
 }
 
-/** Whether the dialog "Settle the records…" holds a press that ends the row: one of `RowEnds`, or the carry of a reversed decision. */
+/** Whether the dialog "Settle the records…" holds a press that ends the row: one of `RowEnds`, or the carry of a decision the person reversed. */
 export function endedByPress({ ends, decision }: Pick<SettleRow, "ends" | "decision">): boolean {
   return ends !== undefined || decision !== undefined;
 }

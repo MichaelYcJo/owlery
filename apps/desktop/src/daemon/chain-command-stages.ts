@@ -54,7 +54,8 @@ import { BROAD_GATE_CHECK, type Workflow, stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
 import { commitLeftRoute, leftRoute, modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
-import { type Lists, fixPassCommitted, fixPassStage, recordFixPass, recordRound, roundStage } from "./build-stages";
+import { type Lists, fixPassCommitted, fixPassStage, passRecorded, recordFixPass, recordRound, roundStage } from "./build-stages";
+import type { ReversalAnswered } from "./chain/reversal-answers";
 import { commentsRound, commentsStage } from "./comment-stages";
 import { answeredTarget, gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
@@ -387,11 +388,28 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   }
   if (step.is === "fix-pass") {
     const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), standing, step, base, listsHere(context))).prompt, routed);
-    return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), chains: standing.atThird.map(({ findings }) => findings), ...given }, stage: { kind: "fix-pass", round: step.round, model: given.model } };
+    const reversals = step.reversals.map(({ id }) => id);
+    // `fix-pass` reads the records after the pass, so a reversal the person made while it ran is told from one this prompt named.
+    writeWholeFile(join(stageFolder(context, workItem), reversalsFile(step.round)), JSON.stringify(reversals));
+    return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals, chains: standing.atThird.map(({ findings }) => findings), ...given }, stage: { kind: "fix-pass", round: step.round, model: given.model } };
   }
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
   const given = handed(context, workflow, workItem, "inspection", `inspection-${String(step.run)}`, prompt, routed);
   return { printed: { step: "inspection", round: step.round, run: step.run, commit: step.commit, target, ...given }, stage: { kind: "inspection", round: step.round, model: given.model } };
+}
+
+/** The file of a work item's folder of the run folder that holds the ids of the reversed decisions the last prompt `owed` wrote for the fix pass of that round named. */
+const reversalsFile = (round: number): string => `fix-pass-${String(round)}.reversals.json`;
+
+/** Those ids, or null where no such file reads, as after an `owed` of an earlier build, so that `fix-pass` takes every reversal the records owe as one the prompt named. */
+function reversalsNamed(context: CommandContext, workItem: string, round: number): number[] | null {
+  try {
+    const written: unknown = JSON.parse(readFileSync(join(stageFolder(context, workItem), reversalsFile(round)), "utf8"));
+    return Array.isArray(written) && written.every((id): id is number => typeof id === "number") ? written : null;
+  } catch {
+    // No `owed` of this build wrote the ids for this round.
+    return null;
+  }
 }
 
 /** What `owed` runs the command of `Tests reading paths` with for a fix pass's prompt: the command in the worktree with the pane's environment less what says a terminal stands, as the broad gate's command runs, and no turn on the machine (`gate.ts#runListing`). */
@@ -512,13 +530,20 @@ export async function round(context: CommandContext, args: readonly string[]): P
   });
 }
 
+/** What became of one reversal, as `fix-pass` prints it under `reversals`: the decision's id as `decision`, and `became`, which is `applied` with the `commit`, `returned` with `why`, or `reversed` for one left for the next pass. */
+function becameOf({ id, ...became }: ReversalAnswered): object {
+  return { decision: id, ...became };
+}
+
 /**
  * Commits the round record of a fix pass, with a close block placed for each
- * `closes:` block of the answer in the file the call names, the steps the
+ * `closes:` block of the answer in the file the call names, what the answer
+ * says became of each reversal the pass's prompt named, the steps the
  * answer leaves, and the pass's
  * session in the commit's trailer (`build-stages.ts#recordFixPass`), and
- * prints the findings left open and the questions the answer asks under
- * `asks`, as `round` prints a proofer's. The file
+ * prints the findings left open, the questions the answer asks under
+ * `asks`, as `round` prints a proofer's, and under `reversals` what became of
+ * each decision that stood reversed (`becameOf`). The file
  * holds the answer of the subagent that made the pass, or the blocks the
  * session wrote where it made the pass itself. Where the ceiling of rounds
  * stops the pass (`ceilingStops`) and no `--persons-word` names its round, it
@@ -543,10 +568,10 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
     try {
       const place = answer.at(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), "fix-pass", step.round);
       const committed = await fixPassCommitted(place, standing, step);
-      const { asks, open } = await recordFixPass(place, standing, step, { committed, answer: answer.rest, builtBy: by });
+      const { asks, open, answered } = await recordFixPass(place, standing, step, { committed, answer: answer.rest, builtBy: by, second: await passRecorded(at.worktree, standing, step.round), named: reversalsNamed(context, basename(at.directory), step.round) });
       const commit = await worktreeHead(at.worktree);
       await tell(context, { is: "stage-ended", folder: at.worktree });
-      return { recorded: "fix-pass", round: step.round, commit, open, asks };
+      return { recorded: "fix-pass", round: step.round, commit, open, asks, reversals: answered.map(becameOf) };
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       throw new Refusal(stoppedSays("fix-pass", step.round, error.message));

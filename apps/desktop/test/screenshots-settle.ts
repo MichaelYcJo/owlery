@@ -1,9 +1,10 @@
 // The views of the screenshot run that show the dialog of the scene
 // repository's settle (issue #139), with a directory the commit removes, one it
 // keeps for an open question, a reversed decision, a step that files an
-// issue, which "Mark taken" ends (issue #2023), and an open phase of its plan,
-// and one it keeps for a closing memo that does not read, whose row says what
-// ends it, the dialog that carries that decision to an issue, with its draft,
+// issue, which "Mark taken" ends (issue #2023), a decision whose reversal the
+// fix pass did not carry out, whose row offers both presses (issue #2048), and
+// an open phase of its plan, and one it keeps for a closing memo that does not read, whose row says what
+// ends it, the dialog that carries the first decision to an issue, with its draft,
 // the same dialog for the open phase, and the dialog that takes the answer to
 // that question, with words typed, apart from
 // ./screenshots-views.ts, which stands near its limit of lines. Each view
@@ -20,6 +21,7 @@ import { dirname, join } from "node:path";
 import { CLOSING_MEMO_FILE } from "../src/daemon/closing-memo";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
+import { returnedGrounds } from "../src/shared/returned-step";
 import { app, made } from "./screenshots-app";
 import { pressRefresh } from "./refresh-press";
 import { OWN_ORIGIN } from "./screenshots-scene";
@@ -29,7 +31,7 @@ import { git } from "./repositories";
 type SettleView = "settle" | "carry" | "carry-phases" | "answer";
 
 const F = "```";
-/** The directory of a released work item no row keeps, which the commit removes, and the one it keeps, whose question is open, whose decision a person reversed, whose step is left and whose plan leaves a phase open. */
+/** The directory of a released work item no row keeps, which the commit removes, and the one it keeps, whose question is open, whose decision a person reversed, whose step is left, whose other reversal the fix pass did not carry out and whose plan leaves a phase open. */
 const SETTLED = "agentory/threads/1781000000-export-the-ledger";
 const KEPT = "agentory/threads/1781000100-group-the-history-by-week";
 /** The directory it keeps for a closing memo of the form before the blocks, which no press ends. */
@@ -38,7 +40,7 @@ const SUBJECT = "chore: the records of the released work items";
 const FILES: Record<string, string> = {
   [`${SETTLED}/routing.md`]: ["# Routing: 1781000000-export-the-ledger", "", "| Axis | Answer |", "|---|---|", "| Review | through the review chain |", "| Branch | feat/export-the-ledger |", ""].join("\n"),
   [`${SETTLED}/${RECORD_FILE}`]: ["# Decisions and questions", "", `${F}aicd`, "decision: 1 scope", "decided: The ledger exports as CSV alone.", "grounds: No reader asked for another format.", "state: decided", F, ""].join("\n"),
-  [`${KEPT}/${RECORD_FILE}`]: ["# Decisions and questions", "", `${F}aicd`, "question: 1", "asks: Does a week start on Monday or on Sunday?", "grounds: The issue names neither.", "option: `On Monday` The week matches the usage panel's.", "option: `On Sunday` The week matches the system calendar's.", "default: `On Monday`", "state: open", F, "", `${F}aicd`, "decision: 2 scope", "decided: The history groups by the week of a session's start.", "grounds: The ledger already keeps the start of each session.", "state: reversed", "reversal: Group by the week a session ended, as the usage panel does.", F, "", `${F}aicd`, "step: 3", `does: ${FILES_OUTSIDE_OPENS}The history keeps a session of a removed account.`, "how: Remove an account, then open the history.", "grounds: Owlery sorted it to an issue.", "by: proofer", "state: left", F, ""].join("\n"),
+  [`${KEPT}/${RECORD_FILE}`]: ["# Decisions and questions", "", `${F}aicd`, "question: 1", "asks: Does a week start on Monday or on Sunday?", "grounds: The issue names neither.", "option: `On Monday` The week matches the usage panel's.", "option: `On Sunday` The week matches the system calendar's.", "default: `On Monday`", "state: open", F, "", `${F}aicd`, "decision: 2 scope", "decided: The history groups by the week of a session's start.", "grounds: The ledger already keeps the start of each session.", "state: reversed", "reversal: Group by the week a session ended, as the usage panel does.", F, "", `${F}aicd`, "step: 3", `does: ${FILES_OUTSIDE_OPENS}The history keeps a session of a removed account.`, "how: Remove an account, then open the history.", "grounds: Owlery sorted it to an issue.", "by: proofer", "state: left", F, "", `${F}aicd`, "decision: 4 default", "decided: The commits carry no signature.", "grounds: The repository asks for none.", "state: returned", "reversal: Sign them with my key.", "answer: This session holds no key of yours.", F, "", `${F}aicd`, "step: 5", "does: Say what becomes of your reversal of decision 4, which was not carried out.", "how: Press \"Reverse\" on the decision, or \"Mark taken\" on this step.", `grounds: ${returnedGrounds(4, "This session holds no key of yours.")}`, "by: owlery", "state: left", F, ""].join("\n"),
   [`${KEPT}/frame/plan.md`]: ["# Plan", "", "## Phases", "", "| Phase | Delivers | Verified by | Status |", "|---|---|---|---|", "| 1 | The history groups by the week | The suites | `831c70062` |", "| 2 | Each week says what it cost | The suites | |", ""].join("\n"),
   [`${UNREAD}/${CLOSING_MEMO_FILE}`]: ["# Closing memo: 1781000200-name-the-export-by-its-month", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| closed The screenshot run | seen |", ""].join("\n"),
 };

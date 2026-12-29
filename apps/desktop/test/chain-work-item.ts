@@ -2,6 +2,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 
 /** The daemon's clock in the cases: a directory the daemon makes is named `1795388700-<slug>`. */
 export const NOW = 1_795_388_700_000;
@@ -86,4 +87,18 @@ export function refuseOnce(worktree: string, subject: string, also = ""): void {
   const hook = join(hooks, "commit-msg");
   writeFileSync(hook, `#!/bin/sh\nif [ -f "${marker}" ] && head -n 1 "$1" | grep -qxFf "${wanted}"; then rm -f "${marker}"; ${also === "" ? "" : `${also}; `}echo "the hook refuses" >&2; exit 1; fi\nexit 0\n`);
   chmodSync(hook, 0o755);
+}
+
+/**
+ * Has git refuse each commit whose subject `subjects` matches whole, as `grep`
+ * reads it, or ends that for null. The signing program fails, so the refusal
+ * stands where git runs no hook of the repository's. Every other commit is
+ * signed by that stand-in meanwhile, with a signature nothing here reads.
+ */
+export function refusesToSign(worktree: string, subjects: string | null): void {
+  git(worktree, "config", "commit.gpgsign", String(subjects !== null));
+  if (subjects === null) return;
+  const folder = git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
+  writeFileSync(join(folder, "refused-subjects"), `${subjects}\n`);
+  git(worktree, "config", "gpg.program", standIn(join(folder, "signs"), `if sed '1,/^$/d' | head -n 1 | grep -qxf '${join(folder, "refused-subjects")}'; then echo "the signer refuses" >&2; exit 1; fi\necho "[GNUPG:] SIG_CREATED " >&2\necho "a stand-in's signature"`));
 }
