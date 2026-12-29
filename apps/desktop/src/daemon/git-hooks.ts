@@ -19,8 +19,9 @@
 // commit a person makes from the window (`hand-commit.ts#commitStaged`), the
 // commit of a person's save (`hand-save.ts#commitOne`), the push a person
 // makes from the window (`hand-push.ts#pushWorkItem`), and the push of a
-// pull request's branch (`github.ts#pushCommit`). The first three are the
-// person's own git. A push with no hook sends no object that a hook of the
+// pull request's branch (`github.ts#pushCommit`), which the pull request stage
+// makes, and `pull-request-send.ts#sendMarks` with a person's later marks. The
+// first three are the person's own git. A push with no hook sends no object that a hook of the
 // push uploads, so a pull request could hold files with no content.
 //
 // Git takes no option that turns every hook off. The hooks folder is named as
