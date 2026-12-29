@@ -6,25 +6,19 @@
 // change Owlery did not write (`own-routing.ts`), and the shortest way to take
 // that change out, `git checkout` of the file, takes Owlery's own out too.
 //
-// Each is written only over a file that reads as the head's, so no text of
-// anybody's goes. The name always is, since the branch bears it. What the
-// answers wrote is, only while it is the person's last word on the route:
-// - The daemon last saw the file hold somebody else's change. Over a file that
-//   held Owlery's own alone, the person took that back.
-// - The head holds the text the answers were given over, so no route committed
-//   since goes.
-// - The record holds the same answers.
-// A change of the route in the view that waits is the later word, so its
-// commit is made over what the answers wrote, and until then the file is left.
-//
-// The daemon keeps this in memory, so a daemon that started since writes none
-// again. The caller holds the worktree's turn where it writes.
-import { dirname, join } from "node:path";
-import { RECORD_FILE } from "./decision-record";
-import { type RoutingStands, answersMove, answersOf } from "./own-routing";
+// Neither is kept beside the records. The name is the branch's. What an answer
+// chose stands in the record, so `answersAgain` reads at each commit whether it
+// is still owed there and makes it again. The one thing no file says is why
+// somebody took the file back, and the last failed try of the commit tells it.
+import { join, relative } from "node:path";
+import { fileAt } from "./commit-reads";
+import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
+import { owedWords } from "./decision-record-text";
+import { type RoutingStands, type SetAnswers, answersOf, notOwnSays } from "./own-routing";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { withBranch } from "./routing-declaration";
+import type { WordTries } from "./word-tries";
 
 /** Whether the file reads as the text the head holds of it, whatever line ends the checkout gives it. */
 export function readsAsHead(file: string, head: string | null): boolean {
@@ -36,67 +30,45 @@ export function readsAsHead(file: string, head: string | null): boolean {
   }
 }
 
-/** Writes the branch's name into its row again, over what the person's answers wrote where that is given (`AnsweredRoutings.again`). */
-export function writesName(worktree: string, file: string, branch: string, again: string | null): void {
-  writeRecordFile(worktree, file, withBranch(again ?? repositoryFileText(file) ?? "", branch), (stood) => withBranch(stood ?? "", branch));
+/** Writes the branch's name into its row again. */
+export function writesName(worktree: string, file: string, branch: string): void {
+  writeRecordFile(worktree, file, withBranch(repositoryFileText(file) ?? "", branch), (stood) => withBranch(stood ?? "", branch));
 }
 
-/** What the record beside the routing answers of the route and the models, as one text, or null where it cannot be read. */
-function answersBeside(file: string): string | null {
-  try {
-    return JSON.stringify(answersOf(repositoryFileText(join(dirname(file), RECORD_FILE))));
-  } catch {
-    return null;
-  }
+/**
+ * The text of a routing that holds `stands` with the route and the models of
+ * the person's answers written into it again, or null where nothing is owed
+ * there. It is owed while all of these hold:
+ *
+ * - The last try of the commit, `tried`, was refused over somebody else's
+ *   change of the file, which stands there no more, so the file was taken back
+ *   for that change. After any other refusal the file held Owlery's own alone,
+ *   and taking it back takes back the route itself.
+ * - The head's routing is the one that try met. One committed since, by hand
+ *   or for a change of the route in the view, is the later word.
+ * - The record answers a question that sets the route or a model, and the
+ *   head's record does not. A commit that holds the answer ends it.
+ *
+ * `rewrites` gives the rewrite those answers make of the file as it stands
+ * (`daemon-route.ts#RouteSubject.reroutingOf`), or undefined where it holds
+ * the route already. A change of the route in the view that waits is the later
+ * word too, which each caller asks for itself.
+ */
+export async function answersAgain(worktree: string, directory: string, stands: RoutingStands, tried: Pick<WordTries, "said" | "head"> | undefined, rewrites: (answers: SetAnswers) => Promise<((text: string) => string) | undefined>): Promise<string | null> {
+  if (stands.is === "none" || stands.is === "other" || tried === undefined || tried.head === null || tried.said !== notOwnSays(worktree, directory)) return null;
+  const at = (commit: string, file: string): Promise<string | null> => fileAt(worktree, commit, relative(worktree, join(directory, file)));
+  if ((await at(tried.head, ROUTING_FILE)) !== stands.head) return null;
+  const record = repositoryFileText(join(directory, RECORD_FILE));
+  if (record === null) return null;
+  const answers = answersOf(record, owedWords(await at("HEAD", RECORD_FILE), record).answered);
+  if (answers.route === null && answers.models.length === 0) return null;
+  return (await rewrites(answers))?.(stands.text) ?? null;
 }
 
-/** The rewrite of a routing the person's answers make, where they make one, and the act that keeps what it wrote, once the record holds the answers. */
-export interface Rewritten {
-  routing?: (text: string) => string;
-  keeps?: () => void;
-}
-
-/** The routing as the person's answers in the batch wrote it, by the work item's id, while no commit holds it: the head's text they were given over, the text with them, the answers the record held then, and whether the file last held somebody else's change beside them. */
-export class AnsweredRoutings {
-  private readonly kept = new Map<number, { head: string; text: string; answers: string | null; beside: boolean }>();
-
-  /** The rewrite `routing` of the person's answers over a file that held `stands`, `route` the route they name, or null, and `viewed` as `own-routing.ts#ownRouting` has it. An answer given once the whole file was taken back, and before the next try of a commit, goes over what the earlier answers wrote there. */
-  rewritten(id: number, file: string, stands: RoutingStands, routing: ((text: string) => string) | undefined, route: string | null, viewed: boolean): Rewritten {
-    const held = stands.is === "same" && !viewed ? stands.text : null;
-    const again = held === null ? null : this.again(id, file);
-    const over = again === null || routing === undefined ? routing : (text: string) => routing(text === held ? again : text);
-    return { ...(over === undefined ? {} : { routing: over }), keeps: () => this.keep(id, file, stands, over, route) };
-  }
-
-  /** Keeps what the person's answers wrote. Over somebody else's change their rewrite is made on what earlier answers wrote, and nothing is kept where that does not hold the route. */
-  private keep(id: number, file: string, stands: RoutingStands, routing: ((text: string) => string) | undefined, route: string | null): void {
-    const earlier = this.kept.get(id);
-    this.kept.delete(id);
-    if (stands.is === "none") return;
-    const base = stands.is !== "other" ? stands.text : earlier?.head === stands.head ? earlier.text : null;
-    if (base === null) return;
-    const text = routing === undefined ? base : routing(base);
-    if (!answersMove(text, text, { route, models: [] })) this.kept.set(id, { head: stands.head, text, answers: answersBeside(file), beside: stands.is === "other" });
-  }
-
-  /** Takes what a commit found the file to hold: whether somebody else's change stands there now, and nothing is kept past a commit that changed the file. */
-  looks(id: number, stands: RoutingStands): void {
-    const kept = this.kept.get(id);
-    if (kept === undefined || stands.is === "none") return;
-    if (stands.head !== kept.head) this.kept.delete(id);
-    else if (stands.is !== "same") kept.beside = stands.is === "other";
-  }
-
-  /** The text the answers wrote, where somebody took the whole file back and it is still the person's word (the module's comment), and null otherwise. */
-  again(id: number, file: string): string | null {
-    const kept = this.kept.get(id);
-    return kept !== undefined && kept.beside && kept.text !== kept.head && readsAsHead(file, kept.head) && answersBeside(file) === kept.answers ? kept.text : null;
-  }
-
-  /** Writes that text into the file, which holds `stands`, and says whether it did. */
-  writes(id: number, worktree: string, file: string, stands: RoutingStands): boolean {
-    const again = stands.is === "same" ? this.again(id, file) : null;
-    if (again !== null) writeRecordFile(worktree, file, again);
-    return again !== null;
-  }
+/** Writes that text into the file, and gives true. It throws that the file holds another's change where it holds another text than `stands` by now. */
+export function writesAnswers(worktree: string, directory: string, stands: RoutingStands, again: string): true {
+  const file = join(directory, ROUTING_FILE);
+  if (stands.is === "none" || repositoryFileText(file) !== stands.text) throw new Error(notOwnSays(worktree, directory));
+  writeRecordFile(worktree, file, again);
+  return true;
 }

@@ -34,8 +34,8 @@ import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld }
 import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, folderGoneSays, noCommitSays, parkAnswered, parkGiven } from "./word-taken";
 import { nameOwed, nameRefusedSays, nameTurn, owedCount, wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 import { writeFrameAnswers } from "./frame-answers";
-import { answerRefusedSays, answersMove, answersOf, notOwnSays, routingStands } from "./own-routing";
-import { type AnsweredRoutings, type Rewritten, readsAsHead, writesName } from "./routing-again";
+import { answerRefusedSays, answersMove, answersOf, notOwnSays, routingStands, type RoutingStands } from "./own-routing";
+import { answersAgain, readsAsHead, writesAnswers, writesName } from "./routing-again";
 import { type RefusedCommit, wordsRefused } from "./merge-waits";
 
 /** How long the daemon's close waits for the acts under way in the worktrees' turns and for each repository's change under way before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
@@ -104,8 +104,6 @@ export interface WordOptions {
 
 /** The state of the daemon the person's word reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
 export interface WordUses {
-  /** What the person's answers in the batch wrote into each work item's `routing.md` and no commit holds. */
-  answered: AnsweredRoutings;
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** The last word of a person that was taken for each worktree, by the worktree. */
@@ -172,7 +170,6 @@ export class WordSubject {
   private readonly owed = new Map<number, OwedRead>();
   // What was last read of the branch's name in each work item's `routing.md`, by its id (`readOwed`). The tree is the store of it too.
   private readonly names = new Map<number, NameRead>();
-  private readonly answered: AnsweredRoutings;
   // The failed tries to commit what each work item owes, its words and its branch's new name, by its id, while one of them is owed.
   private readonly wordTries = new Map<number, WordTries>();
   // The work items whose owed words or name a turn of the pass found waiting for a session, by their ids: the first turn that finds the session ended tries it.
@@ -219,7 +216,6 @@ export class WordSubject {
 
   constructor(private readonly options: WordOptions, uses: WordUses) {
     this.store = uses.store;
-    this.answered = uses.answered;
     this.words = uses.words;
     this.wordCommits = uses.wordCommits;
     this.routeTries = uses.routeTries;
@@ -489,7 +485,7 @@ export class WordSubject {
     if ("refused" in taken) throw new Error(taken.refused);
     const { batch, said } = taken;
     const day = dayOf((this.options.now ?? Date.now)());
-    const writes: ({ workItemId: number; change: (text: string) => string } & Rewritten)[] = [];
+    const writes: { workItemId: number; change: (text: string) => string; routing?: (text: string) => string }[] = [];
     for (const { id, held, record } of batch.workItems) {
       const own = said.get(id);
       if (own === undefined) continue;
@@ -505,20 +501,15 @@ export class WordSubject {
       const { directory, route, models } = item;
       const rerouting = route === null ? undefined : this.reroutingOf(directory, route, day);
       const routing = models.length === 0 ? rerouting : await this.modelsAnsweredOf(worktree, directory, rerouting, models);
-      let written: Rewritten = { ...(routing === undefined ? {} : { routing }) };
       if (route !== null || models.length > 0) {
         // An answer that changes the routing is written over no change of somebody else's there, since its commit would wait for that change with the record beside it.
         const stands = await routingStands(worktree, directory, this.viewed(id));
         if (stands.is === "other" && ((routing !== undefined && routing(stands.text) !== stands.text) || answersMove(stands.head, stands.text, { route, models }))) throw new Error(answerRefusedSays(worktree, directory));
-        written = this.answered.rewritten(id, join(directory, ROUTING_FILE), stands, routing, route, this.viewed(id));
       }
       // The answers are held against the record as it stands at the write, as an answer to a park's are (`word-taken.ts#batchAnswered`).
-      writes.push({ workItemId: id, change: (text) => writtenOrThrown(batchAnswered(text, id, request, own)), ...written });
+      writes.push({ workItemId: id, change: (text) => writtenOrThrown(batchAnswered(text, id, request, own)), ...(routing === undefined ? {} : { routing }) });
     }
-    for (const { workItemId, change, routing, keeps } of writes) {
-      await this.personWrote(workItemId, change, routing);
-      keeps?.();
-    }
+    for (const { workItemId, change, routing } of writes) await this.personWrote(workItemId, change, routing);
   }
 
   /**
@@ -609,7 +600,7 @@ export class WordSubject {
     return read?.owed === true && workItemDirectory(worktree, branch) === null && readsAsHead(read.file, read.committed) ? read : null;
   }
 
-  /** Writes the branch's new name into that file again, with what the person's answers wrote there where no change of the route in the view waits, and where the worktree takes a commit. It throws why it does not, and does nothing where nobody took the name out. */
+  /** Writes the branch's new name into that file again, where the worktree takes a commit. It throws why it does not, and does nothing where nobody took the name out. */
   async nameWritten({ item }: Held): Promise<void> {
     if (this.nameTakenOut(item) === null) return;
     const { worktree, branch } = item;
@@ -617,7 +608,7 @@ export class WordSubject {
     if (why !== null) throw new Error(why);
     // The file and the name are read again once git has answered.
     const read = this.nameTakenOut(item);
-    if (read !== null && item.branch !== null) writesName(worktree, read.file, item.branch, this.viewed(item.id) ? null : this.answered.again(item.id, read.file));
+    if (read !== null && item.branch !== null) writesName(worktree, read.file, item.branch);
   }
 
   /** Whether the `routing.md` HEAD holds names another branch than the work item's, as after a rename, whose commit Owlery makes itself. Where git refuses that commit, the lists say so (`refusedOf`). */
@@ -836,7 +827,10 @@ export class WordSubject {
     const held = wordTurnOpens(this.store.workItem(workItemId), () => this.whyNoRun(workItemId));
     if (held === null) return;
     const told = this.toldWhereChanged(held);
+    const tried = this.wordTries.get(workItemId);
     if (this.nameTakenOut(held.item) !== null && !tryHeld("words", this.whatRuns(held.item)) && (await this.counted(workItemId, owedTexts(null, null), "the renamed branch's routing", () => this.nameWritten(held))) !== null) return told();
+    // The name written is no commit yet, and the commit asks what the last try was refused over (`answersAgain`).
+    if (tried !== undefined) this.wordTries.set(workItemId, tried);
     const read = await this.readOwed(held, true);
     const { worktree, branch } = held.item;
     // A work item with no branch yet has no directory of its own (`workItemDirectory`), so it owes no word and nothing is committed for it. A running chain is at work in the worktree between two stages too: it commits the name at its next turn (`commitName`) and the words before a build (`commitWords`), and each stage's commit carries the record.
@@ -868,22 +862,27 @@ export class WordSubject {
    * there is committed without it. The branch's new name, which no word is
    * given for, and an answer whose route or model only the worktree's file
    * holds (`own-routing.ts#answersMove`) wait instead: it throws why, which
-   * counts as a commit that failed (`counted`). Where such an answer waited over
-   * somebody else's change and the whole file was taken back, what it wrote is
-   * written once more first (`routing-again.ts#AnsweredRoutings`).
+   * counts as a commit that failed (`counted`). Where the whole file was
+   * taken back while such an answer waited over that change, its route and its
+   * models are written there again first (`answersAgain`).
    */
   private async routingCarried(id: number, worktree: string, { directory, branch }: { directory: string; branch: string }, words: OwedWords): Promise<boolean> {
     const stands = await routingStands(worktree, directory, this.viewed(id));
-    const file = join(directory, ROUTING_FILE);
-    this.answered.looks(id, stands);
-    if (this.answered.again(id, file) !== null) {
-      // A worktree that takes no commit is written into no more than a word is (`personWrote`), and the commit says why.
-      const takes = (await whyNoCommit(worktree, branch)) === null;
-      if (takes && !this.viewed(id) && this.answered.writes(id, worktree, file, stands)) return true;
-    }
+    const again = await this.answersAgain(id, worktree, directory, stands);
+    // A worktree that takes no commit is written into no more than a word is (`personWrote`), and the commit says why.
+    if (again !== null && (await whyNoCommit(worktree, branch)) === null && !this.viewed(id)) return writesAnswers(worktree, directory, stands, again);
     if (stands.is !== "other") return stands.is === "own";
     if (owedCount(words) === 0 || answersMove(stands.head, stands.text, answersOf(textIn(directory, RECORD_FILE), words.answered))) throw new Error(notOwnSays(worktree, directory));
     return false;
+  }
+
+  /** The routing with the route and the models of the person's answers that no commit holds written there again, where somebody took them out with the change the last try waited over, or null (`routing-again.ts#answersAgain`). */
+  answersAgain(id: number, worktree: string, directory: string, stands: RoutingStands): Promise<string | null> {
+    const day = dayOf((this.options.now ?? Date.now)());
+    return answersAgain(worktree, directory, stands, this.wordTries.get(id), async ({ route, models }) => {
+      const rerouting = route === null ? undefined : this.reroutingOf(directory, route, day);
+      return models.length === 0 ? rerouting : this.modelsAnsweredOf(worktree, directory, rerouting, models);
+    });
   }
 
   /** Whether the store holds a change of the work item's route in its view that no commit holds, without which no line of such a change in `routing.md` is Owlery's (`own-routing.ts#ownRouting`). */

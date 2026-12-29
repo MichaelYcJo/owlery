@@ -35,6 +35,8 @@ const waitsFor = (routing: string): string => `${routing} holds a change Owlery 
 const ROUTE = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
 const BASE = { asks: "Which base does the work start from?", grounds: "No document names it.", by: "framer", options: [{ label: "main", implies: "" }, { label: "release", implies: "" }], default: "main" };
 
+const DECIDED = { kind: "default" as const, decided: "Start from main.", grounds: "The default base." };
+
 /** The ways to take somebody else's change out of the file: it alone, or the whole file back with git, which takes out what Owlery wrote there too. */
 const TAKES_OUT: [string, (worktree: string, file: string, own: string) => void][] = [
   ["that change alone is taken out", (_worktree, file, own) => writeFileSync(file, own)],
@@ -126,7 +128,7 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     const given = await withStoredWorkItems(stored(["Edited meanwhile"]), QUICK);
     const a = given.workItems[0]!;
     onOwlChain(given.made, [a.worktree]);
-    const of = recorded(a, "1-edited", withBatchQuestion("", ROUTE));
+    const of = recorded(a, "1-edited", withDecision(withDecision(withBatchQuestion("", ROUTE), DECIDED), DECIDED));
     const refusing = join(given.made.repo, ".git", "hooks", "pre-commit");
     standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
     const { c } = await handedOver(given, [[a.id]], waits);
@@ -157,23 +159,86 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     await c.until(() => (commitsIn(a.worktree) > before ? true : undefined));
     await rests(c, a.id, null);
     expect([newest(a.worktree).paths, reviews(), status(a.worktree)]).toEqual([[of.record], ["through the review chain"], []]);
+    // Nor does a word bring it in once a later line of somebody else's is taken back in the same way.
+    writeFileSync(of.file, `${of.text}${NOTE}`);
+    await reversal(c, 2, a.id, 2);
+    await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
+    await rests(c, a.id, null);
+    takesBack();
+    await reversal(c, 3, a.id, 3);
+    await c.until(() => (commitsIn(a.worktree) === before + 3 ? true : undefined));
+    expect(new Set(reviews())).toEqual(new Set(["through the review chain"]));
   });
 
-  it("leaves the route to a change of it in the view since, which is committed over what the answer wrote, and the answer's route stands at no commit, nor in the file while that change waits (#2037 S18)", async () => {
-    const { a, of, c, refusing, edited, takesBack, reviews } = await answeredBeside(QUICK);
+  it("is committed without the route it chose where the person took the file back once more after Owlery had written the route there again (#2037 S18)", async () => {
+    // A try that wrote the route again was made over the file as it was taken back, so the next one is the retry's.
+    const { a, of, c, before, own, refusing, edited, takesBack, reviews } = await answeredBeside(QUICK);
+    await edited();
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    takesBack();
+    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
+    expect([commitsIn(a.worktree), readFileSync(of.file, "utf8")]).toEqual([before, own]);
+    takesBack();
+    rmSync(refusing);
+    await c.until(() => (commitsIn(a.worktree) > before ? true : undefined));
+    await rests(c, a.id, null);
+    expect([reviews(), status(a.worktree)]).toEqual([["through the review chain"], []]);
+  });
+
+  it.each<[string, (on: Awaited<ReturnType<typeof answeredBeside>>) => Promise<void>]>([
+    ["a stage's commit took the record alone and the person took the file back", async ({ a, of, c, takesBack }) => {
+      git(a.worktree, "commit", "--quiet", "-m", "docs: record the stage", "--", of.record);
+      takesBack();
+      await rests(c, a.id, null);
+    }],
+    ["the person put the old file back in a commit of their own over the commit of the answer", async ({ a, of, c, takesBack }) => {
+      takesBack();
+      await rests(c, a.id, null);
+      expect(routeRows(atHead(a.worktree, of.routing))?.review).toBe("straight to the PR");
+      writeFileSync(of.file, of.text);
+      git(a.worktree, "commit", "--quiet", "--all", "-m", "the person's own route");
+    }],
+  ])("writes the route it chose into no later word's commit, and leaves the view to take that very route, once %s (#2037 S18)", async (_when, then) => {
+    const on = await answeredBeside();
+    const { a, of, c, edited } = on;
+    await edited();
+    await then(on);
+    const since = commitsIn(a.worktree);
+    await reversal(c, 2, a.id, 2);
+    await c.until(() => (commitsIn(a.worktree) === since + 1 ? true : undefined));
+    expect([newest(a.worktree).paths, routeRows(atHead(a.worktree, of.routing))?.review]).toEqual([[of.record], "through the review chain"]);
+    await rests(c, a.id, null);
+    await change(c, 3, a.id, { route: "inspection", destination: "stop" }, "The answer's route.");
+    await c.until(() => (commitsIn(a.worktree) === since + 2 ? true : undefined));
+    expect([newest(a.worktree).subject, routeRows(atHead(a.worktree, of.routing))?.review, status(a.worktree)]).toEqual([CHANGED, "straight to the PR", []]);
+  });
+
+  it("leaves the route to a change of it in the view since, which is committed over what the answer wrote, and the answer's route stands at no commit (#2037 S18)", async () => {
+    const { a, of, c, edited, takesBack, reviews } = await answeredBeside();
     await edited();
     await change(c, 2, a.id, { route: "whole", destination: "pull-request" }, "The change grew.");
     await routeRests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
     takesBack();
-    await routeRests(c, a.id, { waits: "retry", why: "the hook says no" });
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
-    expect(readFileSync(of.file, "utf8")).not.toContain("Inspection only");
-    rmSync(refusing);
     await routeRests(c, a.id, null);
     await rests(c, a.id, null);
     expect([new Set(reviews()), status(a.worktree)]).toEqual([new Set(["through the review chain"]), []]);
     expect(atHead(a.worktree, of.routing)).toMatch(/in the batch: Inspection only\.[^]*in the work item's view: .*Grounds: The change grew\./u);
+  });
+
+  it("leaves the route to the one the person chooses in the view between the take-back and the next try, the head's own among them (#2037 S18)", async () => {
+    // The pass comes once a minute, so the tries are those the person's acts make.
+    const { a, of, c, own, refusing, answers, takesBack } = await answeredBeside({ wordPassMs: 60_000, wordRetryMs: 60_000, commitPollMs: 50 });
+    writeFileSync(of.file, `${own}${NOTE}`);
+    rmSync(refusing);
+    const record = join(of.directory, RECORD_FILE);
+    writeFileSync(record, withBatchQuestion(readFileSync(record, "utf8"), BASE));
+    await answers(2, 4, "main");
+    await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
+    takesBack();
+    await change(c, 3, a.id, { route: "whole", destination: "stop" }, "Whole after all.");
+    await c.until(() => (newest(a.worktree).subject === CHANGED ? true : undefined));
+    const text = atHead(a.worktree, of.routing);
+    expect([newest(a.worktree).subject, routeRows(text)?.review, text.includes("Whole after all.")]).toEqual([CHANGED, "through the review chain", true]);
   });
 
   it("leaves the route to a change of it in the view since where the branch's new name went with the file too, and the name alone is written again before that change is committed (#2037 S18)", async () => {
@@ -194,19 +259,20 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     expect([new Set(reviews()), routeRows(atHead(a.worktree, of.routing))?.branch, status(a.worktree)]).toEqual([new Set(["through the review chain"]), "owlery/second-name", []]);
   });
 
-  it("is written into no file of a worktree that takes no commit, and leaves the route to the one the person chooses in the view meanwhile, the head's own among them (#2037 S18)", async () => {
+  it("is written into no file of a worktree that takes no commit, and leaves the view to take that very route once it takes one again (#2037 S18)", async () => {
     // A worktree that takes commits again changes no text, so the next try is the retry's.
-    const { a, of, c, edited, takesBack, reviews } = await answeredBeside(QUICK);
+    const { a, of, c, edited, takesBack } = await answeredBeside(QUICK);
     await edited();
     git(a.worktree, "switch", "--quiet", "--detach");
     takesBack();
     await rests(c, a.id, { waits: "retry", why: `the worktree is not on the branch ${branchOf(a)}` });
     expect(readFileSync(of.file, "utf8")).toBe(of.text);
-    await change(c, 2, a.id, { route: "whole", destination: "stop" }, "Whole after all.");
     git(a.worktree, "switch", "--quiet", branchOf(a));
-    await routeRests(c, a.id, null);
     await rests(c, a.id, null);
-    expect([new Set(reviews()), status(a.worktree)]).toEqual([new Set(["through the review chain"]), []]);
+    expect(routeRows(atHead(a.worktree, of.routing))?.review).toBe("through the review chain");
+    await change(c, 2, a.id, { route: "inspection", destination: "stop" }, "The answer's route.");
+    await c.until(() => (newest(a.worktree).subject === CHANGED ? true : undefined));
+    expect([routeRows(atHead(a.worktree, of.routing))?.review, status(a.worktree)]).toEqual(["straight to the PR", []]);
   });
 
   it("is committed with the route it chose after a second answer that changes no routing was given beside the other change (#2037 S18)", async () => {
@@ -214,7 +280,7 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     await edited();
     const record = join(of.directory, RECORD_FILE);
     writeFileSync(record, withBatchQuestion(readFileSync(record, "utf8"), BASE));
-    await answers(2, 2, "main");
+    await answers(2, 4, "main");
     await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
     takesBack();
     await rests(c, a.id, null);

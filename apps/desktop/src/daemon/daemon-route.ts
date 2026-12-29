@@ -46,7 +46,6 @@ import { overCommitted, recordsLeft } from "./session-left";
 import { type WordTries, triedAgain, whileCounted } from "./word-tries";
 import { changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, takenBack } from "./route-change";
 import { routingStands } from "./own-routing";
-import type { AnsweredRoutings } from "./routing-again";
 import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from "./word-taken";
 
 /** The options of the daemon the route reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -112,11 +111,10 @@ export interface RouteUses {
   workflowNow: () => Workflow | null;
   /** Reads a work item's workflow at a commit (`workflow-choice.ts#workflowReader`). */
   workflowOf: WorkflowReader;
-  /** What the person's answers in the batch wrote into each work item's `routing.md` and no commit holds. */
-  answered: AnsweredRoutings;
   /** The acts of the person's word the route calls. */
   armWordPass: WordSubject["armWordPass"];
   nameWritten: WordSubject["nameWritten"];
+  answersAgain: WordSubject["answersAgain"];
   inWorktree: WordSubject["inWorktree"];
 }
 
@@ -131,7 +129,6 @@ function textOrNone(file: string): string | null {
 
 export class RouteSubject {
   private readonly store: RepositoryStore;
-  private readonly answered: AnsweredRoutings;
   private readonly stageModels: StageModelsStore;
   private readonly stageRanges: StageRangesStore;
   private readonly ledger: Pick<Ledger, "ofRepository">;
@@ -161,10 +158,10 @@ export class RouteSubject {
   private readonly armWordPass: RouteUses["armWordPass"];
   private readonly inWorktree: RouteUses["inWorktree"];
   private readonly nameWritten: RouteUses["nameWritten"];
+  private readonly answersAgain: RouteUses["answersAgain"];
 
   constructor(private readonly options: RouteOptions, uses: RouteUses) {
     this.store = uses.store;
-    this.answered = uses.answered;
     this.stageModels = uses.stageModels;
     this.stageRanges = uses.stageRanges;
     this.ledger = uses.ledger;
@@ -194,6 +191,7 @@ export class RouteSubject {
     this.armWordPass = uses.armWordPass;
     this.inWorktree = uses.inWorktree;
     this.nameWritten = uses.nameWritten;
+    this.answersAgain = uses.answersAgain;
   }
 
   /** Whether the daemon closed (`RouteUses.isClosed`). */
@@ -284,6 +282,7 @@ export class RouteSubject {
    * (`RepositoryStore#setRoute`), and answers with the work item.
    */
   private async changeRoute(message: { workItemId: unknown; route: unknown; grounds: unknown }): Promise<Held> {
+    const again = await this.answersWait(message.workItemId);
     const taken = changeTaken(message, {
       workItem: (id) => this.store.workItem(id),
       goneByHand: (held) => this.goneByHand(held),
@@ -292,7 +291,7 @@ export class RouteSubject {
       directory: workItemDirectory,
       record: (held) => this.batchItemOf(held).record,
       // Held against the route an answer chose, also once the whole file was taken back, since the commit is made over it.
-      fileText: (file) => this.answered.again(message.workItemId as number, file) ?? repositoryFileText(file),
+      fileText: (file) => again ?? repositoryFileText(file),
       now: this.options.now ?? Date.now,
     });
     if ("refused" in taken) throw new Error(taken.refused);
@@ -302,6 +301,18 @@ export class RouteSubject {
     const stored = this.store.setRoute(item.id, route, said);
     if (!stored) throw new Error(`no work item ${String(item.id)}`);
     return stored;
+  }
+
+  /** The routing of the work item with the answers that are still owed there (`daemon-word.ts#WordSubject.answersAgain`), or null where none is or git does not read it. */
+  private async answersWait(workItemId: unknown): Promise<string | null> {
+    const item = typeof workItemId === "number" ? this.store.workItem(workItemId)?.item : undefined;
+    const directory = item === undefined || item.routeChange !== null ? null : workItemDirectory(item.worktree, item.branch);
+    if (item === undefined || directory === null) return null;
+    try {
+      return await this.answersAgain(item.id, item.worktree, directory, await routingStands(item.worktree, directory, false));
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -434,7 +445,7 @@ export class RouteSubject {
       const stands = directory === null || why !== null ? ({ is: "none" } as const) : await routingStands(worktree, directory, true);
       // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
       if (this.whyNoRun(id) !== null) return false;
-      const again = directory === null || stands.is !== "same" ? null : this.answered.again(id, join(directory, ROUTING_FILE));
+      const again = directory === null ? null : await this.answersAgain(id, worktree, directory, stands);
       const plan = commitPlan({ worktree, branch, route }, change, directory, why, stands, again, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });
       if (plan.is === "failed") return failed(plan.said);
       if (plan.is === "write") {

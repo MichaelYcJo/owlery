@@ -209,7 +209,7 @@ export interface PlanReads {
  * as the worktree holds it, so a change of it by Owlery that no commit holds,
  * as a branch's new name, stays under the change, with the text it held
  * before, or over what the person's earlier answers wrote there, where the
- * whole file was taken back (`routing-again.ts#AnsweredRoutings`), or as it
+ * whole file was taken back (`routing-again.ts#answersAgain`), or as it
  * stands where it holds the change already, as after a
  * failed commit during which the file was edited (`takenBack`) and an edit
  * taken out since, and committed alone with the
