@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { routingText } from "../src/daemon/chain/routing";
 import { CUT_RECORDS_GROUNDS, CUT_RECORDS_UNREAD_GROUNDS } from "../src/daemon/cut-session-records";
-import { readDecisionRecord, withDecision, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { RECORDS_LEFT_REFUSED } from "../src/daemon/session-left";
 import { SESSION_TEXTS_FOLDER } from "../src/daemon/session-texts-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
@@ -54,12 +54,12 @@ const told = (worktree: string): [string, string][] => recorded(worktree).decisi
 const stepsOf = (text: string): string[] => readDecisionRecord(text).steps.map(({ state }) => state);
 const marks = (c: Awaited<ReturnType<typeof client>>, requestId: number): Promise<unknown> => c.asked({ type: "markStepTaken", requestId, workItemId: 1, stepId: 2 });
 
-/** A chain whose session of the role named did `forges` and never ended, `meanwhile` ran, and the daemon ended, with none running after it. */
-async function cutOff(role: "crafter" | "proofer", meanwhile: (c: Awaited<ReturnType<typeof client>>) => Promise<void> = () => Promise.resolve()) {
+/** A chain whose session of the role named did `forges`, or what is given in its place, and never ended, `meanwhile` ran, and the daemon ended, with none running after it. */
+async function cutOff(role: "crafter" | "proofer", meanwhile: (c: Awaited<ReturnType<typeof client>>) => Promise<void> = () => Promise.resolve(), does = forges) {
   let wrote = (): void => {};
   const written = new Promise<void>((resolve) => (wrote = resolve));
   const hangs = async (cwd: string): Promise<string> => {
-    forges(cwd);
+    does(cwd);
     wrote();
     return new Promise<string>(() => {});
   };
@@ -104,6 +104,16 @@ describe("a record that the session of a cut stage changed (#2037)", () => {
     await rests();
     expect(told(worktree)).toEqual([[expect.stringContaining(`before review round 1, which the daemon's end cut: ${BOTH}`), CUT_RECORDS_GROUNDS]]);
     expect([met[0]?.[0], met[0]?.[1].includes("Ship it.")]).toEqual(["proofer", false]);
+  });
+
+  it("leaves a reversal that the person wrote by hand while no daemon ran, in a record that session had left as it stood (S5, S7)", async () => {
+    const { worktree, next } = await cutOff("crafter", undefined, (cwd) => write(cwd, INSPECTION, "# Inspection\n\nVerdict: cleared\n"));
+    const reversed = withReversal(RECORD, 1, "Greet in Korean.");
+    writeFileSync(join(worktree, DECISIONS), reversed);
+    const { met, rests } = await next();
+    await rests();
+    expect([recorded(worktree).decisions[0]?.state, told(worktree).map(([decided]) => decided)]).toEqual([readDecisionRecord(reversed).decisions[0]?.state, [expect.stringContaining(`${CUT_PASS}: \`inspection.md\` made in the worktree; no role writes it`)]]);
+    expect([met[0]?.[0], met[0]?.[1].startsWith(reversed.trimEnd()), met[0]?.[2]]).toEqual(["crafter", true, false]);
   });
 
   it("stays, and one decision says before the next session that Owlery did not read it, where the daemon before kept no text (S7)", async () => {

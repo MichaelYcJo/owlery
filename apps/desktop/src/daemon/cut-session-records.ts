@@ -9,7 +9,9 @@
 // (`ChainStage.recordsLeft`), so no commit of a word or of a route takes the
 // session's text with it (`session-left.ts`). A cut stage of which no text is
 // kept, or whose texts do not read, gets nothing back, and a decision says that
-// Owlery did not read its records. A record that a commit changed after the head
+// Owlery did not read its records. Where the daemon before closed, it kept which
+// records the session had changed (`session-record.ts#HeldRecords.closes`), and a
+// later change of any other stays, since no session of the stage made it. A record that a commit changed after the head
 // the daemon before found once the session had ended is held as that commit has
 // it, since no session of the stage made it. The telling is
 // `cut-stage-files.ts`'s, which makes the commit. A stage whose commit the daemon
@@ -38,7 +40,7 @@ import { takenBackFolder } from "./taken-back-copies";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 
 /** The grounds of the decision on what a cut stage's session left in the records. */
-export const CUT_RECORDS_GROUNDS = "Owlery read these records right before the stage's session started and once the next daemon ran, in the worktree and at the head of the branch as that daemon or the one before it found it after the session, and left out what its own code wrote between the reads. The reads do not tell the stage from a person who wrote by hand meanwhile, between the two daemons among it, or who committed by hand before that head was found, so a person who made the change makes it again.";
+export const CUT_RECORDS_GROUNDS = "Owlery read these records right before the stage's session started and once the next daemon ran, in the worktree and at the head of the branch as that daemon or the one before it found it after the session, and left out what its own code wrote between the reads. A daemon that closes also reads which records the stage had changed, and a later change of any other is not the stage's. Otherwise the reads do not tell the stage from a person who wrote by hand meanwhile, between the two daemons among it, or who committed by hand before that head was found, so a person who made the change makes it again.";
 
 /** The grounds of the decision that says the records were not read. */
 export const CUT_RECORDS_UNREAD_GROUNDS = "Owlery puts a record back from the text it held as the stage's session started, and has none here, so it put nothing back. With no such decision, the stage reads as one that changed no such record.";

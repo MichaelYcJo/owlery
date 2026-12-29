@@ -36,8 +36,8 @@ const [ROUTING, INSPECTION] = [`${DIRECTORY}/routing.md`, `${DIRECTORY}/inspecti
 const CUT_BUILD = "What differs since Owlery read the worktree before the build of phase 1, which the daemon's end cut:";
 const UNREAD = "Owlery did not read what became of the work item's records since before the build of phase 1, which the daemon's end cut:";
 
-/** A work item whose build ran over the records of `stood`, with the texts of them kept as the daemon that started it keeps them, and was cut after the session did `wrote`. With `after`, that daemon found the head the session left before it ended, and `after` is what a person did then. */
-async function cutSession(wrote: (repo: string) => void, more: { stood?: (repo: string) => void; after?: (repo: string) => void; from?: null } = {}) {
+/** A work item whose build ran over the records of `stood`, with the texts of them kept as the daemon that started it keeps them, and was cut after the session did `wrote`. With `after`, that daemon found the head the session left before it ended, and `after` is what a person did then. With `closes`, it closed, and so read which records the session had changed. */
+async function cutSession(wrote: (repo: string) => void, more: { stood?: (repo: string) => void; after?: (repo: string) => void; closes?: true; from?: null } = {}) {
   let forgets = (): void => undefined;
   const on = await cut(wrote, ({ repo, runDir, item }) => {
     more.stood?.(repo);
@@ -45,7 +45,7 @@ async function cutSession(wrote: (repo: string) => void, more: { stood?: (repo: 
     const [records, from] = [stageRecords(repo, join(repo, DIRECTORY), "build", 1), more.from === null ? null : head(repo)];
     const held = new HeldRecords(repo, records, (state) => void keepSessionTexts(runDir, item, CUT, { ...state, records, from, ended: null, settled: [], drafts: null }));
     held.hold();
-    forgets = () => held.release();
+    forgets = () => (more.closes ? held.closes() : held.release());
   });
   forgets();
   if (more.after !== undefined) {
@@ -211,6 +211,26 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     expect(await on.stage()).toBe(true);
     expect([on.text(INSPECTION), on.atHead(ROUTING).includes("the session's"), on.decided().slice(0, 2), status(on.repo)]).toEqual(["# Inspection by hand\n", false, ["Greet.", "Mine."], []]);
     expect([on.decided().length, on.decided()[2]]).toEqual([3, expect.stringContaining("`decisions.md` changed in a commit of the stage (decision 2 added), `inspection.md` changed in the worktree and `routing.md` changed in the worktree and in a commit of the stage; no role writes them at that stage; Owlery put each other one back; a commit made after the stage's session had ended changed `decisions.md`, so Owlery leaves it as that commit does")]);
+  });
+
+  it("leaves what a person wrote by hand once a daemon had closed in a record the session had left as it stood, and puts the session's back (S7)", async () => {
+    const mine = withDecision(GREET, { kind: "default", decided: "Mine.", grounds: "None." });
+    const by = (text: string) => (repo: string): void => (write(repo, DECISIONS, text), write(repo, `${DIRECTORY}/trail/note.md`, "By hand.\n"));
+    const on = await cutSession((repo) => write(repo, ROUTING, "# Routing\n"), { ...greets, closes: true, after: by(mine) });
+    expect([await on.stage(), on.decided().slice(0, 2), declaredBranch(on.text(ROUTING)), on.text(`${DIRECTORY}/trail/note.md`)]).toEqual([true, ["Greet.", "Mine."], "work", "By hand.\n"]);
+    expect(on.decided().slice(2)).toEqual([expect.stringContaining(`${CUT_BUILD} \`routing.md\` changed in the worktree; no role writes it at that stage; Owlery put it back`)]);
+  });
+
+  it.each<[string, true | undefined, (repo: string) => void, string]>([
+    ["the session had changed too, once a daemon had closed", true, rules, "decision 2 changed"],
+    ["the session had left as it stood, once a daemon had crashed", undefined, () => undefined, "decision 2 added"],
+  ])("puts back what a person wrote by hand in a record that %s, and keeps its text (S7)", async (_which, closes, wrote, changed) => {
+    const mine = withDecision(GREET, { kind: "default", decided: "Mine.", grounds: "None." });
+    const on = await cutSession(wrote, { ...greets, closes, after: (repo) => write(repo, DECISIONS, mine) });
+    expect([await on.stage(), on.decided()]).toEqual([true, ["Greet.", expect.stringContaining("`decisions.md`")]]);
+    const told = readDecisionRecord(on.atHead(DECISIONS)).decisions[1]!;
+    const [, copy = ""] = /at `(taken-back\/1\/[^`]+)`/u.exec(told.decided) ?? [];
+    expect([told.decided.includes(changed), told.grounds, readFileSync(join(on.runDir, copy, DECISIONS), "utf8")]).toEqual([true, CUT_RECORDS_GROUNDS, mine]);
   });
 
   it("tells nothing of a record that a person's commit alone changed once the session had ended, whatever line ends the checkout gives it (S7)", async () => {

@@ -426,6 +426,8 @@ export class ChainStageSubject {
     if (readsBefore !== null) keepRunFiles(this.options.runDir, runOf, readsBefore, endedOn);
     endedAtHead = tip ?? endedOn;
     records?.keep();
+    // A worktree that stands on another commit than the branch holds that commit's records, which do not say what the session changed.
+    if (this.closed && endedOn !== null && endedOn === tip) records?.closes();
     if (this.closed) records?.release();
     if (this.closed) throw new ChainStop("the daemon closed");
     // Before Owlery reads or commits anything of the stage, and in the order the person's words are written in, so a press meanwhile is held with the records or comes after.

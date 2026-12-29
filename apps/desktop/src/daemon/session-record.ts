@@ -142,11 +142,12 @@ export interface Looked {
   copy: KeptCopy | null;
 }
 
-/** The texts of `HeldRecords` as a file keeps them (`session-texts-kept.ts`), so the next daemon goes on from them: what is held of each record, what stood at the session's start, each text Owlery held since, and what the look after the session found, null until it was taken. */
+/** The texts of `HeldRecords` as a file keeps them (`session-texts-kept.ts`), so the next daemon goes on from them: what is held of each record, what stood at the session's start, each text Owlery held since, the records that stood otherwise as the daemon closed, null where no daemon read them then (`HeldRecords.closes`), and what the look after the session found, null until it was taken. */
 export interface HeldState {
   held: [path: string, stands: Stands][];
   start: [path: string, stands: Stands][];
   since: [path: string, texts: string[]][];
+  touched: string[] | null;
   looked: Looked | null;
 }
 
@@ -176,6 +177,7 @@ export class HeldRecords implements HeldTexts {
   /** What stood of each record at the session's start, null where no session started, and each text Owlery held of it since, which stay once the records are held no more. */
   private start: Map<string, Stands> | null = null;
   private readonly since = new Map<string, string[]>();
+  private touched: readonly string[] | null = null;
   private looked: Looked | null = null;
   private forgets: (() => void) | null = null;
 
@@ -186,7 +188,7 @@ export class HeldRecords implements HeldTexts {
     kept: HeldState | null = null,
   ) {
     if (kept === null) return;
-    [this.held, this.start, this.looked] = [new Map(kept.held), new Map(kept.start), kept.looked];
+    [this.held, this.start, this.touched, this.looked] = [new Map(kept.held), new Map(kept.start), kept.touched, kept.looked];
     for (const [path, texts] of kept.since) this.since.set(path, texts);
     if (kept.looked === null) this.forgets = onRecordWrite((write) => this.writes(write));
   }
@@ -202,8 +204,25 @@ export class HeldRecords implements HeldTexts {
 
   /** Hands what is held to `keeps`, and nothing where the records are held no more. */
   keep(): void {
-    const { held, start, since, looked } = this;
-    if (held !== null && start !== null) this.keeps?.({ held: [...held], start: [...start], since: [...since], looked });
+    const { held, start, since, touched, looked } = this;
+    if (held !== null && start !== null) this.keeps?.({ held: [...held], start: [...start], since: [...since], touched: touched === null ? null : [...touched], looked });
+  }
+
+  /**
+   * Reads which records stand otherwise than held as the daemon closes, once
+   * the session's process has ended, keeps their paths and holds the records
+   * no more. A change of any other that a later look finds came about after the
+   * session, so it is none of its edits. Where they cannot be read, none are
+   * kept, and that look takes each change, as after a daemon that crashed.
+   */
+  closes(): void {
+    try {
+      this.touched = this.edits().map(({ path }) => path);
+      this.keep();
+    } catch {
+      // The next daemon's look says why, where it cannot read them either.
+    }
+    this.release();
   }
 
   /** Has the look after the session kept before Owlery writes anything there. */
@@ -285,12 +304,12 @@ export class HeldRecords implements HeldTexts {
     return differs;
   }
 
-  /** Each record that stands otherwise than held, in the order of their paths: none where nothing is held, as where no session started. */
+  /** Each record that stands otherwise than held, in the order of their paths, of those alone that did as the daemon before closed, where it read them (`closes`): none where nothing is held, as where no session started. */
   private edits(): RecordEdit[] {
     const { held } = this;
     if (held === null) return [];
     const standing = recordsStanding(this.worktree, this.records);
-    return [...new Set([...held.keys(), ...standing.keys()])].sort().flatMap((path) => (same(held.get(path), standing.get(path)) ? [] : [{ path, held: held.get(path), stands: standing.get(path) }]));
+    return [...new Set([...held.keys(), ...standing.keys()])].filter((path) => this.touched?.includes(path) !== false).sort().flatMap((path) => (same(held.get(path), standing.get(path)) ? [] : [{ path, held: held.get(path), stands: standing.get(path) }]));
   }
 
   /**

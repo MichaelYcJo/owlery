@@ -8,8 +8,9 @@
 //
 // The file is written as the stage begins, with no text, since a session that
 // waits for the machine changes nothing, and again as its process starts, at
-// each write of Owlery's meanwhile, at the session's end and with what the look
-// after it found. It goes once the stage is listed as ended. So a cut stage
+// each write of Owlery's meanwhile, at the session's end, with the records the
+// session had changed where the daemon closes, and with what the look after it
+// found. It goes once the stage is listed as ended. So a cut stage
 // that no file names ran under a build that kept none, or in a run folder that
 // refused the file. This module holds the file's form, its write, its read and
 // its removal, and reads no worktree.
@@ -70,7 +71,7 @@ const isLooked = (value: unknown): boolean => value === null || (isRecord(value)
 function isSessionTexts(value: unknown): value is SessionTexts {
   if (!isRecord(value) || !isRecord(value.records)) return false;
   const { directory, files, folder, less } = value.records;
-  return isText(directory) && isTexts(files) && isText(folder) && isTexts(less) && isText(value.from) && isTextOrNull(value.ended) && isTexts(value.settled) && (value.drafts === null || isTexts(value.drafts)) && isPairs(value.held, isStands) && isPairs(value.start, isStands) && isPairs(value.since, isTexts) && isLooked(value.looked);
+  return isText(directory) && isTexts(files) && isText(folder) && isTexts(less) && isText(value.from) && isTextOrNull(value.ended) && isTexts(value.settled) && (value.drafts === null || isTexts(value.drafts)) && isPairs(value.held, isStands) && isPairs(value.start, isStands) && isPairs(value.since, isTexts) && (value.touched === null || isTexts(value.touched)) && isLooked(value.looked);
 }
 
 /** Reads what is kept of the session of a work item's cut stage (`KeptSession`). A file that does not read is logged with why. */
