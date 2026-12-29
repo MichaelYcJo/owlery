@@ -236,6 +236,12 @@ async function changedSince(folder: string, since: number): Promise<boolean> {
  * folder among them, nothing is removed: no file is ever removed but through
  * that one command.
  *
+ * Without the force, git runs `git status` in the worktree, which can start
+ * the hook of a change of the index there. So the removal runs with the hooks
+ * off, as a git in the worktree does (`git-hooks.ts`), and where the hooks'
+ * names cannot be read, nothing is removed and the error is git's words. A
+ * forced one starts no git in the worktree and no hook.
+ *
  * Git runs under `bounded-git.ts#gitLimitMs`. Where it was ended there, what
  * stands answers. A worktree that is gone, folder and entry, was removed.
  * Otherwise it throws the sentence that names the command and the limit, and
@@ -250,7 +256,7 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
   const own = linkedAt(await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES), worktree);
   if (own === undefined) return;
   const began = Date.now();
-  const removed = await commitRunner({ limitMs: gitLimitMs() })(repo, ["worktree", "remove", ...(force ? ["--force"] : []), own.folder]);
+  const removed = await commitRunner({ limitMs: gitLimitMs(), ...(force ? {} : { hooks: { of: own.folder } }) })(repo, ["worktree", "remove", ...(force ? ["--force"] : []), own.folder]);
   if (removed.code === 0) return;
   if (removed.ended === null) throw new Error(removed.said || "git worktree remove failed");
   if (!existsSync(own.folder)) {

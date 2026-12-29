@@ -5,7 +5,14 @@
 // the repository's hooks: neither those of the hooks folder, nor those the
 // configuration names, which git 2.54 and later run beside them. A read runs
 // a hook too, since `git diff` writes the index it refreshed. A git in a main
-// checkout runs its hooks as git does.
+// checkout runs its hooks as git does, but for one: a `git worktree remove`
+// that is not forced starts a `git status` in the linked worktree, which is
+// that worktree's git, so it runs with the environment one there has
+// (`worktree-loss.ts#removeWorktree`). A `git worktree add` keeps the hooks: a
+// repository's `post-checkout` prepares a new worktree. The hooks a
+// configuration names, and those of a hooks folder named by a relative path,
+// can then be files of the commit the worktree is made from. No other git
+// Owlery starts in a main checkout starts one in a linked worktree.
 //
 // The rule stands here alone, and each start of git in the daemon asks it, so
 // no caller of a start passes it. The starts are `bounded-git.ts#environmentOf`,
@@ -27,14 +34,15 @@
 // Git takes no option that turns every hook off. The hooks folder is named as
 // one that holds nothing, and each hook the configuration names is turned off
 // by its name, through git's environment, which stands over each file of the
-// configuration. The names are read with one `git config`, and kept while
-// every file the configuration was read from, or would be read from, stays as
-// it was. Where git cannot read the configuration, no git starts, and the
-// caller is given git's words. While it runs, that `git config` is under way
-// for the daemon's stop (`under-way.ts`), which ends it with the reads.
+// configuration. The names are read with one `git config`, and kept, as
+// `namesAt` states. Where git cannot read the configuration, no git starts,
+// and the caller is given git's words. While it runs, that `git config` is
+// under way for the daemon's stop (`under-way.ts`), which ends it with the
+// reads.
 import { execFile, spawnSync } from "node:child_process";
 import { type BigIntStats, readFileSync, realpathSync, statSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
+import { devNull } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { begins, endedLate, LATE_GIT_MS, readsEnded } from "./under-way";
 
@@ -44,7 +52,7 @@ const CONFIGURATION_BYTES = 64 * 1024 * 1024;
 /** What git is asked for the names of the hooks a configuration names: every setting it reads in the folder, each after the file that holds it. */
 export const CONFIG_OF_HOOKS = ["config", "--null", "--show-origin", "--list"];
 
-/** How many readings of a configuration are kept, the oldest given up first. One is kept for each worktree and environment of git. */
+/** How many readings of a configuration are kept, the oldest given up first. One is kept for each folder and environment of git. */
 const KEPT_READINGS = 256;
 
 /** The files git's configuration of the machine stands in, by where git was installed. One that stands elsewhere is watched from the first reading that takes a setting from it. */
@@ -131,36 +139,49 @@ const configurationOf = (cwd: string, env: NodeJS.ProcessEnv): Step<string> => {
   };
 };
 
-/** Where a linked worktree's repository stands: the git directory of the worktree's own, and the one every worktree shares. */
-interface Linked {
+/** Where the repository of a folder's `.git` file stands: the git directory of the folder's own, and the one every worktree shares, which is the same where the folder is no linked worktree. */
+interface Repository {
   own: string;
   common: string;
 }
 
+/** What a folder is to git: whether it stands in a linked worktree, and the repository its own `.git` file names, null where it holds no such file. */
+interface Stands {
+  linked: boolean;
+  repository: Repository | null;
+}
+
+/** The repository whose git directory a folder has, and whether that directory is a linked worktree's, by its `commondir`. */
+function* repositoryAt(own: string): Steps<{ linked: boolean; repository: Repository }> {
+  const [common = null] = yield* take(textsOf([join(own, "commondir")]));
+  return { linked: common !== null, repository: { own, common: common === null ? own : resolve(own, common.replace(/[\r\n]+$/u, "")) } };
+}
+
 /**
- * The linked worktree a folder stands in, or null where it stands in none.
- * Each folder above it is asked, the folder itself first, so a submodule and
- * any other repository inside a linked worktree count as in it, since a
- * session writes there. Git marks a linked worktree by a `.git` file that
- * names a git directory with a `commondir`; a submodule's names one without.
+ * What a folder is to git. Each folder above it is asked whether it is a
+ * linked worktree, the folder itself first, so a submodule and any other
+ * repository inside a linked worktree count as in it, since a session writes
+ * there. Git marks a linked worktree by a `.git` file that names a git
+ * directory with a `commondir`; a submodule's names one without.
  */
-function* linkedAt(folder: string): Steps<Linked | null> {
+function* standsAt(folder: string): Steps<Stands> {
   const real = yield* take(realOf(folder));
-  if (real === null) return null;
+  if (real === null) return { linked: false, repository: null };
   const above: string[] = [];
   for (let at = real; ; at = dirname(at)) {
     above.push(at);
     if (dirname(at) === at) break;
   }
   const pointers = yield* take(textsOf(above.map((at) => join(at, ".git"))));
+  let own: Repository | null = null;
   for (const [index, text] of pointers.entries()) {
     const named = /^gitdir: (.*?)[\r\n]*$/su.exec(text ?? "")?.[1];
     if (named === undefined) continue;
-    const own = resolve(above[index] ?? real, named);
-    const [common = null] = yield* take(textsOf([join(own, "commondir")]));
-    if (common !== null) return { own, common: resolve(own, common.replace(/[\r\n]+$/u, "")) };
+    const { linked, repository } = yield* repositoryAt(resolve(above[index] ?? real, named));
+    if (index === 0) own = repository;
+    if (linked) return { linked, repository: own };
   }
-  return null;
+  return { linked: false, repository: own };
 }
 
 /** The variables of git's environment that say which configuration git reads, each with its value, as one text. `PATH` says which git runs. */
@@ -171,12 +192,12 @@ const configuredBy = (env: NodeJS.ProcessEnv): string =>
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
 
-/** The files a configuration can come from, whether or not they stand: the repository's, the person's and the machine's, with the worktree's `HEAD` and the list of a store of refs, which an include on a branch asks. */
-function placesOf(linked: Linked | null, env: NodeJS.ProcessEnv): string[] {
+/** The files a configuration can come from, whether or not they stand: the repository's, the person's and the machine's, with the `HEAD` of the folder's own git directory and the list of a store of refs, which an include on a branch asks. */
+function placesOf(repository: Repository | null, env: NodeJS.ProcessEnv): string[] {
   const home = env.HOME;
   const config = env.XDG_CONFIG_HOME || (home === undefined ? undefined : join(home, ".config"));
   return [
-    ...(linked === null ? [] : [join(linked.common, "config"), join(linked.own, "config.worktree"), join(linked.own, "HEAD"), join(linked.own, "reftable", "tables.list")]),
+    ...(repository === null ? [] : [join(repository.common, "config"), join(repository.own, "config.worktree"), join(repository.own, "HEAD"), join(repository.own, "reftable", "tables.list")]),
     ...(env.GIT_CONFIG_GLOBAL !== undefined ? [env.GIT_CONFIG_GLOBAL] : [...(home === undefined ? [] : [join(home, ".gitconfig")]), ...(config === undefined ? [] : [join(config, "git", "config")])]),
     ...(env.GIT_CONFIG_SYSTEM !== undefined ? [env.GIT_CONFIG_SYSTEM] : SYSTEM_FILES),
   ];
@@ -196,7 +217,7 @@ function readListing(printed: string, cwd: string, home: string | undefined): { 
     const value = end === -1 ? "" : entry.slice(end + 1);
     const file = origin.startsWith("file:") ? resolve(cwd, origin.slice("file:".length)) : null;
     if (file !== null) files.add(file);
-    // Git gives the files of a linked worktree's configuration from the root, and a path from elsewhere is not known to be found again.
+    // Git gives the files of a configuration whose folder holds a `.git` file from the root, and a path from elsewhere is not known to be found again.
     if (origin.startsWith("file:") && !isAbsolute(origin.slice("file:".length))) whole = false;
     const name = /^hook\.(.*)\.event$/su.exec(key)?.[1];
     if (name !== undefined) names.add(name);
@@ -209,42 +230,65 @@ function readListing(printed: string, cwd: string, home: string | undefined): { 
   return { names: [...names], files: [...files], whole };
 }
 
-/** The hooks a configuration names, as it was read, with what each file it was read from was then. */
+/** The hooks a configuration names, as it was read, with each file it can come from and what they were, one text for each, or null where the reading does not stand for a later one. */
 interface Reading {
   names: string[];
   files: string[];
-  stood: string;
+  stood: string[] | null;
 }
 
-/** The readings kept, each by its worktree and its environment of git. */
+/** The last readings, each by its folder, the repository there and its environment of git. */
 const readings = new Map<string, Reading>();
 
-/** What the files are now, as a text that differs wherever one of them was written, replaced, made or removed. */
-const standing = (stats: readonly (BigIntStats | null)[]): string => stats.map((is) => (is === null ? "-" : [is.dev, is.ino, is.size, is.mtimeNs, is.ctimeNs].join(":"))).join(" ");
+/** What each file is now, as a text that differs wherever it was written, replaced, made or removed. */
+const standing = (stats: readonly (BigIntStats | null)[]): string[] => stats.map((is) => (is === null ? "-" : [is.dev, is.ino, is.size, is.mtimeNs, is.ctimeNs].join(":")));
 
 /**
- * The hooks the configuration git reads in the folder names. A reading is kept
- * only for a linked worktree, whose git reads often, and only where every file
- * of it was written before git began to read, so a file written while git read
- * is read again the next time.
+ * The hooks the configuration git reads in the folder names. The list is a
+ * function of the git that runs and of what its environment says of the
+ * configuration (`configuredBy`), of the repository and the worktree git finds
+ * from the folder, of the files that hold the configuration or that an include
+ * asks, and of the time each of them is read at. A reading is taken again only
+ * where each of these is the same:
+ *
+ * - the folder is the same, and its own `.git` file, read each time, names the
+ *   same git directories. Where the folder holds no such file, or the
+ *   environment names another repository, what git finds is not known here,
+ *   and each call reads anew. An environment whose `GIT_DIR` is the null
+ *   device has no repository, wherever the folder stands;
+ * - the environment is the same;
+ * - each file is what it was, and the reading saw it whole: it was the same
+ *   before git began to read as after, and was last written before that. A
+ *   reading that names a file no reading there named before was not preceded
+ *   by a look at it, so the next one is the first that is kept.
+ *
+ * A file written between the look and the start of the git the names are for
+ * is not seen, as git itself reads it at its own start.
  */
-function* namesAt(folder: string, linked: Linked | null, env: NodeJS.ProcessEnv): Steps<string[]> {
-  const key = `${linked?.own ?? folder}\0${configuredBy(env)}`;
+function* namesAt(folder: string, repository: Repository | null, env: NodeJS.ProcessEnv): Steps<string[]> {
+  const alone = env.GIT_DIR === devNull;
+  if (env.GIT_COMMON_DIR !== undefined || (!alone && (env.GIT_DIR !== undefined || repository === null))) return readListing(yield* take(configurationOf(folder, env)), folder, env.HOME).names;
+  const read = alone ? null : repository;
+  const key = JSON.stringify([folder, read?.own, read?.common, configuredBy(env)]);
+  const places = placesOf(read, env);
   const held = readings.get(key);
-  if (held !== undefined && standing(yield* take(statsOf(held.files))) === held.stood) return held.names;
+  const known = held?.files ?? places;
+  const before = standing(yield* take(statsOf(known)));
+  if (held?.stood?.join(" ") === before.join(" ")) return held.names;
   const began = BigInt(Date.now()) * 1_000_000n;
-  const { names, files, whole } = readListing(yield* take(configurationOf(folder, env)), folder, env.HOME);
-  const watched = [...new Set([...placesOf(linked, env), ...files])];
-  const stats = yield* take(statsOf(watched));
-  if (linked !== null && whole && stats.every((is) => is === null || is.ctimeNs < began)) {
-    readings.delete(key);
-    readings.set(key, { names, files: watched, stood: standing(stats) });
-    for (const oldest of readings.keys()) {
-      if (readings.size <= KEPT_READINGS) break;
-      readings.delete(oldest);
-    }
+  const listed = readListing(yield* take(configurationOf(folder, env)), folder, env.HOME);
+  const files = [...new Set([...places, ...listed.files])];
+  const stats = yield* take(statsOf(files));
+  const after = standing(stats);
+  const seen = new Map(known.map((file, at) => [file, before[at]]));
+  const whole = listed.whole && files.every((file, at) => isAbsolute(file) && seen.get(file) === after[at] && (stats[at]?.ctimeNs ?? 0n) < began);
+  readings.delete(key);
+  readings.set(key, { names: listed.names, files, stood: whole ? after : null });
+  for (const oldest of readings.keys()) {
+    if (readings.size <= KEPT_READINGS) break;
+    readings.delete(oldest);
   }
-  return names;
+  return listed.names;
 }
 
 /** The environment with the hooks folder named as one that holds nothing, and each hook of the names turned off, beside the settings the environment gives already. */
@@ -257,14 +301,15 @@ function turnedOff(env: NodeJS.ProcessEnv, names: readonly string[]): Record<str
 }
 
 function* ruled(folder: string, env: NodeJS.ProcessEnv | undefined): Steps<NodeJS.ProcessEnv | undefined> {
-  const linked = yield* linkedAt(folder);
-  if (linked === null) return env;
+  const { linked, repository } = yield* standsAt(folder);
+  if (!linked) return env;
   const own = env ?? process.env;
-  return turnedOff(own, yield* namesAt(folder, linked, own));
+  return turnedOff(own, yield* namesAt(folder, repository, own));
 }
 
 function* offAt(folder: string, env: NodeJS.ProcessEnv): Steps<Record<string, string>> {
-  return turnedOff(env, yield* namesAt(folder, yield* linkedAt(folder), env));
+  const { repository } = yield* standsAt(folder);
+  return turnedOff(env, yield* namesAt(folder, repository, env));
 }
 
 /** Takes the steps while the event loop turns. A step that outlasts the signal is given up, since a folder that does not answer holds a read of it with no end. */

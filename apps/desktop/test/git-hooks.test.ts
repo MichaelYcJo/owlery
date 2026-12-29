@@ -4,13 +4,14 @@
 // record's commit, a read, a snapshot, a merge and its take-back, a staging
 // from the window and every other start of git there, whichever way the
 // repository names its hook; the pull request stage's push runs them, and so
-// does a git in the main checkout; and what the rule costs, and says where
-// git cannot read the configuration. Each case runs git in a temporary
+// does a git in the main checkout, but for the removal of a linked worktree;
+// which reading of the hooks' names stands for a later one; and what the rule
+// costs, and says where git cannot read the configuration. Each case runs git in a temporary
 // repository, and shows with a git of its own that the hook it plants runs.
 // The settle's worktree is `release-settle-worktree.test.ts`'s, and the
 // person's commit, save and push are `hand-commit.test.ts`'s,
 // `hand-save.test.ts`'s and `hand-push.test.ts`'s.
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, endedAtClose, setGitLimit } from "../src/daemon/bounded-git";
@@ -19,6 +20,7 @@ import { earlierReleases } from "../src/daemon/earlier-releases";
 import { CONFIG_OF_HOOKS, hookEnvironment } from "../src/daemon/git-hooks";
 import { pushCommit, remoteBranchHead } from "../src/daemon/github";
 import { changeIndex } from "../src/daemon/index-acts";
+import { repositoriesIn } from "../src/daemon/planted-gitlinks";
 import { filesUnderThreads } from "../src/daemon/record-at-commit";
 import { readCommit } from "../src/daemon/settle";
 import { SourceReads } from "../src/daemon/source-reads";
@@ -26,12 +28,14 @@ import { commitRecords } from "../src/daemon/stage-commit";
 import { mergeBase } from "../src/daemon/take-base";
 import { fetchBase } from "../src/daemon/worktree-bases";
 import { git as gitText, gitIn } from "../src/daemon/worktree-git";
+import { removeWorktree } from "../src/daemon/worktree-loss";
 import { repositoryOfSync } from "../src/daemon/worktree-repository";
 import { snapshotWorktree } from "../src/daemon/worktree-snapshot";
 import { hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
-import { pause } from "./waits";
+import { adds, library, SUB } from "./submodule-worktrees";
+import { pause, until } from "./waits";
 import { cleanups, clone, commitOf, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -232,6 +236,27 @@ describe("where the repository's hooks run", () => {
     expect(on.ran()).toEqual(["inside"]);
   });
 
+  it("removes a worktree with no force and no hook run, though git writes the worktree's index there: neither a hook of a folder git ignores nor one the configuration names", async () => {
+    const on = item();
+    const other = join(on.base, "other");
+    git(on.repo, "worktree", "add", "--quiet", "--detach", other);
+    git(on.repo, "config", "core.hooksPath", ".hooks");
+    git(on.repo, "config", "hook.named.event", "post-index-change");
+    git(on.repo, "config", "hook.named.command", "./.hooks/named");
+    writeFileSync(join(on.repo, ".git", "info", "exclude"), ".hooks/\n");
+    for (const worktree of [on.worktree, other]) {
+      mkdirSync(join(worktree, ".hooks"));
+      for (const name of ["post-index-change", "named"]) standIn(join(worktree, ".hooks", name), on.notes(name));
+      touch(worktree);
+    }
+    on.ran();
+    // The removal by another git runs both.
+    git(on.repo, "worktree", "remove", other);
+    expect(on.ran()).toEqual(["named", "post-index-change"]);
+    await removeWorktree(on.repo, on.worktree, false);
+    expect([on.ran(), existsSync(on.worktree)]).toEqual([[], false]);
+  });
+
   it("starts every git in a linked worktree with the hooks off, whichever of the daemon's modules starts it (Scope item 1)", async () => {
     const made = clone();
     const on = linked(made);
@@ -275,16 +300,18 @@ describe("the names of the hooks the configuration names", () => {
     return [started.filter((args) => args.join(" ") === CONFIG_OF_HOOKS.join(" ")).length, started.length];
   };
 
+  // A wait that measures time on purpose: a file written in the millisecond git began to read is read again the next time.
+  const settled = () => pause(5, "the millisecond a file was written in");
+
   it("are read by one git for the reads of a worktree while its configuration's files stay as they are, and again once one of them, or a file it includes, is written (S9)", async () => {
     const on = item();
     const included = join(on.base, "included");
     git(on.repo, "config", "include.path", included);
-    // A wait that measures time on purpose: a file written in the millisecond git began to read is read again the next time.
-    const written = () => pause(5, "the millisecond a file was written in");
-    await written();
+    await settled();
     const read = () => gitText(on.worktree, ["rev-parse", "HEAD"]);
     const reads = async () => (await read(), await read(), await read());
-    expect(await counted(reads)).toEqual([1, 4]);
+    // The first reading names a file no look came before, so the second is the first that is kept.
+    expect(await counted(reads)).toEqual([2, 5]);
     expect(await counted(reads)).toEqual([0, 3]);
     // A hook of the configuration written later is off from the next git on.
     writeFileSync(included, `[hook "late"]\n\tevent = post-index-change\n\tcommand = "${on.notes("late")}; true"\n`);
@@ -295,8 +322,130 @@ describe("the names of the hooks the configuration names", () => {
     git(on.worktree, "status");
     expect(on.ran()).toEqual(["late"]);
     git(on.repo, "config", "owlery.any", "value");
-    await written();
+    await settled();
     expect(await counted(reads)).toEqual([1, 4]);
+  });
+
+  /** Has the configuration of the repository at `folder` name a hook of a commit that notes `name`. */
+  const configures = (on: Item, folder: string, name: string): void => {
+    git(folder, "config", `hook.${name}.event`, "pre-commit");
+    git(folder, "config", `hook.${name}.command`, `${on.notes(name)}; true`);
+  };
+  const commits = (folder: string) => gitText(folder, ["commit", "--quiet", "--allow-empty", "-m", "one"]);
+  /** The worktree with a submodule in it, its files older than the readings that follow. */
+  const holding = async () => {
+    const on = item();
+    adds(on.worktree, library(cleanups));
+    return { ...on, sub: join(on.worktree, SUB) };
+  };
+
+  /**
+   * Puts a `git` before the real one on the case's `PATH` that holds the first
+   * call `when` holds for, a test of the shell: it runs the real git, and gives
+   * what that printed once `goes` was called. `held` waits until it holds one.
+   */
+  function holdsOne(on: Item, when: string) {
+    const bin = join(on.base, "holding");
+    const [is, gone, printed] = ["is", "gone", "printed"].map((name) => join(on.base, `held-${name}`)) as [string, string, string];
+    const path = process.env.PATH ?? "";
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `export PATH='${path}'\nif [ ! -e '${is}' ] && ${when}; then\ngit "$@" > '${printed}'; code=$?\n: > '${is}'\nwhile [ ! -e '${gone}' ] && [ -e "$0" ]; do sleep 0.02; done\ncat '${printed}'; exit $code\nfi\nexec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    cleanups.push(() => void (process.env.PATH = path));
+    return { held: () => until(() => (existsSync(is) ? true : undefined), "the git the case holds"), goes: () => writeFileSync(gone, "") };
+  }
+
+  it.each<[string, (on: Item & { sub: string }) => Promise<unknown>]>([
+    ["before the read of it", async (on) => {
+      git(on.repo, "config", "owlery.any", "value");
+      await settled();
+      await gitText(on.sub, ["rev-parse", "HEAD"]);
+    }],
+    ["during the read of it", async (on) => {
+      const hold = holdsOne(on, `[ "$1" != config ] && [ "$(pwd -P)" = "$(cd '${on.sub}' && pwd -P)" ]`);
+      const read = repositoriesIn(on.worktree);
+      await hold.held();
+      git(on.repo, "config", "owlery.any", "value");
+      await settled();
+      hold.goes();
+      await read;
+    }],
+  ])("are the worktree's own after a read of a submodule in it, where the repository's configuration was written %s", async (_, reads) => {
+    const on = await holding();
+    configures(on, on.repo, "lint");
+    await settled();
+    await gitText(on.worktree, ["rev-parse", "HEAD"]);
+    await reads(on);
+    await commits(on.worktree);
+    expect(on.ran()).toEqual([]);
+    git(on.worktree, "commit", "--quiet", "--allow-empty", "-m", "by hand");
+    expect(on.ran()).toEqual(["lint"]);
+  });
+
+  it("are the submodule's own after a read of the worktree around it, and follow a switch of the submodule to a branch an include asks for", async () => {
+    const on = await holding();
+    configures(on, on.sub, "inner");
+    const included = join(on.base, "included");
+    writeFileSync(included, `[hook "branch"]\n\tevent = pre-commit\n\tcommand = "${on.notes("branch")}; true"\n`);
+    git(on.sub, "config", "includeIf.onbranch:other.path", included);
+    git(on.sub, "config", "user.name", "Owl");
+    git(on.sub, "config", "user.email", "owl@owlery.invalid");
+    await settled();
+    await gitText(on.worktree, ["rev-parse", "HEAD"]);
+    await commits(on.sub);
+    await commits(on.sub);
+    expect(on.ran()).toEqual([]);
+    git(on.sub, "switch", "--quiet", "-c", "other");
+    await commits(on.sub);
+    expect(on.ran()).toEqual([]);
+    git(on.sub, "commit", "--quiet", "--allow-empty", "-m", "by hand");
+    expect(on.ran()).toEqual(["branch", "inner"]);
+  });
+
+  it("are read anew in a folder of the worktree once a repository was made in it", async () => {
+    const on = item();
+    const inside = join(on.worktree, "inside");
+    mkdirSync(inside);
+    await settled();
+    await gitText(inside, ["rev-parse", "HEAD"]);
+    git(inside, "init", "--quiet");
+    configures(on, inside, "made");
+    await commits(inside);
+    expect(on.ran()).toEqual([]);
+    git(inside, "commit", "--quiet", "--allow-empty", "-m", "by hand");
+    expect(on.ran()).toEqual(["made"]);
+  });
+
+  it.each<[string, (included: string, later: string) => void]>([
+    ["is written", (included, later) => writeFileSync(included, readFileSync(later))],
+    ["comes to be another, older file", (included, later) => {
+      rmSync(included);
+      symlinkSync(later, included);
+    }],
+  ])("are read again where a file of the configuration %s while git reads", async (_, changes) => {
+    const on = item();
+    const [first, later, included] = ["first", "later", "included"].map((name) => join(on.base, name)) as [string, string, string];
+    writeFileSync(first, "");
+    writeFileSync(later, `[hook "late"]\n\tevent = pre-commit\n\tcommand = "${on.notes("late")}; true"\n`);
+    symlinkSync(first, included);
+    git(on.repo, "config", "include.path", included);
+    const read = () => gitText(on.worktree, ["rev-parse", "HEAD"]);
+    await settled();
+    await read();
+    await read();
+    git(on.repo, "config", "owlery.any", "value");
+    await settled();
+    const hold = holdsOne(on, '[ "$1" = config ]');
+    const reading = read();
+    await hold.held();
+    changes(included, later);
+    await settled();
+    hold.goes();
+    await reading;
+    await commits(on.worktree);
+    expect(on.ran()).toEqual([]);
+    git(on.worktree, "commit", "--quiet", "--allow-empty", "-m", "by hand");
+    expect(on.ran()).toEqual(["late"]);
   });
 
   it("are read for each environment of its own, so a hook of the settings one names is off in it", async () => {

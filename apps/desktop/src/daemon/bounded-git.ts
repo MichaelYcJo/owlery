@@ -58,8 +58,8 @@ export interface CommitBounds {
   holds?: (folder: string) => Promise<string | null>;
   /** The environment of each git the runner starts. A person's own commit from the view runs with the `PATH` of their login shell (`hand-commit.ts`), and every commit of Owlery's with the daemon's environment. */
   env?: Record<string, string>;
-  /** `kept` for the one git of an act that runs the repository's hooks in a linked worktree too (`git-hooks.ts`). */
-  hooks?: "kept";
+  /** Which hooks of the repository the git runs where it is not the folder it starts in that says so (`git-hooks.ts`): `kept` for the one git of an act that runs them in a linked worktree too, and `of` the worktree a git that starts elsewhere enters, whose environment it then has. */
+  hooks?: "kept" | { of: string };
 }
 
 /** What one git run under a commit's bounds gave: its exit code, null where a signal ended it or it was not started; what it printed; and why it was ended, or null where it was not. */
@@ -97,7 +97,7 @@ interface Start {
   graceMs: number;
   keep: number;
   whole: boolean;
-  hooks?: "kept";
+  hooks?: CommitBounds["hooks"];
 }
 
 /** How one git ended: what it printed; its exit code, or the signal that ended it; why it was ended, and whether it had exited by itself before that; and the error of a git that did not start or that printed more than `keep` bytes, or null. */
@@ -122,7 +122,7 @@ const unstarted = (said: string, ended: string | null, code: number | null): Ove
 async function environmentOf(args: readonly string[], options: Pick<Start, "cwd" | "env" | "waitMs" | "overdue" | "ended" | "aborted" | "hooks">): Promise<{ env: NodeJS.ProcessEnv | undefined } | { over: Over }> {
   if (options.hooks === "kept") return { env: options.env };
   try {
-    return { env: await hookEnvironment(options.cwd, options.env, { limitMs: options.waitMs, ended: options.ended }) };
+    return { env: await hookEnvironment(options.hooks?.of ?? options.cwd, options.env, { limitMs: options.waitMs, ended: options.ended }) };
   } catch (error) {
     if (!(error instanceof HooksUnread)) throw error;
     if (error.by === "close") return { over: unstarted("", endedAtClose(args), null) };
