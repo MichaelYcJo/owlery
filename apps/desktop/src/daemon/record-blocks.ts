@@ -105,8 +105,14 @@ function spec(shape: string, many: Count, says: string, placed = false): Spec {
   return { shape: new RegExp(`^(?:${shape})$`, "su"), many, says, placed };
 }
 
+const declared: Kind[] = [];
+/** Every kind this module declares, in its order, for a reader that asks whether a block's first line opens any of them. */
+export const KINDS: readonly Kind[] = declared;
+
 function kind(name: string, keys: [string, Spec][], check: Kind["check"] = null, oneOf: Kind["oneOf"] = []): Kind {
-  return { name, keys: new Map(keys), opener: keys[0]?.[0] ?? "", oneOf, check };
+  const its: Kind = { name, keys: new Map(keys), opener: keys[0]?.[0] ?? "", oneOf, check };
+  declared.push(its);
+  return its;
 }
 
 /** The first line of a key in a block, or undefined where the block holds none. */
@@ -346,10 +352,11 @@ export const QUESTION_BLOCK = kind(
 
 /**
  * A question a stage's answer asked, as the record of decisions holds it
- * until the orchestrator rules on it and after: who asked, `at:` which stage,
+ * until it has its ruling and after: who asked, `at:` which stage,
  * a build by its phase, and a round or a fix pass by its round, which is 0
  * for a pass that ran before any round. It holds no state: its ruling is the
- * decision or the step whose grounds name it (`chain/stage-rulings.ts`).
+ * decision, the step or the answered question whose grounds name it
+ * (`chain/stage-rulings.ts`).
  * No check reads it, so the pull request check spells none of it.
  */
 export const STAGE_QUESTION_BLOCK = kind(
@@ -537,10 +544,11 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
-/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, or its weighing of one open `should`, `fix` or `follow-up`, with its grounds. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`, `chain/should-weighing.ts#weighingOf`) names a value it refuses and one the prompt did not offer. */
+/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, or its weighing of one open `should`, `fix` or `follow-up`, with its grounds, and for a `follow-up` what the finding costs a person in a word of `COSTS`. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`, `chain/should-weighing.ts#weighingOf`) names a value it refuses and one the prompt did not offer. The cost is any text or none, on any number of lines, since a cost Owlery cannot read refuses nothing (`chain/put-off-costs.ts#costOf`). */
 export const SETTLEMENT_BLOCK = kind("settlement", [
   ["settles:", spec(`(?<finding>${ID}) (?<settles>${TEXT})`, "one", `it is \`<finding> <value>\`: the finding's number, ${ID_SAYS}, and one of the values the prompt offers`)],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["costs:", spec(".*", "any number", "it is one word, or nothing")],
 ]);
 
 /** A pass's close of one finding of a round record, or of one comment of a batch, which the pass hands back in its answer and Owlery places in the record (`record-closes.ts#withCloses`): `closes:` with the finding's number, then the lines of the record's close block, with the keys, shapes and counts of `CLOSE_BLOCK`. That the number names a finding the record holds open is the reader's of the answer (`chain/answers.ts#closesOf`). */
@@ -758,21 +766,20 @@ function keyOf(line: string, keys: Iterable<string>): string | undefined {
   return undefined;
 }
 
-/** The block whose opener is at index `first` and closer at `last`, or the refusal at its first refused line. */
-function blockAt(lines: readonly string[], first: number, last: number, kinds: readonly Kind[]): Block | Refusal {
-  const refused = (line: number, why: string): Refusal => ({ line, why, block: first + 1 });
+/** The block that `content`, the lines under an opener that stands at the 1-based line `opener`, makes as one of the kinds, or the refusal at its first refused line. */
+export function blockOf(content: readonly string[], opener: number, kinds: readonly Kind[]): Block | Refusal {
+  const refused = (line: number, why: string): Refusal => ({ line, why, block: opener });
   const openers = listed(
     kinds.map((each) => each.opener),
     "or",
   );
-  if (last === first + 1) return refused(first + 1, `an empty \`aicd\` block: its first line opens with ${openers}`);
-  const head = lines[first + 1] ?? "";
+  if (content.length === 0) return refused(opener, `an empty \`aicd\` block: its first line opens with ${openers}`);
+  const head = content[0] ?? "";
   const found = kinds.find((each) => keyOf(head, [each.opener]) !== undefined);
-  if (found === undefined) return refused(first + 2, `\`${head}\` opens no \`aicd\` block this record holds: a block's first line opens with ${openers}`);
+  if (found === undefined) return refused(opener + 1, `\`${head}\` opens no \`aicd\` block this record holds: a block's first line opens with ${openers}`);
   const fields = new Map<string, Field[]>();
-  for (let index = first + 1; index < last; index += 1) {
-    const line = lines[index] ?? "";
-    const number = index + 1;
+  for (const [index, line] of content.entries()) {
+    const number = opener + 1 + index;
     if (stripped(line) === "") return refused(number, "a blank line inside an `aicd` block: its lines are fields, one after another, and the block is not read past it");
     const key = keyOf(line, found.keys.keys());
     const its = key === undefined ? undefined : found.keys.get(key);
@@ -792,11 +799,11 @@ function blockAt(lines: readonly string[], first: number, last: number, kinds: r
     fields.set(key, [...(fields.get(key) ?? []), { value, line: number, groups: { ...match.groups } }]);
   }
   for (const [key, its] of found.keys) {
-    if (its.many === "one" && !fields.has(key)) return refused(first + 1, `the ${found.name} block holds no \`${key}\` line, and it holds one`);
+    if (its.many === "one" && !fields.has(key)) return refused(opener, `the ${found.name} block holds no \`${key}\` line, and it holds one`);
   }
-  const block: Block = { kind: found, line: first + 1, end: last + 1, fields };
+  const block: Block = { kind: found, line: opener, end: opener + content.length + 1, fields };
   const broken = found.check?.(block) ?? null;
-  return broken === null ? block : refused(first + 1, broken);
+  return broken === null ? block : refused(opener, broken);
 }
 
 /**
@@ -816,7 +823,7 @@ export function read(text: string, kinds: readonly Kind[]): BlocksRead {
     while (last + 1 < lines.length && walked.kinds[last + 1] === "fence" && !walked.opens.has(last + 1)) last += 1;
     for (let index = first; index <= last; index += 1) inside.add(index);
     if (OPENERS_READ.includes(lines[first] ?? "")) {
-      const got = blockAt(lines, first, last, kinds);
+      const got = blockOf(lines.slice(first + 1, last), first + 1, kinds);
       if ("why" in got) refusals.push(got);
       else blocks.push(got);
       continue;

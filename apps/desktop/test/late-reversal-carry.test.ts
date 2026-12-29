@@ -10,21 +10,25 @@
 // rows, opens the dialog and closes it, and carries one decision while the
 // dialog stands and another after it closed, and archives the work item while
 // the dialog stands on the third. A second work item, whose merged commit the
-// clone lacks, holds the carry of its view apart from the settle's. No case
-// reaches GitHub. What
+// clone lacks, holds the carry of its view apart from the settle's, and, once
+// its record holds a step left and an open question, what its view says of a
+// mark and an answer no settle reads (issue #2023). No case reaches GitHub. What
 // the row and the dialog say of each state is `view-decisions.test.ts`'s and
 // `view-carry.test.ts`'s, and what the daemon refuses `daemon-late-reversals.test.ts`'s.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { withDecision, withReversal } from "../src/daemon/decision-record-text";
-import { LATE_SAYS, LATE_UNKNOWN_SAYS } from "../src/renderer/view/decisions";
+import { withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
+import { LATE_SAYS, LATE_UNKNOWN_SAYS, TAKEN_AFTER_MERGE_SAYS } from "../src/renderer/view/decisions";
+import { ANSWER_AFTER_MERGE_SAYS } from "../src/renderer/view/questions";
 import { CARRY_OPENS } from "../src/renderer/view/settle";
+import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { client } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
+import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository, writeStore } from "./repositories";
 import { until } from "./waits";
 
@@ -37,6 +41,11 @@ const PROJECT = "https://github.com/owner/project";
 const FIRST = { kind: "default", decided: "Start the branch from main.", grounds: "The default base." } as const;
 const SECOND = { kind: "scope", decided: "Leave the phone's screen out.", grounds: "The roadmap names it later." } as const;
 const THIRD = { kind: "default", decided: "Retry three times.", grounds: "The client's default." } as const;
+
+/** A step that files an issue, one that files none, and a question that parks. */
+const FILES = { does: `${FILES_OUTSIDE_OPENS}The archive loses a line.`, how: "File it on GitHub.", grounds: "Owlery sorted it to an issue.", by: "proofer" } as const;
+const LOOKS = { does: "Look at the page.", how: "Open it.", grounds: "Done is the person's eye.", by: "orchestrator" } as const;
+const ASKS = { asks: "May the run push?", grounds: "No document grants it.", by: "inspector" } as const;
 
 describe("a decision reversed after the merge, in the built app", () => {
   let app: BuiltApp;
@@ -258,5 +267,21 @@ describe("a decision reversed after the merge, in the built app", () => {
     await openCarry(1);
     expect(await typed()).toEqual([true, "14"]);
     await closed();
+  });
+
+  it("says in the view of a merged work item, by the mark of the step that files an issue and by the answers' press, that no settle reads them, and in the inbox's preview, which marks nothing, not at all (#2023, S7)", async () => {
+    const unread = join(made.root, "unread-work");
+    const file = join(unread, UNREAD, "decisions.md");
+    writeFileSync(file, withQuestion(withStep(withStep(readFileSync(file, "utf8"), FILES), LOOKS), ASKS));
+    git(unread, "commit", "--quiet", "--all", "-m", "docs: two steps and a question");
+    await pressRefresh(app);
+    await app.click("#nav-inbox");
+    await app.click(`#inbox-lines button[data-work-item="2"]`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelectorAll("#view-detail .step").length === 2 && !document.getElementById("questions").hidden`, "the view with its two steps and its question");
+    expect(await value(`[...document.querySelectorAll("#view-detail .step")].map((row) => [row.querySelector(".row button").textContent, row.querySelector(".merged")?.textContent ?? null])`)).toEqual([["Mark taken", TAKEN_AFTER_MERGE_SAYS], ["Mark taken", null]]);
+    expect(await value(`(({ textContent, nextElementSibling }) => [textContent, nextElementSibling.nextElementSibling.id])(document.getElementById("questions-merged"))`)).toEqual([ANSWER_AFTER_MERGE_SAYS, "questions-submit"]);
+    await app.click("#nav-inbox");
+    await app.until(`document.querySelectorAll("#inbox-screen .preview .step").length === 2`, "the preview's two steps");
+    expect(await value(`document.querySelectorAll("#inbox-screen .preview .step .merged").length`)).toBe(0);
   });
 });

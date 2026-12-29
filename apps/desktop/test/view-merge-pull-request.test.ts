@@ -3,7 +3,7 @@
 // (`src/renderer/view/merge-pull-request.ts`).
 import { describe, expect, it } from "vitest";
 import { githubSentence, mergeShown } from "../src/renderer/view/merge-pull-request";
-import { DRAFT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, branchNotPushedSays } from "../src/shared/merge-offer";
+import { DRAFT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, UNINSPECTED_SAYS, bodyStaleSays, branchNotPushedSays } from "../src/shared/merge-offer";
 import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -110,6 +110,15 @@ describe("mergeShown", () => {
     expect(mergeShown(item({ inspection: lapsed, pullRequest: { ...OPEN, state: "merged" } }), IDLE)?.wayBack).toBe(false);
   });
 
+  it("stands Merge disabled on a route that takes no inspection, saying that the person merges on GitHub, and gives the place of the way back to one that keeps records and not to the person's direct route, where the daemon refuses a start of the chain, on a hotfix branch too (#2064, S17)", () => {
+    const direct: WorkItem["route"] = { route: "direct", destination: null };
+    const says = { act: "merge", label: "Merge", disabled: true, says: UNINSPECTED_SAYS, refused: "" };
+    expect(mergeShown(item({ inspection: null, route: direct }), IDLE)).toEqual({ ...says, wayBack: false });
+    expect(mergeShown(item({ inspection: null, route: { route: "direct", destination: "pull-request" } }), IDLE)).toEqual({ ...says, wayBack: true });
+    expect(mergeShown(item({ inspection: null, route: { route: "review", destination: "stop" } }), IDLE)).toEqual({ ...says, wayBack: true });
+    expect(mergeShown(item({ inspection: null, route: direct, hotfix: { prefix: "hotfix/" } }), IDLE)).toMatchObject({ disabled: false, wayBack: false });
+  });
+
   it("reads Merging… and stands disabled while the daemon has not answered a press", () => {
     expect(mergeShown(item(), { pressing: true, refusal: null })).toMatchObject({ label: "Merging…", disabled: true, says: MERGES });
   });
@@ -123,6 +132,15 @@ describe("mergeShown", () => {
     expect(mergeShown(item({ pullRequest: { ...OPEN, state: "merged" } }), { pressing: false, refusal: "earlier" })).toEqual({ act: "archive", label: "Archive", disabled: false, says: "Pull request #12 merged.", refused: "", wayBack: false });
     expect(mergeShown(item({ pullRequest: null }), IDLE)).toBeNull();
     expect(mergeShown(item({ archivedAt: 5 }), IDLE)).toBeNull();
+  });
+
+  it("says beside Archive how many commits of the branch the merged pull request does not hold and what takes them on, or that Owlery cannot tell, and nothing of them of an open one (S8, S12 of #2013)", () => {
+    const says = (sinceMerge: WorkItem["sinceMerge"], state: PullRequest["state"] = "merged") => mergeShown(item({ pullRequest: { ...OPEN, state }, sinceMerge }), IDLE)?.says;
+    expect(mergeShown(item({ pullRequest: { ...OPEN, state: "merged" }, sinceMerge: { commits: 2 } }), IDLE)).toMatchObject({ act: "archive", label: "Archive", disabled: false });
+    expect(says({ commits: 2 })).toBe("Pull request #12 merged. It does not hold 2 commits of the branch, which a new work item takes on.");
+    expect(says({ commits: 1 })).toBe("Pull request #12 merged. It does not hold 1 commit of the branch, which a new work item takes on.");
+    expect(says({ commits: null })).toBe("Pull request #12 merged. This clone does not hold the commit that merged, so Owlery cannot tell whether the branch goes on.");
+    expect(says({ commits: 2 }, "open")).toBe(MERGES);
   });
 });
 

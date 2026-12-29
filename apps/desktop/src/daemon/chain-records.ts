@@ -3,10 +3,15 @@
 // of it the store of an archive that removed the folder holds, or, where the
 // folder is gone and no such store gives it, in a commit of the work item's
 // branch: whether the frame stands, how many rounds are recorded, the commit
-// of the gate's last run and the inspector's last verdict. The window draws the
-// approval line from these facts, the work item's questions, its chain and the
-// stage a pane's session runs through the chain command (`WorkItem.paneStage`);
-// no hook and no session is read.
+// of the gate's last run and the inspector's last verdict. The lists carry
+// this verdict for an archived work item alone, and this frame for one and
+// until the daemon has a reading of the frame at the branch's head: a live
+// one's are read at that head (`inspection-state.ts#verdictAt` and
+// `chain/standing.ts#frameAt`), since its chain starts from what the head
+// holds. The window draws the approval line from the facts the lists carry,
+// the work item's questions, its chain and the stage a pane's session runs
+// through the chain command (`WorkItem.paneStage`); no hook and no session is
+// read.
 //
 // The files are handed over (`record-files.ts#RecordFiles`), so one judgment
 // holds for each of those places. The text of the gate's record and of the

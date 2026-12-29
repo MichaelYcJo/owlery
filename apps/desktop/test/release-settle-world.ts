@@ -18,6 +18,7 @@ import { settleBranch } from "../src/daemon/release-settle";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { cleanups, client, daemon } from "./daemon-run";
+import { messageAnswer } from "./merge-message-answer";
 import { git, temporaryRepository, writeStore } from "./repositories";
 import { publishFile } from "./stand-in-answers";
 import { standIn } from "./stand-ins";
@@ -78,10 +79,15 @@ export function write(repo: string, path: string, text: string): void {
  * it where it stands, or failing with the words `base-again-fails-<number>`
  * holds; the repository's methods, the rules on a base that allow a merge
  * commit alone, no workflow run, how many commits of a base the head lacks on
- * the remote, and the reviews of a pull request from `reviews`, or none; and
+ * the remote, the reviews of a pull request from `reviews`, or none, a message of a
+ * merge that closes no issue; and
  * `pr merge`, which fails with the words `refuse-<number>` holds where it
- * stands, takes the merge and makes none where `accept-<number>` stands, as
- * GitHub does where it queues a merge, refuses a head that is not the tip of the pull request's branch,
+ * stands, takes the merge while the pull request is closed under it where
+ * `closes-<number>` stands, takes the merge and makes none where
+ * `accept-<number>` stands, as
+ * GitHub does where it queues a merge, whose queue then has the pull request
+ * until `let-go` stands, and whose read of that queue fails while
+ * `queue-fails` stands, refuses a head that is not the tip of the pull request's branch,
  * and otherwise makes the merge commit on the remote's base as GitHub's merge
  * does, lists the pull request as merged from its head and into its base, and
  * notes `merged <number>`. A branch's name stands in a file's name with `_`
@@ -130,7 +136,7 @@ export function settleGh(folder: string, remote: string): void {
       '  "pr view") key=view ;;',
       '  "pr merge") key=merge ;;',
       '  "repo view") key=repo ;;',
-      '  "api graphql") key=reviews ;;',
+      '  "api graphql") case "$*" in *"query MergeQueue("*) key=queue ;; *"query MergeMessage("*) key=message ;; *) key=reviews ;; esac ;;',
       '  "api "*) key=api ;;',
       "esac",
       'if [ -e "$d/fail-$key" ]; then cat "$d/fail-$key" >&2; rm -f "$d/fail-$key"; exit 1; fi',
@@ -156,13 +162,15 @@ export function settleGh(folder: string, remote: string): void {
       '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[%s]}\\n\' "$n" "$3" "$s" "$tip" "$base" "$mc" "$e" ;;',
       '  repo) echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
       `  reviews) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;;`,
+      `  message) echo '${messageAnswer()}' ;;`,
+      '  queue) if [ -e "$d/queue-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; q=true; [ ! -e "$d/let-go" ] || q=false; printf \'{"data":{"repository":{"pullRequest":{"state":"OPEN","isInMergeQueue":%s,"autoMergeRequest":null}}}}\\n\' "$q" ;;',
       '  api) case "$2" in',
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
       '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
       '    */compare/*) p=${2#*/compare/}; printf \'{"behind_by":%s}\\n\' "$(git -C "$R" rev-list --count "${p##*...}..refs/heads/${p%...*}")" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
-      '  merge) n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/accept-$n" ] || exit 0',
+      '  merge) n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; if [ -e "$d/closes-$n" ]; then touch "$d/closed-$n"; exit 0; fi; [ ! -e "$d/accept-$n" ] || exit 0',
       '    h=$(cat "$d/branch-$n"); b=$(cat "$d/base-$n" 2>/dev/null || echo main); tip=$(git -C "$R" rev-parse "refs/heads/$h"); bt=$(git -C "$R" rev-parse "refs/heads/$b")',
       '    if [ "$6" != "$tip" ]; then echo "GraphQL: Head branch was modified. Review and try the merge again." >&2; exit 1; fi',
       '    m=$(git -C "$R" commit-tree "$tip^{tree}" -p "$bt" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref "refs/heads/$b" "$m" && echo "$m" > "$d/merged-$n" || exit 1',

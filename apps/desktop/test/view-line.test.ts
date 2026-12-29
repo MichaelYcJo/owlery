@@ -257,7 +257,7 @@ describe("a work item's chain", () => {
 
   it("notifies of a chain that stopped since the window's lists were held, titled with the work item's title, with the words a waiting pane's notification has, and of none of a muted work item, of the work item whose view is in front, or of a chain the window already held as stopped", () => {
     const told = { workItemId: 1, title: "Fix the login bug", body: "Needs you" };
-    expect(told.body).toBe(notificationFor("working", session(3, { state: "waiting" }), false, [LOGIN], KINDS)?.body);
+    expect(told.body).toBe(notificationFor(session(3, { state: "working" }), session(3, { state: "waiting" }), false, [LOGIN], KINDS)?.body);
     expect(chainNotifications([RUNNING, SEARCH], [STOPPED, SEARCH], undefined)).toEqual([told]);
     expect(chainNotifications([LOGIN], [STOPPED], undefined)).toEqual([told]);
     expect(chainNotifications([PARKED], [STOPPED], undefined)).toEqual([told]);
@@ -349,12 +349,13 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
   const cleared: Inspection = { state: "cleared", commit: AT, why: null };
   const on = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, pullRequest: pullRequest("failed"), ...fields });
 
-  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again, with the release the merge waits for where it waits for one", () => {
+  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit or on the work its build is built after, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again, with the release the merge waits for where it waits for one", () => {
     const rows: [WorkItem, string, string, string][] = [
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [STAGE]) }), "working", "stage", "Check records came back (and 1 more) · Proofer, round 2"],
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }), "working", "stage", "Check records came back (and 1 more) · Between stages"],
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("stopped", [STAGE], "The pass of batch 1 failed.") }), "waiting", "chain", "Check records came back (and 1 more) · The pass of batch 1 failed."],
       [on({ inspection: lapsed, cameBack: back(null), chain: { ...chain("rested", [STAGE], "Fix pass of round 1 ended at the usage limit of Work."), waits: "usage", resumesAt: NOW + MINUTE } }), "working", "chain", "Check records came back (and 1 more) · Fix pass of round 1 ended at the usage limit of Work."],
+      [on({ inspection: lapsed, cameBack: back(null), chain: { ...chain("rested", [STAGE]), waits: "prerequisites", waitsFor: [{ issue: 7, says: "", person: true }] } }), "waiting", "chain", "Check records came back (and 1 more) · Build waits for #7"],
       [on({ inspection: lapsed, cameBack: back(null, false) }), "lapsed", "inspection", "Check records came back · Inspection lapsed, the batch waits for its pass"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), "working", "pull-request", "Check records came back (and 1 more) · Checks running on the new head"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("passed") }), "cleared", "inspection", "Check records came back (and 1 more) · Cleared again"],
@@ -402,8 +403,10 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
       expect(secondRow(ended, undefined, false, 1), end).toEqual({ says: "machine", text: "Waiting for the machine (1 ahead)" });
       expect(secondRow({ ...ended, chain: chain("running", [STAGE]) }, undefined, false), end).toEqual({ says: "stage", text: "Proofer, round 2" });
       expect(secondRow({ ...ended, chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }, working, false), end).toEqual({ says: "state", text: "Running the tests" });
-      expect(secondRow({ ...ended, chain: chain("stopped", [STAGE], "The merge failed.") }, undefined, false), end).toEqual({ says: "chain", text: "The merge failed." });
-      expect(secondRow({ ...ended, chain: { ...chain("rested", [STAGE], "Merge ended at the usage limit of Work."), waits: "usage" } }, undefined, false), end).toEqual({ says: "chain", text: "Merge ended at the usage limit of Work." });
+      // The merge ended what the chain stopped at or waited for, so the row says no more of either (#2074).
+      const over = end === "merged" ? { says: "pull-request", text: "Merged" } : null;
+      expect(secondRow({ ...ended, chain: chain("stopped", [STAGE], "The merge failed.") }, undefined, false), end).toEqual(over ?? { says: "chain", text: "The merge failed." });
+      expect(secondRow({ ...ended, chain: { ...chain("rested", [STAGE], "Merge ended at the usage limit of Work."), waits: "usage" } }, undefined, false), end).toEqual(over ?? { says: "chain", text: "Merge ended at the usage limit of Work." });
     }
     expect(secondRow(ends[0]![1], undefined, false)).toEqual({ says: "inspection", text: "Check records came back (and 1 more) · Cleared again" });
     // A comment that came back lapses the inspection while the pull request's checks passed, and the way back runs until it clears again.
@@ -461,6 +464,17 @@ describe("a work item whose branch took another work item's unmerged commits (#4
     expect(secondRow(MERGED, finished, false)).toEqual({ says: "pull-request", text: "Merged" });
     expect(secondRow(OPEN, finished, true)).toEqual({ says: "branch", text: "owlery/fix-the-login-bug" });
     expect(secondRow({ ...LOGIN, took: null }, finished, false)).toEqual(secondRow(LOGIN, finished, false));
+  });
+
+  it("says after Merged how many commits the branch holds past the merge, and Merged alone where the daemon sends none or cannot tell, on a line that is finished either way (S8, S9, S12, S14 of #2013)", () => {
+    const line = (sinceMerge?: WorkItem["sinceMerge"]) => {
+      const workItem = { ...MERGED, ...(sinceMerge === undefined ? {} : { sinceMerge }) };
+      return [inboxLine(workItem, [], KINDS).state, secondRow(workItem, undefined, false).text];
+    };
+    expect(line({ commits: 2 })).toEqual(["finished", "Merged, 2 commits since"]);
+    expect(line({ commits: 1 })).toEqual(["finished", "Merged, 1 commit since"]);
+    expect(line({ commits: null })).toEqual(["finished", "Merged"]);
+    expect(line()).toEqual(["finished", "Merged"]);
   });
 
   it("gives the line no age of its own, since the daemon keeps no time of the reading, and the age of a parked question or a stopped chain where one comes first", () => {
@@ -940,15 +954,24 @@ describe("a work item's pull request", () => {
     expect(decisionMark({ ...CLOSED, decisions }, null)).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
   });
 
-  it("counts on a merged work item's line each step left that files follow-up issues, beside no decision and no other step, until the person marks it taken (#1790 S10, S11)", () => {
+  it("counts on a merged work item's line each step left, whether it files follow-up issues or not, beside no decision, until the person marks it taken (#1790 S10, S11)", () => {
     const step = (id: number, fields: Partial<LeftStep> = {}): LeftStep => ({ id, does: "File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1.", how: "File an issue.", grounds: "Filing an issue leaves the machine.", by: "owlery", state: "left", ...fields });
     const other = step(3, { does: "Publish the page.", by: "crafter" });
     const heavy: Decision = { id: 1, kind: "chosen", says: "Keep the key optional.", grounds: "The choice easiest to undo.", heavy: "A record format.", by: "orchestrator", state: "decided", reversal: null, landed: null, since: 2000 };
     const merged = { ...MERGED, decisions: [heavy] };
-    expect(decisionMark({ ...merged, steps: [step(2), other] }, null)).toEqual({ text: "1 step for you", title: "1 step for you" });
+    expect(decisionMark({ ...merged, steps: [step(2), other] }, null)).toEqual({ text: "2 steps for you", title: "2 steps for you" });
     // The step of an earlier build words what follows its opening otherwise.
     const earlier = step(4, { does: "File one follow-up issue for each open `should` the settlement of round 2 sent to one: round-2#1." });
     expect(decisionMark({ ...merged, steps: [step(2), earlier], wordOwed: { waits: "retry", why: "the hook says no" } }, null)).toEqual({ text: "2 steps for you, word not committed", title: "2 steps for you, word not committed" });
-    expect(decisionMark({ ...merged, steps: [step(2, { state: "taken" }), other] }, null)).toEqual({ text: "", title: "" });
+    expect(decisionMark({ ...merged, steps: [step(2, { state: "taken" }), other] }, null)).toEqual({ text: "1 step for you", title: "1 step for you" });
+    expect(decisionMark({ ...merged, steps: [step(2, { state: "taken" }), { ...other, state: "taken" }] }, null)).toEqual({ text: "", title: "" });
+  });
+
+  it("keeps the count of a step left once the person merges by hand over a stopped chain, on a line that then reads \"Finished\" (#2074 S3)", () => {
+    const left: LeftStep = { id: 1, does: "Set the variable on the server.", how: "Open its settings.", grounds: "It leaves the machine.", by: "crafter", state: "left" };
+    const stopped = (workItem: WorkItem): WorkItem => ({ ...workItem, steps: [left], chain: { ...RESTS, state: "stopped", says: "The build ended with an error." } });
+    const reads = (workItem: WorkItem) => [inboxLine(workItem, [], KINDS).state, secondRow(workItem, undefined, false).text, decisionMark(workItem, null).text];
+    expect(reads(stopped(OPEN))).toEqual(["waiting", "The build ended with an error.", "1 step for you"]);
+    expect(reads(stopped(MERGED))).toEqual(["finished", "Merged", "1 step for you"]);
   });
 });

@@ -47,9 +47,9 @@ const CHECK_ROW = "#pull-request-list li.failed-check";
 /** The authors of the rows, the people's oldest first and then the bot's, as the stand-in's answer gives them. */
 const AUTHORS = ["lee", "kim", "ana", "coverage-report"];
 
-/** Whether a call the stand-in noted is one of the reads the finished work item's delegated merge makes besides the repository's default branch (`repo view`): the reviews of the pull request, the rules on its base, the runs at its head and its head's comparison with the base. */
+/** Whether a call the stand-in noted is one of the reads the finished work item's delegated merge makes besides the repository's default branch (`repo view`): the reviews of the pull request, the rules on its base, the runs at its head and its head's comparison with the base; or the read of the message of the merge the stand-in refuses. */
 export function readsForTheMerge(call: string): boolean {
-  return call.startsWith("api graphql ") && call.includes("query MergeReviews(") || call.startsWith("api repos/{owner}/{repo}/rules/branches/") || call.startsWith("api repos/{owner}/{repo}/actions/runs?head_sha=") || call.startsWith("api repos/{owner}/{repo}/compare/");
+  return call.startsWith("api graphql ") && (call.includes("query MergeReviews(") || call.includes("query MergeMessage(")) || call.startsWith("api repos/{owner}/{repo}/rules/branches/") || call.startsWith("api repos/{owner}/{repo}/actions/runs?head_sha=") || call.startsWith("api repos/{owner}/{repo}/compare/");
 }
 
 /** The finished work item's view with what others wrote on its pull request and its failed check drawn, and both picks ticked: the front of both views. */

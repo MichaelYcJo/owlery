@@ -4,9 +4,10 @@
 // plan reads the commit the checkout stands at with `settle.ts#readCommit`,
 // the reading the close of a release reads a branch with, so the close reads
 // the settle's commit as settled. A directory stays where that reading keeps
-// it, for a row of its `decisions.md` or a reason its closing memo `gaps.md`
-// gives (`closing-memo.ts#memoKeeps`), an open row among them, where
-// either cannot be read, and where its `routing.md` declares
+// it, for a row of its `decisions.md`, a phase its `frame/plan.md` leaves open
+// once one Status cell is filled (`plan-parts.ts#planKeeps`) or a reason its
+// closing memo `gaps.md` gives (`closing-memo.ts#memoKeeps`), an open row
+// among them, where one of the three cannot be read, and where its `routing.md` declares
 // the branch the checkout stands on, which is that branch's own work; every
 // other one goes, one an earlier release left among them. The commit lands on
 // the checkout's branch, as the setup of the records place commits there
@@ -22,9 +23,10 @@ import { existsSync } from "node:fs";
 import type { SettleKept, SettlePlan, SettleRow } from "../shared/protocol-settle";
 import { type CommitBounds, commitRunner } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
+import { untilMerged, untilRead } from "./kept-row-ends";
 import { git } from "./records-place";
 import { declaredBranch } from "./routing-declaration";
-import { readCommit } from "./settle";
+import { memoRows, readCommit } from "./settle";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 import { underWay } from "./worktree-stands";
 
@@ -151,10 +153,14 @@ export interface SettleRemoval {
  * where `settle.ts#readCommit` cannot read it,
  * with the reader's reason, where its record holds a row that keeps it,
  * with each such row at its line in the words Owlery's settle command gives
- * it, and where its `gaps.md` keeps it as `closing-memo.ts#memoKeeps` reads
+ * it, where its plan names a part of the work item still to merge, with the
+ * row that names each open phase, and where its `gaps.md` keeps it as `closing-memo.ts#memoKeeps` reads
  * it, with each reason in its words: each open row with its id, line, item
  * and answerer, and a memo that does not read, is of the form before this
- * one or holds no block, with why; every other
+ * one or holds no block, with why. A row that no press of the dialog ends
+ * says what does, for a record that does not read and for that branch's own
+ * work (`kept-row-ends.ts`), and no row of that branch's own work holds a
+ * press but a reversed decision's carry, since the work still runs. Every other
  * directory is removed, one the newest release tag holds among them. An entry there that is a file is neither. With `own` null, no directory is kept for the branch it declares.
  * It throws with git's words where git cannot read the commit.
  */
@@ -164,8 +170,13 @@ export async function readRemoval(folder: string, revision: string, own: OwnBran
   const declared = await declaredAt(folder, reading.commit, `${reading.root}/threads`);
   const removes: string[] = [];
   const keeps: SettleKept[] = [];
-  for (const { directory, unread, rows, gaps } of [...reading.directories].sort((a, b) => byPath(a.directory, b.directory))) {
-    const keeping: SettleRow[] = [...(own !== null && declared.get(directory) === own.name ? [ownWork(own)] : []), ...(unread === null ? [] : [{ line: null, why: unread }]), ...rows, ...gaps.map((why) => ({ line: null, why }))];
+  for (const { directory, unread, rows, memo } of [...reading.directories].sort((a, b) => byPath(a.directory, b.directory))) {
+    const owns = own !== null && declared.get(directory) === own.name ? own : null;
+    const keeping: SettleRow[] = [
+      ...(owns === null ? [] : [{ line: null, why: untilMerged(ownWork(owns).why, owns.name) }]),
+      ...(unread === null ? [] : [{ line: null, why: untilRead(unread) }]),
+      ...[...rows, ...(memo === null ? [] : memoRows(memo))].map(({ ends, ...row }) => (owns === null && ends !== undefined ? { ...row, ends } : row)),
+    ];
     if (keeping.length > 0) keeps.push({ directory, rows: keeping });
     else removes.push(directory);
   }
@@ -209,7 +220,7 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
   if (branch === null) return plan(commit, removes, keeps, NO_BRANCH_SAYS);
   const under = await underWay(folder);
   if (under !== null) return plan(commit, removes, keeps, underWaySays(under));
-  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", threads]);
+  const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", threads]);
   if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
   const differing = [...new Set(status.stdout.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3)))].sort(byPath);
   if (differing.length > 0) return plan(commit, removes, keeps, `Git lists ${pathsNamed(differing)} under ${threads}/ as staged, changed or not tracked, and Owlery settles the records as the commit holds them. Commit each path or put it back as the commit has it, and open this again.`);

@@ -1,6 +1,8 @@
 // The daemon process. The app starts it detached, with Electron's Node, so it
 // outlives the app; it exits by itself once no session is alive, no headless
-// session is working and no window is connected. On macOS it keeps the Mac
+// session is working, no window is connected and it waits for nothing that
+// goes on without the person, or has waited for that alone for as long as it
+// may (./stay). On macOS it keeps the Mac
 // from idle sleep while an agent works, and its display awake while a heavy
 // command holds a turn on the machine. It writes a line to its log when it
 // stops, and one when it starts where the daemon before it ended without
@@ -132,7 +134,7 @@ async function main(): Promise<void> {
     releaseMilestones: true,
     // The app's program that shows a notification while no window is connected. A daemon started without `OWLERY_NOTIFIER` shows none.
     ...(notifier === undefined ? {} : { notifier }),
-    onIdle: () => void stop(0, "idle"),
+    onIdle: (cause) => void stop(0, cause),
   });
   // An error of the daemon's own code that nothing caught writes the stop's line before the process ends as it would have.
   recordErrors(process, record);

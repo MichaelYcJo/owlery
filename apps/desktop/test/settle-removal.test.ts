@@ -12,10 +12,11 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, wr
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTHING_TO_REMOVE_SAYS, NO_BRANCH_SAYS, NO_ROOT_SAYS, SETTLE_SUBJECT, planSettle, readRemoval, settleRecords } from "../src/daemon/settle-removal";
-import { settleBody } from "../src/daemon/release-settle";
+import { endsRowsSays, settleBody } from "../src/daemon/release-settle";
 import { judgedBody } from "../src/daemon/release-settle-judgment";
 import { readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
+import { PART_ROW, PHASE_2_ROW, partMemo, planOf } from "./part-records";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -34,15 +35,21 @@ const REVERSED = [
 ];
 const OPEN = ["question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open"];
 const DECIDED = ["decision: 1 scope", "decided: No push.", "grounds: None asked.", "state: decided"];
-const OPEN_ROW = { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?" };
+/** The row of that question as a directory of a branch's own work holds it, which no press ends, and as every other does. */
+const OPEN_OWN = { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?" };
+const OPEN_ROW = { ...OPEN_OWN, ends: { row: { is: "question", id: 2 }, does: ["answer", "carry"], asks: "May the run push the branch to `origin`?", options: [], default: null } };
 const REVERSED_ROW = { line: 10, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 };
 
 /** The `routing.md` of a work item on a branch. */
 const routing = (branch: string): string => ["# Routing: x", "", "| Axis | Answer |", "|---|---|", "| Review | through the review chain |", "| Destination | open the pull request |", "| Implementation | crafter |", `| Branch | ${branch} |`, ""].join("\n");
 
 const T = "agentory/threads";
+/** What ends a row that no press ends, as its words close (#2023, S6): of a branch's own work, of records git gave no text of, and of a file that does not read as its form. */
+const MERGED = (branch: string): string => `; the directory goes at a settle read on another branch, once ${branch} has merged into that one and no other row keeps the directory`;
+const READ = "; the directory goes at a settle that reads what is named here, as after a commit that mends it, once no other row keeps the directory, or in a commit that removes the directory";
+const MENDED = (file: string): string => `; the directory goes at the settle after a commit that mends ${file}, once no other row keeps it, or in a commit that removes the directory`;
 /** The row of a directory the checkout's branch declares, as the plan words it. */
-const own = (branch: string) => ({ line: null, why: `its routing.md declares the branch ${branch}, which this checkout stands on, so it is that branch's own work` });
+const own = (branch: string) => ({ line: null, why: `its routing.md declares the branch ${branch}, which this checkout stands on, so it is that branch's own work${MERGED(branch)}` });
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -119,11 +126,11 @@ describe("the plan of a settle", () => {
     expect(plan.removes).toEqual([`${T}/1-x`, `${T}/2-x`, `${T}/8-o`]);
     expect(plan.keeps).toEqual([
       { directory: `${T}/3-y`, rows: [OPEN_ROW, REVERSED_ROW] },
-      { directory: `${T}/4-z`, rows: [{ line: null, why: `${T}/4-z/decisions.md is a link, and the settle reads a record only where one stands` }] },
-      { directory: `${T}/5-z`, rows: [{ line: null, why: `${T}/5-z/decisions.md cannot be read: git holds ${submodule} there as a commit, not a file` }] },
+      { directory: `${T}/4-z`, rows: [{ line: null, why: `${T}/4-z/decisions.md is a link, and the settle reads a record only where one stands${READ}` }] },
+      { directory: `${T}/5-z`, rows: [{ line: null, why: `${T}/5-z/decisions.md cannot be read: git holds ${submodule} there as a commit, not a file${READ}` }] },
       { directory: `${T}/6-w`, rows: [own("main")] },
-      { directory: `${T}/7-w`, rows: [own("main"), OPEN_ROW] },
-      { directory: `${T}/9-l`, rows: [{ line: null, why: `${T}/9-l is a link, and the settle reads a work item's directory only where one stands` }] },
+      { directory: `${T}/7-w`, rows: [own("main"), OPEN_OWN] },
+      { directory: `${T}/9-l`, rows: [{ line: null, why: `${T}/9-l is a link, and the settle reads a work item's directory only where one stands${READ}` }] },
     ]);
     expect([head(repo), status(repo)]).toEqual(before);
     // The stamp is the plan's: the same plan gives the same stamp, and a plan of another branch another one.
@@ -152,7 +159,7 @@ describe("the plan of a settle", () => {
     const [lost, record1] = stored(`${T}/1-r/decisions.md`);
     rmSync(lost);
     expect((await planSettle(repo)).keeps).toEqual([
-      { directory: `${T}/1-r`, rows: [{ line: null, why: `${T}/1-r/decisions.md cannot be read: git cannot read its object ${record1}` }] },
+      { directory: `${T}/1-r`, rows: [{ line: null, why: `${T}/1-r/decisions.md cannot be read: git cannot read its object ${record1}${READ}` }] },
       { directory: `${T}/1-s`, rows: [OPEN_ROW] },
     ]);
     // The routing's object stands and is corrupt.
@@ -178,12 +185,13 @@ describe("the plan of a settle", () => {
     chmodSync(file, 0o644);
     writeFileSync(file, bytes.subarray(0, Math.floor(bytes.length / 2)));
     // Git's own words, and not the message of the read's error, which names the command.
-    const why = expect.stringMatching(new RegExp(`^${T}/1-r/decisions\\.md cannot be read: git cannot read its object ${object}: (?!Command failed)\\S`, "u")) as unknown as string;
+    const cut = `^${T}/1-r/decisions\\.md cannot be read: git cannot read its object ${object}: (?!Command failed)\\S`;
+    const why = expect.stringMatching(new RegExp(cut, "u")) as unknown as string;
     const plan = await planSettle(repo);
     expect([plan.removes, plan.keeps]).toEqual([
       [`${T}/1-b`],
       [
-        { directory: `${T}/1-r`, rows: [{ line: null, why }] },
+        { directory: `${T}/1-r`, rows: [{ line: null, why: expect.stringMatching(new RegExp(`${cut}.*${READ}$`, "su")) as unknown as string }] },
         { directory: `${T}/1-s`, rows: [OPEN_ROW] },
       ],
     ]);
@@ -215,8 +223,8 @@ describe("the plan of a settle", () => {
     expect([plan.removes, plan.keeps]).toEqual([
       [`${T}/3-d`],
       [
-        { directory: `${T}/1-k`, rows: [{ line: null, why: failed("1-k", killed) }] },
-        { directory: `${T}/2-q`, rows: [{ line: null, why: failed("2-q", quiet) }] },
+        { directory: `${T}/1-k`, rows: [{ line: null, why: failed("1-k", killed) + READ }] },
+        { directory: `${T}/2-q`, rows: [{ line: null, why: failed("2-q", quiet) + READ }] },
         { directory: `${T}/4-s`, rows: [OPEN_ROW] },
       ],
     ]);
@@ -247,17 +255,17 @@ describe("the plan of a settle", () => {
     // Lines that end in a carriage return are read as the same lines without it.
     write(repo, `${T}/8-c/gaps.md`, memo(...CLOSED_ROW).replaceAll("\n", "\r\n"));
     commitAll(repo, "docs: the release's records");
-    const open = { line: null, why: "row 1 of gaps.md is open at line 13; item: The run on GitHub's runner.; answerer: the orchestrator, at the checks" };
+    const open = { line: null, why: "row 1 of gaps.md is open at line 13; item: The run on GitHub's runner.; answerer: the orchestrator, at the checks", ends: { row: { is: "memo", id: 1 }, does: ["answer", "carry"], asks: "The run on GitHub's runner." } };
     const link = `${T}/4-g/gaps.md is a link, and the settle reads a closing memo only where one stands`;
-    const old = { line: null, why: "gaps.md is in the closing memo's form before this one, whose table's head `| Item | Who must answer |` stands at line 5: each row is rewritten as an `aicd` block of the closing memo's form" };
-    const noBlock = { line: null, why: "gaps.md holds no row block and no `unverified: none` block of the closing memo's form" };
-    const refused = { line: null, why: "gaps.md cannot be read at line 5: the row's state is `closed` and it holds no `closure:` line: a closed row says what closed it" };
+    const old = { line: null, why: "gaps.md is in the closing memo's form before this one, whose table's head `| Item | Who must answer |` stands at line 5: each row is rewritten as an `aicd` block of the closing memo's form" + MENDED("gaps.md") };
+    const noBlock = { line: null, why: "gaps.md holds no row block and no `unverified: none` block of the closing memo's form" + MENDED("gaps.md") };
+    const refused = { line: null, why: "gaps.md cannot be read at line 5: the row's state is `closed` and it holds no `closure:` line: a closed row says what closed it" + MENDED("gaps.md") };
     const plan = await planSettle(repo);
     expect([plan.removes, plan.keeps]).toEqual([
       [`${T}/2-g`, `${T}/3-g`, `${T}/8-c`],
       [
         { directory: `${T}/1-g`, rows: [open] },
-        { directory: `${T}/4-g`, rows: [{ line: null, why: link }] },
+        { directory: `${T}/4-g`, rows: [{ line: null, why: link + READ }] },
         { directory: `${T}/5-t`, rows: [old] },
         { directory: `${T}/6-n`, rows: [noBlock] },
         { directory: `${T}/7-r`, rows: [refused] },
@@ -276,11 +284,11 @@ describe("the plan of a settle", () => {
     const bytes = readFileSync(file);
     chmodSync(file, 0o644);
     writeFileSync(file, bytes.subarray(0, Math.floor(bytes.length / 2)));
-    const cut = expect.stringMatching(new RegExp(`^${T}/3-g/gaps\\.md cannot be read: git cannot read its object ${object}: `, "u")) as unknown as string;
+    const cut = expect.stringMatching(new RegExp(`^${T}/3-g/gaps\\.md cannot be read: git cannot read its object ${object}: .*${READ}$`, "su")) as unknown as string;
     expect((await planSettle(repo)).keeps).toEqual([
       { directory: `${T}/1-g`, rows: [open] },
       { directory: `${T}/3-g`, rows: [{ line: null, why: cut }] },
-      { directory: `${T}/4-g`, rows: [{ line: null, why: link }] },
+      { directory: `${T}/4-g`, rows: [{ line: null, why: link + READ }] },
       { directory: `${T}/5-t`, rows: [old] },
       { directory: `${T}/6-n`, rows: [noBlock] },
       { directory: `${T}/7-r`, rows: [refused] },
@@ -313,7 +321,7 @@ describe("the plan of a settle", () => {
     write(own, `${T}/1-x/decisions.md`, record(step("taken")));
     commitAll(own, "chore: record that the person took step 1");
 
-    const keeps = [{ directory: `${T}/1-x`, rows: [{ line: 3, why: `step 1, which files an issue, is not marked taken; does: ${does}`, posts: "step 1, which files an issue, is not marked taken" }] }];
+    const keeps = [{ directory: `${T}/1-x`, rows: [{ line: 3, why: `step 1, which files an issue, is not marked taken; does: ${does}`, posts: "step 1, which files an issue, is not marked taken", ends: { row: { is: "step", id: 1 }, does: ["take"] } }] }];
     const plan = await planSettle(repo);
     expect(plan).toMatchObject({ removes: [`${T}/2-x`], keeps, blocked: null });
     expect(await readRemoval(repo, "HEAD", null)).toMatchObject({ removes: [`${T}/2-x`], keeps });
@@ -325,6 +333,66 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/1-x/decisions.md`, record(step("taken")));
     commitAll(repo, "docs: the issue is filed");
     expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/1-x`], keeps: [] });
+  });
+
+  it("keeps a directory whose plan closes one phase and leaves another open, and one whose memo's open row names a later part, on any branch and whichever release shipped it, reads the release settled with them kept, and removes each once its record names no part, for no longer than another row keeps it (#2010's S7, S9, S22)", async () => {
+    const { repo } = repository();
+    write(repo, `${T}/1-p/frame/plan.md`, planOf("831c70062", ""));
+    write(repo, `${T}/2-m/gaps.md`, partMemo("open"));
+    write(repo, `${T}/3-w/frame/plan.md`, planOf("`831c7006`", "deferred #7"));
+    write(repo, `${T}/4-b/frame/plan.md`, planOf("`831c7006`", ""));
+    write(repo, `${T}/4-b/decisions.md`, record(OPEN));
+    commitAll(repo, "feat: four released work items");
+    const keeps = [
+      { directory: `${T}/1-p`, rows: [PHASE_2_ROW] },
+      { directory: `${T}/2-m`, rows: [PART_ROW] },
+      { directory: `${T}/4-b`, rows: [OPEN_ROW, PHASE_2_ROW] },
+    ];
+    const plan = await planSettle(repo);
+    expect(plan).toMatchObject({ removes: [`${T}/3-w`], keeps, blocked: null });
+    git(repo, "tag", "v0.1.0");
+    expect(await readRemoval(repo, "HEAD", null)).toMatchObject({ removes: [`${T}/3-w`], keeps });
+    git(repo, "switch", "--quiet", "-c", "other");
+    expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/3-w`], keeps });
+    git(repo, "switch", "--quiet", "main");
+    await settleRecords(repo, plan.stamp);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([]);
+    write(repo, `${T}/1-p/frame/plan.md`, planOf("831c70062", "`0123abcd`"));
+    write(repo, `${T}/2-m/gaps.md`, partMemo("closed"));
+    write(repo, `${T}/4-b/frame/plan.md`, planOf("`831c7006`", "`0123abcd`"));
+    commitAll(repo, "feat: the later parts");
+    expect(await planSettle(repo)).toMatchObject({ removes: [`${T}/1-p`, `${T}/2-m`], keeps: [{ directory: `${T}/4-b`, rows: [OPEN_ROW] }] });
+  });
+
+  it("keeps a directory whose plan is a link, stands in a `frame` that is a link, or is an object git cannot read, with the reader's reason beside each row its other files give, reads every other plan, and reads none in a `frame` that is a file (#2010's S11)", async () => {
+    const { repo } = repository();
+    write(repo, `${T}/1-l/decisions.md`, record(OPEN));
+    mkdirSync(join(repo, `${T}/1-l/frame`), { recursive: true });
+    symlinkSync("../../5-p/frame/plan.md", join(repo, `${T}/1-l/frame/plan.md`));
+    write(repo, `${T}/2-f/routing.md`, "# Routing\n");
+    symlinkSync("../5-p/frame", join(repo, `${T}/2-f/frame`));
+    write(repo, `${T}/3-g/frame/plan.md`, planOf("`831c7006`", "", ""));
+    write(repo, `${T}/4-n/frame`, "no folder\n");
+    write(repo, `${T}/5-p/frame/plan.md`, planOf("`831c7006`", ""));
+    commitAll(repo, "docs: the release's records");
+    const lost = git(repo, "rev-parse", `HEAD:${T}/3-g/frame/plan.md`).trim();
+    rmSync(join(repo, ".git", "objects", lost.slice(0, 2), lost.slice(2)));
+    const why = [`${T}/1-l/frame/plan.md is a link, and the settle reads a plan only where one stands`, `${T}/2-f/frame is a link, and the settle reads a plan only where one stands`, `${T}/3-g/frame/plan.md cannot be read: git cannot read its object ${lost}`];
+    expect(await readRemoval(repo, "HEAD", null)).toMatchObject({
+      removes: [`${T}/4-n`],
+      keeps: [
+        { directory: `${T}/1-l`, rows: [{ line: null, why: (why[0] ?? "") + READ }, OPEN_ROW] },
+        { directory: `${T}/2-f`, rows: [{ line: null, why: (why[1] ?? "") + READ }] },
+        { directory: `${T}/3-g`, rows: [{ line: null, why: (why[2] ?? "") + READ }] },
+        { directory: `${T}/5-p`, rows: [PHASE_2_ROW] },
+      ],
+    });
+    // The close waits for each directory that no row keeps, with the reason its plan does not read.
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([
+      { directory: `${T}/2-f`, why: why[1] },
+      { directory: `${T}/3-g`, why: why[2] },
+      { directory: `${T}/4-n`, why: null },
+    ]);
   });
 
   it("posts no word of a finding in either body of the settle's pull request, which names the step by its id, its line and its record, also where a line of its step does not read, while the plan holds the words (#2015 S23, the inspection)", async () => {
@@ -339,8 +407,10 @@ describe("the plan of a settle", () => {
     const release = { version: "0.12.0", branch: "release/v0.12.0" };
     for (const body of [settleBody(release, removes, keeps), judgedBody({ release, account: "Closed row 1.", left: [], policyRoot: "docs", removes, keeps })]) {
       expect(body).toContain(`- \`${T}/1-x\`\n  - Line 3 of \`decisions.md\`: \`step 3, which files an issue, is not marked taken\`\n`);
-      expect(body).toMatch(/- `[^`]*2-x`\n  - Line \d+ of `decisions\.md`: `the reader refuses the line`$/u);
+      expect(body).toMatch(/- `[^`]*2-x`\n  - Line \d+ of `decisions\.md`: `the reader refuses the line; the directory goes at the settle after a commit that mends decisions\.md, once no other row keeps it, or in a commit that removes the directory`$/mu);
       for (const word of ["token", "/Users/x", "page.html", "exposes"]) expect(body).not.toContain(word);
+      // One row above is a press's to end, so the body says where that press stands (#2023, S8).
+      expect(body.endsWith(`\n\n${endsRowsSays(release.branch)}`)).toBe(true);
       // A reversal is said in its own words, as before.
       expect(body).toContain("is reversed; decided:");
     }
@@ -444,10 +514,10 @@ describe("the removal read at a commit", () => {
     expect(read.commit).toBe(commit);
     expect(read.root).toBe("agentory");
     expect(read.removes).toEqual([`${T}/1-x`, `${T}/2-x`, `${T}/8-o`]);
-    const release = { line: null, why: "its routing.md declares the branch main, the release's branch, so it is that branch's own work" };
+    const release = { line: null, why: "its routing.md declares the branch main, the release's branch, so it is that branch's own work" + MERGED("main") };
     expect(read.keeps.filter(({ directory }) => directory.endsWith("-w"))).toEqual([
       { directory: `${T}/6-w`, rows: [release] },
-      { directory: `${T}/7-w`, rows: [release, OPEN_ROW] },
+      { directory: `${T}/7-w`, rows: [release, OPEN_OWN] },
     ]);
     // Given no branch, the directory that declares one and holds nothing open goes.
     expect((await readRemoval(repo, commit, null)).removes).toEqual([`${T}/1-x`, `${T}/2-x`, `${T}/6-w`, `${T}/8-o`]);
@@ -508,7 +578,8 @@ describe("the settle's commit", () => {
     const plan = await planSettle(repo);
     await settleRecords(repo, plan.stamp);
     const unread = plan.keeps.flatMap(({ directory, rows }) => rows.filter((row) => row.line === null).map((row) => ({ directory, why: row.why })));
-    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual(unread);
+    // The plan's words are the reader's reason and what ends the row.
+    expect((await readSettledAt(repo, "HEAD")).unsettled.map(({ directory, why }) => ({ directory, why: `${why ?? ""}${READ}` }))).toEqual(unread);
     expect(unread.map(({ directory }) => directory)).toEqual([`${T}/4-z`, `${T}/5-z`, `${T}/9-l`]);
   });
 

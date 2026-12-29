@@ -14,6 +14,7 @@ import { STAGES } from "./stages";
 import { tabLabel } from "../../shared/words";
 import { counted } from "./words";
 import { chainOf } from "../../shared/work-item-reads";
+import { agentLeft } from "./pane";
 import { paneTabs } from "./work-item";
 
 /** The sessions a dialog names before an act that ends them: the lines of those that run, which end, and the lines of those that wait for the machine, which leave the queue. */
@@ -52,7 +53,8 @@ export interface Removal {
  * What removing a repository takes with it: every work item the repository
  * holds, the archived after the others, and every session of one of them
  * that runs or waits for the machine. A pane runs while its process is
- * alive, and is named by its tab's label and its work item. A headless
+ * alive, and is named by its tab's label and its work item, with a note
+ * where an agent of it still works (`noted`). A headless
  * session runs while it is working and waits while it is queued, and is
  * named by its stage (`sessionName`) and its work item among the sessions
  * of its kind. `running` is what the removal sends the daemon, the ids of
@@ -62,7 +64,7 @@ export interface Removal {
 export function removalOf(repository: Repository, workItems: readonly WorkItem[], archived: readonly WorkItem[], sessions: readonly SessionInfo[], headless: readonly HeadlessInfo[], paneKinds: readonly PaneKindInfo[]): Removal {
   const held = [...workItems, ...archived].filter((workItem) => workItem.repoId === repository.id);
   const running = held.map((workItem) => ({ workItem, ...runningIn(workItem, sessions, headless, paneKinds) }));
-  const panes = running.flatMap(({ workItem, panes }) => panes.map(({ id, label }) => ({ id, says: `${label} in ${workItem.title}` })));
+  const panes = running.flatMap(({ workItem, panes }) => panes.map(({ id, label, note }) => ({ id, says: `${label} in ${workItem.title}${note}` })));
   const working = running.flatMap(({ workItem, working }) => working.map(({ id, name }) => ({ id, says: `${name} in ${workItem.title}` })));
   const queued = running.flatMap(({ workItem, queued }) => queued.map(({ id, name }) => ({ id, says: `${name} in ${workItem.title}` })));
   return {
@@ -100,12 +102,17 @@ export function sessionName(info: HeadlessInfo, workItem: WorkItem | undefined):
   return info.role ? ROLE_STAGE_SAYS[pairKey(info.role)] : `Session ${info.id}`;
 }
 
-/** The sessions of one work item that run or wait: its panes whose process is alive, each with its tab's label, its headless sessions that are working, and apart from them those that wait for the machine, each with its name (`sessionName`). */
-function runningIn(workItem: WorkItem, sessions: readonly SessionInfo[], headless: readonly HeadlessInfo[], paneKinds: readonly PaneKindInfo[]): { panes: { id: number; label: string }[]; working: { id: number; name: string }[]; queued: { id: number; name: string }[] } {
+/** What stands after a pane's name in a dialog that names the sessions an act ends: that an agent its session started still works where the session's own turn does not say so (./pane, `agentLeft`), and nothing otherwise. */
+function noted(session: SessionInfo): string {
+  return agentLeft(session) ? " (an agent it started is still working)" : "";
+}
+
+/** The sessions of one work item that run or wait: its panes whose process is alive, each with its tab's label and its note (`noted`), its headless sessions that are working, and apart from them those that wait for the machine, each with its name (`sessionName`). */
+function runningIn(workItem: WorkItem, sessions: readonly SessionInfo[], headless: readonly HeadlessInfo[], paneKinds: readonly PaneKindInfo[]): { panes: { id: number; label: string; note: string }[]; working: { id: number; name: string }[]; queued: { id: number; name: string }[] } {
   const tabs = paneTabs(workItem, sessions);
   const inState = (state: HeadlessInfo["state"]): { id: number; name: string }[] => headless.filter((session) => session.workItemId === workItem.id && session.state === state).map((session) => ({ id: session.id, name: sessionName(session, workItem) }));
   return {
-    panes: tabs.filter((tab) => tab.alive).map((tab) => ({ id: tab.id, label: tabLabel(tab, tabs, paneKinds, workItem.setup?.paneId ?? null) })),
+    panes: tabs.filter((tab) => tab.alive).map((tab) => ({ id: tab.id, label: tabLabel(tab, tabs, paneKinds, workItem.setup?.paneId ?? null), note: noted(tab) })),
     working: inState("working"),
     queued: inState("queued"),
   };
@@ -114,8 +121,8 @@ function runningIn(workItem: WorkItem, sessions: readonly SessionInfo[], headles
 /**
  * What archiving a work item ends: each of its running sessions, and apart
  * from them each of its sessions that wait for the machine, as the dialog
- * before the archive names them, a pane by its tab's label and a headless
- * session by its stage (`sessionName`). `running` is what the archive sends
+ * before the archive names them, a pane by its tab's label with its note
+ * (`noted`) and a headless session by its stage (`sessionName`). `running` is what the archive sends
  * the daemon, the ids of both kinds, so the daemon ends the sessions the
  * person was told of and no other. Whether the archive asks first is
  * `archiveAsks`'s.
@@ -123,7 +130,7 @@ function runningIn(workItem: WorkItem, sessions: readonly SessionInfo[], headles
 export function archivalOf(workItem: WorkItem, sessions: readonly SessionInfo[], headless: readonly HeadlessInfo[], paneKinds: readonly PaneKindInfo[]): { sessions: SessionsNamed; running: Running } {
   const { panes, working, queued } = runningIn(workItem, sessions, headless, paneKinds);
   return {
-    sessions: { running: [...panes.map(({ label }) => label), ...working.map(({ name }) => name)], queued: queued.map(({ name }) => name) },
+    sessions: { running: [...panes.map(({ label, note }) => `${label}${note}`), ...working.map(({ name }) => name)], queued: queued.map(({ name }) => name) },
     running: { panes: panes.map(({ id }) => id), headless: [...working, ...queued].map(({ id }) => id) },
   };
 }
@@ -228,18 +235,18 @@ export function archiveAsks(plan: ArchivePlan, named: SessionsNamed): boolean {
   return plan.linked || plan.chain || sessionSections(named).length > 0;
 }
 
-/** The words of the dialog that asks before the daemon ends, for a restart or for a complete quit: its head, what ends and what stays, and the button that ends it. */
+/** The words of the dialog that asks before the daemon ends, for a restart or for a complete quit: its head, what ends, what can be cut and what stays, and the button that ends it. The window is not told whether a change is under way (`../../daemon/acts.ts`), so the words hold whether or not one is. */
 export function daemonEnding(chosen: DaemonEnd): { head: string; says: string; button: string } {
   if (chosen === "restart") {
     return {
       head: "Restart the daemon",
-      says: "A restart ends every running session and starts Owlery's background process again, from this build. The panes' tabs and what the chain's sessions answered go with the old process. Work items, their folders and their branches stay as they are.",
+      says: "A restart ends every running session and starts Owlery's background process again, from this build. The panes' tabs and what the chain's sessions answered go with the old process. If Owlery is in the middle of something, such as making a work item, that can be stopped before it is done, so check it afterwards. Every other work item, its folder and its branch stay as they are.",
       button: "Restart",
     };
   }
   return {
     head: "Quit Owlery completely",
-    says: "This ends every running session, stops Owlery's background process and quits Owlery. The panes' tabs and what the chain's sessions answered go with the process. Work items, their folders and their branches stay as they are.",
+    says: "This ends every running session, stops Owlery's background process and quits Owlery. The panes' tabs and what the chain's sessions answered go with the process. If Owlery is in the middle of something, such as making a work item, that can be stopped before it is done, so check it afterwards. Every other work item, its folder and its branch stay as they are.",
     button: "Quit",
   };
 }
@@ -250,8 +257,8 @@ export function daemonEnding(chosen: DaemonEnd): { head: string; says: string; b
  * each headless session that works, and apart from them each headless
  * session that waits. A session of a work item the window lists, archived
  * or not, reads as a repository's removal names it (`removalOf`). A live
- * pane of no listed work item reads as its kind's label alone, after the
- * others, and a headless session of none by its name alone (`sessionName`),
+ * pane of no listed work item reads as its kind's label and its note
+ * (`noted`), after the others, and a headless session of none by its name alone (`sessionName`),
  * after those of its kind. The daemon's end carries no list: it ends what
  * runs at that moment.
  */
@@ -262,8 +269,8 @@ export function runningSessions(workItems: readonly WorkItem[], archived: readon
   const unlisted = (state: HeadlessInfo["state"]): string[] => headless.filter((session) => session.state === state && !known.has(session.workItemId)).map((session) => sessionName(session, undefined));
   return {
     running: [
-      ...running.flatMap(({ workItem, panes }) => panes.map(({ label }) => `${label} in ${workItem.title}`)),
-      ...sessions.filter((session) => session.alive && (session.workItemId === null || !known.has(session.workItemId))).map((session) => tabLabel(session, [session], paneKinds)),
+      ...running.flatMap(({ workItem, panes }) => panes.map(({ label, note }) => `${label} in ${workItem.title}${note}`)),
+      ...sessions.filter((session) => session.alive && (session.workItemId === null || !known.has(session.workItemId))).map((session) => `${tabLabel(session, [session], paneKinds)}${noted(session)}`),
       ...running.flatMap(({ workItem, working }) => working.map(({ name }) => `${name} in ${workItem.title}`)),
       ...unlisted("working"),
     ],
@@ -288,10 +295,10 @@ export interface LossSection {
  * being the one an archive that removed the work item's folder kept its
  * work in; the commits nothing else holds, each by its hash and its
  * subject; the tracked files with a change that is not committed; the
- * untracked files; and the ignored files and folders, which a removal of
- * the folder takes with it. The heading of each of the four last kinds
- * counts what the loss counts, the entries the daemon left out among them,
- * and counts one in the singular.
+ * untracked files; the submodules whose repositories a removal of the folder
+ * takes with it; and the ignored files and folders, which it takes too. The
+ * heading of each kind but the first counts what the loss counts, the
+ * entries the daemon left out among them, and counts one in the singular.
  */
 export function lossSections(loss: WorkItemLoss): LossSection[] {
   const section = (caption: string, rows: LossRow[], count: number): LossSection[] => (rows.length === 0 ? [] : [{ caption, rows, more: count > rows.length ? `and ${count - rows.length} more` : "" }]);
@@ -312,6 +319,7 @@ export function lossSections(loss: WorkItemLoss): LossSection[] {
     ),
     ...section(counted(loss.uncommittedCount, "file with changes that are not committed", "files with changes that are not committed"), paths(loss.uncommitted), loss.uncommittedCount),
     ...section(counted(loss.untrackedCount, "untracked file", "untracked files"), paths(loss.untracked), loss.untrackedCount),
+    ...section(counted(loss.submoduleCount ?? 0, "submodule, which goes with the folder", "submodules, which go with the folder"), paths(loss.submodules ?? []), loss.submoduleCount ?? 0),
     ...section(counted(loss.ignoredCount, "ignored file or folder, which goes with the folder", "ignored files and folders, which go with the folder"), paths(loss.ignored), loss.ignoredCount),
   ];
 }

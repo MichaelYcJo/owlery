@@ -12,7 +12,8 @@ import { constants } from "node:buffer";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, NoRemoteNamed, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, TITLE_LIMIT, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
+import { settlementDecided, settlementGrounds, settlementHeavy } from "../src/daemon/chain/settlement";
 import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
 import { clearedBody } from "../src/daemon/pull-request-send";
 import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
@@ -78,10 +79,16 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
   it("merges by the pull request's address with the method and the head it is given, which GitHub refuses where the head moved, and gives what gh said where it refused", async () => {
     const made = repository();
     const merged = calling(made, "");
-    await mergePullRequest(merged.cli, "https://github.com/owner/project/pull/3", "squash", "c".repeat(40));
+    await mergePullRequest(merged.cli, "https://github.com/owner/project/pull/3", "squash", "c".repeat(40), null);
     expect(merged.args()).toEqual(["pr", "merge", "https://github.com/owner/project/pull/3", "--squash", "--match-head-commit", "c".repeat(40)]);
+    // With a message, the subject is an argument and the body the call's standard input (#2063, S10, S12).
+    const told = calling(made, "");
+    standIn(told.cli.gh[0], `printf '%s\\n' "$@" > '${join(made.base, "args")}'\ncat > '${join(made.base, "input")}'`);
+    await mergePullRequest(told.cli, "https://github.com/owner/project/pull/3", "squash", "c".repeat(40), { subject: "feat: greet (#3)", body: "fixes `#12`\n\nThe end." });
+    expect(told.args()).toEqual(["pr", "merge", "https://github.com/owner/project/pull/3", "--squash", "--match-head-commit", "c".repeat(40), "--subject", "feat: greet (#3)", "--body-file", "-"]);
+    expect(readFileSync(join(made.base, "input"), "utf8")).toBe("fixes `#12`\n\nThe end.");
     const refused = calling(made, "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)", 1);
-    expect(await refusal(mergePullRequest(refused.cli, "https://github.com/owner/project/pull/3", "rebase", "d".repeat(40)))).toBe("gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)");
+    expect(await refusal(mergePullRequest(refused.cli, "https://github.com/owner/project/pull/3", "rebase", "d".repeat(40), null))).toBe("gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)");
     expect(refused.args()).toEqual(["pr", "merge", "https://github.com/owner/project/pull/3", "--rebase", "--match-head-commit", "d".repeat(40)]);
   });
 
@@ -421,6 +428,13 @@ describe("where the branch goes", () => {
     expect(await pushTarget(made.repo, "main")).toEqual({ remote: "origin", base: "main" });
   });
 
+  it("tells a clone that names no remote for the branch, which only a person changes, from a git that did not list the remotes (#2016, H1)", async () => {
+    const made = repository();
+    const named = (worktree: string): Promise<boolean | undefined> => pushTarget(worktree, null).then(() => undefined, (error: unknown) => error instanceof NoRemoteNamed);
+    // The folder above the repository is no repository, so git gives no list there.
+    expect([await named(made.repo), await named(made.base)]).toEqual([true, false]);
+  });
+
   it("pushes the commit it is given, by its id, and not a commit that landed on the branch after it, and writes the branch's upstream", async () => {
     const made = repository();
     const bare = bareRemote(made.base, made.repo);
@@ -490,6 +504,10 @@ describe("where the branch goes", () => {
     expect(await pullRequestTitle(made.repo, "   ", base, head)).toBe("feat: greet the person");
     const long = `${"한".repeat(250)}${"x".repeat(20)}`;
     expect(await pullRequestTitle(made.repo, long, base, head)).toBe(`${"한".repeat(250)}${"x".repeat(6)}`);
+    // The backticks a title takes count, so its end is cut until they fit (#2063, S9).
+    const closing = `closes #12 for @name ${"x".repeat(TITLE_LIMIT)}`;
+    expect(await pullRequestTitle(made.repo, closing, base, head)).toBe(`closes \`#12\` for \`@name\` ${"x".repeat(TITLE_LIMIT - 25)}`);
+    expect(await pullRequestTitle(made.repo, "", null, head)).toBe("");
   });
 });
 
@@ -591,6 +609,12 @@ describe("the body of a pull request", () => {
     expect(pullRequestBody(await bodyRecords(made.repo, records(made, { decisions: findings }), DIRECTORY), BACK).startsWith(`${first}\n\n${SECTION}`)).toBe(true);
     const alone = pullRequestBody(await bodyRecords(made.repo, records(made, { decisions: withStep(DECISIONS, { does: `${FILES_OUTSIDE_OPENS}The page shows a token.`, how: "Open it.", grounds: "Owlery sorted it.", by: "crafter" }) }), DIRECTORY), BACK);
     expect([alone.startsWith(SECTION), alone.includes("shows a token")]).toEqual([true, false]);
+    // Nor is what a finding a round put off costs, which the grounds of a judgment say, heavy or not (#2015).
+    const settled = [{ finding: 1, settles: "defer" as const, grounds: "No policy settles it." }, { finding: 2, settles: "follow-up" as const, grounds: "It is put off.", costs: "exposes" as const }];
+    const judged = withDecision(DECISIONS, { kind: "route", decided: settlementDecided(3, settled), grounds: settlementGrounds(3, settled), heavy: settlementHeavy(3, settled), by: "orchestrator" });
+    expect(judged).toContain("exposes");
+    const told = await bodyRecords(made.repo, records(made, { decisions: judged }), DIRECTORY);
+    expect([told.heavy.map(({ grounds }) => grounds), told.decisions.at(-1)?.grounds, pullRequestBody(told, BACK).includes("exposes")]).toEqual([["round-3#1: No policy settles it.; round-3#2: It is put off."], "round-3#1: No policy settles it.; round-3#2: It is put off.", false]);
     const plain = await bodyRecords(made.repo, records(made, { decisions: DECISIONS }), DIRECTORY);
     expect([plain.heavy, plain.steps, pullRequestBody(plain, BACK).startsWith(SECTION)]).toEqual([[], [], true]);
   });

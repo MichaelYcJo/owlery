@@ -4,7 +4,7 @@
 // with: `decisions.md` of its directory. The cases read a record, write each
 // change of one, and write the questions a step puts into the batch.
 import { describe, expect, it } from "vitest";
-import { decisionLines, owedWords, readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
+import { decisionLines, owedWords, readDecisionRecord, recordChange, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock, wordsAlone } from "../src/daemon/decision-record-text";
 import { routeRows, routeUnread } from "../src/daemon/routing-declaration";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
@@ -607,6 +607,15 @@ describe("the writer of a work item's record", () => {
     expect(() => withQuestion(RECORD, { asks: "X?", grounds: "Y.", options: [{ label: "yes", implies: "" }], default: "no" })).toThrow("`default:` names `no`");
   });
 
+  it("writes a value with the control characters of a terminal or a binary file as text: a colour's sequence taken out, a run of the others as one space, a tab kept, and the same value written anew is the same", () => {
+    const step = { does: "\u001b[1;31mPublish\u001b[0m\u0000 the\tpage\u0085.\u0007", how: "\u001b[2K\u001b]0;a\u0007`make`", grounds: "\u000bIt leaves\u001b\u009b\u007f the machine.", by: null };
+    const next = withStep("", step);
+    const [left] = readDecisionRecord(next).steps;
+    expect(left).toMatchObject({ does: "Publish  the\tpage .", how: "]0;a `make`", grounds: "It leaves  the machine." });
+    expect(next).not.toMatch(/[^\P{Cc}\t\n]/u);
+    expect(readDecisionRecord(withStep("", { ...step, ...left })).steps[0]).toEqual(left);
+  });
+
   it("writes a value of several lines as one line, each run of line breaks as one space, with the white space at its two ends taken off", () => {
     const next = withReversal(RECORD, 1, "  Frame it first:\nthe change\r\n\r\nreaches the protocol.\n");
     expect(next.split("\n")).toContain("reversal: Frame it first: the change reaches the protocol.");
@@ -646,6 +655,25 @@ describe("the writer of a work item's record", () => {
   });
 });
 
+describe("what differs between two texts of the record", () => {
+  it("is each block by its kind and id, added, changed or removed, and whether a line outside every block that reads differs", () => {
+    const stage = withStep(withQuestion(HEAD, { asks: "Which base?", grounds: "No document names it.", options: [{ label: "main", implies: "The default." }], default: "main" }), { does: "Publish.", how: "By hand.", grounds: "None.", by: "crafter" });
+    const none = { blocks: [], outside: false };
+    const cases: [string, string, ReturnType<typeof recordChange>][] = [
+      [stage, withDecision(stage, { kind: "scope", decided: "No push.", grounds: "None asked." }), { ...none, blocks: [{ is: "decision", id: 3, became: "added" }] }],
+      [stage, withStepTaken(withAnswer(stage, 1, "main"), 2), { ...none, blocks: [{ is: "question", id: 1, became: "changed" }, { is: "step", id: 2, became: "changed" }] }],
+      [stage, withoutBlock(stage, "step", 2), { ...none, blocks: [{ is: "step", id: 2, became: "removed" }] }],
+      [HEAD, withNoBatch(HEAD, "Nothing to ask."), { ...none, blocks: [{ is: "batch", id: null, became: "added" }] }],
+      [stage, `${stage}\nA line.\n`, { blocks: [], outside: true }],
+      // A block the reader refuses, here for an id that is given already, is a change outside every block.
+      [stage, `${stage}\n${block("step: 2", "does: Again.", "how: By hand.", "grounds: None.", "by: crafter", "state: left")}`, { blocks: [], outside: true }],
+      // An empty line alone and a block that only moved are named as a change outside every block, so no change reads as none.
+      [stage, `${stage}\n`, { blocks: [], outside: true }],
+    ];
+    for (const [before, after, change] of cases) expect(recordChange(before, after)).toEqual(change);
+  });
+});
+
 describe("the person's words no commit holds", () => {
   it("gives a decision the written record holds `reversed` and the committed one holds `decided`", () => {
     const committed = `${HEAD}${ROUTE}${PUSH}`;
@@ -677,5 +705,31 @@ describe("the person's words no commit holds", () => {
     const committed = `${HEAD}${ROUTE}${LOOK}`;
     expect(owedWords(committed, withStepTaken(committed, 7))).toEqual({ reversed: [], answered: [], taken: [7] });
     expect(owedWords(withStepTaken(committed, 7), withStepTaken(committed, 7))).toEqual({ reversed: [], answered: [], taken: [] });
+  });
+
+  it("are the only change of a record that reads as the committed one with them and nothing else, one word or several in whatever order they were given, a message of several lines and line ends of CRLF among them (#2026)", () => {
+    const committed = `${HEAD}${ROUTE}Prose between two blocks.\n\n${PUSH}${SCOPE}${LOOK}`;
+    const words: ((text: string) => string)[] = [(text) => withReversal(text, 1, "No.\n\nRun the inspection alone.  "), (text) => withAnswer(text, 2, "Push, `yes`."), (text) => withStepTaken(text, 7)];
+    for (const word of words) expect(wordsAlone(committed, word(committed))).toBe(true);
+    for (const order of [words, words.toReversed()]) expect(wordsAlone(committed, order.reduce((text, word) => word(text), committed))).toBe(true);
+    const crlf = committed.replaceAll("\n", "\r\n");
+    expect(wordsAlone(crlf, words.reduce((text, word) => word(text), crlf))).toBe(true);
+  });
+
+  it("are not the only change of a record where nothing changed, where a block, a line or a state changed beside them, where a word stands on a block the committed record does not hold, or where no commit holds the record (#2026)", () => {
+    const committed = `${HEAD}${ROUTE}Prose between two blocks.\n\n${PUSH}${LOOK}`;
+    const worded = withReversal(committed, 1, "No.");
+    const beside = {
+      "nothing changed": committed,
+      "a decision was added": withDecision(worded, { kind: "default", decided: "The session's own.", grounds: "It chose." }),
+      "a question was added": withQuestion(worded, { asks: "Which base?", grounds: "None is named." }),
+      "a line of prose changed": worded.replace("Prose between", "Text between"),
+      "the grounds of the reversed decision changed": worded.replace("puts every pull request", "puts each pull request"),
+      "the reversal was written applied": withApplied(worded, 1, "0123abc"),
+      "a question was removed": worded.replace(PUSH, ""),
+      "a step came with its mark": `${worded}${TAKEN}`,
+    };
+    for (const [what, written] of Object.entries(beside)) expect(wordsAlone(committed, written), what).toBe(false);
+    expect(wordsAlone(null, worded)).toBe(false);
   });
 });

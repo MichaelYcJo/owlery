@@ -12,14 +12,20 @@ export async function answers(discovery: Discovery, timeoutMs = 1000): Promise<b
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null;
 
 /**
- * Whether a daemon's `ready` shows that it runs nothing: its `sessions`
- * hold no pane that is alive, its `headless` no session but one that
- * finished or failed, and its `workItems` no chain that runs. It mirrors
- * `src/daemon/daemon-clients.ts#ClientsSubject.checkIdle`, the daemon's own idle exit,
- * over the three lists of a `ready`, which a daemon of 0.0.2 already sends,
- * and counts a queued headless session as one that runs, since it starts
- * without anyone asking. A kind of work added to `checkIdle` is to be read
- * here too, or a load replaces the daemon under it.
+ * Whether a daemon's `ready` shows that a stop of it cuts nothing: its
+ * `sessions` hold no pane that is alive, its `headless` no session but one
+ * that finished or failed, its `workItems` no chain that runs, and it does
+ * not say that a change is under way (`changing`). It reads the three lists
+ * of a `ready`, which a daemon of 0.0.2 already sends, and counts a queued
+ * headless session as one that runs, since it starts without anyone asking.
+ * Work a daemon is at (`src/daemon/daemon-clients.ts#ClientsSubject.busy`)
+ * that a stop cuts is to be read here too, or a load replaces the daemon
+ * under it. What a daemon only waits for (`src/daemon/stay.ts#Wait`), such as
+ * a pull request whose checks run, is not read here: the daemon that starts
+ * reads it again at once, so a daemon that only waits runs nothing. One that
+ * finishes a creation, a commit or another act of a person's is kept, since
+ * a stop ends it half way. A daemon of a build before `changing` says
+ * nothing of an act, and is replaced under one.
  *
  * It is false where a list is missing or no list, and where an entry is
  * not of the shape it reads: a daemon whose lists it cannot read is kept.
@@ -28,6 +34,7 @@ export function runsNothing(ready: Readonly<Record<string, unknown>>): boolean {
   const { sessions, headless, workItems } = ready;
   if (!Array.isArray(sessions) || !Array.isArray(headless) || !Array.isArray(workItems)) return false;
   return (
+    ready.changing !== true &&
     sessions.every((session) => isObject(session) && session.alive === false) &&
     headless.every((session) => isObject(session) && (session.state === "finished" || session.state === "failed")) &&
     workItems.every((item) => isObject(item) && (item.chain === null || (isObject(item.chain) && typeof item.chain.state === "string" && item.chain.state !== "running")))

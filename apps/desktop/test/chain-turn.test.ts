@@ -364,7 +364,7 @@ describe("the act a turn owes at the step `fix-pass`", () => {
   const pass = (round: number, open: number[] = [1]): Extract<Step, { is: "fix-pass" }> => ({ is: "fix-pass", round, open, reversals: [] });
   /** The records of a framed work item whose routing names a framer, with no judgment, settlement or fold. */
   const FRAMED: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "shoulds" | "weighings" | "atThird"> = { planning: "framer", framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [] };
-  const RUN = { judged: null, first: false };
+  const RUN = { judged: null, first: false, earlier: 0 };
   const FOLD: Fold = { round: 2, findings: [1], grounds: "It asks for a second store." };
   const SETTLED = { id: 4, round: 2, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says so." }] };
 
@@ -387,6 +387,12 @@ describe("the act a turn owes at the step `fix-pass`", () => {
     expect(fixPassAct(pass(6), [stage("round", 6)], 6, RUN, FRAMED)).toEqual({ is: "settlement" });
     expect(fixPassAct(pass(6), [stage("round", 6)], 6, { ...RUN, first: true }, FRAMED)).toEqual({ is: "settlement" });
     expect(fixPassAct(pass(6), [stage("round", 6)], 7, RUN, FRAMED)).toEqual({ is: "judgment", judged: 6 });
+  });
+
+  it("owes the settlement after a round before it that settled, and none where that round is an earlier part's (#2010)", () => {
+    const settled = { ...FRAMED, settlements: [SETTLED] };
+    expect(fixPassAct(pass(3), [stage("round", 3)], 6, RUN, settled)).toEqual({ is: "settlement" });
+    expect(fixPassAct(pass(3), [stage("round", 3)], 8, { ...RUN, earlier: 2 }, settled)).toEqual({ is: "judgment", judged: 3 });
   });
 
   it("owes the fold on a framed work item, then the reframe for the round's fold that folded findings, and the stop where the standing holds no fold of the round to reframe for", () => {

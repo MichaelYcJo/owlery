@@ -7,7 +7,8 @@
 // `watch-merge-end.test.ts`, and a release's in `release-merge.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { Viewed } from "../src/daemon/github";
-import { CLOSE_ASKS_AGAIN, type MergeCall, WATCH_ASKS_AGAIN, failedLine, mergeBecame, openAfter } from "../src/daemon/merge-end";
+import { ASKED_OPEN_SAYS, CLOSE_ASKS_AGAIN, LET_GO_SAYS, type MergeCall, MergeCalls, TOOK_SAYS, WATCH_ASKS_AGAIN, askedBefore, failedLine, mergeBecame, openAfter } from "../src/daemon/merge-end";
+import { unreadHourSays } from "../src/daemon/pull-request-watch";
 import type { PullRequestCheck } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
@@ -61,7 +62,27 @@ describe("what became of a merge Owlery asked for (#1641)", () => {
   });
 
   it("is taken by GitHub where the call ended with 0 and the pull request is open, with a hold that is not the person's (M7)", () => {
-    expect(openAfter(call({ failed: null, required: [{ context: "check", app: null }] }), view(), WATCH_ASKS_AGAIN)).toEqual({ held: "GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks." });
+    expect(openAfter(call({ failed: null, required: [{ context: "check", app: null }] }), view(), WATCH_ASKS_AGAIN)).toEqual({ held: "GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks.", took: true });
+  });
+
+  it("keeps of a release's merge whether GitHub let it go, through a read of the queue that failed, and forgets it with the call (#2016, S10, S11)", () => {
+    const calls = new MergeCalls();
+    const url = view().url;
+    const took = { asks: "at", took: true, unread: null };
+    expect(calls.letGo(url, "let-go")).toBe(false);
+    calls.keep(url, took);
+    expect((["unread", "let-go", "unread", "holds", "unread"] as const).map((read) => calls.letGo(url, read))).toEqual([false, true, true, false, false]);
+    calls.letGo(url, "let-go");
+    calls.keep(url, { asks: "at another", took: true, unread: null });
+    expect(calls.letGo(url, "unread")).toBe(false);
+  });
+
+  it("tells the holds that follow a merge Owlery asked for, one GitHub took and one whose end no read gave, over a later failure and the hour, from every other (#2016, H7)", async () => {
+    const unread = await mergeBecame(() => Promise.reject(new Error("HTTP 502")), call(), WATCH_ASKS_AGAIN);
+    if (unread.is !== "unread") throw new Error("The read after the call failed.");
+    expect([TOOK_SAYS, `${TOOK_SAYS} It gave its turn away.`, unread.held, unreadHourSays(0, 3_600_000, null, true), unreadHourSays(0, 3_600_000, "GitHub did not answer.", true)].map(askedBefore)).toEqual([true, true, true, true, true]);
+    expect(ASKED_OPEN_SAYS).toBe("Owlery asked GitHub to merge the pull request, which its last read found still open");
+    expect([LET_GO_SAYS, openAfter(call(), view(), WATCH_ASKS_AGAIN).held, "", unreadHourSays(0, 3_600_000, null, false)].map(askedBefore)).toEqual([false, false, false, false]);
   });
 
   it("is not known where the read after the call fails, with that read's line, whether or not the call failed, and the hold is not the person's (M4)", async () => {

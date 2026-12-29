@@ -207,8 +207,8 @@ export interface VersionMove {
   text: string;
 }
 
-/** What the key and the files it names owe together against the number: no file named, every named file holds it, a move owed with each file that moves in the key's order, or the first refusal of the key, of a file that does not read or of a file that stops, as a sentence. */
-export type VersionOwed = { is: "none" } | { is: "holds" } | { is: "moves"; moves: VersionMove[] } | { is: "refused"; says: string };
+/** What the key and the files it names owe together against the number: no file named, every named file holds it, a move owed with each file that moves in the key's order, or the first refusal of the key, of a file that does not read or of a file that stops, as a sentence, with `readFailed` where git failed at the read, which a later read may answer. */
+export type VersionOwed = { is: "none" } | { is: "holds" } | { is: "moves"; moves: VersionMove[] } | { is: "refused"; says: string; readFailed?: true };
 
 /** The files a key named, each with what its commit holds at the path. */
 export interface NamedFile {
@@ -224,7 +224,7 @@ export interface NamedFile {
  */
 export function versionOwed(key: VersionFilesKey, files: readonly NamedFile[], number: string): VersionOwed {
   if (key.is === "none") return { is: "none" };
-  if (key.is === "unread") return { is: "refused", says: key.says };
+  if (key.is === "unread") return { is: "refused", says: key.says, ...(key.unread === "git" ? { readFailed: true } : {}) };
   const moves: VersionMove[] = [];
   for (const { path, at } of files) {
     const read = fileVersion(path, at);

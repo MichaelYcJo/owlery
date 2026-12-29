@@ -95,7 +95,7 @@ async function kept(env: Record<string, string> = {}) {
 }
 
 /** The draft's sentence where `gh` knows no host the address leads to, the address as `origin` writes it. */
-const unread = (address: string): string => `Owlery could not read ${address}, the repository this checkout's remote \`origin\` names, so it cannot carry the decision there: gh repo view exited with code 1: none of the git remotes configured for this repository point to a known GitHub host.`;
+const unread = (address: string): string => `Owlery could not read ${address}, the repository this checkout's remote \`origin\` names, so it cannot open or read an issue there: gh repo view exited with code 1: none of the git remotes configured for this repository point to a known GitHub host.`;
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -150,7 +150,7 @@ describe("the repository of an `origin` that SSH reads", () => {
     mkdirSync(bin);
     standIn(join(bin, "git"), "echo 'no repository here' >&2\nexit 1");
     const { drafted, calls } = await kept({ PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}` });
-    expect((await drafted()).blocked).toBe("Owlery could not read git@work:owner/project.git, the repository this checkout's remote `origin` names, so it cannot carry the decision there: git init exited with code 1: no repository here.");
+    expect((await drafted()).blocked).toBe("Owlery could not read git@work:owner/project.git, the repository this checkout's remote `origin` names, so it cannot open or read an issue there: git init exited with code 1: no repository here.");
     expect(calls()).toEqual([]);
   });
 

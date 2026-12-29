@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { DEFAULT_KEEP_AWAKE, KEEP_AWAKE_CHOICES, isKeepAwakeChoice } from "../shared/keep-awake";
 import type { KeepAwakeChoice } from "../shared/protocol-machine";
 import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
+import type { PaneAgents } from "./pane-agents";
 import { type AsideWords, type SetAside, StateFile, type Taken, asideSays } from "./state-file";
 
 const FILE = "keep-awake.json";
@@ -26,16 +27,16 @@ export function keepAwakeTaken(canHold: boolean, choice: unknown, standing: Keep
 
 /**
  * Whether the daemon wants the Mac awake: never under `never`, always under
- * `always`, and under `working` while a pane is alive with the state
- * `working`, a headless session has it, a work item's chain is running, or a
+ * `always`, and under `working` while a pane works, its session or an agent
+ * that session started (`pane-agents.ts#PaneAgents.paneWorks`), a headless
+ * session has the state `working`, a work item's chain is running, or a
  * heavy command holds a turn on the machine: between two stages of a chain
- * no session works, and the Mac is held awake across them. An exited pane
- * keeps its last state, so `alive` is read beside it.
+ * no session works, and the Mac is held awake across them.
  */
-export function wantsAwake(choice: KeepAwakeChoice, sessions: readonly SessionInfo[], headless: readonly HeadlessInfo[], chainRuns = false, heavyRuns = false): boolean {
+export function wantsAwake(choice: KeepAwakeChoice, sessions: readonly SessionInfo[], paneAgents: Pick<PaneAgents, "paneWorks">, headless: readonly HeadlessInfo[], chainRuns = false, heavyRuns = false): boolean {
   if (choice === "never") return false;
   if (choice === "always") return true;
-  return chainRuns || heavyRuns || sessions.some((session) => session.alive && session.state === "working") || headless.some((session) => session.state === "working");
+  return chainRuns || heavyRuns || sessions.some((session) => paneAgents.paneWorks(session)) || headless.some((session) => session.state === "working");
 }
 
 /** What the store says of a `keep-awake.json` it could not read (`state-file.ts#asideSays`), the choice it started with in the words the window offers it in. */

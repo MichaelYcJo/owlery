@@ -4,7 +4,7 @@
 // and the count that refuses a body which leaves one of them without its
 // link. `github.ts` puts the section into the bodies it composes and
 // rewrites, and the pull request stage
-// (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`) and the chain
+// (`daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`) and the chain
 // command's `body` (`chain-command-stages.ts#body`) count the body before they
 // send or write it. `docs/design.md` *A pull request that changes the window
 // carries its screenshots* states the rule.
@@ -190,8 +190,8 @@ export function unlinkedSays(refused: readonly Unlinked[]): string {
   return `the body leaves a screenshot the work item committed without its link: it ${parts.join(", and ")}`;
 }
 
-/** Counts the body's links (`unlinkedShots`), and throws an error whose message is `unlinkedSays`'s where the count refuses a file. */
+/** Counts the body's links (`unlinkedShots`), and throws an error whose message is `unlinkedSays`'s where the count refuses a file, with `heldForPerson`, since the same body is refused at each try. */
 export async function refuseUnlinked(worktree: string, head: string, directory: string, body: string): Promise<void> {
   const refused = await unlinkedShots(worktree, head, directory, body);
-  if (refused.length > 0) throw new Error(unlinkedSays(refused));
+  if (refused.length > 0) throw Object.assign(new Error(unlinkedSays(refused)), { heldForPerson: true as const });
 }

@@ -47,7 +47,7 @@ import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { chosenModels, routeApplies, routeRows, withModels } from "./routing-declaration";
 import { type OpenStage, judgedModelsOf } from "./judged-models";
-import { AT_ONCE, type InTurn, type Place, commitRecords } from "./stage-commit";
+import { AT_ONCE, type InTurn, type Place, commitRecords, outsideSays } from "./stage-commit";
 import { changedOutside, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { commitPaths } from "./worktree-stands";
 import { smallChangeAt } from "./small-change";
@@ -277,7 +277,7 @@ export async function routeStage(place: Place, standing: Standing, base: ChainBa
   // The count runs from the base to the head, the base standing for the last round's commit, which a judgment of the route has none of; the key is read from the records root's `config.json` as the head holds it, as the order reads it (`chain/standing.ts#standingOf`). The prompt names it only where the branch holds a build.
   const config = posix.join(posix.dirname(posix.dirname(standing.directory)), "config.json");
   const count = await smallChangeAt(place.worktree, standing.head, config, standing.directory, base.reads, base.reads);
-  const prompt = routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: base.named, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null, count, skeleton });
+  const prompt = routePrompt({ worktree: place.worktree, directory: standing.directory, issue: existsSync(join(place.worktree, issueRecordPath(standing.directory))), base: standing.base, built: standing.built, paths: changed.paths, diff: changed.text, history, musts, destination: rows.destination, merge: rows.merge, models: asked ? models : null, count, skeleton });
   return { ...prompt, open: asked ? models.open : null };
 }
 
@@ -561,12 +561,12 @@ function frameFolder(standing: Pick<Standing, "directory">): string {
  * record of decisions nor its record of refused calls, which the commit takes
  * as every record's commit does (`stage-commit.ts#commitRecords`). `frameStage` reads it
  * before the session and `recordFrame` before its commit, so the two refuse
- * the same paths with the same sentence.
+ * the same paths with the same sentence (`stage-commit.ts#outsideSays`).
  */
-function outsideFrame(loose: readonly string[], place: Pick<Place, "worktree" | "directory">, frame: string): string | null {
+async function outsideFrame(loose: readonly string[], place: Pick<Place, "worktree" | "directory">, frame: string): Promise<string | null> {
   const records = [RECORD_FILE, REFUSALS_FILE].map((file) => relative(place.worktree, join(place.directory, file)));
   const outside = loose.filter((path) => !inFolder(path, frame) && !records.includes(path));
-  return outside.length === 0 ? null : `the worktree holds a change no commit holds outside the frame/ folder, at ${outside[0] ?? ""}${outside.length > 1 ? ` and ${String(outside.length - 1)} more` : ""}`;
+  return outside.length === 0 ? null : outsideSays(place.worktree, "the frame/ folder", outside);
 }
 
 /** A work item as the choice of the work items beside the frame reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
@@ -639,20 +639,22 @@ export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" |
  * whatever the work item's issue, the prompt holds the paragraph of the order
  * the person gave it and its issues, with the description a person wrote on a milestone it took as it stood,
  * built from `release` as the caller reads it at this stage
- * (`release-opening.ts#releaseOrderSays`, #1250). It throws a `ChainStop` before the prompt is
+ * (`release-opening.ts#releaseOrderSays`, #1250). `stopped` is the sentence
+ * the chain's last frame stage failed with (`chain/step.ts#failedPass`), which
+ * the prompt names, so what a check refused is not written again. It throws a `ChainStop` before the prompt is
  * built, so no session starts, where the frame's commit would refuse the
  * worktree as it stands (`outsideFrame`).
  */
-export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string, release: Pick<Release, "version" | "versionMove" | "order" | "issues" | "milestone"> | null = null): Promise<StagePrompt> {
+export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string, release: Pick<Release, "version" | "versionMove" | "order" | "issues" | "milestone"> | null = null, stopped: string | null = null): Promise<StagePrompt> {
   const frame = frameFolder(standing);
   const loose = await uncommittedPaths(place.worktree);
-  const outside = outsideFrame(loose, place, frame);
+  const outside = await outsideFrame(loose, place, frame);
   if (outside !== null) throw new ChainStop(outside);
   const issue = issueRecordPath(standing.directory);
   const text = await fileAt(place.worktree, standing.head, issue);
   const drafts = loose.filter((path) => inFolder(path, frame)).sort();
   const moves = release !== null && text !== null && readIssueRecord(text)?.number === release.versionMove;
-  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: text !== null ? issue : null, name, drafts, others, versionMove: moves ? versionMoveSays(release.version) : null, release: release === null ? null : releaseOrderSays(release) });
+  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: text !== null ? issue : null, name, drafts, others, versionMove: moves ? versionMoveSays(release.version) : null, release: release === null ? null : releaseOrderSays(release), stopped });
 }
 
 /**
@@ -669,14 +671,14 @@ export function frameMarkOf(text: string): { when: string; who: string } | null 
 /**
  * The reframe stage's prompt after a round (`chain/prompts.ts#reframePrompt`),
  * for the fold given, which folded findings of that round's record into the
- * frame. It throws a `ChainStop` before the prompt is built, so no session
+ * frame, and the sentence the last such stage failed with, `stopped`. It throws a `ChainStop` before the prompt is built, so no session
  * starts, where the frame's commit would refuse the worktree as it stands
  * (`outsideFrame`).
  */
-export async function reframeStage(place: Place, standing: Standing, fold: Fold): Promise<StagePrompt> {
-  const outside = outsideFrame(await uncommittedPaths(place.worktree), place, frameFolder(standing));
+export async function reframeStage(place: Place, standing: Standing, fold: Fold, stopped: string | null = null): Promise<StagePrompt> {
+  const outside = await outsideFrame(await uncommittedPaths(place.worktree), place, frameFolder(standing));
   if (outside !== null) throw new ChainStop(outside);
-  return reframePrompt({ round: fold.round, worktree: place.worktree, directory: standing.directory, findings: fold.findings, grounds: fold.grounds });
+  return reframePrompt({ round: fold.round, worktree: place.worktree, directory: standing.directory, findings: fold.findings, grounds: fold.grounds, stopped });
 }
 
 /**
@@ -687,7 +689,8 @@ export async function reframeStage(place: Place, standing: Standing, fold: Fold)
  * prompt named; `frame/design.md`, `frame/plan.md` and `frame/questions.md`
  * each stand as a plain file `repository-file.ts#repositoryFileText` reads; the
  * design ends with the framer's mark (`frameMarkOf`); the plan names the work
- * its build waits for in a block the reader reads, or in none, and not the
+ * its build waits for in a block the reader reads, or in none, stands no block
+ * that names such work where the reader does not look, and does not name the
  * issue of the head's `issue.md`
  * (`prerequisites-record.ts#readPrerequisites`); and the worktree holds
  * no change no commit holds outside that folder, but the work item's record
@@ -745,7 +748,7 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
     throw new ChainStop(planUnreadSays(`${frame}/${PLAN_FILE}`, error));
   }
   const loose = await uncommittedPaths(worktree);
-  const outside = outsideFrame(loose, place, frame);
+  const outside = await outsideFrame(loose, place, frame);
   if (outside !== null) throw new ChainStop(outside);
   const files = loose.filter((path) => inFolder(path, frame)).sort().map((path) => join(worktree, path));
   const [first = join(worktree, frame, DESIGN_FILE), ...more] = files;

@@ -108,7 +108,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
     const file = join(withDirectory(workItem), RECORD_FILE);
     const decisions = async (count: number) => itemOf(await c.message("inbox", (m) => itemOf(m, workItem.id)?.decisions.length === count), workItem.id)?.decisions.map(({ says }) => says);
     // The keeping of the store counts the commits no other ref holds before its manifest stands (`worktree-archive.ts#keepInStore`): the archive is held there, after its request and before its store.
-    const held = heldGit(made.root, '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$*" in *" --not "*) true ;; *) false ;; esac');
+    const held = heldGit(made.root, 'case "$*" in "rev-list --encoding=UTF-8 --count "*" --not "*) true ;; *) false ;; esac');
     const plan = await archivePlanOf(c, workItem.id);
     const answered = answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: NONE_RUNNING, removeFolder: { stamp: plan.stamp, keep: [] } });
     await until(() => (held.waiting() ? true : undefined), "the archive's keeping of the store, held");

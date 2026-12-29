@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GitHubCli } from "../src/daemon/github";
-import { PULLS_JQ, fetchTip, findReleasePullRequest, openReleasePullRequest, pullRequestsIntoOf, readPullRequestsInto, releaseGit, releasePullRequestsOf, remoteTagCommit, tagRelease, unreleasedOf } from "../src/daemon/release-close-github";
+import { PULLS_JQ, fetchTip, findReleasePullRequest, openReleasePullRequest, pullRequestsIntoOf, readPullRequestsInto, releaseGit, releasePullRequestsOf, remoteTagCommit, tagRelease as tagReleaseIn, unreleasedOf } from "../src/daemon/release-close-github";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -19,6 +19,9 @@ const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
+
+/** The release's tag where the person's git signs no tag. The cases of one that signs stand in `daemon-release-signature.test.ts`. */
+const tagRelease = (on: Parameters<typeof tagReleaseIn>[0], given: Omit<Parameters<typeof tagReleaseIn>[1], "signing">) => tagReleaseIn(on, { ...given, signing: (make) => make(null) });
 
 /** A line of `gh api --jq PULLS_JQ`: one pull request into the branch. */
 const line = (number: number, state: "open" | "closed", mergedAt: string | null, title = `work ${String(number)}`, body: string | null = `Closes #${String(number + 1)}`): string => JSON.stringify({ number, title, body, state, merged_at: mergedAt, repository: "owner/project" });
@@ -298,11 +301,11 @@ describe("the fetch and the tag", () => {
     const commit = w.merge();
     git(w.repo, "tag", "v0.8.0", first);
     const local = await tagRelease(w.git, { remote: "origin", defaultBranch: "main", version: "0.8.0", mergeCommit: commit });
-    expect(local).toEqual({ tagged: false, says: `The tag \`v0.8.0\` stands in the clone at ${first.slice(0, 7)}, not on the merge commit ${commit.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.` });
+    expect(local).toEqual({ tagged: false, says: `The tag \`v0.8.0\` stands in the clone at ${first.slice(0, 7)}, not on the merge commit ${commit.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, heldForPerson: true, stops: { is: "tag", at: commit } });
     expect(git(w.remote, "tag", "--list")).toBe("");
     git(w.repo, "push", "--quiet", "origin", "v0.8.0");
     const remote = await tagRelease(w.git, { remote: "origin", defaultBranch: "main", version: "0.8.0", mergeCommit: commit });
-    expect(remote).toEqual({ tagged: false, says: `The tag \`v0.8.0\` stands on the remote origin at ${first.slice(0, 7)}, not on the merge commit ${commit.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.` });
+    expect(remote).toEqual({ tagged: false, says: `The tag \`v0.8.0\` stands on the remote origin at ${first.slice(0, 7)}, not on the merge commit ${commit.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, heldForPerson: true, stops: { is: "tag", at: commit } });
     expect(git(w.remote, "rev-parse", "refs/tags/v0.8.0").trim()).toBe(first);
   });
 });

@@ -291,6 +291,11 @@ export class ReleaseNumberSubject {
     this.underWay.add(turn);
   }
 
+  /** What settles once each word of a person's asked for so far was kept or refused, or nothing where each was (`acts.ts`). */
+  wording(): Promise<unknown> | undefined {
+    return this.words.size === 0 ? undefined : Promise.all(this.words.values());
+  }
+
   /** Stops the session of each judgment of the repository under way, at its removal, as a request stops one, and keeps nothing of it (N12). */
   dropped(repositoryId: number): void {
     for (const judgment of this.judging.values()) {

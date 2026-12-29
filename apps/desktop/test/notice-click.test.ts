@@ -14,7 +14,7 @@ const pane = session(3, { workItemId: LOGIN.id });
 const target = `work-item/${String(LOGIN.id)}/pane/3`;
 
 describe("clickOpens", () => {
-  it.each([target, `work-item/${String(LOGIN.id)}`, "request/4", "window"])("reads %s from the identifier the daemon gave", (opens) => {
+  it.each([target, `work-item/${String(LOGIN.id)}`, "request/4", "release/3", "window"])("reads %s from the identifier the daemon gave", (opens) => {
     expect(clickOpens(noticeId(RUN, opens), RUN)).toBe(opens);
   });
 
@@ -49,10 +49,10 @@ describe("noticeClicks", () => {
     clicks.windowStands();
     expect(calls).toEqual([]);
     const opens = clicks.take()!;
-    expect(noticeOpens(opens, [SEARCH, LOGIN], [pane])).toEqual({ workItemId: LOGIN.id, pane: 3 });
+    expect(noticeOpens(opens, { workItems: [SEARCH, LOGIN], sessions: [pane], releases: [], repositories: [] })).toEqual({ workItemId: LOGIN.id, pane: 3 });
     // The pane was closed since, and then the work item went (C3).
-    expect(noticeOpens(opens, [SEARCH, LOGIN], [])).toEqual({ workItemId: LOGIN.id, pane: null });
-    expect(noticeOpens(opens, [SEARCH], [pane])).toBeNull();
+    expect(noticeOpens(opens, { workItems: [SEARCH, LOGIN], sessions: [], releases: [], repositories: [] })).toEqual({ workItemId: LOGIN.id, pane: null });
+    expect(noticeOpens(opens, { workItems: [SEARCH], sessions: [pane], releases: [], repositories: [] })).toBeNull();
     expect(clicks.take()).toBeNull();
   });
 

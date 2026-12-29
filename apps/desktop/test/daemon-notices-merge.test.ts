@@ -28,6 +28,7 @@ async function stood() {
   const folder = mkdtempSync(join(tmpdir(), "owlery-notices-merge-"));
   cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
   const program = noticeStandIn(folder);
+  const options = { listsWaitMs: CASE_MS, prPollMs: 50, prRestPollMs: 50, noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier };
   const w = await watching(
     (gh) => {
       gh.set("running-1");
@@ -37,7 +38,7 @@ async function stood() {
     {},
     null,
     true,
-    { listsWaitMs: CASE_MS, prPollMs: 50, prRestPollMs: 50, noticeGatherMs: 100, noticeApartMs: 0, notifier: program.notifier },
+    options,
   );
   await readAgain(w.c);
   const stored = (): PullRequest | null | undefined => (JSON.parse(readFileSync(join(w.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.find(({ id }) => id === w.first.id)?.pullRequest;
@@ -50,7 +51,12 @@ async function stood() {
     w.gh.unset("running-1");
     await isLeft(true);
   };
-  return { ...w, program, isLeft, again };
+  /** Starts another daemon on what the one before stored, once that one closed. */
+  const restarted = async () => {
+    await w.d.close();
+    return w.start({ gh: w.gh.gh, ...options });
+  };
+  return { ...w, program, stored, isLeft, again, restarted };
 }
 
 /** Has the window read the lists again, so the daemon's first whole read has ended: `listsWaitMs` stands past the case's own waits, so no answer comes before that end. */
@@ -107,5 +113,32 @@ describe("a merge GitHub refuses, and the window (#1266, #1641)", () => {
     // A wait that measures time on purpose: a hand of the refusal the window was sent would have come within it.
     await pause(NO_HAND, "no hand of the refusal the window was sent");
     expect(s.program.runs()).toEqual([]);
+  });
+
+  it("is handed to the program once while no window is connected at a draft, though the hold goes and comes again, once more at another reason, and at no start of another daemon on the same hold (#2016, S1, S3)", async () => {
+    const s = await stood();
+    await leaves(s.c);
+    const holds = (personHold: PullRequest["personHold"]) => until(() => (s.stored()?.personHold === personHold ? true : undefined), `the stored hold ${String(personHold)}`);
+    const DRAFT = { ...TOLD, body: "The pull request is a draft, so its merge waits for you" };
+    s.gh.set("draft-1");
+    await until(() => (s.program.runs().length > 0 ? true : undefined), "the program's run");
+    expect(s.program.said()).toEqual([[DRAFT]]);
+    // The check still runs, so without the draft the merge waits for it and for nobody.
+    s.gh.unset("draft-1");
+    await holds(undefined);
+    s.gh.set("draft-1");
+    await holds("draft");
+    s.gh.set("base-1", "release/y");
+    await until(() => (s.program.runs().length > 1 ? true : undefined), "the program's second run");
+    expect(s.program.said()).toEqual([[DRAFT], [{ ...TOLD, body: "Owlery does not merge into the pull request's base" }]]);
+
+    const again = await client(await s.restarted(), cleanups);
+    const ready = await again.message("ready");
+    expect([ready.notices, again.workItem(s.first.id)?.pullRequest?.personHold]).toEqual([undefined, "into"]);
+    await readAgain(again);
+    await leaves(again);
+    // A wait that measures time on purpose: the reads that find the hold again would have handed it within it.
+    await pause(NO_HAND, "no hand of the hold the daemon before told");
+    expect(s.program.runs()).toHaveLength(2);
   });
 });

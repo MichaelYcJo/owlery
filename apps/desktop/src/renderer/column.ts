@@ -27,7 +27,8 @@ import { drawNewInspection, newInspectionControl } from "./new-inspection";
 import { drawUsageHold, initUsageHold } from "./usage-hold";
 import { drawWait, initWait } from "./wait";
 import { stageAhead, stageDiskSays } from "./view/machine";
-import { answersFor, askedSection, batchSection } from "./view/questions";
+import { answerAfterMergeSays, answersFor, askedSection, batchSection } from "./view/questions";
+import { offersSettle } from "./view/settle";
 import { viewed, screenOf, front } from "./screens";
 
 // The key of the section of questions as it is drawn (./view/questions, `askedSection`). The section is drawn again only where the key differs, so what a person chose and typed in it stays through the lists the daemon sends meanwhile.
@@ -55,6 +56,7 @@ const questionsSection = byId("questions");
 const questionsHead = byId("questions-head");
 const questionsAge = byId("questions-age");
 const questionsList = byId("questions-list");
+const questionsMerged = byId("questions-merged");
 const questionsError = byId("questions-error");
 const questionsSubmit = byId<HTMLButtonElement>("questions-submit");
 const batchElement = byId("batch");
@@ -212,6 +214,7 @@ export function showQuestions(workItem: WorkItem): void {
   questionsSection.classList.toggle("waiting", section.parked);
   questionsHead.textContent = section.head;
   questionsAge.textContent = section.age;
+  questionsMerged.textContent = answerAfterMergeSays(workItem, offersSettle(held.repositories.find(({ id }) => id === workItem.repoId)));
   if (section.key === questionsDrawn) return;
   questionsDrawn = section.key;
   answersRequest = undefined;

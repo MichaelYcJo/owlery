@@ -55,6 +55,9 @@ describe("the kept commit of a stage", () => {
     expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: KEPT });
     dropKeptCommit(runDir, 7);
     expect(readKept(runDir, 7)).toEqual({ is: "none" });
+    const back = [{ path: "a", entry: null, left: { mode: "100644", blob: B } }];
+    writeKept(runDir, 7, { ...KEPT, back });
+    expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: { ...KEPT, back } });
   });
 
   it("does not read where the file holds no JSON, another build's form, or a field of another shape", () => {
@@ -69,6 +72,7 @@ describe("the kept commit of a stage", () => {
       { ...whole, head: null },
       { ...whole, texts: [{ path: "a", before: null }] },
       { ...whole, paths: [1] },
+      { ...whole, back: [{ path: "a", entry: { mode: "100644" }, left: null }] },
       { ...whole, cell: { path: "a" } },
       { ...whole, blocks: [{ is: "step", id: null, text: "" }] },
       { ...whole, applied: [{ id: "3", commit: B }] },

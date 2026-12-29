@@ -248,7 +248,8 @@ describe("a decision reversed after the merge", () => {
     expect(await refusedBoth(c, 22, merged)).toBe(NO_MERGE);
     store.setWorkItem(1, { branch: null });
     expect(await refusedBoth(c, 24, merged)).toBe("The work item has no branch yet, so the commit of a carry has no branch to land on.");
-    expect(gh.calls()).toEqual([]);
+    // The daemon's own watch may read the pull request the case stored open, which is no call of a press.
+    expect(gh.calls().filter((call) => !call.startsWith("pr view "))).toEqual([]);
   });
 
   it("is named late before a commit holds it, and its draft and its press then say that Owlery commits the word itself, a decision no commit holds among them, though a stage runs meanwhile (S7)", async () => {

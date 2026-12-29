@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, ERROR_OUTPUT_CHARS, INITIALIZE_LINE, KILL_AFTER_MS, LOOKUP_SCRIPT, parseLookup, promptLine } from "../src/daemon/adapters/claude";
 import { FIRST_START_MARK, STATE_FILE } from "../src/daemon/adapters/claude-first-start";
+import { CREDENTIAL_NAMES } from "../src/daemon/credential-places";
 import { recordReading } from "./recorded-times";
 import { standInFrom } from "./stand-ins";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
@@ -25,14 +26,18 @@ afterEach(() => {
 const HANG_MS = 30_000;
 
 describe("finding the user's CLI", () => {
-  it("the script it runs prints the three, in a real shell, and an empty config folder where the shell holds none", async () => {
+  it("the script it runs prints the three and each name that moves a place of the person's credentials, in a real shell, and an empty config folder and no name where the shell holds none (H3 of #2011)", async () => {
     const folder = temporaryFolder();
     script(folder, "claude", "exit 0");
     const { execFileSync } = await import("node:child_process");
     const printed = execFileSync("/bin/sh", ["-c", LOOKUP_SCRIPT], { env: { PATH: `${folder}:/usr/bin:/bin` }, encoding: "utf8" });
-    expect(parseLookup(printed)).toEqual({ cli: join(folder, "claude"), path: `${folder}:/usr/bin:/bin`, configDir: null });
+    expect(parseLookup(printed)).toEqual({ cli: join(folder, "claude"), path: `${folder}:/usr/bin:/bin`, configDir: null, names: {} });
     const configured = execFileSync("/bin/sh", ["-u", "-c", LOOKUP_SCRIPT], { env: { PATH: `${folder}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: "/Users/person/.claude-work" }, encoding: "utf8" });
     expect(parseLookup(configured)?.configDir).toBe("/Users/person/.claude-work");
+    // A name the shell keeps and does not export is printed as one it exports is.
+    const held = Object.fromEntries(Object.keys(CREDENTIAL_NAMES).map((name) => [name, `/of ${name}`]));
+    const { HISTFILE: kept, ...exported } = held;
+    expect(parseLookup(execFileSync("/bin/sh", ["-u", "-c", `HISTFILE='${String(kept)}'; ${LOOKUP_SCRIPT}`], { env: { PATH: `${folder}:/usr/bin:/bin`, ...exported }, encoding: "utf8" }))?.names).toEqual(held);
     // A shell that refuses an unset name still prints the lines.
     expect(parseLookup(execFileSync("/bin/sh", ["-u", "-c", LOOKUP_SCRIPT], { env: { PATH: `${folder}:/usr/bin:/bin` }, encoding: "utf8" }))?.configDir).toBeNull();
   });
@@ -410,8 +415,7 @@ describe("the Claude adapter's run", () => {
     await until(() => (alive(childPid) ? undefined : true), "the end of the child the CLI started");
     expect(KILL_AFTER_MS).toBe(2000);
     await until(() => (events.length === 0 ? undefined : true), "an event of the killed run");
-    // A process ended by a signal has no code.
-    expect(events).toEqual([{ type: "exit", exitCode: 1, errorOutput: "" }]);
+    expect(events).toEqual([{ type: "exit", exitCode: null, signal: "SIGKILL", errorOutput: "" }]);
   });
 
   it("reports the exit of a CLI whose child still holds its streams soon after the exit, and signals nothing once the CLI has exited", async () => {
@@ -428,6 +432,15 @@ describe("the Claude adapter's run", () => {
     // A wait that measures time on purpose: a signal the stop sent to the group would have ended the child within it.
     await pause(100, "a signal the stop sent to the group");
     expect(alive(childPid)).toBe(true);
+  });
+
+  it("reports the signal that ended a CLI, and no code, where a child it started still holds its streams", async () => {
+    const folder = temporaryFolder();
+    const cli = script(folder, "cli", `sleep 30 &\necho $! > '${folder}/child'\necho 'gone' >&2\nkill -TERM $$`);
+    const events = await run(fakeShell(folder, cli).env, "Q", folder);
+    // The child is killed after the case.
+    await pidIn(join(folder, "child"));
+    expect(events).toEqual([{ type: "exit", exitCode: null, signal: "SIGTERM", errorOutput: "gone\n" }]);
   });
 
   it("reports nothing after the exit, and closes both streams to a child the CLI started, so what the child prints later fails to reach the run", async () => {

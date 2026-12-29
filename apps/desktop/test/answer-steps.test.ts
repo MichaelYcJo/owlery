@@ -7,8 +7,8 @@
 // decisions is `stage-outcome.test.ts`'s and `chain-failed-steps.test.ts`'s.
 import { describe, expect, it } from "vitest";
 import { answerStepsOf, signedGrounds } from "../src/daemon/chain/answer-steps";
-import { asksOf } from "../src/daemon/chain/answers";
-import { followUpStep } from "../src/daemon/chain/settlement";
+import { asksOf, closesOf, leftStepsOf } from "../src/daemon/chain/answers";
+import { putOffSteps } from "../src/daemon/chain/settlement";
 import { readDecisionRecord, withStep } from "../src/daemon/decision-record-text";
 import { stageChange } from "../src/daemon/stage-outcome";
 import { filesIssue, isFindingStep, isKeptFinding } from "../src/shared/finding-step";
@@ -34,6 +34,17 @@ describe("the steps a stage's answer leaves", () => {
     expect(refused?.message).toBe("the reader refuses line 6 of its answer's step: the leaves block holds no `how:` line, and it holds one; that step stands in no record");
     expect(asksOf(rest).map(({ asks }) => asks)).toEqual(["Which store?"]);
   });
+
+  it("name in a refusal the line of the answer as it was handed over, below a finding whose block is taken out of it, for an action, a question and a close alike (#2059 S8)", () => {
+    // Its blocks stand on lines 1 to 7 and from line 8, whatever ends them.
+    for (const [found, end] of [[FOUND, "\n"], [FOUND.replaceAll("\n", "\r\n"), "\r\n"]] as const) {
+      expect(answerStepsOf(found, "crafter").rest).toBe(end.repeat(7));
+      const below = (...lines: string[]): string => answerStepsOf(`${found}${["```aicd", ...lines, "```", ""].join(end)}`, "crafter").rest;
+      expect(leftStepsOf(below("leaves: Deploy.", "grounds: It leaves.")).refused?.message).toMatch(/^the reader refuses line 8 of its answer's step: the leaves block holds no `how:` line/u);
+      expect(() => asksOf(below("asks: Which store?", "grounds:"))).toThrow(/^the reader refuses line 10 of its answer's question: `grounds:` does not read whole/u);
+      expect(() => closesOf(below("closes: 1", "verdict: done"), [{ number: 1, close: null }])).toThrow(/^the reader refuses line 10 of its answer's close: `verdict: done` does not read whole/u);
+    }
+  });
 });
 
 describe("Owlery's sign on a step", () => {
@@ -50,11 +61,13 @@ describe("Owlery's sign on a step", () => {
   const [action] = answerStepsOf(PUBLISH, "crafter").steps;
   const [files] = answerStepsOf(FOUND, "crafter").steps;
   const [keeps] = answerStepsOf(metBlock("The list scrolls.", "convenience"), "crafter").steps;
+  const putOff = (costs: "loses" | "convenience") => putOffSteps(1, [{ finding: 2, settles: "follow-up", costs, costsWhy: "A run told so." }], [{ number: 2, heading: "The reader takes any version" }], "agentory/threads/1-a/trail/rounds/round-1.md", "feature");
   it.each([
     ["an action", { ...action!, by: "crafter" }, [false, false, false]],
     ["a finding that files an issue", { ...files!, by: "crafter" }, [true, true, false]],
     ["a kept finding", { ...keeps!, by: "crafter" }, [true, false, true]],
-    ["the step that files a round's follow-up issues", { ...followUpStep(1, [{ finding: 2, settles: "follow-up" }], [{ number: 2, heading: "The reader takes any version" }], "agentory/threads/1-a/trail/rounds/round-1.md", "feature")!, by: "owlery" }, [true, true, false]],
+    ["the step that files a round's put-off findings", { ...putOff("loses").files!, by: "owlery" }, [true, true, false]],
+    ["the step that keeps a round's put-off findings", { ...putOff("convenience").keeps!, by: "owlery" }, [true, false, true]],
   ] as [string, Pick<LeftStep, "does" | "how" | "grounds" | "by">, boolean[]][])("changes no reading of %s, and the same words are left no second time beside it (S10)", (_what, step, kinds) => {
     const told = (each: LeftStep): boolean[] => [isFindingStep(each), filesIssue(each), isKeptFinding(each)];
     const signed = { ...step, grounds: signedGrounds(step.grounds, STAGE) };

@@ -9,12 +9,14 @@
 import { readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DRAFT_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays } from "../src/shared/merge-offer";
+import { changedInView } from "../src/daemon/chain/routing";
+import { DRAFT_SAYS, STAGE_STOPPED_SAYS, UNINSPECTED_SAYS, bodyStaleSays } from "../src/shared/merge-offer";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { repoView } from "./chain-delegated";
 import { COMMENTS_CALL, PULL_REQUEST_URL, callKind } from "./chain-run";
-import { NOW, commitAll, head, write } from "./chain-work-item";
+import { DIRECTORY, NOW, commitAll, head, write } from "./chain-work-item";
+import { messageArgs } from "./merge-message-answer";
 import { pressing } from "./merge-pull-request-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
@@ -77,7 +79,7 @@ async function failing(more: Parameters<typeof pressing>[1] = {}) {
 }
 
 describe("the press of Merge", () => {
-  it("merges at a cleared head into the default branch: it reads the branch's head, the inspection there and the pull request again, reads the rules on the base, reads the pull request's base again in its turn, merges through gh with the person's default method where no rule names one and --match-head-commit at that head, stores the merged pull request before the lists that carry it, and the line says Merged (scenario 2)", async () => {
+  it("merges at a cleared head into the default branch: it reads the branch's head, the inspection there and the pull request again, reads the rules on the base, reads the merge's message and then the pull request's base again in its turn, merges through gh with the person's default method where no rule names one and --match-head-commit at that head, stores the merged pull request before the lists that carry it, and the line says Merged (scenario 2)", async () => {
     const p = await pressing();
     p.gh.answer("view", viewed(p.at));
     p.gh.answer("repo", repoView("MERGE"));
@@ -90,7 +92,7 @@ describe("the press of Merge", () => {
     p.gh.release("merge");
     expect(await answer).toEqual({ type: "pullRequestMerged", requestId: 1, workItemId: p.a.id, number: 1, url: PULL_REQUEST_URL, under: "cleared" });
     const calls = p.gh.calls().slice(from);
-    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "repo view", "api repos/{owner}/{repo}/rules/branches/main", "pr view", "pr merge", "pr view"]);
+    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "repo view", "api repos/{owner}/{repo}/rules/branches/main", "api graphql", "pr view", "pr merge", "pr view"]);
     expect(merges(calls)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", p.at]]);
     const answered = p.c.messages.findIndex((m) => m.type === "pullRequestMerged");
     const listed = p.c.messages.findIndex((m) => m.type === "inbox" && m.workItems.some((item) => item.id === p.a.id && item.pullRequest?.state === "merged"));
@@ -153,6 +155,7 @@ describe("the press of Merge", () => {
     expect(await p.press(1)).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "cleared" });
     expect(p.gh.calls().slice(from).filter(([group, call]) => group === "api" || (group === "pr" && call === "merge"))).toEqual([
       ["api", "repos/{owner}/{repo}/rules/branches/main"],
+      messageArgs(1, "SQUASH"),
       ["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", p.at],
     ]);
   });
@@ -197,12 +200,12 @@ describe("the press of Merge", () => {
     p.c.send({ type: "readLists", requestId: 10 });
     await p.c.message("done", (m) => m.requestId === 10);
     const before = p.c.workItem(p.a.id)?.pullRequest;
-    expect(before).toHaveProperty("held");
+    expect(before).toMatchObject({ held: expect.any(String), heldForPerson: true });
     p.gh.answer("view", { err: "HTTP 502", exit: 1 });
     p.gh.release("merge");
     expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "hotfix" });
     await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
-    const { held: _, ...kept } = before!;
+    const { held: _, heldForPerson: __, ...kept } = before!;
     expect(p.c.workItem(p.a.id)?.pullRequest).toEqual({ ...kept, state: "merged" });
   });
 
@@ -281,6 +284,19 @@ describe("the press of Merge", () => {
     const refused = (await p.press(1)) as Extract<ServerMessage, { type: "error" }>;
     expect(refused.type).toBe("error");
     expect(refused.message.startsWith(`The inspection lapsed at the commit \`${later.slice(0, 7)}\`, so the pull request does not merge. \`later.txt\` changed after the cleared commit`)).toBe(true);
+    expect(p.gh.calls().slice(from)).toEqual([]);
+  });
+
+  it("refuses with the sentence of the route the routing at the head names, as the lists carry it, and calls no gh, where the store holds the answer an inspected route gave and a commit made the route the review alone (S17 and S19 of #2064)", async () => {
+    const p = await pressing(() => ({}), {}, { route: { route: "whole", destination: "stop", answeredAt: NOW } }, (worktree) => {
+      const file = `${DIRECTORY}/routing.md`;
+      write(worktree, file, changedInView(readFileSync(join(worktree, file), "utf8"), { route: "review", destination: "stop" }, "The review is enough.", "2026-12-27"));
+      write(worktree, "later.txt", "A change after the inspection\n");
+      commitAll(worktree, "feat: change after the inspection");
+    });
+    expect(p.c.workItem(p.a.id)?.route).toMatchObject({ route: "review", destination: "stop" });
+    const from = p.gh.calls().length;
+    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: UNINSPECTED_SAYS });
     expect(p.gh.calls().slice(from)).toEqual([]);
   });
 

@@ -187,6 +187,17 @@ describe("sessions", () => {
     expect((await later.message("replay")).data).toBe("last\r\n[process exited with code 3]\r\n");
   });
 
+  it("ends a session's output with the signal where one ended its process, and names no exit code", async () => {
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "printf last; kill -KILL $$"], env: {} }) });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
+    const { session } = await c.message("started");
+    await c.message("exit");
+    c.send({ type: "attach", id: session.id });
+    expect((await c.message("replay")).data).toBe("last\r\n[process ended by SIGKILL]\r\n");
+  });
+
   it("takes a size sent for a session whose process exited, changes nothing, and goes on answering", async () => {
     const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 3"], env: {} }) });
     const c = await client(url);

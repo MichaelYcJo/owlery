@@ -13,8 +13,10 @@
 import { authorsSaid, changesRequested } from "../../shared/changes-requested";
 import { type GitHubSays, mergeOffer } from "../../shared/merge-offer";
 import type { WorkItem } from "../../shared/protocol-work-item";
+import { uninspectedRoute } from "../../shared/uninspected-route";
 import { pullRequestOf } from "../../shared/work-item-reads";
 import { mergeApartSays } from "../../shared/inspection-apart";
+import { counted } from "./words";
 
 /** What the button does at a press: merge the pull request, or open the archive as the work item's menu's "Archive" does. */
 export type MergeAct = "merge" | "archive";
@@ -29,7 +31,7 @@ export interface MergeShown {
   says: string;
   /** The daemon's refusal of the last press, or empty. */
   refused: string;
-  /** Whether the place of the way back stands beside the button: where the merge is refused or offered on a hotfix branch, so #66's control stands there where the work item offers a start of its chain. */
+  /** Whether the place of the way back stands beside the button: where the merge is refused or offered on a hotfix branch, but on the person's direct route, where the daemon refuses a start of the chain, so #66's control stands there where the work item offers a start of its chain. */
   wayBack: boolean;
 }
 
@@ -59,6 +61,14 @@ export function hotfixMergedSays(count: number): string {
   return count === 1 ? "1 pull request has merged that way in this repository." : `${String(count)} pull requests have merged that way in this repository.`;
 }
 
+/** What the section says of a merged pull request, `number` as it is said, `#13`: that it merged, and where the branch goes on past it (`WorkItem.sinceMerge`), how many commits the pull request does not hold and what takes them on, or that Owlery cannot tell. */
+function mergedSays(number: string, since: WorkItem["sinceMerge"]): string {
+  const merged = `Pull request ${number} merged.`;
+  if (since === undefined) return merged;
+  if (since.commits === null) return `${merged} This clone does not hold the commit that merged, so Owlery cannot tell whether the branch goes on.`;
+  return `${merged} It does not hold ${counted(since.commits, "commit", "commits")} of the branch, which a new work item takes on.`;
+}
+
 /**
  * The button of a work item's view, or null where the merge offers nothing.
  * At a cleared head whose chain does not stand stopped where its pull request
@@ -84,23 +94,25 @@ export function hotfixMergedSays(count: number): string {
  * press waits for the daemon it reads "Merging…", disabled. Where the merge
  * is not offered it reads "Merge", disabled, and its sentence is why. Once
  * the pull request merged it reads "Archive", and its sentence says that the
- * pull request merged. The daemon's refusal of the last press stands under it.
+ * pull request merged and what the branch holds past it (`mergedSays`). The daemon's refusal of the last press stands under it.
  * The place of the way back stands beside a refused button and a hotfix
- * branch's, and not beside a cleared head's nor the archive.
+ * branch's, and not beside a cleared head's nor the archive, nor on the
+ * person's direct route, where the daemon refuses a start of the chain.
  */
 export function mergeShown(workItem: WorkItem, press: MergePress, hotfixMerges = 0): MergeShown | null {
   const pullRequest = pullRequestOf(workItem);
   const offer = mergeOffer(workItem);
   if (offer === null || pullRequest === null) return null;
   const refused = press.refusal ?? "";
+  const starts = uninspectedRoute(workItem) !== "direct";
   const number = `#${String(pullRequest.number)}`;
-  if (offer.is === "archive") return { act: "archive", label: "Archive", disabled: false, says: `Pull request ${number} merged.`, refused: "", wayBack: false };
-  if (offer.is === "refused") return { act: "merge", label: "Merge", disabled: true, says: offer.why, refused, wayBack: true };
+  if (offer.is === "archive") return { act: "archive", label: "Archive", disabled: false, says: mergedSays(number, workItem.sinceMerge), refused: "", wayBack: false };
+  if (offer.is === "refused") return { act: "merge", label: "Merge", disabled: true, says: offer.why, refused, wayBack: starts };
   const into = pullRequest.base === undefined ? "" : ` into ${pullRequest.base}`;
   const github = githubSentence(offer.github, pullRequest.base);
   const how = offer.is === "hotfix" ? ` without a cleared inspection, since the branch's name starts with the hotfix prefix \`${offer.prefix}\`. ${hotfixMergedSays(hotfixMerges)}` : ", at the head where the inspection is cleared.";
   const over = mergesOverSays(changesRequested(pullRequest.comments ?? []));
   const merges = `Merges pull request ${number}${into} through your gh${how}`;
   const says = [merges, mergeApartSays(workItem) ?? "", github, over].filter((sentence) => sentence !== "").join(" ");
-  return { act: "merge", label: press.pressing ? "Merging…" : "Merge", disabled: press.pressing, says, refused, wayBack: offer.is === "hotfix" };
+  return { act: "merge", label: press.pressing ? "Merging…" : "Merge", disabled: press.pressing, says, refused, wayBack: offer.is === "hotfix" && starts };
 }

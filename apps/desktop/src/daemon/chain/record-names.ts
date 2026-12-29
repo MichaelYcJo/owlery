@@ -172,6 +172,9 @@ export const STAGE_QUESTIONS_SUBJECT = "chore: record the questions a stage aske
 /** The subject of the commit of what a failed stage left for the person to do, where it holds neither a question of the stage's nor a decision on what differs on the machine (`stage-outcome.ts#failedStageCommit`). */
 export const STAGE_STEPS_SUBJECT = "chore: record what a stage left for the person to do";
 
+/** The subject of the commit of the steps Owlery leaves over the stages' questions that nothing ruled on before the work merged, where it holds nothing a stage left (`cut-stage-files.ts#CutStageFilesSubject.afterMerge`). */
+export const UNRULED_SUBJECT = "chore: record the questions nothing ruled on before the merge";
+
 /**
  * Whether a commit's subject is one that Owlery's commits of a work item's
  * records carry: the subjects above, and those the modules that commit a
@@ -187,11 +190,11 @@ export const STAGE_STEPS_SUBJECT = "chore: record what a stage left for the pers
  * the commits of its phase through it (`build-stages.ts#phaseCommits`): a
  * commit that carries such a subject and changes no path outside the work
  * item's directory is Owlery's own, and no commit of the crafter's. A
- * subject Owlery writes and this reads as none would have a build refuse
- * that commit where it changed a record the build does not write.
+ * subject Owlery writes and this reads as none would have that commit count
+ * as one of the build's, so a phase nobody built would read as built.
  */
 export function isRecordSubject(subject: string): boolean {
-  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, ROUTE_OWES_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT, START_WITHOUT_SUBJECT, CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT].includes(subject)) return true;
+  if ([FRAME_SUBJECT, GATE_SUBJECT, VERDICT_SUBJECT, ROUTE_SUBJECT, ROUTE_OWES_SUBJECT, INSPECTION_RULING_SUBJECT, BEFORE_BUILD_SUBJECT, ROUTE_CHANGE_SUBJECT, START_WITHOUT_SUBJECT, CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT, UNRULED_SUBJECT].includes(subject)) return true;
   return [
     /^chore: record phase \d+ of the build$/u,
     /^chore: record review round \d+$/u,

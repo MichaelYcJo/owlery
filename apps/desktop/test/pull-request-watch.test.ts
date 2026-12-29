@@ -10,16 +10,19 @@
 // they answer; none starts a command. `mergeOwed`'s own arms stand in its
 // cases. The cases that run the watch end to end through a daemon, and the
 // order of its reads of git and `gh`, its merge, its rewrite and its store,
-// stand in `chain-pull-request.test.ts`, `daemon-pull-request.test.ts` and
+// stand in `chain-pull-request-merge.test.ts`, `daemon-pull-request.test.ts` and
 // `daemon-open-pull-request.test.ts`, and the look for the pull request of a
 // work item that stores none in `pull-request-find.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { Decision, LeftStep } from "../src/shared/protocol-decisions";
-import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
+import { LAST_READ_FAILED } from "../src/shared/merge-left";
+import type { PersonHold, PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 import { readDecisionRecord, withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import type { MergeReads } from "../src/daemon/chain/pull-request";
 import { type HeadBeside, headApartSays } from "../src/daemon/chain/says";
-import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unreadStands, unrewrittenSays, watches } from "../src/daemon/pull-request-watch";
+import { ASKED_OPEN_SAYS, LET_GO_SAYS, TOOK_SAYS, UNKNOWN_SAYS } from "../src/daemon/merge-end";
+import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, READS_AGAIN, askInQueue, endedBefore, mergeChosen, mergeTurn, owesMerge, readsEnded, rewriteFailureSays, rewriteOf, tookBefore, unreadBeforeMerge, unreadHourSays, unreadStands, unrewrittenSays, watches, withFailedRead, withNoJudgment } from "../src/daemon/pull-request-watch";
 
 const BRANCH = "owlery/login";
 const SENT = "a".repeat(40);
@@ -305,9 +308,13 @@ describe("what a read of the watch does with the merge's answer", () => {
   const viewed = { list: LIST, listCount: 1 };
   const asked = JSON.stringify([HEAD, LIST, 1]);
 
+  it("says of a hold that is a read that failed that it is one, beside whose it is (#2016, H7)", () => {
+    expect(mergeTurn({ owed: false, why: "The base was not read.", readFailed: true, heldForPerson: true }, HEAD, viewed, undefined)).toEqual({ holds: "The base was not read.", readFailed: true, heldForPerson: true });
+  });
+
   it("gives no hold where nothing was asked of Owlery, and the hold mergeOwed gives where it holds the merge", () => {
     expect(mergeTurn({ owed: false, why: null }, HEAD, viewed, undefined)).toEqual({ holds: null });
-    expect(mergeTurn({ owed: false, why: "The pull request is a draft, and Owlery merges none." }, HEAD, viewed, { asked, held: null })).toEqual({ holds: "The pull request is a draft, and Owlery merges none." });
+    expect(mergeTurn({ owed: false, why: "The pull request is a draft, and Owlery merges none until it is marked ready for review." }, HEAD, viewed, { asked, held: null })).toEqual({ holds: "The pull request is a draft, and Owlery merges none until it is marked ready for review." });
   });
 
   it("gives the release whose close holds the merge beside its sentence, over a merge asked before at the same head and checks (#1739, H3)", () => {
@@ -316,6 +323,11 @@ describe("what a read of the watch does with the merge's answer", () => {
 
   it("gives with the hold on an unread heavy decision that it is the person's, and that of no other hold (#548, H5)", () => {
     expect(mergeTurn({ owed: false, why: "Read it.", personHold: "read" }, HEAD, viewed, { asked, held: "Refused.", personHold: "call" })).toEqual({ holds: "Read it.", personHold: "read" });
+  });
+
+  it("gives with the hold that only a person's act ends it, where mergeOwed says so, and with no other hold (#2017, round 2)", () => {
+    expect(mergeTurn({ owed: false, why: "A step is left.", heldForPerson: true }, HEAD, viewed, undefined)).toEqual({ holds: "A step is left.", heldForPerson: true });
+    expect(mergeTurn({ owed: false, why: "The head lacks the tip.", tip: true }, HEAD, viewed, undefined)).toEqual({ holds: "The head lacks the tip." });
   });
 
   it("reads for a merge owed on every condition but the reads of GitHub, at the head and the checks it read", () => {
@@ -336,5 +348,204 @@ describe("what a read of the watch does with the merge's answer", () => {
       mergeTurn({ owed: "read" }, HEAD, { list: LIST, listCount: 2 }, earlier),
     ];
     expect(changed.map((turn) => "reads" in turn)).toEqual([true, true, true]);
+  });
+
+  it("names the check GitHub does not list that holds the merge, for the reads that tell whether it stays unlisted, and that one still runs, for the read of an approval it may wait for (#2016, H1's check)", () => {
+    expect(mergeTurn({ owed: false, why: "GitHub lists no check.", heldForPerson: true, unlisted: "inspection" }, HEAD, viewed, undefined)).toEqual({ holds: "GitHub lists no check.", heldForPerson: true, unlisted: "inspection" });
+    expect(mergeTurn({ owed: false, why: "A check runs.", running: true }, HEAD, viewed, undefined)).toEqual({ holds: "A check runs.", running: true });
+  });
+
+  describe("of a merge GitHub took (#2016, S10, S11)", () => {
+    const TOOK = { asked, held: TOOK_SAYS, took: true } as const;
+    const LET_GO = { asked, held: LET_GO_SAYS, personHold: "queue", took: true } as const;
+
+    it("asks the queue at the head and the checks it was taken at, and gives the hold as the queue holds it, let it go or took it back", async () => {
+      expect(await askInQueue(TOOK, asked, () => Promise.resolve({ is: "holds" }))).toEqual({ ask: TOOK, unread: false });
+      expect(await askInQueue(TOOK, asked, () => Promise.resolve({ is: "let-go" }))).toEqual({ ask: LET_GO, unread: false });
+      expect(await askInQueue(LET_GO, asked, () => Promise.resolve({ is: "holds" }))).toEqual({ ask: TOOK, unread: false });
+      expect(mergeTurn({ owed: "read" }, HEAD, viewed, TOOK)).toEqual({ holds: TOOK_SAYS });
+      expect(mergeTurn({ owed: "read" }, HEAD, viewed, LET_GO)).toEqual({ holds: LET_GO_SAYS, personHold: "queue", heldForPerson: true });
+    });
+
+    it("leaves the hold as it was, and says so, where the read of the queue failed", async () => {
+      for (const ask of [TOOK, LET_GO]) expect(await askInQueue(ask, asked, () => Promise.resolve({ is: "unread", why: "no" }))).toEqual({ ask, unread: true });
+    });
+
+    it("asks the queue nothing for a merge GitHub did not take, none, or one taken at another head or with other checks", async () => {
+      const asks = () => Promise.reject(new Error("The queue was read."));
+      const refused = { asked, held: "Refused.", personHold: "call" } as const;
+      for (const ask of [undefined, refused, { ...TOOK, asked: "at another" }]) expect(await askInQueue(ask, asked, asks)).toEqual({ ask, unread: false });
+    });
+
+    it("is read from the stored pull request by a daemon that started since, taken or let go, at the head and the checks it stores, and from none that says neither or stands at another address or base", () => {
+      const stored: PullRequest = { number: 1, url: "https://github.com/owner/project/pull/1", state: "open", head: HEAD, pushed: HEAD, checks: "passed", ...viewed, readAt: 1, failure: null, base: "release/x", held: TOOK_SAYS };
+      const at = { url: stored.url, base: "release/x" };
+      expect(tookBefore(stored, at)).toEqual(TOOK);
+      expect(tookBefore({ ...stored, held: `${TOOK_SAYS} It gave its turn away.` }, at)).toEqual(TOOK);
+      expect(tookBefore({ ...stored, held: `${LET_GO_SAYS}${LAST_READ_FAILED}no.`, personHold: "queue" }, at)).toEqual(LET_GO);
+      expect([tookBefore(null, at), tookBefore({ ...stored, held: "A check runs." }, at), tookBefore({ ...stored, held: "Refused.", personHold: "call" }, at), tookBefore(stored, { ...at, url: `${stored.url}2` }), tookBefore(stored, { ...at, base: "main" })]).toEqual([null, null, null, null, null]);
+    });
+  });
+});
+
+describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
+  const HEAD = "d".repeat(40);
+  const OPEN: PullRequest = { number: 1, url: "https://github.com/owner/project/pull/1", state: "open", head: HEAD, pushed: HEAD, checks: "passed", list: [], listCount: 0, readAt: 1, failure: null, base: "release/x", draft: false };
+  const WHY = "Owlery could not read the reviews of the pull request, so it does not merge it: no.";
+  const SAID = `${WHY} ${READS_AGAIN}`;
+  const failed = (past: readonly (PersonHold | "changes")[] | "all" = ["folder", "branch"]) => ({ is: "failed", why: WHY, past }) as const;
+  /** What `gh` gave no pull request for: `failure` says it, and everything else is the read before it. */
+  const SILENT = { is: "failed", why: null, past: [] } as const;
+  const held = (personHold: PersonHold, more: Partial<PullRequest> = {}): PullRequest => ({ ...OPEN, held: "The hold.", personHold, ...more });
+  const READ: PullRequest = { ...OPEN, held: SAID };
+
+  it("gives the read as it stands where nothing stood and the hour has not passed", () => {
+    expect(withFailedRead(OPEN, READ, failed(), null)).toBe(READ);
+    expect(withFailedRead({ ...OPEN, held: "A check runs.", heldForPerson: true }, READ, failed(), null)).toBe(READ);
+  });
+
+  it("keeps each hold of the person's the last read left, and a request for changes, with the failure after it, over the hour too", () => {
+    const hour = { since: 5, now: 6, cleared: true };
+    const says = `The hold.${LAST_READ_FAILED}${SAID}`;
+    for (const hold of ["read", "record", "step", "into", "local", "method", "start", "call", "base", "head", "check", "queue"] as const) {
+      const before = held(hold, { heldForPerson: true, recordHold: { marked: 1 } });
+      for (const when of [null, hour]) expect(withFailedRead(before, READ, failed(), when), hold).toEqual({ ...before, held: says });
+    }
+    // A second pull request, and a body the write was refused for, stand while the body does not carry the inspection at GitHub's head.
+    for (const hold of ["several", "body"] as const) {
+      const before = held(hold, { pushed: "", heldForPerson: true });
+      expect(withFailedRead(before, { ...READ, pushed: "" }, failed(), hour), hold).toEqual({ ...before, held: says });
+    }
+    const asked: PullRequest = { ...OPEN, held: "The hold.", changesHold: ["dana"] };
+    expect(withFailedRead(asked, READ, failed(), hour)).toEqual({ ...asked, held: says });
+    // The failure is said once, whichever read of a run it is, and one that gave no pull request changes nothing of the hold.
+    expect(withFailedRead(held("step", { held: says }), READ, failed(), null).held).toBe(says);
+    const silent = held("folder", { failure: "no" });
+    expect(withFailedRead(silent, silent, SILENT, hour)).toBe(silent);
+  });
+
+  it.each([
+    ["a draft made ready", held("draft", { draft: true }), {}],
+    ["another base", held("into"), { base: "release/y" }],
+    ["another base, where the method was refused", held("method"), { base: "release/y" }],
+    ["another head, where GitHub refused the merge", held("call"), { head: "e".repeat(40) }],
+    ["another head, where the base conflicted", held("base"), { head: "e".repeat(40) }],
+    ["a folder that stands again", held("folder"), {}],
+    ["a branch that stands again", held("branch"), {}],
+    ["another head on GitHub, where it was not the branch's", held("head"), { head: "e".repeat(40) }],
+    ["a body that carries the inspection, where there were several", held("several", { pushed: "" }), {}],
+    ["a body that carries the inspection, where its write was refused", held("body", { pushed: "" }), {}],
+    ["another base, where the start of the bring-up was refused", held("start"), { base: "release/y" }],
+    ["another head, where a check judged nothing", held("check"), { head: "e".repeat(40) }],
+    ["another base, where a check judged nothing", held("check"), { base: "release/y" }],
+    ["an inspection that judged since", held("check", { inspectionCheck: { state: "neutral", link: null } }), { inspectionCheck: { state: "passed", link: null } }],
+    ["a named check that GitHub lists since", held("check", { testRunner: { name: "suite", state: "absent" } }), { testRunner: { name: "suite", state: "passed" } }],
+    ["a check that runs again", held("check"), { checks: "pending" }],
+    ["a check that failed since", held("check"), { checks: "failed" }],
+    ["another head, where the queue let the merge go", held("queue"), { head: "e".repeat(40) }],
+    ["other checks, where the queue let the merge go", held("queue"), { listCount: 1 }],
+    ["another base, where the queue let the merge go", held("queue"), { base: "release/y" }],
+  ] as [string, PullRequest, Partial<PullRequest>][])("lets the hold go at %s, which the read learnt before it failed", (_, before, now) => {
+    const read = { ...READ, ...now };
+    expect(withFailedRead(before, read, failed(), null)).toBe(read);
+  });
+
+  it("keeps a draft that is still one, and a branch no read of the clone found", () => {
+    expect(withFailedRead(held("draft", { draft: true }), { ...READ, draft: true }, failed(), null).personHold).toBe("draft");
+    expect(withFailedRead(held("branch"), READ, failed(["folder"]), null).personHold).toBe("branch");
+  });
+
+  it("keeps a check that will not judge while the others only passed or left the list, and while the one that holds is the same beside one that runs", () => {
+    for (const checks of ["passed", "none"] as const) expect(withFailedRead(held("check", { checks: "none" }), { ...READ, checks }, failed(), null).personHold, checks).toBe("check");
+    expect(withFailedRead(held("check", { checks: "pending" }), { ...READ, checks: "pending" }, failed(), null).personHold).toBe("check");
+  });
+
+  it("lets go what the read judged ended before it failed: the head where the two are one, several where it listed one or none, each hold before the reads of GitHub where the merge waited on those alone, and every one, a request for changes too, where it was owed", () => {
+    const past = (given: Partial<Parameters<typeof endedBefore>[0]>) => endedBefore({ oneHead: false, listed: undefined, facts: false, read: false, ...given });
+    expect([past({}), past({ oneHead: true }), past({ listed: 0 }), past({ listed: 1 }), past({ listed: 2 })]).toEqual([["folder", "branch"], ["folder", "branch", "head"], ["folder", "branch", "several"], ["folder", "branch", "several"], ["folder", "branch"]]);
+    // A merge judged beyond the repository's facts failed at a check, which comes after the base, the draft, the heads and a second pull request.
+    expect(past({ facts: true })).toEqual(["folder", "branch", "into", "draft", "head", "several", "body"]);
+    const reads = past({ facts: true, read: true });
+    const kept = (["head", "several", "body", "into", "draft", "read", "record", "step", "local", "method", "start", "call", "base", "check", "queue"] as const).filter((hold) => withFailedRead(held(hold, { draft: true, pushed: "" }), { ...READ, draft: true, pushed: "" }, failed(reads), null).personHold === hold);
+    expect(kept).toEqual(["local", "method", "start", "call", "base", "check", "queue"]);
+    const asked: PullRequest = { ...OPEN, held: "The hold.", changesHold: ["dana"], personHold: "call" };
+    expect(withFailedRead(asked, READ, failed("all"), null)).toBe(READ);
+  });
+
+  it("lets go what each read of GitHub that came through found gone, whatever became of the others, and keeps what none of them says: a request for changes, a method, a base and a check (S4)", () => {
+    const why = "Not read.";
+    const unread: MergeReads = { reviews: { holds: true, changes: [], why }, method: { method: null, why }, runs: { ended: false, why, reason: "unread" }, tip: { holds: false, behind: null, why } };
+    const came: MergeReads = { reviews: { holds: false, why: null }, method: { method: "squash", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } };
+    expect(readsEnded(unread, false)).toEqual([]);
+    const ends = (["reviews", "method", "tip", "runs"] as const).map((read) => readsEnded({ ...unread, [read]: came[read] }, false));
+    expect(ends).toEqual([["changes"], ["method"], ["local", "base", "start"], ["check"]]);
+    // The runs ended say nothing of a check GitHub does not list, which holds the merge still.
+    expect(readsEnded(came, true)).toEqual(["changes", "method", "local", "base", "start"]);
+    expect(readsEnded({ ...unread, reviews: { holds: true, changes: ["dana"], why }, tip: { holds: false, behind: 2, why }, method: { method: null, why, disallowed: true } }, false)).toEqual([]);
+
+    const asked: PullRequest = { ...OPEN, held: "The hold.", changesHold: ["dana"] };
+    expect(withFailedRead(asked, READ, failed(ends[0]), null)).toBe(READ);
+    expect(withFailedRead(asked, READ, failed([...ends[1]!, ...ends[2]!, ...ends[3]!]), null).changesHold).toEqual(["dana"]);
+    for (const [hold, by] of [["method", 1], ["local", 2], ["base", 2], ["check", 3]] as const) {
+      expect(withFailedRead(held(hold), READ, failed(ends[by]), null), hold).toBe(READ);
+      expect(withFailedRead(held(hold), READ, failed(ends.flatMap((each, at) => (at === by ? [] : each))), null).personHold, hold).toBe(hold);
+    }
+    // The hour begins where the hold it stood behind is gone.
+    expect(withFailedRead(asked, READ, failed(ends[0]), { since: 5, now: 5 + 3_600_000, cleared: true })).toMatchObject({ personHold: "unread", unreadSince: 5 });
+  });
+
+  it("lets a stored hold go that ended here where gh gave no pull request, though the read still carries it, but for one on the record, which the lists judge anew, and makes the hour of either (S9, S21)", () => {
+    const { held: _, personHold: __, heldForPerson: ___, ...bare } = held("folder", { failure: "no", heldForPerson: true });
+    const gone = held("folder", { failure: "no", heldForPerson: true });
+    expect(withFailedRead(gone, gone, { ...SILENT, past: ["folder"] }, null)).toEqual(bare);
+    expect(withFailedRead(gone, gone, { ...SILENT, past: ["branch"] }, null)).toBe(gone);
+    const read = held("read", { failure: "no", recordHold: {} });
+    expect(withFailedRead(read, read, { ...SILENT, past: ["read"] }, null)).toBe(read);
+    // A hold the failed read judged itself is its own, whichever ended before it.
+    const own = held("folder", { held: SAID });
+    expect(withFailedRead(gone, own, failed(["folder"]), null)).toBe(own);
+    for (const [before, past] of [[gone, "folder"], [read, "read"]] as const) expect(withFailedRead(before, before, { ...SILENT, past: [past] }, { since: 5, now: 5 + 3_600_000, cleared: true })).toEqual({ ...bare, held: unreadHourSays(5, 5 + 3_600_000, null, false), personHold: "unread", unreadSince: 5, heldForPerson: true });
+  });
+
+  it("says after the hour that Owlery asked GitHub for the merge and does not know whether it was made, where the hold before followed that call, at each later read too (S21)", () => {
+    const hour = { since: 5, now: 5 + 3_600_000, cleared: true };
+    const says = `For an hour Owlery could not read the pull request, whose merge it asked GitHub for. ${UNKNOWN_SAYS}. Owlery goes on reading. Look at the pull request on GitHub, and where the reads fail for something on this Mac, such as GitHub's CLI being signed out, put that right.`;
+    for (const before of [TOOK_SAYS, `${UNKNOWN_SAYS}, since its read after the merge failed, and reads it again: no.`]) {
+      const silent: PullRequest = { ...OPEN, held: before, failure: "no" };
+      const first = withFailedRead(silent, silent, SILENT, hour);
+      expect(first).toEqual({ ...silent, held: says, personHold: "unread", unreadSince: 5, heldForPerson: true });
+      expect(withFailedRead(first, first, SILENT, { ...hour, now: 5 + 3 * 3_600_000 }).held).toBe(says.replace("an hour", "3 hours"));
+    }
+  });
+
+  it("says after the hour that the pull request Owlery asked GitHub to merge was found open, where that was read and another read failed, at each later one too, but for the read after the call, which leaves the end unknown (S21)", () => {
+    const hour = { since: 5, now: 5 + 3_600_000, cleared: true };
+    const ends = "Owlery goes on reading. Look at the pull request on GitHub, and where the reads fail for something on this Mac, such as GitHub's CLI being signed out, put that right.";
+    const says = `For an hour Owlery could not read what the merge needs. ${ASKED_OPEN_SAYS}. ${WHY} ${ends}`;
+    for (const before of [TOOK_SAYS, `${UNKNOWN_SAYS}, since its read after the merge failed, and reads it again: no.`, says]) expect(withFailedRead({ ...OPEN, held: before }, READ, failed(), hour).held, before).toBe(says);
+    const unknown = `${UNKNOWN_SAYS}, since its read after the merge failed, and reads it again: no.`;
+    // The reads failed for an hour before the call too, so the stored hold says nothing of it.
+    for (const before of [SAID, TOOK_SAYS]) expect(withFailedRead({ ...OPEN, held: before }, READ, { is: "failed", why: unknown, past: "all" }, hour).held, before).toBe(`For an hour Owlery could not read what the merge needs. ${unknown} ${ends}`);
+  });
+
+  it("leaves the hour's hold standing at a read that judged nothing and failed at nothing, and takes that read as it is where no hour stood", () => {
+    const hour: PullRequest = { ...OPEN, held: "For an hour.", personHold: "unread", unreadSince: 5, heldForPerson: true };
+    const busy: PullRequest = { ...OPEN, held: "The worktree was busy.", head: "e".repeat(40) };
+    expect(withNoJudgment(hour, busy)).toEqual({ ...hour, head: busy.head });
+    for (const before of [OPEN, held("draft")]) expect(withNoJudgment(before, busy)).toBe(busy);
+  });
+
+  it("makes the hour the person's hold where the inspection reads cleared, with its time and the last failure's words, and the sentence alone where it does not", () => {
+    const since = 1_000;
+    const now = since + 60 * 60_000;
+    const says = unreadHourSays(since, now, WHY, false);
+    expect(says).toBe(`For an hour Owlery could not read what the merge needs, so it does not merge the pull request. ${WHY} Owlery goes on reading, and judges the merge at the first read that comes through. Where the reads fail for something on this Mac, such as GitHub's CLI being signed out, put that right, or merge the pull request on GitHub yourself.`);
+    const release: PullRequest = { ...READ, releaseHold: "0.8.0" };
+    expect(withFailedRead(OPEN, release, failed(), { since, now, cleared: true })).toEqual({ ...OPEN, held: says, personHold: "unread", unreadSince: since, heldForPerson: true });
+    expect(withFailedRead(OPEN, READ, failed(), { since, now, cleared: false })).toEqual({ ...OPEN, held: says, heldForPerson: true });
+    // The hold of the hour before gives way to the same one, longer, and a failure the view shows itself is not said again.
+    const later = withFailedRead({ ...OPEN, held: says, personHold: "unread", unreadSince: since, heldForPerson: true }, { ...OPEN, failure: "no" }, SILENT, { since, now: since + 3 * 60 * 60_000, cleared: true });
+    expect(later).toMatchObject({ personHold: "unread", unreadSince: since, held: unreadHourSays(since, since + 3 * 60 * 60_000, null, false) });
+    expect(later.held).toMatch(/^For 3 hours Owlery could not read what the merge needs, so it does not merge the pull request\. Owlery goes on/u);
   });
 });

@@ -491,6 +491,24 @@ describe("daemonForLoad", () => {
     expect(existsSync(join(own, "signals"))).toBe(false);
   });
 
+  it("keeps a daemon of another build that says a change is under way, signals it nothing, and replaces it at a later load once it says none, though checks it waits for still run (#2049, S9 and S16)", async () => {
+    const dir = scratch();
+    const replaced = new Set<string | undefined>();
+    const waits = { ...IDLE, workItems: [...IDLE.workItems, { id: 5, chain: null, pullRequest: { state: "open", checks: "pending" } }] };
+    const changing = await standingIn(dir, "changing", NOTES_SIGTERM, { ...waits, changing: true });
+    names(dir, { port: changing.port, token: "changing", pid: changing.pid, build: "0a1b" });
+    const app = thisBuild(dir);
+    expect(await load(dir, app, replaced)).toMatchObject({ pid: changing.pid });
+    expect([alive(changing.pid), existsSync(join(dir, "signals")), existsSync(join(dir, "this-build-started"))]).toEqual([true, false, false]);
+    // The daemon once its change has ended, a stand-in of its own in a folder of its own.
+    const own = scratch();
+    const over = await standingIn(own, "over", undefined, waits);
+    names(dir, { port: over.port, token: "over", pid: over.pid, build: "0a1b" });
+    const found = await load(dir, app, replaced);
+    pids.push(found.pid);
+    expect([alive(over.pid), found.token]).toEqual([false, "this"]);
+  });
+
   it("starts nothing where the stop of a daemon it replaces fails, and rejects with the stop's sentence", async () => {
     const dir = scratch();
     const stays = await standingIn(dir, "stays", NOTES_SIGTERM, IDLE);

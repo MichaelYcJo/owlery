@@ -1,7 +1,8 @@
 // The reach of a release's settle to git and to GitHub (issue #239,
 // `frame/design.md` *Scope* items 5, 6 and 8, H2, H3 and H4), through the
 // person's git and `gh` in the repository's folder: the settle's commit made
-// from git's objects with an index of its own, its push to the release's
+// from git's objects with an index of its own and signed where the person's
+// git signs commits (`signed-tree-commit.ts`, #2065), its push to the release's
 // remote as the settle's branch, never by force, on the tip or on the commit
 // a settler's judgment made (#1633's `frame/design.md` H3), a branch of that
 // name taken where it already holds a settle of the tip (#1633's H4), the
@@ -23,7 +24,9 @@ import { join } from "node:path";
 import { type GitHubCli, ghCall, pushCommit } from "./github";
 import { isRecord, json } from "./json-values";
 import { type ReleaseGit, type ReleasePullRequest, fetchTip, openReleasePullRequest, releaseGit } from "./release-close-github";
+import type { SigningStep } from "./release-signature-tries";
 import { SETTLE_SUBJECT, SETTLE_TRAILER } from "./settle-removal";
+import { signedAgain, treeCommit } from "./signed-tree-commit";
 import type { VersionMove } from "./version-files";
 
 /** How many paths one `git update-index` is handed, so no call passes the system's bound on a command's arguments. */
@@ -72,11 +75,6 @@ export async function settleTree({ folder, cli }: SettleReach, tip: string, remo
   } finally {
     rmSync(made, { recursive: true, force: true });
   }
-}
-
-/** The settle's commit of `tree` (H3): its one parent `tip`, the subject given, `SETTLE_SUBJECT` where none is (`release-settle.ts#settleSubject`), and the one trailer `SETTLE_TRAILER`, with the person's git identity in the repository's folder and no hook. It writes no ref. */
-export async function settleCommit({ folder, cli }: SettleReach, tip: string, tree: string, subject = SETTLE_SUBJECT): Promise<string> {
-  return (await releaseGit(folder, cli)(["commit-tree", tree, "-p", tip, "-m", subject, "-m", SETTLE_TRAILER])).trim();
 }
 
 /** The parents of the commit `commit`, which the clone holds, in their order. */
@@ -129,7 +127,7 @@ async function settleTreeAt(reach: SettleReach, commit: string, shape: JudgmentS
  */
 async function settleOf(reach: SettleReach, git: ReleaseGit, commit: string, tip: string, shape: JudgmentShape): Promise<{ judged: string | null } | null> {
   const judgment = async (candidate: string): Promise<boolean> => {
-    const paths = (await git(["diff", "--name-only", "--no-renames", "-z", tip, candidate])).split("\0").filter((path) => path !== "");
+    const paths = (await git(["diff", "--name-only", "-z", tip, candidate])).split("\0").filter((path) => path !== "");
     return paths.length > 0 && shape.takes(paths);
   };
   const parents = await parentsOf(git, commit);
@@ -201,31 +199,44 @@ export async function readSettleBranch(reach: SettleReach, given: { remote: stri
  * `readSettleBranch` reads it by `judgment`, and nothing is pushed; without
  * `judgment`, only the settle's commit on the tip of those changes reads as
  * the settle. Where the remote holds none, the settle's commit is made
- * (`settleCommit`) on `judged`, or on `tip`, with `subject`, and pushed to
- * the branch by its id, never by force, writing no upstream and no local
+ * (`signed-tree-commit.ts#treeCommit`) on `judged`, or on `tip`, with
+ * `subject`, `SETTLE_SUBJECT` where none is given, and the one trailer
+ * `SETTLE_TRAILER`, and pushed to the branch by its id, never by force, writing no upstream and no local
  * branch (`github.ts#pushCommit`); where it neither removes nor moves
  * anything at `judged`, the branch is pushed at `judged` itself (#1633's H4).
+ * What is made and pushed runs as the step `signing`
+ * (`release-signature-tries.ts#SignatureTries.step`, #2065), which throws
+ * where the person's git is to sign and could not or its next try is not due
+ * yet: where it signs, `judged` is made again with a signature first
+ * (`signedAgain`), `onSigned` is told that commit, and the settle's commit is
+ * made on it and signed too.
  * Where that push fails and the remote then holds a branch of the name, as
  * where another daemon pushed it first, that branch is read as above;
  * otherwise it throws the push's words.
  */
-export async function pushSettle(reach: SettleReach, given: { remote: string; branch: string; tip: string; removes: readonly string[]; moves?: readonly VersionMove[]; subject?: string; judged?: string; judgment?: JudgmentShape }): Promise<SettleBranchEnd> {
-  const { remote, branch, tip, judged } = given;
+export async function pushSettle(reach: SettleReach, given: { remote: string; branch: string; tip: string; removes: readonly string[]; moves?: readonly VersionMove[]; subject?: string; judged?: string; judgment?: JudgmentShape; signing: SigningStep; onSigned?: (commit: string) => void }): Promise<SettleBranchEnd> {
+  const { remote, branch, tip } = given;
   const moves = given.moves ?? [];
-  const on = judged ?? tip;
+  const git = releaseGit(reach.folder, reach.cli);
   const shape = given.judgment ?? { takes: () => false, changesAt: () => Promise.resolve({ removes: given.removes, moves }) };
   const standing = (): Promise<SettleBranchEnd | null> => readSettleBranch(reach, { remote, branch, tip, shape });
   const before = await standing();
   if (before !== null) return before;
-  const commit = judged !== undefined && given.removes.length === 0 && moves.length === 0 ? judged : await settleCommit(reach, on, await settleTree(reach, on, given.removes, moves), given.subject);
-  try {
-    await pushCommit({ ...reach.cli, cwd: reach.folder }, remote, commit, branch);
-  } catch (error) {
-    const after = await standing();
-    if (after !== null) return after;
-    throw error;
-  }
-  return { stands: "pushed", commit, judged: judged ?? null };
+  return given.signing(async (sign) => {
+    const judged = given.judged === undefined || sign === null ? given.judged : await signedAgain(git, sign, given.judged);
+    const on = judged ?? tip;
+    const alone = judged !== undefined && given.removes.length === 0 && moves.length === 0;
+    const commit = alone ? judged : await treeCommit(git, sign, { tree: await settleTree(reach, on, given.removes, moves), parent: on, message: `${given.subject ?? SETTLE_SUBJECT}\n\n${SETTLE_TRAILER}` });
+    if (judged !== undefined && sign !== null) given.onSigned?.(judged);
+    try {
+      await pushCommit({ ...reach.cli, cwd: reach.folder }, remote, commit, branch);
+    } catch (error) {
+      const after = await standing();
+      if (after !== null) return after;
+      throw error;
+    }
+    return { stands: "pushed", commit, judged: judged ?? null };
+  });
 }
 
 /** The settle's pull request of a tip, with whether it is open, merged or closed without a merge. */
