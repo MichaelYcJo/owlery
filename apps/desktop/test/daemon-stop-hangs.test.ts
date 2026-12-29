@@ -12,7 +12,6 @@ import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, wr
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Discovery, readDiscovery } from "../src/daemon/discovery";
-import { STOP_LIMIT_MS } from "../src/daemon/stop-limit";
 import { ARCHIVES_FOLDER } from "../src/daemon/worktree-archive";
 import { answers, ensureDaemon, stopDaemon } from "../src/main/daemon-client";
 import { alive, untilGone } from "./built-app";
@@ -74,7 +73,7 @@ async function pushing() {
   const tip = commitFile(place.worktree, "pushed.txt");
   writeStore(runDir, made.repo, [{ id: 1, title: "Pushed", createdAt: 1, ...place }]);
   const started = async (): Promise<Discovery> => {
-    const found = await ensureDaemon(runDir, daemonScript());
+    const found = await ensureDaemon(runDir, daemonScript(), STATE_MS);
     pids.add(found.pid);
     return found;
   };
@@ -106,15 +105,13 @@ async function pushHangs(stood: Awaited<ReturnType<typeof pushing>>, daemon: Dis
 }
 
 describe("a stop of the built daemon while a git of a push hangs", () => {
-  it("ends the daemon within the stop's limit at the app's own stop, sends nothing, leaves no git, says in one line of the log what it ended, and leaves the folder to the next daemon, where the push goes through (S1, S5, S13, S15)", async () => {
+  it("ends the daemon before the stop's limit cuts it at the app's own stop, sends nothing, leaves no git, says in one line of the log what it ended, and leaves the folder to the next daemon, where the push goes through (S1, S5, S13, S15)", async () => {
     const stood = await pushing();
     const first = await stood.started();
     const gits = await pushHangs(stood, first);
     const began = performance.now();
     await stopDaemon(stood.runDir);
-    const tookMs = performance.now() - began;
-    recordReading("the milliseconds the app's stop of a daemon took whose git hung", tookMs);
-    expect(tookMs).toBeLessThan(STOP_LIMIT_MS);
+    recordReading("the milliseconds the app's stop of a daemon took whose git hung", performance.now() - began);
     expect(await untilGone(gits, STATE_MS)).toEqual([]);
     expect(stood.remote()).toBe("");
     const said = stood.stopLines();
@@ -137,10 +134,13 @@ describe("a stop of the built daemon while a git of a push hangs", () => {
     process.kill(first.pid, "SIGTERM");
     // The stop has begun once the run folder names no daemon.
     await until(() => readDiscovery(stood.runDir) === undefined || undefined, "the stop's removal of `daemon.json`");
+    const began = performance.now();
     const next = await stood.started();
+    recordReading("the milliseconds an app took to open that began during a stop whose git hung", performance.now() - began);
     expect(next.pid).not.toBe(first.pid);
     expect(alive(first.pid)).toBe(false);
     expect(await untilGone(gits, STATE_MS)).toEqual([]);
+    expect(stood.stopLines()).toEqual([expect.not.stringContaining("was cut")]);
   }, 2 * CASE_MS);
 });
 

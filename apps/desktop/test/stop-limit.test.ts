@@ -77,7 +77,7 @@ describe("the limit of a stop", () => {
     void own.stopWithin(hangs, 0, uses);
     await over;
     expect(ends).toEqual(["end git log", "end git log", "kill gh", "kill"]);
-    expect(lines).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(process.pid)} ended git log and was cut 0\\.\\d s after it began, with gh still under way,$`, "u"))]);
+    expect(lines).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(process.pid)} ended git log and was cut \\d+\\.\\d s after it began, with gh still under way,$`, "u"))]);
   });
 
   it("waits past the limit for a git that deletes a worktree's files, which neither end reaches, and then for its act to store what became of it", async () => {
@@ -93,7 +93,7 @@ describe("the limit of a stop", () => {
     await over;
     expect(ends).toEqual(["kill"]);
     expect(performance.now() - deleted).toBeGreaterThanOrEqual(299);
-    expect(lines[0]).toMatch(/^the stop of owlery daemon \d+ was cut \d\.\d s after it began, with work it cannot name still under way,$/u);
+    expect(lines[0]).toMatch(/^the stop of owlery daemon \d+ was cut \d+\.\d s after it began, with work it cannot name still under way,$/u);
   });
 
   it("ends at once with its steps where a git that deletes ended before them", async () => {

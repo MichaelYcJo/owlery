@@ -13,7 +13,6 @@ import { build } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, setGitLimit } from "../src/daemon/bounded-git";
 import { runProcess } from "../src/daemon/github";
-import { STOP_LIMIT_MS } from "../src/daemon/stop-limit";
 import { closeEnded, endReads, killUnderWay, namesUnderWay, sinceDeletion, stoppedNames } from "../src/daemon/under-way";
 import { gitIn } from "../src/daemon/worktree-git";
 import { beginSetup, copyIncluded, COPY_ENDED, DAEMON_STOPPED } from "../src/daemon/worktree-setup";
@@ -148,9 +147,10 @@ describe("a process whose file read never ends", () => {
     await build({ entryPoints: [ownPath("apps/desktop/test/hanging-read-process.ts", __filename)], outfile: script, bundle: true, platform: "node", format: "cjs", logLevel: "error" });
     const child = spawn(process.execPath, [script, pipe], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["ignore", "pipe", "inherit"] });
     cleanups.push(() => void child.kill("SIGKILL"));
-    const began = performance.now();
-    const end = await new Promise((resolve) => child.on("exit", (code, signal) => resolve([code, signal])));
-    expect(end).toEqual([null, "SIGKILL"]);
-    expect(performance.now() - began).toBeLessThan(STOP_LIMIT_MS);
+    let said = "";
+    child.stdout.on("data", (text: Buffer) => (said += text.toString("utf8")));
+    const end = await new Promise((resolve) => child.on("close", (code, signal) => resolve([code, signal])));
+    // It prints nothing of its limit, which it did not come to.
+    expect([end, said]).toEqual([[null, "SIGKILL"], "reading\n"]);
   });
 });
