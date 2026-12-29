@@ -15,11 +15,11 @@
 // not pass it. A run that waits says on its error output how many runs stand
 // before it and which run holds what it waits for, and goes on when that
 // holder's connection closes. A run that is suspended while it holds the turn
-// or slots gives no line, and costs the runs that wait what it holds and no
-// more (issue #2170): the first of the line goes past the turn, and keeps its
-// place there in the turn's stead until it has its slots, and a run waits on
-// for the slots of the runs that answer, and starts without its slots only
-// where those and the free ones are too few. The cases that call it stand in
+// or slots gives no line, and keeps from the runs that wait the slots it holds
+// and no others (issue #2170): the first of the line goes past the turn, and
+// keeps its place there in the turn's stead until it has its slots, and a run
+// waits on for the slots of the runs that answer, and starts without its slots
+// only where those and the free ones are too few. The cases that call it stand in
 // `test/suite-turn-slots.test.ts` and `test/suite-line.test.ts`, and those
 // that start the launcher in `test/suite-turn.test.ts`.
 import { availableParallelism } from "node:os";
@@ -123,7 +123,7 @@ function unboundSays(/** @type {readonly string[]} */ words, /** @type {string} 
   return `${whatOf(words)} starts without the machine's slots: port ${port} could not be bound (${code}).`;
 }
 
-/** The sentence a run says where whoever holds the port `port` gives no line of a run of this suite: another program does not, and neither does a run that is suspended. */
+/** The sentence a run says that starts without its slots since it needs the slot of the port `port`, whose holder gives no line of a run of this suite: another program does not, and neither does a run that is suspended. */
 function foreignSays(/** @type {readonly string[]} */ words, /** @type {number} */ port) {
   return `${whatOf(words)} starts without the machine's slots: port ${port} is held by a program that is no run of this suite, or by a run of it that is suspended.`;
 }
