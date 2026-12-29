@@ -638,10 +638,10 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, cop
       }
       // What was decided, its grounds and a person's message are plain text, never markup.
       // A heavy decision says why it is costly to undo under what was decided, and stands first in the list.
-      const element = item(line.reversed ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds), ...(line.read ? [part("read", line.read)] : []));
+      const element = item(line.reversed?.stands === false ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds), ...(line.read ? [part("read", line.read)] : []));
       // The view finds the decision by it, to tell when the person was shown it (./decisions-in-sight).
       if (line.heavy) element.dataset.heavy = String(line.id);
-      if (line.reversed) element.append(part("reversal", line.reversed.head), part("message", line.reversed.message));
+      if (line.reversed) element.append(part("reversal", line.reversed.head), part("message", line.reversed.message), ...(line.reversed.says ? [part("answered", line.reversed.says)] : []));
       const late = line.late;
       if (late) element.append(part("late", late.says));
       if (late && carry) {

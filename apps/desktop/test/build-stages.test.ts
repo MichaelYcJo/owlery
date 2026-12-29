@@ -23,9 +23,9 @@ import { stepOwed } from "../src/daemon/chain/step";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { framerAnswersWritten } from "../src/daemon/frame-answers";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
-import { type NewStageQuestion, withAnswer, withAnsweredQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, readDecisionRecord, withAnswer, withAnsweredQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
-import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closedRecord, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
+import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closedRecord, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, reversalBlock, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -489,7 +489,7 @@ describe("the fix pass's record (#54)", () => {
       write(repo, MEMO, READING_MEMO);
       // A shot of the work item's `screenshots/` folder the pass took again is committed with it (#1281).
       write(repo, `${DIRECTORY}/screenshots/view-dark.png`, "a shot taken again\n");
-      await recordFixPass(place, standing, step, { committed, answer: closesBlock(1, `fixed ${fix}`), builtBy: by });
+      await recordFixPass(place, standing, step, { committed, answer: closesBlock(1, `fixed ${fix}`), builtBy: by, second: false });
       expect(commitsAfterMain(repo).at(-1), by).toEqual({ subject: "chore: record the fix pass of round 1", body, paths: [`${DIRECTORY}/gaps.md`, `${DIRECTORY}/screenshots/view-dark.png`, `${DIRECTORY}/trail/rounds/round-1.md`] });
       expect(status(repo), by).toEqual([]);
     }
@@ -530,9 +530,32 @@ describe("a round and a fix pass held to the round record (#869)", () => {
   /** Records a fix pass whose answer is `answer`, on a standing read at `read` where one is given, and at the worktree's head otherwise. */
   const pass = async (place: Place, answer: string, read?: Awaited<ReturnType<typeof owed>>) => {
     const { standing, step } = read ?? (await owed(place));
-    return recordFixPass(place, standing, step, { committed: await fixPassCommitted(place, standing, step), answer, builtBy: null });
+    return recordFixPass(place, standing, step, { committed: await fixPassCommitted(place, standing, step), answer, builtBy: null, second: false });
   };
   const lastSubject = (repo: string): string | undefined => commitsAfterMain(repo).at(-1)?.subject;
+
+  it("commits what the answer says became of a reversal with the round record, the step beside one not carried out in the same commit, and commits nothing where a block of it does not hold (#2048 S1, S2, S5)", async () => {
+    const DECISIONS = `${DIRECTORY}/decisions.md`;
+    const decided = (text: string, says: string): string => withDecision(text, { kind: "default", decided: says, grounds: "The code names none." });
+    const stood = withReversal(withReversal(decided(decided("", "Leave the commits unsigned."), "Start from main."), 1, "Sign them with my key."), 2, "Start from the release.");
+    const { repo, target, place } = await reviewed();
+    write(repo, DECISIONS, stood);
+    const before = commitAll(repo, "chore: record the person's word");
+    const fix = commitFix(repo);
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "fix: a later commit of the pass");
+    const closed = closesBlock(1, `fixed ${fix}`);
+    const returned = reversalBlock(1, "returned", "This session holds no key of yours.");
+    await expect(pass(place, `${closed}\n${returned}\n${reversalBlock(3, "applied 0000000")}`)).rejects.toThrow("its answer says what became of a reversal of decision 3, and the pass got none of that decision");
+    expect([commitsAfterMain(repo).at(-1)?.subject, git(repo, "show", `HEAD:${DECISIONS}`), status(repo)]).toEqual(["fix: a later commit of the pass", stood, []]);
+
+    await pass(place, `${closed}\n${returned}\n${reversalBlock(2, `applied ${fix.slice(0, 7)}`)}`);
+    expect(commitsAfterMain(repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", paths: [DECISIONS, RECORD] });
+    const held = readDecisionRecord(git(repo, "show", `HEAD:${DECISIONS}`));
+    // The commit the pass named, which is neither the head it left nor the round's target.
+    expect(held.decisions.map(({ state }) => state)).toEqual([{ is: "returned", message: "Sign them with my key.", why: "This session holds no key of yours." }, { is: "applied", message: "Start from the release.", commit: fix }]);
+    expect(held.steps.map(({ grounds, by, state }) => [grounds, by, state])).toEqual([["On the reversal of decision 1: This session holds no key of yours.", "owlery", "left"]]);
+    expect([status(repo), [target, before].includes(fix)]).toEqual([[], false]);
+  });
 
   it("writes no round record where the worktree's head moved during the round, and where the round left a change outside the work item's directory", async () => {
     for (const leave of [(repo: string) => void commitFix(repo), (repo: string) => write(repo, "notes.txt", "notes\n")]) {

@@ -250,7 +250,11 @@ which, and you mend the answer, undo the record's edit or mend the memo,
 and run it again. `--by` takes the id your subagent tool gave
 for the crafter, or `the session` where you made the pass yourself, and
 then the file holds the blocks you wrote. `skills/implement/fix-pass.md`
-is the pass's procedure, and it is yours where you make the pass.
+is the pass's procedure, and it is yours where you make the pass. For each
+decision `owed` lists under `reversals`, the answer holds one `reversal:`
+block too, as that file's *A reversal is answered in a block of its own*
+shows it, and `fix-pass` refuses one that does not read, one for another
+decision and one whose commit the branch does not hold.
 
 The pass of a batch of the person's line comments is a fix pass on the
 batch's record, `trail/comments/batch-<n>.md`, whose comments are its

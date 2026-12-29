@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { branchOwedSays, decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, routeOwedSays, stepLines, STEPS_HEAD, TAKEN_AFTER_MERGE_SAYS, takenAfterMergeSays, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
+import { branchOwedSays, decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, routeOwedSays, stepLines, STEPS_HEAD, TAKEN_AFTER_MERGE_SAYS, takenAfterMergeSays, UNANSWERED_SAYS, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
 import { inboxGroups, inboxLine, inboxSummary, workItemEntries } from "../src/renderer/view/line";
 import { matchWorkItems } from "../src/renderer/view/lists";
 import { FILES_OUTSIDE_OPENS, UNRULED_OPENS } from "../src/shared/finding-step";
@@ -118,16 +118,28 @@ describe("the decisions made without asking", () => {
       decision(7, { kind: "fold", says: "Round 1's open findings change no design.", grounds: "Each is a fix in the code.", by: "orchestrator", since: NOW }),
     ];
     const DEFAULT = { kind: "Default taken", says: "Start from main.", grounds: "Grounds: frame/questions.md Q1 states main as its default.", by: "", heavy: "", read: "" };
+    /** What the line of a decision the person reversed holds whatever became of the reversal. */
+    const WORDS = { message: "기본값 말고 main에서 시작해 주세요", says: "", stands: false };
     expect(decisionLines({ ...LOGIN, decisions }, NOW)).toEqual([
       { id: 7, kind: "Fold judged", says: "Round 1's open findings change no design.", grounds: "Grounds: Each is a fix in the code.", by: "Decided by orchestrator", heavy: "", read: "", age: "less than a minute", reversed: null, late: null },
-      { id: 6, ...DEFAULT, age: "2 min", reversed: { head: "Carried to #53", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
-      { id: 5, ...DEFAULT, age: "", reversed: { head: "Applied in abc1234", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
+      { id: 6, ...DEFAULT, age: "2 min", reversed: { ...WORDS, head: "Carried to #53" }, late: null },
+      { id: 5, ...DEFAULT, age: "", reversed: { ...WORDS, head: "Applied in abc1234" }, late: null },
       { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", heavy: "", read: "", age: "less than a minute", reversed: null, late: null },
       { id: 3, kind: "Scope chosen", says: "Leave the phone's screen out.", grounds: "Grounds: docs/roadmap.md, Milestones, row 3.", by: "Decided by orchestrator", heavy: "", read: "", age: "5 min", reversed: null, late: null },
-      { id: 2, ...DEFAULT, age: "3 min", reversed: { head: "Reversed", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
+      { id: 2, ...DEFAULT, age: "3 min", reversed: { ...WORDS, head: "Reversed", says: UNANSWERED_SAYS }, late: null },
       { id: 1, kind: "Route", says: "Build it with no framer.", grounds: "Grounds: The issue names one file.", by: "", heavy: "", read: "", age: "3 h", reversed: null, late: null },
     ]);
     expect(decisionLines(LOGIN, NOW)).toEqual([]);
+  });
+
+  it("says of a reversal not carried out why, with the decision not struck through, and that no fix pass has answered one, which it no longer says once the work merged (#2048 S11)", () => {
+    const says = (workItem: WorkItem) => decisionLines(workItem, NOW).map(({ reversed }) => reversed && [reversed.head, reversed.says, reversed.stands]);
+    const decisions = [decision(1, REVERSAL), decision(2, { ...REVERSAL, state: "returned", why: "This session holds no key of yours." })];
+    const returned = ["Reversed, and not carried out", "Why: This session holds no key of yours.", true];
+    expect(says({ ...LOGIN, decisions })).toEqual([returned, ["Reversed", UNANSWERED_SAYS, false]]);
+    expect(says({ ...LOGIN, decisions, pullRequest: { state: "merged" } as WorkItem["pullRequest"] })).toEqual([returned, ["Reversed", "", false]]);
+    // The step beside a returned one counts for the person, and the decision itself in neither count.
+    expect(decisionMark({ ...LOGIN, decisions }, null).text).toBe("1 reversed");
   });
 
   it("says of a heavy decision that stands as made whether the person read it, and nothing of one that does not stand, one that is not heavy or one a daemon of an earlier build sends with no mark (#548, round 1)", () => {

@@ -112,9 +112,13 @@ stands, say what was asked.
      the case stands and can fail, say in its row that it was read.
 3. **The change against the issue, and the records a verdict stands on.**
    Read each decision of the issue, each of its *Done when* items and each
-   decision of `decisions.md` that stands `decided` or `applied` against the
-   diff outside the work item's directory and the tree, and give each a row of
-   your section's second table. An item holds where the audited commit does it,
+   decision of `decisions.md` that stands `decided`, `applied` or `returned`
+   against the diff outside the work item's directory and the tree, and give
+   each a row of your section's second table. An `applied` one is read by its
+   `reversal:`, which the person put in the place of what it `decided:`, and a
+   `decided` or `returned` one by its `decided:`. That a `returned` one's
+   reversal was not carried out is no reason to withhold: a step of
+   `decisions.md` holds it for the person. An item holds where the audited commit does it,
    whether the diff brought it or the tree held it before. An item it does not
    do, a decision of the issue the diff departs from, and a decision of
    `decisions.md` the tree does not do are each a `withheld` reason of ground

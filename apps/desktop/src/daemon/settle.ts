@@ -569,7 +569,7 @@ function code(text: string): string {
 function stateOf(decision: DecisionBlock): string {
   const state = decision.state;
   if (state.is === "decided") return "`decided`";
-  const word = state.is === "applied" ? `applied ${state.commit}` : state.is === "carried" ? `carried ${state.home}` : "reversed";
+  const word = state.is === "applied" ? `applied ${state.commit}` : state.is === "carried" ? `carried ${state.home}` : state.is;
   return `${code(word)}: ${literal(state.message)}`;
 }
 

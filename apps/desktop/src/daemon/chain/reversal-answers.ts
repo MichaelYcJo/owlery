@@ -1,0 +1,88 @@
+// What became of each decision the person reversed, as the fix pass that got
+// the reversals says it: the `reversal:` blocks of its answer, read against
+// the reversals the pass got (`reversalsAnswered`), and the change they make
+// of the record of decisions with the step Owlery leaves the person beside a
+// reversal the pass did not carry out (`withReversalsAnswered`). The record's
+// states and their writes are `decision-record-text.ts`'s, and the words the
+// step's grounds open with are `shared/returned-step.ts`'s.
+import { commitNamed, holdsCommit } from "../commit-reads";
+import { readDecisionRecord, withApplied, withReturned, withStep } from "../decision-record-text";
+import { REVERSAL_BLOCK, field } from "../record-blocks";
+import { returnedGrounds } from "../../shared/returned-step";
+import { blocksOf } from "./answers";
+import { ChainStop, listed } from "./says";
+import type { Reversal } from "./step";
+
+/** What became of one reversal a fix pass got: taken in at a commit the branch holds, whole, not carried out, with why, or left `reversed` for the pass after this one. */
+export type ReversalAnswered = { id: number } & ({ became: "applied"; commit: string } | { became: "returned"; why: string } | { became: "reversed" });
+
+/** Why a reversal reads `returned` where the pass's answer holds no `reversal:` block for it. */
+export const UNSAID = "The fix pass did not say what became of it.";
+
+/** What a pass hands back for the reversals it got, as each refusal of a block over its decision ends. */
+const RULE = "a pass hands back one `reversal:` block for each decision its prompt names as reversed, and none for another";
+
+/** What tells what a reversal the answer is silent on becomes: whether the answer asks a question, whether a fix pass on the round's record was recorded before this one, and the ids of the reversals the pass's prompt named, or null where it named each one or nothing says which. */
+export interface SilenceReads {
+  asks: boolean;
+  second: boolean;
+  named: readonly number[] | null;
+}
+
+/**
+ * What became of each of `reversals`, the reversals the records owe the pass,
+ * in their order, by its answer's `reversal:` blocks and by `head`, the
+ * branch's head after the pass. A block says `applied` with a commit that is
+ * `head` or an ancestor of it, one from before the pass where the tree held
+ * it already, or `returned` with why. A reversal with no block stays
+ * `reversed` where the pass's prompt did not name it, as one the person made
+ * while a pane's pass ran, and where the answer asks a question on the
+ * record's first pass, since the pass after the ruling gets it again; every
+ * other one is `returned`, with `UNSAID`. A form of the block repeated as it
+ * stands is no block (`answers.ts#blocksRead`).
+ *
+ * It throws a `ChainStop` where the reader refuses such a block, where two
+ * blocks name one decision, where a block names a decision that is none of
+ * `reversals`, and where the branch does not hold the commit a block names.
+ */
+export async function reversalsAnswered(worktree: string, answer: string, reversals: readonly Pick<Reversal, "id">[], head: string, { asks, second, named }: SilenceReads): Promise<ReversalAnswered[]> {
+  const said = new Map<number, ReversalAnswered>();
+  for (const block of blocksOf(answer, REVERSAL_BLOCK, "its answer on a reversal")) {
+    const id = Number(field(block, "reversal:")?.groups.id);
+    if (said.has(id)) throw new ChainStop(`its answer says twice what became of the reversal of decision ${String(id)}: ${RULE}`);
+    if (!reversals.some((reversal) => reversal.id === id)) {
+      const got = reversals.map((reversal) => reversal.id);
+      throw new ChainStop(`its answer says what became of a reversal of decision ${String(id)}, and the pass got none of that decision; it got ${got.length === 0 ? "no reversal" : `the reversal${got.length === 1 ? " of decision" : "s of decisions"} ${listed(got)}`}: ${RULE}`);
+    }
+    const names = field(block, "verdict:")?.groups.commit;
+    if (names === undefined) {
+      said.set(id, { id, became: "returned", why: field(block, "answer:")?.value ?? "" });
+      continue;
+    }
+    const commit = await commitNamed(worktree, names);
+    if (commit === null || !(await holdsCommit(worktree, head, commit))) throw new ChainStop(`its answer says that the reversal of decision ${String(id)} is \`applied ${names}\`, and the branch holds no such commit`);
+    said.set(id, { id, became: "applied", commit });
+  }
+  const waits = (id: number): boolean => (named !== null && !named.includes(id)) || (asks && !second);
+  return reversals.map(({ id }) => said.get(id) ?? (waits(id) ? { id, became: "reversed" } : { id, became: "returned", why: UNSAID }));
+}
+
+/** The step Owlery leaves the person beside a decision a pass returned (H3), as `withStep` takes it. */
+function returnedStep(id: number, decided: string, why: string): Parameters<typeof withStep>[1] {
+  return {
+    does: `Say what becomes of your reversal of decision ${String(id)}, which was not carried out. It decided: ${decided}`,
+    how: 'Press "Reverse" on the decision and say it in other words, and the next fix pass gets it. Or press "Mark taken" on this step, and nothing more is done about the reversal.',
+    grounds: returnedGrounds(id, why),
+    by: "owlery",
+  };
+}
+
+/** The text of a record of decisions with what became of each reversal written into it: one that is `applied` with its commit, one that is `returned` with why and with the step it leaves the person at the record's end, and one that stays `reversed` as it stands. */
+export function withReversalsAnswered(text: string, answered: readonly ReversalAnswered[]): string {
+  const decided = new Map(readDecisionRecord(text).decisions.map((decision) => [decision.id, decision.decided]));
+  return answered.reduce((next, each) => {
+    if (each.became === "reversed") return next;
+    if (each.became === "applied") return withApplied(next, each.id, each.commit);
+    return withStep(withReturned(next, each.id, each.why), returnedStep(each.id, decided.get(each.id) ?? "", each.why));
+  }, text);
+}

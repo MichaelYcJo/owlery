@@ -4,7 +4,7 @@
 // with: `decisions.md` of its directory. The cases read a record, write each
 // change of one, and write the questions a step puts into the batch.
 import { describe, expect, it } from "vitest";
-import { decisionLines, owedWords, readDecisionRecord, recordChange, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken, withoutBlock, wordsAlone } from "../src/daemon/decision-record-text";
+import { decisionLines, owedWords, readDecisionRecord, recordChange, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReturned, withReversal, withStep, withStepTaken, withoutBlock, wordsAlone } from "../src/daemon/decision-record-text";
 import { routeRows, routeUnread } from "../src/daemon/routing-declaration";
 import { judgedRoutingText, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
@@ -143,6 +143,9 @@ describe("the reader of a work item's record", () => {
     { name: "a reversal on a decided block", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: decided", "reversal: No."], says: "holds a `reversal:` line and its state is `decided`" },
     { name: "a reversed block with no reversal", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: reversed"], says: "state is `reversed` and it holds no `reversal:` line" },
     { name: "an applied block with no reversal", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: applied 0123abc"], says: "state is `applied` and it holds no `reversal:` line" },
+    { name: "a returned block with no reversal", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: returned", "answer: No key."], says: "state is `returned` and it holds no `reversal:` line" },
+    { name: "a returned block with no answer", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: returned", "reversal: No."], says: "state is `returned` and it holds no `answer:` line" },
+    { name: "an answer on a reversed block", lines: ["decision: 7 scope", "decided: X.", "grounds: Y.", "state: reversed", "reversal: No.", "answer: No key."], says: "holds an `answer:` line and its state is `reversed`: only a `returned` decision holds one" },
     { name: "a default that names no option", lines: ["question: 7", "asks: X?", "grounds: Y.", "option: `yes`", "default: `no`", "state: open"], says: "`default:` names `no`" },
     { name: "a default where the block holds no option", lines: ["question: 7", "asks: X?", "grounds: Y.", "default: `no`", "state: open"], says: "`default:` names `no`" },
     { name: "an answered block with no answer", lines: ["question: 7", "asks: X?", "grounds: Y.", "state: answered"], says: "state is `answered` and it holds no `answer:` line" },
@@ -571,6 +574,16 @@ describe("the writer of a work item's record", () => {
     const carried = withCarried(RECORD, 3, "issue #140");
     expect(changed(RECORD, carried)).toEqual({ added: ["state: carried issue #140"], removed: ["state: reversed"] });
     expect(readDecisionRecord(carried).decisions[1]?.state).toEqual({ is: "carried", message: "Ask it: the team writes Korean.", home: "issue #140" });
+  });
+
+  it("writes returned over a reversed decision, with why on one line after the message, and takes no returned one for a word of the person's (#2048 H2)", () => {
+    const returned = withReturned(RECORD, 3, " No key\nstands here. ");
+    expect(changed(RECORD, returned)).toEqual({ added: ["state: returned", "answer: No key stands here."], removed: ["state: reversed"] });
+    const lines = returned.split("\n");
+    expect(lines.slice(lines.indexOf("state: returned"), lines.indexOf("state: returned") + 4)).toEqual(["state: returned", "reversal: Ask it: the team writes Korean.", "answer: No key stands here.", F]);
+    expect(readDecisionRecord(returned).decisions[1]?.state).toEqual({ is: "returned", message: "Ask it: the team writes Korean.", why: "No key stands here." });
+    expect(owedWords(null, returned).reversed).toEqual([]);
+    expect(() => withReturned(RECORD, 1, "No key.")).toThrow("decision 1 is decided, and only a reversed decision is written returned");
   });
 
   it("answers an open question: the state's line changes, the answer follows it, and every other line is the same", () => {

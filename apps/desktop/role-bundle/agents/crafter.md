@@ -34,8 +34,10 @@ such a line to what HEAD gives, or remove it, and write no new account of
 what was built into it. A line that differs from HEAD only in a name, an
 argument, a coordinate or a count of what the build produced is no such
 line, as the rule *Before a fix pass hands back, its range and the work
-item's records are read whole against HEAD* states. Owlery writes the phase's Status cell of
-`frame/plan.md` with the commit your phase ends at, so you do not write it.
+item's records are read whole against HEAD* states. For each decision the
+prompt of a fix pass names as reversed, that message holds one `reversal:`
+block too. Owlery writes the phase's Status cell of `frame/plan.md` with the
+commit your phase ends at, so you do not write it.
 The shots of the work item's `screenshots/` folder are yours to write
 where a screenshot run you owe draws a view the work item's change
 touches: copy that view's new file from the folder the run wrote into the
@@ -192,8 +194,15 @@ A write not named here is a write you do not make.
    numbers of its open findings, each open finding whose `recurs:` line
    says its unit recurs, with that unit's earlier findings, each decision
    the person reversed with the person's message, and `decisions.md` where
-   one stands: take each reversal in, and hold to each decision and each
-   answer that file records. For each finding it names as recurring, the
+   one stands: do what the person says in each reversal, and hold to each
+   other decision and each answer that file records, as `decided:` gives it
+   where a decision stands `returned` and as `reversal:` gives it where one
+   stands `applied`. For each reversal the prompt gives, hand back one block
+   that says what became of it, as `skills/implement/fix-pass.md` *A
+   reversal is answered in a block of its own* states: `applied` with the
+   commit that holds all the person asked for, and `returned` with why
+   where you could not do it or did a part of it. Owlery writes it into
+   `decisions.md`, so you change no line of that file. For each finding it names as recurring, the
    pass owes the unit's whole class, by `skills/implement/fix-pass.md` *A
    finding whose unit recurs owes the unit's whole class*. The prompt ends with the heavy runs the pass owes, as a build's
    does (step 4). Make each fix in that worktree and commit it yourself with

@@ -183,7 +183,7 @@ describe("the directories a settle keeps", () => {
         rows: [
           {
             line: 7,
-            why: "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, or `carried <home>`" + MENDED,
+            why: "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, `returned`, or `carried <home>`" + MENDED,
             posts: `the reader refuses the line${MENDED}`,
           },
         ],
@@ -482,7 +482,7 @@ describe("the release's decisions made without asking", () => {
 
   it("names each block of the release the reader refuses in the list's count and on the error stream, and `--list` exits 1 for it", () => {
     const UNDONE = ["decision: 2 scope", "decided: No push.", "grounds: None asked.", "state: undone"];
-    const WHY = "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, or `carried <home>`";
+    const WHY = "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, `returned`, or `carried <home>`";
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 route", "decided: No framer.", "grounds: Small.", "state: decided"], UNDONE));
     write(repo, "agentory/threads/2-b/decisions.md", record(UNDONE));

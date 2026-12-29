@@ -34,8 +34,9 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
  * stands as made, its state `decided`, and that the look does not hold for
  * the work item, told by its id; where no look is recorded the person has
  * seen none. A reversal waits while its decision's state is `reversed`,
- * whatever the look holds. A decision that is `applied` or `carried` is in
- * neither count. No count where all are zero. A work item whose pull request
+ * whatever the look holds. A decision that is `applied`, `returned` or
+ * `carried` is in neither count; the step beside a returned one counts among
+ * the steps. No count where all are zero. A work item whose pull request
  * merged counts no decision, which its view still lists, and still counts the
  * steps left, since a merge made by hand waits for none of them; `text`
  * and `title` are empty where there is no count and no such words. No
@@ -139,12 +140,22 @@ export interface DecisionLine {
   heavy: string;
   /** Whether the person read a heavy decision that stands as made, in words, or empty. A merge given to Owlery waits for that read, so the view names the decision the hold counts (`daemon/chain/says.ts#heavyUnreadSays`). Empty for a daemon of an earlier build, which does not say. */
   read: string;
-  /** How long the decision has been in its state, in the words of an age: since the daemon first read it as made, or as reversed, applied or carried. Empty where the daemon sent no time. */
+  /** How long the decision has been in its state, in the words of an age: since the daemon first read it as made, or as reversed, applied, returned or carried. Empty where the daemon sent no time. */
   age: string;
-  /** For a decision that no longer stands as made: that a person reversed it, that a commit took the reversal in or that it was carried to another home, and the message the person gave. Null while it stands. A work item's view offers "Reverse" on a line that stands. */
-  reversed: { head: string; message: string } | null;
+  /** For a decision the person reversed: in `head` what became of the reversal, that nothing did yet, which commit holds it by the fix pass's word, that it was not carried out, or which home it went to; the message the person gave; and in `says`, under the message, that no fix pass has answered the reversal yet while the work has not merged, or why it was not carried out, and empty otherwise. `stands` says that the tree still does what was decided, as beside a reversal not carried out, so its line is not struck through. Null while nobody reversed it. A work item's view offers "Reverse" where this is null. */
+  reversed: { head: string; message: string; says: string; stands: boolean } | null;
   /** For a reversal the daemon lists as late (`WorkItem.lateReversals`): what its row says of who reads it, and the work item's directory, which its carry to an issue names. Null for every other decision, and for a daemon of an earlier build, which sends no such field. A work item's view offers the carry on such a line. */
   late: { says: string; directory: string } | null;
+}
+
+/** What the row of a reversal says while its work has not merged and no fix pass has answered it. */
+export const UNANSWERED_SAYS = "No fix pass has answered this reversal yet.";
+
+/** What became of a reversal, as its row's head says it. */
+function reversalHead({ state, landed }: Pick<Decision, "state" | "landed">): string {
+  if (state === "applied") return `Applied in ${landed ?? ""}`;
+  if (state === "carried") return `Carried to ${landed ?? ""}`;
+  return state === "returned" ? "Reversed, and not carried out" : "Reversed";
 }
 
 /** What the row of a reversal says that the commit that merged does not hold. The person may have made it before the merge, on a branch that was not pushed again, so it does not say when they did. */
@@ -157,7 +168,7 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
   const latest = [...decisionsOf(workItem)].reverse();
   const late = workItem.lateReversals;
   const weighs = (decision: Decision): boolean => (decision.heavy ?? null) !== null;
-  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, since, read }) => ({
+  return [...latest.filter(weighs), ...latest.filter((decision) => !weighs(decision))].map(({ id, kind, says, grounds, heavy, by, state, reversal, landed, why, since, read }) => ({
     id,
     kind: kind === "local" && (heavy ?? null) === null ? NOT_COMMITTED : (DECISION_KIND[kind] ?? kind),
     says,
@@ -166,7 +177,7 @@ export function decisionLines(workItem: WorkItem, now: number): DecisionLine[] {
     heavy: heavy ? `Heavy: ${heavy}` : "",
     read: heavy && state === "decided" && read !== undefined ? READ_SAYS[read ? "read" : "unread"] : "",
     age: since === null ? "" : ageOf(since, now),
-    reversed: state === "decided" ? null : { head: state === "applied" ? `Applied in ${landed ?? ""}` : state === "carried" ? `Carried to ${landed ?? ""}` : "Reversed", message: reversal ?? "" },
+    reversed: state === "decided" ? null : { head: reversalHead({ state, landed }), message: reversal ?? "", says: state === "returned" ? `Why: ${why ?? ""}` : state === "reversed" && !mergedWorkItem(workItem) ? UNANSWERED_SAYS : "", stands: state === "returned" },
     late: state === "reversed" && late?.decisions.includes(id) ? { says: late.known ? LATE_SAYS : LATE_UNKNOWN_SAYS, directory: late.directory } : null,
   }));
 }

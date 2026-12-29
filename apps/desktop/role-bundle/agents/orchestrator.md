@@ -733,4 +733,5 @@ states with no source it can name decides nothing.
 stage's in a block of its own of `decisions.md`, and an inspector's in
 `inspection.md`. Write the line so that a reader of the decision alone knows
 what was decided and about what. The person can reverse any decision in the app, and
-the next fix pass then takes the reversal in.
+the next fix pass then gets the reversal, and says whether it carried it
+out.

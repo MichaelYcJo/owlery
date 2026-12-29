@@ -62,10 +62,13 @@ its runs stand in a scratch folder.** below.
    `trail/rounds/round-*.md`, and hold the build to them as stage 2 of
    `skills/code-review/SKILL.md` *Two stages, in order* states. Where your
    prompt names `decisions.md`, read it whole and hold to each decision and
-   each answer it records. A record a later step acts on is read for what
-   its reader will do with it, as the rule *A round reads the records a
-   later step acts on, for what their reader will do with them* below has
-   it. A phase record, `gaps.md` `## Not done`, an earlier round's prose and
+   each answer it records: a decision that stands `applied` is one the person
+   reversed and a pass says it carried out, so hold the tree to its
+   `reversal:`, and hold it to `decided:` where one stands `decided` or
+   `returned`, the pass having handed that reversal back. A record a later
+   step acts on is read for what its reader will do with it, as the rule *A
+   round reads the records a later step acts on, for what their reader will
+   do with them* below has it. A phase record, `gaps.md` `## Not done`, an earlier round's prose and
    a close block's `answer:` are read as claims and for their coordinates,
    as *The implementer's account is a claim* and *Earlier rounds carry
    coordinates, never verdicts* below have them.

@@ -34,6 +34,8 @@ export type DecisionState =
   | { is: "decided" }
   | { is: "reversed"; message: string }
   | { is: "applied"; message: string; commit: string }
+  /** The fix pass that got the reversal did not carry it out, and `why` says why. */
+  | { is: "returned"; message: string; why: string }
   | { is: "carried"; message: string; home: string };
 
 /** One decision made for the work item without asking. `line` is the 1-based line of its block's opener. */
@@ -212,7 +214,9 @@ function decisionOf(block: Block): DecisionBlock {
           ? { is: "applied", message, commit: state?.groups.commit ?? "" }
           : word === "carried"
             ? { is: "carried", message, home: state?.groups.home ?? "" }
-            : { is: "decided" },
+            : word === "returned"
+              ? { is: "returned", message, why: value("answer:") }
+              : { is: "decided" },
     line: block.line,
   };
 }
@@ -516,6 +520,14 @@ export function withApplied(text: string, id: number, commit: string): string {
   const state = decisionOf(block).state.is;
   if (state !== "reversed") throw new Error(`decision ${id} is ${state}, and only a reversed decision is written applied`);
   return rewritten(text, block, moved(block, `applied ${oneLine(commit)}`));
+}
+
+/** The text with a `reversed` decision written `returned`, why the fix pass that got the reversal did not carry it out standing on an `answer:` line after the person's message. */
+export function withReturned(text: string, id: number, why: string): string {
+  const block = found(text, DECISION_BLOCK, id);
+  const state = decisionOf(block).state.is;
+  if (state !== "reversed") throw new Error(`decision ${id} is ${state}, and only a reversed decision is written returned`);
+  return rewritten(text, block, moved(block, "returned").flatMap(([key, value]): [string, string][] => (key === "reversal:" ? [[key, value], ["answer:", oneLine(why)]] : [[key, value]])));
 }
 
 /** The text with a `reversed` decision written `carried`, naming the issue or the work item the reversal went to. */

@@ -6,8 +6,8 @@ import type { QuestionSets } from "./protocol-roles";
 /** Why the orchestrator decided without asking: it chose a route, took a default, chose a scope, found the question answered in the tree, took the choice easiest to undo where no document and no default answers, or judged before a fix pass whether a round's open findings change the design; or Owlery marked a change a stage made on the machine, an edit of a `.env` file that the repository does not name as one it commits on purpose or that git ignores, whether or not a commit carries it, or said why a stage runs again whose first answer was not committed. */
 export type DecisionKind = "route" | "default" | "scope" | "answered" | "chosen" | "fold" | "local";
 
-/** Where a decision stands: as made, reversed by the person, taken in by a stage, or carried to another home after the merge. */
-export type DecisionState = "decided" | "reversed" | "applied" | "carried";
+/** Where a decision stands: as made, reversed by the person with no fix pass's answer yet, applied where a fix pass said which commit holds what the person asked for, returned where the pass did not carry the reversal out, or carried to another home after the merge. */
+export type DecisionState = "decided" | "reversed" | "applied" | "returned" | "carried";
 
 /** One decision made for a work item in place of asking the person, as the daemon read it in the work item's record. */
 export interface Decision {
@@ -27,8 +27,10 @@ export interface Decision {
   state: DecisionState;
   /** The person's message, where the state is not `decided`. */
   reversal: string | null;
-  /** The commit that took the reversal in where `applied`, the home it went to where `carried`, and null otherwise. */
+  /** The commit the fix pass said holds the reversal where `applied`, the home it went to where `carried`, and null otherwise. */
   landed: string | null;
+  /** Why the fix pass that got the reversal did not carry it out. The daemon sends it on a decision that is `returned` alone. */
+  why?: string;
   /** The daemon's clock when it first read the block in its state, or null where it has none. */
   since: number | null;
 }
