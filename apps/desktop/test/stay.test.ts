@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { HoldEnds } from "../src/daemon/release-hold";
 import { LAST_READS, noticesAtLimit, STAY_LIMIT_MS, STOPPED_WAITING, type StayReads, stayOwes, type Wait } from "../src/daemon/stay";
+import type { PersonHold } from "../src/shared/protocol-github";
 import { type FollowedItem, type MergeJudged, type MergeLearnt, WatchWaits } from "../src/daemon/watch-waits";
 import { closeOf, heldRelease } from "./held-release";
 import { LOGIN, PROJECT } from "./view-fixtures";
@@ -81,21 +82,22 @@ describe("what the watch of the pull requests waits for", () => {
   const followed = (...pullRequests: (Read | null)[]): FollowedItem[] => pullRequests.map((pullRequest, index) => ({ repository: { id: 1 }, item: { id: index + 1, route: null, chain: null, pullRequest } }));
   const noHold = () => "none" as const;
   const noneRefused = () => false;
+  const noneGiven = () => false;
   const WAIT = { is: "checks", workItemId: 1 };
   const OWED = { ...WAIT, unsettled: true };
 
   it("is each followed pull request of which a check runs, also beside one that failed, and none whose checks ended or that has none", () => {
-    expect(new WatchWaits(() => followed(read(["passed", "failed"]), read(["passed", "pending"]), read(["failed", "pending"]), read([]), null), noHold, noneRefused).waits()).toEqual([{ ...WAIT, workItemId: 2 }, { ...WAIT, workItemId: 3 }]);
+    expect(new WatchWaits(() => followed(read(["passed", "failed"]), read(["passed", "pending"]), read(["failed", "pending"]), read([]), null), noHold, noneRefused, noneGiven).waits()).toEqual([{ ...WAIT, workItemId: 2 }, { ...WAIT, workItemId: 3 }]);
   });
 
   it("is unsettled where GitHub did not answer the last read of a check that runs", () => {
-    expect(new WatchWaits(() => followed(read(["pending"], { failure: "GitHub did not answer" })), noHold, noneRefused).waits()).toEqual([OWED]);
+    expect(new WatchWaits(() => followed(read(["pending"], { failure: "GitHub did not answer" })), noHold, noneRefused, noneGiven).waits()).toEqual([OWED]);
   });
 
   /** The watch of one pull request that stands as given, which `answers` has a read answer, giving whether the next read is soon, what is waited for then, and whether the read ended the wait. */
   const watching = (first: Read) => {
     let stored = first;
-    const waits = new WatchWaits(() => followed(stored), noHold, noneRefused);
+    const waits = new WatchWaits(() => followed(stored), noHold, noneRefused, noneGiven);
     const answers = (next: Read) => {
       const soon = waits.soon(1, stored, next);
       const before = stored;
@@ -128,7 +130,7 @@ describe("what the watch of the pull requests waits for", () => {
 
   it("is one whose head was sent until a read GitHub answered, and none that the watch no longer follows", () => {
     let items = followed(read([]), read([]));
-    const waits = new WatchWaits(() => items, noHold, noneRefused);
+    const waits = new WatchWaits(() => items, noHold, noneRefused, noneGiven);
     waits.sent(1);
     waits.read(1, read([]), read([], { failure: "GitHub did not answer" }));
     waits.read(2, read([]), read([]));
@@ -152,7 +154,7 @@ describe("what the watch of the pull requests waits for", () => {
   const merging = (item: Partial<FollowedItem["item"]> = {}, more: Partial<Read> = {}, ends: HoldEnds = "none") => {
     const asked: [number, string][] = [];
     const held: FollowedItem = { ...COMES, item: { ...COMES.item, ...item, pullRequest: { ...COMES.item.pullRequest!, ...more } } };
-    const waits = new WatchWaits(() => [held], (repositoryId, base) => (asked.push([repositoryId, base]), ends), noneRefused);
+    const waits = new WatchWaits(() => [held], (repositoryId, base) => (asked.push([repositoryId, base]), ends), noneRefused, noneGiven);
     waits.judged(1, GIVEN);
     return { waits, asked };
   };
@@ -176,7 +178,7 @@ describe("what the watch of the pull requests waits for", () => {
   });
 
   it("is no merge that no read of this daemon found given, and none any more once a read finds it not given, as with no cleared inspection, a routing that keeps it or a review that requests changes (S4)", () => {
-    const waits = new WatchWaits(() => [COMES], noHold, noneRefused);
+    const waits = new WatchWaits(() => [COMES], noHold, noneRefused, noneGiven);
     expect(waits.waits()).toEqual([]);
     waits.judged(1, UNJUDGED);
     expect(waits.waits()).toEqual([]);
@@ -196,11 +198,51 @@ describe("what the watch of the pull requests waits for", () => {
 
   it("is no merge that waits for a commit git refused, which the lists show as the person's, and is one again once that commit stands (S4)", () => {
     let refused: number | null = 1;
-    const waits = new WatchWaits(() => [COMES], noHold, (id) => id === refused);
+    const waits = new WatchWaits(() => [COMES], noHold, (id) => id === refused, noneGiven);
     waits.judged(1, GIVEN);
     expect(waits.waits()).toEqual([]);
     refused = null;
     expect(waits.waits()).toEqual([MERGE]);
+  });
+
+  /** The watch of a work item as given, whose merge no read has judged, whose git refused a commit where `refused` says, and which a reading of the head `at` found given to Owlery with a cleared inspection, but where that is null. */
+  const unread = (item: Partial<FollowedItem["item"]> = {}, more: Partial<Read> = {}, ends: HoldEnds = "none", { refused = false, at = "a" }: { refused?: boolean; at?: string | null } = {}) =>
+    new WatchWaits(() => [{ ...COMES, item: { ...COMES.item, ...item, pullRequest: { ...COMES.item.pullRequest!, ...more } } }], () => ends, () => refused, (_, head) => head === at);
+
+  it("is a merge no read of this daemon has judged that the choice and the branch's head give Owlery, unsettled, through reads that fail, until one judges it, whatever that one finds (S5)", () => {
+    const waits = unread({}, { failure: "GitHub did not answer" });
+    expect(waits.waits()).toEqual([MERGE_OWED]);
+    waits.judged(1, UNJUDGED);
+    expect(waits.waits()).toEqual([MERGE_OWED]);
+    waits.judged(1, { ...GIVEN, learnt: {} });
+    expect(waits.waits()).toEqual([]);
+    waits.judged(1, UNJUDGED);
+    expect(waits.waits()).toEqual([]);
+    // The id stands for a new work item, whose merge no read has judged.
+    waits.drop(1);
+    expect(waits.waits()).toEqual([MERGE_OWED]);
+    expect([unread({}, { personHold: "unread", heldForPerson: true }), unread({}, { releaseHold: "0.8.0" }, "goes"), unread({}, { releaseHold: "0.8.0", heldForPerson: true }, "none")].map((each) => each.waits())).toEqual([[MERGE_OWED], [MERGE_OWED], [MERGE_OWED]]);
+  });
+
+  /** Each hold the store names that only the person ends. */
+  const NAMED: Record<Exclude<PersonHold, "unread">, true> = { call: true, base: true, read: true, record: true, reversal: true, step: true, into: true, draft: true, local: true, method: true, folder: true, branch: true, head: true, several: true, body: true, start: true, check: true, queue: true, commit: true, route: true };
+
+  it.each<[string, ReturnType<typeof unread>]>([
+    ["a choice that keeps it with the person", unread({ route: { destination: "pull-request" } })],
+    ["no choice", unread({ route: null })],
+    ["a head with no inspection cleared, or whose routing keeps the merge", unread({}, {}, "none", { at: null })],
+    ["a reading of the branch at another head than the store's", unread({}, {}, "none", { at: "b" })],
+    ["a chain that was stopped", unread({ chain: { state: "stopped" } })],
+    ["a chain that waits for the person's answers", unread({ chain: { state: "parked" } })],
+    ["a check that failed", unread({}, { checks: "failed" })],
+    ["a review that requests changes", unread({}, { changesHold: ["octocat"] })],
+    ["a draft with no hold stored", unread({}, { draft: true })],
+    ["a hold of the person's with no name", unread({}, { heldForPerson: true })],
+    ["a commit git refused", unread({}, {}, "none", { refused: true })],
+    ["the hold of a release that does not go on without the person", unread({}, { releaseHold: "0.8.0" }, "stops")],
+    ...Object.keys(NAMED).map((personHold): [string, ReturnType<typeof unread>] => [`the stored hold ${personHold}`, unread({}, { personHold: personHold as PersonHold, heldForPerson: true })]),
+  ])("is no merge that no read has judged beside %s (S4)", (_says, waits) => {
+    expect(waits.waits()).toEqual([]);
   });
 
   it("is a merge held by a release that goes on without the person, and one whose release has let it go, which the next read makes (S3)", () => {
@@ -217,7 +259,7 @@ describe("what the watch of the pull requests waits for", () => {
   });
 
   it("is a merge Owlery asked of GitHub whose end no read has said, also at a daemon's first read of it (S3)", () => {
-    const waits = new WatchWaits(() => [COMES], noHold, noneRefused);
+    const waits = new WatchWaits(() => [COMES], noHold, noneRefused, noneGiven);
     waits.judged(1, { ...UNJUDGED, learnt: { given: true }, asked: true });
     expect(waits.waits()).toEqual([MERGE_OWED]);
   });

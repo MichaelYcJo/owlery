@@ -255,6 +255,9 @@ export class PullRequestSubject {
     this.waits = new WatchWaits(() => this.watched(), uses.holdEnds, (id) => {
       const item = this.store.workItem(id)?.item;
       return item !== undefined && this.workItems.refusedCommitOf(item) !== null;
+    }, (id, head) => {
+      const reading = this.branches.get(id);
+      return reading?.head === head && reading.inspection?.state === "cleared" && reading.route?.destination === "merge";
     });
     this.follow = new PullRequestFollow({ options, store: this.store, ledger: this.ledger, branches: this.branches, inspectionOf: this.inspectionOf, inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), cutFiles: this.cutFiles });
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
