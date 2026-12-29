@@ -23,6 +23,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { INSPECTION_RULING_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withReversal, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
+import { opensReturned } from "../src/shared/returned-step";
 import { REVIEW_ALONE, type Roles, givenWeighing, judges, linedRecord, clean, noted, roles, round, rulingBlock, runSection, settlementBlock, settlesRoundOne } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, refuseOnce, status, write } from "./chain-work-item";
@@ -463,6 +464,7 @@ describe("a judgment whose commit waits its turn while the person writes a word 
     const reversed = [[1, SETTLEMENT, { is: "reversed", message: "End the greeting now." }]];
     for (const { decisions } of [left, atHead(worktree, judgments(worktree)[0])]) expect(decisions.map(({ id, decided, state }) => [id, decided, state])).toEqual(reversed);
     expect(atHead(worktree).decisions.filter(({ decided }) => decided === SETTLEMENT)).toHaveLength(1);
-    expect([orchestrators, judgments(worktree).length, atHead(worktree).steps.length, closesAt(worktree)]).toEqual([1, 1, 1, SETTLED_CLOSES]);
+    // The fix pass that got the reversal says nothing of it, so its step stands after the settlement's one (#2048).
+    expect([orchestrators, judgments(worktree).length, atHead(worktree).steps.map(({ grounds }) => opensReturned(grounds)), closesAt(worktree)]).toEqual([1, 1, [false, true], SETTLED_CLOSES]);
   });
 });

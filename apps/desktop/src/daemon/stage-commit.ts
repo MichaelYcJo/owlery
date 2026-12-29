@@ -15,11 +15,12 @@ import { basename, join, relative } from "node:path";
 import { FRAME_FOLDER, ROUTING_TRAILER, REFUSALS_FILE } from "./chain/record-names";
 import { ChainStop, commitAgainSays } from "./chain/says";
 import { type StageRefusals, refusalsText } from "./chain/answers";
+import { reversalsSaid } from "./chain/reversal-answers";
 import { inFolder } from "./chain/step";
 import type { CommitBounds } from "./bounded-git";
 import { branchHead } from "./branch-since-base";
 import { RECORD_FILE, changedRecord } from "./decision-record";
-import { addedBlocks, appliedReversals } from "./decision-record-text";
+import { addedBlocks } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { SHOTS_FOLDER } from "./shot-links";
@@ -110,9 +111,9 @@ export function firstWords(error: unknown): string {
 /**
  * Keeps a stage's commit before its first write (`stage-commit-kept.ts`), and gives whether it did,
  * from the worktree as it stands: the branch's head, each text with the one that
- * stands, every path the commit names, the blocks and the reversals the
- * change writes into the record of decisions, the subject, the trailers and
- * what follows. Where one of these cannot be read, or the run folder refuses
+ * stands, every path the commit names, the blocks the change adds to the
+ * record of decisions and what it says became of each reversal, the subject,
+ * the trailers and what follows. Where one of these cannot be read, or the run folder refuses
  * the file, nothing is kept, the log says why, and the stage commits as it
  * would with no keeper.
  */
@@ -132,7 +133,7 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
       paths: [...new Set([...named, ...texts.map((text) => text.path)])],
       cell: commit.cell === undefined ? null : { path: path(commit.cell.plan), phase: commit.cell.phase },
       blocks: addedBlocks(changed.before ?? "", changed.after),
-      applied: appliedReversals(changed.before ?? "", changed.after),
+      reversals: reversalsSaid(changed.before ?? "", changed.after),
       subject: commit.subject,
       trailers: commit.trailers,
       refused: null,

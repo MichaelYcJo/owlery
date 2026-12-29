@@ -485,7 +485,7 @@ describe("a work item's chain", () => {
       expect([...new Set(ran)]).toEqual([NOW, NOW + 100 * 60_000]);
     });
 
-    it("takes in a decision the person reversed: a start on a cleared chain runs a fix pass whose prompt holds the decision and the message, the decision reads applied with the head the pass left in the commit after the pass, and a verifying round, the broad gate and a second run of the inspector follow", async () => {
+    it("takes in a decision the person reversed: a start on a cleared chain runs a fix pass whose prompt holds the decision and the message, the decision reads applied with the commit the pass names in the commit after the pass, and a verifying round, the broad gate and a second run of the inspector follow", async () => {
       const { adapter, started } = noted(roles({ proofer: (given) => (given.round < 3 ? proofs(given) : roundRecord(given.heading, given.target)) }));
       const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
       const a = stood.workItems[0]!;
@@ -501,7 +501,7 @@ describe("a work item's chain", () => {
         return found?.state === "rested" && found.stages.length === 11 ? found : undefined;
       });
       expect(stagesOf(chain).slice(3)).toEqual([["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"], ["fix-pass", 2, "finished"], ["round", 3, "finished"], ["gate", 3, "finished"], ["inspection", 3, "finished"], ["pull-request", 3, "finished"]]);
-      expect(started[4]?.prompt).toContain('- Its open findings: none\n- The decisions the person reversed, each to take in:\n  - decision 1, "Start from main.": the person says "Start from the release branch."\n');
+      expect(started[4]?.prompt).toContain('- Its open findings: none\n- The decisions the person reversed. For each, do what the person says, and say in your answer what became of it:\n  - decision 1, "Start from main.": the person says "Start from the release branch."\n');
       const commits = commitsAfterMain(a.worktree);
       expect(commits.slice(-6)).toEqual([
         { subject: "chore: record the person's reversal of decision 1", body: TRAILER, paths: [DECISIONS] },

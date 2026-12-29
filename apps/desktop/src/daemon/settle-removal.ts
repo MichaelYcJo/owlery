@@ -156,7 +156,7 @@ export interface SettleRemoval {
  * one or holds no block, with why. A row that no press of the dialog ends
  * says what does, for a record that does not read and for that branch's own
  * work (`kept-row-ends.ts`), and no row of that branch's own work holds a
- * press but a reversed decision's carry, since the work still runs. Every other
+ * press but the carry of a decision, since the work still runs. Every other
  * directory is removed, one the newest release tag holds among them. An entry there that is a file is neither. With `own` null, no directory is kept for the branch it declares.
  * It throws with git's words where git cannot read the commit.
  */

@@ -40,9 +40,9 @@ export interface EndSettleRow {
 export interface SettleRow {
   line: number | null;
   why: string;
-  /** The id of the `reversed` decision that gives the row, which a person can carry to an issue. Every other row leaves it out, and so does each row of a daemon of an earlier build. */
+  /** The id of the decision that gives the row, which a person can carry to an issue: a `reversed` one, or a `returned` one whose step stands left. Every other row leaves it out, and so does each row of a daemon of an earlier build. */
   decision?: number;
-  /** What ends the row, on each row that a press of the settle's dialog ends but for a reversed decision's carry, which `decision` names. Every other row leaves it out, and so do each row of a directory that is a branch's own work, which still runs, and each row of a daemon of an earlier build. */
+  /** What ends the row, on each row that a press of the settle's dialog ends but for a decision's carry, which `decision` names. A returned decision's row holds both: its `ends` names the step beside it, which "Mark taken" ends. Every other row leaves it out, and so do each row of a directory that is a branch's own work, which still runs, and each row of a daemon of an earlier build. */
   ends?: RowEnds;
   /** What a body of a pull request Owlery opens says in the place of `why`, on a row whose `why` holds words of a finding or of a line that did not read, which may be a finding's: a finding may tell of a defect that nobody has mended, so the body gives none of its words. Every other row leaves it out. */
   posts?: string;

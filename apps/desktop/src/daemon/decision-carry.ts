@@ -1,8 +1,9 @@
-// The carry of a reversed decision to an issue (issue #139), decided from
+// The carry of a decision the person reversed to an issue (issue #139), decided from
 // what `decision-carry-checkout.ts` reads: the draft of the issue, what
 // blocks a carry, and the state and the commit's subject it writes. A
-// `reversed` decision keeps its work item's directory at each settle
-// (`settle.ts`), and one written `carried` keeps none, so the issue holds the
+// `reversed` decision, and a `returned` one whose step stands `left`, keeps
+// its work item's directory at each settle
+// (`kept-row-ends.ts#decisionKeeps`), and one written `carried` keeps none, so the issue holds the
 // decision once the settle has removed the record. A reversal that
 // the commit its work item merged at does not hold, or may not hold, is
 // carried in the work item's worktree (issue #1842), and the draft then says
@@ -11,6 +12,7 @@
 import { asCode } from "../shared/code-span";
 import type { DecisionBlock } from "./decision-record-text";
 import { fenced } from "./issue-record";
+import { decisionKeeps } from "./kept-row-ends";
 import { NO_BRANCH_SAYS, underWaySays } from "./settle-removal";
 
 /** The home a carry writes: the issue's number, in the repository the checkout's remote `origin` names, which is the only one a carry goes to (`daemon-carry.ts`). */
@@ -36,11 +38,12 @@ export function whyNotHere(stands: { commit: string; branch: string | null; unde
   return on === null || stands.branch === on ? null : `The worktree stands on the branch ${stands.branch}, and the commit of this carry lands on the work item's branch, ${on}. Check that branch out there and open this again.`;
 }
 
-/** Why that decision cannot be carried, or null: the record at `path` differs from the commit, or the decision is not `reversed`. */
-export function whyNotThis(path: string, differs: boolean, decision: Pick<DecisionBlock, "id" | "state">): string | null {
+/** Why that decision cannot be carried, or null: the record at `path` differs from the commit, or the decision, beside the record's steps, keeps no directory at a settle (`kept-row-ends.ts#decisionKeeps`), which the settle's plan offers its carry by. */
+export function whyNotThis(path: string, differs: boolean, decision: Pick<DecisionBlock, "id" | "state">, steps: Parameters<typeof decisionKeeps>[1]): string | null {
   if (differs) return `Git lists ${path} as staged, changed or not tracked, and Owlery carries the decision as the commit holds it. Commit the file or put it back as the commit has it, and open this again.`;
   const { state } = decision;
-  if (state.is === "reversed") return null;
+  if (decisionKeeps(decision, steps) !== null) return null;
+  if (state.is === "returned") return `Decision ${String(decision.id)} of ${path} was reversed, and its step is marked taken, so nothing is left to carry to an issue.`;
   const stands = state.is === "carried" ? `carried to ${state.home} already` : state.is === "applied" ? `applied in ${state.commit} already` : "not reversed";
   return `Decision ${String(decision.id)} of ${path} is ${stands}, and only a reversed decision is carried to an issue.`;
 }
@@ -57,9 +60,9 @@ export function cutTo(text: string, most: number): string {
 /** What the merged commit of a work item says of a reversal carried from its worktree: that commit stands without it, or the clone does not hold the commit. */
 export type MergedWithout = "without" | "unknown";
 
-/** How the body of a carry's issue opens: from the main checkout, whose record a settle can remove, or from a work item's worktree, whose branch no settle reads. */
-function opens(merged: MergedWithout | null): string {
-  const reversed = "A person reversed a decision that was made for a work item without asking them, and no stage of the work item took the reversal in.";
+/** How the body of a carry's issue opens, `returned` being whether a fix pass said that it did not carry the reversal out: from the main checkout, whose record a settle can remove, or from a work item's worktree, whose branch no settle reads. */
+function opens(merged: MergedWithout | null, returned: boolean): string {
+  const reversed = `A person reversed a decision that was made for a work item without asking them, and ${returned ? "the fix pass that got the reversal did not carry it out" : "no fix pass of the work item answered the reversal"}.`;
   const from =
     merged === null
       ? "This issue holds the decision from here on, since the next settle of the records can remove the work item's directory."
@@ -70,8 +73,8 @@ function opens(merged: MergedWithout | null): string {
 }
 
 /**
- * The title and the body of the issue a reversed decision is carried to,
- * from its block and the block's lines as the record at `path` holds them at
+ * The title and the body of the issue a reversed decision, or a returned one
+ * with why its reversal was not carried out, is carried to, from its block and the block's lines as the record at `path` holds them at
  * the commit. Each text of the record, its path among them, stands in a fence
  * longer than any run of backticks it holds, or in the title in such a code
  * span, so GitHub reads no mention, no reference and no markup from it. The
@@ -82,17 +85,18 @@ function opens(merged: MergedWithout | null): string {
 export function carryDraft(held: { path: string; commit: string; decision: DecisionBlock; lines: string; merged?: MergedWithout | null }): { title: string; body: string } {
   const { decision, path, commit } = held;
   const { state } = decision;
-  if (state.is !== "reversed") return { title: "", body: "" };
+  if (state.is !== "reversed" && state.is !== "returned") return { title: "", body: "" };
   const part = (heading: string, text: string): string[] => [`## ${heading}`, "", fenced(text, "text")];
   return {
     title: `Take in the reversal of decision ${String(decision.id)}: ${asCode(cutTo(state.message, TITLE_CHARS))}`,
     body: [
-      opens(held.merged ?? null),
+      opens(held.merged ?? null, state.is === "returned"),
       "",
       ...part("What was decided", decision.decided),
       ...part("Its grounds", decision.grounds),
       ...(decision.by === null ? [] : part("Who decided", decision.by)),
       ...part("The person's reversal", state.message),
+      ...(state.is === "returned" ? part("Why it was not carried out", state.why) : []),
       ...part("Where the record stands", `${path}\ncommit ${commit}`),
       ...part("The block as the record holds it", held.lines),
     ].join("\n"),

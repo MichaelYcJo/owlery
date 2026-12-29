@@ -194,8 +194,10 @@ export interface WorktreeSetup {
  * (`daemon/late-reversals.ts`, issue #1842). `directory` is the work item's
  * directory from the repository's top, joined with `/`, and `decisions` the
  * decisions' ids in the record's order. A merged commit with no such record
- * holds none of them. `known` is false where the clone does not hold the
- * merged commit, and `decisions` is then each decision that stands `reversed`.
+ * holds none of them, and one that holds a decision reversed in other words
+ * does not hold this reversal. `known` is false where the clone does not hold
+ * the merged commit, and `decisions` is then each decision that stands
+ * `reversed`.
  */
 export interface LateReversals {
   directory: string;

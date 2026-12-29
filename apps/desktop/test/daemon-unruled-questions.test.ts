@@ -191,7 +191,7 @@ async function left(pullRequest: "merged" | null, options: Partial<DaemonOptions
   const at = head(worktree);
   stores(runDir, { chain: { state: "stopped", says: "The build of phase 1 failed.", since: 1, stages: [{ kind: "build", round: 1, state: "failed", failure: "The commit was refused.", startedAt: 5, endedAt: 6, headlessId: null, refusals: 0, gate: null }] }, ...(pullRequest === null ? {} : { pullRequest: pull(at, "merged") }) });
   const blocks = addedBlocks("", withStageQuestion(withDecision("", { kind: "local", decided: "The name stays.", grounds: "The frame.", by: "crafter" }), ask(PORT)));
-  writeKept(runDir, id, { stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [`${DIRECTORY}/${RECORD_FILE}`], cell: null, blocks, applied: [], subject: "chore: record phase 1 of the build", trailers: ["A: b"], refused: "the signing program refuses", then: { asks: null, stops: null } } satisfies KeptCommit);
+  writeKept(runDir, id, { stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [`${DIRECTORY}/${RECORD_FILE}`], cell: null, blocks, reversals: [], subject: "chore: record phase 1 of the build", trailers: ["A: b"], refused: "the signing program refuses", then: { asks: null, stops: null } } satisfies KeptCommit);
   const text = readFileSync(join(worktree, DIRECTORY, RECORD_FILE), "utf8");
   /** What a client's lists hold of the work item once a read of them ended. */
   const lists = async (c: Client) => {

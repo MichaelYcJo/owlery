@@ -9,17 +9,18 @@
 // failed stage left for the person, asked or changed on the machine the same
 // way (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). Once the work
 // merged, no run of the chain finishes it, and it is kept until a commit of
-// the branch holds its blocks, and a step over the question an inspector asked
-// in the text it holds (`cut-stage-files.ts#CutStageFilesSubject.afterMerge`).
-// This module holds the file's form, its write, its read and its removal, and
-// reads no worktree.
+// the branch holds its blocks, what its pass said of each reversal,
+// and a step over the question an inspector asked in the text it holds
+// (`cut-stage-files.ts#CutStageFilesSubject.afterMerge`). This module holds the
+// file's form, its write, its read and its removal, and reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { Ask } from "./chain/answers";
 import { stageQuestion } from "./chain/stage-questions";
+import type { ReversalSaid } from "./chain/reversal-answers";
 import { storedKind } from "./chain/store";
-import { type AddedBlock, type AppliedReversal, type AskingStage, addedStageQuestion } from "./decision-record-text";
+import { type AddedBlock, type AskingStage, addedStageQuestion } from "./decision-record-text";
 import type { GivenBack, TreeEntry } from "./given-back";
 import { isRecord } from "./json-values";
 import { writeWholeFile } from "./whole-file";
@@ -28,10 +29,13 @@ import { writeWholeFile } from "./whole-file";
 export const STAGE_COMMITS_FOLDER = "stage-commits";
 
 /** The number of the file's form. A build takes no commit from a file of a form it does not read, and runs that stage again. */
-const FORM = 2;
+const FORM = 3;
 
-/** The form an earlier build wrote, which is still read: the questions the stage asked stand in `then.asks`, and in no block. */
-const FORM_BEFORE = 1;
+/** The form an earlier build wrote, which is still read: `applied` holds each reversal the pass got with the commit that took it in, and nothing says that one was not carried out. */
+const FORM_APPLIED = 2;
+
+/** The form before that one, still read too: as `FORM_APPLIED`, with the questions the stage asked in `then.asks`, and in no block. */
+const FORM_ASKS = 1;
 
 /** The kinds of the stages that a session answers, whose commit the daemon keeps: a framer's, a crafter's, a proofer's and an inspector's their record's, and each of them, a judgment of the orchestrator's among them, that of what it left where it failed. The gate and the pull request stage run no session and keep none. */
 export const KEPT_KINDS: readonly ChainStageKind[] = ["route", "frame", "build", "round", "fix-pass", "judgment", "ruling", "inspection"];
@@ -68,8 +72,8 @@ export interface KeptCommit {
   cell: { path: string; phase: number } | null;
   /** The blocks the commit adds to the record of decisions. `ended` is set on one that the person or a ruling ended in the record while the commit was kept (`cut-stage-files.ts#CutStageFilesSubject.keptOf`): the chain's next run commits it as any other, and once the work merged it is told to the person no more, whatever becomes of that record. */
   blocks: (AddedBlock & { ended?: true })[];
-  /** The reversals the commit marks `applied`. */
-  applied: AppliedReversal[];
+  /** What the pass said became of each reversal it got. The step beside one it returned is one of `blocks`. */
+  reversals: ReversalSaid[];
   subject: string;
   trailers: string[];
   /** Git's first words where the commit was refused once, or null. */
@@ -149,11 +153,12 @@ const isKeptStage = (value: unknown): value is KeptStage => isRecord(value) && i
 const isKeptText = (value: unknown): value is KeptText => isRecord(value) && isText(value.path) && isTextOrNull(value.before) && isTextOrNull(value.after);
 const isCell = (value: unknown): value is KeptCommit["cell"] => value === null || (isRecord(value) && isText(value.path) && isWhole(value.phase));
 const isBlock = (value: unknown): value is AddedBlock => isRecord(value) && isText(value.text) && (value.is === "batch" ? value.id === null : ["step", "decision", "question", "ask"].includes(value.is as string) && isWhole(value.id));
-const isApplied = (value: unknown): value is AppliedReversal => isRecord(value) && isWhole(value.id) && isText(value.commit);
+const isApplied = (value: unknown): value is { id: number; commit: string } => isRecord(value) && isWhole(value.id) && isText(value.commit);
+const isSaid = (value: unknown): value is ReversalSaid => isRecord(value) && isWhole(value.id) && (value.became === "applied" ? isText(value.commit) : value.became === "returned" && isText(value.why));
 const isOption = (value: unknown): value is Ask["options"][number] => isRecord(value) && isText(value.label) && isText(value.implies);
 const isAsk = (value: unknown): value is Ask => isRecord(value) && isText(value.asks) && isText(value.grounds) && isList(value.options, isOption) && isTextOrNull(value.default);
 const ASKERS: readonly string[] = ["build", "round", "fix-pass"] satisfies AskingStage["stage"][];
-/** What follows a commit of the form before: the questions the stage asked, with its kind and its round, or null, and the stop. */
+/** What follows a commit of the first form: the questions the stage asked, with its kind and its round, or null, and the stop. */
 interface ThenBefore {
   asks: { asked: AskingStage["stage"]; round: number; questions: Ask[] } | null;
   stops: string | null;
@@ -164,19 +169,26 @@ const isThen = (value: unknown): value is ThenBefore => isRecord(value) && isAsk
 const isEntry = (value: unknown): value is TreeEntry | null => value === null || (isRecord(value) && isText(value.mode) && isText(value.blob));
 const isGivenBack = (value: unknown): value is GivenBack => isRecord(value) && isText(value.path) && isEntry(value.entry) && isEntry(value.left);
 
-/** The blocks of a commit of the form before with one more for each question it kept beside them, under ids above theirs, so every read of the file gives the same blocks. The finishing gives a block another id where the record holds its own already (`decision-record-text.ts#withAddedBlocks`). */
+/** The blocks of a commit of the first form with one more for each question it kept beside them, under ids above theirs, so every read of the file gives the same blocks. The finishing gives a block another id where the record holds its own already (`decision-record-text.ts#withAddedBlocks`). */
 function withAsks(blocks: readonly AddedBlock[], { asks }: ThenBefore): AddedBlock[] {
   const above = Math.max(0, ...blocks.map(({ id }) => id ?? 0));
   return [...blocks, ...(asks === null ? [] : asks.questions.map((ask, at) => addedStageQuestion(above + at + 1, stageQuestion({ stage: asks.asked, number: asks.round }, ask))))];
 }
 
-/** The kept commit a value of JSON holds, with the fields of the form alone, or null where the value's `form` is neither this build's nor the one before it, or a field is of another shape. One of the form before gives the questions its stage asked as blocks of the commit, as this build keeps them. */
+/** What a value of JSON says of the reversals the commit's pass got, by its form, or null where it is of another shape. A form of an earlier build says `applied` of each. */
+function reversalsOf({ form, reversals, applied }: Record<string, unknown>): ReversalSaid[] | null {
+  if (form === FORM) return isList(reversals, isSaid) ? reversals : null;
+  return isList(applied, isApplied) ? applied.map(({ id, commit }) => ({ id, became: "applied", commit })) : null;
+}
+
+/** The kept commit a value of JSON holds, with the fields of the form alone, or null where the value's `form` is neither this build's nor one of the two before it, or a field is of another shape. One of the first form gives the questions its stage asked as blocks of the commit, as this build keeps them. */
 export function keptCommitOf(value: unknown): KeptCommit | null {
-  if (!isRecord(value) || (value.form !== FORM && value.form !== FORM_BEFORE)) return null;
-  const { stage, directory, head, texts, paths, cell, blocks, applied, subject, trailers, refused, then, back = [] } = value;
-  if (!isKeptStage(stage) || !isText(directory) || !isText(head) || !isList(texts, isKeptText) || !isList(paths, isText) || !isCell(cell) || !isList(blocks, isBlock) || !isList(applied, isApplied)) return null;
-  if (!isText(subject) || !isList(trailers, isText) || trailers.length === 0 || !isTextOrNull(refused) || !isThen(then) || (value.form === FORM && then.asks !== null) || !isList(back, isGivenBack)) return null;
-  return { stage, directory, head, texts, paths, cell, blocks: withAsks(blocks, then), applied, subject, trailers, refused, then: { asks: null, stops: then.stops }, ...(back.length === 0 ? {} : { back }) };
+  if (!isRecord(value) || (value.form !== FORM && value.form !== FORM_APPLIED && value.form !== FORM_ASKS)) return null;
+  const { stage, directory, head, texts, paths, cell, blocks, subject, trailers, refused, then, back = [] } = value;
+  const reversals = reversalsOf(value);
+  if (!isKeptStage(stage) || !isText(directory) || !isText(head) || !isList(texts, isKeptText) || !isList(paths, isText) || !isCell(cell) || !isList(blocks, isBlock) || reversals === null) return null;
+  if (!isText(subject) || !isList(trailers, isText) || trailers.length === 0 || !isTextOrNull(refused) || !isThen(then) || (value.form !== FORM_ASKS && then.asks !== null) || !isList(back, isGivenBack)) return null;
+  return { stage, directory, head, texts, paths, cell, blocks: withAsks(blocks, then), reversals, subject, trailers, refused, then: { asks: null, stops: then.stops }, ...(back.length === 0 ? {} : { back }) };
 }
 
 /** What stands of a work item's kept commit: none, one that does not read, with the ids `notesStood` noted in it, or the commit. */

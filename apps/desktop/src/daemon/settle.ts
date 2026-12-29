@@ -7,7 +7,8 @@
 // (`daemon-release-settle.ts`, issue #239), and reads a commit with
 // `readCommit` below.
 //
-// A directory is kept while its record holds a `reversed` decision, an `open`
+// A directory is kept while its record holds a `reversed` decision, a
+// `returned` one whose step stands `left`, an `open`
 // question, a stage's question with no ruling
 // (`chain/stage-rulings.ts#unruledQuestions`), a step that files an issue and
 // stands `left` (`kept-row-ends.ts`, which says which press ends each) or a block the reader
@@ -61,12 +62,12 @@ import { earlierReleases, heldIn } from "./earlier-releases";
 import { execGit } from "./bounded-git";
 import { HooksUnread, hookEnvironmentSync } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
-import { askEnds, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
+import { askEnds, decisionKeeps, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
 import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
-/** One row that keeps a directory: of its `decisions.md`, a reversed decision, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
+/** One row that keeps a directory: of its `decisions.md`, a reversed decision, a returned one whose step the person has not marked taken, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise, a returned decision's among them, holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
 export interface KeptRow {
   line: number | null;
   why: string;
@@ -247,7 +248,11 @@ function shippedWhole(shipped: readonly ShippedIn[], id: string, plan: string | 
 function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
   const rows: (KeptRow & { line: number })[] = [];
   for (const decision of got.decisions) {
-    if (decision.state.is === "reversed") rows.push({ line: decision.line, why: `decision ${decision.id} is reversed; decided: ${decision.decided}; reversal: ${decision.state.message}`, decision: decision.id });
+    const { id, state } = decision;
+    const keeps = decisionKeeps(decision, got.steps);
+    if (keeps === null || state.is === "decided") continue;
+    const became = state.is === "returned" ? `is reversed, and the fix pass did not carry that out; decided: ${decision.decided}; reversal: ${state.message}; why not: ${state.why}` : `is reversed; decided: ${decision.decided}; reversal: ${state.message}`;
+    rows.push({ line: decision.line, why: `decision ${id} ${became}`, decision: id, ...keeps });
   }
   for (const question of got.questions) {
     const ends = questionEnds(question);
@@ -568,7 +573,7 @@ function code(text: string): string {
 function stateOf(decision: DecisionBlock): string {
   const state = decision.state;
   if (state.is === "decided") return "`decided`";
-  const word = state.is === "applied" ? `applied ${state.commit}` : state.is === "carried" ? `carried ${state.home}` : "reversed";
+  const word = state.is === "applied" ? `applied ${state.commit}` : state.is === "carried" ? `carried ${state.home}` : state.is;
   return `${code(word)}: ${literal(state.message)}`;
 }
 

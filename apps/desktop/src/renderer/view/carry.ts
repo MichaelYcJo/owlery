@@ -1,4 +1,4 @@
-// The dialog that carries a reversed decision to an issue (#139,
+// The dialog that carries a decision the person reversed to an issue (#139,
 // `frame/design.md` A1 to A4, A8 and A11), or another row that keeps a
 // directory at a settle (#2023, S13 to S16), apart from the page that draws it:
 // what it says of the draft the daemon answered with

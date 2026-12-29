@@ -87,7 +87,7 @@ describe("a stage's question with no ruling in a pane", () => {
     refuseOnce(on.repo, fixPassSubject(1));
     const refused = await on.run(call);
     expect([refused.code, refused.out, refused.err.includes("error: the signer refuses"), head(on.repo), readFileSync(answer, "utf8")]).toEqual([1, "", true, at, handed]);
-    expect(await on.said(call)).toEqual({ recorded: "fix-pass", round: 1, commit: head(on.repo), open: [], asks: [store, flag], left: [] });
+    expect(await on.said(call)).toEqual({ recorded: "fix-pass", round: 1, commit: head(on.repo), open: [], asks: [store, flag], reversals: [], left: [] });
 
     const place = { source: { kind: "branch" as const }, sides: { from: { commit: on.main }, to: "worktree" as const }, path: "feature.txt", side: "new" as const, first: 1, last: 1 };
     write(on.repo, `${DIRECTORY}/trail/comments/batch-1.md`, batchRecordText({ workItem: "1795388700-greet", batch: 1, sent: TODAY, head: head(on.repo), comments: [{ ...place, lines: [{ kind: "added", text: "A greeting" }], text: "End it with a full stop." }] }));

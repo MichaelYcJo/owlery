@@ -58,7 +58,7 @@ async function after(left: Left, { prefix, pullRequest = null, answers, ...optio
     const [mode = "", , blob = ""] = git(worktree, "ls-tree", "HEAD", "--", INSPECTION).trim().split(/\s/u);
     // Where the head owes nothing, the session had committed another text than the one that stands.
     const session = { mode, blob: left === "waits" ? blob : blob.replace(/^./u, (digit) => (digit === "0" ? "1" : "0")) };
-    const kept = { stage: { kind: "fix-pass", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [`${DIRECTORY}/decisions.md`], cell: null, blocks: [], applied: [], subject: FAILED_STAGE_SUBJECT, trailers: ["A: b"], refused: null, then: { asks: null, stops: null }, back: [{ path: INSPECTION, entry: null, left: session }] };
+    const kept = { stage: { kind: "fix-pass", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [`${DIRECTORY}/decisions.md`], cell: null, blocks: [], reversals: [], subject: FAILED_STAGE_SUBJECT, trailers: ["A: b"], refused: null, then: { asks: null, stops: null }, back: [{ path: INSPECTION, entry: null, left: session }] };
     writeKept(stood.runDir, 1, kept as unknown as KeptCommit);
     // The put-back took the session's file out of the worktree before the commit could follow.
     if (left === "waits") rmSync(join(worktree, INSPECTION));
