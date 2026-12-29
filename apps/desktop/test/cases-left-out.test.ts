@@ -74,7 +74,7 @@ describe("a case the issue's words cover and the frame leaves out", () => {
       "In stage 1 the round lists the cases those words cover from the code the diff changes, and not from the issue's examples, and reads each at the target, in the code or by a run where its clone can run one. Stage 2 then takes each row of `### Cases left out` of `frame/design.md` that stage 1 did not reach and reads it the same way.",
       "A case is a finding where the harm the issue names comes in it,",
       "or where the target gives otherwise than its row says. A case the words cover that the frame neither handles nor lists is a finding too.",
-      "No row of the frame, no test that pins the result and no \"as today\" passes one,",
+      "No row of the frame, no test that pins the result and no \"as today\" passes one. That the base gives the same does not pass one either,",
       "Two grounds pass it: the issue leaves the case out in its own words, or the person's answer does,",
       "A design with no such section, as one an earlier build of Owlery framed, leaves the round its own list.",
     ])
