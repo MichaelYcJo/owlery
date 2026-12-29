@@ -12,7 +12,9 @@ flowchart TD
     lapsed["The inspection reads as lapsed, and you press #quot;New inspection#quot;"]
     goes["The chain goes on, or you start it again where it stopped"]
     review{"Does the work item's route have a review?"}
-    pass["A fix pass gets your reversal, after a first review round where none has run"]
+    ran{"Has a review round run?"}
+    first["The first review round runs"]
+    pass["A fix pass gets your reversal"]
     says{"What does the pass say of your reversal?"}
     ruled["That question is ruled on first, and the next pass gets your reversal"]
     applied["The row reads #quot;Applied in#quot; with the commit the pass named"]
@@ -45,7 +47,9 @@ flowchart TD
     commit -->|"yes"| cleared
     cleared -->|"yes"| lapsed --> review
     cleared -->|"no"| goes --> review
-    review -->|"yes"| pass --> says
+    review -->|"yes"| ran
+    ran -->|"no"| first --> pass
+    ran -->|"yes"| pass --> says
     says -->|"nothing yet, since it asks a question first"| ruled --> pass
     says -->|"the branch holds all of it"| applied --> given
     says -->|"it is not carried out, or in part, or nothing"| returned --> step
@@ -82,9 +86,8 @@ flowchart TD
     %% false: mended
     %% false: lapsed
     %% false: goes
-    %% false: pass
+    %% false: first
     %% false: ruled
-    %% false: told
     %% false: mark
     %% false: left
     %% false: merges
