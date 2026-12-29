@@ -10,7 +10,7 @@
 // of the branch's tip name a number past the release's, so the settle waits
 // for the person and starts no session, and the store holds the release's
 // number as judged, so none is asked for that either.
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
@@ -18,7 +18,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { APP_END_MS, BuiltApp, STOP_MS, untilGone } from "./built-app";
 import { noticeStandIn } from "./notice-stand-in";
 import { pressRefresh } from "./refresh-press";
-import { OWLERY, settling, versionTip } from "./release-settle-world";
+import { BRANCH, named, OWLERY, pullLine, settling, versionTip, WORK } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -35,6 +35,9 @@ describe("a release that stops for the person, beside the daemon that reads its 
   const world = async () => {
     const w = await settling({ release: { ...OWLERY, numberTaken: { planned: OWLERY.version, proposed: null, grounds: null, says: null, word: null, milestoneSays: null, at: 0 } }, open: true });
     versionTip(w, "1.0.0");
+    // GitHub's list has it open too until it merges, since the close takes a merge from that list as well, and would find the stop before the case had it happen.
+    const lists = (work: string): void => w.set(`pulls-${named(BRANCH)}`, `${work}\n`);
+    lists(pullLine(1001, "feat: the work of 0.8.0", "open"));
     // The dialog is offered on a repository that holds a records root.
     mkdirSync(join(w.repo, "agentory"));
     writeFileSync(join(w.repo, "agentory", "README.md"), `${MARKER}\n`);
@@ -51,10 +54,13 @@ describe("a release that stops for the person, beside the daemon that reads its 
       return app;
     };
     const merges = async (): Promise<void> => {
+      lists(WORK);
       w.set("merged-1001", w.tip);
       await pressRefresh(app!);
     };
-    return { program, hold, held, start, merges, told: { title: `Release 0.8.0 of ${basename(w.repo)}`, body: "The settle waits for you" } };
+    /** Whether a read of the release's close has ended, as the store keeps it. */
+    const readOnce = (): boolean => (JSON.parse(readFileSync(join(w.base, "app", "run", RELEASES_FILE), "utf8")) as { releases: { close: { says: string | null } | null }[] }).releases.some(({ close }) => typeof close?.says === "string");
+    return { program, hold, held, start, merges, readOnce, told: { title: `Release 0.8.0 of ${basename(w.repo)}`, body: "The settle waits for you" } };
   };
   /** What the window raised since its start. */
   const raised = (of: BuiltApp) => of.evaluate(`window.__notifications.map(({ title, body }) => ({ title, body }))`);
@@ -77,6 +83,8 @@ describe("a release that stops for the person, beside the daemon that reads its 
     const w = await world();
     const first = await w.start();
     const daemon = first.daemonPid();
+    // The read the daemon makes at its start has ended, so none that passed the pull requests before the hold stands finds the merge, and the stop with it, while the window is there.
+    await until(() => (w.readOnce() ? true : undefined), "the end of the close's read at the daemon's start");
     writeFileSync(w.hold, "");
     await w.merges();
     await until(() => (existsSync(w.held) ? true : undefined), "the read of the close, which the stand-in for gh holds");
