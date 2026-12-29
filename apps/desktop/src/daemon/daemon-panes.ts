@@ -722,7 +722,6 @@ export class PanesSubject {
     } catch (error) {
       const session = this.listEnded({ kind: pane.kind, workItemId, accountId: null, name: null, colour: null, working: false }, cwd);
       session.output.append(`\r\n[the pane could not start: ${error instanceof Error ? error.message : String(error)}]\r\n`);
-      this.clients.get(socket)?.add(session.info.id);
       return session.info;
     }
   }
