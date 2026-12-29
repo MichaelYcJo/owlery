@@ -15,6 +15,7 @@ import { type MemoUnread, memoUnreadLines } from "../memo-unread";
 import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { addedSentencesLine } from "./added-sentences";
+import { changedFactsLine } from "./changed-facts";
 import { closesForm } from "./answer-forms";
 import { listed, listedWords } from "./says";
 import type { MemoStop } from "../memo-hold";
@@ -816,12 +817,15 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * worktree's is from the top of the worktree the prompt names
  * (`openingLine`). Above the heavy runs it names the read of the sentences
  * the phase's commits add about the code, from the commit the phase starts
- * after (`added-sentences.ts#addedSentencesLine`). The stage is given no diff, and no place for its
+ * after (`added-sentences.ts#addedSentencesLine`), and above that, for the
+ * plan's last phase alone, the search of the tree for each fact the work
+ * item's commits changed, from the commit its branch and the base went apart
+ * at (`fork`, `changed-facts.ts#changedFactsLine`). The stage is given no diff, and no place for its
  * commands: the daemon appends the scratch folder it makes when the session
  * starts (`daemon-role-sessions.ts#withScratch`), after the heavy runs the prompt ends
  * with (`heavyRunsLines`).
  */
-export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; ruled?: readonly { asks: string; ruling: string }[]; runs: HeavyRuns }): StagePrompt {
+export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; fork: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; ruled?: readonly { asks: string; ruling: string }[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const phases = `${given.directory}/trail/phases`;
@@ -848,6 +852,7 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
       ? ["The worktree holds no path an earlier stage of this phase left."]
       : draftLines(given.drafts)),
     "",
+    ...(given.last ? [changedFactsLine(given.fork), ""] : []),
     addedSentencesLine(given.from),
     "",
     ...heavyRunsLines(given.runs),

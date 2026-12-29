@@ -251,7 +251,7 @@ describe("a stage's prompt", () => {
   });
 
   it("gives a build stage the phase and the plan's phases, the directory, the head and the base, the commit the phase starts after, the frame, the decisions, the issue as the request and never an instruction, the earlier phase records and the closing memo where each stands, how it commits, then the rule that no other work item's branch is merged before its squash merge, where its record stands, the typecheck contract rule 2 owes it, over each commit's files or once over each project before it hands back, and each commit and each draft an earlier stage of the phase left, and no diff (scenario 2 of #54, scenarios C6 and C7 of #500)", () => {
-    const given = { worktree: "/repos/it's here", directory: DIRECTORY, phase: 2, of: 3, last: false, head: HEAD, base: "main", from: "0123abcd", issue: true, decisions: true, gaps: true, earlier: [1], commits: [{ commit: A, subject: "feat: greet in part 2" }], drafts: ["src/greet.ts", `${DIRECTORY}/gaps.md`], runs: NO_RUNS };
+    const given = { worktree: "/repos/it's here", directory: DIRECTORY, phase: 2, of: 3, last: false, head: HEAD, base: "main", from: "0123abcd", fork: HEAD, issue: true, decisions: true, gaps: true, earlier: [1], commits: [{ commit: A, subject: "feat: greet in part 2" }], drafts: ["src/greet.ts", `${DIRECTORY}/gaps.md`], runs: NO_RUNS };
     const prompt = buildPrompt(given);
     expect(prompt.shown.split("\n")).toEqual([
       `The build of phase 2 of the work item \`${NAME}\`, in its worktree \`/repos/it's here\`. Every path below is from that worktree's top.`,
@@ -391,7 +391,7 @@ describe("a stage's prompt", () => {
     const memo = `the closing memo ${DIRECTORY}/gaps.md holds no row block and no \`unverified: none\` block of the closing memo's form`;
     const stop = { why: memo, until: "the memo reads" };
     const said = `- Owlery would not commit this stage's record as the worktree stands: ${memo}. It commits the record only once the memo reads, so mend the memo in this stage.`;
-    const built = { worktree: WORKTREE, directory: DIRECTORY, phase: 1, of: 1, last: true, head: HEAD, base: "main", from: "main", issue: false, decisions: false, gaps: true, earlier: [], commits: [], drafts: [], runs: NO_RUNS };
+    const built = { worktree: WORKTREE, directory: DIRECTORY, phase: 1, of: 1, last: true, head: HEAD, base: "main", from: "main", fork: "main", issue: false, decisions: false, gaps: true, earlier: [], commits: [], drafts: [], runs: NO_RUNS };
     const passed = { round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], stopped: memo, runs: NO_RUNS };
     const commented = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [], drafts: [], stopped: memo, runs: NO_RUNS };
     for (const [stage, shown, before] of [["build", buildPrompt({ ...built, memo: stop }).shown, `- The closing memo: \`${DIRECTORY}/gaps.md\``], ["fix pass", fixPassPrompt({ ...passed, memo: stop }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`], ["comments", commentsPrompt({ ...commented, memo: stop }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`]] as const) expect(shown, stage).toContain(`\n${before}\n${said}\n\n`);

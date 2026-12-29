@@ -93,6 +93,12 @@ holds the first actor inside the window. Where the fix pass can open the
 window in no case, it writes no case in the race's name, and the `answer:`
 says that no case opens the window and what the pass tried.
 
+Before the fix pass writes or changes a case that drives a window or a
+process it does not own, it opens `skills/code-review/when-a-case-acts.md`,
+in the repair of a `withheld` verdict too. It writes the wait into the case
+where an act or a read has none, and states what each waits for where that
+file's *The statement of a case* puts it.
+
 **A mutant that survives in a fix pass is closed before the hand-back.** A
 mutant is one break of a unit the fix pass changed, made by hand as
 `skills/verify/SKILL.md` *A unit: a break by hand* states, and it survives
