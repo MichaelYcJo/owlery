@@ -46,15 +46,23 @@ const OWN = [SIGNED.grounds, "left"];
 const BESIDE = `On the reversal of decision 1: ${WHY}`;
 
 describe("a pass's word on a reversal, where its commit is made again (#2048 S6)", () => {
-  it.each([["none", STOOD], ["each", RETURNED]])("stands once with its step, where the end of the daemon left %s of it written", async (_which, text) => {
+  it.each([["none", STOOD], ["each", RETURNED]])("stands once with its step, and the daemon reads the record again, where the end of the daemon left %s of it written", async (_which, text) => {
     const on = returned(text);
-    expect([await on.finish(), atHead(on), commits(on).at(-1)?.[0], status(on.repo)]).toEqual([true, RETURNED, SUBJECT, []]);
+    expect([await on.finish(), atHead(on), commits(on).at(-1)?.[0], status(on.repo), on.state.read]).toEqual([true, RETURNED, SUBJECT, [], 1]);
   });
 
   it("stands `applied` once where the end of the daemon left it unwritten", async () => {
     const on = cutPass(removes, { blocks: [] });
     write(on.repo, DECISIONS, STOOD);
     expect([await on.finish(), atHead(on)]).toEqual([true, withApplied(STOOD, 1, on.from)]);
+  });
+
+  it("stands `applied` in a commit of its own where the person committed the pass's other files by hand", async () => {
+    const on = cutPass(removes, { blocks: [] });
+    write(on.repo, DECISIONS, STOOD);
+    git(on.repo, "add", "--", ROUND, GAPS);
+    git(on.repo, "commit", "--quiet", "-m", "chore: the pass by hand", "--", ROUND, GAPS);
+    expect([await on.finish(), atHead(on), commits(on).at(-1)]).toEqual([true, withApplied(STOOD, 1, on.from), [SUBJECT, [DECISIONS]]]);
   });
 
   it.each(ANSWERS)("gives way to the person's %s, in the worktree alone and in a commit of theirs", async (_which, text) => {
@@ -80,6 +88,13 @@ describe("a pass's word on a reversal, where its commit is made again (#2048 S6)
 
 describe("a pass's word on a reversal, where the pass runs again (#2048 S6)", () => {
   const reversedAgain = [{ is: "reversed", message: SAYS }, [OWN]];
+
+  it("is gone with its step where the pass closed no finding and git refuses its commit twice, since the head holds no word on the reversal", async () => {
+    const on = returned(RETURNED, { texts: [{ path: ROUND, before: OPEN, after: OPEN }], refused: "the hook refuses" });
+    write(on.repo, ROUND, OPEN);
+    on.refuses(SUBJECT);
+    expect([await on.finish(), stands(on)]).toEqual([false, reversedAgain]);
+  });
 
   it.each<[string, (on: On) => void]>([
     ["the worktree alone holds it", () => undefined],

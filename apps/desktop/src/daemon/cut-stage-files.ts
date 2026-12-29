@@ -151,9 +151,9 @@ export function unrecorded(text: string, blocks: readonly AddedBlock[]): AddedBl
   return blocks.filter((block) => block.is !== "batch" && addedBlockIn(text, block) === null);
 }
 
-/** Whether the text of a record of decisions lacks something a kept commit holds of it: a block (`unrecorded`), or what the pass said of a reversal (`chain/reversal-answers.ts#withKeptRecord`). */
+/** Whether the text of a record of decisions lacks something a kept commit holds of it: a block (`unrecorded`), or what a fix pass said of a reversal it got (`chain/reversal-answers.ts#withKeptRecord`). */
 function lacks(text: string, commit: Pick<KeptCommit, "blocks" | "reversals">): boolean {
-  return unrecorded(text, commit.blocks).length > 0 || withKeptRecord(text, { ...commit, blocks: commit.blocks.filter(({ is }) => is !== "batch") }).text !== text;
+  return unrecorded(text, commit.blocks).length > 0 || (commit.reversals.length > 0 && withKeptRecord(text, commit).text !== text);
 }
 
 /** What a merge that waits says it waits for, and where what was recorded is read: of what differs after a cut stage, and of what the kept commit of a stage holds. */
