@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2109-an-ended-run-of-the-suite-leaves-nothing |
+| Branch | fix/2109-no-ended-run-leaves-its-processes |
 
 Answered 2026-12-29 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 

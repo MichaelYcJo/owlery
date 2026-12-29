@@ -124,7 +124,7 @@ export async function fileAtName(worktree: string, name: string, path: string): 
       if (error) reject(new Error((stderr.toString("utf8").trim() || error.message).split("\n")[0] ?? ""));
       else resolve(stdout);
     });
-    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`commit-reads.ts#commitsNamed`).
+    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`bounded-git.ts#start`).
     child.stdin?.on("error", () => {});
     child.stdin?.end(`${name}^{commit}\n${name}^{commit}:${path}\n`);
   });

@@ -4,7 +4,6 @@
 // range changed and those a push would send, the trailers of a line's
 // commits, the work another work item's branch gave, where an inspection
 // lapsed, and a file as a commit holds it.
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -14,6 +13,7 @@ import { mergeResolution } from "./merge-resolution";
 import { type SharedState, sameShared, sharedState } from "./shared-state";
 import { looseInside } from "./submodule-loose";
 import { baseRef } from "./worktree-bases";
+import { execGit } from "./bounded-git";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 
 /**
@@ -61,13 +61,10 @@ export async function commitsNamed(worktree: string, names: readonly string[]): 
   const asked = [...named.keys()].filter((name) => name !== "" && !/[\r\n]/u.test(name));
   if (asked.length === 0) return named;
   const printed = await new Promise<string>((resolve, reject) => {
-    const child = execFile("git", ["cat-file", "--batch-check=%(objectname) %(objecttype)"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execGit(["cat-file", "--batch-check=%(objectname) %(objecttype)"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, input: asked.map((name) => `${name}^{commit}\n`).join("") }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });
-    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`bounded-git.ts#gitWith`).
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(asked.map((name) => `${name}^{commit}\n`).join(""));
   });
   const lines = printed.split("\n").slice(0, -1);
   if (lines.length !== asked.length) throw new Error(`git printed ${String(lines.length)} lines for ${String(asked.length)} names asked of it`);
@@ -258,12 +255,11 @@ export async function sentPaths(worktree: string, from: string, to: string): Pro
 export async function ignoredAmong(worktree: string, paths: readonly string[], untracked = false): Promise<string[]> {
   if (paths.length === 0) return [];
   const printed = await new Promise<string>((done, failed) => {
-    const child = execFile("git", ["check-ignore", ...(untracked ? [] : ["--no-index"]), "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execGit(["check-ignore", ...(untracked ? [] : ["--no-index"]), "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, input: paths.map((path) => `${path}\0`).join("") }, (error, stdout, stderr) => {
       // Exit code 1: no path given is ignored.
       if (error && error.code !== 1) failed(new Error(stderr.trim() || error.message));
       else done(stdout);
     });
-    child.stdin?.end(paths.map((path) => `${path}\0`).join(""));
   });
   return nulPaths(printed);
 }
