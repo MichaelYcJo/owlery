@@ -19,14 +19,15 @@ Issue #2109: a run that a signal ended left the program that ran its case, that 
 - **A run ended with `SIGTERM`, `SIGHUP` or Ctrl-C ends the processes it left before its slots read free**, and so does one whose vitest a signal ended. It takes 10 seconds at most once vitest has ended.
 - **A run beside it goes on.** The run ends only the processes that name its folder in their arguments or environment, and those that descend from them.
 - **Where a process does not end in that time, or the processes cannot be read, the run says so in one line** that names its folder, and frees its slots.
+- **What a run left whose launcher was killed, as with `SIGKILL`, is ended by the next run that asks for slots**, before that run's own vitest starts and within the same 10 seconds. It names the killed run's folder in one line. A run that works, waits or is suspended goes on.
 
 What to know:
 
 - A small run no longer slips past a large one that has waited longer, also where it would fit in the slots left over. On a machine that is nearly full it can wait for much of a whole run.
-- A branch has this once it holds the change. Until it merges the base, its runs can still pass the ones that wait, and start without their slots at the first suspended run they meet.
+- A branch has this once it holds the change. Until it merges the base, its runs can still pass the ones that wait, start without their slots at the first suspended run they meet, and leave what a killed run left.
 - A run that waits finds that a holder is suspended about 20 seconds after the stop at most. Where it starts without its slots then, it runs beside whatever holds them, so the machine can carry more than its count until it ends. A run that measures asks every slot, so it starts so beside any suspended run that holds one.
 - A run that still works, but gives no answer within 10 seconds, or within 2 seconds of a run's first question, counts as suspended until it answers.
 - The order stands on the machine's clock. Where the clock is set back while two runs wait, by more than the time between their arrivals, the later one can start first.
-- A run whose launcher is killed with `SIGKILL` can end nothing, and still leaves its processes at work beside free slots.
-- A command of your own that names an ended run's folder, such as a `tail` of a file in it, ends with the run.
-- A run inside a role session's sandbox cannot read the machine's processes, so a signal there still leaves what the run started, and the run says so.
+- What a killed launcher left goes on until that next run, beside free slots. To look into it, do so before another run of the suite starts on the machine.
+- A command of your own that names the folder of a run that a signal ended, such as a `tail` of a file in it, ends with the run. One that names a killed run's folder goes on while the shell or program that started it runs.
+- A run inside a role session's sandbox cannot read the machine's processes. A signal there still leaves what the run started, and a run there ends nothing of a killed one. It says so each time.
