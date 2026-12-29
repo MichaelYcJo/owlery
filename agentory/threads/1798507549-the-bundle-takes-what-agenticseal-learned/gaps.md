@@ -29,7 +29,7 @@ unverified: 4
 item: S9 to S12 as an agent does them: a crafter's session that writes a case over a process the case starts opens the document first and states what the case waits for (H4), and its breaks stop at the first red case or share a run. The cases of phase 2 hold what the texts say, and no session has run under them.
 answerer: before the preflight: the orchestrator, in the run on the real path that the cell of phase 3 of frame/plan.md gives it, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
 state: closed
-closure: ran a daemon built from `0cd30fca6` on a repository of six files, with real sessions of the framer, the crafter and the proofer on the model sonnet: 4.4 of the 60 minutes, exit 0; the phase record and the test's own comment say what the case over a started process waits for (H4), after a first draft that wrote too early failed once
+closure: ran a daemon built from `0cd30fca6` on a repository of six files, with real sessions of the framer, the crafter and the proofer on the model sonnet: 4.4 of the 60 minutes, exit 0; the phase record and the test's own comment say what the case over a started process waits for (H4), after a first draft that wrote too early failed once. Its case still waits a fixed 300 ms for the watcher, which round 1 named and left to the gate. Whether the session opened the document before it wrote, and how its breaks were run, the run did not keep
 ```
 
 ```aicd

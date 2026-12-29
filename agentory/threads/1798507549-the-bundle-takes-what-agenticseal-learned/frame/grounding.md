@@ -28,7 +28,7 @@ F1 to F4 were read by a script of this frame out of the records of each work ite
 | F10 | The prompt of a build already knows whether its phase is the plan's last and which base commit the work stands on (`apps/desktop/src/daemon/chain/prompts.ts`), so item 2 needs no new read of the records | read |
 | F11 | The daemon commits a frame on its three files, the framer's mark and the block of the plan's prerequisites (`apps/desktop/src/daemon/stages-before-build.ts`). It reads no section the taken rules add, so an older frame passes | read |
 | F12 | With every release in `taken.json` set to 0.69.7 in a copy, `node scripts/agenticseal-changes.mjs --repo <clone> --to 0.69.7` prints "Nothing to weigh up to 0.69.7." for each text and exits 0 | executed |
-| F13 | As the tree stands, the command lists, beside the 57, commits that only added files under `docs/experiments/` of AgenticSeal. They hold measurements and no rule of a taken text | executed |
+| F13 | As the base stands, the command lists, beside the 57, the files AgenticSeal added that no taken text records. Those under `docs/experiments/` hold measurements and no rule. Four stand under `skills/`, each a script of the plugin's, and *Files added beside the 57* weighs them | executed |
 | F14 | Owlery's role sessions write a one-hour cache, so a wait of some minutes costs no rewrite: `apps/desktop/src/daemon/adapters/claude.ts`, and `docs/architecture.md`, the rule that opens "A verifying round resumes the session of the round before it" | read |
 | F15 | A proofer's clone holds no installed dependency (`apps/desktop/role-bundle/skills/code-review/SKILL.md` *Probes and regression tests*), so S17 lets it read a left-out case in the code | read |
 | F16 | `node scripts/file-sizes.mjs` holds a file under `apps/desktop/src` and `apps/desktop/test` to 1000 lines. `apps/desktop/test/role-bundle-texts.test.ts` holds 970, `apps/desktop/test/chain-prompts.test.ts` 882, `apps/desktop/src/daemon/chain/prompts.ts` 856, `apps/desktop/test/role-bundle-review.test.ts` 816 | executed |
@@ -88,7 +88,7 @@ What produces the late findings of F5 is a missing act: before a round, no party
 
 | Change | What it does | Why it is left |
 |---|---|---|
-| `c2520eb8` | Each build writes its rule changes into the documents in its own pull request | Worth an issue before release 0.26.0. It reaches the settler, the settle's code, a form and `pr-check/`, more than one pull request |
+| `c2520eb8` | Each build writes its rule changes into the documents in its own pull request | #2161 holds it, in release 0.26.0. It reaches the settler, the settle's code, a form and `pr-check/`, more than one pull request |
 | `49dd3153` | A frame's grounds get a file of their own | Worth an issue. About 9 KB for each build and round, mostly read from a cache. It changes each reader of the frame's files |
 | `615ab9af` | A gate that fails only where the base fails is recorded | #1798 holds it, in release 0.26.0 |
 | `5e4bceb2` | A person's correction reaches the next run | #1002 holds it, which the owner keeps by hand |
@@ -105,6 +105,17 @@ What produces the late findings of F5 is a missing act: before a round, no party
 | `fc2cfed0`, `fbbe725f` | The orchestrator's files are cut by step | The bundle holds none of them: Owlery's code is the order |
 | `278a24b2` | Three pairs of the plugin's own sentences agree | Repairs of its own documents |
 | `ead72190`, `81b34164` | Two settles | Its own documents, and no cost found here that their new words answer |
+
+### Files added beside the 57
+
+The command names a file AgenticSeal added under `skills/` that no taken text records, and none of the 57 commits is one of these.
+
+| Change | First release | File | Verdict | Why |
+|---|---|---|---|---|
+| `c65fd7a4` | 0.64.0 | `skills/verify/scripts/gate_records.py` | `already so` | The gate refuses a work item's record its own reader refuses. `scripts/gate.mjs` runs the pull request's own check of the records before any test, and the daemon reads a stage's records before it commits them |
+| `4f2479e4` | 0.69.0 | `skills/implement/scripts/record_replace.py` | `leave` | A command that names the places in the records that still hold replaced words. The bundle ships no command, and *Scope* items 1 to 3 have the build search for them |
+| `06d231f1` | 0.69.0 | `skills/verify/scripts/orchestrator_window.py` | `leave` | It measures the context of one long session that orchestrates a run. The daemon's code is the order, and it starts each judgment as a session of its own |
+| `ba30b74c` | 0.69.4 | `skills/settle/scripts/earlier_counts.py` | `leave` | It shortens what the plugin's settle prints of earlier judgments. Owlery's settle prints none |
 
 ## Alternatives dropped
 

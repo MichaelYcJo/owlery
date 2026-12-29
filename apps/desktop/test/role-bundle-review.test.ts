@@ -416,7 +416,7 @@ describe("the role bundle", () => {
     const file = "skills/code-review/when-a-case-acts.md";
     const document = flat(file);
     // S9: the document's opening, and each text that sends the builder to it.
-    expect(document).toContain("The party that builds, in a phase, in a fix pass or in the pass on a merge of the base that stopped in conflict, opens it before it writes or changes such a case, as `skills/implement/SKILL.md` *2. Implement test-first, and let each rule name its test* states.");
+    expect(document).toContain("The party that builds, in a phase, in a fix pass, in a pass on line comments or on a failed check, or in the pass on a merge of the base that stopped in conflict, opens it before it writes or changes such a case, as `skills/implement/SKILL.md` *2. Implement test-first, and let each rule name its test* states.");
     expect(document).toContain("For the party that builds, the reading is no finding: it writes the wait into the case before the commit that holds the case.");
     const crafter = flat("agents/crafter.md");
     const step = crafter.slice(crafter.indexOf(" 5. Open `skills/verify/SKILL.md`"), crafter.indexOf(" 6. Commit, then break each unit"));

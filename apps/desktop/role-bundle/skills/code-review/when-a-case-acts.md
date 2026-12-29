@@ -6,10 +6,11 @@ inspector opens it where a fix whose close it confirms, or a commit no
 round read, adds or changes such a case, at the step of
 `agents/inspector.md` *Order of work* that opens **The change against
 the issue, and the records a verdict stands on.** The party that builds,
-in a phase, in a fix pass or in the pass on a merge of the base that
-stopped in conflict, opens it before it writes or changes such a case,
-as `skills/implement/SKILL.md` *2. Implement test-first, and let each
-rule name its test* states. No party opens it otherwise. A case drives a
+in a phase, in a fix pass, in a pass on line comments or on a failed
+check, or in the pass on a merge of the base that stopped in conflict,
+opens it before it writes or changes such a case, as
+`skills/implement/SKILL.md` *2. Implement test-first, and let each rule
+name its test* states. No party opens it otherwise. A case drives a
 window or a process when it sends the program an act, such as a press, a
 keystroke, a command or a signal, and then reads what the program did.
 The case does not own the program when another program runs it and
