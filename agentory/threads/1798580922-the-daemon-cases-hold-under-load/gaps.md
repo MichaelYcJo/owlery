@@ -16,6 +16,13 @@ answerer: the broad run: the first broad gate's kept times, which the orchestrat
 state: open
 ```
 
+```aicd
+unverified: 3
+item: The whole suite over phase 2's change: every test file loads the maps at run time
+answerer: the broad run: the work's first broad gate, which the orchestrator runs
+state: open
+```
+
 ## Not done
 
 - A module the suite reaches only through an alias or a plugin that a later change adds to `apps/desktop/vitest.config.mts` is not followed by the listing. `frame/design.md` *Cases left out* defers it with nothing owed, and the first broad gate of each work item runs every file.
