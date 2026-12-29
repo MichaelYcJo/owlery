@@ -277,6 +277,12 @@ describe("the questions a stage's answer asks", () => {
     expect(leftStepsOf(`${refused}${publish}${refused}${notes}`)).toEqual({ steps, refused: new ChainStop(`the reader refuses line 1 ${why}; the reader refuses line 10 ${why}; those steps stand in no record`) });
   });
 
+  it("leave an act whose grounds open as the step beside a returned decision does behind words of Owlery's, so that opening tells Owlery's step alone (#2048 H3)", () => {
+    const grounds = (written: string) => leftStepsOf(leavesBlock("Sign them.", "`git rebase -S`", written)).steps.map((step) => step.grounds);
+    expect(grounds("On the reversal of decision 4: no key.")).toEqual(["The stage says why: On the reversal of decision 4: no key."]);
+    expect(grounds("On the reversal of a decision.")).toEqual(["On the reversal of a decision."]);
+  });
+
   it("are read past what else an answer holds: a block of another kind, a comment's line and a fence that never closes are no question and stop nothing", () => {
     const answer = `<!-- a note -->\n\nI appended this block:\n\n${closeBlock("rejected")}\n${FREE}\n\`\`\`\nan open fence\n`;
     expect(asksOf(answer).map(({ asks }) => asks)).toEqual(["May the pass change the protocol?"]);

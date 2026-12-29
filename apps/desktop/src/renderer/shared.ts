@@ -578,7 +578,8 @@ function stepElement(workItem: WorkItem, line: StepLine, take: ((stepId: number)
  * alone where the record gave no decision. The first `gained` commits carry
  * the dot of a commit the branch gained since the person last looked. A
  * view gives every one of `acts`, and a preview none. Where `reverse` is
- * given, each decision that stands offers "Reverse", whose press hands
+ * given, each decision that stands as made, or whose reversal was not carried
+ * out, offers "Reverse", whose press hands
  * `reverse` the decision's id. Where `carry` is given, each reversal the
  * daemon lists as late offers "Carry to an issue…" under the sentence of who
  * reads it, whose press hands `carry` the decision's id and the work item's
@@ -627,7 +628,7 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, cop
   if (decisions.length > 0 || unread.length > 0) {
     const lines = decisions.map((line) => {
       const head = row(part("kind", line.kind), part("by", line.by), part("age", line.age));
-      if (reverse && line.reversed === null) {
+      if (reverse && line.reversible) {
         const button = document.createElement("button");
         button.className = "quiet";
         button.textContent = "Reverse";
@@ -638,10 +639,10 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, cop
       }
       // What was decided, its grounds and a person's message are plain text, never markup.
       // A heavy decision says why it is costly to undo under what was decided, and stands first in the list.
-      const element = item(line.reversed ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds), ...(line.read ? [part("read", line.read)] : []));
+      const element = item(line.reversed?.stands === false ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds), ...(line.read ? [part("read", line.read)] : []));
       // The view finds the decision by it, to tell when the person was shown it (./decisions-in-sight).
       if (line.heavy) element.dataset.heavy = String(line.id);
-      if (line.reversed) element.append(part("reversal", line.reversed.head), part("message", line.reversed.message));
+      if (line.reversed) element.append(part("reversal", line.reversed.head), part("message", line.reversed.message), ...(line.reversed.says ? [part("answered", line.reversed.says)] : []));
       const late = line.late;
       if (late) element.append(part("late", late.says));
       if (late && carry) {

@@ -22,7 +22,7 @@ export function offersSettle(repository: Repository | undefined): repository is 
 /** What the daemon answered the plan of a settle with: the plan, or its refusal, which names a request the daemon does not know as `unknown`. */
 export type SettlePlanned = SettlePlan | { refusal: { message: string; unknown?: true } };
 
-/** One row of a kept directory: what it says, the reversed decision or the row its press "Carry to an issue…" carries, the id of the step its press "Mark taken" marks, and the row its press "Answer…" answers, each null where the row holds no such press. */
+/** One row of a kept directory: what it says, the decision the person reversed or the row its press "Carry to an issue…" carries, the id of the step its press "Mark taken" marks, and the row its press "Answer…" answers, each null where the row holds no such press. */
 export interface SettleRowWords {
   says: string;
   carries: CarryOf | null;
@@ -71,7 +71,7 @@ export function notTakenSays(directory: string, step: number, why: string): stri
   return `Step ${String(step)} of ${directory} was not marked taken: ${why}`;
 }
 
-/** A row that keeps a directory as the dialog shows it: its line in the directory's `decisions.md` first where it has one, then why it keeps the directory, in the words the daemon gives the row (`protocol-settle.ts#SettleRow`), with the reversed decision or the row a press carries, the step a press marks taken and the row a press answers, each of which a daemon of an earlier build that does not know it leaves out. */
+/** A row that keeps a directory as the dialog shows it: its line in the directory's `decisions.md` first where it has one, then why it keeps the directory, in the words the daemon gives the row (`protocol-settle.ts#SettleRow`), with the decision or the row a press carries, the step a press marks taken and the row a press answers, each of which a daemon of an earlier build that does not know it leaves out. */
 export function rowWords(row: SettleRow): SettleRowWords {
   const carried = carriable(row.ends);
   return { says: row.line === null ? row.why : `Line ${String(row.line)}: ${row.why}`, carries: row.decision !== undefined ? { decision: row.decision } : carried === null ? null : { row: carried }, takes: row.ends?.row.is === "step" && row.ends.does.includes("take") ? row.ends.row.id : null, answers: answerable(row.ends)?.row ?? null };

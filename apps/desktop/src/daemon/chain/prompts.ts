@@ -16,7 +16,7 @@ import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY } from "../records
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { addedSentencesLine } from "./added-sentences";
 import { changedFactsLine } from "./changed-facts";
-import { closesForm } from "./answer-forms";
+import { REVERSAL_FORM, closesForm } from "./answer-forms";
 import { listed, listedWords } from "./says";
 import type { MemoStop } from "../memo-hold";
 import type { MergeAfter } from "../round-commits";
@@ -292,7 +292,10 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * checker reads a project, naming no command, then that the pass hands back
  * one `closes:` block for each finding it answers in its final message, in
  * the form `answer-forms.ts#closesForm` shows, and edits no line of the round record, which
- * Owlery writes and commits, then each path no commit
+ * Owlery writes and commits, then, where the person reversed a decision, that it
+ * hands back one `reversal:` block for each, in the form
+ * `answer-forms.ts#REVERSAL_FORM` shows, and what each verdict of it says
+ * (`reversalLines`), then each path no commit
  * holds (`drafts`), which a fix pass the daemon's end cut or the person may
  * have left (`draftLines`), where one stands, then
  * the read of the sentences the pass adds about the code
@@ -321,7 +324,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...(returning.length === 0 ? [] : [`- The open findings at a chain's second finding, each joined by its \`reopens:\` or \`recurs:\` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open \`must\` is then settled and each open \`should\` is put off to the person, and in a pane the chain stops for the person's word.`, ...returning.map(({ finding, findings }) => `  - finding ${String(finding)}, after \`${findings.at(-2) ?? ""}\``)]),
     ...toFixLines("The weighing of the round's open `should` findings", given.weighed ?? null, given.open),
     ...toFixLines("The orchestrator's settlement", given.settled ?? null, given.open),
-    ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
+    ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed. For each, do what the person says, and say in your answer what became of it:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     ...stoppedLine(given.stopped ?? null),
     ...(given.rewritten === true ? ["- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer."] : []),
@@ -332,6 +335,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...closesForm("finding"),
     "",
     `Edit no line of the round record and commit none of it: Owlery places the lines of each block below its \`closes:\` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its \`screenshots/\` folder you took again, left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.`,
+    ...reversalLines(given.reversals),
     "",
     ...(given.drafts.length === 0 ? [] : [...draftLines(given.drafts), ""]),
     addedSentencesLine(null),
@@ -339,6 +343,19 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...heavyRunsLines(given.runs),
   ].join("\n");
   return { shown, diff: "" };
+}
+
+/** The lines of a fix pass's prompt that ask for one `reversal:` block for each decision the person reversed, with its form and what each verdict says, and none where the pass got no reversal. */
+function reversalLines(reversals: readonly Reversal[]): string[] {
+  if (reversals.length === 0) return [];
+  return [
+    "",
+    `Hand back as well, in the same message, one \`reversal:\` block for ${reversals.length === 1 ? "the decision" : "each of the decisions"} the person reversed, in this form:`,
+    "",
+    ...REVERSAL_FORM,
+    "",
+    "Write `applied <commit>` only where the tree now holds all the person asked for, with the commit that holds it: one of this pass, or an earlier one of the branch where the tree held it already. Write `returned` where you did not carry it out, or carried out a part of it, and say on the `answer:` line what the tree holds, what is missing and why. Owlery writes what you say into the record of decisions, and a returned one goes back to the person. So does one you name in no block, unless you ask a question on the record's first pass: the next pass then gets it again. Owlery refuses the pass where a block names a decision that is not listed above, where two name one, and where one names a commit the branch does not hold.",
+  ];
 }
 
 /** The lines of a fix pass's list that name each finding of `open` a judgment left to fix, with its grounds, under the judgment's name and decision, and none where no judgment is given or it left none of them to fix. */

@@ -1,6 +1,7 @@
 // layer: logic
 // What a carry of a reversed decision to an issue decides from what it read
-// (`src/daemon/decision-carry.ts`, issue #139): the draft of the issue, with
+// (`src/daemon/decision-carry.ts`, issue #139), or of one whose reversal the
+// fix pass did not carry out (#2048): the draft of the issue, with
 // every text of the record kept inside a fence or a code span, and what blocks
 // a carry. The reads and the commit in a checkout, with its subject, stand in `decision-carry-checkout.test.ts`.
 import { describe, expect, it } from "vitest";
@@ -9,6 +10,7 @@ import { type DecisionBlock, decisionLines, readDecisionRecord } from "../src/da
 import { gfmLines, walk } from "../src/daemon/markdown-walk";
 import { NO_BRANCH_SAYS } from "../src/daemon/settle-removal";
 import { asCode } from "../src/shared/code-span";
+import { returnedGrounds } from "../src/shared/returned-step";
 
 const F = "```";
 const PATH = "agentory/threads/3-y/decisions.md";
@@ -75,6 +77,16 @@ describe("the draft of a carry's issue", () => {
     expect(drafted([...REVERSED.slice(0, -1), `reversal: ${"`".repeat(300)}`]).title.length).toBeLessThan(256);
   });
 
+  it("holds why the fix pass did not carry a reversal out, where it said so, and says that no fix pass answered one that still waits (#2048 S9)", () => {
+    const returned = [...REVERSED.slice(0, 4), "state: returned", "reversal: Frame it first.", "answer: The framer is not installed."];
+    const [first, again] = [read(drafted(REVERSED).body), read(drafted(returned).body)];
+    expect(first.outside[0]).toContain("without asking them, and no fix pass of the work item answered the reversal. ");
+    expect(again.outside[0]).toBe(first.outside[0]?.replace("no fix pass of the work item answered the reversal", "the fix pass that got the reversal did not carry it out"));
+    expect(again.outside.filter((line) => line.startsWith("#"))).toEqual(["## What was decided", "## Its grounds", "## Who decided", "## The person's reversal", "## Why it was not carried out", "## Where the record stands", "## The block as the record holds it"]);
+    expect(again.fences.slice(3, 5)).toEqual(["Frame it first.", "The framer is not installed."]);
+    expect(drafted(returned).title).toBe(drafted(REVERSED).title);
+  });
+
   it("drafts nothing from a decision that is not reversed", () => {
     expect(drafted([...REVERSED.slice(0, 4), "state: decided"])).toEqual({ title: "", body: "" });
   });
@@ -97,15 +109,19 @@ describe("what blocks a carry", () => {
     expect(whyNotHere({ ...stands, under: "a rebase" }, null, "owlery/work")).toMatch(/^A rebase is under way/u);
   });
 
-  it("is a record that differs from the commit and each state but reversed, each named (A5)", () => {
+  it("is a record that differs from the commit and each state but reversed, and returned once its step is taken, each named (A5, #2048 S10)", () => {
     const reversed = decision({ is: "reversed", message: "Frame it." });
-    expect(whyNotThis(PATH, false, reversed)).toBeNull();
-    expect(whyNotThis(PATH, true, reversed)).toBe(`Git lists ${PATH} as staged, changed or not tracked, and Owlery carries the decision as the commit holds it. Commit the file or put it back as the commit has it, and open this again.`);
+    expect(whyNotThis(PATH, false, reversed, [])).toBeNull();
+    const returned = decision({ is: "returned", message: "Frame it.", why: "No framer stands here." });
+    const step = (state: "left" | "taken") => [{ id: 2, grounds: returnedGrounds(1, "No framer stands here."), state }];
+    expect(whyNotThis(PATH, false, returned, step("left"))).toBeNull();
+    expect(whyNotThis(PATH, false, returned, step("taken"))).toBe(`Decision 1 of ${PATH} was reversed, and its step is marked taken, so nothing is left to carry to an issue.`);
+    expect(whyNotThis(PATH, true, reversed, [])).toBe(`Git lists ${PATH} as staged, changed or not tracked, and Owlery carries the decision as the commit holds it. Commit the file or put it back as the commit has it, and open this again.`);
     const states: [DecisionBlock["state"], string][] = [
       [{ is: "decided" }, "not reversed"],
       [{ is: "applied", message: "Frame it.", commit: "0123abc" }, "applied in 0123abc already"],
       [{ is: "carried", message: "Frame it.", home: "#5" }, "carried to #5 already"],
     ];
-    for (const [state, says] of states) expect(whyNotThis(PATH, false, decision(state))).toBe(`Decision 1 of ${PATH} is ${says}, and only a reversed decision is carried to an issue.`);
+    for (const [state, says] of states) expect(whyNotThis(PATH, false, decision(state), [])).toBe(`Decision 1 of ${PATH} is ${says}, and only a reversed decision is carried to an issue.`);
   });
 });

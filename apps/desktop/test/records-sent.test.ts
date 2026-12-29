@@ -16,7 +16,7 @@ import { refusedLines } from "../src/shared/heavy-decision";
 import type { BackRecords } from "../src/shared/protocol-back-records";
 import type { Recorded } from "../src/shared/protocol-chain";
 import { NOTHING_RECORDED } from "../src/daemon/chain-records";
-import { readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withAnswer, withApplied, withBatchQuestion, withCarried, withDecision, withNoBatch, withQuestion, withReturned, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { NO_BLOCKS, type RecordsRead, backRecordsSent, recordSent, timedBlocks } from "../src/daemon/records-sent";
 
 const FENCE = "```";
@@ -44,6 +44,16 @@ describe("recordSent", () => {
     expect(recordSent({ ...NOTHING, record: readDecisionRecord(text), since: AT(5) }).decisions).toEqual([
       { id: 1, kind: "route", says: "Build it with no framer.", grounds: "One file.", heavy: "A frame later redoes the build.", by: null, state: "decided", reversal: null, landed: null, since: 5 },
       { id: 2, kind: "default", says: "Start from main.", grounds: "The default base.", by: null, state: "reversed", reversal: "Frame it first.", landed: null, since: 5 },
+    ]);
+  });
+
+  it("sends a reversal a fix pass did not carry out as returned, with the person's message, no landing and why, a field no other state holds (#2048 H6)", () => {
+    const reversed = withReversal(withDecision("", { kind: "default", decided: "Leave them unsigned.", grounds: "None asks." }), 1, "Sign them with my key.");
+    const sent = (text: string) => recordSent({ ...NOTHING, record: readDecisionRecord(text), since: AT(5) }).decisions.map(({ state, reversal, landed, why }) => ({ state, reversal, landed, why }));
+    expect([sent(withReturned(reversed, 1, "No key.")), sent(reversed), sent(withApplied(reversed, 1, "abc1234"))]).toEqual([
+      [{ state: "returned", reversal: "Sign them with my key.", landed: null, why: "No key." }],
+      [{ state: "reversed", reversal: "Sign them with my key.", landed: null, why: undefined }],
+      [{ state: "applied", reversal: "Sign them with my key.", landed: "abc1234", why: undefined }],
     ]);
   });
 
