@@ -298,6 +298,8 @@ describe("a decision reversed after the merge, in the built app", () => {
     await app.until(`!document.getElementById("work-item-view").hidden && document.querySelectorAll("#view-detail .step").length === 1 && document.querySelector(${JSON.stringify(REVERSE)}) !== null`, "the view with the decision's one step and its press");
     const drawn = (): Promise<unknown[]> => value(`(() => { const row = document.querySelector("#view-detail .decision"); const step = document.querySelector("#view-detail .step"); return [row.textContent.includes(${JSON.stringify(`Why: ${WHY}`)}), [...row.querySelectorAll(".reversal, .message, .late, button")].map((part) => part.textContent), step.querySelector(".row button")?.textContent ?? null, step.querySelector(".merged")?.textContent ?? null]; })()`);
     expect(await drawn()).toEqual([true, ["Reverse", "Reversed, and not carried out", "Sign them with my key."], "Mark taken", RETURNED_AFTER_MERGE_SAYS]);
+    // The press can stand below what the view shows, as where this case runs alone.
+    await value(`document.querySelector(${JSON.stringify(REVERSE)}).scrollIntoView({ block: "center" })`);
     await app.click(REVERSE);
     await app.until(`document.getElementById("reverse-dialog").open`, "the dialog that reverses a decision");
     await app.type("#reverse-message", "Sign them with the team's key.");
