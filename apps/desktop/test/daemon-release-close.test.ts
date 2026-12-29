@@ -89,7 +89,8 @@ function environment(): Record<string, string> {
  * baseRefName`, as the name `base-again-<number>` holds where it stands, or
  * failing with the words `base-again-fails-<number>` holds; the repository's
  * methods, the rules on
- * a base that allow a merge commit alone, no workflow run, how many
+ * a base that allow a merge commit alone, the workflow runs of a head from
+ * `runs`, or none, how many
  * commits of `main` the head lacks on the remote with the tip of `main`
  * there, the reviews of a pull
  * request from `reviews`, or none, and the message of a merge from `message`,
@@ -143,7 +144,7 @@ function closeGh(base: string, remote: string) {
       '  "api "*) case "$2" in',
       `    graphql) case "$*" in *"query MergeMessage("*) cat "$d/message" 2>/dev/null || echo '${messageAnswer()}' ;; *) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;; esac ;;`,
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
-      '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '    */actions/runs\\?*) cat "$d/runs" 2>/dev/null || echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
       '    */compare/*) printf \'{"behind_by":%s,"base_commit":{"sha":"%s"}}\\n\' "$(git -C "$R" rev-list --count "${2##*...}..refs/heads/main")" "$(git -C "$R" rev-parse refs/heads/main)" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
@@ -425,12 +426,21 @@ describe("the daemon's close of a release", () => {
     await w.release("0.8.0", (release) => release.state === "closed");
   });
 
-  it("leaves a check inspection GitHub does not list to the next read where the read opened the pull request, and to the person from that next read on (#2017, round 3)", async () => {
+  it("leaves a check inspection GitHub does not list to the next read where the read opened the pull request, and to the person from that next read on (#2017, round 3), as a stop of a check at that head once it stayed unlisted (#2016, S12)", async () => {
     const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => gh.set("unlisted-80") });
     const says = "GitHub lists no check inspection that concluded SUCCESS on the head of the release's pull request #80, so Owlery does not merge it.";
     const opened = await w.release("0.8.0", (release) => release.close?.says === says);
-    expect(opened.close?.heldForPerson).toBeUndefined();
+    expect([opened.close?.heldForPerson, opened.close?.stops]).toEqual([undefined, undefined]);
     await w.release("0.8.0", (release) => release.close?.says === says && release.close.heldForPerson === true);
+    const stop = await w.release("0.8.0", (release) => release.close?.stops !== undefined);
+    expect(stop.close).toMatchObject({ says, heldForPerson: true, stops: { is: "check", at: w.remoteAt("refs/heads/release/v0.8.0") } });
+    // A run of the head that waits for the person's approval on GitHub is the same stop, with its own sentence.
+    w.gh.set("runs", JSON.stringify({ total_count: 1, workflow_runs: [{ id: 1, workflow_id: 1, name: "inspection", event: "pull_request", status: "completed", conclusion: "action_required", run_attempt: 1, created_at: "2026-12-16T08:00:00Z" }] }));
+    const approval = await w.release("0.8.0", (release) => release.close?.says?.includes("GitHub waits for an approval of it") === true);
+    expect(approval.close).toMatchObject({ heldForPerson: true, stops: stop.close?.stops });
+    w.gh.drop("runs");
+    w.gh.drop("unlisted-80");
+    expect((await w.release("0.8.0", (release) => release.state === "closed")).close).not.toHaveProperty("stops");
   });
 
   it("says that Owlery does not know what became of the release's merge while no read of its pull request answers, though later reads of the close fail, asks no second merge, and closes the release once a read says GitHub merged it (#1641, M4, M8)", async () => {
@@ -554,7 +564,7 @@ describe("the daemon's close of a release", () => {
     const stopped = await w.release("0.8.0", (release) => release.close?.mergeCommit !== null && release.close?.says !== null && release.close?.says !== undefined);
     const merge = w.remoteAt("refs/heads/main");
     expect(stopped.state).toBe("closing");
-    expect(stopped.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: false, says: `The tag \`v0.8.0\` stands on the remote origin at ${first.slice(0, 7)}, not on the merge commit ${merge.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, heldForPerson: true, readAt: NOW, holdsSince: NOW });
+    expect(stopped.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: false, says: `The tag \`v0.8.0\` stands on the remote origin at ${first.slice(0, 7)}, not on the merge commit ${merge.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, heldForPerson: true, stops: { is: "tag", at: merge }, readAt: NOW, holdsSince: NOW });
     expect(w.remoteAt("refs/tags/v0.8.0")).toBe(first);
   });
 
@@ -590,7 +600,7 @@ describe("the daemon's close of a release whose pull request a review requests c
     expect(unread.close?.says).toBe("Owlery could not read the reviews of the pull request, so it does not merge it: gh api graphql exited with code 1: HTTP 502: Bad Gateway.");
     const held = await w.release("0.8.0", (release) => release.close?.says === heldSays);
     expect(held.state).toBe("closing");
-    expect(held.close).toEqual({ pullRequest, mergeCommit: null, tagged: false, says: heldSays, heldForPerson: true, readAt: NOW, holdsSince: NOW });
+    expect(held.close).toEqual({ pullRequest, mergeCommit: null, tagged: false, says: heldSays, heldForPerson: true, stops: { is: "changes", at: w.remoteAt("refs/heads/release/v0.8.0") }, readAt: NOW, holdsSince: NOW });
     expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("merged"))).toEqual([]);
     expect(w.remoteAt("refs/tags/v0.8.0")).toBe("");
     w.gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1], ["dana", "APPROVED", 3]));

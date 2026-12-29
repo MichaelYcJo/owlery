@@ -301,11 +301,11 @@ describe("the fetch and the tag", () => {
     const commit = w.merge();
     git(w.repo, "tag", "v0.8.0", first);
     const local = await tagRelease(w.git, { remote: "origin", defaultBranch: "main", version: "0.8.0", mergeCommit: commit });
-    expect(local).toEqual({ tagged: false, says: `The tag \`v0.8.0\` stands in the clone at ${first.slice(0, 7)}, not on the merge commit ${commit.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, heldForPerson: true });
+    expect(local).toEqual({ tagged: false, says: `The tag \`v0.8.0\` stands in the clone at ${first.slice(0, 7)}, not on the merge commit ${commit.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, heldForPerson: true, stops: { is: "tag", at: commit } });
     expect(git(w.remote, "tag", "--list")).toBe("");
     git(w.repo, "push", "--quiet", "origin", "v0.8.0");
     const remote = await tagRelease(w.git, { remote: "origin", defaultBranch: "main", version: "0.8.0", mergeCommit: commit });
-    expect(remote).toEqual({ tagged: false, says: `The tag \`v0.8.0\` stands on the remote origin at ${first.slice(0, 7)}, not on the merge commit ${commit.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, heldForPerson: true });
+    expect(remote).toEqual({ tagged: false, says: `The tag \`v0.8.0\` stands on the remote origin at ${first.slice(0, 7)}, not on the merge commit ${commit.slice(0, 7)} of the release's pull request, so the close stopped and moved nothing.`, heldForPerson: true, stops: { is: "tag", at: commit } });
     expect(git(w.remote, "rev-parse", "refs/tags/v0.8.0").trim()).toBe(first);
   });
 });

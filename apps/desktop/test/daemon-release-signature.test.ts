@@ -191,14 +191,14 @@ describe("a settle of a release where the person's git signs commits", () => {
     expect(w.body(branch)).toContain(ACCOUNT);
   });
 
-  it("pushes nothing where the settler's commit was signed and the settle's own was not, and shows each line git and the signing program printed (B4)", async () => {
-    const w = await settling();
+  it("pushes nothing where the settler's commit was signed and the settle's own was not, and shows each line git and the signing program printed, which is the person's stop of the settle at that tip where they gave Owlery the merge (B4, and H3 of #2016)", async () => {
+    const w = await settling({ release: OWLERY });
     const tip = tipWith(w, DESIGNED);
     const s = signer(w);
     s.refuse(2);
     const run = await w.start({ roleAdapter: settler() });
     const stopped = await run.release((release) => release.close?.says === UNSIGNED);
-    expect(stopped.close?.heldForPerson).toBe(true);
+    expect(stopped.close).toMatchObject({ heldForPerson: true, stops: { is: "settle", at: tip } });
     expect([s.starts(), w.remoteAt(settleBranch("0.8.0", tip)), w.calls().filter((call) => call.startsWith("pr create"))]).toEqual([2, "", []]);
   });
 
@@ -305,7 +305,7 @@ describe("the tag of a release where the person's git signs tags", () => {
     };
   }
 
-  it("makes and pushes no tag where the signature fails, says so and calls the person, starts the signing program again only when the wait is over, and then pushes the signed tag and closes the release (B11, B12)", async () => {
+  it("makes and pushes no tag where the signature fails, says so and calls the person with the stop of the tag at the merge commit, starts the signing program again only when the wait is over, and then pushes the signed tag and closes the release (B11, B12, and H3 of #2016)", async () => {
     const w = await merged();
     w.s.refuse();
     const run = await w.start({ now: w.time.read });
@@ -313,7 +313,7 @@ describe("the tag of a release where the person's git signs tags", () => {
     expect(stopped.close?.says).toBe(
       `The release's pull request #92 merged as ${w.merge.slice(0, 7)}, and the tag \`v0.8.0\` was not made: your git signs tags here, and git could not make the signed tag. Git printed: \`error: Couldn't load the key.\`, \`The agent refused operation.\`, \`error: unable to sign the tag\`, \`The tag message has been left in .git/TAG_EDITMSG\`. Put right what git names, such as a locked or missing signing key, and Owlery tries again by itself in about an hour at most. Or turn \`tag.gpgSign\` off for this repository, and Owlery goes on without a signature at its next read.`,
     );
-    expect([stopped.state, stopped.close?.heldForPerson, stopped.close?.mergeCommit]).toEqual(["closing", true, w.merge]);
+    expect([stopped.state, stopped.close?.heldForPerson, stopped.close?.mergeCommit, stopped.close?.stops]).toEqual(["closing", true, w.merge, { is: "tag", at: w.merge }]);
     w.s.mend();
     w.time.move(MINUTE - 1);
     await readsMore(run, w.reads);

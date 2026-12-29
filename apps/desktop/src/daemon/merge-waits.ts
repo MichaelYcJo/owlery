@@ -55,7 +55,7 @@ export const CHAIN_WAIT_SAYS = "Owlery's merge of the pull request waits for the
 /** The sentence the lists carry while the person's change of the route waits for its commit and no try of that commit has failed, or a session holds it, which ends by itself. */
 export const ROUTE_WAIT_SAYS = "Owlery's merge of the pull request waits for the commit of your change of the work item's route. Owlery makes that commit itself, and then judges the merge.";
 
-/** A commit that Owlery owes the work item, that the merge waits for, and whose last try was refused: `of` tells it from another such commit and holds nothing that differs at each try, `what` names it inside a sentence, `why` is git's or Owlery's reason as the lists carry it (`WordOwed.why`), and `lapses` stands where the commit holds a word of the person's, which a merge on GitHub would go out without: true where the commit takes the cleared inspection from the head, and false where it leaves it standing (`chain/says.ts#waitingWords`). */
+/** A commit that Owlery owes the work item, that the merge waits for, and whose last try was refused: `of` tells it from another such commit and holds nothing that differs at each try, `what` names it inside a sentence, `why` is git's or Owlery's reason as the lists carry it (`WordOwed.why`), and `lapses` stands where a word of the person's is in no commit, this one's or another that waits beside it, which a merge on GitHub would go out without: true where the sentence says that the refused commit takes the cleared inspection from the head (`chain/says.ts#waitingWords`), and false where the commit leaves it standing, or is one of the branch's name or of the route, whose sentence says nothing of the inspection (`chain/says.ts#COMMIT_LAPSES`). */
 export interface RefusedCommit {
   of: string;
   what: string;
@@ -63,25 +63,26 @@ export interface RefusedCommit {
   lapses?: boolean;
 }
 
-/** The refused commit of the person's change of the route to `route`. */
-export const routeCommit = (route: string, why: string): RefusedCommit => ({ of: `route ${route}`, what: "your change of the work item's route", why });
+/** The refused commit of the person's change of the route to `route`, `word` being whether a mark of a step or a reversal of theirs waits for a commit too. */
+export const routeCommit = (route: string, why: string, word: boolean): RefusedCommit => ({ of: `route ${route}`, what: "your change of the work item's route", why, ...(word ? { lapses: false } : {}) });
 
 /**
  * The refused commit of what `daemon-word.ts` commits, or null where the merge
  * waits for nothing of it: of the branch's new name, `renamed`, without which
- * the head holds no inspection of the work item; or of the person's words that
- * the last read of the merge counted as waiting for a commit (`counted`) and
- * that wait for one still (`words`), by the first of them. The merge waits for no
- * commit of an answer to a question.
+ * the head holds no inspection of the work item, and which leaves out no word
+ * of the person's that waits beside it (`RefusedCommit.lapses`); or of the
+ * person's words that the last read of the merge counted as waiting for a
+ * commit (`counted`) and that wait for one still (`words`), by the first of
+ * them. The merge waits for no commit of an answer to a question.
  */
 export function wordsRefused(why: string, renamed: string | null, words: { reversed: readonly number[]; taken: readonly number[] }, counted: RecordHold | undefined): RefusedCommit | null {
-  if (renamed !== null) return { of: `branch ${renamed}`, what: `the branch's new name ${renamed} in its routing.md`, why };
+  if (renamed !== null) return { of: `branch ${renamed}`, what: `the branch's new name ${renamed} in its routing.md`, why, ...(words.reversed.length + words.taken.length === 0 ? {} : { lapses: false }) };
   const [reversed, marked] = [words.reversed.length === 0 ? 0 : (counted?.reversed ?? 0), words.taken.length === 0 ? 0 : (counted?.marked ?? 0)];
   const waits = waitingWords({ reversed, marked });
   return waits === null ? null : { of: reversed > 0 ? `decision ${String(words.reversed[0])}` : `step ${String(words.taken[0])}`, ...waits, why };
 }
 
-/** The sentence the lists carry of such a commit, and what ends that. Where the commit is named by a word of the person's, it offers no merge on GitHub, which would go out without that word, and says what the commit costs where it takes the inspection. */
+/** The sentence the lists carry of such a commit, and what ends that. Where a word of the person's is in no commit, it offers no merge on GitHub, which would go out without that word, and `lapses` adds what the refused commit costs. */
 export function commitRefusedSays({ what, why, lapses }: Omit<RefusedCommit, "of">): string {
   return `Owlery's merge of the pull request waits for the commit of ${what}, which was not made: ${why.replace(/\.+$/u, "")}. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands${lapses === undefined ? ", or merge the pull request on GitHub yourself." : lapses ? `. ${COMMIT_LAPSES}` : "."}`;
 }

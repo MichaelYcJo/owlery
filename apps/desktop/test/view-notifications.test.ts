@@ -191,19 +191,30 @@ describe("notificationOpens", () => {
   });
 });
 
+describe("noticeOpens of a release (#2016, S17)", () => {
+  const release = { id: 3, repositoryId: 1, version: "0.8.0", close: null };
+  const opened = (opens: string, releases: (typeof release)[], repositories: { id: number }[]) => noticeOpens(opens, { workItems: [], sessions: [], releases, repositories });
+
+  it("opens the dialog of the release's repository, and nothing where the lists hold the release or its repository no more", () => {
+    expect(opened("release/3", [{ ...release, id: 2, repositoryId: 9 }, release], [{ id: 9 }, { id: 1 }])).toEqual({ releasesOf: 1 });
+    expect([opened("release/3", [{ ...release, id: 2 }], [{ id: 1 }]), opened("release/3", [release], [{ id: 9 }])]).toEqual([null, null]);
+  });
+});
+
 describe("noticeOpens (#1266, C5)", () => {
   const PANES = [session(3), session(4, { workItemId: 2 })];
+  const opened = (opens: string, workItems: WorkItem[], sessions: SessionInfo[]) => noticeOpens(opens, { workItems, sessions, releases: [], repositories: [] });
 
   it("opens what the notice's target names, where the lists still hold it: the work item, the work item with the pane in front, or the question screen at the request", () => {
-    expect(noticeOpens("work-item/2", [LOGIN, SEARCH], PANES)).toEqual({ workItemId: 2, pane: null });
-    expect(noticeOpens("work-item/2/pane/4", [LOGIN, SEARCH], PANES)).toEqual({ workItemId: 2, pane: 4 });
-    expect(noticeOpens("request/7", [], [])).toEqual({ request: 7 });
+    expect(opened("work-item/2", [LOGIN, SEARCH], PANES)).toEqual({ workItemId: 2, pane: null });
+    expect(opened("work-item/2/pane/4", [LOGIN, SEARCH], PANES)).toEqual({ workItemId: 2, pane: 4 });
+    expect(opened("request/7", [], [])).toEqual({ request: 7 });
   });
 
   it("opens the work item alone where the pane is closed, and nothing where the work item is gone or the target is the window", () => {
-    expect(noticeOpens("work-item/2/pane/4", [LOGIN, SEARCH], [session(3)])).toEqual({ workItemId: 2, pane: null });
-    expect(noticeOpens("work-item/2/pane/4", [LOGIN], PANES)).toBeNull();
-    expect(noticeOpens("work-item/2", [LOGIN], PANES)).toBeNull();
-    expect(noticeOpens("window", [LOGIN, SEARCH], PANES)).toBeNull();
+    expect(opened("work-item/2/pane/4", [LOGIN, SEARCH], [session(3)])).toEqual({ workItemId: 2, pane: null });
+    expect(opened("work-item/2/pane/4", [LOGIN], PANES)).toBeNull();
+    expect(opened("work-item/2", [LOGIN], PANES)).toBeNull();
+    expect(opened("window", [LOGIN, SEARCH], PANES)).toBeNull();
   });
 });

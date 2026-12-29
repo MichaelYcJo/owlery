@@ -363,6 +363,9 @@ export function takeHandOverDone(requestId: number): boolean {
   return true;
 }
 
+/** The repository whose dialog is open, by its id, or nothing where the dialog is closed. */
+export const releasesInFront = (): number | undefined => (releaseDialogElement.open ? repositoryId : undefined);
+
 /** Opens the dialog on a repository: it asks the daemon for the repository's open milestones, with every field empty and the answers on their first choices. */
 export function openRelease(id: number): void {
   const repository = repositoryOf(id);

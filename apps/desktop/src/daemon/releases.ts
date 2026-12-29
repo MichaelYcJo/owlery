@@ -8,6 +8,7 @@
 // and writes it whole.
 import { isRouteChoice } from "../shared/protocol-route";
 import { type Answer, type CloseState, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseClose, type ReleaseMilestone, type TakenNumber, INTEGRATION_BRANCH, isReleaseVersion } from "../shared/protocol-release";
+import { releaseStopOf } from "../shared/release-stops";
 import { proposalRead } from "./release-opening-proposal";
 import { type AsideWords, type SetAside, StateFile, type Taken, asideSays } from "./state-file";
 
@@ -65,7 +66,7 @@ export function releaseOf(entry: unknown): Release | null {
     state,
     stopped: stopped === null ? null : { step: stopped.step, says: stopped.says },
     openedAt,
-    close: closeOf(close),
+    close: closeOf(close, state),
     proposal: proposalRead(proposal),
     numberTaken: numberTakenOf(numberTaken, version),
   };
@@ -104,13 +105,14 @@ function numberTakenOf(value: unknown, version: string): TakenNumber | null {
   };
 }
 
-/** The close an entry of the file holds, or null where it holds none or one that does not read as H1's form: a close is read again by the daemon, so a field of it that does not read costs one read and not the file. Its `holdsSince` reads as absent where it is neither a number nor null, its `liftedBy` where it is neither `settle` nor `release`, and its `heldForPerson` where it is not `true` (issue #1739, `frame/design.md` H1). */
-function closeOf(value: unknown): ReleaseClose | null {
+/** The close an entry of the file holds, or null where it holds none or one that does not read as H1's form: a close is read again by the daemon, so a field of it that does not read costs one read and not the file. Its `holdsSince` reads as absent where it is neither a number nor null, its `liftedBy` where it is neither `settle` nor `release`, and its `heldForPerson` where it is not `true` (issue #1739, `frame/design.md` H1), and its `stops` where it names no stop this build knows (`release-stops.ts#releaseStopOf`) or the release reads `closed`, since an earlier build that closed it left the field as it stood (H3 of #2016). */
+function closeOf(value: unknown, state: string): ReleaseClose | null {
   if (!isRecord(value)) return null;
-  const { pullRequest, mergeCommit, tagged, says, readAt, holdsSince, liftedBy, heldForPerson } = value;
+  const { pullRequest, mergeCommit, tagged, says, readAt, holdsSince, liftedBy, heldForPerson, stops } = value;
   const pulled = pullRequest === null ? null : isRecord(pullRequest) && isWhole(pullRequest.number) && typeof pullRequest.url === "string" ? { number: pullRequest.number, url: pullRequest.url } : undefined;
   if (pulled === undefined || !isTextOrNull(mergeCommit) || typeof tagged !== "boolean" || !isTextOrNull(says) || typeof readAt !== "number") return null;
-  return { pullRequest: pulled, mergeCommit, tagged, says, readAt, ...(holdsSince === null || typeof holdsSince === "number" ? { holdsSince } : {}), ...(liftedBy === "settle" || liftedBy === "release" ? { liftedBy } : {}), ...(heldForPerson === true ? { heldForPerson } : {}) };
+  const stop = state === "closed" ? undefined : releaseStopOf(stops);
+  return { pullRequest: pulled, mergeCommit, tagged, says, readAt, ...(holdsSince === null || typeof holdsSince === "number" ? { holdsSince } : {}), ...(liftedBy === "settle" || liftedBy === "release" ? { liftedBy } : {}), ...(heldForPerson === true ? { heldForPerson } : {}), ...(stop === undefined ? {} : { stops: stop }) };
 }
 
 /** A deep copy of a release, so that no caller changes what the store holds. The mark of a number release 0.15.0 took (`TakenNumber.earlier`) stands apart from the entry's keys, which the copy reads again as a release's fields and which then all hold, so the copy carries the mark over (issue #1777's H1). */

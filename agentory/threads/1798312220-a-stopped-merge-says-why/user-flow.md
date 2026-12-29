@@ -17,6 +17,21 @@ flowchart TD
     byhand["You merge the pull request on GitHub yourself"]
     unread{"Did the reads fail for an hour?"}
 
+    release["You give Owlery the merge of a release"]
+    closes["Once every work item of the release has merged, Owlery reads its close again and again"]
+    closeheld{"Does anything hold the close?"}
+    closed["Owlery merges the release's pull request and tags the merge"]
+    closewho{"Who ends what holds it?"}
+    row["The release's row in the dialog #quot;Open a release#quot; says what the close waits for"]
+    closetold{"Were you told of this stop, or is that dialog in front of you?"}
+    closenotice["One notification names the release and its repository and says what stopped it, with a window or without one"]
+    pressed["You click the notification"]
+    another{"Is another dialog open in the window?"}
+    front["Owlery comes forward with the dialog that is open"]
+    dialog["Owlery opens the dialog #quot;Open a release#quot; of the release's repository, whose row says the reason in full"]
+    ends["You end the reason: have the review settled, mend the check, make the pull request ready or put it back in the queue, merge or close another pull request into the branch, restore the work item you archived, mend the version file, move the tag, put right what your git could not sign with"]
+    hour{"Did a read or a write of the close fail at each try for an hour?"}
+
     give --> reads --> held
     held -->|"no"| merged
     held -->|"yes"| who
@@ -30,4 +45,18 @@ flowchart TD
     view --> act
     act --> mended --> reads
     act --> byhand --> merged
+
+    release --> closes --> closeheld
+    closeheld -->|"no"| closed
+    closeheld -->|"yes"| closewho
+    closeheld -->|"a read or a write failed"| hour
+    hour -->|"no"| row
+    hour -->|"yes"| closetold
+    closewho -->|"a run on GitHub or Owlery"| row
+    closewho -->|"only you"| closetold
+    row --> closes
+    closetold -->|"yes"| row
+    closetold -->|"no"| closenotice --> pressed --> another
+    another -->|"yes"| front --> row
+    another -->|"no"| dialog --> ends --> closes
 ```

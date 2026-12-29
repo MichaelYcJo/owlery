@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { COMMIT_END_GRACE_MS } from "../src/daemon/bounded-git";
-import { commitPaths, standsAt, whyNoCommit } from "../src/daemon/worktree-stands";
+import { commitPaths, noCommitFrom, standsAt, whyNoCommit } from "../src/daemon/worktree-stands";
 import { createWorktree } from "../src/daemon/worktrees";
 import { recordReading } from "./recorded-times";
 import { git, runs, traced } from "./repositories";
@@ -332,6 +332,8 @@ describe("what a chain reads of a worktree", () => {
     expect(await standsAt(gone)).toBeNull();
     // Git cannot start in a folder that is gone, and the words are those `git rev-parse --git-path` gets there.
     expect(await whyNoCommit(gone, "main")).toMatch(/ENOENT/u);
+    // Git gave no answer there, so a later read may find that the worktree takes a commit, and another branch checked out is an answer.
+    expect([await noCommitFrom(gone, "main", null), await noCommitFrom(repo, "other", null)]).toEqual([{ why: expect.stringMatching(/ENOENT/u) as string, unread: true }, { why: "the worktree is not on the branch other" }]);
   });
 
   it("reads where a worktree stands, and why it takes no commit, with one git process", async () => {

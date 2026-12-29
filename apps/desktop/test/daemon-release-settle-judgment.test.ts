@@ -306,12 +306,12 @@ describe("the settler's judgment of a release's settle", () => {
     expect(alone.body(settleBranch("0.8.0", at))).toContain(MOVED);
   });
 
-  it("stops with the version file's sentence and pushes nothing where a file the judgment's commit wrote names a version that is not older, read at that commit and not at the tip (#1698's `frame/design.md` H4, S4)", async () => {
-    const w = await settling();
+  it("stops with the version file's sentence and pushes nothing where a file the judgment's commit wrote names a version that is not older, read at that commit and not at the tip, the stop `settle` of a release Owlery merges (#1698's `frame/design.md` H4, S4, #2016's S12)", async () => {
+    const w = await settling({ release: OWLERY });
     const tip = tipWith(w, { ...DESIGNED, "agentory/config.json": `${JSON.stringify({ "Version files": ["docs/VERSION"] })}\n`, "docs/VERSION": "0.7.1-next\n" });
     const run = await w.start({ roleAdapter: settler(w.remote, { "docs/VERSION": "1.0.0\n" }) });
     const says = settleSays.stopped(stopsSays("docs/VERSION", "1.0.0", "0.8.0"), BRANCH);
-    expect((await run.release((release) => release.close?.says === says)).close?.heldForPerson).toBe(true);
+    expect((await run.release((release) => release.close?.says === says)).close).toMatchObject({ heldForPerson: true, stops: { is: "settle", at: tip } });
     await readsMore(w, run);
     expect(run.said()).toEqual([judgmentSays.working("0.8.0", tip), says]);
     expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
@@ -336,15 +336,15 @@ describe("the settler's judgment of a release's settle", () => {
     }
   });
 
-  it("starts no session and pushes and opens nothing where the settle's branch holds a commit on the tip that changes a path the judgment's commit does not take (A12)", async () => {
-    const w = await settling();
+  it("starts no session and pushes and opens nothing where the settle's branch holds a commit on the tip that changes a path the judgment's commit does not take, the stop `settle` of a release Owlery merges (A12, #2016's S12)", async () => {
+    const w = await settling({ release: OWLERY });
     const tip = tipWith(w, DESIGNED);
     const branch = settleBranch("0.8.0", tip);
     const theirs = pushTheirs(w, tip, branch, { "docs/rules.md": "# Rules\n\nA rule.\n", "notes.txt": "a note\n" }, false);
     const adapter = settler(w.remote, {});
     const run = await w.start({ roleAdapter: adapter });
     const other = settleSays.other(branch, "origin", theirs, tip);
-    await run.release((release) => release.close?.says === other);
+    expect((await run.release((release) => release.close?.says === other)).close).toMatchObject({ heldForPerson: true, stops: { is: "settle", at: tip } });
     expect(adapter.starts).toEqual([]);
     expect(w.remoteAt(branch)).toBe(theirs);
     expect(w.opened(branch)).toEqual([]);
@@ -410,15 +410,15 @@ describe("the settler's judgment of a release's settle", () => {
     expect(adapter.starts).toHaveLength(1);
   });
 
-  it("pushes nothing where the session could not begin, as where the adapter cannot launch a role, removes the worktree, and keeps the sentence with the refusal's words (A8)", async () => {
-    const w = await settling();
+  it("pushes nothing where the session could not begin, as where the adapter cannot launch a role, removes the worktree, and keeps the sentence with the refusal's words, the stop `settle` of a release Owlery merges (A8, #2016's S12)", async () => {
+    const w = await settling({ release: OWLERY });
     const tip = tipWith(w, DESIGNED);
     const adapter = settler(w.remote, {}, 0, { features: [] });
     const run = await w.start({ roleAdapter: adapter });
     const said = await run.release((release) => release.close?.says?.startsWith("The settle's judgment of release 0.8.0") === true);
     expect(said.close?.says).toBe(judgmentSays.unfinished("0.8.0", tip, "the fake adapter cannot launch a role: it does not declare role-tools and permission-requests"));
     // One tip is judged once, so only a person goes on from there (#2017, round 3).
-    expect(said.close?.heldForPerson).toBe(true);
+    expect(said.close).toMatchObject({ heldForPerson: true, stops: { is: "settle", at: tip } });
     expect(adapter.starts).toEqual([]);
     expect(worktreesOf(w.repo).filter((folder) => folder.includes(SETTLE_WORKTREE_PREFIX))).toEqual([]);
     expect(w.remoteAt(settleBranch("0.8.0", tip))).toBe("");
@@ -438,7 +438,7 @@ describe("the settler's judgment of a release's settle", () => {
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
   });
 
-  it("does not merge the settle's pull request a settler wrote into where the person gave Owlery the release's merge, and says it waits for the person's merge (A10)", async () => {
+  it("does not merge the settle's pull request a settler wrote into where the person gave Owlery the release's merge, and says it waits for the person's merge, the stop `held` from the read that opened it on (A10, #2016's S12)", async () => {
     const w = await settling({ release: OWLERY });
     const tip = tipWith(w, DESIGNED);
     const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n" });
@@ -446,7 +446,7 @@ describe("the settler's judgment of a release's settle", () => {
     const judged = settleSays.judged(91, BRANCH);
     // The settler's work ends by itself, and from the read that opened the pull request on, the person's merge alone ends the wait (#2017, round 3).
     const [works, waits] = [await run.release((release) => release.close?.says === judgmentSays.working("0.8.0", tip)), await run.release((release) => release.close?.says === judged)];
-    expect([works.close?.heldForPerson, waits.close?.heldForPerson]).toEqual([undefined, true]);
+    expect([works.close?.heldForPerson, works.close?.stops, waits.close?.heldForPerson, waits.close?.stops]).toEqual([undefined, undefined, true, { is: "held", at: tip }]);
     // The read that opened the pull request says so too, and no read said Owlery merges it.
     expect(run.said()).toEqual([judgmentSays.working("0.8.0", tip), judged]);
     // Later reads find the pull request open, with its branch holding the judgment's commit, and neither merge it nor say other than that it waits.
