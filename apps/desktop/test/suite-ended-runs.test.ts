@@ -56,7 +56,6 @@ interface Launched {
 function launch({ traps = CATCHES, hook, more = {}, words = ["none"] }: { traps?: string; hook?: string; more?: NodeJS.ProcessEnv; words?: string[] } = {}): Launched {
   const out = folder();
   const temporary = folder();
-  cleanups.push(() => endPrograms(out));
   const dist = electronAt(folder(), [traps, 'echo $$ > "$LEFT/vitest.pid"', leftPrograms(out), 'while [ -d "$LEFT" ] && [ ! -e "$LEFT/go" ]; do sleep 0.05; done'].join("\n"));
   const plain = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("OWLERY_") || name === "OWLERY_TEST_STAND_IN"));
   const hooked = join(folder(), "hook.cjs");
@@ -67,6 +66,9 @@ function launch({ traps = CATCHES, hook, more = {}, words = ["none"] }: { traps?
   const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.on("close", (code, signal) => resolve({ code, signal })));
   cleanups.push(async () => {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    // Vitest's stand-in holds the launcher's error output open after the launcher's end.
+    endPrograms(out);
+    writeFileSync(join(out, "go"), "");
     await exit;
   });
   return { child, temporary, out, said: () => said, exit };
