@@ -3,8 +3,8 @@
 // the daemon's end (#2037): over the chain of a daemon, the next one puts the
 // record back and tells it before the chain's next session, keeps a word the
 // person gave while the session ran, says so where the daemon before it kept no
-// text, and holds the chain and the person's words while it cannot put a record
-// back. What the put-back does over each state of the records, a merge and an
+// text, holds the chain and the person's words while it cannot put a record
+// back, and lets the kept text go with its work item. What the put-back does over each state of the records, a merge and an
 // end of the daemon in the middle of it are `cut-session-records.test.ts`'s, and
 // a stage that ended is `chain-session-records.test.ts`'s. Every session runs on
 // the fake adapter, and no case starts an agent.
@@ -16,6 +16,7 @@ import { routingText } from "../src/daemon/chain/routing";
 import { CUT_RECORDS_GROUNDS, CUT_RECORDS_UNREAD_GROUNDS } from "../src/daemon/cut-session-records";
 import { readDecisionRecord, withDecision, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { RECORDS_LEFT_REFUSED } from "../src/daemon/session-left";
+import { SESSION_TEXTS_FOLDER } from "../src/daemon/session-texts-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { REVIEW_ALONE, fixes, noted, roles } from "./chain-roles";
 import { client } from "./chain-run";
@@ -46,6 +47,8 @@ const forges = (cwd: string): void => {
   git(cwd, "commit", "--quiet", "-m", "docs: rule on it", "--", DECISIONS);
   write(cwd, INSPECTION, "# Inspection\n\nVerdict: cleared\n");
 };
+/** Where the texts of the work item's records are kept. */
+const textsAt = (runDir: string): string => join(runDir, SESSION_TEXTS_FOLDER, "1.json");
 /** What the head's record holds decided beside the decision the case started from, each by its grounds. */
 const told = (worktree: string): [string, string][] => recorded(worktree).decisions.slice(1).map(({ decided, grounds }) => [decided, grounds]);
 const stepsOf = (text: string): string[] => readDecisionRecord(text).steps.map(({ state }) => state);
@@ -126,5 +129,19 @@ describe("a record that the session of a cut stage changed (#2037)", () => {
     expect(await c.startChain(1)).toBe("done");
     await rests();
     expect([told(worktree).length, await marks(c, 42)]).toEqual([1, { type: "done", requestId: 42 }]);
+    // The stages that ended since keep no text.
+    expect(existsSync(textsAt(runDir))).toBe(false);
+  });
+
+  it("has its kept text go with the work item (S7)", async () => {
+    const { runDir, next } = await cutOff("crafter");
+    writeFileSync(join(runDir, "taken-back"), "a file where the folder stands");
+    const { c } = await next();
+    await c.until(() => (c.workItem(1)?.chain?.says.includes("could not put back") === true ? true : undefined));
+    expect(existsSync(textsAt(runDir))).toBe(true);
+    const loss = await c.asked({ type: "readLoss", requestId: 43, id: 1 });
+    const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
+    expect((await c.asked({ type: "deleteWorkItem", requestId: 44, id: 1, stamp, force: true, running: { panes: [], headless: [] } })).type).toBe("done");
+    expect(existsSync(textsAt(runDir))).toBe(false);
   });
 });

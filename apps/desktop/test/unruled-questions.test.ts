@@ -105,7 +105,7 @@ function on(item: { pullRequest?: { state: string } | null; archivedAt?: number 
   const held = { repository: { id: 1, folder: join(base, "repository") }, item: { id: 1, createdAt: 1, worktree, branch: "work", archivedAt: null, pullRequest: null, chain: { stages: [{ kind: "build", round: 1, state: "failed", failure: "The commit was refused.", startedAt: 5, endedAt: 6, refusals: 0 }] }, ...item } } as unknown as Held;
   const items = [held];
   const store = { workItem: (id: number) => items.find((each) => each.item.id === id), workItems: () => items };
-  const cut = new CutStageFilesSubject({ runDir: base }, { store, isClosed: () => state.closed } as unknown as CutStageFilesUses);
+  const cut = new CutStageFilesSubject({ runDir: base }, { store, isClosed: () => state.closed, sessions: { owes: () => false } } as unknown as CutStageFilesUses);
   const state = { told: null as unknown, tries: [] as string[], words: [] as [number, string][], texts: new Map<number, string>(), refuses: false, sent: 0, closed: false };
   const branches = new Map([[1, { head: "a" }]]);
   const uses: UnruledQuestionsUses = {
