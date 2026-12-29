@@ -137,7 +137,7 @@ describe("a run of the suite that a signal ended", () => {
     expect([[1, 143].includes(code ?? -1), signal, idsIn(run.out).started, stillIn(run.out), readdirSync(run.temporary)]).toEqual([true, null, expect.any(Number), [], []]);
   });
 
-  it("goes on to its end where more signals come while it ends its processes (S18)", async () => {
+  it("goes on to its end where more signals come while it ends its processes, and ends them though vitest answered the first with a code of its own (S18)", async () => {
     // The launcher's first reading says that it began, and waits for the case.
     const hook = [
       'const fs = require("node:fs");',
@@ -153,13 +153,13 @@ describe("a run of the suite that a signal ended", () => {
       "  }, 20);",
       "};",
     ].join("\n");
-    const run = launch({ hook });
+    const run = launch({ hook, traps: "trap 'exit 7' TERM" });
     await allRun(run.out);
     run.child.kill("SIGTERM");
     await until(() => (existsSync(join(run.out, "reads")) ? true : undefined));
     for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) run.child.kill(signal);
     writeFileSync(join(run.out, "more"), "");
-    expect(await run.exit).toEqual({ code: 143, signal: null });
+    expect(await run.exit).toEqual({ code: 7, signal: null });
     expect([stillIn(run.out), readdirSync(run.temporary)]).toEqual([[], []]);
   });
 

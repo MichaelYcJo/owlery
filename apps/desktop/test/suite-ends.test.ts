@@ -154,11 +154,15 @@ describe("the end of what a run left", () => {
     expect([KILL_AFTER_MS, WITHIN_MS]).toEqual([2_000, 10_000]);
   });
 
-  it("gives up at its bound, and names each process that still runs and the folder in one line (S17)", async () => {
+  it("gives up at its bound, and names each process that still runs and the folder in one line, also where the system refuses a signal (S17)", async () => {
     const said: string[] = [];
     const sent: string[] = [];
     const left = [shown(50, 1, `node ${RUN}/app`), shown(52, 50)];
-    await endRunProcesses({ folder: RUN, say: (line) => said.push(line), read: async () => ({ processes: left }), signal: (pid, name) => sent.push(`${name} ${pid}`), killAfterMs: 200, withinMs: 1_000 });
+    const signal = (pid: number, name: NodeJS.Signals): void => {
+      sent.push(`${name} ${pid}`);
+      if (pid === 50) throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+    };
+    await endRunProcesses({ folder: RUN, say: (line) => said.push(line), read: async () => ({ processes: left }), signal, killAfterMs: 200, withinMs: 1_000 });
     expect([said, sent]).toEqual([[`The launcher's run in ${RUN} left what did not end within 1 s: process 50, process 52.`], ["SIGTERM 50", "SIGTERM 52", "SIGKILL 50", "SIGKILL 52"]]);
   });
 
