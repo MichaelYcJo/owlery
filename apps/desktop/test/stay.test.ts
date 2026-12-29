@@ -188,10 +188,10 @@ describe("what the watch of the pull requests waits for", () => {
     }
   });
 
-  it("is no merge a read found held for the person by a hold with no name of its own, but one by a check GitHub does not list yet or by a release, which others end (S3, S4)", () => {
+  it("is no merge a read found held for the person by a hold with no name of its own, but one by a check GitHub does not list yet or by a release, which others end, and one again where a hold the store names left the store with no read that judged since (S3, S4)", () => {
     const { waits } = merging();
     const after = (learnt: MergeLearnt, read: MergeJudged["read"]): unknown => (waits.judged(1, { judged: true, learnt: { given: true, ...learnt }, read: { heldForPerson: true, ...read }, asked: false }), waits.waits());
-    expect([after({}, {}), after({ unlisted: true }, {}), after({}, { releaseHold: "0.8.0" }), after({}, {})]).toEqual([[], [MERGE], [MERGE], []]);
+    expect([after({}, {}), after({ unlisted: true }, {}), after({}, { releaseHold: "0.8.0" }), after({}, { personHold: "draft" }), after({}, {})]).toEqual([[], [MERGE], [MERGE], [MERGE], []]);
   });
 
   it("is no merge that waits for a commit git refused, which the lists show as the person's, and is one again once that commit stands (S4)", () => {

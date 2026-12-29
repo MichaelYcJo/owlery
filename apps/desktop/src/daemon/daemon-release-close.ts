@@ -196,7 +196,7 @@ export class ReleaseCloseSubject {
   private readonly unjudged = new Set<number>();
   // The releases, by their ids, for whose work to merge the close waited at the last read that asked, a work item among it that the store alone would leave out as one the release's hold keeps back (`release-left-out.ts#mayLeaveOut`).
   private readonly unmerged = new Set<number>();
-  // The releases, by their ids, whose close waited, at the last read that asked, for a pull request open into their branch that is no work item's of theirs (`release-close.ts#CloseOwed.othersOpen`), which the notice at the stay's limit says. The settle's own pull request is none, since the settle's sentence stands in place of that wait.
+  // The releases, by their ids, whose close waits, by the sentence the last read that judged it left, for a pull request that Owlery does not merge (`release-close-stops.ts#CloseWait.othersOpen`), which the notice at the stay's limit says.
   private readonly othersOpen = new Set<number>();
   // The tries to sign the commits of the releases' settles, and their tags, where the person's git signs them (#2065).
   private readonly settleSignatures = new SignatureTries(() => this.now());
@@ -396,6 +396,8 @@ export class ReleaseCloseSubject {
     const stood = release.close?.stops;
     if (wait.readFailed !== true) {
       if (wait.undecided === true) learnt.unjudged = true;
+      if (wait.othersOpen === true) this.othersOpen.add(id);
+      else this.othersOpen.delete(id);
       const { says, heldForPerson, stops } = wait.undecided === true && wait.stops === undefined && stood?.is === "unread" ? { ...wait, heldForPerson: true as const, stops: stood } : wait;
       this.keep(id, { says, ...(heldForPerson === undefined ? {} : { heldForPerson }), ...(stops === undefined ? {} : { stops }) });
       return;
@@ -593,8 +595,6 @@ export class ReleaseCloseSubject {
     // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, or in `followClose` where the person kept the release's merge and Owlery settles no release of the repository.
     if (personMerges === null && holds(this.uses.releases.release(release.id) ?? release) && workItems.every(({ archived }) => archived)) this.keep(release.id, { holdsSince: null });
     if (stopsHere) this.keep(release.id, { holdsSince: null, liftedBy: "settle" });
-    if (settle === null && !owed.owed && owed.othersOpen === true) this.othersOpen.add(release.id);
-    else this.othersOpen.delete(release.id);
     if (settle !== null) {
       this.waits(release.id, settle, learnt);
       return null;
