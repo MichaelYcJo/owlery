@@ -173,9 +173,9 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     expect([on.decided().length, on.decided()[2]]).toEqual([3, expect.stringContaining("`decisions.md` changed in a commit of the stage (decision 2 added), `inspection.md` changed in the worktree and `routing.md` changed in the worktree and in a commit of the stage; no role writes them at that stage; Owlery put each other one back; a commit made after the stage's session had ended changed `decisions.md`, so Owlery leaves it as that commit does")]);
   });
 
-  it("tells nothing of a record that a person's commit alone changed once the session had ended (S7)", async () => {
-    const on = await cutSession(() => undefined, { ...greets, after: (repo) => (write(repo, INSPECTION, "# Inspection by hand\n"), git(repo, "rm", "--quiet", "--", DECISIONS), commitAll(repo, "docs: my own")) });
-    expect([await on.merge(), on.text(INSPECTION), existsSync(join(on.repo, DECISIONS)), status(on.repo)]).toEqual([null, "# Inspection by hand\n", false, []]);
+  it("tells nothing of a record that a person's commit alone changed once the session had ended, whatever line ends the checkout gives it (S7)", async () => {
+    const on = await cutSession(() => undefined, { ...greets, after: (repo) => (git(repo, "config", "core.autocrlf", "true"), write(repo, INSPECTION, "# Inspection by hand\r\n"), git(repo, "rm", "--quiet", "--", DECISIONS), commitAll(repo, "docs: my own")) });
+    expect([await on.merge(), on.text(INSPECTION), existsSync(join(on.repo, DECISIONS)), status(on.repo)]).toEqual([null, "# Inspection by hand\r\n", false, []]);
   });
 
   it("tells nothing and lets the chain go on where the session changed no such record (S7)", async () => {
