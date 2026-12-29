@@ -7,8 +7,9 @@
 // stopped, an inspection that lapsed, a pull request, which tells of a check
 // that failed at its head, of a person's writing, of a way back that ended
 // and of a line it made finish, a merge left to the person (`merge-left.ts`),
-// a request whose batch became ready, and a draft release of the repository a
-// signed Owlery updates from that was published. Like every module of this
+// a request whose batch became ready, a draft release of the repository a
+// signed Owlery updates from that was published, and a release whose close
+// stopped for the person (`release-stops.ts`). Like every module of this
 // folder, it draws nothing.
 import { APART_LINE, inspectionApart } from "./inspection-apart";
 import { clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "./came-back";
@@ -20,23 +21,25 @@ import type { Repository } from "./protocol-repository";
 import type { PaneKindInfo, SessionInfo } from "./protocol-sessions";
 import type { LineWhy, WorkItem } from "./protocol-work-item";
 import { readyRequests } from "./ready-requests";
+import { type NoticeRelease, releaseStopNotifications } from "./release-stops";
 import { chainOf, endingMerge, parkedWith, pullRequestOf } from "./work-item-reads";
 import { checkFailedSays, INSPECTION_LAPSED, stateHeading, tabLabel } from "./words";
 
-/** What a click on a notice opens: the window alone, a work item's view, with the pane `pane` in front of it where one is named, or the question screen at a request. */
-export type Opens = { at: "window" } | { at: "work-item"; workItemId: number; pane: number | null } | { at: "request"; request: number };
+/** What a click on a notice opens: the window alone, a work item's view, with the pane `pane` in front of it where one is named, the question screen at a request, or the dialog "Open a release" of a release's repository. */
+export type Opens = { at: "window" } | { at: "work-item"; workItemId: number; pane: number | null } | { at: "request"; request: number } | { at: "release"; release: number };
 
-/** What a click opens as a notice carries it (`Notice.opens`): `window`, `work-item/<id>`, `work-item/<id>/pane/<session id>` or `request/<id>`, the ids in decimal. */
+/** What a click opens as a notice carries it (`Notice.opens`): `window`, `work-item/<id>`, `work-item/<id>/pane/<session id>`, `request/<id>` or `release/<id>`, the ids in decimal. */
 export function opensText(opens: Opens): string {
   if (opens.at === "window") return "window";
   if (opens.at === "request") return `request/${String(opens.request)}`;
+  if (opens.at === "release") return `release/${String(opens.release)}`;
   return `work-item/${String(opens.workItemId)}${opens.pane === null ? "" : `/pane/${String(opens.pane)}`}`;
 }
 
-/** What a text `opensText` wrote opens. Any other text opens the window alone. */
+/** What a text `opensText` wrote opens. Any other text, a target of a later build among them, opens the window alone. */
 export function readOpens(text: string): Opens {
-  const request = /^request\/(\d+)$/.exec(text)?.[1];
-  if (request !== undefined) return { at: "request", request: Number(request) };
+  const [, kind, id] = /^(request|release)\/(\d+)$/.exec(text) ?? [];
+  if (kind !== undefined) return kind === "request" ? { at: "request", request: Number(id) } : { at: "release", release: Number(id) };
   const [, workItem, pane] = /^work-item\/(\d+)(?:\/pane\/(\d+))?$/.exec(text) ?? [];
   if (workItem === undefined) return { at: "window" };
   return { at: "work-item", workItemId: Number(workItem), pane: pane === undefined ? null : Number(pane) };
@@ -56,6 +59,8 @@ export interface NoticeLists {
   workItems: readonly WorkItem[];
   archived: readonly WorkItem[];
   repositories: readonly Repository[];
+  /** The releases the daemon keeps, or absent from a daemon that lists none, which reads as none. */
+  releases?: readonly NoticeRelease[];
 }
 
 /**
@@ -68,9 +73,10 @@ export interface NoticeLists {
  * stand in the lists (`WorkItem.state`), since the rule that gives it reads
  * some of what is emptied. Of the decisions, the steps and the lines not read
  * it keeps the ones that tell one hold of a merge left to the person apart
- * from another (`merge-left.ts#tellsApart`).
+ * from another (`merge-left.ts#tellsApart`), and of a release its number, its
+ * repository and the stop of its close (`release-stops.ts`).
  */
-export function keptLists({ sessions, workItems, archived, repositories }: NoticeLists): NoticeLists {
+export function keptLists({ sessions, workItems, archived, repositories, releases }: NoticeLists): NoticeLists {
   const kept = ({ commitMarks: _marks, recorded: _recorded, ...workItem }: WorkItem): WorkItem => ({
     ...workItem,
     commits: null,
@@ -86,12 +92,14 @@ export function keptLists({ sessions, workItems, archived, repositories }: Notic
     workItems: workItems.map(kept),
     archived: archived.map(kept),
     repositories: repositories.map(({ drafts: _drafts, failedTags: _tags, failingCases: _cases, ...repository }) => repository),
+    ...(releases === undefined ? {} : { releases: releases.map(({ id, repositoryId, version, close }) => ({ id, repositoryId, version, close: close?.stops === undefined ? null : { stops: close.stops } })) }),
   };
 }
 
-/** What is in front of a focused window, which the person is looking at: the work item whose view is in front, or undefined where another screen is, and the panes on the stage. */
+/** What is in front of a focused window, which the person is looking at: the work item whose view is in front, or undefined where another screen is, the panes on the stage, and the repository whose dialog "Open a release" is open, or undefined where it is closed. */
 export interface InFront {
   workItem: number | undefined;
+  release?: number | undefined;
   panes: ReadonlySet<number>;
 }
 
@@ -106,6 +114,8 @@ export interface Compared {
   endsTold: Map<number, string>;
   /** The last merge left to the person found for each work item, by its id, which the caller keeps across the lists. The comparison notes each it finds (`merge-left.ts#mergeLeftNotifications`). */
   mergesLeftTold: Map<number, string>;
+  /** The last stop found of each release's close, by the release's id, which the caller keeps across the lists. The comparison notes each it finds (`release-stops.ts#releaseStopNotifications`). */
+  releaseStopsTold: Map<number, string>;
 }
 
 /** What an entry of `KINDS` reads: what the comparison is given, with the work items and the archived ones of the lists before as `held`, and the work item in front, or undefined where none is, as `looking`. */
@@ -139,6 +149,7 @@ const KINDS: readonly ((reads: KindReads) => Notice[])[] = [
   ({ held, now, looking, mergesLeftTold }) => mergeLeftNotifications(held, now.workItems, looking, mergesLeftTold).map(ofWorkItem),
   ({ held, now }) => batchNotifications(held, now.workItems).map(({ request, title, body }) => ({ title, body, opens: opensText({ at: "request", request }) })),
   ({ before, now }) => publishNotifications(before.repositories, now.repositories).map((told) => ({ ...told, opens: opensText({ at: "window" }) })),
+  ({ before, now, inFront, releaseStopsTold }) => releaseStopNotifications(before.releases ?? [], now.releases ?? [], now.repositories, inFront?.release, releaseStopsTold).map(({ release, title, body }) => ({ title, body, opens: opensText({ at: "release", release }) })),
 ];
 
 /** The notices of what changed between two lists, in the order of `KINDS`. A caller's first lists after it starts or connects have no `before`, so it compares none with them and tells nothing of what they hold. */

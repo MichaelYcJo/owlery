@@ -22,6 +22,7 @@ import { type GitHubCli, createPullRequest, ghCall, runProcess, whyFailed } from
 import { isRecord, json } from "./json-values";
 import type { MergedPullRequest, OpenPullRequest } from "./release-close";
 import { releaseTagOf, closeSays } from "./release-close";
+import { type CloseWait, closeWait } from "./release-close-stops";
 import { SignatureStop, type SigningStep } from "./release-signature-tries";
 import { namingPointers } from "./submodule-pointers";
 
@@ -202,8 +203,8 @@ export async function remoteTagCommit(git: ReleaseGit, remote: string, name: str
   return refs.get(`refs/tags/${name}^{}`) ?? refs.get(`refs/tags/${name}`) ?? null;
 }
 
-/** Whether the release reads tagged, or the sentence of a tag of its name on another commit or of a tag git could not sign. */
-export type TagEnd = { tagged: true } | { tagged: false; says: string; heldForPerson: true };
+/** Whether the release reads tagged, or what holds the tag, as a tag of its name on another commit or one git could not sign. */
+export type TagEnd = { tagged: true } | ({ tagged: false } & CloseWait);
 
 /**
  * Tags the release's merge commit (`frame/design.md` H4, A7, A11): a remote
@@ -223,16 +224,16 @@ export async function tagRelease(git: ReleaseGit, given: { remote: string; defau
   const { name, message } = releaseTagOf(given.version);
   const remote = await remoteTagCommit(git, given.remote, name);
   if (remote === given.mergeCommit) return { tagged: true };
-  if (remote !== null) return { tagged: false, says: closeSays.tagElsewhere(name, `on the remote ${given.remote}`, remote, given.mergeCommit), heldForPerson: true };
+  if (remote !== null) return { tagged: false, ...closeWait(closeSays.tagElsewhere(name, `on the remote ${given.remote}`, remote, given.mergeCommit), "tag", given.mergeCommit) };
   await fetchTip(git, given.remote, given.defaultBranch);
   const [object = "", peeled = ""] = (await git(["for-each-ref", "--format=%(objectname) %(*objectname)", `refs/tags/${name}`])).trim().split(" ");
   const local = peeled !== "" ? peeled : object;
-  if (local !== "" && local !== given.mergeCommit) return { tagged: false, says: closeSays.tagElsewhere(name, "in the clone", local, given.mergeCommit), heldForPerson: true };
+  if (local !== "" && local !== given.mergeCommit) return { tagged: false, ...closeWait(closeSays.tagElsewhere(name, "in the clone", local, given.mergeCommit), "tag", given.mergeCommit) };
   if (local === "") {
     try {
       await given.signing((sign) => (sign ?? git)(["tag", "-a", name, "-m", message, given.mergeCommit]));
     } catch (error) {
-      if (error instanceof SignatureStop) return { tagged: false, says: error.says, heldForPerson: true };
+      if (error instanceof SignatureStop) return { tagged: false, ...closeWait(error.says, "tag", given.mergeCommit) };
       throw error;
     }
   }

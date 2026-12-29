@@ -10,7 +10,9 @@ import type { HandedNotice, Notifier, NotifierRun } from "../src/daemon/notifier
 import type { NoticeLists } from "../src/shared/notices";
 import type { Question } from "../src/shared/protocol-decisions";
 import type { PersonHold, PullRequest } from "../src/shared/protocol-github";
+import type { ListedRelease, ReleaseStop } from "../src/shared/protocol-release";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { closeOf, heldRelease } from "./held-release";
 import { KINDS, LOGIN, PROJECT, session } from "./view-fixtures";
 
 const PROGRAM: Notifier = { command: ["/bin/show"], needs: "/Owlery.app/notices.js" };
@@ -18,6 +20,8 @@ const PARKS: Question = { id: 1, asks: "Which base?", grounds: "None.", by: "ins
 const HEAD = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
 
 const idle = (id: number, fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, title: `Work item ${String(id)}`, ...fields });
+/** A release of `PROJECT` whose close stopped, or waits for nobody. */
+const release = (stops: ReleaseStop | null, id = 7): ListedRelease => ({ ...heldRelease({ id, close: closeOf(stops === null ? {} : { stops, heldForPerson: true }) }), repo: PROJECT.folder });
 const parked = (id: number, fields: Partial<WorkItem> = {}): WorkItem => idle(id, { questions: [PARKS], ...fields });
 const lists = (workItems: WorkItem[], fields: Partial<NoticeLists> = {}): NoticeLists => ({ sessions: [], workItems, archived: [], repositories: [], ...fields });
 const waits = (id: number) => ({ title: `Work item ${String(id)}`, body: "Waiting for your answer", opens: `work-item/${String(id)}` });
@@ -327,6 +331,57 @@ describe("what happens while no window is connected (#1266)", () => {
     });
   });
 
+  describe("a release whose close stopped for the person (#2016, S16 and S18)", () => {
+    const at = (stops: ReleaseStop | null, workItems: WorkItem[] = withParked().workItems.slice()): NoticeLists => lists(workItems, { repositories: [PROJECT], releases: [release(stops)] });
+    const [SETTLE, NEXT] = [{ is: "settle", at: HEAD }, { is: "settle", at: "1".repeat(40) }] as const;
+    const TOLD = { title: "Release 0.8.0 of project", body: "The settle waits for you" };
+    const names = ({ is, at: place }: ReleaseStop) => ({ releaseStopsTold: [{ releaseId: 7, stop: JSON.stringify([is, place]) }] });
+
+    it("is told by the daemon once, though the stop goes and comes again, once more at another, and named to the window that connects, until the release is gone", () => {
+      const s = subject();
+      s.notices.take(at(null));
+      s.notices.take(at(SETTLE));
+      vi.advanceTimersByTime(5_000);
+      expect([s.said(), s.handed[0]![0]!.id.split(":")[3]]).toEqual([[[TOLD]], "release/7"]);
+      s.notices.take(at(null));
+      s.notices.take(at(SETTLE));
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed).toHaveLength(1);
+      expect(s.notices.forWindow()).toEqual(names(SETTLE));
+      s.notices.take(at(NEXT));
+      vi.advanceTimersByTime(5_000);
+      expect(s.said()).toEqual([[TOLD], [TOLD]]);
+      s.notices.take(lists([]));
+      expect(s.notices.forWindow()).toEqual({});
+    });
+
+    it("goes in the `ready` of a window that connects while it gathers, and is told by the daemon not at all where a window was sent it", () => {
+      const s = subject();
+      s.notices.take(at(null));
+      s.notices.take(at(SETTLE));
+      expect(s.notices.forWindow()).toEqual({ notices: [{ ...TOLD, opens: "release/7" }], ...names(SETTLE) });
+      s.state.window = true;
+      s.notices.take(at(NEXT));
+      s.state.window = false;
+      s.notices.take(at(null));
+      s.notices.take(at(NEXT));
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed).toEqual([]);
+    });
+
+    it("stands alone among more notices than go apart, and is counted with them, in no work item", () => {
+      const s = subject();
+      s.notices.take(at(null));
+      const failing = (id: number): WorkItem => idle(id, { questions: [PARKS], chain: { state: "stopped", says: "", since: 5, stages: [] } });
+      s.notices.take(at(SETTLE, [failing(1), failing(2), ...[3, 4, 5].map((id) => idle(id))]));
+      vi.advanceTimersByTime(5_000);
+      expect(s.said()).toEqual([[{ title: "Work item 1", body: "Waiting for your answer, and 1 more" }, { title: "Work item 2", body: "Waiting for your answer, and 1 more" }, TOLD]]);
+      s.notices.take(at(NEXT, withParked(3, 4, 5).workItems.slice()));
+      vi.advanceTimersByTime(600_000);
+      expect(s.said()[1]).toEqual([{ title: "Owlery", body: "4 things happened in 3 work items" }]);
+    });
+  });
+
   it("is handed on at once where the daemon ends by itself, which waits for the program, and is dropped at its close, which ends the program", async () => {
     const s = subject();
     expect(s.notices.handOnNow()).toBeUndefined();
@@ -404,6 +459,57 @@ describe("a hold of a merge told once, over a daemon that starts again (#2016, S
     };
     // The store holds what a daemon told, and the one after it starts from that.
     expect([over(at()), over(at()), over(none, at()), over(at({ url: "https://github.com/o/r/pull/13" }))]).toEqual([1, 0, 0, 1]);
+  });
+
+  describe("in the store only once it was told", () => {
+    const HELD = lists([idle(1, { pullRequest: { ...PULL, personHold: "commit", held: "The hold.", refusedCommit: "branch owlery/new" } })]);
+    const NONE = lists([idle(1, { pullRequest: { ...PULL, held: "No inspection is cleared." } })]);
+    const KEY = JSON.stringify([PULL.url, null, "commit", "branch owlery/new"]);
+    /** A daemon with no window on what the store holds as told, whose first lists hold no hold. */
+    const next = (told: Map<number, string>, window = false) => {
+      const s = subject({ fresh: true, told, window });
+      s.notices.take(NONE);
+      return s;
+    };
+
+    it("is told by the next daemon where this one closed while its notice waited, and by none after its notice went", () => {
+      const told = new Map<number, string>();
+      const closes = next(told);
+      closes.notices.begins();
+      closes.notices.take(HELD);
+      closes.notices.close();
+      expect([...told]).toEqual([]);
+      const tells = next(told);
+      tells.notices.begins();
+      tells.notices.take(HELD);
+      expect([...told]).toEqual([]);
+      vi.advanceTimersByTime(5_000);
+      expect([tells.handed.length, ...told]).toEqual([1, [1, KEY]]);
+    });
+
+    it("is told by the next daemon where this one found it with no window before its first whole read ended, though another notice of the work item went since", () => {
+      const told = new Map<number, string>();
+      const early = next(told);
+      early.notices.take(HELD);
+      early.notices.begins();
+      early.notices.take({ ...HELD, workItems: HELD.workItems.map((workItem) => ({ ...workItem, questions: [PARKS] })) });
+      vi.advanceTimersByTime(5_000);
+      expect([early.said(), [...told]]).toEqual([[[{ title: "Work item 1", body: "Waiting for your answer" }]], []]);
+      const tells = next(told);
+      tells.notices.begins();
+      tells.notices.take(HELD);
+      vi.advanceTimersByTime(5_000);
+      expect(tells.said()).toEqual([[{ title: "Work item 1", body: "A commit the merge waits for was refused" }]]);
+    });
+
+    it("is told by no later daemon where a window was sent it, or connected after it was found", () => {
+      const [sent, connected] = [new Map<number, string>(), new Map<number, string>()];
+      next(sent, true).notices.take(HELD);
+      const s = next(connected);
+      s.notices.take(HELD);
+      s.notices.forWindow();
+      expect([[...sent], [...connected]]).toEqual([[[1, KEY]], [[1, KEY]]]);
+    });
   });
 
   it("takes the lists and tells of the hold where the store cannot be written, and says so in the log", () => {

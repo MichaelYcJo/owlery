@@ -16,7 +16,7 @@ type Item = Parameters<typeof waitShown>[1];
 const ITEM: Item = { id: 1, archivedAt: null, route: { destination: "merge" }, pullRequest: { state: "open" }, chain: { state: "stopped" }, routeChange: null };
 const RUNS: Item = { ...ITEM, chain: { state: "running" } };
 /** A try of the change's commit that failed, as the lists carry it. */
-const REFUSED = routeCommit("whole", "pre-commit exited with code 1");
+const REFUSED = routeCommit("whole", "pre-commit exited with code 1", false);
 const CHANGED: Item = { ...ITEM, routeChange: { grounds: "It is small.", at: 1 } };
 
 describe("what a merge given to Owlery waits for", () => {
@@ -73,6 +73,10 @@ describe("the pull request as the lists carry it while its merge waits (S6, S7)"
     expect(commitRefusedSays(wordsRefused("no", null, both, { marked: 1 })!)).toBe('Owlery\'s merge of the pull request waits for the commit of your mark of 1 step as taken, which was not made: no. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands.');
     expect(commitRefusedSays(wordsRefused("no", null, both, { reversed: 1, marked: 1 })!)).toMatch(/, judges the merge once it stands\. That commit lapses the inspection, so press "New inspection" after it\.$/u);
     expect(of(null, both, { marked: 2 })).toEqual(["step 2", "your mark of 2 steps as taken"]);
+    // Neither does the sentence of the branch's new name, or of a change of the route, that waits beside such a word: each alone offers it.
+    const offers = (refused: ReturnType<typeof routeCommit>) => commitRefusedSays(refused).split("judges the merge once it stands")[1];
+    expect([[4], []].map((reversed) => offers(wordsRefused("no", "owlery/new", { reversed, taken: reversed.length === 0 ? [2] : [] }, undefined)!))).toEqual([".", "."]);
+    expect([true, false].map((word) => offers(routeCommit("whole", "no", word)))).toEqual([".", ", or merge the pull request on GitHub yourself."]);
     // An answer, or a decision the merge does not wait for, is a word that holds nothing, and a count of an older read holds nothing once a commit holds the words.
     expect([of(null, both), of(null, { reversed: [], taken: [] }, { reversed: 1, marked: 1 }), of(null, { reversed: [], taken: [2] }, { reversed: 1, marked: 1 })]).toEqual([null, null, ["step 2", "your mark of 1 step as taken"]]);
   });

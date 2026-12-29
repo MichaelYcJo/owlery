@@ -77,6 +77,8 @@ export const held = {
   wayBacksTold: new Map<number, string>(),
   /** The last merge left to the person found for each work item, by its id, so one refusal is told once (../shared/merge-left, `mergeLeftNotifications`): each that `ready` names as told already, and each the window found since. */
   mergesLeftTold: new Map<number, string>(),
+  /** The last stop found of each release's close, by the release's id, so one stop is told once (../shared/release-stops, `releaseStopNotifications`): each that `ready` names as told already, and each the window found since. */
+  releaseStopsTold: new Map<number, string>(),
   /** The work item whose view is on screen, or nothing while another screen is. It is kept nowhere else, so a reload opens on the summary or on the inbox. */
   viewing: undefined as number | undefined,
   /** The repository whose archived work items the archived screen lists: the one it was last opened on, or nothing before it was opened. */

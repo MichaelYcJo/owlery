@@ -12,13 +12,15 @@ import { type Compared, keptLists, type NoticeLists, noticesBetween, opensText, 
 import type { Chain } from "../src/shared/protocol-chain";
 import type { Decision, Question } from "../src/shared/protocol-decisions";
 import type { CommentEvent, PersonHold, PullRequest } from "../src/shared/protocol-github";
+import type { ListedRelease, ReleaseStopKind } from "../src/shared/protocol-release";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { closeOf, heldRelease } from "./held-release";
 import { KINDS, LOGIN, PROJECT, session } from "./view-fixtures";
 
 const HEAD = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
 const of = (id: number, fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, title: `Work item ${String(id)}`, ...fields });
 const lists = (fields: Partial<NoticeLists>): NoticeLists => ({ sessions: [], workItems: [], archived: [], repositories: [], ...fields });
-const told = (before: NoticeLists, now: NoticeLists, fields: Partial<Compared> = {}) => noticesBetween({ before, now, paneKinds: KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map(), ...fields });
+const told = (before: NoticeLists, now: NoticeLists, fields: Partial<Compared> = {}) => noticesBetween({ before, now, paneKinds: KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map(), releaseStopsTold: new Map(), ...fields });
 
 const PARKS: Question = { id: 1, asks: "Which base?", grounds: "None.", by: "inspector", options: [], default: null, answer: null, since: 5 };
 const CHAIN: Chain = { state: "running", says: "", since: 5, stages: [] };
@@ -222,12 +224,37 @@ describe("what is kept of lists until the next ones (#1266)", () => {
   });
 });
 
+describe("a release whose close stopped for the person (#2016, H4 and H6)", () => {
+  const release = (is: ReleaseStopKind | null) => heldRelease({ id: 3, close: closeOf({ says: "Private sentence", ...(is === null ? {} : { stops: { is, at: HEAD } }) }) });
+  const at = (is: ReleaseStopKind | null) => lists({ repositories: [PROJECT], releases: [{ ...release(is), repo: "/r/project" } as ListedRelease] });
+
+  it("is told of last, and a click opens the release, which the lists kept for the next comparison hold with its stop and no more of its close", () => {
+    const published = { ...at("check"), repositories: [{ ...PROJECT, published: [{ tag: "v0.13.0", title: "Owlery 0.13.0", offer: "offered" as const }] }] };
+    expect(told(at(null), published).map(({ title, body, opens }) => [title, body, opens])).toEqual([
+      ["Owlery 0.13.0 is published", "Installed signed apps are offered this version.", "window"],
+      ["Release 0.8.0 of project", "A check stops the merge", "release/3"],
+    ]);
+    expect(keptLists(at("check")).releases).toEqual([{ id: 3, repositoryId: 1, version: "0.8.0", close: { stops: { is: "check", at: HEAD } } }]);
+    expect(keptLists(at(null)).releases).toEqual([{ id: 3, repositoryId: 1, version: "0.8.0", close: null }]);
+    expect(told(keptLists(at("check")), at("check"))).toEqual([]);
+  });
+
+  it("is told of by neither where the dialog of its repository is open in a focused window, and is told of over another repository's or a work item's view", () => {
+    const over = (release: number | undefined) => told(at(null), at("check"), { inFront: { workItem: 1, panes: new Set(), release } }).length;
+    expect([over(1), over(2), over(undefined)]).toEqual([0, 1, 1]);
+  });
+
+  it("is told of in no lists of a daemon that lists no release", () => {
+    expect([told(at("check"), lists({ repositories: [PROJECT] })), keptLists(lists({})).releases]).toEqual([[], undefined]);
+  });
+});
+
 describe("the text of what a click opens (#1266, H2)", () => {
-  it.each(["window", "work-item/12", "work-item/12/pane/345", "request/7"])("reads %s back as what it was written from", (text) => {
+  it.each(["window", "work-item/12", "work-item/12/pane/345", "request/7", "release/3"])("reads %s back as what it was written from", (text) => {
     expect(opensText(readOpens(text))).toBe(text);
   });
 
   it("reads any other text as the window", () => {
-    for (const text of ["", "window/1", "work-item/", "work-item/x", "work-item/1/pane/", "work-item/1/pane/2/3", "work-item/-1", "request/", "request/1\n", " request/1", "Request/1"]) expect(readOpens(text)).toEqual({ at: "window" });
+    for (const text of ["", "window/1", "work-item/", "work-item/x", "work-item/1/pane/", "work-item/1/pane/2/3", "work-item/-1", "request/", "request/1\n", " request/1", "Request/1", "release/", "release/x", "release/1/2"]) expect(readOpens(text)).toEqual({ at: "window" });
   });
 });

@@ -17,7 +17,7 @@ import { reviewsArgs } from "../src/daemon/merge-reviews";
 import { LET_GO_SAYS, MergeCalls } from "../src/daemon/merge-end";
 import { QUEUE_QUERY } from "../src/daemon/merge-queue";
 import { MergeTurns } from "../src/daemon/merge-turns";
-import { type MergeJudged, delegatedMerge } from "../src/daemon/release-merge";
+import { type Lacked, type MergeJudged, delegatedMerge } from "../src/daemon/release-merge";
 import { messageAnswer, messageArgs } from "./merge-message-answer";
 import { runs } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -164,18 +164,18 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     const w = mergeGh();
     const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: () => ({ owed: false, says: "A hold of the caller's." }) });
     expect(end).toEqual({ asked: false, says: "A hold of the caller's." });
-    // What the caller says a person ends is said of the merge too (#2017, round 3).
-    expect(await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: () => ({ owed: false, says: "A person's.", heldForPerson: true }) })).toEqual({ asked: false, says: "A person's.", heldForPerson: true });
+    // What the caller says a person ends, and which stop it is, is said of the merge too (#2017, round 3, #2016's H3).
+    expect(await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: () => ({ owed: false, says: "A person's.", heldForPerson: true, stops: { is: "changes", at: HEAD } }) })).toEqual({ asked: false, says: "A person's.", heldForPerson: true, stops: { is: "changes", at: HEAD } });
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
     expect(await turnEnded(w.turns, w.folder)).toBe(true);
   });
 
   it("asks what the commits of the base the head lacks change only where GitHub says the head lacks some, of the tip GitHub names, goes on where they change nothing, and holds with the sentence given where they do, or with the comparison's where none is asked (#1696)", async () => {
-    const lacked = (says: string | null) => {
+    const lacked = (says: Lacked | null) => {
       const asked: (string | undefined)[] = [];
       return { asked: () => asked, read: (tip: string | undefined) => Promise.resolve(asked.push(tip)).then(() => says) };
     };
-    const merge = async (set: [string, string] | null, read?: (tip: string | undefined) => Promise<string | null>) => {
+    const merge = async (set: [string, string] | null, read?: (tip: string | undefined) => Promise<Lacked | null>) => {
       const w = mergeGh();
       if (set !== null) w.set(...set);
       const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads, ...(read === undefined ? {} : { lacked: read }) });
@@ -188,7 +188,13 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     expect(nothing.asked()).toEqual([]);
     expect(await merge(["behind", "2"], nothing.read)).toMatchObject({ asked: true });
     expect(nothing.asked()).toEqual(["tip-of-main"]);
-    expect(await merge(["behind", "2"], lacked("`main` holds a change.").read)).toEqual({ asked: false, says: "`main` holds a change." });
+    expect(await merge(["behind", "2"], lacked({ why: "`main` holds a change." }).read)).toEqual({ asked: false, says: "`main` holds a change." });
+    // What was not read holds as a comparison that was not: nothing is known of what the head lacks (#2016's H3).
+    const behind: unknown[] = [];
+    const w = mergeGh();
+    w.set("behind", "2");
+    await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: (reads) => (behind.push(reads.tip), owedOnReads(reads)), lacked: lacked({ why: "git failed.", readFailed: true }).read });
+    expect(behind).toMatchObject([{ holds: false, behind: null, why: "git failed." }]);
     expect(await merge(["behind", "2"])).toEqual({ asked: false, says: "The pull request's head lacks 2 commits of main, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them." });
   });
 
@@ -205,7 +211,7 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     const w = mergeGh();
     w.set("base-fails", "HTTP 502: Bad Gateway\n");
     const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads });
-    expect(end).toEqual({ asked: false, says: "Owlery could not read the pull request's base again before its merge into main, so it does not merge it: gh pr view exited with code 1: HTTP 502: Bad Gateway." });
+    expect(end).toEqual({ asked: false, says: "Owlery could not read the pull request's base again before its merge into main, so it does not merge it: gh pr view exited with code 1: HTTP 502: Bad Gateway.", readFailed: true });
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([BASE_AGAIN]);
   });
 
@@ -213,7 +219,7 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     const w = mergeGh();
     const merge = () => delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads });
     w.set("message-fails");
-    expect(await merge()).toEqual({ asked: false, says: "Owlery could not read the message GitHub would write into the merge's commit, so it does not merge the pull request: gh api graphql exited with code 1: HTTP 502: Bad Gateway." });
+    expect(await merge()).toEqual({ asked: false, says: "Owlery could not read the message GitHub would write into the merge's commit, so it does not merge the pull request: gh api graphql exited with code 1: HTTP 502: Bad Gateway.", readFailed: true });
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
     expect(await turnEnded(w.turns, w.folder)).toBe(true);
     unlinkSync(join(w.folder, "gh", "message-fails"));
@@ -227,11 +233,11 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     const w = mergeGh();
     w.set("refuse", "GraphQL: Head branch was modified. Review and try the merge again.\n");
     const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads });
-    expect(end).toEqual({ asked: false, says: "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. Owlery asks again at each read of the release's close.", heldForPerson: true });
+    expect(end).toEqual({ asked: false, says: "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. Owlery asks again at each read of the release's close.", heldForPerson: true, stops: { is: "merge", at: HEAD } });
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([BASE_AGAIN, MERGE, VIEW]);
     expect(await turnEnded(w.turns, w.folder)).toBe(true);
     w.set("rules", JSON.stringify([{ type: "pull_request", parameters: { allowed_merge_methods: ["merge"] } }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "check" }] } }]));
-    expect(await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads })).toEqual({ asked: false, says: "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. The rules on main require `check`, of which GitHub lists no passed run at the head. Owlery asks again at each read of the release's close.", heldForPerson: true });
+    expect(await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads })).toEqual({ asked: false, says: "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. The rules on main require `check`, of which GitHub lists no passed run at the head. Owlery asks again at each read of the release's close.", heldForPerson: true, stops: { is: "merge", at: HEAD } });
     expect(w.calls().filter((call) => call === MERGE)).toHaveLength(2);
   });
 
@@ -241,7 +247,7 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     const merge = () => delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads });
     expect(await merge()).toMatchObject({ asked: true, after: { state: "merged", mergeCommit: MERGE_COMMIT } });
     w.set("closed");
-    expect(await merge()).toEqual({ asked: false, says: "GitHub reads the pull request closed without a merge after Owlery asked to merge it.", heldForPerson: true });
+    expect(await merge()).toEqual({ asked: false, says: "GitHub reads the pull request closed without a merge after Owlery asked to merge it.", heldForPerson: true, stops: { is: "held", at: HEAD } });
   });
 
   it("says nothing of a merge the daemon's close ended, and reads the pull request no more after it (#1641, M15)", async () => {
@@ -261,8 +267,8 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     const says = { asked: false, says: "GitHub took Owlery's merge and holds the pull request open, as where a merge queue merges it later, so Owlery asks no second merge at this head and these checks." };
     expect(await merge()).toEqual(says);
     const from = w.calls().length;
-    // The stand-in gives the queue no answer Owlery reads.
-    expect(await merge()).toEqual(says);
+    // The stand-in gives the queue no answer Owlery reads, so the read says neither that the close was judged nor that it failed.
+    expect(await merge()).toEqual({ ...says, undecided: true });
     expect(w.calls().slice(from)).toEqual([QUEUE_READ]);
     expect(await merge({ listCount: 1 })).toEqual(says);
     expect(w.calls().filter((call) => call === MERGE)).toHaveLength(2);
@@ -277,10 +283,10 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     queue(true);
     expect(await merge()).toEqual(took);
     queue(false);
-    const left = { asked: false, says: LET_GO_SAYS, heldForPerson: true };
+    const left = { asked: false, says: LET_GO_SAYS, heldForPerson: true, stops: { is: "merge", at: HEAD } };
     expect(await merge()).toEqual(left);
     unlinkSync(join(w.folder, "gh", "queue"));
-    expect(await merge()).toEqual(left);
+    expect(await merge()).toEqual({ ...left, undecided: true });
     queue(true);
     expect(await merge()).toEqual(took);
     expect(w.calls().filter((call) => call === MERGE)).toHaveLength(1);
@@ -296,7 +302,7 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     w.set("view-fails");
     const merge = () => delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: owedOnReads });
     const unread = "Owlery does not know whether GitHub merged the pull request, since its read after the merge failed, and reads it again: gh pr view exited with code 1: HTTP 502: Bad Gateway.";
-    expect(await merge()).toEqual({ asked: false, says: unread });
+    expect(await merge()).toEqual({ asked: false, says: unread, readFailed: true });
     expect([w.kept.unread(URL), await turnEnded(w.turns, w.folder)]).toEqual([unread, true]);
     // The caller's own read of the pull request, which it makes before each merge, answered it open.
     expect((await merge()).asked).toBe(false);

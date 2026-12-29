@@ -158,9 +158,16 @@ describe("the wait for the route's commit (S7)", () => {
     let requestId = 10;
     for (await readAgain(w, requestId); shown(w).personHold !== holds; await readAgain(w, requestId)) requestId += 1;
   };
-  /** Each commit Owlery owes that a merge waits for: what the person does that owes it, what the lists call it, what they say while no try of it failed that the daemon knows of, and, for a word of the person's, whether the commit takes the inspection. */
+  /** The person's reversal of the heavy decision the merge of the first work item waits for their read of. */
+  const reverses = async (w: World): Promise<void> => {
+    await holdsOn(w, withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" }), "read");
+    w.c.send({ type: "reverseDecision", requestId: 1, workItemId: w.first.id, decisionId: 1, message: "Keep them." });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.decisions[0]?.state === "reversed" ? true : undefined));
+  };
+  /** Each commit Owlery owes that a merge waits for: what the person does that owes it, what the lists call it, what they say while no try of it failed that the daemon knows of, and, where a word of the person's is in no commit, whether the commit takes the inspection. */
   const OWED: [string, (w: World) => Promise<void>, string, string, boolean?][] = [
     ["a change of the route", reroutes, ROUTE, commitRefusedSays({ what: ROUTE, why: "1:24PM INF 1 commits scanned" })],
+    ["a change of the route beside a decision reversed", async (w) => (await reverses(w), reroutes(w)), ROUTE, commitRefusedSays({ what: ROUTE, why: "1:24PM INF 1 commits scanned", lapses: false }), false],
     [
       "a step marked taken",
       async (w) => {
@@ -174,11 +181,7 @@ describe("the wait for the route's commit (S7)", () => {
     ],
     [
       "a heavy decision reversed",
-      async (w) => {
-        await holdsOn(w, withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" }), "read");
-        w.c.send({ type: "reverseDecision", requestId: 1, workItemId: w.first.id, decisionId: 1, message: "Keep them." });
-        await w.c.until(() => (w.c.workItem(w.first.id)?.decisions[0]?.state === "reversed" ? true : undefined));
-      },
+      reverses,
       "your reversal of 1 heavy decision",
       recordHoldOf({ heavy: 0, steps: 0, reversed: 1, refused: [] })!.held,
       true,
