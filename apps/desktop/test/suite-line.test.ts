@@ -172,7 +172,9 @@ describe("the line of the runs that wait", () => {
     const port = await freePorts(1);
     const { take, said, order } = world(port, 1);
     let suspended = false;
+    const sockets: Socket[] = [];
     const holder = await occupy(port, (socket) => {
+      sockets.push(socket);
       if (!suspended) socket.write(lineOf("holder", Date.now()));
     });
     const options = { lineWaitMs: 250, readAgainMs: 50 };
@@ -180,8 +182,9 @@ describe("the line of the runs that wait", () => {
     await waitsNow(said, "first");
     taking.push(take("second", options));
     await waitsNow(said, "second");
+    // It asks again and again, and leaves no connection of an earlier question open.
     const asked = holder.connections();
-    await until(() => (holder.connections() > asked + 2 ? true : undefined));
+    await until(() => (holder.connections() > asked + 3 && sockets.filter((socket) => !socket.destroyed).length < 3 ? true : undefined));
     expect([order, said.first?.length, said.second?.length]).toEqual([[], 1, 1]);
     suspended = true;
     expect((await Promise.all(taking)).map(({ held }) => held)).toEqual([0, 0]);
