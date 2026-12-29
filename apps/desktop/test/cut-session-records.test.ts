@@ -153,7 +153,8 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
       write(repo, gate, text);
       commitAll(repo, "docs: record the gate");
     };
-    const on = await cutSession(gates("The session's.\n"), { stood: gates("Owlery's.\n") });
+    // The session wrote the worktree's file back over its commit, so the first look finds no edit there.
+    const on = await cutSession((repo) => (gates("The session's.\n")(repo), write(repo, gate, "Owlery's.\n")), { stood: gates("Owlery's.\n") });
     const at = head(on.repo);
     expect([await on.sessions.putsBack(on.item), on.text(gate)]).toEqual([null, "Owlery's.\n"]);
     git(on.repo, "checkout", "--quiet", "--", gate);
