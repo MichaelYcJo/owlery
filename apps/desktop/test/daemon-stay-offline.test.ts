@@ -37,7 +37,9 @@ async function offline(change: (items: [StoredItem, StoredItem]) => void = () =>
   const before = waits(run);
   c.socket.close();
   await until(() => (run.d["clients"].size === 0 ? true : undefined), "the daemon's end of the connection");
-  return { ...w, run, exits, clock, before };
+  /** The inspection the daemon read at each branch's head. */
+  const inspected = [1, 2].map((id) => c.workItem(id)?.inspection?.state);
+  return { ...w, run, exits, clock, before, inspected };
 }
 const BOTH = [1, 2].map((workItemId) => ({ is: "merge", workItemId, unsettled: true }));
 
@@ -79,9 +81,21 @@ describe("a daemon with no client that GitHub has answered no read since its sta
       Object.assign(first.pullRequest, { draft: true, held: "It is a draft.", heldForPerson: true, personHold: "draft" });
       Object.assign(second.pullRequest, { held: "A commit elsewhere.", heldForPerson: true });
     }],
-  ])("ends with nothing to wait for beside two merges %s and %s (S4)", async (_first, _second, change) => {
+  ])("ends with nothing to wait for beside two merges %s and %s (S4)", async (_first, second, change) => {
     const w = await offline(change);
     await exit(w.exits);
     expect([w.before, w.exits, stored(w.run)]).toEqual([[], ["idle"], ["open", "open"]]);
+    // Of each merge the title says what ends its wait, so an inspection is cleared at the head but where it says otherwise.
+    expect(w.inspected).toEqual(["cleared", second.includes("no inspection has cleared") ? "lapsed" : "cleared"]);
+  });
+
+  it("stays for no merge whose branch's head is past the one stored, though its inspection is still cleared there, nor for one whose routing keeps the merge with the person (S4)", async () => {
+    const w = await offline(([first]) => void git(first.worktree, "commit", "--quiet", "--allow-empty", "-m", "docs: nothing"));
+    expect([w.before, w.inspected]).toEqual([[BOTH[1]], ["cleared", "cleared"]]);
+    // A commit that changes the routing lapses the inspection, so the reading of the head is given the routing here.
+    const reading = w.run.d["parts"].pullRequest["branches"].get(2)!;
+    reading.route = { ...reading.route!, destination: "pull-request" };
+    await exit(w.exits);
+    expect([w.exits, stored(w.run)]).toEqual([["idle"], ["open", "open"]]);
   });
 });
