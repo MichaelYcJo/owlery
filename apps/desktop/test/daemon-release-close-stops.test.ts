@@ -24,7 +24,7 @@ import { closeSays } from "../src/daemon/release-close";
 import { settleSays } from "../src/daemon/release-settle";
 import type { ListedRelease, ReleaseClose } from "../src/shared/protocol-release";
 import { noticeStandIn } from "./notice-stand-in";
-import { BRANCH, CLOSING, OWLERY, RELEASE, named, openInto, refusingGit, reviewsOf, settling, versionTip } from "./release-settle-world";
+import { BRANCH, CLOSING, NOW, OWLERY, RELEASE, named, openInto, refusingGit, reviewsOf, settling, versionTip } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { STATE_MS, pause } from "./waits";
@@ -238,6 +238,19 @@ describe("a close that has begun and waits for what no line of a work item says"
     openInto(w, 77);
     expect((await close(run, ({ says }) => says?.includes("#77 (feat: work 77)") === true)).stops).toBeUndefined();
     expect(places(run)).toEqual([w.tip]);
+  });
+
+  it("carries none for a pull request open into the branch once the person stopped the close by closing the settle's while the release's own is open, at the read that finds both and once the branch moved past that tip (S13)", async () => {
+    const w = await settling({ release: { ...OWLERY, state: CLOSING.state, close: { ...CLOSING.close!, holdsSince: NOW } } });
+    w.set("branch-92", BRANCH);
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 91, url: "https://github.com/owner/project/pull/91", state: "CLOSED" }]));
+    openInto(w, 77);
+    const run = await w.start(OFTEN);
+    await close(run, ({ liftedBy, says }) => liftedBy === "settle" && says?.includes("#77 (feat: work 77)") === true);
+    versionTip(w, "0.7.0");
+    await readsMore(w, run, 2);
+    expect(run.latest()?.close).toMatchObject({ liftedBy: "settle", says: expect.stringContaining("#77 (feat: work 77)") as string });
+    expect(kinds(run)).toEqual(["none"]);
   });
 });
 

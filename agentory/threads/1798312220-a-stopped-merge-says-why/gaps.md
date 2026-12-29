@@ -95,10 +95,17 @@ answerer: the broad run: the files run in their place stand in the close blocks 
 state: open
 ```
 
+```aicd
+unverified: 13
+item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix after the second part's withheld inspection
+answerer: the broad run: the files that read the close of a release and its settle were run in their place
+state: open
+```
+
 ## Not done
 
 - **An open pull request whose head never held a cleared inspection, with nothing at work.** Its line reads finished, with the sentence that no inspection is cleared at the head. A pane or a chain still ends it. `frame/design.md` *Cases left out* gives the route that takes no inspection to #2064.
-- **A release's close that has not begun, or that the person stopped by closing the settle's pull request.** Its sentence stands in the dialog "Open a release" as before, also where another person's pull request into the branch holds it. No merge of the release has stopped there, so nothing is owed.
+- **A release's close that has not begun, or that the person stopped by closing the settle's pull request.** Its sentence stands in the dialog "Open a release" as before, also where another person's pull request into the branch holds it, and also while the release's own pull request is open. Owlery asks for no merge of the release there, and the person who stopped the close knows it, so nothing is owed.
 - **A hold that begins after the daemon ended.** The daemon that starts again tells nobody of what its first whole read finds, as with every notification, and the line waits. Where that read fails and a later one finds the hold, it is told. Since #2049's first part the daemon stays while a check of a work item's pull request runs or a build waits for its work. A check of a release's own pull request, or of its settle's, does not keep it, and the rest of #2049 holds the daemon's life where work waits.
 - **A hold that ended and comes back is told once, across the daemon's starts too.** The store keeps the last hold found of a work item. So a draft marked ready and made a draft again brings the line back with no second notification, unless another hold was found between the two. Before this pass a daemon that started again could tell of it once more.
 - **A hold of the pull request can be kept as told that nobody was told of.** One found with no window connected before the daemon's first whole read ended, or whose notice still waited to go when the daemon closed, stands in the store with the pull request. The first lists of the next daemon hold it, so it is told by none, and the line waits throughout. A hold that a daemon finds by its own tries, such as a refused commit, is told by the next one since phase 5.

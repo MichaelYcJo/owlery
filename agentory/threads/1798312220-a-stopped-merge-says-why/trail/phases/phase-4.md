@@ -88,7 +88,7 @@ agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (152.2s)
 
 The survivor was the end of the count at a read that came through. Its case took any later time for the second hour, and now asks for one after that read.
 
-No case asks for the stop at three places of `apps/desktop/src/daemon/daemon-release-settle.ts`: a branch of the settle's name at another commit and a settler's judgment that ended with no answer (`settle`), and the read that opens a pull request a settler wrote into (`held`), whose next read a case of `release-settle.test.ts` holds. They were read in the code.
+No case of this phase asks for the stop at four places of `apps/desktop/src/daemon/daemon-release-settle.ts`: a branch of the settle's name at another commit, a settler's judgment that ended with no answer and a version file that refuses at the judgment's commit (`settle`), and the read that opens a pull request a settler wrote into (`held`), whose next read a case of `release-settle.test.ts` holds. They were read in the code.
 
 Cases that drive another program:
 

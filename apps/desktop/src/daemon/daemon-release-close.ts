@@ -541,14 +541,15 @@ export class ReleaseCloseSubject {
     };
     const settle = settles ? await startSettle(release, { folder, cli, turns: this.uses.mergeTurns, signatures: this.settleSignatures, commitLimitMs: this.options.commitLimitMs, calls: this.calls, hold, learnt, unlisted: (head, wait) => this.unlistedWait(release.id, cli, head, wait) }, { workItems, openPullRequests, unsettled, tip, version, personMerges }, this.judgments) : null;
     const waitsFor = await withOwnWork(folder, tip, release.branch, unsettled);
-    // The close has begun once its hold did, and has not where a person's close of the settle's pull request lifted that hold, so that work goes on. Where the hold keeps work back and no other is left, the line below lifts it, and the close then waits for that work.
-    const began = asRead.state === "closing" || (holding.close?.holdsSince !== undefined && holding.close.liftedBy === undefined);
+    // A settle's closed pull request stops the close only where the read knows that the close waits for something that settle would bring, so the close never goes on past a hold it lifted here.
+    const stopsHere = settleClosed && liftsHold({ unsettled: waitsFor, version });
+    // The close has begun once its hold did, and has not where a person's close of the settle's pull request stopped it, at this read or an earlier one, also while the release's own pull request is open, so that work goes on. Where the hold keeps work back and no other is left, the line below lifts it, and the close then waits for that work.
+    const began = !stopsHere && holding.close?.liftedBy !== "settle" && (asRead.state === "closing" || holding.close?.holdsSince !== undefined);
     const begun = began && (held.workItems.size === 0 || workItems.some(({ archived }) => !archived));
     const owed = closeOwed({ branch: release.branch, number: release.version, workItems, openPullRequests, unsettled: waitsFor, settles, tip, version, begun });
     // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, or in `followClose` where the person kept the release's merge and Owlery settles no release of the repository.
     if (personMerges === null && holds(this.uses.releases.release(release.id) ?? release) && workItems.every(({ archived }) => archived)) this.keep(release.id, { holdsSince: null });
-    // A settle's closed pull request lifts the hold only once the read knows that the close waits for something that settle would bring, so the close never goes on past a hold it lifted here.
-    if (settleClosed && liftsHold({ unsettled: waitsFor, version })) this.keep(release.id, { holdsSince: null, liftedBy: "settle" });
+    if (stopsHere) this.keep(release.id, { holdsSince: null, liftedBy: "settle" });
     if (settle !== null) {
       this.waits(release.id, settle, learnt);
       return null;
