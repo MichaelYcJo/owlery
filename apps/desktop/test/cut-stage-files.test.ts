@@ -123,6 +123,7 @@ describe("telling what a cut stage left (#2031)", () => {
     ["the worktree stands on another branch", (on) => void git(on.repo, "switch", "--quiet", "--create", "other"), "the worktree is not on the branch work"],
     ["a merge is under way", (on) => writeFileSync(join(on.repo, ".git", "MERGE_HEAD"), `${on.from}\n`), "a merge is under way in the worktree"],
     ["the worktree holds no directory of the records", (on) => write(on.repo, `${DIRECTORY}/routing.md`, "# No routing\n"), "the worktree holds no directory of the work item's records"],
+    ["the work item left the daemon's lists", (on) => void Object.assign(on.store, { workItem: () => undefined }), "the daemon no longer keeps the work item"],
     ["the daemon closed", (on) => void (on.state.closed = true), "the daemon closed"],
   ])("writes nothing, lets go of nothing and says why the merge waits where %s (T9)", async (_where, holds, why) => {
     const on = await cut();
