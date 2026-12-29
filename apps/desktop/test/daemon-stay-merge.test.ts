@@ -46,8 +46,10 @@ async function leaves(run: Run, ...ids: number[]): Promise<void> {
   run.c.socket.close();
   await until(() => (run.d["clients"].size === 0 ? true : undefined), "the daemon's end of the connection");
 }
-/** The states of the pull requests the store holds, by their work items' order. */
-const stored = ({ runDir }: Run): (string | undefined)[] => (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.map(({ pullRequest }) => pullRequest?.state);
+/** The pull requests the store holds, by their work items' order. */
+const pullRequests = ({ runDir }: Run): (PullRequest | null)[] => (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.map(({ pullRequest }) => pullRequest);
+/** The states of those pull requests. */
+const stored = (run: Run): (string | undefined)[] => pullRequests(run).map((pullRequest) => pullRequest?.state);
 const exit = (exits: IdleCause[]): Promise<true> => until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
 
 const broughtWork = world(() => broughtCleared(["Brought work"]));
@@ -147,8 +149,16 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     const w = await watching(({ set }) => set("runs", RUNS), {}, null, true, options);
     await leaves(w, w.first.id, w.second.id);
     if (by === "a review that requests changes") w.gh.set("reviews", reviewsOf(["octocat", "CHANGES_REQUESTED", 1]));
-    else for (const { worktree } of [w.first, w.second]) git(worktree, "commit", "--quiet", "--allow-empty", "-m", "fix: by hand");
+    else {
+      for (const { worktree } of [w.first, w.second]) {
+        writeFileSync(join(worktree, "by-hand.ts"), "export const byHand = 1;\n");
+        git(worktree, "add", "by-hand.ts");
+        git(worktree, "commit", "--quiet", "-m", "fix: by hand");
+      }
+    }
     await exit(exits);
+    // Neither hold is one `personHold` names, which would end the wait without the review or the inspection.
+    expect(pullRequests(w).map((pullRequest) => pullRequest?.personHold)).toEqual([undefined, undefined]);
     expect([exits, stored(w), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([["idle"], ["open", "open"], []]);
   });
 
