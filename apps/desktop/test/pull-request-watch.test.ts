@@ -425,7 +425,7 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
   it("keeps each hold of the person's the last read left, and a request for changes, with the failure after it, over the hour too", () => {
     const hour = { since: 5, now: 6, cleared: true };
     const says = `The hold.${LAST_READ_FAILED}${SAID}`;
-    for (const hold of ["read", "record", "step", "into", "local", "method", "start", "call", "base", "head", "check", "queue"] as const) {
+    for (const hold of ["read", "record", "reversal", "step", "into", "local", "method", "start", "call", "base", "head", "check", "queue"] as const) {
       const before = held(hold, { heldForPerson: true, recordHold: { marked: 1 } });
       for (const when of [null, hour]) expect(withFailedRead(before, READ, failed(), when), hold).toEqual({ ...before, held: says });
     }
