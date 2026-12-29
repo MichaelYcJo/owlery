@@ -52,8 +52,9 @@ function recordedOf(recorded: Recorded): Recorded {
 
 /**
  * A work item's records as a client is sent them. Each decision carries
- * its state, the person's message where it is not `decided`, and the commit
- * or the home it landed at where it is `applied` or `carried`; each
+ * its state, the person's message where it is not `decided`, the commit
+ * the fix pass named or the home it went to where it is `applied` or
+ * `carried`, and why its reversal was not carried out where it is `returned`; each
  * question carries its answer where it has one, and says it is of the batch
  * where it is. A block the reader refuses and a fence it names as not read
  * are each an unread line with the reader's reason, in the order of their
@@ -76,6 +77,7 @@ export function recordSent({ record, issue, routeUnread, recorded, since }: Reco
       state: state.is,
       reversal: state.is === "decided" ? null : state.message,
       landed: state.is === "applied" ? state.commit : state.is === "carried" ? state.home : null,
+      ...(state.is === "returned" ? { why: state.why } : {}),
       since: since.get(id) ?? null,
     })),
     // A question of the batch says so, and a question that parks says nothing of it, as a daemon of an earlier build sent every question.

@@ -212,11 +212,13 @@
       /* After the approval line, the whole sentence of the commit the branch took from another work item's unmerged work, which the line cuts at its width: in the colour of a failure, wrapped to its end, and plain text the person can select. */
       .detail .took { font-size: var(--size-second); color: var(--state-failed); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       /* A heavy decision's "Heavy:" and why it is costly to undo stands under what was decided, in the ink of what was decided. */
-      .decision .what, .decision .heavy, .decision .grounds, .decision .message { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      .decision .what, .decision .heavy, .decision .grounds, .decision .message, .decision .answered { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .decision .grounds, .decision .reversal, .decision .late { color: var(--ink-muted); }
       .decision .late { margin-top: var(--space-2); overflow-wrap: anywhere; user-select: text; }
       .decision > button { align-self: flex-start; }
       .decision .reversal { margin-top: var(--space-2); font-size: var(--size-caption); }
+      /* Under the person's message, that no fix pass has answered it yet, or why it was not carried out, in the ink of the message. */
+      .decision .answered { margin-top: var(--space-2); }
       .decision.reversed .what { text-decoration: line-through; color: var(--ink-muted); }
       /* A step left for the person, a row of a list of records in the form of a decision: what it asks on a row, with "Mark taken" in a view while it is left and "Taken" once it is taken, then how and its grounds. Each text is plain, with its line breaks kept. */
       .step { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); font-size: var(--size-second); }

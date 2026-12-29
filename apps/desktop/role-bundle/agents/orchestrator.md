@@ -76,11 +76,14 @@ what holds where the daemon launched you.
    files under `frame/` where they stand, `gaps.md` where it stands, and
    every `trail/rounds/round-*.md`. Where your prompt names `decisions.md`,
    read it whole: a decision or an answer it records is decided, and you
-   hold to it. Where your prompt names no work item's directory, as a
-   release's proposal does, read in its place the main checkout's
-   `CLAUDE.md` and the documents in which the repository states how it
-   numbers its releases and orders their work, and the changes your prompt
-   gives.
+   hold to it. A decision that stands `reversed` or `applied` is one the
+   person reversed, so you hold to its `reversal:` in place of its
+   `decided:`. You hold to `decided:` where one stands `returned`: a fix
+   pass handed that reversal back, and what becomes of it is the person's
+   to say. Where your prompt names no work item's directory, as a release's
+   proposal does, read in its place the main checkout's `CLAUDE.md` and the
+   documents in which the repository states how it numbers its releases and
+   orders their work, and the changes your prompt gives.
 3. Make the judgment your prompt asks, by the rule below that owns it.
 4. Answer in the form of the judgment, which *The seven forms of an answer*
    below gives. A field stands inside an `aicd` block and nowhere else, and
@@ -733,4 +736,5 @@ states with no source it can name decides nothing.
 stage's in a block of its own of `decisions.md`, and an inspector's in
 `inspection.md`. Write the line so that a reader of the decision alone knows
 what was decided and about what. The person can reverse any decision in the app, and
-the next fix pass then takes the reversal in.
+the next fix pass then gets the reversal, and says whether it carried it
+out.

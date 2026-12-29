@@ -7,11 +7,13 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { withCarried } from "../src/daemon/decision-record-text";
 import { command, listMarkdown, readSettle, readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ownPath } from "./own-repository";
 import { PART_ROW, PHASE_2_ROW, partMemo, planOf } from "./part-records";
 import { git, temporaryRepository } from "./repositories";
+import { ENDED, RETURNED, RETURNED_ROW } from "./returned-record";
 import { METHODS, commitFiles, secondRelease, ship } from "./shipped-release";
 import { standIn } from "./stand-ins";
 
@@ -168,6 +170,19 @@ describe("the directories a settle keeps", () => {
     expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [FILES_ROW, FOLLOWS_ROW] }]);
   });
 
+  it("keeps a directory whose record holds a reversal the fix pass did not carry out while its step is left, in one row at the decision that holds both texts and both presses, and not once that step is taken or the decision carried, its step still left (#2048 S9, S10)", () => {
+    const repo = repository();
+    const file = "agentory/threads/1-a/decisions.md";
+    write(repo, file, RETURNED);
+    commit(repo, "docs: a pass's word");
+    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 1, ...RETURNED_ROW }] }]);
+    expect(run(repo).out).toContain(`${file}:1: ${RETURNED_ROW.why}\n`);
+    for (const ended of [ENDED, withCarried(RETURNED, 1, "#12")]) {
+      write(repo, file, ended);
+      expect([readSettle(repo).kept, run(repo).code], ended).toEqual([[], 0]);
+    }
+  });
+
   it("keeps a directory whose step that files an issue does not read, by the refusal, and names the steps beside it that do (#2015 S23)", () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record([...FILES, "state: filed"], [...FOLLOWS, "state: left"]));
@@ -183,7 +198,7 @@ describe("the directories a settle keeps", () => {
         rows: [
           {
             line: 7,
-            why: "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, or `carried <home>`" + MENDED,
+            why: "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, `returned`, or `carried <home>`" + MENDED,
             posts: `the reader refuses the line${MENDED}`,
           },
         ],
@@ -445,6 +460,14 @@ describe("the release's decisions made without asking", () => {
     expect(got.out).not.toContain("exposes");
   });
 
+  it("gives a reversal a fix pass did not carry out as returned, with the person's words (#2048)", () => {
+    const repo = repository();
+    write(repo, "agentory/threads/1-a/routing.md", "# Routing\n");
+    write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 default", "decided: No signature.", "grounds: None asked.", "state: returned", "reversal: Sign them with my key.", "answer: No key."]));
+    commit(repo, "feat: add 1-a (#3)");
+    expect(run(repo, "--list").out).toContain("  - State: `returned`: Sign them with my key.\n");
+  });
+
   it("lists the work items added since the ref `--since` names, and every work item where no release tag stands", () => {
     const { repo, before } = released();
     const ids = (since?: string): string[] => readSettle(repo, since).release.map((item) => item.id);
@@ -482,7 +505,7 @@ describe("the release's decisions made without asking", () => {
 
   it("names each block of the release the reader refuses in the list's count and on the error stream, and `--list` exits 1 for it", () => {
     const UNDONE = ["decision: 2 scope", "decided: No push.", "grounds: None asked.", "state: undone"];
-    const WHY = "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, or `carried <home>`";
+    const WHY = "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, `returned`, or `carried <home>`";
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 route", "decided: No framer.", "grounds: Small.", "state: decided"], UNDONE));
     write(repo, "agentory/threads/2-b/decisions.md", record(UNDONE));

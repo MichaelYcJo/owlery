@@ -252,6 +252,42 @@ daemon runs, it also commits nothing where the head the pass left does not
 descend from the head before the pass; in a pane, the chain command reads
 the head only after the pass, and holds no head from before it.
 
+## A reversal is answered in a block of its own
+
+**For each decision its prompt names as reversed, the pass does what the
+person says and hands back one `aicd` block that says what became of it.**
+The person reversed the decision with a message, and no other party of the
+chain tells them whether it was carried out. The block stands in the final
+message beside the close blocks:
+
+```aicd
+reversal: <the reversed decision's id>
+verdict: <`applied <commit>` or `returned`>
+answer: <for `returned`, what of it the tree does not hold and why, on one line>
+```
+
+`applied` says that the tree holds all the person asked for. It names the
+commit that holds it: one of the pass, or an earlier commit of the branch
+where the tree held it before the pass. `returned` says that it does not. A
+reversal the pass could not carry out is `returned`, as one that asks for a
+key, an account or an act outside the machine the session does not hold, and
+so is one it carried out in part. Its `answer:` says what the tree holds of
+it, what is missing and why, in words the person can act on. A pass never
+answers `applied` for a reversal it did in part, and never leaves out the
+block of one it could not do.
+
+Owlery writes each answer into the work item's `decisions.md` with the
+record's commit: the decision stands `applied` with that commit, or
+`returned` with the reason, beside a step left for the person, who says it
+again in other words or lets it be. A reversal the answer names in no block
+goes back to the person too, with the words that the pass did not say what
+became of it. Where the pass asks a question and no pass was recorded on the
+round before it, such a reversal waits instead, and the next pass gets it
+again. Owlery refuses the pass, and commits nothing of the record, where two
+blocks name one decision, where a block names a decision the pass was given
+no reversal of, where a `returned` one holds no `answer:`, and where the
+branch does not hold the commit an `applied` one names.
+
 ## The changelog fragment comes along
 
 A fix that changes what the work item ships brings the work item's
