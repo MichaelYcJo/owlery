@@ -16,6 +16,7 @@ import { idleKeepOuts } from "./idle-patterns";
 import { INCLUDE_FILE, type IncludedPaths, includedPaths, isFile } from "./included-paths";
 import { type RepositorySetup, newSetup, textOrNone } from "./person-setup";
 import { signalName } from "./process-ends";
+import { begins, readsEnded } from "./under-way";
 import { APPROVAL_MOVED, COMMAND_CHANGED_SINCE_APPROVED, type KeptSetup, approvalOf } from "./setup-command";
 
 export const SETUP_FILE = ".worktreesetup";
@@ -45,12 +46,28 @@ export async function readSetup(repo: string): Promise<RepositorySetup> {
 /** The program that clones a path: `cp -c` clones each file on APFS, so the copy writes almost nothing to the disk. */
 export const CLONE = "/bin/cp";
 
-/** Whether `program`, run as `cp -c -R -P`, cloned `source` to `target`: false where it exited with another code than 0 or could not start. */
-function cloned(program: string, source: string, target: string): Promise<boolean> {
+/** How long, in milliseconds, a `cp` that `ended` ended has to exit before it is killed, and the removal of its half may then take before the copying goes on without it. */
+const COPY_END_MS = 2000;
+
+/** Whether `program`, run as `cp -c -R -P`, cloned `source` to `target`: false where it exited with another code than 0 or could not start, or where `ended` ended it, by SIGTERM and then by SIGKILL. */
+function cloned(program: string, source: string, target: string, ended: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
     const child = spawn(program, ["-c", "-R", "-P", source, target], { stdio: "ignore" });
-    child.on("error", () => resolve(false));
-    child.on("close", (code) => resolve(code === 0));
+    let kill: NodeJS.Timeout | undefined;
+    const end = (): void => {
+      child.kill("SIGTERM");
+      kill = setTimeout(() => child.kill("SIGKILL"), COPY_END_MS);
+    };
+    // The end can have come while the staging folder was made, and a signal that fired calls no listener added after it.
+    if (ended.aborted) end();
+    else ended.addEventListener("abort", end, { once: true });
+    const settle = (whole: boolean): void => {
+      ended.removeEventListener("abort", end);
+      clearTimeout(kill);
+      resolve(whole);
+    };
+    child.on("error", () => settle(false));
+    child.on("close", (code) => settle(code === 0));
   });
 }
 
@@ -77,6 +94,9 @@ async function staysInside(root: string, target: string): Promise<boolean> {
 
 /** Why a path is not copied where it came to stand in the worktree while it was copied, as by a command in the person's pane: the copy is not moved over it. */
 export const APPEARED = "it came to stand in the worktree during the copy, and was left as it is";
+
+/** Why a path is not copied where the daemon's close ended the copying before the copy stood in its place. */
+export const COPY_ENDED = "Owlery's daemon closed before it was copied";
 
 /** The errors with which a move refuses a target that stands. */
 const STANDS = new Set(["EEXIST", "ENOTEMPTY", "ENOTDIR", "EISDIR"]);
@@ -157,6 +177,24 @@ async function removeStaging(staging: string): Promise<void> {
   await rm(staging, { recursive: true, force: true });
 }
 
+/** What `work` gives, or `COPY_ENDED` thrown once `ended` fires first. Node's copy takes no signal, so what it still does goes on until the process ends. */
+function unlessEnded<T>(work: Promise<T>, ended: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const end = (): void => reject(new Error(COPY_ENDED));
+    if (ended.aborted) end();
+    ended.addEventListener("abort", end, { once: true });
+    work.then(resolve, reject).finally(() => ended.removeEventListener("abort", end));
+  });
+}
+
+/** What `work` gives, or an error once `ms` passed first. */
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`the removal did not end in ${String(ms / 1000)} seconds`)), ms);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 /** What the error of a path that failed to copy adds where its staging folder, `name`, could not be removed, for `why`. */
 function stagingStayed(name: string, why: string): string {
   return `its staging folder ${name} stayed beside it, which git ignores: ${why}`;
@@ -194,9 +232,12 @@ async function removeLeftCopies(folder: string): Promise<void> {
  * before it stands in its place, nor a folder a stopped daemon left. The
  * folder goes, with whatever a failed copy left in it, by `removeStaging`.
  * Where a failed copy's folder cannot be removed, the error it throws names
- * the folder, which stays with its `.gitignore`.
+ * the folder, which stays with its `.gitignore`. Where `ended` fires before
+ * the copy is whole, the clone is ended, Node's copy is waited for no longer,
+ * and it throws `COPY_ENDED`; a removal that then takes longer than
+ * `COPY_END_MS` leaves the folder, as one that fails does.
  */
-async function copyPath(clone: string, source: string, target: string): Promise<void> {
+async function copyPath(clone: string, source: string, target: string, ended: AbortSignal): Promise<void> {
   const staging = await mkdtemp(join(dirname(target), STAGING));
   try {
     // The repository's patterns may be anchored at its top, which this folder may stand below, so the folder says itself what git ignores in it.
@@ -204,15 +245,16 @@ async function copyPath(clone: string, source: string, target: string): Promise<
     // One folder further down, so an included path named `.gitignore` is not that file.
     const stage = join(staging, COPY, basename(target));
     await mkdir(dirname(stage));
-    if (!(await cloned(clone, source, stage))) {
+    if (!(await cloned(clone, source, stage, ended))) {
+      if (ended.aborted) throw new Error(COPY_ENDED);
       await removeCopy(stage);
-      await cp(source, stage, { recursive: true, verbatimSymlinks: true, force: false, errorOnExist: false });
+      await unlessEnded(cp(source, stage, { recursive: true, verbatimSymlinks: true, force: false, errorOnExist: false }), ended);
     }
     await place(stage, target);
   } catch (error) {
     // The path is listed as failed, so its error names the folder where the folder could not go, and the setup never says nothing of the path stays when something does.
     const why = error instanceof Error ? error.message : String(error);
-    await removeStaging(staging).catch((removal: unknown) => {
+    await (ended.aborted ? within(removeStaging(staging), COPY_END_MS) : removeStaging(staging)).catch((removal: unknown) => {
       throw new Error(`${why}; ${stagingStayed(basename(staging), removal instanceof Error ? removal.message : String(removal))}`);
     });
     throw error;
@@ -254,14 +296,29 @@ interface Copies {
  * be removed. Where its staging folder still cannot be removed, the folder
  * stays, with the folders above it, and the path's error names it. Where
  * those paths cannot be told, nothing is copied and `failure` says why;
- * nothing is thrown.
+ * nothing is thrown. The daemon's close ends the copying with its reads
+ * (`under-way.ts#endReads`): the path under way and each after it that does
+ * not stand in the worktree are listed as not copied, with `COPY_ENDED`.
  */
 export async function copyIncluded(repo: string, worktree: string, clone = CLONE, own: string | null = null): Promise<Copies> {
   return copyPaths(repo, worktree, await includedPaths(repo, own), clone);
 }
 
-/** Copies the paths of one reading of the main checkout, as `copyIncluded` states. */
+/** Copies the paths of one reading of the main checkout, as `copyIncluded` states, and is under way for the daemon's stop meanwhile. */
 async function copyPaths(repo: string, worktree: string, included: IncludedPaths, clone: string): Promise<Copies> {
+  const stop = new AbortController();
+  if (readsEnded()) stop.abort();
+  const end = (): void => stop.abort();
+  const over = begins({ name: "the copying of a new worktree's files", deletes: () => false, end, kill: end });
+  try {
+    return await copiesOf(repo, worktree, included, clone, stop.signal);
+  } finally {
+    over();
+  }
+}
+
+/** The copies `copyPaths` makes, until `ended` fires. */
+async function copiesOf(repo: string, worktree: string, included: IncludedPaths, clone: string, ended: AbortSignal): Promise<Copies> {
   const none = { copied: [], copiedCount: 0, failed: [] };
   if (included.failure !== null) return { ...none, failure: included.failure };
   let root: string;
@@ -278,6 +335,10 @@ async function copyPaths(repo: string, worktree: string, included: IncludedPaths
     // A folder is listed with a slash at its end, and stands in the worktree without it. `cp` given a folder with the slash would copy what it holds.
     const source = join(repo, path.replace(/\/$/, ""));
     const target = join(worktree, path.replace(/\/$/, ""));
+    if (ended.aborted) {
+      if (!(await lstat(target).then(() => true, () => false))) failed.push({ path, why: COPY_ENDED });
+      continue;
+    }
     // Before any read or write of the target, each of which follows the links above it.
     if (!(await staysInside(root, target))) {
       failed.push({ path, why: LEADS_OUT });
@@ -300,7 +361,7 @@ async function copyPaths(repo: string, worktree: string, included: IncludedPaths
       made = await mkdir(dirname(target), { recursive: true });
       // A folder copied by its parts keeps the mode a copy of it whole has, but for the owner's bits, which the copies in it need.
       for (let below = dirname(path); made !== undefined && join(worktree, below).startsWith(made); below = dirname(below)) await chmod(join(worktree, below), ((await stat(join(repo, below))).mode & 0o777) | 0o700);
-      await copyPath(clone, source, target);
+      await copyPath(clone, source, target, ended);
       copied.push(path);
     } catch (error) {
       failed.push({ path, why: error instanceof Error ? error.message : String(error) });
@@ -354,7 +415,9 @@ export const COMMAND_CHANGED = "The setup's command changed after the setup was 
  * the setup begins, before the copy, and again where it ends, after it. The
  * setup names each keep-out line of the person's patterns that kept nothing
  * out by the reading the copy went by (`idle-patterns.ts#idleKeepOuts`), and
- * such a line changes neither its state nor its failure.
+ * such a line changes neither its state nor its failure. Where the daemon's
+ * close has ended the reads by then (`under-way.ts#readsEnded`), no command
+ * runs, and a setup whose command was to run failed with `DAEMON_STOPPED`.
  */
 export async function beginSetup(repo: string, worktree: string, now: () => number, shown: string | null, kept: () => KeptSetup): Promise<WorktreeSetup | null> {
   const begun = { copied: [], copiedCount: 0, failedCopies: [], command: null, paneId: null, state: "running" as const, exitCode: null, failure: null, startedAt: now(), endedAt: null };
@@ -376,7 +439,8 @@ export async function beginSetup(repo: string, worktree: string, now: () => numb
   if (approval === "changed") return endedSetup(setup, { exitCode: null, failure: COMMAND_CHANGED_SINCE_APPROVED }, now());
   if (named.command !== shown) return endedSetup(setup, { exitCode: null, failure: COMMAND_CHANGED }, now());
   if (approval === "unapproved") return endedSetup({ ...setup, unapproved: true }, { exitCode: null, failure: null }, now());
-  return named.command === null ? endedSetup(setup, { exitCode: null, failure: null }, now()) : setup;
+  if (named.command === null) return endedSetup(setup, { exitCode: null, failure: null }, now());
+  return readsEnded() ? endedSetup(setup, { exitCode: null, failure: DAEMON_STOPPED }, now()) : setup;
 }
 
 /** Refuses the approval of `command` for the repository whose main checkout is `repo` where `.worktreesetup` holds another text now, or none, or cannot be read, so the person approves only a command they were shown and the file still holds (#1094). */
