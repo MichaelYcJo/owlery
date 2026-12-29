@@ -26,7 +26,7 @@ import { chainBranch } from "./daemon-chain-branch";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord } from "./decision-record-text";
-import { type GivenBack, entryText, isFileEntry, textAsCommitted, treeChanges } from "./given-back";
+import { type GivenBack, blobOf, entryText, isFileEntry, stillOwed, textAsCommitted, treeChanges } from "./given-back";
 import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { givesWorktree } from "./session-left";
@@ -63,11 +63,12 @@ interface Item {
   pullRequest?: { state: string } | null;
 }
 
-/** The records of a cut stage's session as this daemon holds them. */
+/** The records of a cut stage's session as this daemon holds them, with what the last look at them found that the head is given back. */
 interface Holding {
   startedAt: number;
   texts: SessionTexts;
   records: HeldRecords;
+  gives: GivenBack[];
 }
 
 export class CutSessionRecords {
@@ -111,6 +112,24 @@ export class CutSessionRecords {
     const held = this.heldOf(item);
     const back = held === null ? null : await this.back(item, held);
     return back === null || back.elsewhere || back.refused === null ? null : `Owlery could not put back what ${cutNamed(this.nameOf(item))} left in the work item's records: ${back.refused.replace(/\.+$/u, "")}. Put that right, and start the chain again.`;
+  }
+
+  /**
+   * Those of the paths at which the worktree holds the text the head is given
+   * back, as the last look found it. A start of the chain finds such a record
+   * loose, and it is Owlery's own, which the run commits before its first
+   * stage. A record that stood loose before the session is none of them,
+   * whether or not the session committed it, since the head is given back what
+   * it held.
+   */
+  async standsGiven({ id, worktree }: Item, paths: readonly string[]): Promise<string[]> {
+    const owed = await stillOwed(worktree, (this.holding.get(id)?.gives ?? []).filter(({ path }) => paths.includes(path)));
+    const stand = async ({ path, entry }: GivenBack): Promise<boolean> => {
+      const text = textIn(join(worktree, path));
+      return text !== null && (await blobOf(worktree, path, text)) === entry?.blob;
+    };
+    const own = await Promise.all(owed.map(stand));
+    return owed.filter((_, at) => own[at]).map(({ path }) => path);
   }
 
   /** Puts back what is left to put back, as `putsBack`, and gives what is owed for the cut stage, null where nothing is, or why it could not be read. */
@@ -179,12 +198,13 @@ export class CutSessionRecords {
     this.letsGo(item.id);
     const { texts } = kept;
     const records = new HeldRecords(item.worktree, texts.records, (state) => void keepSessionTexts(this.options.runDir, item, cut, Object.assign(texts, state)), texts);
-    const holding = { startedAt: cut.startedAt, texts, records };
+    const holding: Holding = { startedAt: cut.startedAt, texts, records, gives: [] };
     this.holding.set(item.id, holding);
     return holding;
   }
 
-  private async back(item: Item, { texts, records }: Holding): Promise<PutBack> {
+  private async back(item: Item, holding: Holding): Promise<PutBack> {
+    const { texts, records } = holding;
     const branch = chainBranch(item);
     const at = await branchHead(item.worktree, branch);
     if (at !== null && texts.ended === null) {
@@ -207,7 +227,8 @@ export class CutSessionRecords {
     } else if (!back.elsewhere && back.refused === null) {
       try {
         // The worktree can hold a record as the session committed it again since it was put back, as after a checkout of the file, and the next commit of Owlery's takes the record of decisions as the worktree holds it.
-        await givesWorktree(item.worktree, back.commits.map(({ gives }) => gives));
+        holding.gives = back.commits.map(({ gives }) => gives);
+        await givesWorktree(item.worktree, holding.gives);
       } catch (error) {
         back.refused = firstWords(error);
       }

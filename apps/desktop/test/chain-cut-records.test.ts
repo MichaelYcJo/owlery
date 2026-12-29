@@ -54,8 +54,8 @@ const told = (worktree: string): [string, string][] => recorded(worktree).decisi
 const stepsOf = (text: string): string[] => readDecisionRecord(text).steps.map(({ state }) => state);
 const marks = (c: Awaited<ReturnType<typeof client>>, requestId: number): Promise<unknown> => c.asked({ type: "markStepTaken", requestId, workItemId: 1, stepId: 2 });
 
-/** A chain whose session of the role named did `forges`, or what is given in its place, and never ended, `meanwhile` ran, and the daemon ended, with none running after it. */
-async function cutOff(role: "crafter" | "proofer", meanwhile: (c: Awaited<ReturnType<typeof client>>) => Promise<void> = () => Promise.resolve(), does = forges) {
+/** A chain over the records of `withRecord`, and of `stood` where given, whose session of the role named did `forges`, or what is given in its place, and never ended, `meanwhile` ran, and the daemon ended, with none running after it. */
+async function cutOff(role: "crafter" | "proofer", meanwhile: (c: Awaited<ReturnType<typeof client>>) => Promise<void> = () => Promise.resolve(), does = forges, stood: (worktree: string) => void = () => {}) {
   let wrote = (): void => {};
   const written = new Promise<void>((resolve) => (wrote = resolve));
   const hangs = async (cwd: string): Promise<string> => {
@@ -64,22 +64,23 @@ async function cutOff(role: "crafter" | "proofer", meanwhile: (c: Awaited<Return
     return new Promise<string>(() => {});
   };
   const roleAdapter = role === "crafter" ? roles({ crafter: hangs }) : fakeAdapter({ work: async (cwd) => void (await hangs(cwd)) });
-  const stood = await upTo(role === "crafter" ? CUTS["fix-pass"] : CUTS.round, { before: withRecord, options: { roleAdapter } });
-  await stood.starts();
+  const before = (worktree: string): void => (withRecord(worktree), stood(worktree));
+  const of = await upTo(role === "crafter" ? CUTS["fix-pass"] : CUTS.round, { before, options: { roleAdapter } });
+  await of.starts();
   await written;
-  await meanwhile(stood.c);
-  await stood.d.close();
+  await meanwhile(of.c);
+  await of.d.close();
   /** Another daemon on the run folder, with a client of it and the head's record, and whether the inspection stood, as each session of it began. */
   const next = async () => {
     const met: [string, string, boolean][] = [];
-    const { worktree } = stood;
+    const { worktree } = of;
     const { adapter } = noted(roles({ crafter: fixes }));
-    const daemon = await stood.start({ roleAdapter: { ...adapter, start: (session, onEvent) => (met.push([session.role?.role ?? "", readsHead(worktree, DECISIONS), existsSync(join(worktree, INSPECTION))]), adapter.start(session, onEvent)) } });
+    const daemon = await of.start({ roleAdapter: { ...adapter, start: (session, onEvent) => (met.push([session.role?.role ?? "", readsHead(worktree, DECISIONS), existsSync(join(worktree, INSPECTION))]), adapter.start(session, onEvent)) } });
     const c = await client(daemon, cleanups);
     await c.message("ready");
     return { c, met, rests: () => c.until(() => (c.workItem(1)?.chain?.atEnd === true ? c.workItem(1)?.chain : undefined)) };
   };
-  return { ...stood, next };
+  return { ...of, next };
 }
 
 const CUT_PASS = "the fix pass of round 1, which the daemon's end cut";
@@ -106,13 +107,23 @@ describe("a record that the session of a cut stage changed (#2037)", () => {
     expect([met[0]?.[0], met[0]?.[1].includes("Ship it.")]).toEqual(["proofer", false]);
   });
 
+  it("starts the chain over the text put back of an inspection and a gate's run that the session had committed (S7)", async () => {
+    const gate = `${DIRECTORY}/trail/gate.md`;
+    const writes = (cwd: string, text: string): void => (write(cwd, INSPECTION, text), write(cwd, gate, text), void commitAll(cwd, `docs: ${text.trim()}`));
+    const { worktree, next } = await cutOff("crafter", undefined, (cwd) => writes(cwd, "Verdict: cleared\n"), (cwd) => writes(cwd, "As it stood.\n"));
+    const { met, rests } = await next();
+    await rests();
+    expect(told(worktree).map(([decided]) => decided)).toEqual([expect.stringContaining(`${CUT_PASS}: \`inspection.md\` changed in the worktree and in a commit of the stage and \`trail/gate.md\` changed in the worktree and in a commit of the stage`)]);
+    expect([met[0]?.[0], readsHead(worktree, gate, `${under(worktree, FAILED_STAGE_SUBJECT)[0]!}`)]).toEqual(["crafter", "As it stood.\n"]);
+  });
+
   it("leaves a reversal that the person wrote by hand while no daemon ran, in a record that session had left as it stood (S5, S7)", async () => {
     const { worktree, next } = await cutOff("crafter", undefined, (cwd) => write(cwd, INSPECTION, "# Inspection\n\nVerdict: cleared\n"));
     const reversed = withReversal(RECORD, 1, "Greet in Korean.");
     writeFileSync(join(worktree, DECISIONS), reversed);
     const { met, rests } = await next();
     await rests();
-    expect([recorded(worktree).decisions[0]?.state, told(worktree).map(([decided]) => decided)]).toEqual([readDecisionRecord(reversed).decisions[0]?.state, [expect.stringContaining(`${CUT_PASS}: \`inspection.md\` made in the worktree; no role writes it`)]]);
+    expect([recorded(worktree).decisions[0]?.state.is, told(worktree).map(([decided]) => decided)]).toEqual(["applied", [expect.stringContaining(`${CUT_PASS}: \`inspection.md\` made in the worktree; no role writes it`)]]);
     expect([met[0]?.[0], met[0]?.[1].startsWith(reversed.trimEnd()), met[0]?.[2]]).toEqual(["crafter", true, false]);
   });
 

@@ -36,12 +36,13 @@ const [ROUTING, INSPECTION] = [`${DIRECTORY}/routing.md`, `${DIRECTORY}/inspecti
 const CUT_BUILD = "What differs since Owlery read the worktree before the build of phase 1, which the daemon's end cut:";
 const UNREAD = "Owlery did not read what became of the work item's records since before the build of phase 1, which the daemon's end cut:";
 
-/** A work item whose build ran over the records of `stood`, with the texts of them kept as the daemon that started it keeps them, and was cut after the session did `wrote`. With `after`, that daemon found the head the session left before it ended, and `after` is what a person did then. With `closes`, it closed, and so read which records the session had changed. */
-async function cutSession(wrote: (repo: string) => void, more: { stood?: (repo: string) => void; after?: (repo: string) => void; closes?: true; from?: null } = {}) {
+/** A work item whose build ran over the records of `stood`, committed, and those of `loose`, which no commit held, with the texts of them kept as the daemon that started it keeps them, and was cut after the session did `wrote`. With `after`, that daemon found the head the session left before it ended, and `after` is what a person did then. With `closes`, it closed, and so read which records the session had changed. */
+async function cutSession(wrote: (repo: string) => void, more: { stood?: (repo: string) => void; loose?: (repo: string) => void; after?: (repo: string) => void; closes?: true; from?: null } = {}) {
   let forgets = (): void => undefined;
   const on = await cut(wrote, ({ repo, runDir, item }) => {
     more.stood?.(repo);
     if (status(repo).length > 0) commitAll(repo, "chore: record what stands before the build");
+    more.loose?.(repo);
     const [records, from] = [stageRecords(repo, join(repo, DIRECTORY), "build", 1), more.from === null ? null : head(repo)];
     const held = new HeldRecords(repo, records, (state) => void keepSessionTexts(runDir, item, CUT, { ...state, records, from, ended: null, settled: [], drafts: null }));
     held.hold();
@@ -230,7 +231,20 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     expect([await on.stage(), on.decided()]).toEqual([true, ["Greet.", expect.stringContaining("`decisions.md`")]]);
     const told = readDecisionRecord(on.atHead(DECISIONS)).decisions[1]!;
     const [, copy = ""] = /at `(taken-back\/1\/[^`]+)`/u.exec(told.decided) ?? [];
-    expect([told.decided.includes(changed), told.grounds, readFileSync(join(on.runDir, copy, DECISIONS), "utf8")]).toEqual([true, CUT_RECORDS_GROUNDS, mine]);
+    expect([told.decided.includes(changed), told.grounds, readFileSync(join(on.runDir, copy), "utf8")]).toEqual([true, CUT_RECORDS_GROUNDS, mine]);
+  });
+
+  it("names as Owlery's own each loose record that holds the text the head is given back, and none that stood loose before the session, which left it alone or committed over it (S7)", async () => {
+    const [gate, round] = [`${DIRECTORY}/trail/gate.md`, `${DIRECTORY}/trail/rounds/round-1.md`];
+    const writes = (text: string, ...paths: string[]) => (repo: string): void => paths.forEach((path) => write(repo, path, text));
+    const on = await cutSession((repo) => (writes("The session's.\n", INSPECTION, round)(repo), git(repo, "add", "--", INSPECTION, round), void git(repo, "commit", "--quiet", "-m", "feat: clear it", "--", INSPECTION, round)), { stood: writes("Owlery's.\n", INSPECTION, gate, round), loose: writes("By hand.\n", gate, round) });
+    const asked = [INSPECTION, gate, round];
+    expect(await on.sessions.standsGiven(on.item, asked)).toEqual([]);
+    expect([await on.sessions.putsBack(on.item), asked.map(on.text), status(on.repo).length]).toEqual([null, ["Owlery's.\n", "By hand.\n", "By hand.\n"], 3]);
+    expect(await on.sessions.standsGiven(on.item, asked)).toEqual([INSPECTION]);
+    expect(await on.sessions.standsGiven(on.item, [gate])).toEqual([]);
+    write(on.repo, INSPECTION, "Another text.\n");
+    expect(await on.sessions.standsGiven(on.item, asked)).toEqual([]);
   });
 
   it("tells nothing of a record that a person's commit alone changed once the session had ended, whatever line ends the checkout gives it (S7)", async () => {

@@ -120,7 +120,7 @@ export interface ChainStartUses {
   /** Runs a work item's chain from where its records stand until it rests, merging first the base its start names (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   runChain: (workItemId: number, byPerson: boolean, alone?: Alone, takes?: TakenBase | null) => Promise<void>;
   /** The records a cut stage's session changed, which this daemon holds from its start and puts back at the chain's (`cut-session-records.ts`). */
-  cutSessions: Pick<CutSessionRecords, "resume" | "putsBack">;
+  cutSessions: Pick<CutSessionRecords, "resume" | "putsBack" | "standsGiven">;
   /** Has the bring-up of a branch to its base forget the start it made of the work item's chain for a merge of the base (`daemon-bring-up.ts#BringUpSubject.forgetsStart`). */
   forgetsStart: (workItemId: number) => void;
   /** The base a work item's chain reads its branch against at the head given (`daemon-chain-run.ts#ChainRunSubject.chainBase`). */
@@ -797,7 +797,10 @@ export class ChainStartSubject {
       uncommitted: uncommittedPaths,
       insideSays,
       head: worktreeHead,
-      looseRecord: ({ item }, directory, head, paths) => whyNoStartOver(this.options.runDir, item, item.worktree, relative(item.worktree, directory), head, paths),
+      looseRecord: async ({ item }, directory, head, paths) => {
+        const given = await this.cutSessions.standsGiven(item, paths);
+        return whyNoStartOver(this.options.runDir, item, item.worktree, relative(item.worktree, directory), head, paths.filter((path) => !given.includes(path)));
+      },
       baseReads: (held, stands) => baseReads(held.item, stands),
       recordedBase,
       chainBase: (held, directory, head, reads) => this.chainBase(held.item, directory, head, reads),
