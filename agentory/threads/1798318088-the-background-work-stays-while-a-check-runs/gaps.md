@@ -32,11 +32,14 @@ answerer: the broad run: the orchestrator's broad run
 state: open
 ```
 
+```aicd
+unverified: 5
+item: the whole suite, the repository's lint and the typecheck over the tree phase 5 leaves
+answerer: the broad run: the orchestrator's broad run
+state: open
+```
+
 ## Not done
-
-The first pull request holds phases 1 and 3 of `frame/plan.md`. The second comes in release 0.23.0, holds the rest of the work and closes the issue:
-
-- Phase 5: the measurement of what a daemon that stays costs.
 
 The four cases `frame/design.md` *Cases left out* defers:
 
