@@ -6,7 +6,8 @@
 // from idle sleep while an agent works, and its display awake while a heavy
 // command holds a turn on the machine. It writes a line to its log when it
 // stops, and one when it starts where the daemon before it ended without
-// stopping (./stop-record). One daemon runs on a run folder: a second one that
+// stopping (./stop-record). A stop ends the process within a limit, whatever
+// still hangs (./stop-limit). One daemon runs on a run folder: a second one that
 // starts there exits and writes nothing but a line to its log
 // (./run-folder-hold).
 import { randomBytes } from "node:crypto";
@@ -20,6 +21,7 @@ import { Daemon } from "./daemon";
 import { buildOf, readDiscovery, readyOf, writeDiscovery } from "./discovery";
 import { holdAwakeFor, wakeDisplayFor } from "./keep-awake";
 import { type MachineReader, readMachine, turnReading } from "./machine";
+import { stopWithin } from "./stop-limit";
 import { endedLine, recordErrors, type StopCause, stopRecord } from "./stop-record";
 import { TURN_SOCKET, TurnServer } from "./turn-socket";
 import { worktreesRoot } from "./worktrees";
@@ -85,13 +87,19 @@ async function main(): Promise<void> {
     stopping = true;
     // Before anything is ended, so the counts are of what the stop ends.
     record(cause);
-    // The discovery file is removed only while it still names this process.
-    if (readDiscovery(runDir)?.pid === process.pid) rmSync(join(runDir, "daemon.json"), { force: true });
-    // A command that waits for its turn runs at once once the socket is gone.
-    await turns?.close();
-    await daemon.close();
-    await hooks.close();
-    process.exit(code);
+    // The process is gone at the stop's limit, whatever the steps still wait for.
+    await stopWithin(
+      async () => {
+        // The discovery file is removed only while it still names this process.
+        if (readDiscovery(runDir)?.pid === process.pid) rmSync(join(runDir, "daemon.json"), { force: true });
+        // A command that waits for its turn runs at once once the socket is gone.
+        await turns?.close();
+        await daemon.close();
+        await hooks.close();
+      },
+      code,
+      { log: (line) => console.log(line) },
+    );
   };
 
   const daemon = new Daemon({
