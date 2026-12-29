@@ -267,7 +267,7 @@ export class ClientsSubject {
         // Read before the reads this hello begins, which would be under way themselves.
         const changing = this.acts.changing() !== undefined;
         const { commits, pullRequests } = this.readOutside();
-        // The first of these to end after the daemon's start ends its first whole read, so what it finds then is told by none.
+        // The first of these to end after the daemon's start ends its first whole read, so what it finds then with no window sent the lists yet is told by none.
         const begins = (): void => this.notices.begins();
         void Promise.all([commits, pullRequests]).then(begins, begins);
         void this.greet(socket, early, commits, message.window !== false, changing);
