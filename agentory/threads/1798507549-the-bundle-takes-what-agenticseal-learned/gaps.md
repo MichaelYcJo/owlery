@@ -16,6 +16,20 @@ answerer: before the preflight: the orchestrator, in the run on the real path th
 state: open
 ```
 
+```aicd
+unverified: 3
+item: The whole suite, the repository-wide lint and the typecheck at the head that merges with phase 2, and the test files that read a path phase 2 changed and stand in no list of trail/phases/phase-2.md, those of the layer app and the screenshot run among them.
+answerer: the broad run: the orchestrator's run of the Broad gate command
+state: open
+```
+
+```aicd
+unverified: 4
+item: S9 to S12 as an agent does them: a crafter's session that writes a case over a process the case starts opens the document first and states what the case waits for (H4), and its breaks stop at the first red case or share a run. The cases of phase 2 hold what the texts say, and no session has run under them.
+answerer: before the preflight: the orchestrator, in the run on the real path that the cell of phase 3 of frame/plan.md gives it, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
+state: open
+```
+
 ## Not done
 
 - A build after which each later phase of the plan was put off is no last phase to the daemon. `apps/desktop/src/daemon/chain/step.ts#stepOwed` reads the last phase as the one with the highest number, whatever the Status cells after it hold, so where a plan is cut after phase 1 no build of the part that merges is told to search. A round still reads what the frame lists. The frame chose the plan's last phase alone (`frame/plan.md` *Alternatives considered*), and what the last phase owes besides, such as `changelog.md`, follows the same reading, so the phase left it.
