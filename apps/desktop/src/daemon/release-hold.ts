@@ -22,6 +22,9 @@ export interface MergeHold {
   heldForPerson?: true;
 }
 
+/** Who ends the hold on the merges into a branch now: `none` where no release holds them, `goes` where the close of the one that does goes on without the person, so the merge comes once it ends (`daemon-release-close.ts#ReleaseCloseSubject.stays`), and `stops` where it does not. */
+export type HoldEnds = "none" | "goes" | "stops";
+
 /** What a read of the close moves a release's hold to: begun, where it does not stand already, or lifted. */
 export type HoldMove = "begins" | "lifts";
 
@@ -37,11 +40,20 @@ export function holds({ state, close }: Pick<Release, "state" | "close">): boole
   return (state === "opening" || state === "open") && typeof close?.holdsSince === "number";
 }
 
+/** The merges a hold is asked for: those into `base`, as GitHub names it, in the repository `repositoryId`. */
+interface MergesInto {
+  repositoryId: number;
+  base: string;
+}
+
+/** The release that holds the merges into a branch, or undefined where none does: the release of that repository on that branch that holds (`holds`), the one opened first where several do, the lower id first where two opened at one clock reading (A13). */
+export function holdingRelease(releases: readonly Release[], { repositoryId, base }: MergesInto): Release | undefined {
+  return releases.filter((release) => release.repositoryId === repositoryId && release.branch === base && holds(release)).sort((one, other) => one.openedAt - other.openedAt || one.id - other.id)[0];
+}
+
 /**
- * The hold on a merge into `base`, as GitHub names it, in the repository
- * `repositoryId`, or null where no release holds it: the release of that
- * repository on that branch that holds (`holds`), the one opened first where
- * several do, the lower id first where two opened at one clock reading (A13).
+ * The hold on a merge into `base`, or null where no release holds it
+ * (`holdingRelease`).
  * `closes` is whether the daemon's options turn the close of releases on
  * (`daemon-release-close.ts#ReleaseCloseOptions.releaseClose`): a daemon that
  * runs no close would end no hold, so there no release holds (A12). The hold
@@ -51,9 +63,8 @@ export function holds({ state, close }: Pick<Release, "state" | "close">): boole
  * kept its merge and its tag (`protocol-release.ts#releaseMergeOf`), whatever
  * that sentence says meanwhile.
  */
-export function mergeHold(releases: readonly Release[], { repositoryId, base, closes }: { repositoryId: number; base: string; closes: boolean }): MergeHold | null {
-  if (!closes) return null;
-  const [first] = releases.filter((release) => release.repositoryId === repositoryId && release.branch === base && holds(release)).sort((one, other) => one.openedAt - other.openedAt || one.id - other.id);
+export function mergeHold(releases: readonly Release[], { closes, ...into }: MergesInto & { closes: boolean }): MergeHold | null {
+  const first = closes ? holdingRelease(releases, into) : undefined;
   if (first === undefined) return null;
   const persons = first.close?.heldForPerson === true || (first.close !== null && first.close.pullRequest !== null && releaseMergeOf(first) !== "owlery");
   return { release: first.version, says: holdSays(first), ...(persons ? { heldForPerson: true as const } : {}) };

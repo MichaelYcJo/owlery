@@ -119,8 +119,8 @@ export interface ClientsUses {
   storeNotice: string | null;
   /** The releases the lists carry, and what the store did with a file it could not read. */
   releases: Pick<ReleasesSubject, "listed" | "notice">;
-  /** The releases' close, which reads a release again once the store records a merge of one of its work items. */
-  releaseClose: Pick<ReleaseCloseSubject, "storeChanged">;
+  /** The releases' close, which reads a release again once the store records a merge of one of its work items, and at the stay's last read each that keeps the daemon. */
+  releaseClose: Pick<ReleaseCloseSubject, "storeChanged" | "stays" | "readAll">;
   /** What happens while no window is connected, which reads each lists built here before a client is sent them. */
   notices: Pick<NoticesSubject, "take" | "begins" | "forWindow" | "handOnNow">;
 }
@@ -532,7 +532,7 @@ export class ClientsSubject {
 
   /** The waits for what goes on elsewhere, each said by the subject that owns it, from what it last read. */
   private waitsElsewhere(): Wait[] {
-    return [...this.pullRequest.waits.waits(), ...this.prerequisites.waits()];
+    return [...this.pullRequest.waits.waits(), ...this.releaseClose.stays(), ...this.prerequisites.waits()];
   }
 
   /** The waits that keep the daemon for a time while it is not at work: those for what goes on elsewhere, and a change under way (`acts.ts`). */
@@ -629,7 +629,8 @@ export class ClientsSubject {
   /**
    * The last read before the exit, of each wait at the limit and of each
    * followed pull request where nothing is waited for: the pull requests first, since
-   * what a build waits for can be one of them, and then the builds. It waits
+   * what a build or a release's close waits for can be one of them, and then
+   * the builds and the closes. It waits
    * no longer than one git of the daemon's may run: a build is read behind the
    * changes of its repository, and one that never ends would otherwise keep
    * the daemon for good, so a read that did not end by then is the last one.
@@ -642,7 +643,7 @@ export class ClientsSubject {
    */
   private async readsLast(): Promise<void> {
     const made = this.now() - this.lastRead.at < 2 * (this.options.idleExitMs ?? 60_000) ? this.lastRead.made : 0;
-    const ended = await within(this.readPullRequestsNow().then(() => this.prerequisites.readAll()), gitLimitMs());
+    const ended = await within(this.readPullRequestsNow().then(() => Promise.all([this.prerequisites.readAll(), this.releaseClose.readAll()])), gitLimitMs());
     this.lastRead = { made: ended ? made + 1 : LAST_READS, at: this.now() };
   }
 

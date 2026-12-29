@@ -8,12 +8,17 @@
 // head one of them had just sent or whose head another one took the place of.
 // GitHub lists the checks a push starts some seconds after it, and a job that
 // needs another once that one has ended, so what such a read found can be
-// short of the next check, and one more read says whether it was. It lives in
+// short of the next check, and one more read says whether it was. It waits,
+// too, for each merge a person gave Owlery that Owlery and GitHub bring about
+// without them (`merges`), and for none that waits for the person. All of it lives in
 // memory alone: a daemon's start reads each followed pull request at once. A
 // head the person pushed is told to none of this, so the daemon reads each
 // followed pull request once more before it ends by itself
 // (`daemon-clients.ts#ClientsSubject.idled`).
+import type { Chain } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
+import { type WatchedItem, mergeChosen } from "./pull-request-watch";
+import type { HoldEnds } from "./release-hold";
 import type { Wait } from "./stay";
 
 /** Whether a check of the pull request runs or waits to, as the checks it lists say: its `checks` reads `failed` as soon as one failed, whatever the others do. The list holds the failed ones first and then the running ones (`pull-request-checks.ts#CHECKS_KEPT`), so one that runs is missed only where failed ones alone fill it. */
@@ -24,14 +29,36 @@ export function checksRun({ list }: Pick<PullRequest, "list">): boolean {
 /** What a wait is read from of a stored pull request. */
 type Read = Pick<PullRequest, "list" | "head" | "failure">;
 
+/** What a wait for a merge is read from of a stored pull request beside that. */
+type MergeRead = Read & Pick<PullRequest, "checks"> & Partial<Pick<PullRequest, "base" | "personHold" | "releaseHold">>;
+
+/** A work item the watch follows, as a wait is read from it: its repository, the choice of its route, where its chain stands, and its stored pull request. */
+export interface FollowedItem {
+  repository: { id: number };
+  item: { id: number; route: WatchedItem["route"]; chain: Pick<Chain, "state"> | null; pullRequest: MergeRead | null };
+}
+
+/** How a read of the watch ended for a work item's merge: whether it `judged` the merge; where it did, whether it found the merge `given` to Owlery by the routing at the head and the person's choice, into the pull request's base, with the inspection cleared at the head and no review that requests changes; and whether Owlery `asked` GitHub for the merge with no read having said what became of it. */
+export interface MergeJudged {
+  judged: boolean;
+  given: boolean;
+  asked: boolean;
+}
+
 export class WatchWaits {
   // The work items, by their ids, whose head was sent with no read of the watch answered since.
   private readonly sentUnread = new Set<number>();
   // The work items, by their ids, whose last answered read owes one more (`ended`).
   private readonly readOnce = new Set<number>();
 
-  /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store holds them when it is asked. */
-  constructor(private readonly followed: () => readonly { item: { id: number; pullRequest: Read | null } }[]) {}
+  // The work items, by their ids, whose merge the last read that judged it found given to Owlery (`MergeJudged.given`), or whose merge Owlery asked of GitHub with its end unread, and whether a read has left the merge unjudged since.
+  private readonly merges = new Map<number, { unsettled: boolean }>();
+
+  /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store holds them when it is asked, and `holdEnds` who ends the hold of a release on the merges into a base, as GitHub names it, in the repository of that id (`daemon-release-close.ts#ReleaseCloseSubject.holdEnds`). */
+  constructor(
+    private readonly followed: () => readonly FollowedItem[],
+    private readonly holdEnds: (repositoryId: number, base: string) => HoldEnds,
+  ) {}
 
   /** The chain's stage, the press that opens a pull request or the send of marks sent the work item's head to its pull request, which is stored. */
   sent(workItemId: number): void {
@@ -58,12 +85,51 @@ export class WatchWaits {
     return stood && !checksRun(read) && !this.readOnce.has(workItemId);
   }
 
-  /** The waits that stand now, each unsettled where its last read was not answered or nothing runs, so that it stands for a read that is owed. */
+  /** A read of the watch that ended so for the work item's merge was stored. One that did not judge the merge, as where GitHub or git did not answer, leaves its wait as the last one that did left it. */
+  judged(workItemId: number, { judged, given, asked }: MergeJudged): void {
+    if (judged && !given) this.merges.delete(workItemId);
+    else if (judged || asked || this.merges.has(workItemId)) this.merges.set(workItemId, { unsettled: !judged });
+  }
+
+  /** Forgets a work item that left the lists, or whose id is given to a new one. */
+  drop(workItemId: number): void {
+    this.sentUnread.delete(workItemId);
+    this.readOnce.delete(workItemId);
+    this.merges.delete(workItemId);
+  }
+
+  /** The waits that stand now, each unsettled where its last read was not answered or did not judge it, or where it stands for a read that is owed. */
   waits(): Wait[] {
-    return this.followed().flatMap(({ item: { id, pullRequest } }) => {
-      const runs = pullRequest !== null && checksRun(pullRequest);
-      if (!runs && !this.sentUnread.has(id) && !this.readOnce.has(id)) return [];
-      return [{ is: "checks" as const, workItemId: id, ...(runs && pullRequest.failure === null ? {} : { unsettled: true as const }) }];
-    });
+    return this.followed().flatMap((held) => [...this.checksWait(held), ...this.mergeWait(held)]);
+  }
+
+  /** The wait for the checks of a work item's pull request: one that runs, or a read that is owed where none does. */
+  private checksWait({ item: { id, pullRequest } }: FollowedItem): Wait[] {
+    const runs = pullRequest !== null && checksRun(pullRequest);
+    if (!runs && !this.sentUnread.has(id) && !this.readOnce.has(id)) return [];
+    return [{ is: "checks", workItemId: id, ...(runs && pullRequest.failure === null ? {} : { unsettled: true }) }];
+  }
+
+  /**
+   * The wait for a work item's merge that comes without the person: one the
+   * reads found given to Owlery (`judged`), and which nothing the store holds
+   * now leaves to them, neither their choice of the route, a chain that is
+   * stopped or parked, a check that failed, a hold that waits for them
+   * (`personHold`), nor a release whose close does not go on
+   * (`release-hold.ts#HoldEnds`). The hold `unread` says only that the reads
+   * have failed for an hour, so it leaves the wait to the stay's limit. Where
+   * a release held the merge at the last read and none holds it now, the next
+   * read makes the merge.
+   */
+  private mergeWait({ repository, item }: FollowedItem): Wait[] {
+    const merge = this.merges.get(item.id);
+    const { pullRequest } = item;
+    if (merge === undefined || pullRequest === null || !mergeChosen(item)) return [];
+    if (item.chain?.state === "stopped" || item.chain?.state === "parked" || pullRequest.checks === "failed") return [];
+    if (pullRequest.personHold !== undefined && pullRequest.personHold !== "unread") return [];
+    const ends = pullRequest.base === undefined ? "none" : this.holdEnds(repository.id, pullRequest.base);
+    if (ends === "stops") return [];
+    const unsettled = merge.unsettled || pullRequest.failure !== null || (ends === "none" && pullRequest.releaseHold !== undefined);
+    return [{ is: "merge", workItemId: item.id, ...(unsettled ? { unsettled } : {}) }];
   }
 }

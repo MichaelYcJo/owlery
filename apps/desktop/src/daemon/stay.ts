@@ -6,8 +6,8 @@
 // it, from what that subject last read. Nothing of the stay is stored: a
 // daemon that starts counts its own.
 
-/** A wait that keeps a daemon that is not at work: a followed pull request of which a check runs, or whose next read says whether one does (`checks`, `watch-waits.ts`), or a build that waits for the work it is built after (`build`), each with its work item's id, and `unsettled` where its last read did not say whether it still stands, as one GitHub did not answer; or an act under way (`act`, `acts.ts#Acts.changing`), once however many are. */
-export type Wait = { is: "checks" | "build"; workItemId: number; unsettled?: true } | { is: "act" };
+/** A wait that keeps a daemon that is not at work: a followed pull request of which a check runs, or whose next read says whether one does (`checks`, `watch-waits.ts`), a merge a person gave Owlery that goes on without them (`merge`, there too), or a build that waits for the work it is built after (`build`), each with its work item's id; a release whose close goes on without the person (`release`, `daemon-release-close.ts#ReleaseCloseSubject.stays`), with the release's id; or an act under way (`act`, `acts.ts#Acts.changing`), once however many are. A wait but an act is `unsettled` where its last read did not say whether it still stands, as one GitHub did not answer. */
+export type Wait = { is: "checks" | "merge" | "build"; workItemId: number; unsettled?: true } | { is: "release"; releaseId: number; unsettled?: true } | { is: "act" };
 
 /** How long waits alone keep the daemon, in milliseconds, from the moment it was last at work: six hours, the tree's own bound on checks that do not end (`base-bring-up.ts#CHECKS_LIMIT_MS`), and as long as GitHub lets a job of a runner it hosts run. */
 export const STAY_LIMIT_MS = 6 * 60 * 60_000;

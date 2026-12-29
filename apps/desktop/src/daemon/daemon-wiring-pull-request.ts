@@ -64,6 +64,7 @@ export function wirePullRequest(root: Wiring): void {
     cutFiles: parts.cutStageFiles,
     repositories: parts.repositories,
     releaseHold: (repositoryId, base) => mergeHold(parts.releases.releases.releases(), { repositoryId, base, closes: options.releaseClose === true }),
+    holdEnds: (repositoryId, base) => parts.releaseClose.holdEnds(repositoryId, base),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(), broadcast: (message) => parts.clientsSubject.broadcast(message),
     chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain),
     inspectionOf: (item, head, place) => parts.reads.inspectionOf(item, head, place),
