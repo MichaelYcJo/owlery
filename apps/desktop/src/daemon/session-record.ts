@@ -164,9 +164,10 @@ const COPY_TRIES = 5;
  * `keeps` is given what is held at the session's start, after each of those
  * writes and with what the look after the session found, so a daemon that
  * ends leaves it to the next one, which gives it back as `kept`
- * (`cut-session-records.ts`), whose own writes are then held as before. Once a look is kept, nothing that came about
- * after it is the session's, so what is put back again is each edit of it that
- * still stands as the session left it, and no other change.
+ * (`cut-session-records.ts`), whose own writes are then held as before. Once a
+ * look is kept, nothing that came about after it is the session's, so what is
+ * put back again is each edit of it that still stands as the session left it,
+ * and no other change.
  */
 export class HeldRecords implements HeldTexts {
   private held: Map<string, Stands> | null = null;
