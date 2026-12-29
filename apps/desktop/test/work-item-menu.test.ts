@@ -4,9 +4,9 @@
 // keyboard, its pin and its mute, and the rename dialog; then a
 // repository's menu, and what the window's buttons and the menus' items
 // say on hover; then the change of a work item's route from its menu's
-// "Route…", which the daemon stores, cannot commit while a hook of the
-// repository refuses it, and commits once a commit on the branch moves its
-// head; and last the menu of a work item with no branch yet, which offers
+// "Route…", which the daemon stores, cannot commit while the program
+// that signs the repository's commits refuses it, and commits once a commit
+// on the branch moves its head; and last the menu of a work item with no branch yet, which offers
 // no branch to copy. Among the first cases stand the ones of the "Open in"
 // submenu: its keys, the pointer, its place at the window's edge, and a
 // press of its Finder item on a folder the case moved aside. The dialogs
@@ -64,6 +64,7 @@ import {
   value,
 } from "./menus-app";
 import { commitFile, git } from "./repositories";
+import { signsThrough } from "./signing-program";
 
 /**
  * A wait that measures time on purpose, on the page's own clock: it ends past
@@ -468,7 +469,7 @@ describe("the menus in the built app", () => {
     expect(await value<string>(said)).not.toContain("The branch is now");
   });
 
-  it("says in the view that the branch's new name in routing.md was not committed where a hook of the repository refuses the commit, with no mark on the work item's line, and no more once a commit on the branch lets the daemon try again (#1873)", async () => {
+  it("says in the view that the branch's new name in routing.md was not committed where the program that signs the repository's commits refuses the commit, with no mark on the work item's line, and no more once a commit on the branch lets the daemon try again (#1873)", async () => {
     const worktree = join(clone.root, "project", "second-item");
     const directory = join(worktree, "agentory", "threads", "1-second-item");
     mkdirSync(directory, { recursive: true });
@@ -476,10 +477,7 @@ describe("the menus in the built app", () => {
     writeFileSync(join(directory, "routing.md"), `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | ${git(worktree, "symbolic-ref", "--short", "HEAD").trim()} |\n`);
     git(worktree, "add", "agentory");
     git(worktree, "commit", "--quiet", "-m", "chore: declare the routing");
-    const hooks = join(clone.base, "refusing-hooks");
-    mkdirSync(hooks);
-    writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\necho 'commits are held for the release.' >&2\nexit 1\n", { mode: 0o755 });
-    git(clone.repo, "config", "core.hooksPath", hooks);
+    const signsNoMore = signsThrough(clone.repo, "echo 'commits are held for the release.' >&2; exit 1");
     try {
       await renameTo(2, "Sixth");
       await says("rename-plan", "The branch becomes owlery/sixth.");
@@ -487,11 +485,11 @@ describe("the menus in the built app", () => {
       await app.click("#rename-submit");
       await app.until(`!document.getElementById("rename-dialog").open`, "the rename dialog closed");
       await app.click(line(SIDEBAR, 2));
-      const owed = "The branch's new name in routing.md was not committed: commits are held for the release. Owlery tries again.";
-      await app.until(`document.querySelector("#view-detail .word-owed.failed")?.textContent === ${JSON.stringify(owed)}`, "the sentence of the name whose commit the hook refused");
+      const owed = "The branch's new name in routing.md was not committed: error: commits are held for the release. Owlery tries again.";
+      await app.until(`document.querySelector("#view-detail .word-owed.failed")?.textContent === ${JSON.stringify(owed)}`, "the sentence of the name whose commit the program refused");
       expect(await value<string>(`document.querySelector('${line(SIDEBAR, 2)}').textContent`)).not.toContain("not committed");
     } finally {
-      git(clone.repo, "config", "--unset", "core.hooksPath");
+      signsNoMore();
     }
     // The person commits on the branch, and the pass tries the name again on the head that moved.
     commitFile(worktree, "notes.txt");
@@ -559,7 +557,7 @@ describe("the menus in the built app", () => {
     }
   });
 
-  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while a hook of the repository refuses commits, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", async () => {
+  it("changes a work item's route from Route… of its menu: the dialog says a repository is not on the Owl Chain and shows a refused plan, each with no field and Change off; on the Owl Chain it opens with the form's fields, a refusal stands in it, and Change with grounds closes it; the view says the change was not committed while the program that signs the repository's commits refuses them, and once a commit on the branch moves its head the daemon declares the work item's directory with the new route and the grounds, and the view's route is the change (scenario 6)", async () => {
     // The base holds the records place, so the work item's directory can be declared in its worktree.
     mkdirSync(join(routed.repo, "agentory"));
     writeFileSync(join(routed.repo, "agentory", "README.md"), `${MARKER}\n`);
@@ -626,11 +624,8 @@ describe("the menus in the built app", () => {
     await app.click("#route-submit");
     await says("route-error", "Say why the route changes.");
     expect(await value<boolean>(`document.getElementById("route-dialog").open`)).toBe(true);
-    // A hook of the repository refuses every commit, as a person's hook can.
-    const hooks = join(routed.base, "hooks");
-    mkdirSync(hooks);
-    writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\necho 'commits are held for the release' >&2\nexit 1\n", { mode: 0o755 });
-    git(routed.repo, "config", "core.hooksPath", hooks);
+    // The program that signs the repository's commits refuses every one, as a person's can.
+    const signsNoMore = signsThrough(routed.repo, "echo 'commits are held for the release' >&2; exit 1");
     const grounds = "The diff is one file of copy.";
     try {
       await value(`void (() => { const menu = document.getElementById("route-route"); menu.value = "inspection"; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
@@ -640,14 +635,14 @@ describe("the menus in the built app", () => {
       await dialogClosed("route-dialog");
       // The view says the change was not committed, with git's words, while the route it shows is the person's answer the daemon stores.
       const owed = `(document.querySelector("#view-detail .word-owed.route-owed.failed")?.textContent ?? "")`;
-      await app.until(`${owed}.startsWith("Your change of the route was not committed: ") && ${owed}.includes("commits are held for the release") && ${owed}.endsWith(" Owlery tries again.")`, "the sentence of the change whose commit the hook refused");
+      await app.until(`${owed}.startsWith("Your change of the route was not committed: ") && ${owed}.includes("commits are held for the release") && ${owed}.endsWith(" Owlery tries again.")`, "the sentence of the change whose commit the program refused");
       expect(await routeFact()).toBe("Inspection only");
       expect(stored()?.route).toMatchObject({ route: "inspection", destination: "pull-request" });
       expect(stored()?.routeChange).toMatchObject({ grounds });
       // The failed declaration left nothing in the worktree.
       expect(git(worktree, "status", "--porcelain")).toBe("");
     } finally {
-      git(routed.repo, "config", "--unset", "core.hooksPath");
+      signsNoMore();
     }
     // The person commits on the branch, and the pass tries the change again on the head that moved.
     const moved = commitFile(worktree, "notes.txt");
