@@ -111,6 +111,7 @@ describe("a hold of the person's on marks that could not be sent, at a read whos
       inFreeWorktree: () => Promise.resolve(by === null ? null : { is: "in-the-way", by }) as never,
       pullRequestBodyFile: () => ({ file: join(m.repo, "body"), remove: () => undefined }),
       unreadOf: () => null,
+      cutFiles: { beforeTaking: never },
     });
     const held = { repository: { id: 1, folder: m.repo }, item: { id: 1, createdAt: 1, worktree: m.repo, branch: "feature", baseBranch: "main", baseCommit: m.from, pullRequest: { ...read, ...stored } } } as unknown as Held;
     return { says: sendFailedSays(mark, "no host", true), end: () => follow.send(held, { read, head: mark, directory: DIRECTORY, branch: "feature", cli: {} as GitHubCli, testRunner: { is: "none" } as never, still, inTheWay: () => by }), hold: (says: string) => Object.assign(held.item.pullRequest!, { held: says }) };
