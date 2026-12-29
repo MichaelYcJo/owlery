@@ -39,6 +39,13 @@ answerer: the broad run: the orchestrator's broad run
 state: open
 ```
 
+```aicd
+unverified: 6
+item: the whole suite, the repository's lint and the typecheck over the tree the fix pass over round 6 leaves, the files of the layer app that read the daemon's exit and its notices among them
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 The four cases `frame/design.md` *Cases left out* defers:
