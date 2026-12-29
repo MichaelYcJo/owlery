@@ -98,6 +98,6 @@ describe("a daemon with no client whose waits reached their limit (#2049)", () =
     expect(started.d["parts"].releaseClose.stays().map(({ is }) => is)).toEqual(["release", "release"]);
     clock.now += STAY_LIMIT_MS;
     await exit(exits);
-    expect([exits, program.said()]).toEqual([["wait limit"], [[{ title: "Owlery", body: "4 things happened in 2 work items" }]]]);
+    expect([exits, program.said()]).toEqual([["wait limit"], [[{ title: "Owlery", body: "Owlery stopped waiting for 2 merges and 2 releases in the background after six hours. Open Owlery to go on" }]]]);
   });
 });

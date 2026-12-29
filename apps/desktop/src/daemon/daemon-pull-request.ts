@@ -87,7 +87,7 @@ import { rootOf } from "./records-place";
 import type { Held, RepositoryStore } from "./repositories";
 import { branchGone } from "./branch-since-base";
 import { holdsCommit } from "./commit-reads";
-import { WatchWaits, checksRun } from "./watch-waits";
+import { type MergeLearnt, WatchWaits, checksRun } from "./watch-waits";
 
 /** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
 const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
@@ -112,11 +112,6 @@ export interface PullRequestOptions {
 /** What `chain/pull-request.ts#mergeOwed` judges a merge by, and of that what the daemon holds itself, which changes with no commit on the branch (`PullRequestSubject.mergeStands`). */
 type MergeAsked = Parameters<typeof mergeOwed>[0];
 type MergeStands = Pick<MergeAsked, "chosen" | "personMerges" | "releaseHold" | "still" | "unread">;
-
-/** What a read of a merge learnt before it ended: that the routing at the head and the person's choice give Owlery the merge into the pull request's base, with the inspection cleared at the head. */
-interface MergeLearnt {
-  given?: true;
-}
 
 /** The state of the daemon the pull request reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
 export interface PullRequestUses {
@@ -149,7 +144,7 @@ export interface PullRequestUses {
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the pull request calls, by the name the root holds each subject under. */
-  workItems: Pick<WorkItemsSubject, "whyNoRun" | "whatRuns">;
+  workItems: Pick<WorkItemsSubject, "refusedCommitOf" | "whyNoRun" | "whatRuns">;
   word: Pick<WordSubject, "recordText" | "inFreeWorktree" | "nameWaits">;
   /** Tells what a stage left that the daemon's end cut or whose commit still waits, before a merge is asked, marks are sent or a body is rewritten (`cut-stage-files.ts#CutStageFilesSubject.beforeTaking`). */
   cutFiles: Pick<CutStageFilesSubject, "beforeMerge" | "beforeTaking">;
@@ -257,7 +252,10 @@ export class PullRequestSubject {
     this.bringUp = uses.bringUp;
     this.headOf = uses.headOf;
     this.reviewedAt = uses.reviewedAt;
-    this.waits = new WatchWaits(() => this.watched(), uses.holdEnds);
+    this.waits = new WatchWaits(() => this.watched(), uses.holdEnds, (id) => {
+      const item = this.store.workItem(id)?.item;
+      return item !== undefined && this.workItems.refusedCommitOf(item) !== null;
+    });
     this.follow = new PullRequestFollow({ options, store: this.store, ledger: this.ledger, branches: this.branches, inspectionOf: this.inspectionOf, inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), cutFiles: this.cutFiles });
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
     this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, placeOf: uses.placeOf, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url) : this.archived.adopt(held, url)), merged: async (folder) => mergedInRepository(this.watchCli(await this.commandEnvironment(), folder)), adoptMerged: (held, url, stands) => (held.item.archivedAt === null ? this.mergedMeanwhile.adopt(held, url, stands) : this.archived.adopt(held, url)), isClosed: () => this.closed });
@@ -489,7 +487,7 @@ export class PullRequestSubject {
     if (current.marksUnsent === true && before.marksUnsent !== true && sent !== true && read.state === "open" && read.head === current.head) read = { ...read, marksUnsent: true };
     this.store.setWorkItem(item.id, { pullRequest: read });
     const ended = this.waits.read(item.id, before, read);
-    this.waits.judged(item.id, { judged: came.is === "judged", given: learnt.given === true && read.changesHold === undefined, asked: this.mergeAsks.get(item.id)?.unread !== undefined });
+    this.waits.judged(item.id, { judged: came.is === "judged", learnt, read, asked: this.mergeAsks.get(item.id)?.unread !== undefined });
     // The read above was asked before the marks went, so it is no read of the head they made.
     if (sent === true) this.waits.sent(item.id);
     this.outputs.settleFailures(item.id, read.failedChecks ?? [], owed);
@@ -689,6 +687,7 @@ export class PullRequestSubject {
     // What a hold of the merge leaves to store, a read of GitHub or of git that failed among them, with the holds `ended` before that.
     const heldBy = async ({ why, readFailed, unlisted, running, ...hold }: { why: string | null; readFailed?: true; unlisted?: string; running?: true } & Omit<Parameters<typeof withHold>[1], "why">, ended: Parameters<typeof failedAs>[2] = past): Promise<MergeRead> => {
       if (why === null) return judgedAs(read);
+      if (unlisted !== undefined) learnt.unlisted = true;
       const before = stored?.url === read.url && stored.personHold === "check" && stored.head === viewed.head ? (stored.held ?? null) : null;
       const approval = running === true || unlisted !== undefined ? await this.approvals.waits(item.id, ghRead, viewed.head, unlisted === undefined ? asksAt(viewed.head, viewed) : null, before) : null;
       if (approval !== null) return judgedAs(withHold(read, { why: approval, personHold: "check", heldForPerson: true }));

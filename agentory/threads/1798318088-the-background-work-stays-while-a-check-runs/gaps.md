@@ -52,11 +52,12 @@ A git read that hangs and has no limit keeps the daemon's process after its stop
 
 A stage of the chain that sent a head and then failed tells the watch of no head. The read the daemon makes before it ends finds that head, as it finds one the person pushed, and the daemon stays where a check of it runs.
 
-Some merges and releases that only the person ends keep the daemon to the six hours:
+A release whose close has not begun, and that waits for a pull request into its branch that is no work item's of its own, keeps the daemon to the six hours, since another person or machine can merge or close that pull request. The notice at the limit says that the close still waits for it.
 
-- A merge can be held for the person with no mark the wait reads. One held because Owlery tried once to merge the base's tip into its branch at the same commits is such a merge, and so is one a cut stage's files hold.
-- A release whose close has not begun, and that waits for a pull request into its branch that is no work item's of its own, has no such mark either.
+A daemon whose reads GitHub has not answered since its start has judged no merge, so it holds no wait for one. Where the person opens Owlery with no network and quits it again, the daemon ends as with nothing to wait for, tells nothing, and the merge waits until Owlery is opened. A check that ran when the pull request was last read, a release and a build are read from the store and keep the daemon there.
 
-Where the six hours end the wait of more than three merges and releases, the person gets one notification that counts them ("4 things happened in 2 work items"). It does not say that Owlery stopped waiting, and the window it opens shows what still waits. That is the grouping every notification with no window has.
+Where git fails at each read of a delegated work item's branch, as where the branch shares no commit with the release's branch, the close cannot tell whether it may leave that work out. The release then keeps the daemon to the six hours where no read of that daemon could tell it before.
+
+Where the six hours end the wait of more than three merges and releases, the person gets one notification that says that Owlery stopped waiting and counts them. It names none of them, and the window it opens shows what still waits.
 
 A notification that macOS shows was not run, since that needs a signed app with the person's permission, which this machine lacks. The runs end at the program the daemon hands the notifications to, and phase 4 changes nothing after it.

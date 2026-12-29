@@ -21,7 +21,7 @@ flowchart TD
     ends["A minute after nothing goes on any more, the background process looks once more in the same way, and ends where it finds nothing"]
     limit["Six hours pass. The background process looks once more, again each minute where GitHub does not answer, six times at most, and ends"]
     waits{"Does a merge or a release still wait?"}
-    told["A notification for each says that Owlery stopped waiting for it, and that it goes on once Owlery is open. More than three notifications become one that counts them. None comes for a muted work item, or where notifications are off"]
+    told["A notification for each says that Owlery stopped waiting for it, and that it goes on once Owlery is open, or, of a release that waits for a pull request Owlery does not merge, that it waits for that one. More than three become one notification that says how many merges and releases Owlery stopped waiting for. None comes for a muted work item, or where notifications are off"]
     untold["No notification says that a check, a build or something under way was left"]
     click["You click the notification. Owlery opens at the work item, or at the dialog Open a release"]
     completely["You choose Quit Owlery Completely… in place of a plain Quit, and confirm. What Owlery was in the middle of can be stopped before it is done, and the background process ends"]

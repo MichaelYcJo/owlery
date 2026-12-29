@@ -437,8 +437,18 @@ describe("what happens while no window is connected (#1266)", () => {
       return (s.handed[0] ?? []).map(({ title, body, id }) => [title, body, id.split(":")[3]!]);
     };
     expect(said([4], one, closes)).toEqual([["Work item 4", "Waiting for your answer", "work-item/4"], [one.title, one.body, one.opens], [closes.title, closes.body, closes.opens]]);
-    expect(said([], one, two, three, closes)).toEqual([["Owlery", "4 things happened in 3 work items", "window"]]);
-    expect(said([1, 2], one, two)).toEqual([1, 2].map((id) => [`Work item ${String(id)}`, "Waiting for your answer, and 1 more", `work-item/${String(id)}`]));
+    expect(said([], one, two, three, closes)).toEqual([["Owlery", "Owlery stopped waiting for 3 merges and 1 release in the background after six hours. Open Owlery to go on", "window"]]);
+    // A group of one work item's notices says first what the daemon stopped waiting for.
+    expect(said([1, 2], one, two)).toEqual([one, two].map(({ title, body, opens }) => [title, `${body}, and 1 more`, opens]));
+    const counted = (parks: number[], ...notices: Notice[]): string => said(parks, ...notices)[0]![1]!;
+    const others = (count: number): Notice[] => Array.from({ length: count }, (_, at) => ({ ...closes, opens: `release/${String(at + 1)}` }));
+    expect([counted([1, 2, 3], closes), counted([2, 3, 4], one), counted([4], one, two, three), counted([4, 5], ...others(2)), counted([], ...others(4))]).toEqual([
+      "Owlery stopped waiting for 1 release in the background after six hours, and 3 other things happened. Open Owlery to go on",
+      "Owlery stopped waiting for 1 merge in the background after six hours, and 3 other things happened. Open Owlery to go on",
+      "Owlery stopped waiting for 3 merges in the background after six hours, and 1 other thing happened. Open Owlery to go on",
+      "Owlery stopped waiting for 2 releases in the background after six hours, and 2 other things happened. Open Owlery to go on",
+      "Owlery stopped waiting for 4 releases in the background after six hours. Open Owlery to go on",
+    ]);
     expect(said([])).toEqual([]);
   });
 

@@ -120,7 +120,7 @@ async function followed(checks: "SUCCESS" | null, waits: boolean) {
   return { d, gh };
 }
 
-/** How many reads an hour holds that stand the time given apart, at most: the time counts from the end of the read before. */
+/** How many reads an hour holds that stand the time given apart: at most, for a pull request, whose time counts from the end of the read before, and as many for a release's timed reads, which begin that far apart. */
 const hourly = (everyMs: number): number => (60 * 60_000) / everyMs;
 
 describe("the calls of gh one read of each wait makes, by which a staying daemon's cost is published (#2049, S21)", () => {

@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { type IdleCause, STAY_LIMIT_MS, STOPPED_WAITING } from "../src/daemon/stay";
 import { noticeStandIn } from "./notice-stand-in";
-import { CLOSING, NOW, OWLERY, addWork, openInto, settling } from "./release-settle-world";
+import { CLOSING, NOW, OWLERY, addWork, openInto, refusingGit, settling } from "./release-settle-world";
 import { git } from "./repositories";
 import { pause, until } from "./waits";
 
@@ -74,6 +74,45 @@ describe("a daemon with no client and a release it closes (#2049)", () => {
     // That read merged the settle, and the close still waits, so the stay ends at its limit.
     expect([run.exits, merged(w), run.stands()?.state, w.reads() > before]).toEqual([["wait limit"], ["merged 91"], "open", true]);
     expect(program.runs().map((handed) => handed.map(({ id, ...said }) => ({ ...said, opens: id.split(":")[3] })))).toEqual([[{ title: `Release 0.8.0 of ${basename(w.repo)}`, body: STOPPED_WAITING.release, opens: "release/1" }]]);
+  });
+
+  it("stays to the limit for a release into whose branch somebody else's pull request is open, and tells the person that the close waits for that one, until it has closed (S10)", async () => {
+    const w = await settling({ release: OWLERY });
+    openInto(w, 1002);
+    const program = noticeStandIn(w.base);
+    const run = await staying(w, 50, program.notifier);
+    await run.release(({ close }) => close?.says?.startsWith("Waits for the pull requests open into") === true);
+    await run.leaves();
+    // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it.
+    await pause(NO_EXIT, "no exit while the pull request is open");
+    expect([run.exits, run.d["parts"].releaseClose.stays()]).toEqual([[], [{ is: "release", releaseId: 1, othersOpen: true }]]);
+    run.clock.now += STAY_LIMIT_MS;
+    await run.ended();
+    expect([run.exits, program.runs().map((handed) => handed.map(({ body }) => body))]).toEqual([["wait limit"], [[STOPPED_WAITING.releaseOthersOpen]]]);
+    // The daemon goes on after it asked, since the case's end closes it.
+    w.set("pending-91", "");
+    w.closePull(1002, false);
+    await until(() => (JSON.stringify(run.d["parts"].releaseClose.stays()) === JSON.stringify([{ is: "release", releaseId: 1 }]) ? true : undefined), "the read that finds no other pull request open", { read: () => run.d["parts"].releaseClose.stays() });
+  });
+
+  it("stays while git does not say whose merge the delegated work is that the close leaves out, and closes the release once git answers (S5)", async () => {
+    const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
+    addWork(w, { id: 2, destination: "merge", merge: "Owlery" });
+    openInto(w, 1002);
+    w.set("pending-91", "");
+    const refusing = refusingGit(w);
+    const run = await staying(w);
+    await until(() => (run.stands()?.close?.says?.includes("#91") === true ? true : undefined), "the close's wait for its settle", { read: () => run.stands()?.close?.says });
+    refusing.fail("rev-parse --verify refs/heads/feat/work-2");
+    await run.release(({ close }) => close?.says?.startsWith("Waits for the work to merge") === true);
+    await run.leaves();
+    // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it.
+    await pause(NO_EXIT, "no exit while git fails");
+    expect([run.exits, run.d["parts"].releaseClose.stays()]).toEqual([[], [{ is: "release", releaseId: 1, unsettled: true }]]);
+    refusing.answers();
+    w.drop("pending-91");
+    await until(() => (run.stands()?.state === "closed" ? true : undefined), "the release's close", { read: () => run.stands()?.close?.says });
+    expect(merged(w).slice(0, 2)).toEqual(["merged 91", "merged 92"]);
   });
 
   it("ends beside delegated work whose branch keeps its merge with the person, which the close waits for, and which the store alone would leave out, and says the release's wait again once the person merged that work (S7)", async () => {

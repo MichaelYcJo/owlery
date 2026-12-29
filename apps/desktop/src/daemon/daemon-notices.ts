@@ -18,6 +18,7 @@ import { keptLists, type Notice, noticesBetween, type NoticeLists, opensText, re
 import type { PaneKindInfo } from "../shared/protocol-sessions";
 import type { ServerMessage } from "../shared/protocol";
 import { type Notifier, type NotifierRun, noticeId, type runNotifier } from "./notifier";
+import { stoppedWaitingFor } from "./stay";
 
 /** How long after the first of them notices are gathered before they go together, in milliseconds: a Mac that wakes has the daemon read everything within one pass. */
 export const GATHER_MS = 5_000;
@@ -56,10 +57,11 @@ export interface NoticesUses {
   keepTold: (workItemId: number, hold: string) => void;
 }
 
-/** A gathered notice, with the work items it tells of, by their ids, and the ones of them whose merge's hold is told as it goes. */
+/** A gathered notice, with the work items it tells of, by their ids, the ones of them whose merge's hold is told as it goes, and, for one of what the daemon stops waiting for as it ends (`NoticesSubject.stopsWaiting`), whether that is a merge or a release. */
 interface Gathered extends Notice {
   of: readonly number[];
   holds: readonly number[];
+  stopped?: "merge" | "release";
 }
 
 /** The work items a notice tells of: the one a click on it opens, or those of the request it opens, and none for a release, which tells of no single one. */
@@ -72,10 +74,13 @@ function workItemsOf({ opens }: Notice, { workItems }: Pick<NoticeLists, "workIt
 /**
  * The notices that go for those gathered: each of up to `EACH`. More go as
  * one for each work item, titled as its notices are, which says the first of
- * them and how many more came, and opens the work item. A notice that tells
+ * them and how many more came, and opens the work item. What the daemon
+ * stopped waiting for goes first there, since it asks the person to open
+ * Owlery. A notice that tells
  * of no single work item stays alone. Where those are still more than
  * `EACH`, one goes in their place, which counts what happened and in how
- * many work items, and opens the window.
+ * many work items, and opens the window. Where the daemon stopped waiting for
+ * any of them, it says and counts that first (`stay.ts#stoppedWaitingFor`).
  */
 function toTell(gathered: readonly Gathered[]): Notice[] {
   const one = ({ title, body, opens }: Notice): Notice => ({ title, body, opens });
@@ -95,12 +100,14 @@ function toTell(gathered: readonly Gathered[]): Notice[] {
   }
   if (groups.length <= EACH)
     return groups.map((group) => {
-      const [first, ...more] = group as [Gathered, ...Gathered[]];
+      const [first, ...more] = [...group.filter(({ stopped }) => stopped !== undefined), ...group.filter(({ stopped }) => stopped === undefined)] as [Gathered, ...Gathered[]];
       if (more.length === 0) return one(first);
       // Notices of one pane keep the pane. Others of the work item open its view.
       const opens = more.every((each) => each.opens === first.opens) ? first.opens : opensText({ at: "work-item", workItemId: first.of[0] as number, pane: null });
       return { title: first.title, body: `${first.body}, and ${String(more.length)} more`, opens };
     });
+  const [merges, releases] = (["merge", "release"] as const).map((each) => gathered.filter(({ stopped }) => stopped === each).length) as [number, number];
+  if (merges + releases > 0) return [{ title: "Owlery", body: stoppedWaitingFor({ merges, releases, others: gathered.length - merges - releases }), opens: "window" }];
   const items = new Set(gathered.flatMap(({ of }) => of)).size;
   return [{ title: "Owlery", body: `${String(gathered.length)} things happened${items === 0 ? "" : ` in ${String(items)} work item${items === 1 ? "" : "s"}`}`, opens: "window" }];
 }
@@ -181,7 +188,7 @@ export class NoticesSubject {
   /** Gathers the notices of what the daemon stops waiting for as it ends at the limit of its waits. The daemon hands them on at once (`handOnNow`), so no timer is set for them. A daemon given no program that shows notices says on one line of the log that they were not shown, since nobody else tells of them. */
   stopsWaiting(notices: readonly Notice[]): void {
     if (notices.length > 0 && this.options.notifier === undefined) this.uses.log("notifications not shown, the daemon was given no program that shows them");
-    this.gathered.push(...notices.map((notice) => ({ ...notice, of: workItemsOf(notice, { workItems: [] }), holds: [] })));
+    this.gathered.push(...notices.map((notice) => ({ ...notice, of: workItemsOf(notice, { workItems: [] }), holds: [], stopped: readOpens(notice.opens).at === "release" ? ("release" as const) : ("merge" as const) })));
   }
 
   /** Hands on the gathered notices without a wait, as the daemon does before it ends by itself, and gives what settles once every run of the program is over, or undefined where none runs. */

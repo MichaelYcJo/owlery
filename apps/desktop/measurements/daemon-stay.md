@@ -41,7 +41,7 @@ It exited 0 after 456 seconds, once it had waited 540 seconds for the machine's 
 
 ## The calls to GitHub
 
-The calls of one read are counted, and a case holds each count (`test/daemon-stay-calls.test.ts`), over a stand-in for `gh`. They are those of a read that comes while the wait goes on, once the first reads after the daemon's start have been made. **The calls an hour are calculated and were not measured**: the calls of one read, times the reads an hour holds at the time between two reads. That time counts from the end of a read, so an hour holds fewer.
+The calls of one read are counted, and a case holds each count (`test/daemon-stay-calls.test.ts`), over a stand-in for `gh`. They are those of a read that comes while the wait goes on, once the first reads after the daemon's start have been made. **The calls an hour are calculated and were not measured**: the calls of one read, times the reads an hour holds at the time between two reads. For a pull request that time counts from the end of a read, so an hour holds fewer. A release's reads begin that far apart, and one more follows where one of its work items has just merged.
 
 | What the daemon waits for | What one read asks for | Calls | Time between two reads | Calls an hour, at most | Of them GraphQL / REST |
 |---|---|---|---|---|---|

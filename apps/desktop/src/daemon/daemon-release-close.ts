@@ -196,6 +196,8 @@ export class ReleaseCloseSubject {
   private readonly unjudged = new Set<number>();
   // The releases, by their ids, for whose work to merge the close waited at the last read that asked, a work item among it that the store alone would leave out as one the release's hold keeps back (`release-left-out.ts#mayLeaveOut`).
   private readonly unmerged = new Set<number>();
+  // The releases, by their ids, whose close waited, at the last read that asked, for a pull request open into their branch that is no work item's of theirs (`release-close.ts#CloseOwed.othersOpen`), which the notice at the stay's limit says. The settle's own pull request is none, since the settle's sentence stands in place of that wait.
+  private readonly othersOpen = new Set<number>();
   // The tries to sign the commits of the releases' settles, and their tags, where the person's git signs them (#2065).
   private readonly settleSignatures = new SignatureTries(() => this.now());
   private readonly tagSignatures = new SignatureTries(() => this.now());
@@ -259,10 +261,10 @@ export class ReleaseCloseSubject {
     return this.reading.size === 0 ? undefined : this.tail;
   }
 
-  /** The releases whose close goes on without the person, which keep the daemon for a time (`stay.ts`): each one whose merge the person gave Owlery, whose work has merged but for what its own hold keeps back, and which carries no stop of theirs. One the last read left unjudged is unsettled. */
+  /** The releases whose close goes on without the person, which keep the daemon for a time (`stay.ts`): each one whose merge the person gave Owlery, whose work has merged but for what its own hold keeps back, and which carries no stop of theirs. One the last read left unjudged is unsettled, and one that waits for a pull request which Owlery does not merge says so. */
   stays(): Wait[] {
     if (!this.on) return [];
-    return this.closable().flatMap((release) => (this.goesOn(release) ? [{ is: "release" as const, releaseId: release.id, ...(this.unjudged.has(release.id) ? { unsettled: true as const } : {}) }] : []));
+    return this.closable().flatMap((release) => (this.goesOn(release) ? [{ is: "release" as const, releaseId: release.id, ...(this.unjudged.has(release.id) ? { unsettled: true as const } : {}), ...(this.othersOpen.has(release.id) ? { othersOpen: true as const } : {}) }] : []));
   }
 
   /** Reads the close of each release that keeps the daemon (`stays`), and resolves once each has been read. */
@@ -525,11 +527,15 @@ export class ReleaseCloseSubject {
     // What the release's hold keeps back is left out once, of the work items and the pull requests alike, so the number, the settle and the close read the same (#1739's H2).
     const holding = this.uses.releases.release(asRead.id) ?? asRead;
     const patterns = this.uses.personMergesOf(folder);
-    // Of the work items their stored route would leave out, the ones whose routings leave Owlery the merge (`release-left-out.ts#mayLeaveOut`). The close waits for every other one, since the watch may never merge it and the release would ship without it.
+    // Of the work items their stored route would leave out, the ones whose routings leave Owlery the merge (`release-left-out.ts#mayLeaveOut`). The close waits for every other one, since the watch may never merge it and the release would ship without it. Of the ones `untold` holds git could not say it, so the close waits for them at this read and the next one asks again.
     const owlerys = new Set<number>();
+    const untold = new Set<number>();
     const delegated = heldBack(holding, this.uses.store.workItems(), patterns).workItems;
     for (const { item } of this.uses.store.workItems()) {
-      if (delegated.has(item.id) && (await mayLeaveOut({ folder, git, tip }, item))) owlerys.add(item.id);
+      if (!delegated.has(item.id)) continue;
+      const may = await mayLeaveOut({ folder, git, tip }, item);
+      if (may === null) untold.add(item.id);
+      else if (may) owlerys.add(item.id);
     }
     const held = heldBack(holding, this.uses.store.workItems().map(({ repository, item }) => ({ repository, item: { ...item, keepsMerge: !owlerys.has(item.id) } })), patterns);
     const openPullRequests = pulls.open.filter(({ number }) => !held.pullRequests.has(number));
@@ -545,9 +551,11 @@ export class ReleaseCloseSubject {
       const issue = kept ?? (text === null ? null : readIssueRecord(text));
       return { issue: issue?.number ?? null, branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
-    // What keeps a daemon that is not at work reads this too (`goesOn`).
-    if (workItems.some(({ archived, pullRequest }) => !archived && pullRequest?.state !== "merged")) this.unmerged.add(asRead.id);
-    else this.unmerged.delete(asRead.id);
+    // What keeps a daemon that is not at work reads this too (`goesOn`). Where git could not say of the only work the close waits for whether it waits for it, the last read that could stands, and the wait is unsettled.
+    const waited = members.filter((_, at) => !workItems[at]!.archived && workItems[at]!.pullRequest?.state !== "merged");
+    if (waited.some(({ item }) => !untold.has(item.id))) this.unmerged.add(asRead.id);
+    else if (waited.length === 0) this.unmerged.delete(asRead.id);
+    else learnt.unjudged = true;
     // A release that reads `open` takes its number before its settle is read, so the settle's branch, the release's pull request and its tag carry it, and the close waits while the orchestrator judges it (#1673's N1, N4).
     const numbers = personMerges === null && asRead.state === "open" ? this.uses.numbers : null;
     const judging = numbers === null ? null : await numbers.step(asRead.id, { folder, cli, git }, { workItems, openPullRequests, merged: pulls.merged, tip });
@@ -585,6 +593,8 @@ export class ReleaseCloseSubject {
     // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, or in `followClose` where the person kept the release's merge and Owlery settles no release of the repository.
     if (personMerges === null && holds(this.uses.releases.release(release.id) ?? release) && workItems.every(({ archived }) => archived)) this.keep(release.id, { holdsSince: null });
     if (stopsHere) this.keep(release.id, { holdsSince: null, liftedBy: "settle" });
+    if (settle === null && !owed.owed && owed.othersOpen === true) this.othersOpen.add(release.id);
+    else this.othersOpen.delete(release.id);
     if (settle !== null) {
       this.waits(release.id, settle, learnt);
       return null;

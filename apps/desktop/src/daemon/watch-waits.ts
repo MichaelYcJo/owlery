@@ -38,11 +38,31 @@ export interface FollowedItem {
   item: { id: number; route: WatchedItem["route"]; chain: Pick<Chain, "state"> | null; pullRequest: MergeRead | null };
 }
 
-/** How a read of the watch ended for a work item's merge: whether it `judged` the merge; where it did, whether it found the merge `given` to Owlery by the routing at the head and the person's choice, into the pull request's base, with the inspection cleared at the head and no review that requests changes; and whether Owlery `asked` GitHub for the merge with no read having said what became of it. */
+/** What a read of a merge learnt before it ended: `given`, that the routing at the head and the person's choice give Owlery the merge into the pull request's base, with the inspection cleared at the head; and `unlisted`, that a check GitHub does not list holds it, whose hold the read marks as the person's before it knows whether GitHub lists the check a moment later (`merge-holds.ts#UnlistedChecks`). */
+export interface MergeLearnt {
+  given?: true;
+  unlisted?: true;
+}
+
+/** How a read of the watch ended for a work item's merge: whether it `judged` the merge, what it `learnt`, the pull request it stored, and whether Owlery `asked` GitHub for the merge with no read having said what became of it. */
 export interface MergeJudged {
   judged: boolean;
-  given: boolean;
+  learnt: MergeLearnt;
+  read: Partial<Pick<PullRequest, "changesHold" | "heldForPerson" | "personHold" | "releaseHold">>;
   asked: boolean;
+}
+
+/**
+ * Whether a read that judged a merge found it on its way without the person:
+ * given to Owlery, with no review that requests changes and no hold only a
+ * person's act ends. Such a hold with a `personHold` is read from the store
+ * at each ask (`WatchWaits.mergeWait`), and one of a release's close is that
+ * close's to end (`HoldEnds`). So it is one without either here, as of what a
+ * cut stage left or of a base whose merge into the branch was tried in vain,
+ * but not of a check GitHub does not list yet.
+ */
+function onItsWay({ given, unlisted }: MergeLearnt, { changesHold, heldForPerson, personHold, releaseHold }: MergeJudged["read"]): boolean {
+  return given === true && changesHold === undefined && (heldForPerson !== true || personHold !== undefined || releaseHold !== undefined || unlisted === true);
 }
 
 export class WatchWaits {
@@ -51,13 +71,14 @@ export class WatchWaits {
   // The work items, by their ids, whose last answered read owes one more (`ended`).
   private readonly readOnce = new Set<number>();
 
-  // The work items, by their ids, whose merge the last read that judged it found given to Owlery (`MergeJudged.given`), or whose merge Owlery asked of GitHub with its end unread, and whether a read has left the merge unjudged since.
+  // The work items, by their ids, whose merge the last read that judged it found on its way without the person (`onItsWay`), or whose merge Owlery asked of GitHub with its end unread, and whether a read has left the merge unjudged since.
   private readonly merges = new Map<number, { unsettled: boolean }>();
 
-  /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store holds them when it is asked, and `holdEnds` who ends the hold of a release on the merges into a base, as GitHub names it, in the repository of that id (`daemon-release-close.ts#ReleaseCloseSubject.holdEnds`). */
+  /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store holds them when it is asked, and `holdEnds` who ends the hold of a release on the merges into a base, as GitHub names it, in the repository of that id (`daemon-release-close.ts#ReleaseCloseSubject.holdEnds`). `commitRefused` gives whether git refused a commit that the work item's merge waits for, which the lists show as the person's hold and the store does not hold (`daemon-work-items.ts#WorkItemsSubject.refusedCommitOf`). */
   constructor(
     private readonly followed: () => readonly FollowedItem[],
     private readonly holdEnds: (repositoryId: number, base: string) => HoldEnds,
+    private readonly commitRefused: (workItemId: number) => boolean,
   ) {}
 
   /** The chain's stage, the press that opens a pull request or the send of marks sent the work item's head to its pull request, which is stored. */
@@ -86,8 +107,8 @@ export class WatchWaits {
   }
 
   /** A read of the watch that ended so for the work item's merge was stored. One that did not judge the merge, as where GitHub or git did not answer, leaves its wait as the last one that did left it. */
-  judged(workItemId: number, { judged, given, asked }: MergeJudged): void {
-    if (judged && !given) this.merges.delete(workItemId);
+  judged(workItemId: number, { judged, learnt, read, asked }: MergeJudged): void {
+    if (judged && !onItsWay(learnt, read)) this.merges.delete(workItemId);
     else if (judged || asked || this.merges.has(workItemId)) this.merges.set(workItemId, { unsettled: !judged });
   }
 
@@ -112,10 +133,11 @@ export class WatchWaits {
 
   /**
    * The wait for a work item's merge that comes without the person: one the
-   * reads found given to Owlery (`judged`), and which nothing the store holds
-   * now leaves to them, neither their choice of the route, a chain that is
+   * reads found on its way (`judged`), and which nothing the lists show now
+   * leaves to them, neither their choice of the route, a chain that is
    * stopped or parked, a check that failed, a hold that waits for them
-   * (`personHold`), nor a release whose close does not go on
+   * (`personHold`), a commit it waits for that git refused
+   * (`commitRefused`), nor a release whose close does not go on
    * (`release-hold.ts#HoldEnds`). The hold `unread` says only that the reads
    * have failed for an hour, so it leaves the wait to the stay's limit. Where
    * a release held the merge at the last read and none holds it now, the next
@@ -127,6 +149,7 @@ export class WatchWaits {
     if (merge === undefined || pullRequest === null || !mergeChosen(item)) return [];
     if (item.chain?.state === "stopped" || item.chain?.state === "parked" || pullRequest.checks === "failed") return [];
     if (pullRequest.personHold !== undefined && pullRequest.personHold !== "unread") return [];
+    if (this.commitRefused(item.id)) return [];
     const ends = pullRequest.base === undefined ? "none" : this.holdEnds(repository.id, pullRequest.base);
     if (ends === "stops") return [];
     const unsettled = merge.unsettled || pullRequest.failure !== null || (ends === "none" && pullRequest.releaseHold !== undefined);
