@@ -11,9 +11,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadsStood, whyNoGit } from "../src/daemon/planted-gitlinks-kept";
 import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
-import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
-import { askBlock, builds, clean, fixes, framedForBuild, planOf, type CrafterWork } from "./chain-roles";
-import { type Cleanups, commitAll } from "./chain-work-item";
+import { routingText } from "../src/daemon/chain/routing";
+import { readDecisionRecord, withDecision, withNoBatch } from "../src/daemon/decision-record-text";
+import { REVIEW_ALONE, askBlock, builds, clean, fixes, framedForBuild, planOf, type CrafterWork } from "./chain-roles";
+import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, keptAt, readsKept, recorded, under } from "./cut-stages";
 import { changed } from "./hand-git-cases";
 import { ready } from "./planted-repositories";
@@ -156,6 +157,53 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     expect(await c.startChain(1)).toBe("done");
     expect(passesOf(await ended(c))).toEqual(["rested", 1]);
     expect(under(worktree, SUBJECT)).toHaveLength(1);
+  });
+
+  it("keeps the stop, the record and each git's wait where the start the person asked for is refused over a change no commit holds, and lets go of them once the chain started (#314, S10, S11)", async () => {
+    const made = ready(cleanups);
+    const { c, worktree, starts, runDir } = await upTo(once(commits(made, "vendor/x")));
+    await starts();
+    const stopped = await ended(c);
+    expect([stopped.says?.startsWith(NAMED), stoppedIn(runDir)]).toEqual([true, stopped.says]);
+    writeFileSync(join(worktree, "new.txt"), "new\n");
+    expect(await c.asked({ type: "startInspection", requestId: 91, workItemId: 1 })).toMatchObject({ type: "error", message: expect.stringContaining("The worktree holds a change no commit holds, at new.txt.") });
+    expect([c.workItem(1)?.chain, stoppedIn(runDir)]).toEqual([stopped, stopped.says]);
+    const held = expect.stringContaining("Owlery ran no git here, since `vendor/x` did not stand in the worktree when the chain's stage began");
+    expect(await changed(c, 1, "stage", "new.txt", null)).toEqual(held);
+    expect(await c.asked({ type: "pushWorkItem", requestId: 92, workItemId: 1 })).toMatchObject({ type: "error", message: held });
+    expect(await c.asked({ type: "planArchive", requestId: 93, id: 1 })).toMatchObject({ type: "archivePlan", removable: held });
+    const loss = await c.asked({ type: "readLoss", requestId: 94, id: 1 });
+    expect(loss.type === "workItemLoss" ? loss.loss.uncommitted : loss).toContain("vendor/x, a repository Owlery did not look inside");
+    expect(made.ran()).toBe(false);
+    rmSync(join(worktree, "new.txt"));
+    expect([await c.startChain(1), standsIn(runDir), await whyNoGit(worktree)]).toEqual(["done", false, null]);
+    expect(passesOf(await ended(c))).toEqual(["rested", 1]);
+  });
+
+  it("goes on by itself after a person's press that rested the chain on its request's hold, and stops no second time over what they were told of (#314)", async () => {
+    const made = ready(cleanups);
+    const plants = once((cwd) => void made.plants(cwd, "vendor/x"));
+    // The work item holds its batch, so it keeps its request at the stop, and waits for the others of it.
+    const from = (item: { worktree: string; branch?: string | null }): void => {
+      write(item.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, item.branch ?? "", TODAY, null, REVIEW_ALONE));
+      write(item.worktree, DECISIONS, withNoBatch("", "The session left no question for the person."));
+      commitAll(item.worktree, "chore: declare the work item's routing");
+    };
+    const { c, d, worktree, starts, runDir } = await upTo({ ...plants, request: 1, from });
+    await starts();
+    const stopped = await ended(c);
+    expect(stopped.says).toContain(NAMED);
+    rmSync(join(worktree, "vendor"), { recursive: true });
+    c.send({ type: "createWorkItem", requestId: 95, repo: c.workItem(1)!.repo, title: "Another" });
+    const other = (await c.message("workItemCreated")).workItem.id;
+    d["parts"].store.setWorkItem(other, { request: 1 });
+    expect(await c.asked({ type: "startInspection", requestId: 96, workItemId: 1 })).toMatchObject({ type: "inspectionStarted" });
+    await c.until(() => (c.workItem(1)?.chain?.waits === "request" ? true : undefined));
+    expect(standsIn(runDir)).toBe(false);
+    d["parts"].store.setWorkItem(other, { request: 2 });
+    d["parts"].chainStart.startRequest(1);
+    await c.until(() => ((c.workItem(1)?.chain?.stages.length ?? 0) > stopped.stages.length ? true : undefined));
+    expect(passesOf(await ended(c))).toEqual(["rested", 2]);
   });
 
   it("stops the chain on one that is gone again when the stage's commit asks, and that commit is made (#470)", async () => {

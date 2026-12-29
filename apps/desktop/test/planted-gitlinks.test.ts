@@ -227,7 +227,7 @@ describe("what the stop says", () => {
 });
 
 describe("the record of what stood before a stage", () => {
-  it("outlives the daemon: the next one names what stands now and did not then, lets the start of a chain go by the person's word alone, and then names it no more", async () => {
+  it("outlives the daemon: the next one names what stands now and did not then, lets the start of a chain go by the person's word alone, and names it until that start lets go of the record (#314)", async () => {
     const w = world();
     const run = runFolder();
     w.plants("own");
@@ -241,7 +241,13 @@ describe("the record of what stood before a stage", () => {
     expect(says).toContain("The stage that Owlery's end cut ended with `x` in the worktree");
     loadsStood(run, [of]);
     expect([await whyStartStops(run, of, false), await whyNoGit(w.repo)]).toEqual([says, expect.stringContaining("`x` did not stand in the worktree")]);
-    expect([await whyStartStops(run, of, true), await whyNoGit(w.repo), existsSync(join(run, "inner-repositories", "1.json"))]).toEqual([null, null, false]);
+    // The word alone lets go of nothing, since a start can still be refused, and the next daemon reads the same.
+    for (const again of [() => {}, () => loadsStood(run, [of])]) {
+      again();
+      expect([await whyStartStops(run, of, true), await whyStartStops(run, of, false), await whyNoGit(w.repo)]).toEqual([null, says, expect.stringContaining("`x` did not stand in the worktree")]);
+    }
+    dropsStood(run, 1);
+    expect([await whyStartStops(run, of, false), await whyNoGit(w.repo), existsSync(join(run, "inner-repositories", "1.json"))]).toEqual([null, null, false]);
   });
 
   it("goes where the read after the stage names nothing, and is none of a later work item's under the same id", async () => {
@@ -266,10 +272,12 @@ describe("the record of what stood before a stage", () => {
     writeFileSync(file, readFileSync(file, "utf8").slice(0, 40));
     loadsStood(run, [of]);
     expect(await whyNoGit(w.repo)).toContain("it does not know whether `own` stood in the worktree before the chain's last stage");
-    // No stage's end is named, since the record alone is what failed, and the person's word ends the state.
+    // No stage's end is named, since the record alone is what failed, and the start on the person's word ends the state.
     const lost = await whyStartStops(run, of, true);
     expect(lost).toMatch(/^Owlery does not know which repositories stood in the worktree before the chain's last stage: the record it keeps of them, .*1\.json, does not read \(.+\)\. Now `own` stands there; its git directory is .*Delete what you did not make\. Then continue the chain/u);
-    expect([await whyStartStops(run, of, true), await whyNoGit(w.repo)]).toEqual([null, null]);
+    expect(await whyStartStops(run, of, true)).toBeNull();
+    dropsStood(run, 1);
+    expect(await whyNoGit(w.repo)).toBeNull();
     keepsStood(run, of, await standsBefore(w.repo));
     writeFileSync(join(w.repo, ".git", "index"), "no index");
     const planted = await plantedNow(w.repo);
