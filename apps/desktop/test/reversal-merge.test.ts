@@ -39,7 +39,8 @@ describe("a delegated merge over a decision the person reversed that is not heav
     standIn(hookOf(w.at.folder), "echo no >&2; exit 1");
     writeFileSync(w.at.record, REVERSED);
     const c = await w.window();
-    await c.until(() => (w.hold(c).personHold === "commit" ? true : undefined));
+    await c.until(() => (w.hold(c).personHold === "commit" || w.merges().length > 0 ? true : undefined));
+    expect(w.merges()).toEqual([]);
     expect(w.hold(c).held).toContain("waits for the commit of your reversal of 1 decision, which was not made: no.");
     rmSync(hookOf(w.at.folder));
     await c.until(() => (git(w.first.worktree, "log", "-1", "--format=%s").startsWith("chore: record the person's reversal of decision 1") ? true : undefined));
@@ -78,6 +79,7 @@ describe("a delegated merge over a decision the person reversed that is not heav
     await closed;
     w.gh.unset("running-1");
     await until(() => (program.said().length > 0 ? true : undefined), "the notice of the hold");
+    expect(w.merges()).toEqual([]);
     const reads = () => w.gh.calls().filter((call) => call.includes(" pr view ")).length;
     const from = reads();
     await until(() => (reads() > from + 4 ? true : undefined), "further reads of the pull requests");
