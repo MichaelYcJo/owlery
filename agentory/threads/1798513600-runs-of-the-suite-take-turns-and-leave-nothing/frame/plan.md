@@ -22,7 +22,7 @@
 
 ## Phases
 
-Each phase is one crafter's spawn, and one pull request carries the four. Phase 3 stands on phase 2, and no other phase reads another's code. Where the work has to be cut, phase 1 merges first and alone, since it stops the waiting. The others then make a second pull request.
+Each phase is one crafter's spawn. Phase 1 merges first, in a pull request of its own, since it stops the waiting. Phases 2 to 4 make a second pull request. Phase 3 stands on phase 2, and no other phase reads another's code.
 
 The narrow runs of a phase, from `apps/desktop`: `node scripts/test-in-electron.mjs` with each test file the phase changes and each that `node scripts/tests-reading.mjs <the paths changed>` prints, `pnpm run typecheck`, and from the top `node scripts/documents-check.mjs`. Each file of the layer `process` that the phase adds or changes runs once more with `OWLERY_TEST_SLOW=1`.
 
@@ -40,16 +40,16 @@ Read on 2026-12-29, each branch and frame as it stood that day.
 | Work item | Where both change | Merges first | Grounds |
 |---|---|---|---|
 | #1469 | `scripts/suite-reads.mjs`, a few rows each. It changes `apps/desktop/role-bundle/skills/` but not `skills/agent-contract/SKILL.md`, and `docs/architecture.md`, which this work leaves alone. `apps/desktop/test/role-bundle-texts.test.ts` where phase 4 puts its case there | #1469 | It is built and in review. The meeting is rows of a list and a case beside others |
-| #314 and #2028 | `docs/testing.md` and its Korean edition, *The runs of a work item*, in other rules of the section: who runs the listing there, how a run waits and ends and what loads the machine here. Its check runs in a checkout of its own with a `TMPDIR` of its own, which H2 does not read | this work | Its frame has six phases and this one is the smaller. Its own gates and phases then wait in the line and leave nothing |
+| #314 and #2028 | `docs/testing.md` and its Korean edition, *The runs of a work item*, in other rules of the section: who runs the listing there, how a run waits and ends and what loads the machine here. Its check runs in a checkout of its own with a `TMPDIR` of its own, which H2 does not read | this work | Its frame has six phases and this one is the smaller. Its own gates and phases then wait in the line once phase 1 has merged, and leave nothing once phases 2 and 3 have |
 | #2048 | none. It changes the records of a reversed decision, the window and the roles' texts of the fix pass | either | No file and no rule of one is read by the other |
 | The later work item on the cases that fail under load | `docs/testing.md`, and `apps/desktop/test/suite-turn.test.ts` where it takes a case of it | this work | It reads failures from runs. A run taken while an ended run's app still works, or beside another agent's load probe, blames a case for what this work ends. It may be framed before. Its build, and each run it sets a number or names a cause from, waits for the merge of phases 1 to 3, and for the other worktrees that run the suite on the same machine to have merged the base, since an older launcher passes the line and leaves its processes. Of the failures noted before then, it takes only those it sees again |
 
 ## Operational impact
 
-- No migration, no dependency and no environment variable is added. The app that ships changes in one text, the contract of its roles.
+- No migration, no dependency and no environment variable is added. Phase 1 changes nothing in the app that ships. Phase 4, in the later pull request, changes one text of it, the contract of its roles.
 - The suite's launcher listens on up to one more port of the loopback address while it waits, in the range H1 of `frame/design.md` names.
-- A worktree has the order and the ending once its branch holds this work. Until then its runs can pass the line.
-- Whoever kills a launcher with `SIGKILL` and looks into what it left has until the next run of the suite on that machine holds its slots.
+- A worktree has the order once its branch holds phase 1. Until then its runs can pass the line. It has the ending once its branch holds phases 2 and 3, in the later pull request.
+- From phase 3 on, in the later pull request, whoever kills a launcher with `SIGKILL` and looks into what it left has until the next run of the suite on that machine holds its slots.
 - The pull request carries no version move.
 
 ## Judgments of the run
