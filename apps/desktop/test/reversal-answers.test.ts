@@ -5,14 +5,14 @@
 // what the record of decisions then holds, with the step left for the person
 // beside a reversal the pass did not carry out. Each case calls the functions
 // on one repository, which no case writes. The commit that carries them stands
-// in `build-stages.test.ts`, the daemon's chain in
+// in `build-stages.test.ts`, one that did not stand in `cut-reversals.test.ts`, the daemon's chain in
 // `chain-reversal-answers.test.ts` and a pane's in
 // `chain-command-reversals.test.ts`.
 import { beforeAll, describe, expect, it } from "vitest";
 import { REVERSAL_FORM } from "../src/daemon/chain/answer-forms";
-import { UNSAID, reversalsAnswered, withReversalsAnswered } from "../src/daemon/chain/reversal-answers";
+import { UNSAID, reversalsAnswered, reversalsSaid, reversalsStand, withKeptRecord, withReversalsAnswered, withReversalsBack } from "../src/daemon/chain/reversal-answers";
 import { ChainStop } from "../src/daemon/chain/says";
-import { readDecisionRecord, withDecision, withReversal } from "../src/daemon/decision-record-text";
+import { addedBlocks, readDecisionRecord, withApplied, withCarried, withDecision, withReversal, withoutBlock } from "../src/daemon/decision-record-text";
 import { askBlock, commitFix, reversalBlock } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 import { write } from "./chain-work-item";
@@ -103,5 +103,21 @@ describe("the record of decisions after a pass that got reversals (#2048 H2, H3)
         line: expect.any(Number) as number,
       },
     ]);
+  });
+
+  it("is read from the change that wrote it, taken back to the text that stood and written again, and touches no decision that a later act moved on", () => {
+    const text = withReversalsAnswered(RECORD, [{ id: 1, became: "returned", why: "No key." }, { id: 2, became: "applied", commit: "89abcde" }, { id: 3, became: "reversed" }]);
+    const [reversals, blocks] = [reversalsSaid(RECORD, text), addedBlocks(RECORD, text)];
+    expect(reversals).toEqual([{ id: 1, became: "returned", why: "No key." }, { id: 2, became: "applied", commit: "89abcde" }]);
+    expect(withReversalsBack(text, reversals, blocks).trimEnd()).toBe(RECORD.trimEnd());
+    expect(withKeptRecord(RECORD, { reversals, blocks })).toEqual({ text, blocks });
+    // One the person carried to an issue, and one another commit took in.
+    const later = withApplied(withCarried(withKeptRecord(RECORD, { reversals: [], blocks }).text, 1, "#12"), 2, "7654321");
+    expect(withReversalsBack(later, reversals, blocks)).toBe(later);
+    expect(withKeptRecord(later, { reversals, blocks }).text).toBe(later);
+    expect(reversalsSaid(text, text)).toEqual([]);
+    // The step alone, as before the decision was written, or the decision alone, as where somebody took the step out, holds the pass's word.
+    expect([RECORD, withKeptRecord(RECORD, { reversals: [], blocks }).text, withoutBlock(text, "step", 4)].map((each) => reversalsStand(each, reversals.slice(0, 1), blocks))).toEqual([false, true, true]);
+    expect([text, later, withKeptRecord(RECORD, { reversals: [], blocks }).text].map((each) => reversalsStand(each, reversals, blocks))).toEqual([true, true, false]);
   });
 });

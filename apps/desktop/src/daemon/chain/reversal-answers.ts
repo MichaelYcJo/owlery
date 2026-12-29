@@ -2,13 +2,16 @@
 // the reversals says it: the `reversal:` blocks of its answer, read against
 // the reversals the pass got (`reversalsAnswered`), and the change they make
 // of the record of decisions with the step Owlery leaves the person beside a
-// reversal the pass did not carry out (`withReversalsAnswered`). The record's
-// states and their writes are `decision-record-text.ts`'s, and the words the
-// step's grounds open with are `shared/returned-step.ts`'s.
+// reversal the pass did not carry out (`withReversalsAnswered`). Where the
+// commit of that change does not stand, the second half reads what the pass
+// said from the change (`reversalsSaid`), writes it again beside the person's
+// own answer (`withKeptRecord`) and takes it back (`withReversalsBack`). The
+// record's states and their writes are `decision-record-text.ts`'s, and the
+// words the step's grounds open with are `shared/returned-step.ts`'s.
 import { commitNamed, holdsCommit } from "../commit-reads";
-import { readDecisionRecord, withApplied, withReturned, withStep } from "../decision-record-text";
+import { type AddedBlock, addedBlockIn, readDecisionRecord, withAddedBlocks, withApplied, withReturned, withReversedAgain, withStep, withoutAddedBlock } from "../decision-record-text";
 import { REVERSAL_BLOCK, field } from "../record-blocks";
-import { returnedGrounds } from "../../shared/returned-step";
+import { returnedGrounds, returnedOf } from "../../shared/returned-step";
 import { blocksOf } from "./answers";
 import { ChainStop, listed } from "./says";
 import type { Reversal } from "./step";
@@ -85,4 +88,72 @@ export function withReversalsAnswered(text: string, answered: readonly ReversalA
     if (each.became === "applied") return withApplied(next, each.id, each.commit);
     return withStep(withReturned(next, each.id, each.why), returnedStep(each.id, decided.get(each.id) ?? "", each.why));
   }, text);
+}
+
+// ---------------------------------------------------------------------------
+// What a pass said, where the commit of its record does not stand yet.
+
+/** What a fix pass said became of a reversal it got, as its record's commit holds it: `applied` with the commit, or `returned` with why, beside which the commit adds the step it leaves the person. */
+export type ReversalSaid = Exclude<ReversalAnswered, { became: "reversed" }>;
+
+/** What a change of the record of decisions says of each reversal: the decisions that stand `reversed` in `before` and `applied` or `returned` in `after`, in the order of the file. */
+export function reversalsSaid(before: string, after: string): ReversalSaid[] {
+  const reversed = new Set(readDecisionRecord(before).decisions.flatMap(({ id, state }) => (state.is === "reversed" ? [id] : [])));
+  return readDecisionRecord(after).decisions.flatMap(({ id, state }): ReversalSaid[] => {
+    if (!reversed.has(id)) return [];
+    return state.is === "applied" ? [{ id, became: "applied", commit: state.commit }] : state.is === "returned" ? [{ id, became: "returned", why: state.why }] : [];
+  });
+}
+
+/** Of the blocks a pass's commit adds to the record, the step beside the decision of that id, which the pass returned, or undefined where it left none. */
+export function stepBeside(blocks: readonly AddedBlock[], id: number): AddedBlock | undefined {
+  return blocks.find(({ is, text }) => is === "step" && returnedOf(readDecisionRecord(text).steps[0]?.grounds ?? "") === id);
+}
+
+/**
+ * The record's text as a pass's commit leaves it: with each of the blocks it
+ * adds, once (`decision-record-text.ts#withAddedBlocks`), and with what the
+ * pass said written into each decision that still stands `reversed`. One the
+ * pass returned stays as it stands where its step does not stand `left` in
+ * the text: the person ended it, so a decision that stands `reversed` beside
+ * it holds a later word of theirs, which the next pass gets. The blocks come
+ * back with the ids they then bear.
+ */
+export function withKeptRecord(text: string, { blocks, reversals }: { blocks: readonly AddedBlock[]; reversals: readonly ReversalSaid[] }): { text: string; blocks: AddedBlock[] } {
+  const added = withAddedBlocks(text, blocks);
+  const written = reversals.reduce((next, said) => {
+    if (!readDecisionRecord(next).decisions.some(({ id, state }) => id === said.id && state.is === "reversed")) return next;
+    if (said.became === "applied") return withApplied(next, said.id, said.commit);
+    const step = stepBeside(added.blocks, said.id);
+    return step !== undefined && addedBlockIn(next, step) === "as added" ? withReturned(next, said.id, said.why) : next;
+  }, added.text);
+  return { text: written, blocks: added.blocks };
+}
+
+/**
+ * The record's text without what a pass said, for a pass that runs again: each
+ * decision that stands `applied` with the commit it named, or `returned`,
+ * stands `reversed` again with the person's message, and the step beside a
+ * returned one is gone. One whose step does not stand `left` any more holds
+ * the person's answer, a "Mark taken" or a later reversal, and stands with
+ * its step as they left it, and so does one that stands `carried`.
+ */
+export function withReversalsBack(text: string, reversals: readonly ReversalSaid[], blocks: readonly AddedBlock[]): string {
+  return reversals.reduce((next, said) => {
+    const state = readDecisionRecord(next).decisions.find(({ id }) => id === said.id)?.state;
+    if (said.became === "applied") return state?.is === "applied" && state.commit === said.commit ? withReversedAgain(next, said.id) : next;
+    const step = stepBeside(blocks, said.id);
+    if (state?.is === "carried" || (step !== undefined && addedBlockIn(next, step) === "worded")) return next;
+    const without = step === undefined ? next : withoutAddedBlock(next, step);
+    return state?.is === "returned" ? withReversedAgain(without, said.id) : without;
+  }, text);
+}
+
+/** Whether a text of the record holds an answer to each reversal the pass got: its decision stands `applied` or `returned`, or the step beside it stands, left or taken. */
+export function reversalsStand(text: string, reversals: readonly ReversalSaid[], blocks: readonly AddedBlock[]): boolean {
+  const { decisions } = readDecisionRecord(text);
+  return reversals.every(({ id }) => {
+    const step = stepBeside(blocks, id);
+    return decisions.some((each) => each.id === id && (each.state.is === "applied" || each.state.is === "returned")) || (step !== undefined && addedBlockIn(text, step) !== null);
+  });
 }

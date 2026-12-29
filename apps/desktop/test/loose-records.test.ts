@@ -104,7 +104,7 @@ describe("what Owlery's own stage or judgment left loose", () => {
   };
   /** Keeps a commit of the inspection that began at 5, which names `inspection.md`. */
   const keeps = (runDir: string): void => {
-    const kept: KeptCommit = { stage: { kind: "inspection", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: "a".repeat(40), texts: [{ path: at("inspection.md"), before: null, after: "Loose.\n" }], paths: [at("inspection.md")], cell: null, blocks: [], applied: [], subject: "chore: record the inspector's verdict", trailers: [TRAILER], refused: null, then: { asks: null, stops: null } };
+    const kept: KeptCommit = { stage: { kind: "inspection", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: "a".repeat(40), texts: [{ path: at("inspection.md"), before: null, after: "Loose.\n" }], paths: [at("inspection.md")], cell: null, blocks: [], reversals: [], subject: "chore: record the inspector's verdict", trailers: [TRAILER], refused: null, then: { asks: null, stops: null } };
     writeKept(runDir, 1, kept);
   };
 

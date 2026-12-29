@@ -10,7 +10,13 @@ export function returnedGrounds(id: number, why: string): string {
   return `On the reversal of decision ${String(id)}: ${why}`;
 }
 
+/** The id of the decision a `grounds:` line names as that step's does, or null where it opens otherwise. */
+export function returnedOf(grounds: string): number | null {
+  const id = /^On the reversal of decision ([1-9][0-9]*): /u.exec(grounds)?.[1];
+  return id === undefined ? null : Number(id);
+}
+
 /** Whether a `grounds:` line opens as that step's does, for any decision. */
 export function opensReturned(grounds: string): boolean {
-  return /^On the reversal of decision [1-9][0-9]*: /u.test(grounds);
+  return returnedOf(grounds) !== null;
 }

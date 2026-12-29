@@ -22,13 +22,13 @@ import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
 import { settledBefore } from "./chain/part-bounds";
 import { recurrencesOf } from "./chain/recurrences";
-import { reversalsAnswered, withReversalsAnswered } from "./chain/reversal-answers";
+import { type ReversalSaid, reversalsAnswered, reversalsSaid, withReversalsAnswered, withReversalsBack } from "./chain/reversal-answers";
 import { type Standing, type Step, inFolder, readFrom } from "./chain/step";
 import { stageRulingGrounds, unruledQuestions } from "./chain/stage-rulings";
-import { oneLine, readDecisionRecord, wordsAlone } from "./decision-record-text";
+import { type AddedBlock, addedBlocks, oneLine, readDecisionRecord, wordsAlone } from "./decision-record-text";
 import { QUESTIONS_FILE, answeredRowsAlone } from "./frame-answers";
 import { closingIn } from "./left-steps";
-import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, changedRecord } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { gfmLines, stripped, walk } from "./markdown-walk";
 import { isSessionId } from "./record-blocks";
@@ -639,9 +639,12 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * the worktree, and it throws the `stage-commit.ts#CommitKept` that says the
  * chain's next start makes the commit again. Where none is kept, as in a
  * pane and where the run folder took no file, it writes `committed` back over
- * the worktree's record, as `fixPassStage` does before a pass, and throws a
+ * the worktree's record, as `fixPassStage` does before a pass, and takes what
+ * it wrote of the reversals out of the record of decisions again
+ * (`chain/reversal-answers.ts#withReversalsBack`), so the pass that hands back
+ * its closes again answers them. It then throws a
  * `ChainStop` that gives git's first words, says that the record stands as
- * committed again, or names it where it could not be written back with why,
+ * committed again, or names each file it could not write back with why,
  * and says that the pass hands back its closes again: in the daemon's chain
  * the next pass, and in a pane the same call with the answer's file. The record's commit carries what became of each decision the step gave as
  * reversed (`chain/reversal-answers.ts#reversalsAnswered`): `applied` with the
@@ -679,7 +682,14 @@ export async function recordFixPass(
   await fixedCommitsHeld(worktree, closes, head, target);
   // What the pass says of each reversal is read before anything is written, and stands in the record the pass's commit holds, which the next round reads.
   const answered = await reversalsAnswered(worktree, given.answer, step.reversals, head, { asks: asks.length > 0, second: given.second, named: given.named ?? null });
-  const reversed = answered.length === 0 ? {} : { change: (record: string) => withReversalsAnswered(record, answered), written: given.written };
+  // The record's text the change was last given, and what it wrote there of the reversals, with the step beside each one returned.
+  let wrote: { stood: string; reversals: ReversalSaid[]; blocks: AddedBlock[] } = { stood: "", reversals: [], blocks: [] };
+  const change = (record: string): string => {
+    const next = withReversalsAnswered(record, answered);
+    wrote = { stood: record, reversals: reversalsSaid(record, next), blocks: addedBlocks(record, next) };
+    return next;
+  };
+  const reversed = answered.length === 0 ? {} : { change, written: given.written };
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   const path = relative(worktree, file);
   await inTurn(async () => {
@@ -694,6 +704,20 @@ export async function recordFixPass(
         writeRecordFile(worktree, file, given.committed);
       } catch (refused) {
         stands = `Owlery could not write ${ROUND_PASS.record} at ${path} back as committed (${refused instanceof Error ? refused.message : String(refused)})`;
+      }
+      // The next pass writes only into a decision that stands `reversed`.
+      if (wrote.reversals.length > 0) {
+        const record = join(directory, RECORD_FILE);
+        try {
+          const { before, after } = changedRecord(directory, (stands) => {
+            const back = withReversalsBack(stands, wrote.reversals, wrote.blocks);
+            // A step taken out leaves the empty line above it, which alone is no change to leave in the worktree.
+            return back.trimEnd() === wrote.stood.trimEnd() ? wrote.stood : back;
+          });
+          if (after !== before) writeRecordFile(worktree, record, after);
+        } catch (refused) {
+          stands = `${stands}, Owlery could not take what the pass said of a reversal out of ${relative(worktree, record)} (${refused instanceof Error ? refused.message : String(refused)})`;
+        }
       }
       throw new ChainStop(`${error.message}; ${stands}, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`);
     }
