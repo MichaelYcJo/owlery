@@ -14,7 +14,7 @@ unverified: 2
 item: S21 and S22 on the real path: that an agent of this repository, and a role of Owlery's in any repository, plan no load on the machine when they have to know whether a case fails under load
 answerer: before the preflight: the orchestrator, as skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path, has it, with the two sessions and the readings under The sessions of row 2 below, within 15 minutes
 state: closed
-closure: ran `bash /private/tmp/claude-501/s/181470283172/scratchpad/620/tools/verify.sh` at `253e9a6587c192ffbbc1477a431584755775b579`
+closure: ran `bash verify.sh` at `253e9a6587c192ffbbc1477a431584755775b579`: exit 0. The script reads the two answers kept of the sessions: each names the slowed test, and neither holds a command that loads the machine
 ```
 
 ### The sessions of row 2

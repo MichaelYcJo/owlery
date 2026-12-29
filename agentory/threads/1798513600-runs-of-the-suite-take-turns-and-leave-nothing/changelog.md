@@ -36,6 +36,6 @@ What to know:
 - What a killed launcher left goes on until that next run, beside free slots. To look into it, do so before another run of the suite starts on the machine.
 - A command of your own that names a run's folder in its arguments, such as a `tail` of a file in it, goes on while the shell or program that started it runs. A program you start with the folder in a variable, such as `TMPDIR`, ends with a run that a signal ended.
 - A program that nothing ties to its run's folder goes on after either end. So does what a killed run left once that run's folder is gone, as where a launcher of a branch without this change removed it.
-- The folder a killed run left under `/tmp` stands until a run that asks for slots and does not measure. A machine that runs `logic` files alone keeps it.
+- The folder of a run killed while its tests ran stands under `/tmp` until a run that asks for slots and does not measure. A machine that runs `logic` files alone keeps it.
 - A run inside a role session's sandbox cannot read the machine's processes. A signal there still leaves what the run started, and a run there ends nothing of a killed one. It says so each time.
 - The rule on load is a text that agents read. Nothing refuses a command that loads the machine all the same, and a Claude Code session in a pane, which starts the roles and is none itself, meets it only in this repository's documents.
