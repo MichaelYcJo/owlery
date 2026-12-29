@@ -58,7 +58,9 @@ function cloned(program: string, source: string, target: string, ended: AbortSig
       child.kill("SIGTERM");
       kill = setTimeout(() => child.kill("SIGKILL"), COPY_END_MS);
     };
-    ended.addEventListener("abort", end, { once: true });
+    // The end can have come while the staging folder was made, and a signal that fired calls no listener added after it.
+    if (ended.aborted) end();
+    else ended.addEventListener("abort", end, { once: true });
     const settle = (whole: boolean): void => {
       ended.removeEventListener("abort", end);
       clearTimeout(kill);

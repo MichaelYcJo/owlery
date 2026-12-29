@@ -10,7 +10,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commitRunner, setGitLimit } from "../src/daemon/bounded-git";
 import { runProcess } from "../src/daemon/github";
 import { closeEnded, endReads, killUnderWay, namesUnderWay, sinceDeletion, stoppedNames } from "../src/daemon/under-way";
@@ -22,12 +22,35 @@ import { gitThat, hangingProgram } from "./hanging-hook";
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { STATE_MS, until } from "./waits";
 import { cleanups, repository } from "./worktrees-cases";
+
+/** How long a git that starts after the reads were ended may run in a case, which gives one that has to answer the suite's bound. */
+const late = vi.hoisted(() => ({ ms: 2000 }));
+vi.mock("../src/daemon/under-way", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/daemon/under-way")>()),
+  get LATE_GIT_MS() {
+    return late.ms;
+  },
+}));
+
+/** What a case does at the start of its clone, before the start's caller goes on. */
+const clone = vi.hoisted(() => ({ program: "", started: () => {} }));
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  const started = (program: string, ...rest: unknown[]): unknown => {
+    const child = (actual.spawn as (...all: unknown[]) => unknown)(program, ...rest);
+    if (program === clone.program) clone.started();
+    return child;
+  };
+  return { ...actual, spawn: started };
+});
 
 afterEach(() => {
   closeEnded();
   setGitLimit();
+  late.ms = 2000;
+  clone.program = "";
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
@@ -44,6 +67,7 @@ describe("a git under way at the end of the reads", () => {
     expect(await reading).toEqual({ failed: true, said: closedOn("status"), printed: [] });
     expect(await read()).toEqual({ failed: true, said: closedOn("status"), printed: [] });
     // A git that answers is answered after the end of the reads too.
+    late.ms = STATE_MS;
     expect(await gitIn(repo, ["rev-parse", "HEAD"])).toMatchObject({ failed: false });
     closeEnded();
     setGitLimit(3000);
@@ -124,6 +148,38 @@ describe("the other work under way at the end of the reads", () => {
     writeFileSync(join(repo, ".worktreesetup"), "touch ran");
     const setup = await beginSetup(repo, later, () => 1, "touch ran", () => ({ approved: "touch ran", own: { command: null, patterns: null } }));
     expect(setup).toMatchObject({ state: "failed", failure: DAEMON_STOPPED, copied: [], failedCopies: expect.arrayContaining([{ path: "a-first", why: COPY_ENDED }]) });
+  });
+
+  it("ends the clone of a path that starts as the reads are ended (S7)", async () => {
+    const { repo, base } = repository();
+    writeFileSync(join(repo, ".gitignore"), "large\n");
+    git(repo, "add", ".gitignore");
+    git(repo, "commit", "--quiet", "-m", "ignore");
+    writeFileSync(join(repo, "large"), "large\n");
+    writeFileSync(join(repo, ".worktreeinclude"), "large\n");
+    const worktree = join(base, "worktree");
+    git(repo, "worktree", "add", "--quiet", worktree);
+    clone.program = join(base, "cp");
+    clone.started = endReads;
+    const { ended } = hangingProgram(cleanups, clone.program, join(base, "hung-copies.txt"));
+    expect(await copyIncluded(repo, worktree, clone.program)).toEqual({ copied: [], copiedCount: 0, failed: [{ path: "large", why: COPY_ENDED }], failure: null });
+    await ended();
+    expect(readdirSync(worktree).filter((name) => name !== ".git").sort()).toEqual([".gitignore", "README.md"]);
+  });
+
+  it("leaves the removal of a release's settle worktree to its own limit, at the stop's bound too (S10)", async () => {
+    const { repo, base } = repository();
+    const at = join(base, "settling");
+    git(repo, "worktree", "add", "--quiet", at);
+    const held = heldGit(base, '[ "$1" = worktree ] && [ "$2" = remove ]');
+    const removing = runProcess("git", ["worktree", "remove", at], { cwd: repo, env: { PATH: process.env.PATH ?? "" }, limitMs: 600_000 });
+    await until(() => (held.waiting() ? true : undefined), "the held removal");
+    endReads();
+    killUnderWay();
+    expect(sinceDeletion()).toBe(0);
+    held.release();
+    expect(await removing).toMatchObject({ code: 0, signal: null });
+    expect(existsSync(at)).toBe(false);
   });
 
   it("leaves a call of gh to its own limit, and kills it at the stop's bound (S13)", async () => {

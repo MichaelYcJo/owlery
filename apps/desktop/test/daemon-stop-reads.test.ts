@@ -22,7 +22,7 @@ import { inIndex, withTwoHunks } from "./hand-git-cases";
 import { gitThat, hangingProgram } from "./hanging-hook";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
-import { pause, until } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 
 /** The program a case starts in the place of `/bin/cp`, or null for the real one: the daemon names its clone itself, and on this volume none lasts. */
 const clone = vi.hoisted(() => ({ program: null as string | null }));
@@ -31,6 +31,15 @@ vi.mock("node:child_process", async (importOriginal) => {
   const spawn = (program: string, ...rest: unknown[]): unknown => (actual.spawn as (...all: unknown[]) => unknown)(program === CLONE && clone.program !== null ? clone.program : program, ...rest);
   return { ...actual, spawn };
 });
+
+/** How long a git that starts after the reads were ended may run in a case, which gives one that has to answer the suite's bound. */
+const late = vi.hoisted(() => ({ ms: 2000 }));
+vi.mock("../src/daemon/under-way", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/daemon/under-way")>()),
+  get LATE_GIT_MS() {
+    return late.ms;
+  },
+}));
 
 /** The close's two waits, short: the one for the acts that write, and the one after it for the reads. */
 const SHORT: Partial<DaemonOptions> = { commitCloseWaitMs: 100, readsWaitMs: 100 };
@@ -73,8 +82,10 @@ describe("an act whose git hangs at the daemon's close", () => {
 
   it("takes a creation from an issue back where git hangs at the commit of its records: no worktree, no branch and no work item stands (S6)", async () => {
     const runDir = runFolder();
-    const made = await picking(true, { ...SHORT, runDir });
-    const that = gitThat(cleanups, made.base, names("add"), "hang");
+    // The close's first wait ends the hung git, and the gits that take the creation back run after it, so the end of the reads comes later than they take.
+    const made = await picking(true, { ...SHORT, readsWaitMs: STATE_MS, runDir });
+    // The `git add` of the records, and not the `git worktree add` before it.
+    const that = gitThat(cleanups, made.base, `case " $* " in *" worktree "*) false ;; *" add "*) true ;; *) false ;; esac`, "hang");
     made.c.send(create(made.repo, 1));
     await hangs(that);
     await made.d.close();
@@ -141,6 +152,8 @@ describe("an act whose git hangs at the daemon's close", () => {
     const that = gitThat(cleanups, made.base, names("rm"), "hang");
     c.send({ type: "settleRecords", requestId: 3, id: 1, stamp: plan.stamp });
     await hangs(that);
+    late.ms = STATE_MS;
+    cleanups.push(() => void (late.ms = 2000));
     expect(existsSync(join(made.repo, record))).toBe(false);
     await d.close();
     expect([await that.ended(), git(made.repo, "rev-parse", "HEAD"), git(made.repo, "status", "--porcelain"), readFileSync(join(made.repo, record), "utf8")]).toEqual([1, commit, "", "# Design\n"]);

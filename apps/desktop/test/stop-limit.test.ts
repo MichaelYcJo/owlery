@@ -88,8 +88,8 @@ describe("the limit of a stop", () => {
     // A wait that measures time on purpose: the limit of 50 ms passes within it, and the process stands while git deletes.
     await pause(200, "the limit passed by a deletion");
     expect(ends).toEqual([]);
-    removed();
     const deleted = performance.now();
+    removed();
     await over;
     expect(ends).toEqual(["kill"]);
     expect(performance.now() - deleted).toBeGreaterThanOrEqual(299);
