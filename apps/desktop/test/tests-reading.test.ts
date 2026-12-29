@@ -95,11 +95,11 @@ const REACHED = [
 ];
 let reached: Record<string, string[]> | undefined;
 
-/** What `readersReached` gives for `path` alone, a path of `REACHED`. One process of its own reads every path's readers and starts no vitest, once in this file's process, and the answers are kept in memory. */
+/** What `readersReached` gives for `path` alone, a path of `REACHED`. One process of its own reads every path's readers, each module's imports once for them all, and starts no vitest, once in this file's process, and the answers are kept in memory. */
 function readersOf(path: string): string[] {
   if (reached === undefined) {
     handed("apps/desktop/src/renderer/index.html", "docs/design.md", ".github/workflows/check.yml", "apps/desktop/vitest.config.mts", "docs/architecture.md");
-    const script = `import { readersReached } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(Object.fromEntries(await Promise.all(${JSON.stringify(REACHED)}.map(async (path) => [path, await readersReached([path], { top: ${JSON.stringify(TOP)} })])))));\n`;
+    const script = `import { readersReached } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst cache = new Map();\nconst reached = {};\nfor (const path of ${JSON.stringify(REACHED)}) reached[path] = await readersReached([path], { top: ${JSON.stringify(TOP)}, cache });\nprocess.stdout.write(JSON.stringify(reached));\n`;
     const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     reached = JSON.parse(ran.stdout) as Record<string, string[]>;
@@ -309,9 +309,9 @@ describe("the built-app files and the paths that name nothing", () => {
       reached: ["apps/desktop/src/renderer/press.ts", "apps/desktop/src/daemon/heavy-runs.ts", "apps/desktop/src/main/main.ts", "apps/desktop/src/preload/preload.ts", "apps/desktop/src/daemon/chain-main.ts", "apps/desktop/src/renderer", "apps/desktop/src/shared/"],
       unreached: ["docs/design.md", "scripts/gate.mjs", "apps/desktop/test/built-app.ts", "apps/desktop/scripts/layers.mjs"],
     };
-    // One process reads every path's answer, and starts no vitest.
+    // One process reads every path's answer, each module's imports once for them all, and starts no vitest.
     const all = [...paths.reached, ...paths.unreached];
-    const script = `import { builtAppReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(await Promise.all(${JSON.stringify(all)}.map((path) => builtAppReading([path], { desktop: ${JSON.stringify(APP_DIR)}, top: ${JSON.stringify(TOP)} })))));\n`;
+    const script = `import { builtAppReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst cache = new Map();\nconst read = [];\nfor (const path of ${JSON.stringify(all)}) read.push(await builtAppReading([path], { desktop: ${JSON.stringify(APP_DIR)}, top: ${JSON.stringify(TOP)}, cache }));\nprocess.stdout.write(JSON.stringify(read));\n`;
     const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     const read = JSON.parse(ran.stdout) as string[][];
