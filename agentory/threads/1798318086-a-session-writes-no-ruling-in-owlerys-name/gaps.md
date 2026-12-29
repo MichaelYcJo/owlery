@@ -33,12 +33,18 @@ state: closed
 closure: ran `agentic gate` at `2e49eeefa09c5e1b95aa825c819afe81288743dd`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 5
+item: The whole suite at the head of phase 3, the built-app files and the test files that read the change through the daemon and that the phase did not run among them
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 The first pull request holds phases 1 and 2, and phases 3 and 4 come in release 0.23.0 (`frame/plan.md` *Judgments of the run*). What is left out of the first:
 
 - **A stage that the end of the daemon cut gives nothing back** (S7), and the documents do not say apart what holds in a pane (S12). Phase 4 builds both, in the second pull request.
-- **A commit Owlery makes for the person can take a change of `routing.md` or of the frame's `questions.md` that is not Owlery's own** (S17 to S19). Phase 3 builds it, in the second pull request.
 - **An edit by hand during a stage is put back with the session's change**, its text kept (`frame/design.md` *Cases left out*, deferred to #2006).
 - **The view shows a record as the session left it until the stage ends** (`frame/design.md` *Cases left out*, deferred to #2006).
 - **A change that a build of Owlery before this work left stays at the head**, and no decision tells of it (`frame/design.md` *Cases left out*, nothing owed).
@@ -50,6 +56,14 @@ The first pull request holds phases 1 and 2, and phases 3 and 4 come in release 
 - **The `check:` line of the new rule in `docs/architecture.md` names three of its test files not yet**: `chain-session-away.test.ts`, `session-left.test.ts` and `pull-request-left.test.ts`. The second pull request changes the rule and adds them.
 - **A session in a pane is held back by none of these states.** It commits by its own hand (`frame/design.md` *Scope*, what is out), and so does the person in the Changes tab.
 - **A repository's hook that runs `git add` can take a person's loose change of `routing.md` into Owlery's commit.** The decision and the documents no longer say that the change stands without a commit. Owlery runs the repository's hooks and does not read what they stage.
+
+What phase 3 leaves, in the second pull request:
+
+- **A person who takes the whole file back takes their own answer's change out too.** `git checkout -- routing.md` after an answer rewrote the file drops Owlery's rewrite with the other change. The answer is then committed, and neither the head nor the worktree holds the route or the model it chose. A person who takes back their own lines alone loses nothing. It stood before this work.
+- **An answer whose routing waits can be committed by a stage without it.** Where the chain goes on past the word that waits, the commit of a stage's record carries the answer, and nothing is owed for the routing after it. The build is refused over the file until somebody commits it. It stood before this work.
+- **An edit made in the moment between Owlery's read of the file and git's commit is taken along.** The read and the commit are two acts, and nothing holds the file between them.
+- **A change that stands in the index alone and is taken out there ends the wait at the next try after a failure, and not at once**, since the pass looks at the worktree's text (`word-tries.ts#tryDue`).
+- **The commits that carry `frame/questions.md` whole still do**: a framer's stage and a fold of the frame write that file, so S19 does not hold them.
 
 Cases that drive another program, of the repair after the inspection, which writes no close block:
 
