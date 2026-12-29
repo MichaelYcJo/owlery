@@ -1,7 +1,9 @@
 // The copies the daemon keeps of what a crafter, a hook or a person wrote in
 // a merge of the base before it takes that merge back (#1875, H1), and of the
 // text another hand wrote at a record of Owlery's before the stage that
-// writes that record runs again (`cut-commit.ts#takesBack`): where they
+// writes that record runs again (`cut-commit.ts#takesBack`), and of what a
+// stage's session left at a record that no role writes at that stage
+// (`session-record.ts#HeldRecords`): where they
 // stand in the daemon's run folder (`takenBackFolder`), the making of one
 // (`keepCopy`), its removal where the take-back failed and lost nothing
 // (`removeCopy`), and with a work item that is deleted (`dropCopies`), the
@@ -9,7 +11,7 @@
 // clause a sentence names them with (`copySays`, H2), which `withoutCopies`
 // takes out of a sentence an agent is handed. `keptTexts` lists what a delete
 // of the work item loses of them. What a copy holds is decided in
-// `merge-take-back.ts` and in `cut-commit.ts`. The module runs no
+// `merge-take-back.ts`, in `cut-commit.ts` and in `session-record.ts`. The module runs no
 // git, and it makes and removes nothing through a link in the place of one of its own folders, so
 // it writes nothing outside the run folder.
 import { type Dirent, constants, lstatSync, readdirSync, renameSync, rmSync } from "node:fs";

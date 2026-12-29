@@ -27,6 +27,7 @@ import type { MachineReader } from "../src/daemon/machine";
 import { declaredBranch } from "../src/daemon/routing-declaration";
 import { withAnswer, withQuestion } from "../src/daemon/decision-record-text";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
+import { writeRecordFile } from "../src/daemon/record-writer";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
 import { clean, closeBlock, commitFix, gateRecord, givenRound, inspectionRecord, noted, proofs, roles, roundRecord, runSection, withOwleryLines } from "./chain-roles";
@@ -619,8 +620,8 @@ describe("a work item's chain", () => {
     commitAll(a.worktree, "chore: declare the work item's routing");
     expect(await stood.c.startChain(a.id)).toBe("done");
     await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages[0]?.state === "working" ? true : undefined));
-    // A question written during round 1 is read once the round's record is committed, before the fix pass its finding owes.
-    write(a.worktree, `${DIRECTORY}/decisions.md`, withQuestion(`# Decisions and questions: ${NAME}\n\n`, { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", by: "proofer", options: [], default: null }));
+    // A question written during round 1 is read once the round's record is committed, before the fix pass its finding owes. Owlery's own writer writes it, since a text written by hand while the session runs is put back (`chain-session-records.test.ts`).
+    writeRecordFile(a.worktree, join(a.worktree, DIRECTORY, "decisions.md"), withQuestion(`# Decisions and questions: ${NAME}\n\n`, { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", by: "proofer", options: [], default: null }));
     const chain = await stood.c.chain(a.id, "parked");
     expect(chain).toMatchObject({ state: "parked", says: "The chain waits for the answers to the work item's open questions." });
     expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"]]);

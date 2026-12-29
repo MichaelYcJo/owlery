@@ -67,6 +67,8 @@ export interface ChainStage {
   runFiles?: string[];
   /** The limit the stage's session ended at, where it ended at one, and absent otherwise. `usage`: the usage limit of the account the stage ran under (`daemon/usage-hold.ts#limitEnd`), which no failure of the stage's work is: the stage is `failed`, its `failure` the clause that names the account and the time its limit resets, and the next build or fix pass takes its draft. A later limit takes a value beside `usage`. A daemon or a window of an earlier build drops the field, and reads such a stage as a failed one. */
   reached?: "usage";
+  /** True where the stage's session ended and Owlery did not put back what it left in the work item's records: the worktree stood elsewhere than on the work item's branch, or a record could not be put back. The chain's next start takes it away once none of those records holds a change no commit holds, and stops until then (`daemon/cut-commit.ts#finishCut`). Until then no word of the person's and no change of the route is written into the records, and Owlery asks no merge (`daemon/session-left.ts`). Set before the stage is listed as ended, so a daemon that ends meanwhile keeps it, and absent otherwise. A daemon of an earlier build drops the field, and holds none of these back. */
+  recordsLeft?: true;
 }
 
 /** The words that open the sentence of a build that waits for other work (`daemon/prerequisite-hold.ts#prerequisiteHold`): after them come a colon and what the wait says of each issue, to the sentence's end, or, where the view lists the issues under it, a full stop (`renderer/view/wait.ts#waitPlace`). */

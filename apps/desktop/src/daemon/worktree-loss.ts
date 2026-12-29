@@ -141,8 +141,9 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  * so the lists stay empty and `archive` names the store that stays.
  *
  * `copies` are the texts the daemon keeps of what was written in the work
- * item's merges that it took back and at a record a stage wrote again
- * (`cut-commit.ts#takesBack`), each by its path from the run folder, and
+ * item's merges that it took back, at a record a stage wrote again
+ * (`cut-commit.ts#takesBack`) and at one Owlery put back after a stage
+ * (`session-record.ts#HeldRecords`), each by its path from the run folder, and
  * each folder of them the daemon cannot read, by its path and a slash
  * (`taken-back-copies.ts#keptTexts`). They join the untracked files, which a
  * delete loses only by force: it removes the texts with the worktree, and

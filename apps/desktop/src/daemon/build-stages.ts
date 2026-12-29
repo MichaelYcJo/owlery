@@ -15,7 +15,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { type Ask, type StageRefusals, ROUND_PASS, asksOf, firstDifference, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
-import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, STAGE_QUESTIONS_SUBJECT, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
+import { BUILT_BY_TRAILER, CUT_STAGE_SUBJECT, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, STAGE_QUESTIONS_SUBJECT, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, type LapsedRun, roundPrompt } from "./chain/prompts";
 import { type ChainBase, mergeRecordsSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
@@ -35,6 +35,7 @@ import { writeRecordFile } from "./record-writer";
 import { CHECK_INPUTS_KEY, defaultGateInput, fastChecksOf, heavyCommandsFrom, heavyInputsOf, testsReadingOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
+import { FAILED_STAGE_SUBJECT } from "./stage-outcome";
 import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
 import { type MergeAfter, brought, mergesAfter, roundChanges } from "./round-commits";
 import { mergeDrops } from "./merge-drops";
@@ -173,7 +174,7 @@ function isFileIn(worktree: string, path: string): boolean {
 // A build stage.
 
 /** The records of the work item's directory that a build does not write, as `recordBuild` reads them: whether a path from the worktree's top is one, for the phase built. */
-function notTheBuilds(path: string, directory: string, phase: number): boolean {
+export function notTheBuilds(path: string, directory: string, phase: number): boolean {
   const at = (...parts: string[]): string => [directory, ...parts].join("/").split("\\").join("/");
   const trail = at("trail");
   if (path === at(PHASES_FOLDER.split("\\").join("/"), phaseFile(phase))) return false;
@@ -229,19 +230,21 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * A commit that changed the plan beside code or another record, such as the
  * frame's, which writes `routing.md` too, or a refused stage's, is no start
  * and stays among the phase's commits, where Owlery's own are left out by
- * their subjects; a crafter's commit of the frame's files alone can still
- * become the start. The phase's commits are the commits after the start or after the
+ * their subjects, and one that the commit of its failed stage gave back is
+ * none either. The phase's commits are the commits after the start or after the
  * head the stage's prompt named (`standing.head`), whichever stands earlier
  * on the line, to `head`, so a stage's own commit that changes the plan is
  * one of them though it is then the plan's newest, less Owlery's own: each
  * that carries a subject Owlery's record commits carry
  * (`chain/record-names.ts#isRecordSubject`) and changes no path outside the
  * directory, a ruling's during the build and the commit of the person's answers
- * among them. `buildStage` and `recordBuild` both read it, so the two refuse
- * the same commits with the same sentence. It throws a `ChainStop` that names
- * the plan's cell where the commit after the one it names carries another
- * subject or the line holds no such commit, and one that names the path
- * where a commit of the phase changed a record the build does not write.
+ * among them. `buildStage` and `recordBuild` both read it. It throws a
+ * `ChainStop` that names the plan's cell where the commit after the one it
+ * names carries another subject or the line holds no such commit. A commit of
+ * an earlier stage that changed a record the build does not write refuses
+ * nothing here: the commit of that failed stage gave the head the record back.
+ * A stage the daemon's end cut gets no such commit, and the chain stops over
+ * one of its before it reads the step (`cut-stage-files.ts`).
  */
 async function phaseCommits(worktree: string, standing: Standing, phase: number, head: string, fork: string): Promise<{ start: string; commits: { commit: string; subject: string; paths: string[] }[] }> {
   const inside = (path: string): boolean => inFolder(path, standing.directory);
@@ -257,15 +260,20 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
   } else {
     // The newest commit that wrote the plan and nothing outside the frame's folder: a fold's, or a person's commit of the plan.
     const frame = [standing.directory, FRAME_FOLDER].join("/").split("\\").join("/");
-    at = line.map(({ paths }) => paths.includes(plan) && paths.every((path) => inFolder(path, frame))).lastIndexOf(true);
+    at = -1;
+    // A commit of a stage's that failed, or was taken back, and that changes the plan gave it back as it stood before that stage's session, whose own commits of it since Owlery's commit before are then no start.
+    let stood = -1;
+    for (const [index, { subject, paths }] of line.entries()) {
+      if (paths.includes(plan) && paths.every((path) => inFolder(path, frame))) at = index;
+      if ([FAILED_STAGE_SUBJECT, CUT_STAGE_SUBJECT].includes(subject) && paths.includes(plan)) at = stood;
+      if (isRecordSubject(subject) && paths.every(inside)) stood = at;
+    }
   }
   // The stage's own commits, which `head` holds and the head its prompt named does not: none where the two are one, as before a session.
   const own = head === standing.head ? new Set<string>() : new Set((await lineCommits(worktree, standing.head, head)).map(({ commit }) => commit));
   const first = line.findIndex(({ commit }) => own.has(commit));
   const from = first === -1 ? at : Math.min(at, first - 1);
   const commits = line.slice(from + 1).filter(({ subject, paths }) => !(isRecordSubject(subject) && paths.every(inside)));
-  const touched = [...new Set(commits.flatMap(({ paths }) => paths))].filter((path) => notTheBuilds(path, standing.directory, phase));
-  if (touched.length > 0) throw new ChainStop(`a commit of the phase changed a record the build does not write, at ${touched[0] ?? ""}${touched.length > 1 ? ` and ${String(touched.length - 1)} more` : ""}`);
   return { start: at === -1 ? fork : (line[at]?.commit ?? fork), commits };
 }
 
@@ -305,8 +313,8 @@ async function forkOf(worktree: string, standing: Standing): Promise<string> {
  * (`stage-commit.ts#memoStops`), as `recordBuild` reads it, and the heavy runs its
  * change owes, read against the chain's base with `lists` (`heavyRunsOf`).
  * It throws a `ChainStop` before the prompt is built, so no session starts,
- * where such a path, the person's words left out, or such a commit touches a
- * record the build does not write, which `recordBuild` would refuse, and where `runsSince` finds no
+ * where such a path, the person's words left out, is a record the build does
+ * not write, which `recordBuild` would refuse, and where `runsSince` finds no
  * commit the head shares with the base.
  */
 export async function buildStage(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase, lists: Lists): Promise<StagePrompt> {
@@ -337,10 +345,9 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * Reads what a crafter's build of a phase left and commits the phase's
  * records (`chain/record-names.ts#buildSubject`), with `AICD-Routing:`,
  * `AICD-Built-By:` with `builtBy`, and the rows of the calls the stage's rule
- * refused, where each of these holds: neither a commit of the phase, from its
- * start or from the head the prompt named, whichever stands earlier
- * (`phaseCommits`), so the stage's own commits are read whatever the start,
- * nor a change no commit holds touches a record the build
+ * refused, where each of these holds: neither a commit of the stage's own
+ * session, as the place gives what those changed (`stage-commit.ts#Place.back`),
+ * nor a change no commit holds changed a record the build
  * does not write: `routing.md`, `decisions.md`, `issue.md`, the three files
  * of the frame, a file of `trail/` other than that phase's record, and
  * `inspection.md`, where a change that is the person's words alone
@@ -390,6 +397,8 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   const head = await worktreeHead(worktree);
   const fork = await forkOf(worktree, standing);
   const { start, commits } = await phaseCommits(worktree, standing, step.phase, head, fork);
+  const changed = (place.back?.() ?? []).map(({ path }) => path);
+  if (changed.length > 0) throw new ChainStop(`a commit of the phase changed a record the build does not write, at ${changed[0] ?? ""}${changed.length > 1 ? ` and ${String(changed.length - 1)} more` : ""}`);
   const inside = relative(worktree, directory);
   const loose = (await uncommittedPaths(worktree)).filter((path) => inFolder(path, inside)).sort();
   const words = await wordPaths(worktree, standing.directory, loose, head);
