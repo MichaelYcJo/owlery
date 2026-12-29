@@ -56,8 +56,8 @@ export interface StopUses {
  * Runs a stop's steps and ends the process: by `exit` with `code` once they
  * have ended, or by `kill` where `limitMs`, `STOP_LIMIT_MS` where none is
  * given, passed first. By either end each git and `gh` the process can name
- * is killed right before it, but for a git that deletes, so none outlives the
- * process. While a git that deletes a worktree's files runs, and for
+ * is killed right before it, but for a git that deletes, so none of them
+ * outlives the process. While a git that deletes a worktree's files runs, and for
  * `DELETED_WAIT_MS` after it, the limit waits. Steps that ended while a file
  * request is still under way have `FILES_WAIT_MS` for it, within the limit,
  * and then `kill` ends the process, since `exit` would wait for the request. Steps that throw

@@ -409,8 +409,8 @@ export class Daemon {
    * (`under-way.ts#endReads`), and each act then ends as one whose git
    * failed. The removal of a worktree is not ended, since git may be deleting
    * its files, and the close waits for it within `gitLimitMs`. A git or a `gh`
-   * the close does not wait for, as a settle's plan's, the process kills right
-   * before it ends. What else
+   * the close does not wait for, such as one of a settle's plan, the process
+   * kills right before it ends (`stop-limit.ts#stopWithin`). What else
    * does not end, the limit of the process's stop cuts
    * (`stop-limit.ts#stopWithin`). A commit whose turn comes
    * after that starts nothing, a press whose turn comes after the close began

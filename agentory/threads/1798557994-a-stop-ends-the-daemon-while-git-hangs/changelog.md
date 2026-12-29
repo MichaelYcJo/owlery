@@ -10,7 +10,7 @@ Issue #2156, its first part. Git can hang, as on a file it has to read that neve
 
 ## What to know
 
-- Where git hangs while Owlery reads what a settle would remove, or reads a release that closes, the background process still does not end. The second part of this work changes that.
+- Where git hangs while Owlery reads what a settle would remove, or reads a release that closes, the background process may still not end. The second part of this work changes that.
 - Where the folder itself does not answer at all, as one on a network drive that is gone, the background process can still hang and has to be ended with "Force Quit" in Activity Monitor (#2173).
 - A git that hangs while Owlery is open still holds up what waits for it: for ten minutes, or for a few reads until Owlery restarts.
 - The first quit or restart after this update still stops the older process, which can hang as before.
