@@ -74,8 +74,8 @@ Each part is outside this frame, with its cost.
 
 | Rule | Document |
 |---|---|
-| A phase and a fix pass run, of the built-app files, those they added or changed and those whose cases open a view they changed, and never all of them: the first broad gate runs every one. The reason stands with the count of F10 to F13 and its date, in two or three sentences | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
-| The run of every built-app file in one batch is the heavy command `test:app`, which the broad gate and a person's own run take and no phase owes | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
+| A phase and a fix pass run, of the built-app files, those they added or changed and those whose cases open a view they changed, and never all of them: the first broad gate runs every one. The rule says how a phase finds the second kind, and the reason stands with the count of F10 to F13 and its date, in one sentence | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
+| The run of every built-app file in one batch is the heavy command `test:app`, which the broad gate's own run, `check` and a person take and no phase or fix pass owes | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
 | A workflow run of an open pull request's head that has not ended counts as a check that runs, and one that ended without passing as a check that failed, wherever Owlery says how the checks stand, since GitHub lists a job that needs another only once that one has ended, and lists none of a run it could not start | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Code runs the order, the orchestrator judges* |
 
 ## Statements of a rewritten fact
