@@ -8,7 +8,7 @@
 import { createServer, type Server, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { PLACES, READ_AGAIN_MS } from "../scripts/suite-line.mjs";
-import { ask, LINE_WAIT_MS } from "../scripts/suite-port.mjs";
+import { ask, LINE_AGAIN_MS, LINE_WAIT_MS } from "../scripts/suite-port.mjs";
 import { takeSlots, TURN_PORT } from "../scripts/suite-turn.mjs";
 import { APP_DIR, cleanups, free, freePorts, lineOn, occupy, starts, until, waits, waitsForNext } from "./suite-ports";
 
@@ -156,12 +156,14 @@ describe("the line of the runs that wait", () => {
         sockets[0]?.write(lineOf("suspended", 1, port));
       } else if (others.length > 2) speak();
     });
-    const taking = take("run", { lineWaitMs: 250, readAgainMs: 50 });
+    const taking = take("run", { lineWaitMs: 500, readAgainMs: 50 });
     await waitsNow(said, "run");
     others[0]?.write(lineOf("later", Date.now() + 3_600_000, port));
+    // The run closes that connection once it has read the line, and reads the places again when the turn is free.
+    await until(() => (others[0]?.destroyed ? true : undefined));
+    await holder.close();
     await until(() => (suspended.connections() > 1 ? true : undefined));
     const asked = suspended.connections();
-    await holder.close();
     await until(() => (suspended.connections() > asked + 2 ? true : undefined));
     expect([order, other.connections() > 1]).toEqual([[], true]);
     await suspended.close();
@@ -177,20 +179,46 @@ describe("the line of the runs that wait", () => {
       sockets.push(socket);
       if (!suspended) socket.write(lineOf("holder", Date.now()));
     });
-    const options = { lineWaitMs: 250, readAgainMs: 50 };
+    const options = { lineWaitMs: 500, lineAgainMs: 500, readAgainMs: 50 };
     const taking = [take("first", options)];
     await waitsNow(said, "first");
     taking.push(take("second", options));
     await waitsNow(said, "second");
-    // It asks again and again, and leaves no connection of an earlier question open.
+    // Each asks again and again, and leaves no connection of an earlier question open: the one it watches and the newest question are two.
     const asked = holder.connections();
-    await until(() => (holder.connections() > asked + 3 && sockets.filter((socket) => !socket.destroyed).length < 3 ? true : undefined));
+    await until(() => (holder.connections() > asked + 6 && sockets.filter((socket) => !socket.destroyed).length < 5 ? true : undefined));
     expect([order, said.first?.length, said.second?.length]).toEqual([[], 1, 1]);
     suspended = true;
     expect((await Promise.all(taking)).map(({ held }) => held)).toEqual([0, 0]);
     expect(order).toEqual(["first", "second"]);
     const without = (name: string): string => `${name} starts without the machine's slots: port ${port} is held by a program that is no run of this suite, or by a run of it that is suspended.`;
     expect(said).toEqual({ first: [expect.stringMatching(waits("first", "holder")), without("first")], second: [expect.stringMatching(waits("second", "holder", 2)), without("second")] });
+  });
+
+  it("does not pass a run that holds the turn and answers later than the first question's limit, while it waits in the line or stands first there (H1 of #2105)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    // Once both wait, each question is answered after 1.2 s, where the first had 1 s.
+    let slow = false;
+    let asked = 0;
+    const holder = await occupy(port, (socket) => {
+      const answer = (): unknown => socket.write(lineOf("holder", Date.now()));
+      if (slow) asked++;
+      if (slow) setTimeout(answer, 1_200);
+      else answer();
+    });
+    const options = { lineWaitMs: 1_000, readAgainMs: 50 };
+    const taking = [take("first", options)];
+    await waitsNow(said, "first");
+    taking.push(take("second", options));
+    await waitsNow(said, "second");
+    slow = true;
+    // Each of the two asks again once its late answer has come.
+    await until(() => (asked > 3 ? true : undefined));
+    expect([order, said.first?.length, said.second?.length]).toEqual([[], 1, 1]);
+    await holder.close();
+    expect((await Promise.all(taking)).map(({ held }) => held)).toEqual([1, 1]);
+    expect(order).toEqual(["first", "second"]);
   });
 
   it("holds its slots on a turn's port whose line runs past the last port there is (S9 of #2105)", async () => {
@@ -217,8 +245,8 @@ describe("the line of the runs that wait", () => {
     await free(port, port + 2);
   });
 
-  it("has its places after the machine's last slot, under the ports the cases take, and lets a suspended run be passed within 15 s (S4 of #2105)", () => {
-    expect([PLACES, TURN_PORT + 128 + PLACES < 28_000, READ_AGAIN_MS + LINE_WAIT_MS <= 15_000]).toEqual([64, true, true]);
+  it("has its places after the machine's last slot, under the ports the cases take, and lets a suspended run be passed within 15 s, and a suspended holder within 20 s (S4 and H1 of #2105)", () => {
+    expect([PLACES, TURN_PORT + 128 + PLACES < 28_000, READ_AGAIN_MS + LINE_WAIT_MS <= 15_000, READ_AGAIN_MS + LINE_AGAIN_MS]).toEqual([64, true, true, 20_000]);
   });
 
   it("goes past a run that gave its line and answers no more, and past one that never answered, and stands behind it again once it answers (S4 of #2105)", async () => {

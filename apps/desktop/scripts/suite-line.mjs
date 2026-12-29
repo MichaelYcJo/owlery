@@ -11,12 +11,12 @@
 // it, and it stands in its place again once it goes on. The cases stand in
 // `test/suite-line.test.ts`, and those that start launchers in
 // `test/suite-turn.test.ts`.
-import { ask, bind, holding, LINE_WAIT_MS, listenOn, RETRY_MS } from "./suite-port.mjs";
+import { ask, bind, holding, LINE_WAIT_MS, listenOn, RETRY_MS, within } from "./suite-port.mjs";
 
 /** How many places the line has: more than the runs a machine has the memory to keep waiting, and under the ports the suite's cases take for themselves. */
 export const PLACES = 64;
 
-/** How long a run waits behind another, of the line or the holder of the turn, before it asks it again, in milliseconds: the connection to a suspended run never closes. */
+/** How long a run waits behind another, of the line or the holder of the turn or of a slot, before it asks it again, in milliseconds: the connection to a suspended run never closes. */
 export const READ_AGAIN_MS = 10_000;
 
 /** The last port there is. */
@@ -28,14 +28,6 @@ const LAST_PORT = 65_535;
 /** Whether the run of `one` stands before the run of `other`: the one that took its place earlier, and of two in one millisecond the one with the lower process id. */
 function isBefore(/** @type {HolderLine} */ one, /** @type {HolderLine} */ other) {
   return one.since < other.since || (one.since === other.since && one.pid < other.pid);
-}
-
-/** Settles once `woken` does or `ms` milliseconds have passed, and leaves no timer behind. */
-export async function within(/** @type {Promise<void>} */ woken, /** @type {number} */ ms) {
-  /** @type {NodeJS.Timeout | undefined} */
-  let timer;
-  await Promise.race([woken, new Promise((done) => (timer = setTimeout(done, ms)))]);
-  clearTimeout(timer);
 }
 
 /**

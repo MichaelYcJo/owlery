@@ -10,6 +10,9 @@ import { createConnection, createServer } from "node:net";
 /** How long a run waits for the line of whoever holds a port before it reads the port as another program's, in milliseconds. */
 export const LINE_WAIT_MS = 2_000;
 
+/** How long a holder that gave a run its line has to give it again, in milliseconds. It is longer than the first wait, since a run asks one holder many times, and a late answer on a machine at work must not let it start beside that holder. */
+export const LINE_AGAIN_MS = 10_000;
+
 /** How long a run waits before it binds again where a port was held and nothing answered on it, in milliseconds. */
 export const RETRY_MS = 20;
 
@@ -141,6 +144,35 @@ export function ask(/** @type {number} */ port, /** @type {number} */ deadline) 
       });
     },
   );
+}
+
+/** Settles once `woken` does or `ms` milliseconds have passed, and leaves no timer behind. */
+export async function within(/** @type {Promise<void>} */ woken, /** @type {number} */ ms) {
+  /** @type {NodeJS.Timeout | undefined} */
+  let timer;
+  await Promise.race([woken, new Promise((done) => (timer = setTimeout(done, ms)))]);
+  clearTimeout(timer);
+}
+
+/**
+ * Watches the holder `held` of `port`, which gave its line: gives true once
+ * it lets the port go, and false once it is asked again and gives no line
+ * within `lineAgainMs`, as a suspended run does. It is asked every
+ * `readAgainMs`, each time on a connection of its own, and the one of `held`
+ * stays, on which a port let go between two questions is heard at once. The
+ * caller closes that connection, which ends the watch.
+ */
+export async function watch(/** @type {number} */ port, /** @type {Held} */ held, /** @type {number} */ readAgainMs, /** @type {number} */ lineAgainMs) {
+  let free = false;
+  held.closed.then(() => (free = true));
+  for (;;) {
+    await within(held.closed, readAgainMs);
+    if (free) return true;
+    const again = await ask(port, Date.now() + lineAgainMs);
+    if ("socket" in again) again.socket.destroy();
+    if (free) return true;
+    if (again.kind === "silent") return false;
+  }
 }
 
 /** A promise that settles after `ms` milliseconds. */
