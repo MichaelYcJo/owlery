@@ -347,7 +347,7 @@ describe("a stage's prompt", () => {
       `- The round record: \`${DIRECTORY}/trail/rounds/round-2.md\``,
       "- Its open findings: 1, 3 and 4",
       FIX_CLASS_LINE,
-      "- The decisions the person reversed, each to take in:",
+      "- The decisions the person reversed. For each, do what the person says, and say in your answer what became of it:",
       '  - decision 3, "Start from main.": the person says "Start from the release branch."',
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
@@ -362,11 +362,24 @@ describe("a stage's prompt", () => {
       "",
       "Edit no line of the round record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.",
       "",
+      "Hand back as well, in the same message, one `reversal:` block for the decision the person reversed, in this form:",
+      "",
+      "```aicd",
+      "reversal: <the reversed decision's id>",
+      "verdict: <`applied <commit>` or `returned`>",
+      "answer: <for `returned`, what of it the tree does not hold and why, on one line>",
+      "```",
+      "",
+      expect.stringMatching(/^Write `applied <commit>` only where the tree now holds all the person asked for, .*Write `returned` where you did not carry it out, or carried out a part of it, .*unless you ask a question on the record's first pass: the next pass then gets it again\. Owlery refuses the pass where /u),
+      "",
       addedSentencesLine(null),
       "",
       ...NO_RUNS_LINES,
     ]);
     expect(prompt.diff).toBe("");
+    // Two reversals are asked for a block each, and a pass that got none is asked for none (#2048).
+    expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [], reversals: [REVERSAL, { ...REVERSAL, id: 4 }], drafts: [], runs: NO_RUNS }).shown).toContain("one `reversal:` block for each of the decisions the person reversed");
+    expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], runs: NO_RUNS }).shown).not.toContain("reversal:");
     const alone = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [], reversals: [], drafts: [], runs: NO_RUNS }).shown;
     expect(alone).toContain("- Its open findings: none\n- The decisions and the answers");
     // A pass with no open finding, which takes in a reversal alone, makes no fix a finding names, so its prompt names no section of a fix's class.

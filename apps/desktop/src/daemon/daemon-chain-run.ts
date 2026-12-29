@@ -200,7 +200,7 @@ export class ChainRunSubject {
     this.cutActs = { runDir: this.options.runDir, now: () => (this.options.now ?? Date.now)(), closed: this.isClosed, whyNoRun: (id) => this.workItems.whyNoRun(id), commitBounds: this.commitBounds, placeOf: this.placeOf, turnOf: this.turnOf, chainOf: (id) => this.store.workItem(id)?.item.chain, chainSet: (id, chain) => this.chainStart.chainSet(id, chain), readsRecord: (held) => this.readsRecord(held) };
   }
 
-  /** Reads the reversals a pass's commit took in into the daemon's own copy of the record. */
+  /** Reads what a pass's commit says became of the person's reversals into the daemon's own copy of the record. */
   private readsRecord(held: Held): void {
     this.record.readRecord(held);
     this.record.flushTimes();
@@ -682,8 +682,10 @@ export class ChainRunSubject {
    * the worktree holds no change outside the work item's directory, and the
    * work item's closing memo reads and no row of it stops the commit, or none stands
    * (`stage-commit.ts#memoStops`). Where one does not hold, nothing is committed. The record's commit
-   * carries each decision the prompt gave as reversed, written `applied`
-   * with the branch's head after the pass, and the trailer `AICD-Built-By:`
+   * carries what the answer's `reversal:` block says became of each decision the
+   * prompt gave as reversed (`chain/reversal-answers.ts#reversalsAnswered`), and
+   * an answer whose blocks on them do not hold is refused as one whose closes do
+   * not. It carries the trailer `AICD-Built-By:`
    * with the id the crafter's session named, where it named one that a
    * verdict block can name (`record-blocks.ts#isSessionId`): a later inspection
    * reads the sessions that built the work from that trailer. A pass that leaves a finding open and
@@ -696,10 +698,10 @@ export class ChainRunSubject {
     const place = this.placeOf(item, directory);
     const { prompt, committed } = await fixPassStage(place, standing, step, base, this.listing(), failedPass(item.chain?.stages ?? [], step.round));
     await this.runStage(item.id, "fix-pass", step.round, { role: "crafter", stage: "fix-pass" }, item.worktree, prompt, async (answer, refused, named, left, keep) => {
-      // The reversals the pass took in are read into the daemon's own copy of the record once they are written.
-      const applied = (): void => this.readsRecord(held);
+      // What became of the reversals is read into the daemon's own copy of the record once it is written.
+      const written = (): void => this.readsRecord(held);
       const failing = (open: readonly number[], asks: readonly Ask[]): string | null => passFails(open, asks, second);
-      const { asks, open } = await recordFixPass({ ...place, left, keep }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused, applied, fails: failing }, this.turnOf(item));
+      const { asks, open } = await recordFixPass({ ...place, left, keep }, standing, step, { committed, answer, builtBy: named?.id ?? null, second, refused, written, fails: failing }, this.turnOf(item));
       const fails = failing(open, asks);
       if (fails !== null) throw new ChainStop(fails);
     });

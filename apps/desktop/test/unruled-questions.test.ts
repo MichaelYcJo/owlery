@@ -94,7 +94,7 @@ afterEach(() => {
   removes.splice(0).reverse().forEach((remove) => remove());
 });
 
-const kept = (text: string): KeptCommit => ({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: "d", head: "h", texts: [], paths: [], cell: null, blocks: addedBlocks("", text), applied: [], subject: "chore: record phase 1 of the build", trailers: ["A: b"], refused: null, then: { asks: null, stops: null } }) as unknown as KeptCommit;
+const kept = (text: string): KeptCommit => ({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: "d", head: "h", texts: [], paths: [], cell: null, blocks: addedBlocks("", text), reversals: [], subject: "chore: record phase 1 of the build", trailers: ["A: b"], refused: null, then: { asks: null, stops: null } }) as unknown as KeptCommit;
 
 /** The subject over one work item whose chain's newest stage failed, with a folder in its worktree's place; the act and the writes of a word note their calls, and the act answers `state.told`. */
 function on(item: { pullRequest?: { state: string } | null; archivedAt?: number | null } = {}) {

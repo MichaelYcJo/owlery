@@ -1,4 +1,4 @@
-// The carry of a reversed decision in a checkout: a repository's main checkout
+// The carry of a decision the person reversed in a checkout: a repository's main checkout
 // (issue #139), or the worktree of a merged work item whose merged commit
 // does not hold the reversal, or may not hold it (issue #1842), which `carry-place.ts` chooses. It
 // holds the read of the decision's record at the commit the checkout stands
@@ -14,7 +14,7 @@ import { ROOT } from "../shared/protocol-repository";
 import type { CommitBounds } from "./bounded-git";
 import { type MergedWithout, WORD_OWED_SAYS, carryDraft, carryHome, carrySubject, whyNotHere, whyNotThis } from "./decision-carry";
 import { RECORD_FILE } from "./decision-record";
-import { type DecisionBlock, decisionLines, owedWords, readDecisionRecord, withCarried } from "./decision-record-text";
+import { type DecisionBlock, type StepBlock, decisionLines, owedWords, readDecisionRecord, withCarried } from "./decision-record-text";
 import { NO_IDENTITY_SAYS, changedInCheckout, commitRecord, knowsIdentity, recordAt, recordDiffers, recordIn } from "./record-in-checkout";
 import { git } from "./records-place";
 import { repositoryFileText } from "./repository-file";
@@ -54,16 +54,17 @@ function owesWord(folder: string, path: string, committed: string | null): boole
   }
 }
 
-/** The decision of that id the record's text holds. It throws where the reader returns none. */
-function decisionIn(text: string, path: string, id: number): DecisionBlock {
-  const decision = readDecisionRecord(text).decisions.find((each) => each.id === id);
+/** The decision of that id the record's text holds, with the record's steps, which say whether a returned one is ended. It throws where the reader returns no such decision. */
+function decisionIn(text: string, path: string, id: number): DecisionBlock & { steps: StepBlock[] } {
+  const { decisions, steps } = readDecisionRecord(text);
+  const decision = decisions.find((each) => each.id === id);
   if (decision === undefined) throw new Error(`The commit this checkout stands at holds no decision ${String(id)} that Owlery's reader reads in ${path}.`);
-  return decision;
+  return { ...decision, steps };
 }
 
 /** Why that decision, as the commit holds it, cannot be carried in the checkout, or null. */
-async function whyNot(folder: string, path: string, decision: DecisionBlock): Promise<string | null> {
-  const why = whyNotThis(path, await recordDiffers(folder, path), decision);
+async function whyNot(folder: string, path: string, decision: ReturnType<typeof decisionIn>): Promise<string | null> {
+  const why = whyNotThis(path, await recordDiffers(folder, path), decision, decision.steps);
   if (why !== null) return why;
   if (!(await knowsIdentity(folder))) return NO_IDENTITY_SAYS;
   try {
