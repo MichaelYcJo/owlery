@@ -22,7 +22,7 @@ import type { CarryDraft } from "../src/shared/protocol-carry";
 import { type Client, cleanups, client, daemon, itemOf, silent, storedWorkItemsWorld, watchedGit, withDirectory } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { git, runs } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSED_COMMIT, REFUSES, signsThrough } from "./signing-program";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -297,16 +297,15 @@ describe("a decision reversed after the merge", () => {
     expect(s.gh.calls()).toEqual([]);
   });
 
-  it("names the issue where it was opened and a hook refused the commit, stays late, and is then carried to that number (S10)", async () => {
+  it("names the issue where it was opened and the signing program refused the commit, stays late, and is then carried to that number (S10)", async () => {
     const s = await kept();
     const commit = await reversedLate(s);
     const before = s.record();
-    const hook = join(s.repo, ".git/hooks/pre-commit");
-    standIn(hook, "echo 'the hook refuses the carry' >&2\nexit 1");
+    const signsNoMore = signsThrough(s.repo, REFUSES);
     s.c.send(pressing(2, commit));
-    expect(await carried(s.c, 2)).toMatchObject({ issue: 12, url: URL, unwritten: "the hook refuses the carry" });
+    expect(await carried(s.c, 2)).toMatchObject({ issue: 12, url: URL, unwritten: REFUSED_COMMIT });
     expect([s.head(), s.record(), itemOf(await listed(s.c, 3), 1)?.lateReversals?.decisions]).toEqual([commit, before, [1]]);
-    standIn(hook, "exit 0");
+    signsNoMore();
     s.c.send(pressing(4, commit, { to: { issue: 12 } }));
     expect((await carried(s.c, 4)).unwritten).toBeNull();
     expect(s.opened()).toHaveLength(1);
