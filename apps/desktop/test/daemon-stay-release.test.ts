@@ -71,14 +71,20 @@ describe("a daemon with no client and a release it closes (#2049)", () => {
     expect([run.exits, merged(w), run.stands()?.state, w.reads() > before]).toEqual([["wait limit"], ["merged 91"], "open", true]);
   });
 
-  it("ends beside delegated work whose branch keeps its merge with the person, which the close waits for, and which the store alone would leave out (S7)", async () => {
+  it("ends beside delegated work whose branch keeps its merge with the person, which the close waits for, and which the store alone would leave out, and says the release's wait again once the person merged that work (S7)", async () => {
     const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
     addWork(w, { id: 2, destination: "merge", merge: "the person" });
     openInto(w, 1002);
+    w.set("pending-91", "");
     const run = await staying(w);
     await run.release(({ close }) => close?.says?.startsWith("Waits for the work to merge") === true);
     await run.leaves();
     await run.ended();
-    expect([run.exits, merged(w)]).toEqual([["idle"], []]);
+    expect([run.exits, merged(w), run.d["parts"].releaseClose.stays()]).toEqual([["idle"], [], []]);
+    // The daemon goes on after it asked, since the case's end closes it.
+    w.set("merged-1002", w.tip);
+    w.closePull(1002, true);
+    await until(() => (run.stands()?.close?.says?.startsWith("A check on the head of the settle's pull request #91") === true ? true : undefined), "the close's wait for the check of the settle", { read: () => run.stands()?.close?.says });
+    expect(run.d["parts"].releaseClose.stays()).toEqual([{ is: "release", releaseId: 1 }]);
   });
 });

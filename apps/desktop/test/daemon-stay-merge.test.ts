@@ -18,7 +18,7 @@ import { client, standing } from "./chain-run";
 import { NOW, head } from "./chain-work-item";
 import { git } from "./repositories";
 import { pause, until } from "./waits";
-import { cleanups, watching } from "./watch-merge-cases";
+import { cleanups, reviewsOf, watching } from "./watch-merge-cases";
 import { world } from "./worlds";
 
 /** The idle wait of the daemons here. */
@@ -83,8 +83,9 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it.
     await pause(NO_EXIT, "no exit while a workflow run goes on");
     w.gh.set("pending-1");
-    w.gh.unset("running-1");
     await until(() => (waits(w.run).some(({ is }) => is === "checks") ? true : undefined), "the read of the check that runs");
+    // A read that saw the check pass would merge once the run is over, so the run ends only after a read of the check.
+    w.gh.unset("running-1");
     await pause(NO_EXIT, "no exit while a check runs");
     expect([w.exits, w.base()]).toEqual([[], git(w.made.repo, "rev-parse", "main").trim()]);
     w.gh.unset("pending-1");
@@ -96,6 +97,10 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     const w = await brought();
     await leaves(w.run, w.item.id);
     const moved = baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    // A read that compared the head with the base before it moved would merge once the run is over, so the run ends only after a read begun since.
+    const views = (): number => w.gh.calls().filter((call) => call.includes(" pr view ")).length;
+    const before = views();
+    await until(() => (views() >= before + 2 ? true : undefined), "a read begun after the base moved");
     w.gh.unset("running-1");
     await exit(w.exits);
     const parents = git(w.remote, "log", "-1", "--format=%P", `refs/heads/${BASE}`).trim().split(" ");
@@ -117,8 +122,8 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
       for (const file of files) w.gh.unset(file);
       await until(() => (waits(w).some((wait) => "unsettled" in wait) ? undefined : true), "the reads that judged the merges again");
     }
-    w.gh.unset("runs");
     w.gh.set("behind", "0");
+    w.gh.unset("runs");
     await exit(exits);
     expect([exits, stored(w)]).toEqual([["idle"], ["merged", "merged"]]);
   });
@@ -137,10 +142,43 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     expect([exits, stored(w), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([["idle"], ["open", "open"], []]);
   });
 
+  it.each(["a review that requests changes", "a head no inspection has cleared"] as const)("ends once each merge waits for %s, and merges nothing (S4)", async (by) => {
+    const { exits, options } = staying();
+    const w = await watching(({ set }) => set("runs", RUNS), {}, null, true, options);
+    await leaves(w, w.first.id, w.second.id);
+    if (by === "a review that requests changes") w.gh.set("reviews", reviewsOf(["octocat", "CHANGES_REQUESTED", 1]));
+    else for (const { worktree } of [w.first, w.second]) git(worktree, "commit", "--quiet", "--allow-empty", "-m", "fix: by hand");
+    await exit(exits);
+    expect([exits, stored(w), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([["idle"], ["open", "open"], []]);
+  });
+
+  it("stays for a merge its first read asked of GitHub until a read says what became of it (S3)", async () => {
+    const { exits, options } = staying();
+    const w = await watching(({ set }) => ["lost-1", "draft-2", "behind"].forEach((name) => set(name, "0")), {}, null, true, options);
+    await until(() => (JSON.stringify(waits(w)) === JSON.stringify([{ is: "merge", workItemId: 1, unsettled: true }]) ? true : undefined), "the wait for the merge whose end is unread", { read: () => waits(w) });
+    w.c.socket.close();
+    // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it.
+    await pause(NO_EXIT, "no exit while no read says what became of the merge");
+    expect([exits, stored(w)]).toEqual([[], ["open", "open"]]);
+    w.gh.unset("lost-1");
+    w.gh.unset("view-fails-1");
+    await exit(exits);
+    expect([exits, stored(w)]).toEqual([["idle"], ["merged", "open"]]);
+  });
+
+  it("holds no wait for a work item whose id is free for a new one", async () => {
+    const w = await watching(({ set }) => set("runs", RUNS));
+    await until(() => (waits(w).length === 2 ? true : undefined), "the wait for each merge");
+    w.d["parts"].pullRequest.dropTexts(w.first.id);
+    expect(waits(w)).toEqual([{ is: "merge", workItemId: w.second.id }]);
+  });
+
   it("makes at the last read a merge that came to be owed while the Mac slept, and ends at the limit where one is not (S10, S13)", async () => {
     const { exits, clock, options } = staying({ prPollMs: NO_READ, prRestPollMs: NO_READ });
     const w = await watching(({ set }) => set("runs", RUNS), {}, null, true, options);
     await leaves(w, w.first.id, w.second.id);
+    // No read is under way as GitHub's answers change, so the last read alone gives them.
+    await until(() => (w.d["parts"].pullRequest.watching === undefined ? true : undefined), "the end of the reads the client's hello asked for");
     w.gh.set("behind", "0");
     w.gh.set(`checks-${String(w.second.id)}`, "[]");
     w.gh.unset("runs");

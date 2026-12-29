@@ -45,7 +45,8 @@ const twoWork = world(() => broughtCleared(TITLES));
  * release given in `releases.json`; and `start`, which starts a daemon on
  * them that reads the release's close every 200 ms and each pull request at
  * its start and again only after a minute, at a `readLists` or once the
- * release's hold ends, with a client. Its `gh` answers the view of the
+ * release's hold ends, with the further options the case gives and with a
+ * client. Its `gh` answers the view of the
  * release's pull request #80 itself: open, closed while `closed-80` stands,
  * merged as the commit `merged-80` holds, or failing while `fails-80` stands;
  * and hands every other call to `turnGh`, whose merge moves the remote's
@@ -79,8 +80,8 @@ async function waiting(release: Release) {
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   writeRelease(stood.runDir, release);
-  const start = async () => {
-    const started = await stood.start({ gh: [gh], prPollMs: 60_000, prRestPollMs: 60_000, releaseClose: true, releaseCloseMs: 200 });
+  const start = async (more: Partial<DaemonOptions> = {}) => {
+    const started = await stood.start({ gh: [gh], prPollMs: 60_000, prRestPollMs: 60_000, releaseClose: true, releaseCloseMs: 200, ...more });
     const c = await client(started, cleanups);
     await c.message("ready");
     /** Waits until both work items are held by the release with the sentence given. */
@@ -242,6 +243,16 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     c.send({ type: "readLists", requestId: 7 });
     await c.until(() => (c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
     expect(w.watchMerged()).toEqual(["merged 2"]);
+  });
+
+  it("keeps no daemon with no client for the merges it holds back while the release itself waits for the person's merge (#2049, S4 and S7)", async () => {
+    const w = await waiting(heldRelease());
+    const exits: IdleCause[] = [];
+    const { d, c, held } = await w.start({ idleExitMs: 50, onIdle: (cause) => exits.push(cause) });
+    await held(HELD);
+    c.socket.close();
+    await until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect([exits, w.merged(), d["parts"].pullRequest.waits.waits()]).toEqual([["idle"], [], []]);
   });
 
   it("keeps a daemon with no client until the release is tagged and the delegated work item it held back is brought up to the settled base and merged (#2049, S3, S4 and S6)", async () => {
