@@ -52,7 +52,7 @@ describe("a build's phase whose commit was cut or refused", () => {
   it("is committed once by the next start with its record, its Status cell, its step and its session, listed finished, and the next phase builds on it (S1, S13)", async () => {
     const { worktree, runDir, next, from } = await cutAt(BUILD, { refusing: true });
     const kept = readsKept(runDir);
-    expect(kept).toMatchObject({ form: 2, stage: { kind: "build", round: 1 }, head: from, cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: closedBy(), after: closedBy(from) }, { path: REFUSALS }], subject: BUILD.subject, refused: null, then: { asks: null, stops: null } });
+    expect(kept).toMatchObject({ form: 3, stage: { kind: "build", round: 1 }, head: from, cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: closedBy(), after: closedBy(from) }, { path: REFUSALS }], subject: BUILD.subject, refused: null, then: { asks: null, stops: null } });
     // What Owlery wrote stands uncommitted, which the next build stage would be refused over.
     expect(status(worktree).map((line) => line.slice(3))).toEqual(expect.arrayContaining([DECISIONS, PLAN, REFUSALS, phaseRecord(1)]));
     const { c, started } = await next();

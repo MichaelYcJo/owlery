@@ -18,7 +18,7 @@ import { type AnswerBlock, type UnreadPlace, answerText, opensAs } from "./answe
 import { isForm } from "./answer-forms";
 import type { LeavesStep } from "./answers";
 import { cutText } from "../daemon-text";
-import { ACCOUNT_BLOCK, ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, FAILURE_CLOSE_BLOCK, FOLD_BLOCK, KINDS, type Kind, LEAVES_BLOCK, NO_MERGE_BLOCK, QUESTION_BLOCK, RECOMMEND_ANSWER_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, VERDICT_BLOCK } from "../record-blocks";
+import { ACCOUNT_BLOCK, ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, FAILURE_CLOSE_BLOCK, FOLD_BLOCK, KINDS, type Kind, LEAVES_BLOCK, NO_MERGE_BLOCK, QUESTION_BLOCK, RECOMMEND_ANSWER_BLOCK, REVERSAL_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, VERDICT_BLOCK } from "../record-blocks";
 
 /** The kinds of block Owlery reads in the answers of a role, but for a finding's (`met-findings.ts`): those it takes from the answer itself, and those of the record the answer holds, whose own reader refuses what it cannot place. */
 export interface AnswerKinds {
@@ -27,7 +27,7 @@ export interface AnswerKinds {
 }
 
 const OF_ROLE: Readonly<Record<string, AnswerKinds>> = {
-  crafter: { takes: [ASK_BLOCK, LEAVES_BLOCK, CLOSING_BLOCK, FAILURE_CLOSE_BLOCK, ACCOUNT_BLOCK, NO_MERGE_BLOCK], record: [] },
+  crafter: { takes: [ASK_BLOCK, LEAVES_BLOCK, CLOSING_BLOCK, REVERSAL_BLOCK, FAILURE_CLOSE_BLOCK, ACCOUNT_BLOCK, NO_MERGE_BLOCK], record: [] },
   proofer: { takes: [ASK_BLOCK, LEAVES_BLOCK], record: ROUND_RECORD },
   orchestrator: { takes: [LEAVES_BLOCK, CONVERGENCE_BLOCK, FOLD_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, ROUTE_ANSWER_BLOCK, RECOMMEND_ANSWER_BLOCK], record: [] },
   inspector: { takes: [LEAVES_BLOCK], record: [VERDICT_BLOCK] },
