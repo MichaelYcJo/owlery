@@ -30,11 +30,13 @@
 // configuration. The names are read with one `git config`, and kept while
 // every file the configuration was read from, or would be read from, stays as
 // it was. Where git cannot read the configuration, no git starts, and the
-// caller is given git's words.
+// caller is given git's words. While it runs, that `git config` is under way
+// for the daemon's stop (`under-way.ts`), which ends it with the reads.
 import { execFile, spawnSync } from "node:child_process";
 import { type BigIntStats, readFileSync, realpathSync, statSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { begins, endedLate, LATE_GIT_MS, readsEnded } from "./under-way";
 
 /** The most bytes a repository's configuration is read from git with. */
 const CONFIGURATION_BYTES = 64 * 1024 * 1024;
@@ -54,9 +56,9 @@ interface ReadBounds {
   ended?: AbortSignal;
 }
 
-/** That the names of the hooks a repository's configuration names could not be read, so no git was started. The message is git's words. `code` is git's exit code, or the name of the error of a git that did not start, and null where git was ended: `by` then says whether the limit or the signal ended it. */
+/** That the names of the hooks a repository's configuration names could not be read, so no git was started. The message is git's words. `code` is git's exit code, or the name of the error of a git that did not start, and null where git was ended: `by` then says whether the limit, the signal or the daemon's close ended it. */
 export class HooksUnread extends Error {
-  constructor(message: string, readonly code: number | string | null, readonly by: "limit" | "signal" | null = null) {
+  constructor(message: string, readonly code: number | string | null, readonly by: "limit" | "signal" | "close" | null = null) {
     super(message);
   }
 }
@@ -95,19 +97,29 @@ const statsOf = (paths: readonly string[]): Step<(BigIntStats | null)[]> => ({
   now: () => paths.map((path) => orNull(() => statSync(path, { bigint: true }))),
 });
 
-/** What git prints for `CONFIG_OF_HOOKS` in the folder. It throws a `HooksUnread` where git failed or was ended. */
+/** What git prints for `CONFIG_OF_HOOKS` in the folder. It throws a `HooksUnread` where git failed or was ended. The end of the reads of the daemon's close ends one that is waited for, and one that starts after it once it ran for `LATE_GIT_MS`, as it does each git of `bounded-git.ts#begin`. */
 const configurationOf = (cwd: string, env: NodeJS.ProcessEnv): Step<string> => {
   // `git config` takes no lock and starts no program, so nothing of it is left by a SIGKILL.
   const how = (limitMs?: number) => ({ cwd, env, encoding: "utf8" as const, maxBuffer: CONFIGURATION_BYTES, killSignal: "SIGKILL" as const, ...(limitMs === undefined || !Number.isFinite(limitMs) ? {} : { timeout: Math.max(1, Math.ceil(limitMs)) }) });
   return {
-    wait: ({ limitMs, ended }) =>
+    wait: ({ limitMs = Infinity, ended }) =>
       new Promise((done, failed) => {
-        execFile("git", CONFIG_OF_HOOKS, { ...how(limitMs), ...(ended === undefined ? {} : { signal: ended }) }, (error, stdout, stderr) => {
+        const name = "git config";
+        const closed = (): void => failed(new HooksUnread(`${name} was ended as Owlery's daemon closed`, null, "close"));
+        const late = readsEnded() && limitMs > LATE_GIT_MS;
+        const child = execFile("git", CONFIG_OF_HOOKS, { ...how(late ? LATE_GIT_MS : limitMs), ...(ended === undefined ? {} : { signal: ended }) }, (error, stdout, stderr) => {
+          over();
           if (error === null) return done(stdout);
-          if (ended?.aborted === true) return failed(new HooksUnread("git config was ended", null, "signal"));
-          if (error.killed === true && error.signal === "SIGKILL") return failed(new HooksUnread("git config did not end in time and was ended", null, "limit"));
+          if (ended?.aborted === true) return failed(new HooksUnread(`${name} was ended`, null, "signal"));
+          if (error.killed === true && error.signal === "SIGKILL") {
+            if (!late) return failed(new HooksUnread(`${name} did not end in time and was ended`, null, "limit"));
+            endedLate(name);
+            return closed();
+          }
           failed(new HooksUnread(stderr.trim() || error.message, error.code ?? null));
         });
+        const kill = (): void => void child.kill("SIGKILL");
+        const over = begins({ name, deletes: () => false, end: () => (closed(), kill()), kill });
       }),
     now: ({ limitMs }) => {
       const ran = spawnSync("git", CONFIG_OF_HOOKS, how(limitMs));
@@ -296,7 +308,8 @@ export function hookEnvironmentSync(folder: string, env?: NodeJS.ProcessEnv, lim
  * The environment of a git that runs no hook wherever its folder stands, for
  * what Owlery takes back or puts back in a main checkout, and for the look
  * into a submodule. Where the hooks' names cannot be read, the hooks folder
- * alone is off, and git says itself what it cannot read.
+ * alone is off, and git says itself what it cannot read. The same holds where
+ * the daemon's close ended a reading that hung.
  */
 export async function withoutHooks(folder: string, env: NodeJS.ProcessEnv = process.env): Promise<Record<string, string>> {
   try {

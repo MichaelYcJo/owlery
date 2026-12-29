@@ -183,7 +183,7 @@ export async function runProcess(command: string, args: readonly string[], optio
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
       const unread = { code: null, signal: null, error: null, out: "", err: "", stopped: false };
-      if (!(error instanceof HooksUnread) || typeof error.code === "string") return { ...unread, error: said };
+      if (!(error instanceof HooksUnread) || typeof error.code === "string" || error.by === "close") return { ...unread, error: said };
       if (error.by === "limit") return { ...unread, stopped: true };
       if (error.by === null) return { ...unread, code: error.code, err: said };
     }

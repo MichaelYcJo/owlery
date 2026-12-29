@@ -117,14 +117,15 @@ const unstarted = (said: string, ended: string | null, code: number | null): Ove
 /**
  * The environment one git starts with, its hooks as `git-hooks.ts` states, or
  * how the git ended where the hooks' names could not be read: as a git that
- * failed with git's words, or that was ended at the limit or by the signal.
+ * failed with git's words, or that was ended at the limit, by the signal or by the daemon's close.
  */
-async function environmentOf(options: Pick<Start, "cwd" | "env" | "waitMs" | "overdue" | "ended" | "aborted" | "hooks">): Promise<{ env: NodeJS.ProcessEnv | undefined } | { over: Over }> {
+async function environmentOf(args: readonly string[], options: Pick<Start, "cwd" | "env" | "waitMs" | "overdue" | "ended" | "aborted" | "hooks">): Promise<{ env: NodeJS.ProcessEnv | undefined } | { over: Over }> {
   if (options.hooks === "kept") return { env: options.env };
   try {
     return { env: await hookEnvironment(options.cwd, options.env, { limitMs: options.waitMs, ended: options.ended }) };
   } catch (error) {
     if (!(error instanceof HooksUnread)) throw error;
+    if (error.by === "close") return { over: unstarted("", endedAtClose(args), null) };
     if (error.by !== null) return { over: unstarted("", error.by === "limit" ? options.overdue : options.aborted, null) };
     if (typeof error.code === "string") return { over: { ...unstarted("", null, null), error: Object.assign(new Error(error.message), { code: error.code }) } };
     return { over: unstarted(error.message, null, error.code) };
@@ -134,7 +135,7 @@ async function environmentOf(options: Pick<Start, "cwd" | "env" | "waitMs" | "ov
 /** Runs one git as `begin` states, with the environment `environmentOf` gives it. The reading of the hooks' names counts against the git's time. */
 async function start(args: readonly string[], options: Start): Promise<Over> {
   const began = Date.now();
-  const given = await environmentOf(options);
+  const given = await environmentOf(args, options);
   if ("over" in given) return given.over;
   return new Promise((done) => begin(args, { ...options, env: given.env, waitMs: options.waitMs - (Date.now() - began) }, done));
 }
@@ -293,7 +294,7 @@ export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: 
   return async (cwd, args, input) => {
     const run: Start = { cwd, input, env, waitMs: until - Date.now(), overdue: overdue(args, limitMs), ended, aborted: aborted(args), graceMs, keep: COMMIT_PRINTED_CHARS, whole: false, hooks: bounds.hooks };
     // The hooks are read before `holds` is asked, so nothing stands between its answer and git's start.
-    const given = ended?.aborted ? null : await environmentOf(run);
+    const given = ended?.aborted ? null : await environmentOf(args, run);
     const held = (await holds?.(cwd)) ?? null;
     if (held !== null) return { code: null, said: "", ended: held };
     if (given === null || ended?.aborted) return { code: null, said: "", ended: aborted(args) };

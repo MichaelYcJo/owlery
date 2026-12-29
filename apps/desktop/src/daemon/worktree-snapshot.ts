@@ -42,7 +42,7 @@ const ABORTED = "The operation was aborted";
  */
 async function run(cwd: string, args: string[], ended: AbortSignal, index?: string): Promise<string> {
   const env = await hookEnvironment(cwd, index === undefined ? undefined : { ...process.env, GIT_INDEX_FILE: index }, { ended }).catch((error: unknown) => {
-    throw ended.aborted ? new Error(ABORTED) : error;
+    throw ended.aborted || readsEnded() ? new Error(ABORTED) : error;
   });
   return new Promise((resolve, reject) => {
     if (ended.aborted || readsEnded()) {
