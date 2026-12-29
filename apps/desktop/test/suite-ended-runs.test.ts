@@ -18,7 +18,7 @@ import { filesByLayer } from "../scripts/layers.mjs";
 import { electronAt } from "./electron-stand-in";
 import { allRun, endPrograms, idsIn, LEFT, leftPrograms, stillIn } from "./left-programs";
 import { ownPath } from "./own-repository";
-import { APP_DIR, cleanups, CORES, freePorts, until, waitsForSlots } from "./suite-ports";
+import { APP_DIR, cleanups, CORES, freePorts, lineOn, until, waitsForSlots } from "./suite-ports";
 
 const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
 
@@ -165,7 +165,7 @@ describe("a run of the suite that a signal ended", () => {
     expect([stillIn(run.out), readdirSync(run.temporary)]).toEqual([[], []]);
   });
 
-  it("says in one line that its processes were not read where the system refuses `/bin/ps`, ends none and removes its folder, also where nothing can be written on its error output (S11, S19)", async () => {
+  it("says in one line that its processes were not read where the system refuses `/bin/ps`, ends none and removes its folder (S19)", async () => {
     // The start a sandbox refuses throws.
     const hook = [
       'const children = require("node:child_process");',
@@ -176,19 +176,30 @@ describe("a run of the suite that a signal ended", () => {
       '  throw Object.assign(new Error("spawn EPERM"), { code: "EPERM" });',
       "};",
     ].join("\n");
-    for (const gone of [false, true]) {
-      const run = launch({ hook });
-      await allRun(run.out);
-      const [made = ""] = readdirSync(run.temporary);
-      if (gone) {
-        const closed = new Promise((resolve) => run.child.stderr?.on("close", resolve));
-        run.child.stderr?.destroy();
-        await closed;
-      }
-      run.child.kill("SIGHUP");
-      expect([gone, await run.exit]).toEqual([gone, { code: 1, signal: null }]);
-      expect([existsSync(join(run.out, "refused")), stillIn(run.out), readdirSync(run.temporary)]).toEqual([true, LEFT, []]);
-      expect(run.said()).toBe(gone ? "" : `The launcher could not read which processes its run in ${join(run.temporary, made)} left, and ended none of them: /bin/ps did not start: spawn EPERM.\n`);
-    }
+    const run = launch({ hook });
+    await allRun(run.out);
+    const [made = ""] = readdirSync(run.temporary);
+    run.child.kill("SIGHUP");
+    expect(await run.exit).toEqual({ code: 1, signal: null });
+    expect([existsSync(join(run.out, "refused")), stillIn(run.out), readdirSync(run.temporary)]).toEqual([true, LEFT, []]);
+    expect(run.said()).toBe(`The launcher could not read which processes its run in ${join(run.temporary, made)} left, and ended none of them: /bin/ps did not start: spawn EPERM.\n`);
+  });
+
+  it("waits, starts and ends its processes where nothing it says can be written, as where its terminal is gone (S11)", async () => {
+    const port = await freePorts(CORES);
+    const turn = { OWLERY_TEST_TURN: undefined, OWLERY_TEST_TURN_PORT: String(port) };
+    const [file = ""] = filesByLayer(APP_DIR).process;
+    const holder = launch({ words: [file], more: { ...turn, OWLERY_TEST_ALONE: "1" } });
+    await allRun(holder.out);
+    const run = launch({ words: [file], more: turn });
+    // Closed before the launcher's first line, so every sentence it says meets the closed output.
+    run.child.stderr?.destroy();
+    // It holds the turn while it waits for its slot, and says so.
+    await until(async () => ((await lineOn(port).catch(() => null)) as { pid?: number } | null)?.pid === run.child.pid || undefined);
+    holder.child.kill("SIGTERM");
+    await allRun(run.out);
+    run.child.kill("SIGHUP");
+    expect(await run.exit).toEqual({ code: 1, signal: null });
+    expect([stillIn(run.out), readdirSync(run.temporary)]).toEqual([[], []]);
   });
 });
