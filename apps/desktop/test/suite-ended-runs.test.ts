@@ -14,7 +14,7 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { filesByLayer } from "../scripts/layers.mjs";
 import { electronAt, NAMES_ITS_RUN } from "./electron-stand-in";
@@ -270,6 +270,37 @@ describe("what a run whose launcher was killed left", () => {
 
   it("keeps the folder of a run whose process still runs once the time for the ending has passed, and starts vitest (S26)", async () => {
     const turn = await turnOf();
+  it("keeps its folder though its vitest has ended through a run that takes no slot and one that could not read the processes, and loses it to one that read them (S23, S26)", async () => {
+    const turn = await turnOf();
+    const [file = ""] = filesByLayer(APP_DIR).process;
+    const [launcher = 0, vitest = 0] = [1, 2].map(() => spawnSync("/bin/sh", ["-c", "exit 0"]).pid);
+    const killed = join(folder(), `owlery-suite-${String(launcher)}-abcdef`);
+    mkdirSync(killed);
+    writeFileSync(join(killed, "command"), `${String(vitest)}\n`);
+    // The removal reads the case's folder in place of `/tmp`, where another launcher of the machine could take the killed run's.
+    const inPlace = [
+      'const promises = require("node:fs/promises");',
+      `const at = (path) => path.replace(/^\\/tmp(?=\\/|$)/, ${JSON.stringify(dirname(killed))});`,
+      'for (const name of ["lstat", "readdir", "readFile", "rename", "rm"]) {',
+      "  const real = promises[name];",
+      '  promises[name] = (...given) => real(...given.map((each) => (typeof each === "string" ? at(each) : each)));',
+      "}",
+    ].join("\n");
+    // One process that is no run's, so the reading is one.
+    const reads = `for (const options of ["-axwwE", "-axww"]) require("node:fs").writeFileSync(process.env.LEFT + "/shown" + options, "50     1 S    Wed Dec 30 02:25:22 2026     node");`;
+    const runs: [string, NodeJS.ProcessEnv, string[], boolean][] = [
+      ["takes no slot", {}, [], true],
+      ["could not read", turn, [], true],
+      ["read them", turn, [reads], false],
+    ];
+    for (const [what, more, shows, stands] of runs) {
+      const run = launch({ words: [file], hook: [SHOWS, inPlace, ...shows].join("\n"), more: { ...more, TMPDIR: "/tmp" } });
+      await allRun(run.out);
+      writeFileSync(join(run.out, "go"), "");
+      expect([what, await run.exit, existsSync(join(killed, "command"))]).toEqual([what, { code: 0, signal: null }, stands]);
+    }
+  });
+
     const [file = ""] = filesByLayer(APP_DIR).process;
     // A run whose vitest has ended, and whose app the readings show for good.
     const [launcher = 0, vitest = 0] = [1, 2].map(() => spawnSync("/bin/sh", ["-c", "exit 0"]).pid);

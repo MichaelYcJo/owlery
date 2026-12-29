@@ -324,7 +324,7 @@ describe("the end of what a killed launcher's run left", () => {
   });
 
   /** An ending over the readings of `next`, with the ids it signalled. */
-  const ending = async (next: () => Reading, withinMs = 60_000): Promise<{ kept: string[]; said: string[]; sent: string[] }> => {
+  const ending = async (next: () => Reading, withinMs = 60_000): Promise<{ kept: string[] | null; said: string[]; sent: string[] }> => {
     const said: string[] = [];
     const sent: string[] = [];
     const kept = await endKilledRuns({ say: (line) => said.push(line), read: async () => next(), signal: (pid, name) => sent.push(`${name} ${pid}`), killAfterMs: 200, withinMs });
@@ -348,7 +348,7 @@ describe("the end of what a killed launcher's run left", () => {
   });
 
   it("signals none and says so in one line where the processes were not read, and says nothing where no launcher was killed (S26)", async () => {
-    expect(await ending(() => ({ unread: "/bin/ps exited with code 1" }))).toEqual({ kept: [], said: ["The launcher could not read whether a run whose launcher was killed left processes, and ended none: /bin/ps exited with code 1."], sent: [] });
+    expect(await ending(() => ({ unread: "/bin/ps exited with code 1" }))).toEqual({ kept: null, said: ["The launcher could not read whether a run whose launcher was killed left processes, and ended none: /bin/ps exited with code 1."], sent: [] });
     expect(await ending(() => ({ processes: [given(50, 1, "node", `OWLERY_TEST_APP=${runFolder(process.pid)}/app`)] }))).toEqual({ kept: [], said: [], sent: [] });
   });
 });

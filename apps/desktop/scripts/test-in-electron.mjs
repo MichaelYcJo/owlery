@@ -266,8 +266,8 @@ async function main() {
     const turn = await suiteTurn({ env: process.env, words, read, root, folder: process.cwd(), say });
     release = turn.release;
     env[SLOT_WAIT] = String(Date.now() - waitFrom);
-    // The slots a killed launcher held are free, so nothing but this keeps the run from starting beside what that one's run left. A run that takes no slot, such as one a case starts, leaves that to one that does.
-    const kept = turn.asked ? await endKilledRuns({ say }) : [];
+    // The slots a killed launcher held are free, so nothing but this keeps the run from starting beside what that one's run left. A run that takes no slot, such as one a case starts, leaves that to one that does, and with it the folder of each run whose vitest was started.
+    const kept = turn.asked ? await endKilledRuns({ say }) : null;
     // They go beside the run: nothing waits for them before vitest has ended. A launcher handed another folder removes none, since what stands in that folder goes with it, and neither does one whose run measures, since a removal would run beside what is measured.
     if (shared && !measuresAlone(process.env)) left = removeLeftSuiteFolders({ kept });
     const end = await runVitest(electron, [vitest, "run", ...words], env, run);

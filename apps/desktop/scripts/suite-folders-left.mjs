@@ -12,7 +12,10 @@
 // its whole name is one that `suiteFolder` or a removal gives, no process
 // holds the id of its maker, and its file `command` says that vitest was
 // never started or has ended, or its name says that a removal had begun, which
-// begins only once that is so. Every other entry stays.
+// begins only once that is so. Every other entry stays. One whose vitest was
+// started goes only at a launcher that has read the machine's processes and
+// ended what killed runs left, since an app and a daemon can outlive that
+// vitest, and only the folder tells whose they are.
 // The launcher runs this module, so a launcher that reads a break of it, such
 // as a mutant, removes by that break what stands under the machine's `/tmp`.
 // A run over a break therefore names a folder of its own in `TMPDIR`, for
@@ -48,8 +51,8 @@ export function unheld(/** @type {string} */ id) {
   }
 }
 
-/** Whether the file `command` of `folder` says that its vitest does not run: it holds `none` and a newline, or the id of a process that has ended and a newline. An absent file, one that cannot be read, an entry of the name that is no file, a link among them, and any other content say nothing. */
-async function commandNotRunning(/** @type {string} */ folder) {
+/** Whether the file `command` of `folder` says that its vitest does not run: it holds `none` and a newline or, where `started` says that such a folder may go, the id of a process that has ended and a newline. An absent file, one that cannot be read, an entry of the name that is no file, a link among them, and any other content say nothing. */
+async function commandNotRunning(/** @type {string} */ folder, /** @type {boolean} */ started) {
   const file = join(folder, COMMAND_FILE);
   let text;
   try {
@@ -59,8 +62,8 @@ async function commandNotRunning(/** @type {string} */ folder) {
     return false;
   }
   if (text === NOT_RUNNING) return true;
-  const started = STARTED.exec(text);
-  return started !== null && unheld(started[1] ?? "");
+  const vitest = started ? STARTED.exec(text) : null;
+  return vitest !== null && unheld(vitest[1] ?? "");
 }
 
 /** What an error says. */
@@ -79,8 +82,11 @@ function why(/** @type {unknown} */ error) {
  * `suiteFolder` named it goes only where its file `command` says its vitest
  * does not run. One a removal took goes without the file, since a removal
  * begins only where vitest was not started or has ended. A folder of `kept`
- * stays, a run's of which a process still runs. It says nothing of an entry it
- * leaves so.
+ * stays, a run's of which a process still runs. Where `kept` is null, the
+ * launcher has ended nothing of what killed runs left, since it takes no slot
+ * or could not read the processes, and each folder whose vitest was started
+ * stays for the next launcher that ends it (`suite-ends.mjs#endKilledRuns`).
+ * It says nothing of an entry it leaves so.
  *
  * It first renames the folder to a name that holds this process's own id, so
  * of two removals at once one takes each folder and the other passes it by as
@@ -93,11 +99,11 @@ function why(/** @type {unknown} */ error) {
  * later removal takes the folder. It runs off the event loop, and never
  * rejects.
  *
- * @param {{ parent?: string, user?: number | undefined, kept?: readonly string[], say?: (line: string) => void }} [where]
+ * @param {{ parent?: string, user?: number | undefined, kept?: readonly string[] | null, say?: (line: string) => void }} [where]
  * @returns {Promise<void>}
  */
 export async function removeLeftSuiteFolders({ parent = SHARED_PARENT, user = process.getuid?.(), kept = [], say = (line) => process.stderr.write(`${line}\n`) } = {}) {
-  const keeps = new Set(kept.map((folder) => basename(folder)));
+  const keeps = new Set((kept ?? []).map((folder) => basename(folder)));
   /** @type {string[]} */
   let names;
   try {
@@ -118,7 +124,7 @@ export async function removeLeftSuiteFolders({ parent = SHARED_PARENT, user = pr
       try {
         const entry = await lstat(folder);
         if (!entry.isDirectory() || entry.uid !== user) return;
-        if (made !== null && !(await commandNotRunning(folder))) return;
+        if (made !== null && !(await commandNotRunning(folder, kept !== null))) return;
         await rename(folder, taken);
       } catch (error) {
         // An entry another removal took first is gone, which is no failure.

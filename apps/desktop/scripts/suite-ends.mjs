@@ -374,16 +374,17 @@ export async function endRunProcesses({ folder, say, read = readProcesses, signa
  * as `endPicked` does, and says in one line for each of them that it did, or
  * which processes still run, with the run's folder. Where the processes could
  * not be read, it signals none and says so in one line. It gives the folders
- * of the runs of which a process still runs.
+ * of the runs of which a process still runs, or null where it could not read
+ * the processes.
  *
  * @param {Ending} run
- * @returns {Promise<string[]>}
+ * @returns {Promise<string[] | null>}
  */
 export async function endKilledRuns({ say, read = readWithArguments, signal = kill, self = process.pid, killAfterMs = KILL_AFTER_MS, withinMs = WITHIN_MS }) {
   const ended = await endPicked({ pick: (processes, known) => killedRunsProcesses(processes, { known, self }), read, signal, killAfterMs, withinMs });
   if ("unread" in ended) {
     say(`The launcher could not read whether a run whose launcher was killed left processes, and ended none: ${ended.unread}.`);
-    return [];
+    return null;
   }
   return ended.folders.filter((folder) => {
     const left = ended.left.filter((each) => each.folder === folder);
