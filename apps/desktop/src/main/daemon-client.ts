@@ -215,6 +215,9 @@ function exists(pid: number): boolean {
   }
 }
 
+/** How long, in milliseconds, the app waits for a daemon it stopped to be gone: longer than a stop may take (`../daemon/stop-limit.ts#STOP_LIMIT_MS`), with 5 seconds to spare for a loaded Mac, so it reports no failure where there is none. A daemon whose git still deletes a worktree's files, or whose thread a call holds, can take longer, and the app then says that it did not stop. */
+export const STOP_WAIT_MS = 15_000;
+
 /**
  * Stops the daemon of this run folder, and no other process. It reads the
  * folder's `daemon.json` and asks whether a daemon answers at that file's
@@ -227,7 +230,7 @@ function exists(pid: number): boolean {
  * sentence the window shows as it is. It signals nothing else then: no
  * daemon answers any more that could say the id is still the daemon's.
  */
-export async function stopDaemon(runDir: string, timeoutMs = 5000): Promise<void> {
+export async function stopDaemon(runDir: string, timeoutMs = STOP_WAIT_MS): Promise<void> {
   const named = readDiscovery(runDir);
   if (!named || !(await answers(named))) return;
   try {
