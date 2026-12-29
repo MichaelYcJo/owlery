@@ -23,7 +23,7 @@ The repair of the first inspection's verdict:
 
 Cases that drive another program: `apps/desktop/test/daemon-stop-hangs.test.ts` "kills the first git of a settle's plan, which hangs": the stop at line 161 stands on the plan's git that hangs, shown reached by the wait at line 160, and the reads of the git's end and of the log at lines 162 and 163 stand on the daemon's end, shown reached by `stopDaemon` at line 161 and the wait in `ended`; `apps/desktop/test/chain-handover-cut.test.ts` "enters a stage once where the next daemon starts": the release of each daemon's read at lines 399 and 402 stands on both daemons' reads of the log, shown reached by the wait at line 392, and the reads of the ledger at lines 401 and 405 stand on the rested chain or the ended close, shown reached by the waits at lines 400, 403 and 404; `apps/desktop/test/daemon-role-sessions-stopped.test.ts` "is written at the daemon's close, which waits for it": the read that the close goes on at line 239 stands on the second daemon's answer, shown reached by the wait at line 238, and the ledger's last read on the close's end, shown reached by the wait at line 241; `apps/desktop/test/stop-reads.test.ts` "leaves a call of gh to its own limit": the ends at lines 190 and 192 stand on the `gh` that hangs, shown reached by the wait at line 189; `apps/desktop/test/daemon-two-repositories.test.ts` "leave no commit under way and no lock of git's once the daemon closed": the close at line 154 stands on the held creation and the held rename, shown reached by the waits at lines 151 and 153, the read of the lock at line 158 and the release of the creation at line 159 on the commit's hook that hangs, shown reached by the wait at line 156, and the reads at lines 161 and 163 on the close's end, shown reached by the wait at line 160; none in `apps/desktop/test/stop-limit.test.ts`: steps and ends each case gives in place of the process's
 
-The read of the range, at e0d8e0b14, after which this pass changed this file alone:
+The first read of the range, at e0d8e0b14:
 
 ```
 agentic range agentory/threads/1798557994-a-stop-ends-the-daemon-while-git-hangs --from f6560c58073153032dfa801dc9b74e21a146a4b2 --out <scratch>/range2.txt
@@ -45,3 +45,19 @@ Left standing:
 - `apps/desktop/src/daemon/daemon-diffs.ts`, `daemon-ledger-export.ts`, `daemon-line-comments.ts` and `daemon-workflow-drafts.ts`, "so it leaves no git": the close waits for each of these.
 
 What the searches did not reach stands in other wordings of the two facts in `apps/desktop/src` and `docs`.
+
+The second read, at ec7b9c586, for the wait of the daemon's close for a commit that began during it. After it this file alone changed:
+
+```
+agentic range agentory/threads/1798557994-a-stop-ends-the-daemon-while-git-hangs --from 1c78d427a --out <scratch>/range3.txt
+agentic range: 1c78d427a10f4c1bd0bf09e08819c74fe9222880..ec7b9c58620a6c63af3a4f38d7ccd961a235578c
+wrote: <scratch>/range3.txt, 436 lines
+```
+
+It was read by its hunks, and the two long lines of `docs` by `git show ec7b9c586 --word-diff=porcelain -- docs`. The search, a sample:
+
+```
+git grep -n -i -E "began during|begins during|killed right before|such a commit|종료하는 동안 시작|그런 커밋을|not waited for|does not wait for" -- docs/architecture.md docs/architecture.ko.md apps/desktop/src/daemon 'agentory/threads/1798557994*'
+```
+
+It left no sentence standing that says the close does not wait for such a commit.
