@@ -76,6 +76,11 @@ The run needs the silent holder only where the other slots are too few for what 
 
 With the fix, these statements need the condition "where the slots of the runs that answer are too few for it": the head of `apps/desktop/scripts/suite-turn.mjs`, the comment of `takeSlots`, the rule in `docs/testing.md` and its Korean edition, H1 of `frame/design.md`, and the bullets of `gaps.md` and `changelog.md`. If the orchestrator defers the finding, `gaps.md` names the case instead.
 
+```aicd
+verdict: deferred #2170
+answer: This is the third finding of the chain round-1#3, round-2#1 and round-3#1, so this pass takes no `should` of it, by CLAUDE.md *Review*. #2170 stands in the milestone of the open release and holds the probe, the cause and where the round's fix stands, and gaps.md names the case.
+```
+
 ## Confirmations
 
 What the close of `round-2#1` mends, beside the regression above: no wait on a holder in `takeSlots` is without a bound. A run behind the suspended holder of the only slot started without it 19.9 s after the stop, and the run behind that one 21.9 s after it. Two runs behind a suspended holder of the turn started after 19.9 s and 20.0 s.
