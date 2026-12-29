@@ -17,9 +17,9 @@ Issue #2170: one run that was suspended, as by Ctrl-Z, sent the runs that waited
 Issue #2109: a run that a signal ended left the program that ran its case, that case's app and the app's daemon at work, while its slots read free. The next runs started beside them and failed on time. On 2026-12-27 all three still ran 12 seconds after the signal.
 
 - **A run ended with `SIGTERM`, `SIGHUP` or Ctrl-C ends the processes it left before its slots read free**, and so does one whose vitest a signal ended. It takes 10 seconds at most once vitest has ended.
-- **A run beside it goes on.** The run ends only the processes that name its folder in their arguments or environment, and those that descend from them.
+- **A run beside it goes on**, and so do your editor opened on a file of the run's folder and an agent's session that stood in it. The run ends a process whose environment names its folder other than as the folder a shell stood in, one that lost its caller, names the folder in its arguments and shows no environment, and what descends from either.
 - **Where a process does not end in that time, or the processes cannot be read, the run says so in one line** that names its folder, and frees its slots.
-- **What a run left whose launcher was killed, as with `SIGKILL`, is ended by the next run that asks for slots**, before that run's own vitest starts and within the same 10 seconds. It names the killed run's folder in one line. A run that works, waits or is suspended goes on.
+- **What a run left whose launcher was killed, as with `SIGKILL`, is ended by the next run that asks for slots**, before that run's own vitest starts and within the same 10 seconds. It names the killed run's folder in one line. Until then a run that ends nothing leaves that folder, by which the next one finds what still runs. A run that works, waits or is suspended goes on.
 
 Issue #620: nothing told an agent not to load the machine on purpose. On 2026-12-01 an agent started 80 processes that only burn CPU, to see what fails under load, while seven other agents ran suites. The runs of other work failed or slowed.
 
@@ -34,7 +34,8 @@ What to know:
 - A run that still works, but gives no answer within 10 seconds, or within 2 seconds of a run's first question, counts as suspended until it answers.
 - The order stands on the machine's clock. Where the clock is set back while two runs wait, by more than the time between their arrivals, the later one can start first.
 - What a killed launcher left goes on until that next run, beside free slots. To look into it, do so before another run of the suite starts on the machine.
-- A command of your own that names the folder of a run that a signal ended, such as a `tail` of a file in it, ends with the run. One that names a killed run's folder goes on while the shell or program that started it runs.
-- A program that nothing ties to its run's folder goes on after either end. So does what a killed run left once that run's folder is gone.
+- A command of your own that names a run's folder in its arguments, such as a `tail` of a file in it, goes on while the shell or program that started it runs. A program you start with the folder in a variable, such as `TMPDIR`, ends with a run that a signal ended.
+- A program that nothing ties to its run's folder goes on after either end. So does what a killed run left once that run's folder is gone, as where a launcher of a branch without this change removed it.
+- The folder a killed run left under `/tmp` stands until a run that asks for slots and does not measure. A machine that runs `logic` files alone keeps it.
 - A run inside a role session's sandbox cannot read the machine's processes. A signal there still leaves what the run started, and a run there ends nothing of a killed one. It says so each time.
 - The rule on load is a text that agents read. Nothing refuses a command that loads the machine all the same, and a Claude Code session in a pane, which starts the roles and is none itself, meets it only in this repository's documents.
