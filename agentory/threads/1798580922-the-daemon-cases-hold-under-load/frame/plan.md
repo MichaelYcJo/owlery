@@ -53,3 +53,4 @@ Each read on 2026-12-30.
 |---|---|---|---|
 | 2026-12-30 | How are the two cases decided that the frame leaves out? Both deferred with nothing owed | the cells of *Cases left out*, each on the base and on the built work | `docs/roadmap.md` *How a finding becomes an issue* |
 | 2026-12-30 | In which parts does the work merge? Three pull requests: phases 1 and 2, phases 3 and 4, and phase 5 after the later parts of #314, #2037 and #2048 | `frame/plan.md` *Phases* and *Overlap with the release* | `CLAUDE.md`, *A unit of work stays small enough to finish* |
+| 2026-12-30 | May the listing name fewer test files than before for a path? It may where the file reached the path by an import of types alone: 229 of 2,197 paths lose such a file, and none loses one a run loads. The typecheck holds a change of a type | `trail/phases/phase-1.md`: the modules esbuild bundles from the 45 places those lists start from equal the new reading | S1 and H1 of `frame/design.md` |
