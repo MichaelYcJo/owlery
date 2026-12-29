@@ -287,6 +287,15 @@ describe("the line of the runs that wait", () => {
     expect([silent.connections() - before, said.behind?.[0]]).toEqual([1, expect.stringMatching(waitsForNext("behind", "first", 2))]);
   });
 
+  it("holds no place once it starts without its slots, so the runs behind it go on (S8 of #2105)", async () => {
+    const port = await freePorts(1);
+    const { take, said } = world(port, 1);
+    await occupy(port, (socket) => socket.write("hello\n"));
+    expect((await take("run", { keep: true })).held).toBe(0);
+    expect(said.run).toEqual([`run starts without the machine's slots: port ${port} is held by a program that is no run of this suite.`]);
+    await free(port + 2);
+  });
+
   it("waits where every place is held until one frees, and says how many runs hold them (S9 of #2105)", async () => {
     const port = await freePorts(1);
     const { take, said, order } = world(port, 1);
