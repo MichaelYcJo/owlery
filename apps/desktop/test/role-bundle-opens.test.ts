@@ -3,9 +3,10 @@
 // crafter's definition opens, the contract's rule on where a shell command
 // reads, its rule on a search's paths and a file's part, the framer's citation
 // of that rule, the bundle's bar on polling a run, and the seams a builder
-// breaks. Each case reads the files in the tree. The wait on a long run, which
-// runs the commands the bundle states, stands in `role-bundle-wait.test.ts`,
-// and what a round reads of a seam's break in `role-bundle-review.test.ts`.
+// breaks with where the run of a break stops. Each case reads the files in the
+// tree. The wait on a long run, which runs the commands the bundle states,
+// stands in `role-bundle-wait.test.ts`, and what a round reads of a seam's
+// break in `role-bundle-review.test.ts`.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -157,5 +158,21 @@ describe("what the role bundle has a role read", () => {
       "No party breaks a seam at the base to decide whether a case is owed.",
     ])
       expect(seam, said).toContain(said);
+  });
+
+  it("has the run of one break stop at its first failing case and the run on the committed file carry no such option, lets breaks share a run where each has a case named beforehand, and counts a break there only by its own case (S11 and S12 of #1469)", () => {
+    const verify = flat("skills/verify/SKILL.md");
+    const part = verify.slice(verify.indexOf("#### A unit: a break by hand"), verify.indexOf("### 3. Bound to the tree"));
+    for (const said of [
+      // S11
+      "**A run of one break stops at its first failing case.**",
+      "the command of that run carries the runner's option that stops at the first failure, such as `--bail 1` under Vitest or `-x` under pytest, where the runner has one. The run on the committed file carries none.",
+      // S12
+      "Name beforehand the one case that has to fail for each break, and share the run only where none of those cases runs the code of another break. The shared run carries no option that stops it, and goes on to its end. Each break counts only where its own case failed. A break whose case did not fail, and one whose case cannot be told apart from another's, is run alone.",
+    ])
+      expect(part, said).toContain(said);
+    expect(part).not.toContain("one break at a time");
+    expect(flat("agents/crafter.md")).toContain("Which option stops that run at its first red case, and when breaks may share one run, is `skills/verify/SKILL.md` *A unit: a break by hand*'s.");
+    expect(flat("skills/implement/SKILL.md")).toContain("Where several breaks shared one run, that sentence names each break with the case that failed for it.");
   });
 });

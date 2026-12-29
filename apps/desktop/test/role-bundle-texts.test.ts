@@ -214,7 +214,7 @@ describe("the role bundle", () => {
       "In a build and in a fix pass, a question that the code, the policy, the work item's frame and `decisions.md` do not answer goes into your answer as one `aicd` block:",
       "A build that meets such a question and has no default to build on writes no phase record",
       "**Commit before you break a unit, and undo the break with `Edit`.**",
-      "**Break every unit that adds behaviour, one break at a time.**",
+      "**Break every unit that adds behaviour, and count each break by its own red case.**",
       // The heavy runs each prompt ends with (S8 of #472).
       "The prompt ends with the heavy runs: each heavy command whose input `Check inputs` of the `agentory/` root's `config.json` names, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, and the test files the repository's listing names for the paths that changed outside the work item's directory.",
       "Run each command whose input changed or whose input your own change touches, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, and run each test file named, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states, and list the paths your own change touches with the same listing.",

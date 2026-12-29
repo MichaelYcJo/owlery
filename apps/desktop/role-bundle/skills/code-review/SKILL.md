@@ -39,7 +39,9 @@ before it, reads the diff with the frame already in its context, and
    first question below is a row of `## Not judged`, and no frame sentence
    stands in for the issue's ask. It answers what a person gets after the
    merge:
-   - whether the change does what the issue asks;
+   - whether the change does what the issue asks, in each case its words
+     cover, as *A case is out only by the issue's words or the person's
+     answer* below states;
    - whether what worked before still works, and where the change is a
      refactor, whether the behaviour is unchanged;
    - whether the tests protect the change, each seam the diff touches
@@ -63,11 +65,18 @@ before it, reads the diff with the frame already in its context, and
    git, or what the reader a handover names reads there. Logic the diff
    put outside the module the frame gave its subject stays a finding
    whatever behaviour it changes, by `agents/proofer.md` *A round reads
-   where the diff put each subject the frame placed*. A difference that
-   is neither is a nit, located at the frame's sentence (*The record*). A
-   stage 1 finding stands whatever the frame says, and where the frame
-   told the build to do what the finding names, its grounds name the
-   frame's coordinate.
+   where the diff put each subject the frame placed*. So does a statement
+   the frame lists of a rewritten fact: the round reads each row of the
+   tables under `## Statements of a rewritten fact` of `frame/design.md` at
+   the target. A statement that still states the old fact there is a
+   finding located at that statement, and so is a `stands` whose reason the
+   target contradicts. A row that reads `rule change` is read against its
+   operation in `## Rule changes`, which the settle writes, so its
+   statement in the policy root still reads as it did and is no finding. A
+   difference that is none of these is a nit, located at the frame's
+   sentence (*The record*). A stage 1 finding stands whatever the frame
+   says, and where the frame told the build to do what the finding names,
+   its grounds name the frame's coordinate.
 
 **A promise is read four ways.** A promise is a *Scope* item or a row of
 *User scenarios & acceptance* of the work item's `frame/design.md`. For
@@ -93,6 +102,26 @@ itself, which hands Owlery no answer, a row whose `answerer:` opens with `the
 person` holds an act the build left.
 A promise the code does not keep, that no test holds, that only a test which
 cannot fail holds, or whose run the build owed does not show is a finding.
+
+**A case is out only by the issue's words or the person's answer.** The
+issue's words are its *Done when* items, its decisions and the harm it
+describes, and a case is an input, a state, an order of two events, or one
+of several members the change handles together. In stage 1 the round lists
+the cases those words cover from the code the diff changes, and not from the
+issue's examples, and reads each at the target, in the code or by a run
+where its clone can run one. Stage 2 then takes each row of `### Cases left
+out` of `frame/design.md` that stage 1 did not reach and reads it the same
+way. A case is a finding where the harm the issue names comes, a *Done when*
+item or a decision of the issue is not met, or something that worked before
+the work stops working, and also where the target gives otherwise than its
+row says. A case the words cover that the frame neither handles nor lists is
+a finding too. No row of the frame, no test that pins the result and no "as
+today" passes one. That the base gives the same does not pass one either,
+since the harm an issue reports stands at the base. Two grounds pass it: the
+issue leaves the case out in its own words, or the person's answer does, in
+`decisions.md` or in a row of `frame/questions.md` whose `Status` reads
+`answered`. A design with no such section, as one an earlier build of Owlery
+framed, leaves the round its own list.
 
 **A handover and a fixed decision are compared word for word, and a
 difference is a finding where it changes behaviour.** A handover is an

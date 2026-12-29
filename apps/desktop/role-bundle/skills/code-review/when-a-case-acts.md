@@ -1,17 +1,21 @@
 # code-review, a case that drives a window or a process it does not own
 
-The proofer opens this file where the diff a round reviews adds or changes
-a case that drives a window or a process it does not own. The inspector
-opens it where a fix whose close it confirms, or a commit no round read,
-adds or changes such a case, at the step of `agents/inspector.md` *Order of
-work* that opens **The change against the issue, and the records a verdict
-stands on.**
-Neither opens it otherwise. A case drives a window or a process when it
-sends the program an act, such as a press, a keystroke, a command or a
-signal, and then reads what the program did. The case does not own the
-program when another program runs it and answers in its own time: a built
-application, a daemon, a browser, a subprocess that works after the act
-returns.
+The proofer opens this file where the diff a round reviews adds or
+changes a case that drives a window or a process it does not own. The
+inspector opens it where a fix whose close it confirms, or a commit no
+round read, adds or changes such a case, at the step of
+`agents/inspector.md` *Order of work* that opens **The change against
+the issue, and the records a verdict stands on.** The party that builds,
+in a phase, in a fix pass, in a pass on line comments or on a failed
+check, or in the pass on a merge of the base that stopped in conflict,
+opens it before it writes or changes such a case, as
+`skills/implement/SKILL.md` *2. Implement test-first, and let each rule
+name its test* states. No party opens it otherwise. A case drives a
+window or a process when it sends the program an act, such as a press, a
+keystroke, a command or a signal, and then reads what the program did.
+The case does not own the program when another program runs it and
+answers in its own time: a built application, a daemon, a browser, a
+subprocess that works after the act returns.
 
 **A case of this class is read for when it acts, besides what it asserts.**
 Its cause is one: the case's next act or its next read stands on a state
@@ -61,4 +65,38 @@ the unreached state. For the inspector, a case that passes only where the
 program is fast does not hold the first of the two judged clauses of a
 small change that `agents/inspector.md` *Order of work* names, that a case
 fails with the change taken out: its pass shows the machine's speed and not
-the change.
+the change. For the party that builds, the reading is no finding: it writes
+the wait into the case before the commit that holds the case.
+
+## The statement of a case
+
+**The party that builds states what each such case waits for, and a round
+reads the statement as a claim.** The statement is one list item for each
+case of this class that the phase or the pass added or changed. A case is
+changed where any line of it changed, its title alone among them, or where a
+helper it acts or waits through did. A case that was only renamed or moved
+with its file is not. The party reads the case whole, with the helpers it
+acts and waits through, and writes:
+
+```
+- `<path of the test file>` "<the opening words of the case's title>": <the act or read> stands on <the state>, shown reached by <the wait>
+```
+
+The item names each act and each read that stands on a state the other
+program reaches in its own time, parted by `;`. Acts and reads that stand on
+one wait share one entry. A build writes the items in its phase record,
+under `## What this phase found`. A fix pass writes them, on the one line
+that an `answer:` is, in the close block of the finding whose fix changed
+the case, and a pass whose hand-back has no `answer:` for the change writes
+them in `gaps.md` `## Not done`. The pass on a merge of the base writes no
+file of the work item's directory, so it writes each item as a comment above
+its case. A phase or a pass that added or changed no such case writes
+nothing.
+
+The proofer reaches its own reading of the case before it opens the
+statement, and then holds each item against the case at the target. A wait
+the item names and the case does not make leaves an act that stands on no
+state shown reached, which is a finding of the class above. A statement that
+is missing or leaves a case out is no finding of its own, since the round
+reads each such case itself. The inspector holds an item against the case it
+reads the same way.
