@@ -198,6 +198,13 @@ describe("the role bundle's shared texts", () => {
     expect(refusedCitations({ "a.md": "A prompt cites contract rule 8.", "b.md": "As contract rules 12 and 20 state.", "c.md": "As contract rule 19 and contract rule 26\nstate.", "d.md": "Held: contract rule 2, and contract rules 12, 15 and 19." }, held)).toEqual(["a.md: rule 8", "b.md: rule 20", "c.md: rule 26"]);
   });
 
+  it("bars a role in rule 17 from loading the machine, and says what it does in place of that, with no command that only this repository has (S22 of #620)", () => {
+    const rule = section("skills/agent-contract/SKILL.md", "## 17 Name your scratch for the work item, keep it, stop only what you started");
+    expect(rule).toContain("Start nothing to load the machine, neither a loop that only burns CPU nor copies of a test run together for their load: other runs share it, and they fail, slow or wait. To learn whether something fails under load, slow the one program you test, as with a delay in it or in what it waits for, or run it as it is and record the load the machine already had. What neither shows, name in your hand-back and leave.");
+    // A role reads the contract in every repository: `docs/testing.md` alone names the setting and the launcher.
+    for (const own of ["OWLERY_TEST_", "test-in-electron", "docs/testing"]) expect(rule, own).not.toContain(own);
+  });
+
   it("states in rule 22 the three ways to older code that write nothing another worktree reads and the bar on the stash, the worktree add and a branch or tag, and sends rule 15, the verify skill and the crafter's run at the base to it without stating them again", () => {
     const rule = section("skills/agent-contract/SKILL.md", "## 22 Run older code without writing what the repository's other worktrees read");
     // The ways: an Edit that puts the old text back, in the worktree after a commit; an index file of the scratch folder; or a copy in the scratch folder.

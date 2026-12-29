@@ -212,6 +212,13 @@ directory another session shares. Another session's process or file
 answers to the same name, so a leftover you did not start is reported in
 the hand-back, not stopped and not removed.
 
+Start nothing to load the machine, neither a loop that only burns CPU nor
+copies of a test run together for their load: other runs share it, and they
+fail, slow or wait. To learn whether something fails under load, slow the one
+program you test, as with a delay in it or in what it waits for, or run it as
+it is and record the load the machine already had. What neither shows, name
+in your hand-back and leave.
+
 ## 18 A check that refuses correct code is fixed or reported
 
 When a check refuses code that is correct, fix the check or report the

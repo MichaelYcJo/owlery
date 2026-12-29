@@ -369,10 +369,11 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
  * where it asks none (`slotsAsked`, by the counts `layers.mjs#countsAtOnce`
  * reads from `env`). It takes them after the turn's port `env` names, one
  * slot for each core, and says so where that names no port. It gives how the
- * slots are let go.
+ * slots are let go, and whether the run asked for any, also where it starts
+ * without them.
  */
 export async function suiteTurn(/** @type {{ env: NodeJS.ProcessEnv; words: string[]; read: import("./launcher-words.mjs").WordsRead; root: string; folder: string; say: (line: string) => void; cores?: number }} */ { env, words, read, root, folder, say, cores = availableParallelism() }) {
-  const none = () => {};
+  const none = { asked: false, release: () => {} };
   if (env.OWLERY_TEST_TURN === TURN_HELD.OWLERY_TEST_TURN) return none;
   let asked = cores;
   if (!measuresAlone(env)) {
@@ -389,7 +390,8 @@ export async function suiteTurn(/** @type {{ env: NodeJS.ProcessEnv; words: stri
   if (port === null) {
     // Node's own code for a port that is no port number.
     say(unboundSays(words, env[PORT_VARIABLE] ?? "", "ERR_SOCKET_BAD_PORT"));
-    return none;
+    return { ...none, asked: true };
   }
-  return (await takeSlots({ port, slots: cores, asked, holder: { pid: process.pid, folder, words }, say })).release;
+  const { release } = await takeSlots({ port, slots: cores, asked, holder: { pid: process.pid, folder, words }, say });
+  return { asked: true, release };
 }
