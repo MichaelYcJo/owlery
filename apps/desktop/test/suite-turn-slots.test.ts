@@ -276,6 +276,8 @@ describe("a run that waits", () => {
       const taken = await taking;
       cleanups.push(taken.release);
       expect([answersFirst, taken.held, said.at(-1)]).toEqual([answersFirst, 2, expect.stringMatching(starts("next"))]);
+      // It leaves no connection to the suspended run open.
+      await until(() => (sockets.every((socket) => socket.destroyed) ? true : undefined));
     };
     // The suspended run gave its line once, or never: two machines of three slots beside each other, each with its turn and its line.
     const one = 1 + 3 + PLACES;
@@ -283,38 +285,45 @@ describe("a run that waits", () => {
     await Promise.all([beside(true, port), beside(false, port + one)]);
   });
 
-  it("counts a slot again once the suspended run that holds it gives its line, and once it lets the slot go (S32 of #2170)", async () => {
-    const port = await freePorts(2);
-    const sockets: Socket[] = [];
-    let resumed = false;
-    const one = await occupy(port + 1, (socket) => {
-      sockets.push(socket);
-      if (resumed) socket.write(holdsSlot("one"));
-    });
-    const others: Socket[] = [];
-    let stopped = false;
-    const other = await occupy(port + 2, (socket) => {
-      others.push(socket);
-      if (!stopped) socket.write(holdsSlot("first"));
-    });
-    const said: string[] = [];
-    const taking = takeSlots({ port, slots: 2, asked: 1, holder: { pid: 2, folder: APP_DIR, words: ["next"] }, say: (line) => said.push(line), lineWaitMs: 1_000, lineAgainMs: 1_000, readAgainMs: 50 });
-    await until(() => (said.length > 0 ? true : undefined));
-    resumed = true;
-    sockets[0]?.write(holdsSlot("one"));
-    // It asks the resumed run as it asks any holder, so the slot counts, and waits on once the other is suspended.
-    await until(() => (one.connections() > 2 ? true : undefined));
-    stopped = true;
-    await until(() => (others[0]?.destroyed ? true : undefined));
-    const asked = one.connections();
-    await until(() => (one.connections() > asked + 3 ? true : undefined));
-    expect(said).toEqual([waitsFirst(1, 1, 2)]);
-    // The slot of the one that gives no line is let go, and the run hears it at once.
-    await other.close();
-    const taken = await taking;
-    cleanups.push(taken.release);
-    expect([taken.held, said]).toEqual([1, [waitsFirst(1, 1, 2), expect.stringMatching(starts("next"))]]);
-    expect(await lineOn(port + 2)).toMatchObject({ words: ["next"] });
+  it("counts a slot again once its holder gives its line, and once it lets the slot go (S32, S33 of #2170)", async () => {
+    // The holder gave no line until then, or another line.
+    const beside = async (before: string, port: number): Promise<void> => {
+      const sockets: Socket[] = [];
+      let answers = false;
+      const one = await occupy(port + 1, (socket) => {
+        sockets.push(socket);
+        if (answers) socket.write(holdsSlot("one"));
+        else if (before !== "") socket.write(before);
+      });
+      const others: Socket[] = [];
+      let stopped = false;
+      const other = await occupy(port + 2, (socket) => {
+        others.push(socket);
+        if (!stopped) socket.write(holdsSlot("first"));
+      });
+      const said: string[] = [];
+      const taking = takeSlots({ port, slots: 2, asked: 1, holder: { pid: 2, folder: APP_DIR, words: ["next"] }, say: (line) => said.push(line), lineWaitMs: 1_000, lineAgainMs: 1_000, readAgainMs: 50 });
+      await until(() => (said.length > 0 ? true : undefined));
+      answers = true;
+      if (before === "") sockets[0]?.write(holdsSlot("one"));
+      // It asks that holder as it asks any other, so the slot counts, and waits on once the other is suspended.
+      const answered = one.connections();
+      await until(() => (one.connections() > answered + 2 ? true : undefined));
+      stopped = true;
+      await until(() => (others[0]?.destroyed ? true : undefined));
+      const asked = one.connections();
+      await until(() => (one.connections() > asked + 3 ? true : undefined));
+      expect([before, said]).toEqual([before, [waitsFirst(1, 1, 2)]]);
+      // The slot of the one that gives no line is let go, and the run hears it at once.
+      await other.close();
+      const taken = await taking;
+      cleanups.push(taken.release);
+      expect([before, taken.held, said]).toEqual([before, 1, [waitsFirst(1, 1, 2), expect.stringMatching(starts("next"))]]);
+      expect(await lineOn(port + 2)).toMatchObject({ words: ["next"] });
+    };
+    const one = 1 + 2 + PLACES;
+    const port = await freePorts(2 + one);
+    await Promise.all([beside("", port), beside("hello\n", port + one)]);
   });
 
   it("takes a slot that a program which is no run of this suite lets go, while it waits for another (S33 of #2170)", async () => {
