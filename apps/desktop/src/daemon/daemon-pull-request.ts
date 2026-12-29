@@ -153,6 +153,8 @@ export interface PullRequestUses {
   releaseHold: (repositoryId: number, base: string) => MergeHold | null;
   /** Who ends that hold now (`daemon-release-close.ts#ReleaseCloseSubject.holdEnds`), which says whether a merge it holds keeps the daemon. */
   holdEnds: (repositoryId: number, base: string) => HoldEnds;
+  /** Has the work item's branch read again, with the facts of a head that stayed (`daemon-reads.ts#ReadsSubject.readBranchNow`). */
+  readBranchAnew: (workItemId: number) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
   /** Sends every client a message (`daemon-pull-request-comments.ts#CommentsUses.broadcast`). */
@@ -213,6 +215,7 @@ export class PullRequestSubject {
   private readonly bringUp: PullRequestUses["bringUp"];
   private readonly headOf: PullRequestUses["headOf"];
   private readonly reviewedAt: PullRequestUses["reviewedAt"];
+  private readonly readBranchAnew: PullRequestUses["readBranchAnew"];
   // What the watch does to an open pull request for a commit of its branch (`pull-request-follow.ts`).
   private readonly follow: PullRequestFollow;
   // What the watch's decisions read of the daemon beside the store (`pull-request-watch.ts#WatchReads`).
@@ -252,6 +255,7 @@ export class PullRequestSubject {
     this.bringUp = uses.bringUp;
     this.headOf = uses.headOf;
     this.reviewedAt = uses.reviewedAt;
+    this.readBranchAnew = uses.readBranchAnew;
     this.waits = new WatchWaits(() => this.watched().map(({ repository, item }) => ({ repository, item: { ...item, pullRequest: this.workItems.pullRequestShown(item) } })), uses.holdEnds, (id) => this.branches.get(id));
     this.follow = new PullRequestFollow({ options, store: this.store, ledger: this.ledger, branches: this.branches, inspectionOf: this.inspectionOf, inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), cutFiles: this.cutFiles });
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
@@ -678,6 +682,8 @@ export class PullRequestSubject {
     }
     const found: TurnRead = given.destination === OPEN_PULL_REQUEST && chosen && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
     if (found.given && found.cleared) learnt.given = true;
+    // The daemon's own reading of the branch, which the wait for the merge and the lists read, can be older than this one, as where the base's move lapsed the inspection at the same head while no window was open. A read anew at that head finds what this one found, so no later read of the watch asks for another.
+    if (found.given && !found.cleared && this.branches.get(item.id)?.inspection?.state === "cleared") this.readBranchAnew(item.id);
     const ghRead: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
     const at = { head: viewed.head, unended: () => readRunUnended(ghRead, viewed.head) };
     const past = [...(given.uninspected ? [] : ["route" as const]), ...endedBefore({ oneHead: head === viewed.head, listed, facts: given.facts !== null, read: owed.owed !== false })];

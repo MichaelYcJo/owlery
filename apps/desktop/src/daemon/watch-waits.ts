@@ -146,7 +146,9 @@ export class WatchWaits {
    * Owlery the merge with a cleared inspection, and the lists show no hold of
    * the person's and no draft, which a daemon can store with no read that
    * came to judge it. A read that judged the merge and found it not on its
-   * way leaves the hold in the store, or the branch does not give the merge.
+   * way leaves the hold in the store, or the branch does not give the merge,
+   * read anew where that read found no cleared inspection
+   * (`daemon-pull-request.ts#PullRequestSubject.mergeRead`).
    * A check GitHub did not list at the read of an earlier daemon is stored as
    * the person's hold, which nothing in the store tells apart, so it keeps no
    * daemon here.

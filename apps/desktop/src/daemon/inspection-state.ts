@@ -21,7 +21,8 @@
 // parts read it (`workflow-choice.ts#WorkflowReader`): it holds where that
 // order owes nothing more at the head. This module holds no rule of its own on what may follow an inspection, and stores nothing; the daemon
 // reads it again each time a branch's head moves, when its base gains a
-// commit the branch already held, and when it starts.
+// commit the branch already held, when the watch's read for a merge finds it
+// otherwise (`daemon-pull-request.ts`), and when it starts.
 import { join, relative } from "node:path";
 import type { Inspection, Recorded } from "../shared/protocol-chain";
 import type { WorkItemRoute } from "../shared/protocol-route";
