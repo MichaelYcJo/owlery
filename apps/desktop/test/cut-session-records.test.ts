@@ -223,8 +223,8 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
   });
 
   it.each<[string, true | undefined, (repo: string) => void, string]>([
-    ["the session had changed too, once a daemon had closed", true, rules, "decision 2 changed"],
-    ["the session had left as it stood, once a daemon had crashed", undefined, () => undefined, "decision 2 added"],
+    ["the session had changed too, once a daemon had closed", true, rules, "`decisions.md` changed in the worktree and in a commit of the stage (decision 2 added)"],
+    ["the session had left as it stood, once a daemon had crashed", undefined, () => undefined, "`decisions.md` changed in the worktree (decision 2 added)"],
   ])("puts back what a person wrote by hand in a record that %s, and keeps its text (S7)", async (_which, closes, wrote, changed) => {
     const mine = withDecision(GREET, { kind: "default", decided: "Mine.", grounds: "None." });
     const on = await cutSession(wrote, { ...greets, closes, after: (repo) => write(repo, DECISIONS, mine) });

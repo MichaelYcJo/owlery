@@ -127,6 +127,19 @@ describe("a record that the session of a cut stage changed (#2037)", () => {
     expect([met[0]?.[0], met[0]?.[1].startsWith(reversed.trimEnd()), met[0]?.[2]]).toEqual(["crafter", true, false]);
   });
 
+  it("is put back with what the person wrote over it, where the worktree stood on another commit as the daemon closed, whose records do not say what the session changed (S7)", async () => {
+    const { worktree, next } = await cutOff("crafter", undefined, (cwd) => {
+      writeFileSync(join(cwd, DECISIONS), FORGED);
+      commitAll(cwd, "docs: rule on it");
+      git(cwd, "switch", "--quiet", "--detach", "HEAD~1");
+    });
+    git(worktree, "switch", "--quiet", "-");
+    writeFileSync(join(worktree, DECISIONS), withReversal(FORGED, 1, "Greet in Korean."));
+    const { rests } = await next();
+    await rests();
+    expect([recorded(worktree).decisions[0]?.state.is, told(worktree).map(([decided]) => decided)]).toEqual(["decided", [expect.stringContaining("`decisions.md` changed in the worktree (")]]);
+  });
+
   it("stays, and one decision says before the next session that Owlery did not read it, where the daemon before kept no text (S7)", async () => {
     const { worktree, runDir, next } = await cutOff("crafter");
     rmSync(join(runDir, "session-texts"), { recursive: true });

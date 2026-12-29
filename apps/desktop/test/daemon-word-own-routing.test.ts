@@ -35,6 +35,12 @@ const waitsFor = (routing: string): string => `${routing} holds a change Owlery 
 const ROUTE = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
 const BASE = { asks: "Which base does the work start from?", grounds: "No document names it.", by: "framer", options: [{ label: "main", implies: "" }, { label: "release", implies: "" }], default: "main" };
 
+/** The ways to take somebody else's change out of the file: it alone, or the whole file back with git, which takes out what Owlery wrote there too. */
+const TAKES_OUT: [string, (worktree: string, file: string, own: string) => void][] = [
+  ["that change alone is taken out", (_worktree, file, own) => writeFileSync(file, own)],
+  ["the whole file is taken back with git", (worktree, file) => void git(worktree, "checkout", "--quiet", "--", file)],
+];
+
 const status = (worktree: string): string[] => git(worktree, "status", "--porcelain", "--untracked-files=all").split("\n").filter((line) => line !== "").sort();
 const atHead = (worktree: string, path: string): string => git(worktree, "show", `HEAD:${path}`);
 /** The directory of a work item with a routing of the whole Owl Chain and the record given, both committed. */
@@ -91,7 +97,7 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("waits where the file it rewrote was changed between the answer and its commit, saying which file, and is committed with the routing it wrote once the change is taken back (#2037 S18)", async () => {
+  it.each(TAKES_OUT)("waits where the file it rewrote was changed between the answer and its commit, saying which file, and is committed with the routing it wrote once %s (#2037 S18)", async (_how, takesOut) => {
     const given = await withStoredWorkItems(stored(["Edited meanwhile"]), QUICK);
     const a = given.workItems[0]!;
     const of = recorded(a, "1-edited", withBatchQuestion("", ROUTE));
@@ -109,7 +115,7 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
     expect([commitsIn(a.worktree), readFileSync(of.file, "utf8")]).toEqual([before, `${own}${NOTE}`]);
 
-    writeFileSync(of.file, own);
+    takesOut(a.worktree, of.file, own);
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect([newest(a.worktree).paths, atHead(a.worktree, of.routing)]).toEqual([[of.record, of.routing], own]);
     await rests(c, a.id, null);
@@ -138,7 +144,7 @@ describe("a change Owlery writes into a routing that holds another", () => {
     await routeRests(c, a.id, null);
   });
 
-  it("waits where it is a branch's new name, which the file holds beside the other change, and is committed alone once that change is taken back (#2037 S18)", async () => {
+  it.each(TAKES_OUT)("waits where it is a branch's new name, which the file holds beside the other change, and is committed alone once %s (#2037 S18)", async (_how, takesOut) => {
     const { c, workItems } = await withStoredWorkItems(stored(["First name"]), WAITS);
     const a = workItems[0]!;
     const of = recorded(a, "1-renamed", "");
@@ -150,10 +156,24 @@ describe("a change Owlery writes into a routing that holds another", () => {
     const named = withBranch(of.text, "owlery/second-name");
     expect([commitsIn(a.worktree), readFileSync(of.file, "utf8")]).toEqual([before, `${named}${NOTE}`]);
 
-    writeFileSync(of.file, named);
+    takesOut(a.worktree, of.file, named);
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree)).toMatchObject({ subject: RENAMED_ROUTING_SUBJECT, paths: [of.routing] });
     expect(atHead(a.worktree, of.routing)).toBe(named);
     await rests(c, a.id, null);
+  });
+
+  it("writes a branch's new name into no file of a worktree that takes no commit, once the whole file was taken back there, and says why (#2037 S18)", async () => {
+    const { c, workItems } = await withStoredWorkItems(stored(["First name"]), WAITS);
+    const a = workItems[0]!;
+    const of = recorded(a, "1-renamed", "");
+    writeFileSync(of.file, `${of.text}${NOTE}`);
+    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Second name", branch: true });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing), of: "branch" });
+    git(a.worktree, "switch", "--quiet", "--detach");
+    git(a.worktree, "checkout", "--quiet", "--", of.file);
+    await rests(c, a.id, { waits: "retry", why: "the worktree is not on the branch owlery/second-name", of: "branch" });
+    expect([readFileSync(of.file, "utf8"), status(a.worktree)]).toEqual([of.text, []]);
   });
 });
