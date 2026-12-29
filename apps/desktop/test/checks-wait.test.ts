@@ -265,7 +265,7 @@ describe("workflow runs that do not read", () => {
   it.each<[string, Answer, string]>([
     ["the call fails", { status: 1, stderr: "gh: Not Found (HTTP 404)\n" }, "exited 1: gh: Not Found (HTTP 404)"],
     ["the answer is no JSON", { stdout: "<html>" }, "does not read: <html>"],
-    ["the answer holds no list", { stdout: '{"message":"moved"}' }, 'does not read: {"message":"moved"}'],
+    ["the answer holds no list", { stdout: '{"total_count":0}' }, 'does not read: {"total_count":0}'],
     ["the answer gives no count", { stdout: JSON.stringify({ workflow_runs: [run()] }) }, "does not read"],
     ["the answer gives fewer runs than GitHub counts", { stdout: JSON.stringify({ total_count: 2, workflow_runs: [run()] }) }, `GitHub counts 2 workflow runs of ${HEAD} and listed 1`],
     ["a run has no status", ranAs({ ...run(), status: undefined }), "a workflow run with no id, workflow, event, status or time"],
@@ -395,11 +395,14 @@ describe("a wait that cannot ask", () => {
     expect(ran.lines[0]).toContain("exited 1: HTTP 502: Bad Gateway");
   });
 
-  it("ends at 2 for an answer that does not read as JSON, and for a head with no id", () => {
+  it("ends at 2 for an answer that does not read as JSON, and for a head with no id or no address", () => {
     expect(wait(on(FAR()), reads({ stdout: "<html>" })).status).toBe(2);
     const noId = wait(on(FAR()), { ...reads(GREEN), [VIEW]: { stdout: "{}" } });
     expect(noId.status).toBe(2);
     expect(noId.lines[0]).toContain("does not read");
+    const noAddress = wait(on(FAR()), { ...reads(GREEN), [VIEW]: { stdout: JSON.stringify({ headRefOid: HEAD }) } });
+    expect(noAddress.status).toBe(2);
+    expect(noAddress.lines[0]).toContain("does not read");
   });
 
   it("ends at 2 for a bucket outside gh's five, naming the value, and never at a pass", () => {
