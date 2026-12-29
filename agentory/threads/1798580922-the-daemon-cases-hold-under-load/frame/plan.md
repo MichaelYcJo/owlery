@@ -1,0 +1,55 @@
+# Implementation Plan: 1798580922-the-daemon-cases-hold-under-load
+
+## Alternatives considered
+
+| Approach | Failure scenario | Verdict |
+|---|---|---|
+| `import-closure.mjs` reads the listing's whole graph, with each module's types dropped by esbuild | A later alias or plugin of the configuration is not followed (`frame/design.md` *Cases left out*) | chosen: the same answer for every test file at a twentieth of the processor time (F3) |
+| vitest kept for the projects, their files and their setup files | The listing still loads vitest | chosen: a second reading of the configuration could part from the run's own |
+| The import of the maps leaves `own-repository.ts`, and the module loads them at run time | A row dropped after a work item's first gate, whose call computes its path, is found only at the next run of every file | chosen: every other reader is held by S5, and the refusals stay in the reader's own run |
+| A test file of its own for the rows, `reader-rows.test.ts` | None: a change of the maps lists it, since it imports them | chosen: `repository-gate.test.ts` answers for the gate, and starts processes that this case does not need |
+| The daemon repeats a reading of the memory until one finds the process | A process that never shows costs a reading each time until the run ends | chosen: the first reading that finds it, or the end of the run, stops the repeats (S7) |
+| A wait for each case's own sign, in item 4 | A sign that never comes ends at the bound and names itself | chosen: no bound moves |
+| A list git could not give is no reading, in item 4b | A list that git can never give runs the wait out, whose message names it | chosen: git's list breaks while a worktree goes (F9), git stands outside the repository, and the wait polls that state already |
+| The race of `git worktree list` in the daemon is not changed here | A person's plan of a work item can fail once with git's words | chosen: no issue of this work holds it, and it is handed back as a finding |
+| How the maps are loaded at run time | | left to the build: H1 and S3 to S5 hold on any way, and no other program reads it |
+| The pause between two readings that found nothing | | left to the build: no reader breaks, since a run ends the repeats, and it stands above what one reading takes (F6) on a machine of ten cores |
+| Which sign each case of item 4 waits for | | left to the build: a case's own text alone reads it, and S8 holds the case |
+| The layer of `import-closure.test.ts` once its module starts esbuild's process | | left to the build: the guard of the layer `logic` refuses a start, and the listing and the gate read the file's own first line |
+
+## Phases
+
+Each phase merges on its own. They go in three pull requests, because each first gate runs the whole suite: phases 1 and 2, phases 3 and 4, and phase 5.
+
+| Phase | Stands on | Delivers | Verified by | Status |
+|---|---|---|---|---|
+| 1 | nothing | The command that says which test files read a change answers in seconds in place of most of a minute, so builds and gates stop waiting for it and its own test stops running out of time. *Scope* item 1, S1 and S2, H1 and H2, the first row of `## Rule changes`, R1, the first row of `## Removes` | `pnpm --filter @owlery/desktop run typecheck`; `node scripts/documents-check.mjs`; in `apps/desktop`, `node scripts/test-in-electron.mjs` with the files the phase changes and those the listing names for its paths, which are few before the gate, since the gate runs every file for a change under `apps/desktop/scripts`. The comparison of S1 over the repository, once, and the two timed starts of S2, in the phase's record. For #1009's first *Done when* item, the work's first broad gate, which the orchestrator runs: the file's time and the longest case's from the gate's kept times, with `uptime` before and after. Bound: 90 minutes, for the wait for seven of ten slots behind up to two other whole gates and one whole run, which took 26 to 30 minutes in the kept gates | not started |
+| 2 | H1 | A work item that adds a reader's row no longer runs the whole suite again for it. *Scope* item 2, S3 to S5, the second row of `## Rule changes`, the second row of `## Removes` | The commands of phase 1 over this phase's paths. F15 first. On the real path, the listing for `scripts/suite-reads.mjs` and for `scripts/file-sizes.mjs` in the tree, with the number of files each names, in the phase's record. A run of one built-app file, since the global setup loads the maps | not started |
+| 3 | nothing | A heavy command that ends within five seconds is kept with the memory it used. *Scope* item 3, S6 and S7, H3, R2. The release note's entry, `changelog.md` | The commands of phase 1 over this phase's paths, `ready-setup-run-pty.test.ts` once more under `OWLERY_TEST_SLOW=1`, and `test:app` of `Heavy commands` in `agentory/config.json`, since the diff holds a path of `apps/desktop/src/` | not started |
+| 4 | nothing | Six test files stop failing where the machine is slow, and two failures say what happened. *Scope* items 4a to 4e, S8 for them, H4, the last row of `## Rule changes`, R3 | The commands of phase 1 over this phase's paths, each changed file once more under `OWLERY_TEST_SLOW=1`, and for each letter the run S8 names | not started |
+| 5 | nothing of this work; the merges *Overlap with the release* names | The cases on the commits Owlery makes for the person hold on a slow machine. *Scope* items 4f to 4h, S8 for them, the third row of `## Rule changes` | As phase 4. The search of item 4g is run again on the merged base, since three other works change those files | not started |
+
+## Overlap with the release
+
+Each read on 2026-12-30.
+
+| Work item | Where both change | Merges first | Grounds |
+|---|---|---|---|
+| #314 and #2028 | `finding-step-merge.test.ts`, `daemon-route-commit.test.ts`, `daemon-route-commit-panes.test.ts`, `daemon-word.test.ts`, `daemon-branch-name.test.ts`, whose hooks it turns into a signing program | #314, before phase 5. Phases 1 to 4 wait for nothing | It rewrites the cases phase 5 changes by a line or two each |
+| #2037, later part | `daemon-route-commit.test.ts`, `daemon-branch-name.test.ts` | #2037, before phase 5 | The same |
+| #2048, later part | `daemon-word.test.ts` | #2048, before phase 5 | It is about to merge |
+| The built-app cases under load | `apps/desktop/test/remove-folder.ts` and `own-repository.ts`, which its files load; its polls of `git worktree list` in `menu-dialogs.test.ts` | either | This work takes `remove-folder.ts`; that work takes `menu-dialogs.test.ts`. Its frame was not written yet |
+| #2049, later part; #2156 and #2173; #2128 and #2025 | none found. The frame of #2128 was not written yet | either | Their changed paths meet none of this work's files. A row they add to `scripts/suite-reads.mjs` is a line this work leaves alone |
+
+## Operational impact
+
+- No migration, environment variable or new dependency. esbuild, TypeScript and vitest are dependencies already.
+- Phase 1 changes a path under `apps/desktop/scripts`, so every gate of its pull request runs every test file.
+- This work carries no move of the version: the release's settle does.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
+| 2026-12-30 | How are the two cases decided that the frame leaves out? Both deferred with nothing owed | the cells of *Cases left out*, each on the base and on the built work | `docs/roadmap.md` *How a finding becomes an issue* |
+| 2026-12-30 | In which parts does the work merge? Three pull requests: phases 1 and 2, phases 3 and 4, and phase 5 after the later parts of #314, #2037 and #2048 | `frame/plan.md` *Phases* and *Overlap with the release* | `CLAUDE.md`, *A unit of work stays small enough to finish* |
