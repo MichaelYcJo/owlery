@@ -132,6 +132,23 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     expect([started, subjects(worktree), status(worktree)]).toEqual([[], ["feat: greet", DECLARED], [` M ${ROUTING}`]]);
   });
 
+  it("lets the chain go on at the route the head holds where it is a change of the route that waits instead, over a change Owlery did not write, with nothing of either committed (#2037 S18)", async () => {
+    const { c, id, repo, worktree, started } = await declared();
+    onOwlChain(repo);
+    const edited = `${atHead(worktree, ROUTING)}\nA pane's session wrote this.\n`;
+    write(worktree, ROUTING, edited);
+    const why = `${ROUTING} holds a change Owlery did not write: commit that change or take it back`;
+    const waits = (): Promise<true> => c.until(() => (c.workItem(id)?.routeOwed?.waits === "retry" && c.workItem(id)?.routeOwed?.why === why ? true : undefined));
+    expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "inspection", destination: "pull-request" }, grounds: "One heading changes." })).toEqual({ type: "done", requestId: 71 });
+    await waits();
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "rested");
+    // The round ran, which the change leaves out and the head's route holds.
+    expect([started[0], subjects(worktree)]).toEqual([["feat: greet", DECLARED], ["feat: greet", DECLARED, ...TO_THE_VERDICT]]);
+    expect([atHead(worktree, ROUTING).includes("A pane's session"), readFileSync(join(worktree, ROUTING), "utf8")]).toEqual([false, edited]);
+    await waits();
+  });
+
   it("is committed without a word of the person's that waits beside it, which the next stage's commit carries (#1959, C3)", async () => {
     const { c, id, repo, worktree } = await declared();
     write(worktree, RECORD, withReversal(withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }), 1, "Start from the release branch."));
