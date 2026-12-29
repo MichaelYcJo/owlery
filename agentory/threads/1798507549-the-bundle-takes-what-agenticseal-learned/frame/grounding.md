@@ -113,7 +113,7 @@ What produces the late findings of F5 is a missing act: before a round, no party
 | Copy the plugin's texts at 0.69.7 over the bundle's | The texts name commands and orchestrator's files that Owlery does not ship, and an agent looks for them | `docs/architecture.md` *Where Owlery started* rules a copy out |
 | Take the frame's list alone, with no search by the build | What the build changes beyond the frame is searched for by nobody | F5: late findings came where a list stood |
 | A check that greps the names a diff removed, and fails the gate | It stops correct work over a name another file rightly keeps | Which statement is stale is meaning. As a list in a prompt it may pay, once measured (`frame/design.md` *What the daemon could do beyond the issue*) |
-| Every left-out case is a question for the person | The frames of release 0.22.0 list up to five, and each would stop a person | Only a case with the harm is worth one, and it is handled by default |
+| Every left-out case is a question for the person | The frames of release 0.22.0 list up to five, and each would stop a person | Only a case the three grounds of *Scope* item 7 name is worth one, and it is handled by default |
 | An orchestrator's stage that reads each frame, as the plugin has | One more session for each work item, and in the records opened here most such readings proposed nothing | The rule of S13 gives what the reading gave in F6 |
 | The paragraph for the last phase in `added-sentences.ts` | One module answers for two reads | A subject of its own |
 | Move `taken.json` with the texts of each phase | A text two phases change moves before all of its changes are in | One move at the end, by the second clause above |
